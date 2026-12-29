@@ -46,7 +46,7 @@ import { attachEditor, renderProblems } from './editor.js';
 import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
-import { IHM_SORTS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget } from './ihmprops.js';
+import { IHM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget } from './ihmprops.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -397,6 +397,7 @@ export class DiagramView {
     if (isCode(node)) return this.measure(node).title;
     const g = this.measure(node);
     if (g.kind === 'member') return g.title;
+    if (g.kind === 'ihmprop') return g.name;   // « Propriétés de « jauge » » : son en-tête n'en écrit que l'ID (format 47)
     if (g.kind === 'macro') return g.full ? `macro ${g.full}` : 'valeur d\'une macro';   // 0.25
     if (g.kind === 'macrocall') return g.full ? `appel de ${g.full}` : 'appel d\'une macro';   // 0.28
     if (node.type === 'toenum') return g.title;   // « Vers État » (0.39)
@@ -800,10 +801,8 @@ export class DiagramView {
           // objet, « Assembler » et « Désassembler » gardent leurs accolades, à la couleur des objets.
           const klass = isClassNode(node);
           const onObject = cluster && !!classTypeOf(projectTypes(this.doc.project), node.props.type);
-          // « Propriétés » d'un élément de l'IHM (format 47) : les trois traits d'un nœud de propriétés.
-          const ihm = isIhmProp(node);
-          const glyph = klass ? { new: '+', invoke: 'ƒ', delete: '×', self: '•', objprop: '≡', parent: '↑' }[node.type] : cluster ? '{}' : node.type === 'prop' || ihm ? '≡' : 'ƒ';
-          const about = ihm ? 'Propriétés d\'un élément de l\'IHM' + (g.missing ? ' : cible à choisir' : '') : klass ? { new: 'Instancier une classe', invoke: 'Appeler une méthode', delete: 'Détruire un objet', self: 'Cet objet', objprop: 'Propriétés d\'un objet',
+          const glyph = klass ? { new: '+', invoke: 'ƒ', delete: '×', self: '•', objprop: '≡', parent: '↑' }[node.type] : cluster ? '{}' : node.type === 'prop' ? '≡' : 'ƒ';
+          const about = klass ? { new: 'Instancier une classe', invoke: 'Appeler une méthode', delete: 'Détruire un objet', self: 'Cet objet', objprop: 'Propriétés d\'un objet',
             parent: 'Méthode parente : ce membre, tel que la classe de base le définit' }[node.type]
             + (g.missing ? (node.type === 'parent' ? ' : rien à exécuter ici'
               : node.type === 'invoke' && classTypeOf(projectTypes(this.doc.project), node.props.type) ? ' : méthode à choisir' : ' : classe à choisir') : '')
@@ -824,8 +823,21 @@ export class DiagramView {
             s('rect', { class: 'strip', x: 4, y: 23, width: g.w - 8, height: 15, rx: 2 }),
             s('text', { class: 'nt-format', x: 8, y: 34.5, 'xml:space': 'preserve', text: g.caption })));
         }
-        for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
-        for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
+        this.drawPinNames(el, g);
+        break;
+      case 'ihmprop':
+        // « Propriétés » d'un élément de l'IHM (format 47) : un onglet plein dit ce qu'il vise, par son pictogramme et par
+        // sa couleur — celle du type de la variable, le gris d'un décor —, puis l'ID de la cible, seul. Le survol le dit en
+        // toutes lettres.
+        if (!g.type) el.classList.add('decor');
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }),
+          s('path', { class: 'aim-tab', d: 'M0 20V2a2 2 0 0 1 2-2H20V20z' }),
+          s('path', { class: 'aim-sign', 'data-sign': g.sign, transform: 'translate(4.5 4.5)', d: IHM_SIGNS[g.sign] }),
+          s('text', { class: 'nt-title', x: 27, y: 14, text: g.title }),
+          s('title', { text: g.name + (g.missing ? ' : cible à choisir' : '') }));
+        this.drawPinNames(el, g);
         break;
       case 'comment':
         el.append(s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }));
@@ -902,6 +914,12 @@ export class DiagramView {
         s('path', { d: 'M-6 -0.5h12M-4 2.5h8' })));
     }
     return el;
+  }
+
+  // Les noms des broches d'un bloc, chacun contre la sienne.
+  drawPinNames(el, g) {
+    for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
+    for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
   }
 
   // Rang d'exécution d'un nœud dans son cadre : un petit onglet pris dans le trait du haut.
@@ -4225,20 +4243,15 @@ export class DiagramView {
         { label: 'Descendre', disabled: rank === mine.length - 1, action: () => doc.change(() => doc.moveCodePin(owner, ep.pin, 1)) },
         { label: 'Retirer cette broche', danger: true, action: () => this.removeCodePin(owner, ep.pin) },
       ];
-      // Broche d'un champ montré par « Assembler » ou « Désassembler » (0.40) : il se change d'ici.
-      const shownField = isBundle(owner) && ep.side !== 'inner' && ep.pin !== 'o' && ep.pin !== 'out'
-        ? this.fieldMenu(owner, (owner.props.items || []).indexOf(ep.pin)) : null;
-      // Broche d'une ligne de « Propriétés » (0.42) : sa ligne se change d'ici. La broche porte le texte de la ligne.
-      const shownLine = (owner.type === 'objprop' || isIhmProp(owner)) && ep.pin !== 'o' && ep.pin !== 'out'
-        ? this.objPropLineItems(owner, (owner.props.items || []).indexOf(ep.pin)) : [];
+      // Broche d'une ligne : un champ d'« Assembler » ou de « Désassembler » (0.40), une ligne de « Propriétés » (0.42). Sa
+      // ligne se change d'ici, et s'en va. La broche porte le texte de la ligne.
+      const shownLine = this.lineItems(owner, (owner.props.items || []).indexOf(ep.pin));
       if (ep.dir === 'out') {
         // Dans une séquence : la valeur peut passer aux cadres suivants (c'est la seule façon de le
         // faire quand la séquence est empilée, où un fil ne se tire pas d'un cadre à l'autre).
         const onward = this.passTarget(ep);
         showMenu(e.clientX, e.clientY, [
           ...shownLine,
-          shownField,
-          shownField ? '-' : null,
           indexing,
           ...registers,
           indexing || registers.length ? '-' : null,
@@ -4278,8 +4291,6 @@ export class DiagramView {
         const wanted = ep.side !== 'inner' && constant === 'const.string' ? pathAt(doc, ctx, ep.node, ep.pin) : null;
         showMenu(e.clientX, e.clientY, [
           ...shownLine,
-          shownField,
-          shownField ? '-' : null,
           indexing,
           ...registers,
           indexing || registers.length ? '-' : null,
@@ -4329,12 +4340,11 @@ export class DiagramView {
       // Un bloc booléen qui a une forme de porte logique : le réglage du workspace se change d'ici aussi.
       const gate = !many && !!GATES[this.blockDef(node)?.gate];
       const gates = gatesOn();
-      // À la hauteur d'un champ montré par « Assembler » ou « Désassembler » (0.40) : il se change d'ici.
-      const shownField = !many ? this.fieldMenuAt(node, w) : null;
-      // « Propriétés » d'un objet (0.42) : la ligne sous le pointeur, puis toutes à la fois.
+      // Un nœud à lignes : celle qui est sous le pointeur — un champ d'« Assembler » ou de « Désassembler » (0.40), une ligne
+      // de « Propriétés » — se change et se retire d'ici ; celles de « Propriétés » d'un objet (0.42), toutes à la fois aussi.
       // De même « Propriétés » d'un élément de l'IHM (format 47), qui choisit d'abord ce qu'il vise.
       const objprop = !many && (node.type === 'objprop' || isIhmProp(node));
-      const shownLine = objprop ? this.objPropLineItems(node, this.objPropIndexAt(node, w)) : [];
+      const shownLine = !many ? this.lineItems(node, this.lineIndexAt(node, w)) : [];
       const aim = !many && isIhmProp(node) ? this.ihmAimItems(node) : null;
       // Une constante ou une variable qu'attend un chemin (paths.js) : le navigateur de fichiers, comme par son petit dossier.
       const browsed = !many ? this.measure(node).browse : null;
@@ -4347,8 +4357,6 @@ export class DiagramView {
         objprop ? { label: 'Tout changer en lecture', action: () => this.objPropAll(node, false) } : null,
         objprop ? { label: 'Tout changer en écriture', action: () => this.objPropAll(node, true) } : null,
         objprop ? '-' : null,
-        shownField,
-        shownField ? '-' : null,
         code ? { label: 'Modifier le code', hint: 'double-clic', action: () => this.editCode(node) } : null,
         code ? { label: 'Ajouter une entrée…', action: () => this.editCodePin(node, 'inputs').catch(reportError) } : null,
         code ? { label: 'Ajouter une sortie…', action: () => this.editCodePin(node, 'outputs').catch(reportError) } : null,
@@ -4662,12 +4670,21 @@ export class DiagramView {
     return objPropChoices(classTypeOf(types, node.props.type), this.doc.cls || null, proj(this.doc.project).analysis, types);
   }
 
-  // Le rang de la ligne de « Propriétés » à la hauteur de ce point du nœud (w : coordonnées du diagramme) ; -1 ailleurs.
-  objPropIndexAt(node, w) {
+  // Le rang de la ligne d'un nœud à lignes à la hauteur de ce point (w : coordonnées du diagramme) ; -1 ailleurs.
+  lineIndexAt(node, w) {
+    if (!hasItems(node)) return -1;
     const y = w.y - this.doc.origin(node).y;
     const g = describeNode(node, this.ctx || this.context());
     const p = [...g.inputs, ...g.outputs].find((q) => q.id !== 'o' && q.id !== 'out' && Math.abs(q.y - y) <= 10);
     return p ? (node.props.items || []).indexOf(p.id) : -1;
+  }
+
+  // Ce qu'offre le menu de la k-ième ligne d'un nœud à lignes : la changer, puis la retirer.
+  lineItems(node, k) {
+    if (!hasItems(node) || k < 0 || k >= (node.props.items || []).length) return [];
+    const change = node.type === 'objprop' || isIhmProp(node) ? this.objPropLineItems(node, k) : [this.fieldMenu(node, k)];
+    const range = this.countRange(node);
+    return [...change, { label: 'Retirer cette ligne', disabled: !range || range.count <= range.min, action: () => this.removeItem(node.id, k) }, '-'];
   }
 
   // Le menu de la k-ième ligne de « Propriétés » (0.42) : un autre attribut, dans le même sens ; passer en lecture ou en
@@ -4704,7 +4721,22 @@ export class DiagramView {
       hint: items.includes(other) ? 'déjà sur le nœud' : current && !possible ? (ihm ? 'ne s\'écrit pas' : write ? 'pas de getter' : 'pas de setter') : undefined,
       action: () => this.setObjPropItems(node.id, items.map((s, j) => (j === k ? other : s))),
     };
-    return [pick.items.length ? pick : null, toggle, '-'];
+    return [pick.items.length ? pick : null, toggle];
+  }
+
+  // La k-ième ligne d'un nœud à lignes s'en va : une propriété, un attribut, un champ, un réglage. Les autres gardent leurs
+  // fils ; celui de sa broche tombe.
+  removeItem(id, k) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    const range = node ? this.countRange(node) : null;
+    const items = node?.props.items || [];
+    if (!hasItems(node) || !range || items.length <= range.min || k < 0 || k >= items.length) return;
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setItems(node, items.filter((x, j) => j !== k));
+    });
+    this.tellDropped(lost);
   }
 
   // Toutes les lignes de « Propriétés » en écriture (write), ou en lecture : celles qui le peuvent (objPropAllItems).
@@ -4894,16 +4926,6 @@ export class DiagramView {
       };
     });
     return { label: 'Choisir le champ', items: level(t, '', new Set([t.name])) };
-  }
-
-  // Le même menu, pour le champ montré sous ce point du nœud (w : coordonnées du diagramme), s'il y en a un.
-  fieldMenuAt(node, w) {
-    if (!isBundle(node)) return null;
-    const g = describeNode(node, this.ctx || this.context());
-    const y = w.y - this.doc.origin(node).y;
-    const pins = node.type === 'unbundle' ? g.outputs : g.inputs.filter((p) => p.id !== 'o');
-    const p = pins.find((q) => Math.abs(q.y - y) <= 10);
-    return p ? this.fieldMenu(node, (node.props.items || []).indexOf(p.id)) : null;
   }
 
   // Nœud de propriétés (0.19) : la k-ième propriété en devient une autre ; ses fils la suivent. De même le

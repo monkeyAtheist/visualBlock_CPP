@@ -279,8 +279,8 @@ def panel_de(principal):
 
 def test_panel_json(tmp_path):
     """panel.json dit à la page ce que l'éditeur sait du VI : ses variables avec leur type résolu (une sortie « auto » y a
-    le sien), les éléments posés ou réglés, les types du projet ; et la fenêtre : son titre (celui du projet, à défaut), sa
-    zone, ce qu'elle fait à la fin."""
+    le sien), les éléments posés ou réglés — un décor avec son ID, donné d'office à qui n'en a pas —, les types du projet ;
+    et la fenêtre : son titre (celui du projet, à défaut), sa zone, ce qu'elle fait à la fin."""
     types = [{"id": "t1", "kind": "cluster", "name": "Point", "fields": [{"id": "f1", "name": "x", "type": "f64"}, {"id": "f2", "name": "y", "type": "f64", "default": 1.5}]}]
     noeuds = [rd("r", "p", 40, 40), wr("w", "q", 300, 40), rd("ra", "a", 40, 140), node("inc", "num.inc", 200, 140), wr("wb", "b", 360, 144)]
     fils = [wire(1, ("r", "out"), ("w", "in")), wire(2, ("ra", "out"), ("inc", "x")), wire(3, ("inc", "out"), ("wb", "in"))]
@@ -295,7 +295,7 @@ def test_panel_json(tmp_path):
     assert (panel["start"], panel["fit"]) == ("sized", "fixed")           # la fenêtre à la taille de la zone, son contenu à sa taille
     assert [(v["id"], v["name"], v["type"], v["scope"]) for v in panel["variables"]] == [("p", "point", "Point", "in"), ("q", "copie", "Point", "out"), ("a", "a", "i32", "in"),
                                                                                          ("b", "b", "i32", "out")]
-    assert panel["variables"][2]["default"] == 4 and panel["items"] == elements
+    assert panel["variables"][2]["default"] == 4 and panel["items"] == [elements[0], {**elements[1], "name": "Texte1"}]
     assert [(t["name"], [f["name"] for f in t["fields"]]) for t in panel["types"]] == [("Point", ["x", "y"])]
     avec_ihm(d, {"on": True, "title": "Fiche « n° 2 »", "zone": {"x": 0, "y": 0, "w": 400, "h": 300}})
     assert cli("gen", d)[0] == 0

@@ -70,9 +70,9 @@ function normalizeVariable(v) {
 
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
 // Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
-// du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame »). Sa place, sa taille et ses
-// réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le
-// cœur (model.cpp).
+// du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame » ; « name », l'ID que l'utilisateur
+// voit et règle). Sa place, sa taille et ses réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var »
+// l'emporte sur « global », comme dans le cœur (model.cpp).
 function normalizePanel(panel) {
   const seen = new Set();
   const out = [];
@@ -94,6 +94,28 @@ function normalizePanel(panel) {
 }
 
 export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g:' + item.global : 'd:' + item.id);
+
+// Les nœuds « Propriétés » d'un diagramme, structures comprises, qui visent par son ID un élément de la vue web parmi ids.
+export function aimedAt(nodes, ids) {
+  return (nodes || []).flatMap((node) => [
+    ...(node.type === 'ihmprop' && ids.has(node.props?.element) ? [node] : []),
+    ...(node.frames || []).flatMap((f) => aimedAt(f.nodes, ids)),
+  ]);
+}
+
+// Par quoi commence l'ID d'office d'un décor de face-avant, par sa sorte : « Texte1 », « Cadre2 ». Les mêmes que le cœur, qui
+// en donne un aux décors d'un fichier d'avant (decorStem, src/model.cpp).
+export const DECOR_STEMS = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Menu' };
+
+// Ce qui empêche un élément de l'IHM — d'une vue web, ou un décor d'une face-avant — de prendre l'ID id ; '' si rien. taken :
+// ceux des autres. La règle est celle du cœur (isItemName, src/view.cpp).
+export function idProblem(id, taken) {
+  if (!id) return 'Un élément a toujours un ID.';
+  if (!/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(id) || /^filaire/i.test(id)) {
+    return 'Un ID : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».';
+  }
+  return taken.includes(id) ? `Un autre élément a déjà l'ID « ${id} ».` : '';
+}
 
 // L'IHM du programme (0.61, « ihm » de la face-avant) : quand ce VI est le VI principal du projet, sa face-avant est l'IHM
 // du programme construit. « on » : en service ; « title » : le titre de la fenêtre (vide : le nom du projet) ; « zone » :
@@ -476,6 +498,27 @@ export class Doc {
     this.undoStack.push(this.snapshot());
     this.restore(this.redoStack.pop());
     this.commit();
+  }
+
+  // Des éléments de la vue web ont changé d'ID (map : l'ancien → le nouveau) : les nœuds « Propriétés » qui les visent par
+  // leur nom suivent, ici et dans ce que rendraient Ctrl+Z et Ctrl+Y. Ce geste est celui de la vue : il ne s'annule pas
+  // d'ici, il se défait en annulant le sien. Rend vrai si un nœud de ce VI a suivi.
+  renameElements(map) {
+    const follow = (nodes) => {
+      const found = aimedAt(nodes, map);
+      for (const node of found) node.props.element = map.get(node.props.element);
+      return found.length > 0;
+    };
+    const past = (text) => {
+      if (![...map.keys()].some((id) => text.includes(`"element":${JSON.stringify(id)}`))) return text;
+      const state = JSON.parse(text);
+      return follow(state[1]) ? JSON.stringify(state) : text;
+    };
+    this.undoStack = this.undoStack.map(past);
+    this.redoStack = this.redoStack.map(past);
+    if (!follow(this.nodes)) return false;
+    this.commit();
+    return true;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1134,14 +1177,30 @@ export class Doc {
     return item;
   }
 
-  // Un décor de plus : un texte, un cadre.
+  // Un décor de plus : un texte, un cadre. « id », que rien ne montre, est ce que visent les nœuds ; « name » est l'ID que
+  // l'utilisateur voit, le nom de sa sorte et le premier numéro libre.
   addPanelDecor(kind, patch) {
-    const taken = new Set(this.panel.map((it) => it.id).filter(Boolean));
-    let id = 'd1';
-    for (let k = 1; taken.has(id); k++) id = 'd' + k;
-    const item = { id, kind, ...patch };
+    const free = (stem, taken) => {
+      let k = 1;
+      while (taken.includes(stem + k)) k++;
+      return stem + k;
+    };
+    const item = {
+      id: free('d', this.panel.map((it) => it.id)), kind, name: free(DECOR_STEMS[kind] || 'Decor', this.panel.map((it) => it.name)), ...patch,
+    };
     this.panel.push(item);
     return item;
+  }
+
+  // Un décor prend un autre ID. Rend ce qui l'empêche, ou ''. Les nœuds qui le visent n'ont pas à suivre : ils le désignent
+  // par son « id ».
+  renameDecor(key, name) {
+    const item = this.panelItem(key);
+    const problem = idProblem(name, this.panel.filter((it) => it !== item).map((it) => it.name));
+    if (!problem && item && item.name !== name) this.change(() => {
+      item.name = name;
+    });
+    return problem;
   }
 
   // Oublie ce qu'on a posé ou réglé d'un élément : une entrée, une sortie reprend sa place d'office ; un décor disparaît.

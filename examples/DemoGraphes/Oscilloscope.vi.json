@@ -12,7 +12,7 @@
     {"id": "v8", "name": "tours", "type": "i32", "scope": "out", "default": 0}
   ],
   "panel": {"items": [
-    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 442, "text": "Réglages"},
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 250, "h": 442, "text": "Réglages"},
     {"var": "v1", "x": 40, "y": 50, "style": "slider", "min": 10, "max": 200, "step": 1, "unit": "Hz", "digits": 0},
     {"var": "v2", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 2, "unit": "V", "digits": 2},
     {"var": "v3", "x": 40, "y": 190, "style": "slider", "min": 0, "max": 0.5, "unit": "V", "digits": 2},

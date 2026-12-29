@@ -1109,9 +1109,15 @@ function elementSheet(rootEl, doc, it, titleLine) {
     set({ [k]: v.trim() === '' || !Number.isFinite(n) ? null : n });
   }), hint);
   if (it.decor) {
+    const rename = (v) => {
+      const problem = doc.renameDecor(key, v.trim());
+      if (problem) toast(problem, 'error');
+      emit('selection');   // refusé, ou entouré d'espaces : le champ reprend son ID
+    };
     put(rootEl,
       titleLine(it.decor === 'frame' ? 'Cadre' : 'Texte', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
+      field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
       text('text', it.decor === 'frame' ? 'Titre' : 'Texte', 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
       h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
@@ -1121,6 +1127,18 @@ function elementSheet(rootEl, doc, it, titleLine) {
   const number0 = rank === 0 && (isIntBase(base) || isFloatBase(base)) && !plot;
   const styles = stylesFor(it.type, it.control, fieldsOf(doc));
   const global = it.v.scope === 'global';
+  // L'ID d'un élément lié à une variable est le nom de celle-ci : le changer la renomme. Une globale se nomme sur sa page.
+  const id = textInput('fa-id', it.v.name, (v) => {
+    const name = v.trim();
+    const problem = !name ? 'Un élément a toujours un ID.' : name !== it.v.name && doc.findVariable(name)
+      ? `Une autre variable s'appelle « ${name} ». Pour n'en faire qu'une, renommez celle-ci sur le diagramme.` : '';
+    if (problem) toast(problem, 'error');
+    if (problem || name === it.v.name) emit('selection');   // le champ reprend le nom de la variable
+    else doc.change(() => {
+      doc.variable(it.v.id).name = name;
+    });
+  });
+  id.disabled = global;
   put(rootEl,
     titleLine(it.v.name, 'faceavant', 'la face-avant'),
     h('p', { class: 'insp-kind' }, `${it.control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
@@ -1128,6 +1146,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
       : it.control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
         : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
+    field('ID', id, global ? 'Le nom de sa variable globale ; il se change dans « Variables globales ».' : 'Le nom de sa variable : le changer ici la renomme, partout dans ce VI.'),
     styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null })), 'Ce que l\'élément est sur la face-avant.') : null,
     text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
   if (it.type === 'bool' && it.control) {

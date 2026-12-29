@@ -33,6 +33,7 @@ import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas } from './elementfields.js';
+import { idProblem } from './doc.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
@@ -439,7 +440,7 @@ function addScreen(page) {
 // Ce qui ne va pas dans le nom qu'on veut donner à un écran ; rien s'il convient. Le cœur admet ceux d'un élément
 // (src/view.cpp, isItemName).
 function screenNameProblem(page, id, name) {
-  if (!NAME.test(name) || /^filaire/i.test(name)) return 'Un nom d\'écran : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».';
+  if (idProblem(name, [])) return 'Un nom d\'écran : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».';
   return name !== id && screensOf(page.model).some((x) => x.id === name) ? `Un autre écran porte déjà le nom « ${name} ».` : '';
 }
 
@@ -807,17 +808,13 @@ function addAll(page) {
   });
 }
 
-// Le nom d'un élément, tel que le cœur l'admet (src/view.cpp, isItemName).
-const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
-
+// Un élément prend un autre ID. Les nœuds « Propriétés » qui le visent suivent (store.js, followNames).
 function renameItem(page, key, wanted) {
   const name = wanted.trim();
-  if (name === key) return;
-  const problem = !NAME.test(name) || /^filaire/i.test(name) ? 'Un nom d\'élément : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
-    : itemsOf(page).some((it) => it.id === name) ? `Un autre élément porte déjà le nom « ${name} ».` : '';
-  if (problem) {
-    toast(problem, 'error');
-    emit('selection');   // le champ reprend le nom de l'élément
+  const problem = name === key ? '' : idProblem(name, itemsOf(page).map((it) => it.id));
+  if (problem) toast(problem, 'error');
+  if (problem || name === key) {
+    emit('selection');   // le champ reprend l'ID de l'élément
     return;
   }
   changeView(page, (m) => {
@@ -2519,8 +2516,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     else if (Number.isFinite(n)) set({ [k]: n });
     else emit('selection');   // pas un nombre : le champ reprend ce qu'il montrait
   }), hint);
-  const name = field('Nom', textInput('vi-id', key, (v) => renameItem(page, key, v)),
-    `Son nom dans la vue, et son identifiant dans la page : la feuille de style et le script de la vue le nomment « #${key} ».`);
+  const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)),
+    `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
   const actions = h('div', { class: 'insp-actions' },
     h('button', { type: 'button', 'data-key': 'vi-dup', onclick: () => pasteItems(page, chosenItems(page)) }, 'Dupliquer'),
     h('button', { type: 'button', 'data-key': 'vi-front', onclick: () => reorder(page, [key], true) }, 'Devant'),

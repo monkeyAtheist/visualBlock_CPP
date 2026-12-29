@@ -122,6 +122,8 @@ export const SCOPE_GLYPHS = {
   inout: 'M0 5h10M7.5 2l3 3l-3 3M4 0v10',
   global: 'M5.5 0.5a5 5 0 1 0 0.01 0zM0.5 5.5h10M5.5 0.5v10',
   const: 'M5.5 0.5a5 5 0 1 0 0.01 0zM2.5 4h6M2.5 7h6',
+  // Des réglages, comme deux curseurs : le nœud « Propriétés » d'un élément de l'IHM.
+  settings: 'M0 2.8h4.6M8.9 2.8h2.1M0 8.2h2.1M6.4 8.2h4.6M6.75 0.9a1.9 1.9 0 1 0 0.01 0zM4.25 6.3a1.9 1.9 0 1 0 0.01 0z',
 };
 
 export function scopeGlyph(name, size = 12) {

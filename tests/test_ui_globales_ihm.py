@@ -122,6 +122,10 @@ def test_poser_une_globale_sur_la_face_avant(app):
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
     expect(fa(page, "global")).to_have_text("Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu'elle a réglé.")
     assert fa(page, "role").input_value() == "control"
+    # Son ID est le nom de la globale, qui se change sur la page du projet, pas ici.
+    expect(fa(page, "id")).to_have_value("consigne")
+    expect(fa(page, "id")).to_be_disabled()
+    assert fa(page, "id").evaluate("(e) => e.closest('.insp-field').querySelector('.has-tip').title") == "Le nom de sa variable globale ; il se change dans « Variables globales »."
     # Son rôle se change : la fiche et l'élément suivent.
     regle(page, "role", "indicator")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")

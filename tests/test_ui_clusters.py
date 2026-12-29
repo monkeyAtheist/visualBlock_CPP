@@ -391,6 +391,67 @@ def test_poignee_exemple_et_fautes_de_types(app):
     expect(page.locator("#dock .diag.error")).to_have_count(0)
 
 
+def test_la_croix_d_un_champ(app):
+    """Dans la fiche d'« Assembler » et de « Désassembler », une croix à côté de chaque champ retire celui-là ; son fil tombe,
+    les autres gardent le leur. « Désassembler » en garde un au moins ; « Assembler » peut n'en montrer aucun : le cluster
+    est alors à ses valeurs initiales. Le clic droit sur un champ du nœud offre la même action, à côté de « Choisir le
+    champ »."""
+    srv, page = app
+    count_requests(page)
+    new_project(page, "Essai")
+    ouvre_types(page, "Essai")
+    cree_type(page, "t1", "Mesure", [("valeur", "f64", "1,5"), ("unité", "string", "V"), ("n", "i32", "3")])
+    open_vi(page, "Main", project="Essai")
+    place(page, "Assembler Mesure", 120, 140)       # n1
+    place(page, "Désassembler Mesure", 400, 120)    # n2
+    place(page, "Afficher", 660, 100)               # n3
+    place(page, "Afficher", 660, 260)               # n4
+    wire(page, ("n1", "out"), ("n2", "o"))
+    wire(page, ("n2", "f1"), ("n3", "x"))
+    wire(page, ("n2", "f3"), ("n4", "x"))
+    croix = lambda k: page.locator(f'#inspector [data-key="item-remove-{k}"]')  # noqa: E731
+    champs = lambda nid: [p for p in page.locator(f'.pin[data-node="{nid}"]').evaluate_all("(l) => l.map((e) => e.dataset.pin)") if p.startswith("f")]  # noqa: E731
+
+    # « Désassembler » : le premier champ s'en va, avec son fil ; « n », câblé, garde le sien.
+    page.locator('.node[data-id="n2"]').click()
+    expect(page.locator("#inspector .insp-title")).to_have_text("Désassembler")
+    croix(0).click()
+    expect(pin(page, "n2", "f1")).to_have_count(0)
+    expect(page.locator(".toast.info")).to_have_text("Un fil n'a pas pu suivre : il a été retiré.")
+    assert champs("n2") == ["f2", "f3"]
+    expect(page.locator(".wire")).to_have_count(2)
+    page.locator('.node[data-id="n3"]').click()                     # « Afficher » n'a plus rien à montrer
+    page.keyboard.press("Delete")
+    # Le clic droit sur un champ du nœud.
+    page.locator('.node[data-id="n2"] .nt-pin.end', has_text="unité").click(button="right")
+    expect(page.locator(".menu > .menu-item").first).to_contain_text("Choisir le champ")
+    choose(page, "Retirer cette ligne")
+    expect(pin(page, "n2", "f2")).to_have_count(0)
+    expect(croix(0)).to_be_disabled()
+    pin(page, "n2", "f3").click(button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Retirer cette ligne")).to_be_disabled()
+    page.keyboard.press("Escape")
+    expect(page.locator(".wire")).to_have_count(2)
+
+    # « Assembler » : jusqu'au dernier.
+    page.locator('.node[data-id="n1"]').click()
+    expect(page.locator("#inspector .insp-title")).to_have_text("Assembler")
+    croix(1).click()
+    expect(pin(page, "n1", "f2")).to_have_count(0)
+    assert champs("n1") == ["f1", "f3"]
+    croix(1).click()
+    expect(pin(page, "n1", "f3")).to_have_count(0)
+    expect(croix(0)).to_be_enabled()
+    croix(0).click()
+    expect(pin(page, "n1", "f1")).to_have_count(0)
+    expect(page.locator('#inspector [data-key="inputs"]')).to_have_text("0")
+    save(page)
+    idle(page)
+    assert {n["id"]: n.get("props") for n in saved_vi(srv, "Essai", "Main")["diagram"]["nodes"] if n["id"] in ("n1", "n2")} == {
+        "n1": {"type": "Mesure", "items": []}, "n2": {"type": "Mesure", "items": ["f3"]}}
+    assert "3" in run(page).splitlines()
+
+
 def test_menu_d_une_broche(app):
     """Clic droit sur une sortie qui porte un cluster : « Désassembler » se pose derrière elle, câblé, avec tous
     les champs du type. Sur une entrée qui en attend un : « Assembler », devant elle."""

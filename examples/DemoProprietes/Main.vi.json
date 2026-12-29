@@ -9,19 +9,19 @@
     {"id": "v5", "name": "pleine échelle lue", "type": "f64", "scope": "out", "default": 0}
   ],
   "panel": {"items": [
-    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Réglages"},
-    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 330, "h": 330, "text": "Ce que le diagramme règle"},
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Réglages"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 290, "y": 20, "w": 330, "h": 330, "text": "Ce que le diagramme règle"},
     {"var": "v1", "x": 40, "y": 50, "style": "switch", "onText": "0 à 100 V", "offText": "0 à 10 V"},
     {"var": "v2", "x": 40, "y": 130, "w": 210, "style": "slider", "min": 0, "max": 100, "digits": 0, "unit": "%"},
     {"var": "v3", "x": 40, "y": 280, "w": 210, "style": "button", "action": "latch-release", "text": "Quitter"},
     {"var": "v4", "x": 355, "y": 50, "style": "gauge", "min": 0, "max": 10, "unit": "V", "digits": 1, "color": "green"},
-    {"id": "d3", "kind": "text", "x": 310, "y": 240, "text": "Dans la plage"},
+    {"id": "d3", "kind": "text", "name": "etat", "x": 310, "y": 240, "text": "Dans la plage"},
     {"var": "v5", "x": 310, "y": 280, "digits": 0, "unit": "V"}
   ],
     "ihm": {"on": true, "title": "Voltmètre à deux calibres", "zone": {"x": 10, "y": 10, "w": 620, "h": 350}, "end": "close", "stop": "v3", "fit": "scale"}},
   "diagram": {
     "nodes": [
-      {"id": "L", "type": "while", "x": 40, "y": 40, "w": 1580, "h": 710, "tunnels": [], "frames": [
+      {"id": "L", "type": "while", "x": 40, "y": 40, "w": 1390, "h": 710, "tunnels": [], "frames": [
         {
           "nodes": [
             {"id": "c100", "type": "const.f64", "x": 110, "y": 40, "props": {"value": 100}},
@@ -43,19 +43,19 @@
             {"id": "cent", "type": "const.f64", "x": 400, "y": 390, "props": {"value": 100}},
             {"id": "sv", "type": "num.div", "x": 490, "y": 340},
             {"id": "gt", "type": "cmp.gt", "x": 620, "y": 300},
-            {"id": "rouge", "type": "const.string", "x": 620, "y": 390, "props": {"value": "red"}},
-            {"id": "vert", "type": "const.string", "x": 620, "y": 432, "props": {"value": "green"}},
-            {"id": "coul", "type": "cmp.select", "x": 720, "y": 360},
+            {"id": "rouge", "type": "const.string", "x": 620, "y": 410, "props": {"value": "red"}},
+            {"id": "vert", "type": "const.string", "x": 620, "y": 452, "props": {"value": "green"}},
+            {"id": "coul", "type": "cmp.select", "x": 720, "y": 380},
             {"id": "haut", "type": "const.string", "x": 560, "y": 520, "props": {"value": "Au-dessus du seuil"}},
             {"id": "bas", "type": "const.string", "x": 560, "y": 562, "props": {"value": "Dans la plage"}},
             {"id": "txt", "type": "cmp.select", "x": 780, "y": 490},
             {"id": "P1", "type": "ihmprop", "x": 920, "y": 40, "props": {"items": ["=max", "=mark", "=color"], "var": "v4"}},
             {"id": "P2", "type": "ihmprop", "x": 960, "y": 498, "props": {"items": ["=text"], "decor": "d3"}},
-            {"id": "P3", "type": "ihmprop", "x": 1160, "y": 40, "props": {"items": ["max"], "var": "v4"}},
-            {"id": "wl", "type": "var", "x": 1390, "y": 58, "props": {"var": "v5", "access": "write"}},
+            {"id": "P3", "type": "ihmprop", "x": 1070, "y": 40, "props": {"items": ["max"], "var": "v4"}},
+            {"id": "wl", "type": "var", "x": 1200, "y": 58, "props": {"var": "v5", "access": "write"}},
             {"id": "ms", "type": "const.i32", "x": 60, "y": 630, "props": {"value": 20}},
             {"id": "att", "type": "time.wait", "x": 150, "y": 620},
-            {"id": "rq", "type": "var", "x": 1380, "y": 650, "props": {"var": "v3", "access": "read"}}
+            {"id": "rq", "type": "var", "x": 1240, "y": 650, "props": {"var": "v3", "access": "read"}}
           ],
           "wires": [
             {"id": "w1", "from": ["c100", "out"], "to": ["max", "t"]},

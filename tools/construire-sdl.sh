@@ -15,7 +15,7 @@
 # Changer de version : le numéro et l'empreinte ci-dessous, tiers/NOTICE.txt, tiers/LISEZ-MOI.md, puis « --mingw ».
 #
 # Il faut cmake ; pour Linux, les en-têtes de X11 (SDL charge ses bibliothèques à l'exécution) :
-#   apt-get install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev
+#   apt-get install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev
 # et pour « --mingw », x86_64-w64-mingw32-gcc (apt-get install g++-mingw-w64-x86-64-posix). Deux minutes sur quatre cœurs.
 # Le dossier de travail : FILAIRE_BUILD_SDL (/tmp/filaire-sdl d'office).
 set -u

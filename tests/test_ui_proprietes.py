@@ -37,9 +37,10 @@ from test_ui import activate, aide, app, browser, center, choose, open_vi, pin, 
 from test_ui import wire as tire
 from test_ui_face_avant import execute, face, item, modifier, utiliser
 from test_ui_ihm import ouvre, voit
-from test_ui_structures import border, expect_no_error, save
+from test_ui_structures import border, expect_no_error, save, wire_at
 from test_ui_variables import count_requests, idle, inspector, open_globals, open_list
 from test_ui_variables import rows as lignes_de_la_liste
+from test_ui_vue_dessinee import choisit, ouvre_la_vue, par_le_menu, regle
 from test_variables import const, rd, var, wr
 from test_vue_web import vue
 
@@ -651,6 +652,15 @@ def titre(page, nid="P"):
     return page.locator(f'.node[data-id="{nid}"] .nt-title')
 
 
+def signe(page, nid="P"):
+    """Ce que l'onglet d'un nœud dit de sa cible : son pictogramme, et ce qui le colore — la classe du type de sa variable, ou
+    « decor », le gris de ce qui n'en a pas."""
+    return tuple(page.evaluate("""(id) => {
+        const n = document.querySelector('.node[data-id="' + id + '"]');
+        return [n.querySelector('.aim-sign').dataset.sign, [...n.classList].find((c) => c === 'decor' || c.startsWith('t-')) || ''];
+    }""", nid))
+
+
 def broches(page, nid="P"):
     """Les broches d'un nœud, de haut en bas : « ▸max:f64 » pour une entrée, « label:string▸ » pour une sortie."""
     return page.evaluate("""(id) => [...document.querySelectorAll('.pin[data-node="' + id + '"]')]
@@ -693,15 +703,15 @@ def test_poser_le_noeud_depuis_la_palette(app):  # noqa: F811
     expect(page.locator(".pal-item .pal-name").first).to_have_text("Propriétés d'un élément")
     page.locator("#palette-search").fill("")
     place(page, "Propriétés d'un élément", 300, 300)
-    expect(page.locator(".node.k-member.selected")).to_have_count(1)
-    nid = page.locator(".node.k-member.selected").get_attribute("data-id")
-    expect(titre(page, nid)).to_have_text("Propriétés de « consigne »")
+    expect(page.locator(".node.k-ihmprop.selected")).to_have_count(1)
+    nid = page.locator(".node.k-ihmprop.selected").get_attribute("data-id")
+    expect(titre(page, nid)).to_have_text("consigne")
     assert broches(page, nid) == ["label:string▸"] and rangees(page, nid) == ["Libellé"]
     noeud = page.locator(f'.node[data-id="{nid}"]')
-    assert noeud.locator(".member-glyph").text_content() == "≡" and noeud.locator("title").first.text_content() == "Propriétés d'un élément de l'IHM"
+    assert signe(page, nid) == ("var", "t-f64") and noeud.locator("title").first.text_content() == "Propriétés de « consigne »"
     expect(page.locator("#inspector .insp-title")).to_have_text("Propriétés")
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de « consigne »")
-    assert inspector(page, "ihmprop-sort").input_value() == "var" and choix(page, "ihmprop-sort") == ["Une variable de ce VI", "Un décor de la face-avant"]
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « consigne »")
+    assert inspector(page, "ihmprop-sort").input_value() == "var" and choix(page, "ihmprop-sort") == ["Variable", "Décor"]
     assert inspector(page, "ihmprop-target").input_value() == "v1" and choix(page, "ihmprop-target") == ["consigne", "jauge", "marche", "stop"]
     assert inspector(page, "ihmprop-0").input_value() == "label" and inspector(page, "ihmprop-mode-0").input_value() == "read"
     aide(page, "proprietesihm", "lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément de l'IHM")
@@ -714,16 +724,18 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     """La fiche règle ce que le nœud vise, puis ses lignes : le réglage et son sens. Les réglages offerts sont ceux de la
     forme de la cible, puis ceux de tout élément ; une écriture a sa broche à gauche, au type du réglage ; ce qui se lit
     sans s'écrire n'offre que la lecture. Une autre cible garde les lignes dont elle a le réglage, avec leurs fils ; les
-    autres tombent, et on le dit."""
+    autres tombent, et on le dit. Un décor y est dit par son ID, puis par ce qu'il affiche. La fiche d'un fil nomme le nœud
+    par une phrase entière : l'ID seul n'y dirait pas ce qu'il est."""
     srv, page = app
-    labo(srv, page, [prop("P", 300, 300, ["max"], {"var": "v2"})])
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    textes = [{"id": "d3", "kind": "text", "x": 300, "y": 300, "text": "Mesure faite toutes les dix secondes"}, {"id": "d4", "kind": "text", "x": 300, "y": 330, "text": ""}]
+    labo(srv, page, [prop("P", 300, 300, ["max"], {"var": "v2"})], face_=LABO_FACE + textes)
+    expect(titre(page)).to_have_text("jauge")
     assert broches(page) == ["max:f64▸"]
     titre(page).click()
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de « jauge »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
     assert choix(page, "ihmprop-0") == CADRAN_OFFRE and rangees(page) == ["Maximum"]
     assert champ(page, "ihmprop-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.")
-    assert champ(page, "ihmprop-target") == ("Variable", "Tous les éléments qui la montrent : sur la face-avant de ce VI, et sur la vue web s'il est le VI principal.")
+    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s'il est le VI principal.")
     # L'aide d'une ligne : ce que dit la table du réglage, puis ce qu'il vaut absent.
     assert champ(page, "ihmprop-0") == ("Ligne 1", "Le haut de l'échelle, ou la plus grande valeur qu'une commande accepte ; absent : 100 pour une échelle, sans borne pour un champ. "
                                                    "Absent, il se lit « pas un nombre » (NaN) ; l'écrire ainsi le retire.")
@@ -733,6 +745,10 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     assert broches(page) == ["▸=max:f64"]
     tire(page, ("r1", "out"), ("P", "=max"))
     expect(page.locator(".wire")).to_have_count(1)
+    page.mouse.click(*wire_at(page, page.locator(".wire").get_attribute("data-id")))
+    expect(inspector(page, "wire-from")).to_have_text("lecture de « consigne »")
+    expect(inspector(page, "wire-to")).to_have_text("Propriétés de « jauge », entrée « Maximum »")
+    titre(page).click()
     # Une ligne de plus : le premier réglage pas encore lu.
     inspector(page, "inputs-more").click()
     expect(pin(page, "P", "label")).to_have_count(1)
@@ -756,18 +772,20 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
                                                    "Il se lit, sans s'écrire : il est fixé quand la fenêtre se dessine.")
     # Une autre variable : un champ a aussi un maximum, et tout élément un rang de tabulation.
     inspector(page, "ihmprop-target").select_option("v1")
-    expect(titre(page)).to_have_text("Propriétés de « consigne »")
+    expect(titre(page)).to_have_text("consigne")
     assert broches(page) == ["▸=max:f64", "tab:i32▸"]
     expect(page.locator(".wire")).to_have_count(1)
     # Un décor : il n'a pas de maximum.
     inspector(page, "ihmprop-sort").select_option("decor")
-    expect(titre(page)).to_have_text("Propriétés du décor « Mesure »")
+    expect(titre(page)).to_have_text("Texte1")
     expect(page.locator(".toast.info")).to_have_text("Un fil n'a pas pu suivre : il a été retiré.")
     assert broches(page) == ["tab:i32▸"]
     expect(page.locator(".wire")).to_have_count(0)
-    assert choix(page, "ihmprop-target") == ["Mesure (Texte)", "d2 (Cadre)"]
+    assert signe(page) == ("text", "decor")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Décor « Texte1 »")
+    assert choix(page, "ihmprop-target") == ["Texte1 : Mesure", "Cadre1 : un cadre", "Texte2 : Mesure faite toutes les dix sec…", "Texte3 : un texte"]
     assert choix(page, "ihmprop-0") == ["Texte", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
-    assert champ(page, "ihmprop-target") == ("Décor", "Un texte ou un cadre de la face-avant de ce VI.")
+    assert champ(page, "ihmprop-target") == ("ID", "Le texte ou le cadre de la face-avant de ce VI qui a cet ID : celui de sa fiche.")
     data, noeuds = enregistre(srv, page)
     assert data["format"] == 47 and noeuds == {"P": {"decor": "d1", "items": ["tab"]}}, noeuds
 
@@ -789,10 +807,10 @@ def test_les_menus_du_noeud(app):  # noqa: F811
     cochée. Une constante créée sur un choix ou une couleur propose les valeurs que le réglage admet."""
     srv, page = app
     labo(srv, page, [prop("P", 300, 300, ["label", "max"], {"var": "v2"})])
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     # Sur la broche d'une ligne.
     page.mouse.click(*center(pin(page, "P", "max")), button="right")
-    assert lignes_du_menu(page)[:2] == ["Choisir le réglage", "Changer en écriture"]
+    assert lignes_du_menu(page)[:3] == ["Choisir le réglage", "Changer en écriture", "Retirer cette ligne"]
     sous_menu(page, "Choisir le réglage", "Unité")
     expect(pin(page, "P", "unit")).to_have_count(1)
     assert broches(page) == ["label:string▸", "unit:string▸"]
@@ -851,19 +869,19 @@ def test_les_menus_du_noeud(app):  # noqa: F811
     # Ce qu'il vise.
     titre(page).click(button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Viser").click()
-    assert lignes_du_menu(page, 1) == ["Une variable de ce VI", "Un décor de la face-avant"]
-    page.locator(".menu").nth(1).locator(":scope > .menu-item", has_text="Une variable de ce VI").click()
+    assert lignes_du_menu(page, 1) == ["Variable", "Décor"]
+    page.locator(".menu").nth(1).locator(":scope > .menu-item", has_text="Variable").click()
     assert lignes_du_menu(page, 2) == ["consigne", "✓ jauge", "marche", "stop"]
     page.locator(".menu").nth(2).locator(":scope > .menu-item", has_text="marche").click()
-    expect(titre(page)).to_have_text("Propriétés de « marche »")
+    expect(titre(page)).to_have_text("marche")
     assert broches(page) == ["label:string▸"]                                       # un interrupteur a un libellé, pas d'unité
     titre(page).click(button="right")
-    sous_menu(page, "Viser", "Un décor de la face-avant", "d2 (Cadre)")
-    expect(titre(page)).to_have_text("Propriétés du décor « d2 »")
+    sous_menu(page, "Viser", "Décor", "Cadre1")
+    expect(titre(page)).to_have_text("Cadre1")
     assert broches(page) == ["text:string▸"]
     # Une constante sur une couleur, sur un choix : les valeurs que le réglage admet.
     titre(page).click(button="right")
-    sous_menu(page, "Viser", "Une variable de ce VI", "jauge")
+    sous_menu(page, "Viser", "Variable", "jauge")
     titre(page).click()
     inspector(page, "ihmprop-0").select_option("base")
     expect(pin(page, "P", "base")).to_have_count(1)
@@ -881,7 +899,7 @@ def test_les_menus_du_noeud(app):  # noqa: F811
     inspector(page, "ihmprop-mode-0").select_option("write")
     expect(pin(page, "P", "=color")).to_have_count(1)
     page.mouse.click(*center(pin(page, "P", "=color")), button="right")
-    assert lignes_du_menu(page)[:2] == ["Choisir le réglage", "Changer en lecture"]
+    assert lignes_du_menu(page)[:3] == ["Choisir le réglage", "Changer en lecture", "Retirer cette ligne"]
     choose(page, "Créer une constante")
     expect(page.locator(".value-picker")).to_have_count(1)
     assert page.locator(".value-picker .menu-item .var-name").all_inner_texts() == ['"green"', '"red"', '"amber"', '"blue"']
@@ -903,37 +921,42 @@ NIVEAU = [{"id": "g1", "name": "niveau", "type": "f64", "default": 1}, {"id": "g
 
 
 def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
-    """Dans un projet à vue web dessinée, le nœud vise aussi un élément de la vue, par son nom, ou une variable globale. Une
+    """Dans un projet à vue web dessinée, le nœud vise aussi un élément de la vue, par son ID, ou une variable globale. Une
     variable que la face-avant montre en cadran et la vue en barre offre les réglages des deux formes. Ce qu'aucune IHM ne
     montre est marqué dans la liste des cibles, et l'analyse le signale sur le nœud."""
     srv, page = app
     cachee = [dict(e, hidden=True) if e.get("var") == "v3" else e for e in LABO_FACE]
     labo(srv, page, [prop("P", 300, 300, ["label"], {"var": "v2"})], modele=VUE_LABO, variables=NIVEAU, face_=cachee)
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     titre(page).click()
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de « jauge »")
-    assert choix(page, "ihmprop-sort") == ["Une variable de ce VI", "Une variable globale", "Un élément de la vue web", "Un décor de la face-avant"]
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
+    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor"]
     assert choix(page, "ihmprop-target") == ["consigne", "jauge", "marche (pas sur l'IHM)", "stop"]
     # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » de la barre.
     assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres", "Graduations",
                                          "Divisions", "Repère", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
-    # Un élément de la vue, par son nom : le premier d'abord, et son premier réglage.
+    # Un élément de la vue, par son ID : le premier d'abord, et son premier réglage.
     inspector(page, "ihmprop-sort").select_option("element")
-    expect(titre(page)).to_have_text("Propriétés de l'élément « titre »")
+    expect(titre(page)).to_have_text("titre")
     assert choix(page, "ihmprop-target") == ["titre (Texte)", "barre (Barre)", "niveau (Champ)", "arret (Bouton)"]
-    assert champ(page, "ihmprop-target") == ("Élément", "L'élément de la vue web qui porte ce nom : le « Nom » de sa fiche, dans « Vue web ».")
+    assert signe(page) == ("text", "decor")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Élément de la vue « titre »")
+    assert champ(page, "ihmprop-target") == ("ID", "L'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».")
     assert choix(page, "ihmprop-0") == ["Texte", "Couleur", "Taille des lettres", "Gras", "Alignement", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
     assert broches(page) == ["text:string▸"]
     inspector(page, "ihmprop-0").select_option("size")
     inspector(page, "ihmprop-target").select_option("barre")
-    expect(titre(page)).to_have_text("Propriétés de l'élément « barre »")
+    expect(titre(page)).to_have_text("barre")
     assert broches(page) == ["label:string▸"]                                       # une barre n'a pas de taille de lettres
+    assert signe(page) == ("element", "t-f64")                                       # elle montre « jauge », un f64
     assert "Sens" in choix(page, "ihmprop-0") and "Base" not in choix(page, "ihmprop-0")
     # Une variable globale : le champ qui la montre dans la vue.
     inspector(page, "ihmprop-sort").select_option("global")
-    expect(titre(page)).to_have_text("Propriétés de « niveau »")
+    expect(titre(page)).to_have_text("niveau")
     assert choix(page, "ihmprop-target") == ["niveau", "secret (pas sur l'IHM)"]
-    assert champ(page, "ihmprop-target") == ("Variable globale", "Tous les éléments qui la montrent, sur une face-avant comme sur la vue web.")
+    assert signe(page) == ("global", "t-f64")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable globale « niveau »")
+    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur la vue web.")
     assert choix(page, "ihmprop-0")[:9] == ["Libellé", "Libellé caché", "Minimum", "Maximum", "Pas", "Unité", "Décimales", "Base", "Prise en compte"]
     expect_no_error(page)
     idle(page)
@@ -941,13 +964,13 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     # Ce que rien ne montre : l'analyse le dit sur le nœud ; il offre alors les réglages de toutes les formes de son type.
     absent = " Ce nœud ne change rien, et ses lectures rendent le réglage absent."
     inspector(page, "ihmprop-target").select_option("g2")
-    expect(titre(page)).to_have_text("Propriétés de « secret »")
+    expect(titre(page)).to_have_text("secret")
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
         "Aucune IHM ne montre la variable globale « secret » : ni une face-avant, ni la vue web du projet." + absent + " Posez-la sur l'IHM, ou retirez ce nœud.")
     assert "Historique" in choix(page, "ihmprop-0") and "Sens" in choix(page, "ihmprop-0")
     inspector(page, "ihmprop-sort").select_option("var")
     inspector(page, "ihmprop-target").select_option("v3")
-    expect(titre(page)).to_have_text("Propriétés de « marche »")
+    expect(titre(page)).to_have_text("marche")
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
         "Ni la face-avant de ce VI ni la vue web « principale » ne montrent « marche »." + absent + " Posez la variable sur l'IHM, ou retirez ce nœud.")
     # « Texte » est d'un bouton, qu'une commande peut être ; « Contour » d'un voyant, qu'un indicateur peut être.
@@ -993,7 +1016,7 @@ def test_une_variable_visee_tient_au_vi(app):  # noqa: F811
     page.locator('.node[data-id="w2"]').click()
     page.keyboard.press("Delete")
     expect(page.locator('.node[data-id="w2"]')).to_have_count(0)
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     save(page)
     assert noms(srv) == ["consigne", "jauge", "marche", "stop"]
     box = page.locator("#canvas").bounding_box()
@@ -1017,7 +1040,7 @@ def test_une_variable_visee_tient_au_vi(app):  # noqa: F811
     data, _ = enregistre(srv, page)
     assert noms(srv) == ["consigne", "marche", "stop"] and data["format"] < 47
     page.keyboard.press("Control+z")
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     data, noeuds = enregistre(srv, page)
     assert noms(srv) == ["consigne", "jauge", "marche", "stop"] and data["format"] == 47 and noeuds["P"]["var"] == "v2"
 
@@ -1029,7 +1052,7 @@ def test_une_variable_visee_tient_au_vi(app):  # noqa: F811
     inspector(page, "var-name").fill("consigne")
     inspector(page, "var-name").press("Enter")
     expect(page.locator(".toast.info")).to_contain_text("Une variable « consigne » existait déjà : « jauge » l'a rejointe")
-    expect(titre(page)).to_have_text("Propriétés de « consigne »")
+    expect(titre(page)).to_have_text("consigne")
     assert broches(page) == ["▸=label:string", "max:f64▸"]
     _, noeuds = enregistre(srv, page)
     assert noeuds == {"P": {"var": "v1", "items": ["=label", "max"]}} and noms(srv) == ["consigne", "marche", "stop"], (noeuds, noms(srv))
@@ -1046,7 +1069,7 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
     local = ([const("c1", "f64", 2, 40, 40), wr("wm", "m1", 240, 44), prop("PM", 420, 40, ["label"], {"var": "m1"})], [wire(1, ("c1", "out"), ("wm", "in"))],
              [var("m1", "mémoire", "f64", "local", 0)], [{"var": "m1", "x": 40, "y": 30}])
     labo(srv, page, [prop("P", 300, 300, ["=max", "label"], {"var": "v2"}), boucle], vis={"Autre": ([], [], []), "Local": local}, variables=NIVEAU)
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     titre(page).click()
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "P")
     page.keyboard.press("Control+c")
@@ -1055,7 +1078,7 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
     page.mouse.move(*center(page.locator("#canvas")))
     page.locator("#canvas").focus()
     page.keyboard.press("Control+v")
-    expect(page.locator(".node.k-member .nt-title")).to_have_text("Propriétés de « jauge »")
+    expect(page.locator(".node.k-ihmprop .nt-title")).to_have_text("jauge")
     data, noeuds = enregistre(srv, page, "Autre")
     assert [(v["name"], v["type"], v["scope"]) for v in data["variables"]] == [("jauge", "f64", "out")] and data["format"] == 47
     assert list(noeuds.values()) == [{"var": data["variables"][0]["id"], "items": ["=max", "label"]}], noeuds
@@ -1072,10 +1095,10 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
         page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
         if sorte == "var":
             titre(page).click(button="right")
-            sous_menu(page, "Viser", "Un décor de la face-avant", "Mesure (Texte)")
-            expect(titre(page)).to_have_text("Propriétés du décor « Mesure »")
+            sous_menu(page, "Viser", "Décor", "Texte1")
+            expect(titre(page)).to_have_text("Texte1")
     # Une boucle qui contient un tel nœud, de même : c'est ce qu'elle emporterait qui compte.
-    expect(titre(page, "PB")).to_have_text("Propriétés de « consigne »")
+    expect(titre(page, "PB")).to_have_text("consigne")
     page.mouse.click(*border(page, "B"), button="right")
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(refus)
@@ -1089,8 +1112,8 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
 
     # Une variable globale se vise de partout : collé dans « Autre », le nœud y vise la même, et rien n'y est créé.
     titre(page).click(button="right")
-    sous_menu(page, "Viser", "Une variable globale", "niveau")
-    expect(titre(page)).to_have_text("Propriétés de « niveau »")
+    sous_menu(page, "Viser", "Variable globale", "niveau")
+    expect(titre(page)).to_have_text("niveau")
     titre(page).click()
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "P")
     page.keyboard.press("Control+c")
@@ -1098,7 +1121,7 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
     page.mouse.move(*center(page.locator("#canvas")))
     page.locator("#canvas").focus()
     page.keyboard.press("Control+v")
-    expect(page.locator(".node.k-member .nt-title")).to_have_text(["Propriétés de « jauge »", "Propriétés de « niveau »"])
+    expect(page.locator(".node.k-ihmprop .nt-title")).to_have_text(["jauge", "niveau"])
     data, noeuds = enregistre(srv, page, "Autre")
     assert [v["name"] for v in data["variables"]] == ["jauge"] and {"global": "g1", "items": ["label"]} in noeuds.values(), noeuds
     open_vi(page, "Main", project="Labo")
@@ -1116,13 +1139,13 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
     # « mémoire », locale, n'a qu'un accès, qu'on extrait ; un nœud la vise : elle reste à ce VI, et le sous-VI l'écrit par
     # sa sortie.
     open_vi(page, "Local", project="Labo")
-    expect(titre(page, "PM")).to_have_text("Propriétés de « mémoire »")
+    expect(titre(page, "PM")).to_have_text("mémoire")
     page.locator('.node[data-id="wm"]').click(button="right")
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     page.locator(".dialog input").fill("Ecrit")
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".toast", has_text="Sous-VI « Ecrit » créé")).to_be_visible()
-    expect(titre(page, "PM")).to_have_text("Propriétés de « mémoire »")
+    expect(titre(page, "PM")).to_have_text("mémoire")
     expect(page.locator('.node[data-id="PM"]')).not_to_have_class(re.compile(r"\bmissing\b"))
     data, gardes = enregistre(srv, page, "Local")
     assert [(v["name"], v["scope"]) for v in data["variables"]] == [("mémoire", "local")] and gardes == {"PM": {"var": "m1", "items": ["label"]}}, (data["variables"], gardes)
@@ -1144,8 +1167,8 @@ def pose(page):
     """Pose « Propriétés d'un élément » depuis la palette, et rend l'identifiant du nœud."""
     place(page, "Propriétés d'un élément", 300, 300)
     page.locator("#palette-search").fill("")
-    expect(page.locator(".node.k-member.selected")).to_have_count(1)
-    return page.locator(".node.k-member.selected").get_attribute("data-id")
+    expect(page.locator(".node.k-ihmprop.selected")).to_have_count(1)
+    return page.locator(".node.k-ihmprop.selected").get_attribute("data-id")
 
 
 def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
@@ -1157,39 +1180,39 @@ def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
     # « consigne » n'est pas sur la face-avant : « jauge » est la première que l'IHM montre.
     labo(srv, page, nom="Pose1", face_=[dict(e, hidden=True) if e.get("var") == "v1" else e for e in LABO_FACE])
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page, nid)).to_have_text("jauge")
     assert inspector(page, "ihmprop-sort").input_value() == "var" and inspector(page, "ihmprop-target").input_value() == "v2"
     assert choix(page, "ihmprop-target") == ["consigne (pas sur l'IHM)", "jauge", "marche", "stop"]
     # Aucune variable du VI n'est montrée ; la vue web montre la variable globale « niveau ».
     labo(srv, page, nom="Pose2", modele=VUE_GLOBALE, variables=NIVEAU, face_=CACHEES)
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés de « niveau »")
+    expect(titre(page, nid)).to_have_text("niveau")
     assert inspector(page, "ihmprop-sort").input_value() == "global" and inspector(page, "ihmprop-target").input_value() == "g1"
     _, noeuds = enregistre(srv, page, nom="Pose2")
     assert noeuds == {nid: {"global": "g1", "items": ["label"]}}, noeuds
     # La vue ne montre aucune variable : son premier élément, un texte.
     labo(srv, page, nom="Pose3", modele=VUE_TEXTE, variables=NIVEAU, face_=CACHEES)
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés de l'élément « titre »")
+    expect(titre(page, nid)).to_have_text("titre")
     assert broches(page, nid) == ["text:string▸"]
     # Ni vue, ni variable montrée : la première variable du VI, et la fiche dit qu'elle n'est pas sur l'IHM.
     labo(srv, page, nom="Pose4", face_=CACHEES, ihm=False,
          vis={"Decor": ([], [], [], [{"id": "d1", "kind": "text", "x": 20, "y": 20, "text": "Seul"}]), "Vide": ([], [], [])})
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés de « consigne »")
+    expect(titre(page, nid)).to_have_text("consigne")
     assert choix(page, "ihmprop-target") == ["consigne (pas sur l'IHM)", "jauge (pas sur l'IHM)", "marche (pas sur l'IHM)", "stop (pas sur l'IHM)"]
     # Un VI sans variable, dont la face-avant a un décor.
     open_vi(page, "Decor", project="Pose4")
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés du décor « Seul »")
-    assert inspector(page, "ihmprop-sort").input_value() == "decor" and choix(page, "ihmprop-sort") == ["Un décor de la face-avant"]
+    expect(titre(page, nid)).to_have_text("Texte1")
+    assert inspector(page, "ihmprop-sort").input_value() == "decor" and choix(page, "ihmprop-sort") == ["Décor"]
     assert broches(page, nid) == ["text:string▸"]
     # Un VI sans rien : le nœud est nu.
     open_vi(page, "Vide", project="Pose4")
     nid = pose(page)
-    expect(titre(page, nid)).to_have_text("Propriétés")
+    expect(titre(page, nid)).to_have_text("à choisir")
     expect(page.locator(f'.node[data-id="{nid}"]')).to_have_class(re.compile(r"\bmissing\b"))
-    assert page.locator(f'.node[data-id="{nid}"] title').first.text_content() == "Propriétés d'un élément de l'IHM : cible à choisir"
+    assert page.locator(f'.node[data-id="{nid}"] title').first.text_content() == "Propriétés : cible à choisir" and signe(page, nid) == ("var", "t-unknown")
     assert broches(page, nid) == []
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible à choisir")
     expect(inspector(page, "ihmprop-none")).to_have_text(
@@ -1214,12 +1237,12 @@ def fautes(page):
 
 
 def test_une_cible_qui_n_existe_plus(app):  # noqa: F811
-    """Le décor qu'un nœud vise est supprimé de la face-avant : le nœud reste, marqué, et dit qu'il vise « un décor ? » ; sa
+    """Le décor qu'un nœud vise est supprimé de la face-avant : le nœud reste, marqué, et son titre est « décor ? » ; sa
     fiche montre la cible introuvable dans la liste, l'analyse dit quoi faire. Une autre cible, choisie dans la fiche, le
     répare ; annuler la suppression aussi."""
     srv, page = app
     labo(srv, page, [prop("P", 300, 300, ["text"], {"decor": "d1"})])
-    expect(titre(page)).to_have_text("Propriétés du décor « Mesure »")
+    expect(titre(page)).to_have_text("Texte1")
     expect(page.locator('.node[data-id="P"]')).not_to_have_class(re.compile(r"\bmissing\b"))
     face(page)
     modifier(page)
@@ -1231,28 +1254,28 @@ def test_une_cible_qui_n_existe_plus(app):  # noqa: F811
     expect(decor).to_have_count(0)
     page.keyboard.press("Control+e")
     expect(page.locator("#face")).to_be_hidden()
-    expect(titre(page)).to_have_text("Propriétés d'un décor ?")
+    expect(titre(page)).to_have_text("décor ?")
     expect(page.locator('.node[data-id="P"]')).to_have_class(re.compile(r"\bmissing\b"))
-    assert page.locator('.node[data-id="P"] title').first.text_content() == "Propriétés d'un élément de l'IHM : cible à choisir"
+    assert page.locator('.node[data-id="P"] title').first.text_content() == "Propriétés d'un décor ? : cible à choisir"
     titre(page).click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible introuvable")
-    assert inspector(page, "ihmprop-target").input_value() == "d1" and choix(page, "ihmprop-target") == ["d1 (introuvable)", "d2 (Cadre)"]
-    expect(fautes(page)).to_have_text(["La face-avant de ce VI n'a pas, ou n'a plus, de décor « d1 ». Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."])
+    assert inspector(page, "ihmprop-target").input_value() == "d1" and choix(page, "ihmprop-target") == ["(introuvable)", "Cadre1 : un cadre"]
+    expect(fautes(page)).to_have_text(["Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI. Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."])
     # Une autre cible le répare.
     inspector(page, "ihmprop-target").select_option("d2")
-    expect(titre(page)).to_have_text("Propriétés du décor « d2 »")
+    expect(titre(page)).to_have_text("Cadre1")
     expect(page.locator('.node[data-id="P"]')).not_to_have_class(re.compile(r"\bmissing\b"))
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages du décor « d2 »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Décor « Cadre1 »")
     expect(fautes(page)).to_have_count(0)
-    assert choix(page, "ihmprop-target") == ["d2 (Cadre)"]
+    assert choix(page, "ihmprop-target") == ["Cadre1 : un cadre"] and signe(page) == ("frame", "decor")
     expect_no_error(page)
     _, noeuds = enregistre(srv, page)
     assert noeuds == {"P": {"decor": "d2", "items": ["text"]}}, noeuds
     # Annuler : la cible d'avant, introuvable ; puis le décor revient, et le nœud le vise de nouveau.
     page.keyboard.press("Control+z")
-    expect(titre(page)).to_have_text("Propriétés d'un décor ?")
+    expect(titre(page)).to_have_text("décor ?")
     page.keyboard.press("Control+z")
-    expect(titre(page)).to_have_text("Propriétés du décor « Mesure »")
+    expect(titre(page)).to_have_text("Texte1")
     expect(page.locator('.node[data-id="P"]')).not_to_have_class(re.compile(r"\bmissing\b"))
 
 
@@ -1268,10 +1291,10 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
               prop("Q1", 300, 400, ["max"], {"var": "v9"}), prop("Q2", 300, 460, ["max"], {"global": "g9"}), prop("Q3", 300, 520, ["text"], {"element": "fantome"}),
               prop("R", 560, 280, ["=tab", "max", "=inconnu"], {"var": "v2"})]
     labo(srv, page, noeuds, nom="Main1")
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     assert broches(page) == ["max:f64▸", "inconnu:unknown▸", "▸=tab:i32"]
     titre(page).click()
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de « jauge »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
     assert inspector(page, "ihmprop-1").input_value() == "inconnu" and choix(page, "ihmprop-1")[0] == "inconnu (pas un réglage de cette cible)"
     assert inspector(page, "ihmprop-2").input_value() == "tab" and choix(page, "ihmprop-2")[0] == "Rang de tabulation (ne s'écrit pas)"
     assert choix(page, "ihmprop-mode-1") == ["Lecture"] and choix(page, "ihmprop-mode-2") == ["Lecture", "Écriture"]
@@ -1291,27 +1314,26 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
     # Une autre cible ne garde que les lignes qui valent : ni l'écriture de ce qui ne s'écrit pas, ni le réglage inconnu.
     assert broches(page, "R") == ["▸=tab:i32", "max:f64▸", "▸=inconnu:unknown"] and rangees(page, "R") == ["Rang de tabulation", "Maximum", "inconnu"]
     titre(page, "R").click(button="right")
-    sous_menu(page, "Viser", "Une variable de ce VI", "consigne")
-    expect(titre(page, "R")).to_have_text("Propriétés de « consigne »")
+    sous_menu(page, "Viser", "Variable", "consigne")
+    expect(titre(page, "R")).to_have_text("consigne")
     assert broches(page, "R") == ["max:f64▸"]
     # Les cibles que rien ne déclare.
-    for nid, dit, liste in (("Q1", "Propriétés d'une variable ?", ["v9 (introuvable)", "consigne", "jauge", "marche", "stop"]),
-                            ("Q2", "Propriétés d'une variable globale ?", ["g9 (introuvable)"])):
+    for nid, dit, cible, liste in (("Q1", "variable ?", "v9", ["(introuvable)", "consigne", "jauge", "marche", "stop"]), ("Q2", "globale ?", "g9", ["(introuvable)"])):
         expect(titre(page, nid)).to_have_text(dit)
         expect(page.locator(f'.node[data-id="{nid}"]')).to_have_class(re.compile(r"\bmissing\b"))
         titre(page, nid).click()
-        expect(inspector(page, "ihmprop-target")).to_have_value(liste[0].split(" ")[0])      # la fiche de ce nœud-ci, redessinée un instant après le clic
+        expect(inspector(page, "ihmprop-target")).to_have_value(cible)      # la fiche de ce nœud-ci, redessinée un instant après le clic
         expect(page.locator("#inspector .insp-kind")).to_have_text("Cible introuvable")
         assert choix(page, "ihmprop-target") == liste, choix(page, "ihmprop-target")
         # Rien ne dit sa forme : sa ligne garde son nom, et la fiche offre les réglages de toutes les formes.
         offerts = choix(page, "ihmprop-0")
         assert rangees(page, nid) == ["Maximum"] and all(r in offerts for r in ("Maximum", "Historique", "Action mécanique", "Sens")), offerts
-    assert choix(page, "ihmprop-sort") == ["Une variable de ce VI", "Une variable globale", "Un décor de la face-avant"]   # la sorte du moment reste offerte
+    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Décor"]   # la sorte du moment reste offerte
     # Un élément de vue web, sans vue dessinée.
-    expect(titre(page, "Q3")).to_have_text("Propriétés de l'élément « fantome »")
+    expect(titre(page, "Q3")).to_have_text("fantome")
     expect(page.locator('.node[data-id="Q3"]')).not_to_have_class(re.compile(r"\bmissing\b"))
     titre(page, "Q3").click()
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de l'élément « fantome »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Élément de la vue « fantome »")
     expect(inspector(page, "ihmprop-target")).to_have_value("fantome")
     assert choix(page, "ihmprop-target") == ["fantome"]
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
@@ -1325,15 +1347,15 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
 
     # Avec une vue dessinée, qui n'a pas cet élément.
     labo(srv, page, [prop("Q3", 300, 300, ["text"], {"element": "fantome"})], modele=VUE_LABO, nom="Main2")
-    expect(titre(page, "Q3")).to_have_text("Propriétés de l'élément « fantome »")
+    expect(titre(page, "Q3")).to_have_text("fantome")
     expect(page.locator('.node[data-id="Q3"]')).to_have_class(re.compile(r"\bmissing\b"))
     titre(page, "Q3").click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible introuvable")
     assert choix(page, "ihmprop-target") == ["fantome (introuvable)", "titre (Texte)", "barre (Barre)", "niveau (Champ)", "arret (Bouton)"]
-    expect(fautes(page)).to_have_text(["La vue web « principale » n'a pas, ou n'a plus, d'élément nommé « fantome ». Choisissez la cible de ce nœud dans sa fiche, ou "
-                                       "supprimez-le. Ou redonnez ce nom à l'élément, dans l'éditeur de la vue."])
+    expect(fautes(page)).to_have_text(["La vue web « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans sa fiche, ou "
+                                       "supprimez-le. Ou redonnez cet ID à l'élément, dans l'éditeur de la vue."])
     inspector(page, "ihmprop-target").select_option("titre")
-    expect(titre(page, "Q3")).to_have_text("Propriétés de l'élément « titre »")
+    expect(titre(page, "Q3")).to_have_text("titre")
     expect(page.locator('.node[data-id="Q3"]')).not_to_have_class(re.compile(r"\bmissing\b"))
     expect(fautes(page)).to_have_count(0)
 
@@ -1342,12 +1364,12 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
     ombre = ([rd("ro", "g1", 40, 40), prop("P", 300, 300, ["label"], {"var": "g1"})], [], [var("g1", "locale", "f64", "in", 0)], [{"var": "g1", "x": 40, "y": 30}])
     labo(srv, page, vis={"Ombre": ombre}, variables=NIVEAU, nom="Main3")
     open_vi(page, "Ombre", project="Main3")
-    expect(titre(page)).to_have_text("Propriétés de « locale »")
+    expect(titre(page)).to_have_text("locale")
     titre(page).click()
     expect(inspector(page, "ihmprop-target")).to_have_value("g1")
     assert choix(page, "ihmprop-target") == ["locale"]
     inspector(page, "ihmprop-sort").select_option("global")
-    expect(titre(page)).to_have_text("Propriétés de « secret »")
+    expect(titre(page)).to_have_text("secret")
     assert choix(page, "ihmprop-target") == ["secret (pas sur l'IHM)"]
 
 
@@ -1368,7 +1390,7 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     chaque réglage lu, et écrit s'il s'écrit. Une ligne retirée laisse tomber son fil, et on le dit ; annuler la ramène."""
     srv, page = app
     labo(srv, page, [prop("P", 300, 300, ["label"], {"var": "v2"})])
-    expect(titre(page)).to_have_text("Propriétés de « jauge »")
+    expect(titre(page)).to_have_text("jauge")
     titre(page).click()
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "P")
     poignee(page, "P", 44)
@@ -1400,13 +1422,329 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     assert noeuds == {"P": {"var": "v2", "items": ["label", "max"]}}, noeuds
 
 
+def croix(page, k):
+    """La croix de la k-ième ligne d'un nœud, dans sa fiche."""
+    return inspector(page, f"item-remove-{k}")
+
+
+def test_la_croix_d_une_ligne(app):  # noqa: F811
+    """Dans la fiche, une croix à côté de chaque ligne retire celle-là, où qu'elle soit : les autres gardent leur réglage,
+    leur sens et leur fil ; le fil de la ligne retirée tombe, et on le dit. La dernière qui reste ne se retire pas. Le clic
+    droit sur une ligne du nœud, sur sa rangée ou sur sa broche, offre la même action ; sur le titre, aucune ligne n'est
+    désignée. Annuler ramène la ligne et son fil."""
+    srv, page = app
+    labo(srv, page, [prop("P", 300, 300, ["=max", "label", "=unit", "digits"], {"var": "v2"}), const("cu", "string", "V", 40, 300)],
+         [wire(1, ("r1", "out"), ("P", "=max")), wire(2, ("cu", "out"), ("P", "=unit")), wire(3, ("P", "digits"), ("w2", "in"))])
+    toutes = ["▸=max:f64", "label:string▸", "▸=unit:string", "digits:i32▸"]
+    titre(page).click()
+    expect(croix(page, 3)).to_have_count(1)
+    assert broches(page) == toutes
+    assert [(croix(page, k).inner_text(), croix(page, k).get_attribute("aria-label"), croix(page, k).get_attribute("title")) for k in range(4)] == [
+        ("×", f"Retirer la ligne {k + 1}", "Retirer cette ligne") for k in range(4)]
+    # La deuxième, sans fil : elle s'en va, les autres restent où elles sont.
+    croix(page, 1).click()
+    expect(page.locator('.pin[data-node="P"]')).to_have_count(3)
+    assert broches(page) == ["▸=max:f64", "▸=unit:string", "digits:i32▸"]
+    expect(page.locator(".wire")).to_have_count(3)
+    expect(page.locator(".toast")).to_have_count(0)
+    # La première : son fil tombe, et lui seul.
+    croix(page, 0).click()
+    expect(page.locator(".wire")).to_have_count(2)
+    expect(page.locator(".toast.info")).to_have_text("Un fil n'a pas pu suivre : il a été retiré.")
+    assert broches(page) == ["▸=unit:string", "digits:i32▸"]
+    # Au clavier, jusqu'à la dernière, qui ne se retire pas.
+    croix(page, 1).focus()
+    page.keyboard.press("Enter")
+    expect(page.locator('.pin[data-node="P"]')).to_have_count(1)
+    assert broches(page) == ["▸=unit:string"]
+    expect(croix(page, 0)).to_be_disabled()
+    assert croix(page, 0).get_attribute("title") == "La seule ligne du nœud : elle ne se retire pas"
+    page.mouse.click(*center(pin(page, "P", "=unit")), button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Retirer cette ligne")).to_be_disabled()
+    page.keyboard.press("Escape")
+    # Annuler, trois fois : les quatre lignes et les trois fils.
+    for reste in (2, 3, 4):
+        page.keyboard.press("Control+z")
+        expect(page.locator('.pin[data-node="P"]')).to_have_count(reste)
+    expect(page.locator(".wire")).to_have_count(3)
+    assert broches(page) == toutes
+    # Le clic droit : sur une rangée, puis sur une broche ; pas sur le titre.
+    page.locator('.node[data-id="P"] .nt-pin', has_text="Unité").click(button="right")
+    assert "Changer en lecture" in lignes_du_menu(page)
+    choose(page, "Retirer cette ligne")
+    expect(pin(page, "P", "=unit")).to_have_count(0)
+    page.mouse.click(*center(pin(page, "P", "label")), button="right")
+    choose(page, "Retirer cette ligne")
+    expect(pin(page, "P", "label")).to_have_count(0)
+    assert broches(page) == ["▸=max:f64", "digits:i32▸"]
+    expect(page.locator(".wire")).to_have_count(2)
+    titre(page).click(button="right")
+    assert "Retirer cette ligne" not in lignes_du_menu(page) and "Retirer le dernier réglage" in lignes_du_menu(page), lignes_du_menu(page)
+    page.keyboard.press("Escape")
+    data, noeuds = enregistre(srv, page)
+    assert noeuds == {"P": {"var": "v2", "items": ["=max", "digits"]}} and len(data["diagram"]["wires"]) == 2, noeuds
+    # Deux clics coup sur coup, la fiche pas encore refaite : le nœud garde sa dernière ligne.
+    titre(page).click()
+    expect(croix(page, 1)).to_have_count(1)
+    croix(page, 0).evaluate("(b) => { b.click(); b.click(); }")
+    expect(page.locator('.pin[data-node="P"]')).to_have_count(1)
+    assert broches(page) == ["digits:i32▸"]
+
+
+def peint(page, nid):
+    """Ce qui peint un nœud « Propriétés », tel que le navigateur le calcule, et tout ce qui y est écrit."""
+    return page.evaluate("""(id) => {
+        const n = document.querySelector('.node[data-id="' + id + '"]');
+        const lu = (quoi, cle) => getComputedStyle(n.querySelector(quoi))[cle];
+        const { x, y, width, height } = n.querySelector('.aim-sign').getBBox();
+        return { onglet: lu('.aim-tab', 'fill'), trait: lu('.body', 'stroke'), signe: lu('.aim-sign', 'stroke'), titre: lu('.nt-title', 'fill'),
+                 dessin: [x, y, x + width, y + height], trace: n.querySelector('.aim-sign').getAttribute('d'), large: n.querySelector('.body').width.baseVal.value,
+                 ecrit: [...n.querySelectorAll('.nt-title, .nt-pin')].map((e) => e.textContent) };
+    }""", nid)
+
+
+def couleur(page, nom):
+    """Une couleur de la feuille de style de l'éditeur, telle qu'elle se calcule dans le thème du moment."""
+    return page.evaluate("""(nom) => {
+        const e = document.createElement('i');
+        e.style.color = 'var(' + nom + ')';
+        document.body.append(e);
+        const c = getComputedStyle(e).color;
+        e.remove();
+        return c;
+    }""", nom)
+
+
+def test_l_aspect_du_noeud(app):  # noqa: F811
+    """Le nœud n'écrit que l'ID de ce qu'il vise, et ses lignes : le mot « Propriétés » n'y est pas. Le reste se voit. Un
+    onglet plein et le trait du nœud prennent la couleur du type de la variable visée ; l'onglet porte deux curseurs pour
+    une variable du VI, un globe pour une variable globale. Un décor est gris : un T pour un texte, un cadre pour un cadre.
+    Une cible perdue a son titre en rouge. De même dans le thème sombre. Dans la palette, les deux curseurs aussi."""
+    srv, page = app
+    labo(srv, page, [prop("A", 300, 240, ["max"], {"var": "v2"}), prop("B", 300, 300, ["label"], {"var": "v3"}), prop("G", 300, 360, ["label"], {"global": "g1"}),
+                     prop("T", 480, 240, ["text"], {"decor": "d1"}), prop("C", 480, 300, ["text"], {"decor": "d2"}), prop("X", 480, 360, ["max"], {"var": "v9"}),
+                     prop("F", 300, 420, ["text"], {"decor": "d3"})],
+         variables=NIVEAU, face_=LABO_FACE + [{"id": "d3", "kind": "text", "name": "fin", "x": 300, "y": 300, "text": "Mesures finies"}])
+    expect(titre(page, "G")).to_have_text("niveau")
+    dit = {nid: (peint(page, nid)["ecrit"], *signe(page, nid)) for nid in "ABGTCX"}
+    assert dit == {"A": (["jauge", "Maximum"], "var", "t-f64"), "B": (["marche", "Libellé"], "var", "t-bool"), "G": (["niveau", "Libellé"], "global", "t-f64"),
+                   "T": (["Texte1", "Texte"], "text", "decor"), "C": (["Cadre1", "Texte"], "frame", "decor"), "X": (["variable ?", "Maximum"], "var", "t-unknown")}, dit
+    for theme in ("light", "dark"):
+        page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+        for nid, nom in (("A", "--t-f64"), ("B", "--t-bool"), ("G", "--t-f64"), ("T", "--slate"), ("C", "--slate"), ("X", "--t-unknown")):
+            vu = peint(page, nid)
+            assert vu["onglet"] == couleur(page, nom) and vu["signe"] == couleur(page, "--on-color"), (theme, nid, vu)
+            assert vu["trait"] == couleur(page, "--err" if nid == "X" else nom), (theme, nid, vu)
+            assert vu["titre"] == couleur(page, "--err" if nid == "X" else "--ink"), (theme, nid, vu)
+    # Un pictogramme par sorte, qui tient dans son onglet ; un nœud à peine plus large que ce qu'il écrit : le moindre bloc du
+    # diagramme fait 80 points, un ID court en fait moins.
+    vus = {nid: peint(page, nid) for nid in "ABGTCF"}
+    assert vus["A"]["trace"] == vus["B"]["trace"] and vus["T"]["trace"] == vus["F"]["trace"]
+    assert len({vus[nid]["trace"] for nid in "AGTC"}) == 4, vus
+    for nid, vu in vus.items():
+        assert min(vu["dessin"]) >= 0 and max(vu["dessin"]) <= 11, (nid, vu)
+    larges = {nid: vu["large"] for nid, vu in vus.items()}
+    assert max(larges.values()) <= 80 and larges["F"] < 80, larges
+    page.locator("#palette-search").fill("propriétés d'un élément")
+    tuile = page.locator(".pal-item", has=page.locator(".pal-name", has_text="Propriétés d'un élément")).first
+    expect(tuile.locator("svg path")).to_have_attribute("d", page.locator('.node[data-id="A"] .aim-sign').get_attribute("d"))
+    page.locator("#palette-search").fill("")
+
+
+def onglets(page):
+    """Les onglets de « Labo », dans leur ordre : leur nom, « • » pour un onglet modifié, « > » devant celui qui est affiché."""
+    return page.locator('.tab[title^="Labo / "]').evaluate_all("""(l) => l.map((e) => (e.classList.contains('active') ? '>' : '') + e.querySelector('.tab-name').textContent
+        + (e.querySelector('.dot-dirty') ? '•' : ''))""")
+
+
+def onglet(page, nom):
+    """L'onglet d'un VI de « Labo », ou celui de sa vue."""
+    return page.locator(f'.tab[title="Labo / {nom}"]')
+
+
+def renomme(page, ancien, nouveau):
+    """Dans l'onglet de la vue, choisit un élément et change son ID dans sa fiche."""
+    choisit(page, ancien)
+    regle(page, "vi-id", nouveau)
+    expect(inspector(page, "vi-id")).to_have_value(nouveau)
+
+
+def dit_et_efface(page, texte):
+    """Attend le message texte, et retire ceux qui sont affichés."""
+    expect(page.locator(".toast.info").last).to_have_text(texte)
+    page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
+
+
+def vises(srv, vi):
+    """Les éléments que visent les nœuds « Propriétés » d'un VI enregistré, structures comprises."""
+    with open(os.path.join(srv.workspace, "Labo", vi + ".vi.json"), encoding="utf-8") as f:
+        texte = f.read()
+    return re.findall(r'"element":\s*"([^"]*)"', texte)
+
+
+def suivi(srv, page):
+    """Le projet de deux VI qui visent l'élément « titre » de la vue : « Main », ouvert, par un nœud de la feuille et par un
+    nœud dans une boucle ; « Autre », fermé. « Tiers » en vise un autre."""
+    boucle = struct("B", "while", 60, 420, 320, 170, frames=[([prop("PB", 40, 30, ["text"], {"element": "titre"}), rd("rb", "v4", 40, 100)], [wire(1, ("rb", "out"), ("B", "stop"))])])
+    labo(srv, page, [prop("P", 300, 300, ["text"], {"element": "titre"}), prop("Q", 480, 300, ["label"], {"element": "barre"}), boucle], modele=VUE_LABO, variables=NIVEAU,
+         vis={"Autre": ([prop("A", 300, 300, ["text"], {"element": "titre"})], [], []), "Tiers": ([prop("T", 300, 300, ["label"], {"element": "barre"})], [], [])})
+    expect(titre(page)).to_have_text("titre")
+    expect_no_error(page)
+    ouvre_la_vue(page, "Labo")
+    idle(page)
+
+
+def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
+    """Un élément de la vue web change d'ID : les nœuds « Propriétés » qui le visent suivent, dans tous les VI du projet, et
+    l'on dit lesquels. Ceux des VI ouverts, structures comprises ; ceux d'un VI fermé, qui s'ouvre derrière la vue, modifié,
+    sans que rien s'écrive. Un VI qui n'en vise aucun reste fermé. Le projet reste sans faute, et tout s'enregistre
+    ensemble. Annuler dans la vue ramène l'ID, et les nœuds avec lui ; ni annuler ni rétablir, dans un VI, ne ramène un ID
+    que la vue n'a plus. Un ID refusé ne change rien ; un élément passé devant les autres n'a pas changé d'ID."""
+    srv, page = app
+    suivi(srv, page)
+    assert onglets(page) == ["Main", ">Vue web"]
+    # « titre », le premier du dessin, passe devant : chacun change de place dans la vue, aucun nœud ne bouge.
+    choisit(page, "titre")
+    inspector(page, "vi-front").click()
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert onglets(page) == ["Main", ">Vue web•"]
+    expect(page.locator(".toast")).to_have_count(0)
+    page.keyboard.press("Control+z")
+    renomme(page, "titre", "entete")
+    dit_et_efface(page, "« titre » devient « entete » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    assert vises(srv, "Main") == ["titre", "barre", "titre"] and vises(srv, "Autre") == ["titre"]          # rien n'est écrit
+    expect_no_error(page)
+    # Refusés : le nœud garde sa cible.
+    for refuse, dit in (("barre", "Un autre élément a déjà l'ID « barre »."), ("", "Un élément a toujours un ID.")):
+        regle(page, "vi-id", refuse)
+        expect(page.locator(".toast.error").last).to_have_text(dit)
+        expect(inspector(page, "vi-id")).to_have_value("entete")
+        page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
+    # Annuler, rétablir : dans la vue.
+    page.keyboard.press("Control+z")
+    dit_et_efface(page, "« entete » devient « titre » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    page.keyboard.press("Control+y")
+    dit_et_efface(page, "« titre » devient « entete » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    par_le_menu(page, "m-save-all", "fichier")
+    expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    assert vises(srv, "Main") == ["entete", "barre", "entete"] and vises(srv, "Autre") == ["entete"] and vises(srv, "Tiers") == ["barre"]
+    # Dans « Main » : les titres des nœuds ; puis une modification, un autre changement d'ID, et la modification s'annule.
+    open_vi(page, "Main", project="Labo")
+    expect(titre(page)).to_have_text("entete")
+    expect(titre(page, "PB")).to_have_text("entete")
+    expect(titre(page, "Q")).to_have_text("barre")
+    assert signe(page) == ("text", "decor") and signe(page, "Q") == ("element", "t-f64")
+    titre(page).click()
+    inspector(page, "ihmprop-0").select_option("size")
+    expect(pin(page, "P", "size")).to_have_count(1)
+    ouvre_la_vue(page, "Labo")
+    renomme(page, "entete", "mot")
+    dit_et_efface(page, "« entete » devient « mot » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    open_vi(page, "Main", project="Labo")
+    expect(titre(page)).to_have_text("mot")
+    page.keyboard.press("Control+z")
+    expect(pin(page, "P", "text")).to_have_count(1)
+    expect(titre(page)).to_have_text("mot")
+    expect(titre(page, "PB")).to_have_text("mot")
+    page.keyboard.press("Control+y")
+    expect(pin(page, "P", "size")).to_have_count(1)
+    expect(titre(page)).to_have_text("mot")
+    # De même pour ce que rétablira Ctrl+Y : annulée d'abord, l'ID changé ensuite, puis refaite.
+    page.keyboard.press("Control+z")
+    expect(pin(page, "P", "text")).to_have_count(1)
+    onglet(page, "Vue web").click()
+    renomme(page, "mot", "mots")
+    dit_et_efface(page, "« mot » devient « mots » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    open_vi(page, "Main", project="Labo")
+    page.keyboard.press("Control+y")
+    expect(pin(page, "P", "size")).to_have_count(1)
+    expect(titre(page)).to_have_text("mots")
+    expect(titre(page, "PB")).to_have_text("mots")
+    expect_no_error(page)
+
+
+def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
+    """Deux ID donnés l'un après l'autre, plus vite que ne s'ouvre un VI fermé : ses nœuds prennent le dernier. La vue fermée
+    sans l'enregistrer, ses éléments ont de nouveau l'ID de son fichier : les nœuds reviennent avec eux, et on le dit ; de
+    même quand on ferme les autres onglets que celui d'un VI. Enregistrée, elle se ferme sans rien ramener. Tout fermé sans
+    enregistrer : rien ne se rouvre, rien n'est écrit."""
+    srv, page = app
+    suivi(srv, page)
+    # « Autre » se fait attendre : sa lecture, demandée par le premier ID, ne revient qu'une fois le second donné.
+    retenues = []
+    page.route(re.compile(r"/api/vi\?.*vi=Autre"), lambda route: route.continue_() if len(retenues) > 1 else retenues.append(route))
+    with page.expect_request(re.compile(r"/api/vi\?.*vi=Autre")):
+        renomme(page, "titre", "un")
+    renomme(page, "un", "deux")
+    assert len(retenues) == 1 and onglets(page) == ["Main•", ">Vue web•"]
+    retenues.append(None)                                                          # la suite passe sans attendre
+    retenues[0].continue_()
+    dit_et_efface(page, "« un » devient « deux » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    page.unroute_all()
+    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    open_vi(page, "Autre", project="Labo")
+    expect(titre(page, "A")).to_have_text("deux")
+    expect_no_error(page)
+
+    def ferme(nom, geste):
+        onglet(page, nom).click(button="right")
+        page.locator(".menu > .menu-item", has_text=re.compile(f"^{geste}")).first.click()
+        page.locator(".dialog button", has_text="Fermer sans enregistrer").click()
+        expect(page.locator(".dialog")).to_have_count(0)
+
+    ferme("Vue web", "Fermer")
+    dit_et_efface(page, "« deux » redevient « titre » : les nœuds « Propriétés » de « Main », « Autre » suivent.")
+    expect(titre(page, "A")).to_have_text("titre")
+    open_vi(page, "Main", project="Labo")
+    expect(titre(page)).to_have_text("titre")
+    expect(titre(page, "PB")).to_have_text("titre")
+    expect_no_error(page)
+    # De nouveau ; et tout se ferme, sauf « Main ».
+    ouvre_la_vue(page, "Labo")
+    renomme(page, "titre", "trois")
+    dit_et_efface(page, "« titre » devient « trois » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    idle(page)
+    ferme("Main", "Fermer les autres")
+    dit_et_efface(page, "« trois » redevient « titre » : les nœuds « Propriétés » de « Main » suivent.")
+    assert onglets(page) == [">Main•"]
+    expect(titre(page)).to_have_text("titre")
+    idle(page)
+    expect_no_error(page)
+    # Enregistrée, la vue se ferme sans rien demander, et les nœuds gardent l'ID nouveau : c'est celui de son fichier.
+    ouvre_la_vue(page, "Labo")
+    renomme(page, "titre", "quatre")
+    dit_et_efface(page, "« titre » devient « quatre » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    par_le_menu(page, "m-save-all", "fichier")
+    expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    idle(page)
+    page.locator(".tab.active").click(button="middle")
+    expect(page.locator(".tab")).to_have_count(2)
+    open_vi(page, "Main", project="Labo")
+    idle(page)
+    expect(page.locator(".toast.info")).to_have_count(0)
+    expect(titre(page)).to_have_text("quatre")
+    assert onglets(page) == [">Main", "Autre"]
+    expect_no_error(page)
+    # Un dernier ID, puis tout se ferme.
+    ouvre_la_vue(page, "Labo")
+    renomme(page, "quatre", "cinq")
+    dit_et_efface(page, "« quatre » devient « cinq » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    idle(page)
+    ferme("Vue web", "Tout fermer")
+    idle(page)
+    expect(page.locator(".tab")).to_have_count(0)
+    expect(page.locator(".toast")).to_have_count(0)
+    assert vises(srv, "Main") == ["quatre", "barre", "quatre"] and vises(srv, "Autre") == ["quatre"]
+
+
 def test_une_globale_visee_se_montre_depuis_la_face_avant(app):  # noqa: F811
     """Sur la face-avant, l'élément d'une variable globale offre « Montrer sur le diagramme » dès qu'un nœud « Propriétés »
     de ce VI la vise, même sans accès : il mène au nœud. Le nœud supprimé, plus rien de ce diagramme ne la touche, et la
     ligne n'est plus offerte."""
     srv, page = app
     labo(srv, page, [prop("PG", 300, 300, ["label"], {"global": "g1"})], variables=NIVEAU, face_=LABO_FACE + [{"global": "g1", "x": 40, "y": 240}])
-    expect(titre(page, "PG")).to_have_text("Propriétés de « niveau »")
+    expect(titre(page, "PG")).to_have_text("niveau")
     face(page)
     element = page.locator('.face-item[data-key="g:g1"]')
     element.click(button="right")
@@ -1432,7 +1770,7 @@ def test_une_globale_visee_tient_au_projet(app):  # noqa: F811
     srv, page = app
     d = labo(srv, page, [prop("PG", 300, 300, ["label"], {"global": "g1"})], variables=NIVEAU,
              vis={"Autre": ([prop("PA", 300, 300, ["label"], {"global": "g1"})], [], [])})
-    expect(titre(page, "PG")).to_have_text("Propriétés de « niveau »")
+    expect(titre(page, "PG")).to_have_text("niveau")
     box = page.locator("#canvas").bounding_box()
     page.mouse.click(box["x"] + 60, box["y"] + 420)
     expect(page.locator(".node.selected")).to_have_count(0)
@@ -1500,11 +1838,11 @@ def test_demo_proprietes_dans_l_editeur(app):  # noqa: F811
     activate(page, "DemoProprietes")
     open_vi(page, "Main", project="DemoProprietes")
     expect_no_error(page)
-    for nid, dit in (("P1", "Propriétés de « tension »"), ("P2", "Propriétés du décor « Dans la plage »"), ("P3", "Propriétés de « tension »")):
+    for nid, dit in (("P1", "tension"), ("P2", "etat"), ("P3", "tension")):
         expect(titre(page, nid)).to_have_text(dit)
     assert broches(page, "P1") == ["▸=max:f64", "▸=mark:f64", "▸=color:string"] and broches(page, "P2") == ["▸=text:string"] and broches(page, "P3") == ["max:f64▸"]
     page.locator('.node[data-id="P1"] .nt-title').click()
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Réglages de « tension »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « tension »")
     expect(inspector(page, "ihmprop-sort")).to_have_value("var")
     expect(inspector(page, "ihmprop-target")).to_have_value("v4")
     for k, cle in enumerate(("max", "mark", "color")):

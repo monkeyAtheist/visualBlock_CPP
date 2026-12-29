@@ -440,6 +440,12 @@ Json ProjectAnalysis::toJson() const
             ej.set("id", e.id);
             ej.set("kind", e.kind);
             if (!e.var.empty()) ej.set("var", e.var);
+            // Les VI dont un nœud « Propriétés » le vise par son nom. Absent d'un élément qu'aucun ne vise.
+            if (!e.aimed.empty()) {
+                Json list = Json::array();
+                for (const std::string& vi : e.aimed) list.push(vi);
+                ej.set("aimed", list);
+            }
             elements.push(ej);
         }
         Json ij = Json::object();
@@ -3560,14 +3566,14 @@ private:
             // rien, et checkIhmProps le dit.
             if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
                 std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == element; }))
-                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément nommé « " + element + " »." + choose +
-                                         " Ou redonnez ce nom à l'élément, dans l'éditeur de la vue.");
+                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément « " + element + " »." + choose +
+                                         " Ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
         } else if (!decor.empty()) {
             const auto d = std::find_if(vi.panel.begin(), vi.panel.end(), [&](const PanelItem& item) { return item.var.empty() && item.global.empty() && item.id == decor; });
             if (d != vi.panel.end()) {
                 b->name += " du décor « " + faceDecorSaid(vi, decor) + " »";
             } else {
-                error(vi.name, n.id, "La face-avant de ce VI n'a pas, ou n'a plus, de décor « " + decor + " »." + choose);
+                error(vi.name, n.id, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + choose);
             }
         } else {
             error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "

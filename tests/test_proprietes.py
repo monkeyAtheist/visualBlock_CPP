@@ -12,6 +12,7 @@ tests/test_proprietes_transport.py ; ce que la fenêtre en fait, dans tests/test
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -170,9 +171,9 @@ def test_ce_que_l_analyse_refuse(tmp_path):
         "Globale": (seul(["max"], {"global": "g9"}, jauge), "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« g9 »). Choisissez la cible de ce nœud dans sa "
                                                             "fiche, ou supprimez-le."),
         "Decor": (seul(["text"], {"decor": "d9"}, jauge, [{"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}]),
-                  "La face-avant de ce VI n'a pas, ou n'a plus, de décor « d9 ». Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."),
-        "Element": (seul(["text"], {"element": "fantome"}, jauge), "La vue web « principale » n'a pas, ou n'a plus, d'élément nommé « fantome ». Choisissez la cible de ce nœud dans "
-                                                                   "sa fiche, ou supprimez-le. Ou redonnez ce nom à l'élément, dans l'éditeur de la vue."),
+                  "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI. Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."),
+        "Element": (seul(["text"], {"element": "fantome"}, jauge), "La vue web « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans "
+                                                                   "sa fiche, ou supprimez-le. Ou redonnez cet ID à l'élément, dans l'éditeur de la vue."),
         "Inconnu": (seul(["max", "couleur"], JAUGE, jauge), "Ce nœud montre un réglage que les éléments d'une IHM n'ont pas, ou qui ne se lit pas depuis un diagramme (« couleur ») "
                                                             ": retirez cette ligne."),
         "Zones": (seul(["zones"], JAUGE, jauge), "qui ne se lit pas depuis un diagramme (« zones ») : retirez cette ligne."),
@@ -215,7 +216,7 @@ def test_ce_que_l_analyse_signale(tmp_path):
         "Element": seul(["text"], {"element": "titre"}, [jauge]),
         "Reglage": seul(["max", "=onText", "action"], JAUGE, [jauge], [CADRAN]),
         "Decor": seul(["text", "size"], {"decor": "d1"}, [jauge], [{"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}]),
-    }), [{"id": "g1", "name": "niveau", "type": "f64"}])
+    }), [{"id": "g1", "name": "niveau", "type": "f64"}])   # le décor se dit par son ID, pas par son texte
     out = verifie(d)
     res = analyse(tmp_path)
     assert [x for x in res["diagnostics"] if x["severity"] == "error"] == []
@@ -233,7 +234,7 @@ def test_ce_que_l_analyse_signale(tmp_path):
                           "choisissez un autre réglage."),
                     ("P", "« Action mécanique » n'est pas un réglage de « jauge » (un cadran) : cette ligne ne change rien, et sa lecture rend le réglage absent. Retirez-la, ou "
                           "choisissez un autre réglage.")],
-        "Decor": [("P", "« Taille des lettres » n'est pas un réglage du décor « Titre » (un décor de face-avant) : cette ligne ne change rien, et sa lecture rend le réglage "
+        "Decor": [("P", "« Taille des lettres » n'est pas un réglage du décor « Texte1 » (un décor de face-avant) : cette ligne ne change rien, et sa lecture rend le réglage "
                         "absent. Retirez-la, ou choisissez un autre réglage.")],
     }, dits
     assert "avertissement" in out
@@ -268,6 +269,72 @@ def test_ce_que_l_analyse_dit_a_l_editeur(tmp_path):
     projet(autre, {"Main": ([], [], [var("mem", "mémoire", "f64", "local", 0)])})
     nu = analyse(autre)
     assert "ihm" not in nu and "ihm" not in nu["vis"]["Main"]
+
+
+def test_les_vi_qui_visent_un_element_de_la_vue(tmp_path):
+    """Pour qu'un élément de la vue web qui change d'ID entraîne les nœuds qui le visent, l'analyse nomme, pour chacun, les VI
+    qui le visent par son ID : chacun une fois, dans l'ordre des VI. Un élément que nul ne vise n'en dit rien ; viser la
+    variable qu'il montre n'est pas le viser."""
+    deux = seul(["text"], {"element": "titre"})
+    deux = (deux[0] + [prop("Q", 300, 200, ["w"], {"element": "titre"}), prop("R", 300, 260, ["max"], {"element": "barre"})], *deux[1:])
+    projet(tmp_path, {"Main": seul(["max", "unit"], JAUGE, [var("jauge", "jauge", "f64", "out", 0), var("stop", "stop", "bool", "in", False)]), "Zone": deux,
+                      "Autre": seul(["x"], {"element": "titre"}), "Tiers": seul(["max"], {"element": "absent"})})
+    vue(os.path.join(tmp_path, "P"), VUE)
+    res = analyse(tmp_path)
+    assert {e["id"]: e.get("aimed") for e in res["ihm"]["elements"]} == {"cadran": None, "barre": ["Zone"], "titre": ["Autre", "Zone"], "cadre": None}, res["ihm"]["elements"]
+
+
+# Des IDs, et s'ils conviennent : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ » ; quarante au plus ;
+# pas « filaire… », le nom de ce que la page du programme pose elle-même.
+IDS = {"etat": True, "Texte1": True, "mes-ure_2": True, "x" * 40: True, "FILtre": True, "": False, "été": False, "deux mots": False, "2e": False, "_a": False, "filaire-1": False,
+       "x" * 41: False, "a.b": False, "a#b": False}
+
+
+def decors_lus(srv, panel, nom="P"):
+    """L'ID que le cœur donne à chaque décor d'une face-avant écrite ainsi, dans son ordre, et le VI qu'il rend."""
+    with open(os.path.join(srv.workspace, nom, "Main.vi.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": 42, "description": "", "panel": {"items": panel}, "diagram": {"nodes": [], "wires": []}}, f)
+    code, lu = srv.get(f"/api/vi?project={nom}&vi=Main")
+    assert code == 200, lu
+    return [(it["id"], it["name"]) for it in lu["panel"]["items"] if "id" in it], lu
+
+
+def test_l_id_d_un_decor(tmp_path):
+    """Un décor de face-avant a un ID, « name », que l'utilisateur voit et règle, et que lui seul porte ; « id », que visent
+    les nœuds et que nomme ce qui voyage, ne se voit pas. Le cœur en donne un à qui n'en a pas de bon — un fichier
+    d'avant, un nom refusé, un nom déjà pris — : le nom de sa sorte et le premier numéro libre, dans l'ordre du fichier. Un
+    bon reste, où qu'il soit. Enregistré, il est dans le fichier, dont le format ne monte pas ; relu, il est le même.
+    L'éditeur a la même règle et les mêmes noms d'office (idProblem, DECOR_STEMS, web/js/doc.js)."""
+    d = projet(tmp_path, {"Main": ([], [], [])})
+    decor = lambda i, kind="text", **reste: {"id": i, "kind": kind, "x": 10, "y": 10, **reste}  # noqa: E731
+    with Server(workspace=str(tmp_path)) as srv:
+        # Un fichier d'avant : aucun n'en a.
+        assert decors_lus(srv, [decor("d3"), decor("d1", "frame"), decor("d7")])[0] == [("d3", "Texte1"), ("d1", "Cadre1"), ("d7", "Texte2")]
+        # Des bons, qui restent ; un nom pris deux fois, des noms refusés : les premiers numéros que nul n'a pris.
+        noms, lu = decors_lus(srv, [decor("a"), decor("b", "frame", name="Texte1"), decor("c", name="Texte1"), decor("d", name="été"), decor("e", "frame", name=""),
+                                    decor("f", name=12), decor("g", name="etat"), decor("h", "frame", name="Cadre1"), decor("i", name="texte1")])
+        assert noms == [("a", "Texte2"), ("b", "Texte1"), ("c", "Texte3"), ("d", "Texte4"), ("e", "Cadre2"), ("f", "Texte5"), ("g", "etat"), ("h", "Cadre1"), ("i", "texte1")]
+        assert srv.post("/api/vi/save", {"project": "P", "vi": "Main", "data": lu})[0] == 200
+        with open(os.path.join(d, "Main.vi.json"), encoding="utf-8") as f:
+            ecrit = json.load(f)
+        assert ecrit["format"] < 47 and [(it["id"], it["name"]) for it in ecrit["panel"]["items"]] == noms
+        assert decors_lus(srv, ecrit["panel"]["items"])[0] == noms
+        # La règle, nom par nom.
+        assert {nom: decors_lus(srv, [decor("a", name=nom)])[0] == [("a", nom)] for nom in IDS} == IDS
+        # L'élément d'une variable n'en a pas : le sien est le nom de la variable.
+        _, lu = decors_lus(srv, [{"global": "g1", "x": 1, "y": 1}, decor("a")])
+        assert "name" not in lu["panel"]["items"][0]
+    if not shutil.which("node"):
+        return
+    js = ("const m = await import(process.argv[1]); const ids = JSON.parse(process.argv[2]);"
+          "console.log(JSON.stringify({ stems: m.DECOR_STEMS, bons: Object.fromEntries(ids.map((i) => [i, !m.idProblem(i, [])])), pris: m.idProblem('etat', ['titre', 'etat']) }));")
+    r = subprocess.run(["node", "--input-type=module", "-e", js, os.path.join(ROOT, "web", "js", "doc.js"), json.dumps(list(IDS))], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    editeur = json.loads(r.stdout)
+    assert editeur["bons"] == IDS and editeur["pris"] == "Un autre élément a déjà l'ID « etat »."
+    with open(os.path.join(ROOT, "src", "model.cpp"), encoding="utf-8") as f:
+        liste = re.search(r"std::map<std::string, std::string> stems = \{(.*?)\};", f.read()).group(1)
+    assert editeur["stems"] == dict(re.findall(r'\{"(\w+)", "(\w+)"\}', liste)) and {"text", "frame"} <= set(editeur["stems"])
 
 
 def test_une_globale_visee_ne_se_retire_pas(tmp_path):
@@ -611,7 +678,7 @@ def test_exemple(tmp_path, lance):
     for ligne in ('flrt::property<double>("v4.max", "Maximum de « tension »", 10.0).set(flrt::property_number(',
                   'flrt::property<double>("v4.mark", "Repère de « tension »", std::numeric_limits<double>::quiet_NaN()).set(flrt::property_number(',
                   'flrt::property<std::string>("v4.color", "Couleur de « tension »", "green").set(flrt::property_color(',
-                  'flrt::property<std::string>("#d3.text", "Texte du décor « Dans la plage »", "Dans la plage").set(',
+                  'flrt::property<std::string>("#d3.text", "Texte du décor « etat »", "Dans la plage").set(',
                   ' = flrt::property<double>("v4.max", "Maximum de « tension »", 10.0).get();'):
         assert cpp.count(ligne) == 1, (ligne, cpp)
     exe = programme(d)

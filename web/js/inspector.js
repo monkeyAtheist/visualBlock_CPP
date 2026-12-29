@@ -1151,10 +1151,10 @@ function formField(doc, v, change) {
 // cible —, une rangée par réglage, lu ou écrit, et leur nombre. Ce que l'analyse en dit (une cible qu'aucune IHM ne
 // montre, un réglage que la cible n'a pas) s'écrit dessous, avec les autres messages du nœud.
 const IHM_AIMED = {
-  var: ['Variable', 'Tous les éléments qui la montrent : sur la face-avant de ce VI, et sur la vue web s\'il est le VI principal.'],
-  global: ['Variable globale', 'Tous les éléments qui la montrent, sur une face-avant comme sur la vue web.'],
-  element: ['Élément', 'L\'élément de la vue web qui porte ce nom : le « Nom » de sa fiche, dans « Vue web ».'],
-  decor: ['Décor', 'Un texte ou un cadre de la face-avant de ce VI.'],
+  var: 'Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s\'il est le VI principal.',
+  global: 'Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur la vue web.',
+  element: 'L\'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».',
+  decor: 'Le texte ou le cadre de la face-avant de ce VI qui a cet ID : celui de sa fiche.',
 };
 function ihmPropSheet(doc, node) {
   const { said } = ihmPropDef(node, doc);
@@ -1171,10 +1171,10 @@ function ihmPropSheet(doc, node) {
     }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.'));
   }
   if (target) {
-    const [label, hint] = IHM_AIMED[target.sort];
     const list = [...targets[target.sort]];
-    if (!list.some(([id]) => id === target.id)) list.unshift([target.id, found ? target.id : `${target.id} (introuvable)`]);
-    fields.push(field(label, select('ihmprop-target', target.id, list, (v) => view.setIhmTarget(node.id, target.sort, v)), hint));
+    // Une cible perdue : seul l'ID d'un élément de la vue dit quelque chose, les autres identifiants ne se voient nulle part.
+    if (!list.some(([id]) => id === target.id)) list.unshift([target.id, found ? target.id : target.sort === 'element' ? `${target.id} (introuvable)` : '(introuvable)']);
+    fields.push(field('ID', select('ihmprop-target', target.id, list, (v) => view.setIhmTarget(node.id, target.sort, v)), IHM_AIMED[target.sort]));
     // Une rangée par ligne : le réglage, puis le sens. Une ligne déjà présente ne se répète pas ; un réglage qui se lit
     // sans s'écrire (son rang de tabulation) n'offre pas l'écriture.
     const items = node.props.items || [];
@@ -1192,18 +1192,29 @@ function ihmPropSheet(doc, node) {
         const text = objPropText(id, v === 'write');
         if (text !== s) view.setObjPropItems(node.id, items.map((x, j) => (j === k ? text : x)));
       });
-      fields.push(field(`Ligne ${k + 1}`, h('div', { class: 'insp-pair' }, setting, mode), current?.description || ihmKey(id)?.description || null));
+      fields.push(lineField(`Ligne ${k + 1}`, [setting, mode], node, k, items.length > 1, current?.description || ihmKey(id)?.description || null));
     });
     const range = ihmItemRange(node, doc);
     if (range) fields.push(countField(range, node));
   }
   return {
     title: 'Propriétés',
-    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : `Réglages ${said.of}`,
-    description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : une ligne par réglage, '
-      + 'de haut en bas. Une écriture tient jusqu\'à la fin du programme ; la fiche de l\'élément ne change pas.',
+    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : `${IHM_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
+    description: 'Règle un élément de l\'IHM pendant que le programme tourne. Une ligne par réglage, lu ou écrit, de haut en bas ; une écriture tient jusqu\'à la fin du '
+      + 'programme, et la fiche de l\'élément ne change pas.',
     fields,
   };
+}
+
+// Une ligne d'un nœud qui en a plusieurs — une propriété, un attribut, un champ, un réglage — : ses listes, puis une croix
+// qui retire cette ligne-là, où qu'elle soit ; le compteur, lui, retire la dernière. can : il en restera une.
+function lineField(label, controls, node, k, can, hint) {
+  const title = can ? 'Retirer cette ligne' : 'La seule ligne du nœud : elle ne se retire pas';
+  return field(label, h('div', { class: 'insp-pair' }, controls,
+    h('button', {
+      type: 'button', class: 'mini g-delete', 'data-key': 'item-remove-' + k, title, 'aria-label': `Retirer la ligne ${k + 1}`, disabled: can ? null : true,
+      onclick: () => view.removeItem(node.id, k),
+    }, '×')), hint);
 }
 
 // Compteur du nombre d'entrées d'un bloc, ou des entrées répétées d'un appel : ses deux boutons.
@@ -1361,7 +1372,7 @@ function renderNode(root, doc, node) {
         const others = new Set(items.filter((x, j) => j !== k));
         const choices = (cls.properties || []).filter((m) => !others.has(m.id)).map((m) => [m.id, m.name]);
         const about = (cls.properties || []).find((m) => m.id === id)?.description;
-        fields.push(field(`Propriété ${k + 1}`, select('prop-' + k, id, choices, (v) => view.setMemberItem(node.id, k, v)), about));
+        fields.push(lineField(`Propriété ${k + 1}`, select('prop-' + k, id, choices, (v) => view.setMemberItem(node.id, k, v)), node, k, items.length > 1, about));
       });
       const range = itemRange(node, p.blocks);
       if (range) fields.push(countField(range, node));
@@ -1473,7 +1484,7 @@ function renderNode(root, doc, node) {
           const text = objPropText(id, v === 'write');
           if (text !== s) view.setObjPropItems(node.id, items.map((x, j) => (j === k ? text : x)));
         });
-        fields.push(field(`Ligne ${k + 1}`, h('div', { class: 'insp-pair' }, attribute, mode), current?.description || null));
+        fields.push(lineField(`Ligne ${k + 1}`, [attribute, mode], node, k, items.length > 1, current?.description || null));
       });
       const range = itemRange(node, p.blocks, projectTypes(doc.project), doc.cls || null, p.analysis);
       if (range) fields.push(countField(range, node));
@@ -1510,6 +1521,7 @@ function renderNode(root, doc, node) {
       // Chaque champ montré se choisit parmi ceux du type et ceux de ses sous-champs, à toute profondeur
       // (0.40) : « limites.min ». « Assembler » n'offre pas un champ qui en recouvre un autre déjà montré.
       const items = node.props.items || [];
+      const range = itemRange(node, p.blocks, types, doc.cls || null);
       const paths = fieldPaths(types, t, doc.cls || null);
       items.forEach((id, k) => {
         const others = items.filter((x, j) => j !== k);
@@ -1517,9 +1529,8 @@ function renderNode(root, doc, node) {
         const list = paths.filter(free).map((q) => [q.id, q.name]);
         if (!paths.some((q) => q.id === id)) list.unshift([id, object ? `${id} (attribut retiré, ou hors de portée)` : `${id} (champ retiré du type)`]);
         const about = paths.find((q) => q.id === id)?.description;
-        fields.push(field(`${object ? 'Attribut' : 'Champ'} ${k + 1}`, select('prop-' + k, id, list, (v) => view.setMemberItem(node.id, k, v)), about));
+        fields.push(lineField(`${object ? 'Attribut' : 'Champ'} ${k + 1}`, select('prop-' + k, id, list, (v) => view.setMemberItem(node.id, k, v)), node, k, items.length > (range?.min ?? 1), about));
       });
-      const range = itemRange(node, p.blocks, types, doc.cls || null);
       if (range) fields.push(countField(range, node));
     }
     fields.push(h('div', { class: 'insp-actions' },

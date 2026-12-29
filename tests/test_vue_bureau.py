@@ -2845,16 +2845,20 @@ def test_les_cadrans_et_les_niveaux(tout, ecran, tmp_path):
         assert image.pixel(330, 126) == c["surface"]                                    # ouvert en haut : pas de trait
 
         # Le thermomètre, de la couleur écrite : sa boule (24 px), au-dessus son tube. Le long de son axe, sous l'arrondi du
-        # haut : 82 px vides, puis plein jusqu'au bas de la boule — 63 px, dont le premier, sur l'arrondi de ce qui le
-        # remplit, est lissé.
+        # haut : 82 px vides, puis plein jusqu'au bas de la boule. La rangée qui les sépare, sur l'arrondi de ce qui le
+        # remplit, est lissée : selon le moteur de rendu — OpenGL, ou celui de SDL, sans carte graphique —, c'est la première
+        # des pleines ou la dernière des vides.
         rouge = (0xC0, 0, 0)
         boule = [(k, n) for k, (couleur, n) in enumerate(bandes(image, 370, 460, y=262)) if couleur == rouge]
         assert len(boule) == 1 and 21 <= boule[0][1] <= 24, boule
         axe = 370 + sum(n for _, n in bandes(image, 370, 460, y=262)[:boule[0][0]]) + boule[0][1] // 2
         colonne = bandes(image, 128, 273, x=axe)
-        assert colonne[0] == (c["surface"], 82) and colonne[-1][0] == rouge and colonne[-1][1] >= 62 and sum(n for _, n in colonne[1:]) == 63, colonne
-        assert all(proche(couleur, rouge, 40) for couleur, _ in colonne[1:]) and proche(image.pixel(axe, 126), rouge, 40) and image.pixel(axe, 124) == c["paper"], colonne
-        assert compte(image, boites["thermo"], rouge) > 700
+        vides = colonne[0][1]
+        assert colonne[0][0] == c["surface"] and vides in (81, 82) and (vides == 82 or colonne[1][1] == 1) and colonne[-1][0] == rouge, colonne
+        assert all(proche(couleur, rouge, 40) for couleur, _ in colonne[83 - vides:]), colonne
+        haut = [image.pixel(axe, y) for y in (124, 125, 126)]
+        assert haut[0] == c["paper"] and any(proche(couleur, rouge, 130) for couleur in haut[1:]), haut   # son trait : une rangée, ou deux à moitié
+        assert compte(image, boites["thermo"], rouge) > 600
 
         # La barre debout : 14 px de large au milieu de ses 80 ; son trait, 82 px vides, son repère (2 px), puis pleine
         # jusqu'en bas — 55 px sur 138 ; le repère la dépasse de 3 px de chaque côté.
@@ -3358,12 +3362,17 @@ def test_les_grands_nombres_sont_en_gras(tout, ecran, tmp_path):
     def points(image, boite):
         return [(x, y, image.pixel(x, y)) for x in range(boite[0], boite[0] + boite[2]) for y in range(boite[1], boite[1] + boite[3]) if image.pixel(x, y) != papier]
 
+    def encre(image, boite):
+        """Ce que les lettres ôtent de clarté au papier : un point à moitié couvert y compte pour moitié."""
+        return sum(sum(papier) - sum(couleur) for _, _, couleur in points(image, boite)) / sum(papier)
+
     # Les deux libellés, demi-gras des deux côtés : les mêmes points. Le nombre du grand afficheur, sous son libellé, et celui
-    # du cadran, sous son centre : plus d'encre en gras.
+    # du cadran, sous son centre : plus d'encre en gras. De l'encre, pas des points : sans carte graphique, les lettres
+    # tombent un demi-point ailleurs, et le compte des points touchés n'y dit plus rien.
     for libelle in ((40, 100, 200, 17), (300, 100, 200, 17)):
         assert points(grasses, libelle) == points(maigres, libelle) and len(points(grasses, libelle)) > 20, libelle
     for nombre in ((40, 120, 200, 44), (370, 228, 60, 28)):
-        assert len(points(grasses, nombre)) > 1.03 * len(points(maigres, nombre)) > 100, (nombre, len(points(grasses, nombre)), len(points(maigres, nombre)))
+        assert encre(grasses, nombre) > 1.08 * encre(maigres, nombre) > 100, (nombre, encre(grasses, nombre), encre(maigres, nombre))
 
 
 @a_l_ecran

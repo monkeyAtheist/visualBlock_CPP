@@ -966,8 +966,12 @@ def test_la_fiche_d_un_element(atelier):
     limites ; une largeur vide rend celle d'office. « Dupliquer », « Supprimer »."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, MODELE, FICHIERS)
-    # Un bouton : son action mécanique, et ce qu'elle fait.
+    # Un bouton : son ID, en tête, et à quoi il sert ; son action mécanique, et ce qu'elle fait.
     choisit(page, "arret")
+    ident = fiche(page, "vi-id").locator("xpath=ancestor::*[contains(@class, 'insp-field')]").locator(".insp-label")
+    assert (ident.inner_text(), ident.get_attribute("title")) == (
+        "ID", "Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #arret ». "
+              "Le changer entraîne les nœuds, pas les deux textes.")
     assert fiche_lue(page, "vi-kind", "vi-action", "vi-action-hint", "vi-text", "vi-role") == [
         "button", "latch-release", "Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.", "Arrêter", None]
     assert choix_de(page, "vi-kind") == ["Bouton", "Interrupteur", "Case à cocher", "Interrupteur à bascule", "Interrupteur à levier", "Bouton lumineux"]
@@ -1005,10 +1009,10 @@ def test_la_fiche_d_un_element(atelier):
     choisit(page, "gain")
     assert fiche(page, "vi-role").count() == 0                                             # une entrée du VI est une commande, sans choix
     regle(page, "vi-id", "tours")
-    expect(page.locator(".toast").last).to_have_text("Un autre élément porte déjà le nom « tours ».")
+    expect(page.locator(".toast").last).to_have_text("Un autre élément a déjà l'ID « tours ».")
     expect(fiche(page, "vi-id")).to_have_value("gain")
     regle(page, "vi-id", "filaire-zone")
-    expect(page.locator(".toast").last).to_have_text("Un nom d'élément : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».")
+    expect(page.locator(".toast").last).to_have_text("Un ID : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».")
     expect(fiche(page, "vi-id")).to_have_value("gain")
     regle(page, "vi-id", "consigne")
     expect(pose(page, "consigne")).to_have_class(re.compile(r"\bselected\b"))

@@ -135,7 +135,7 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 | | Lot | État |
 | --- | --- | --- |
 | 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` le 29, sans numéro de version encore** (`DemoEvenements`) |
-| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée | **fait le 29 décembre, sur une branche, sans numéro de version encore** (`DemoProprietes`) |
+| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée ; puis, sur ses retours du même jour, un ID pour chaque élément, un nœud réduit à celui de sa cible, une croix par ligne | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoProprietes`) ; ses retours, **faits le même jour, sur une branche** |
 | 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
 
@@ -149,16 +149,18 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 - 4.2, fait : le mode d'emploi est dans `README.md` (« Régler un élément depuis le diagramme : le nœud
   « Propriétés » »), la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Les réglages qu'écrit le diagramme »,
   § 9), ce qui a été tranché dans `docs/face-avant.md` (décisions 170 à 189). Le nœud vise une variable que l'IHM
-  montre, un élément de la vue dessinée par son nom, ou un décor de la face-avant, et lit ou écrit les réglages de sa
-  fiche, de haut en bas, comme dans LabVIEW. Une propriété est la clé d'un réglage dans la table des éléments
-  (`resources/ihm.elements.json`, lot 5.1) : un réglage nouveau du designer devient une propriété sans travail de plus.
-  Une constante câblée sur un choix ou une couleur propose ses valeurs (demande du 11 décembre). Il en reste, à poser
-  par celui des lots qui sera fusionné le second : « grisé » (`dimmed`) et « invisible », qui arrivent dans la table
-  avec l'apparence des éléments (lot 5.3) — la page appelle alors `applyLook` sur l'élément qu'elle vient de redessiner,
-  et le décor « texte » d'une face-avant prend les réglages de son étiquette — ; les conteneurs du lot 5.4, où un
-  élément est dans la fenêtre si son panneau ou son onglet y est. La fenêtre de bureau (SDL) lit les réglages écrits
-  depuis que les deux lots sont réunis (29 décembre, décision 303). Et, s'il les demande : les réglages de la fenêtre
-  elle-même (son titre, sa taille), ceux qui sont des listes (les zones de couleur), une page écrite à la main.
+  montre, un élément de la vue dessinée ou un décor de la face-avant, par son ID, et lit ou écrit les réglages de sa
+  fiche, de haut en bas, comme dans LabVIEW. Il l'a essayé le 29 décembre (« Très bien ça fonctionne ») et a demandé, à
+  13 h 24, un ID par élément, des libellés courts, une croix par ligne et un bloc plus petit, dont l'aspect dise s'il
+  vise une variable ou un décor : fait (décisions 190 à 199). Une propriété est la clé d'un réglage dans la table des
+  éléments (`resources/ihm.elements.json`, lot 5.1) : un réglage nouveau du designer devient une propriété sans travail
+  de plus. Une constante câblée sur un choix ou une couleur propose ses valeurs (demande du 11 décembre). Il en reste, à
+  poser par celui des lots qui sera fusionné le second : « grisé » (`dimmed`) et « invisible », qui arrivent dans la
+  table avec l'apparence des éléments (lot 5.3) — la page appelle alors `applyLook` sur l'élément qu'elle vient de
+  redessiner, et le décor « texte » d'une face-avant prend les réglages de son étiquette — ; les conteneurs du lot 5.4,
+  où un élément est dans la fenêtre si son panneau ou son onglet y est. La fenêtre de bureau (SDL) lit les réglages
+  écrits depuis que les deux lots sont réunis (29 décembre, décision 303). Et, s'il les demande : les réglages de la
+  fenêtre elle-même (son titre, sa taille), ceux qui sont des listes (les zones de couleur), une page écrite à la main.
 - 4.3, les VI de rappel : dans la fiche d'un élément, un champ « Au changement » reçoit un VI du projet (la clé `on` du
   modèle, réservée à cela) ; ce VI reçoit la source, la valeur, l'ancienne valeur et l'instant par des entrées reconnues
   à leur nom. Trois blocs font tourner l'ensemble, d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`),
@@ -180,14 +182,14 @@ les pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 
 (`fl::panel::EventPort`), qui a alors un second lecteur ; `web/js/viewsheet.js` et `sheet.js` pour le champ de la fiche.
 
 **À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
-« Propriétés », une fois `DemoProprietes` essayé. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de
-rappel : il ne l'a pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages
+« Propriétés » dans son nouvel aspect. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de rappel : il ne l'a
+pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages
 de la fiche — la valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur
 hors bornes doit être une erreur plutôt qu'une valeur ramenée. Pour les VI de rappel : quels événements d'un élément
 d'abord, et si un même VI peut servir
 plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur
 ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui
-(`docs/face-avant.md`, décisions 117 à 136, puis 170 à 189).
+(`docs/face-avant.md`, décisions 117 à 136, puis 170 à 189 et 194 à 199).
 
 ### Lot 5 — les éléments avancés et les graphes
 

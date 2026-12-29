@@ -392,10 +392,15 @@ bool isViKey(const std::string& key, std::string* why = nullptr);
 // Une variable globale du projet s'y pose aussi (« global », son identifiant, format 45) : son rôle se lit de même, et
 // tous les VI du programme la lisent et l'écrivent alors à travers la face-avant (faceGlobals, codegen.h). Le VI ne sait
 // pas si elle existe encore : c'est l'analyse qui le dit.
+//
+// Un décor porte deux noms. « id », que rien ne montre et qui ne change pas : c'est lui que visent un nœud « Propriétés » et
+// ce qui se range dans un conteneur. « name », son ID pour l'utilisateur : celui de sa fiche, celui que dit le nœud. Chaque
+// décor a le sien, à lui seul ; à qui n'en a pas — un fichier d'avant —, la lecture en donne un (« Texte1 », « Cadre2 »).
 struct PanelItem {
     std::string var;      // l'identifiant de la variable ; vide pour une globale, pour un décor
     std::string global;   // l'identifiant de la variable globale ; vide sinon
     std::string id;       // l'identifiant du décor ; vide pour une variable
+    std::string name;     // l'ID du décor, celui que l'utilisateur voit et règle ; vide pour une variable
     Json data;            // l'élément entier, tel qu'il s'écrit
 
     bool isControl() const { return data["role"].asString() == "control"; }

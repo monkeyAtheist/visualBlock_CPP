@@ -243,6 +243,17 @@ def test_famille_classe_et_proprietes(app):
     noeuds = {n["id"]: n for n in data["diagram"]["nodes"]}
     assert noeuds["p1"]["props"]["items"] == ["=f1", "f2"], noeuds["p1"]
     assert noeuds["m1"]["props"] == {"type": "Vanne", "method": "ouvrir"}, noeuds["m1"]
+    # Une croix à côté de chaque ligne retire celle-là : ici la première, écrite. Le clic droit sur une ligne aussi, mais pas
+    # la dernière qui reste.
+    page.locator('#inspector [data-key="item-remove-0"]').click()
+    expect(page.locator('.pin[data-node="p1"][data-pin="=f1"]')).to_have_count(0)
+    expect(page.locator('#inspector [data-key="objprop-0"]')).to_have_value("f2")
+    expect(page.locator('#inspector [data-key="item-remove-0"]')).to_be_disabled()
+    pin(page, "p1", "f2").click(button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Retirer cette ligne")).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+z")
+    expect(page.locator('.pin[data-node="p1"][data-pin="=f1"]')).to_have_count(1)
     # Une classe glissée de l'arbre : « Instancier ».
     avant = page.locator('.node[data-id]').count()
     page.locator('#tree .tree-row.class-row[data-cls="Vanne"]').drag_to(page.locator("#canvas"), target_position={"x": 560, "y": 420})

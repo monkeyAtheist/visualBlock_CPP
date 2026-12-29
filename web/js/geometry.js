@@ -482,6 +482,7 @@ export function describeNode(node, ctx) {
   let resizable = false;      // bloc dont le nombre d'entrées se règle : une poignée sous le bloc
   let gate = null;            // forme de porte logique du bloc, s'il en a une (« gate » du catalogue)
   let caption = '';           // la légende d'un bloc (0.30) : la propriété que désigne « caption »
+  let aim = null;             // ce que vise un nœud « Propriétés » de l'IHM : le pictogramme et le type de son onglet
 
   if (node.type === 'prop' || node.type === 'method') {
     // Nœud de propriétés ou de méthode (0.19) : un bloc fait d'après ce que le type de valeur offre. Un
@@ -520,9 +521,11 @@ export function describeNode(node, ctx) {
   } else if (node.type === 'ihmprop') {
     // « Propriétés » d'un élément de l'IHM (format 47) : un bloc fait d'après sa cible et ses lignes (ihmprops.js), une
     // rangée par réglage lu ou écrit, qui s'étire comme « Propriétés » d'un objet.
+    // Son en-tête n'écrit que l'ID de sa cible ; un onglet dit le reste, par sa couleur et son pictogramme.
     const def = ctx.ihm ? ctx.ihm(node) : null;
-    title = truncate(def ? def.name : 'Propriétés', 'nt-title', 260);
-    style = 'member';
+    title = truncate(def ? def.title : 'à choisir', 'nt-title', 220);
+    style = 'ihmprop';
+    aim = { sign: def?.sign || 'var', type: def ? def.type : 'unknown', name: def?.name || 'Propriétés' };
     missing = !def || def.missing;
     ins = (def?.inputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
     outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
@@ -684,12 +687,12 @@ export function describeNode(node, ctx) {
   const rows = Math.max(1, ...ins.map((p) => p.row + 1), ...outs.map((p) => p.row + 1));
   const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
-  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
+  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || style === 'ihmprop' ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
   // La légende (0.30), dans une bande sous le titre comme le format d'un « Formater » : la commande
   // d'un bloc d'instrument. Les broches descendent d'autant.
   const shownCaption = caption ? truncate(caption, 'nt-format', 300) : '';
   const top = shownCaption ? FORMAT_TOP : 20;
-  const w = Math.max(80, ceil10(Math.max(titleW, inW + outW + 36, shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
+  const w = Math.max(style === 'ihmprop' ? 60 : 80, ceil10(Math.max(titleW, inW + outW + (style === 'ihmprop' && !(inW && outW) ? 22 : 36), shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
   ins.forEach((p) => {
     p.x = 0;
     p.y = top + 10 + p.row * 20;
@@ -702,6 +705,7 @@ export function describeNode(node, ctx) {
     // Le chevron du titre ouvre la liste des macros-fonctions, comme celui d'une valeur de macro.
     return { kind: 'macrocall', title, full: String(props.name ?? '').trim(), w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable, pickX: w - 12 };
   }
+  if (style === 'ihmprop') return { kind: 'ihmprop', title, name: aim.name, sign: aim.sign, type: aim.type, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
   return {
     kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: top + rows * 20, inputs: ins, outputs: outs, missing, resizable,
     caption: shownCaption, fullCaption: caption,
