@@ -448,6 +448,253 @@ def test_modifier_la_face_avant(app):
     expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
+# Ce que « Aligner… » propose, sur la face-avant comme dans l'éditeur d'une vue web (tests/test_ui_vue_dessinee.py) : six
+# repères, répartir, la même taille.
+RANGER = ["À gauche", "Centrer en X", "À droite", "En haut", "Centrer en Y", "En bas", "Répartir en largeur", "Répartir en hauteur", "Même largeur", "Même hauteur"]
+
+
+def feuille(page):
+    """Ce que la feuille montre, lu en une fois : la place et la taille de chaque élément ({variable: [gauche, haut, largeur,
+    hauteur]}), ceux qui sont choisis, et ceux que la feuille range encore d'office."""
+    return page.evaluate("""() => { const l = [...document.querySelectorAll('.face-sheet .face-item')]; const nom = (b) => b.dataset.key.replace(/^v:/, '');
+        return { places: Object.fromEntries(l.map((b) => [nom(b), [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]])),
+                 choisis: l.filter((b) => b.classList.contains('selected')).map(nom), offices: l.filter((b) => b.classList.contains('auto')).map(nom) }; }""")
+
+
+def cadre(page, x0, y0, x1, y1, maj=False):
+    """Tire un cadre de sélection sur le fond de la feuille, d'un point à un autre (en pixels de la feuille)."""
+    s = box_of(page.locator(".face-sheet"))
+    if maj:
+        page.keyboard.down("Shift")
+    page.mouse.move(s["x"] + x0, s["y"] + y0)
+    page.mouse.down()
+    page.mouse.move(s["x"] + x1, s["y"] + y1, steps=4)
+    page.mouse.up()
+    if maj:
+        page.keyboard.up("Shift")
+
+
+def lignes(page, ou=".menu"):
+    """Les lignes d'un menu ouvert, lues en une fois : [clé, texte, grisée]."""
+    return page.locator(f"{ou} .menu-item").evaluate_all("(l) => l.map((e) => [e.dataset.key || '', e.textContent.trim(), e.disabled])")
+
+
+def edition_active(page):
+    """Déroule le menu « Édition » de la barre de menus, lit en une fois ses entrées actives, et le referme."""
+    page.locator('.menu-top[data-menu="edition"]').click()
+    expect(page.locator(".menu.bar")).to_be_visible()
+    actives = page.locator(".menu.bar > [data-key]").evaluate_all("(l) => l.filter((e) => !e.disabled).map((e) => e.dataset.key)")
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    return actives
+
+
+def par_edition(page, cle, sous=None):
+    """Choisit une entrée du menu « Édition » — ou une ligne de son sous-menu —, et attend que le menu se soit refermé."""
+    page.locator('.menu-top[data-menu="edition"]').click()
+    if sous:
+        page.locator(f'.menu.bar [data-key="{cle}"]').focus()
+        page.keyboard.press("ArrowRight")
+        page.locator(f'.menu.bar .menu.sub [data-key="{sous}"]').click()
+    else:
+        page.locator(f'.menu.bar [data-key="{cle}"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+
+
+def test_ranger_les_elements(app):
+    """En mode « Modifier », un cadre tiré sur le fond de la feuille choisit ce qu'il touche — avec Maj, en plus de ce qui
+    l'était —, et un clic sur le fond ne choisit plus rien. Les éléments choisis s'alignent sur six repères (les bords et
+    les axes de ce qui les entoure), se répartissent, prennent la largeur du plus large ou la hauteur du plus haut — la
+    hauteur, ceux-là seuls dont elle se règle. Les gestes sont dans « Aligner… », à la barre, dans la fiche de plusieurs
+    éléments, dans le menu d'un élément et au menu « Édition », qui sait aussi tout choisir et retirer ce qui est choisi.
+    Ranger fixe la place de tous les éléments que la feuille rangeait d'office : rien de ce qu'on n'a pas choisi ne bouge.
+    Chaque geste s'annule d'un coup. Un seul élément se centre dans la fenêtre du programme, quand cette face-avant est
+    son IHM ; sans elle, il n'a rien à ranger."""
+    srv, page = app
+    ecrit(srv, page, "Ranger", {"Main": boucle([])})
+    face(page)
+    depart = feuille(page)
+    assert {nom: p[:3] for nom, p in depart["places"].items()} == {
+        "gain": [40, 30, 150], "arreter": [40, 100, 120], "pas": [40, 150, 150], "total": [40, 220, 150], "produit": [340, 30, 150], "tours": [340, 100, 150]}
+    assert depart["offices"] == list(depart["places"]) and depart["choisis"] == []
+    compte = page.locator('#inspector [data-key="face-count"]')
+    choisis = lambda n: f"{n} éléments choisis : les flèches les déplacent, Suppr les retire."  # noqa: E731
+    autres = lambda vu, *sauf: {nom: p for nom, p in vu["places"].items() if nom not in sauf}  # noqa: E731
+    # « Aligner… » n'est à la barre qu'en « Modifier », où les éléments se choisissent ; rien de choisi, il ne sert pas.
+    expect(page.locator("#face-align")).to_have_count(0)
+    modifier(page)
+    expect(page.locator("#face-align")).to_be_disabled()
+    assert edition_active(page) == ["m-select-all"]
+
+    # Un cadre sur le fond choisit ce qu'il touche ; avec Maj, en plus de ce qui l'était ; un clic sur le fond, plus rien.
+    s = box_of(page.locator(".face-sheet"))
+    page.mouse.move(s["x"] + 10, s["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(s["x"] + 200, s["y"] + 200, steps=4)
+    expect(page.locator(".face-band")).to_have_count(1)                # le cadre se dessine pendant le geste
+    assert page.locator(".face-band").evaluate("(b) => [b.style.left, b.style.top, b.style.width, b.style.height]") == ["10px", "10px", "190px", "190px"]
+    page.mouse.up()
+    expect(page.locator(".face-band")).to_have_count(0)                # et part avec lui
+    expect(compte).to_have_text(choisis(3))
+    assert feuille(page)["choisis"] == ["gain", "arreter", "pas"]
+    cadre(page, 300, 10, 520, 80, maj=True)
+    expect(compte).to_have_text(choisis(4))
+    assert feuille(page)["choisis"] == ["gain", "arreter", "pas", "produit"]
+    cadre(page, 600, 300, 602, 301)                                    # moins de quatre pixels : un clic
+    expect(page.locator(".face-item.selected")).to_have_count(0)
+    assert feuille(page) == depart                                     # choisir ne déplace rien, et ne fixe aucune place
+
+    # Par « Aligner… », à la barre. Aucun de ces trois-là n'a une hauteur qui se règle.
+    cadre(page, 10, 10, 200, 200)
+    expect(page.locator("#face-align")).to_be_enabled()
+    page.locator("#face-align").click()
+    assert [ligne[1] for ligne in lignes(page)] == RANGER and [ligne[0] for ligne in lignes(page) if ligne[2]] == ["fb-size-h"]
+    page.locator('.menu [data-key="fb-align-right"]').click()
+    expect(item(page, "arreter")).to_have_css("left", "70px")           # son bord droit rejoint celui des deux autres : 40 + 150 - 120
+    vu = feuille(page)
+    # Rien d'autre n'a bougé, et la feuille ne range plus personne d'office : chacun garde la place où il était.
+    assert autres(vu, "arreter") == autres(depart, "arreter") and vu["places"]["arreter"][1:] == depart["places"]["arreter"][1:]
+    assert vu["offices"] == [] and vu["choisis"] == ["gain", "arreter", "pas"]
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    # D'un coup : une annulation rend tout, les places d'office aussi.
+    page.keyboard.press("Control+z")
+    expect(page.locator(".face-item.auto")).to_have_count(6)
+    assert feuille(page)["places"] == depart["places"]
+    page.keyboard.press("Control+y")
+    expect(item(page, "arreter")).to_have_css("left", "70px")
+    assert feuille(page)["offices"] == []
+
+    # Par la fiche de plusieurs éléments choisis : les mêmes gestes, sans celui qui n'aurait rien à faire.
+    expect(compte).to_have_text(choisis(3))
+    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.textContent])") == [
+        ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
+        ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"]]
+    page.locator('#inspector [data-key="fa-align-center"]').click()
+    expect(item(page, "arreter")).to_have_css("left", "55px")           # les centres sur une même verticale : 40 + (150 - 120) / 2
+    assert autres(feuille(page), "arreter") == autres(depart, "arreter")
+    # Déjà rangés : le geste ne change rien, et n'ajoute rien à annuler.
+    page.locator('#inspector [data-key="fa-align-center"]').click()
+    page.keyboard.press("Control+z")
+    expect(item(page, "arreter")).to_have_css("left", "70px")
+    page.keyboard.press("Control+y")
+    expect(item(page, "arreter")).to_have_css("left", "55px")
+    # Déplacer ce qu'on vient de ranger le garde rangé. À la souris : l'élément qu'on tire vient sur la grille (55 + 20 :
+    # 80), les deux autres le suivent du même pas (40 + 25), au lieu de revenir chacun à la grille de son côté. Aux
+    # flèches : le coin de ce qui est choisi vient sur la grille et avance d'un pas (65 : 80), chacun le suit.
+    centres = lambda: {p[0] + p[2] / 2 for nom, p in feuille(page)["places"].items() if nom in ("gain", "arreter", "pas")}  # noqa: E731
+    b = box_of(item(page, "arreter"))
+    page.mouse.move(b["x"] + 6, b["y"] + 6)
+    page.mouse.down()
+    page.mouse.move(b["x"] + 26, b["y"] + 6, steps=4)
+    page.mouse.up()
+    expect(item(page, "arreter")).to_have_css("left", "80px")
+    assert {nom: p[:2] for nom, p in feuille(page)["places"].items() if nom in ("gain", "arreter", "pas")} == {"gain": [65, 30], "arreter": [80, 100], "pas": [65, 150]}
+    assert centres() == {140} and feuille(page)["choisis"] == ["gain", "arreter", "pas"]
+    page.keyboard.press("ArrowRight")
+    expect(item(page, "arreter")).to_have_css("left", "95px")
+    assert {nom: p[:2] for nom, p in feuille(page)["places"].items() if nom in ("gain", "arreter", "pas")} == {"gain": [80, 30], "arreter": [95, 100], "pas": [80, 150]}
+    assert centres() == {155}
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")
+    expect(item(page, "arreter")).to_have_css("left", "55px")
+    assert autres(feuille(page), "arreter") == autres(depart, "arreter")
+
+    # Par le menu d'un élément. Le clic droit choisit l'élément s'il ne l'était pas ; seul, sans fenêtre où se centrer, il
+    # n'a rien à ranger.
+    b = box_of(item(page, "tours"))
+    page.mouse.click(b["x"] + 4, b["y"] + 4, button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Aligner")).to_be_disabled()
+    assert feuille(page)["choisis"] == ["tours"]
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    cadre(page, 300, 10, 520, 140)
+    expect(compte).to_have_text(choisis(2))
+    b = box_of(item(page, "gain"))
+    page.keyboard.down("Shift")
+    page.mouse.click(b["x"] + 4, b["y"] + 4)
+    page.keyboard.up("Shift")
+    expect(compte).to_have_text(choisis(3))
+    b = box_of(item(page, "tours"))
+    page.mouse.click(b["x"] + 4, b["y"] + 4, button="right")
+    page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
+    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == ["fc-size-h"]
+    page.locator('.menu.sub [data-key="fc-spread-h"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    expect(item(page, "produit")).to_have_css("left", "190px")          # entre « gain » (40 à 190) et « tours » (340) : le même vide des deux côtés
+    assert feuille(page)["choisis"] == ["gain", "produit", "tours"]
+
+    # Par le menu « Édition » : aligner, répartir, la même taille ; tout choisir et retirer, comme les touches de la feuille.
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-spread", "m-face-size"]
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator('.menu.bar [data-key="m-face-align"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == RANGER[:6]
+    page.locator('.menu.bar .menu.sub [data-key="m-face-align-top"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    expect(item(page, "tours")).to_have_css("top", "30px")
+    assert {nom: p[:2] for nom, p in feuille(page)["places"].items() if nom in ("gain", "produit", "tours")} == {"gain": [40, 30], "produit": [190, 30], "tours": [340, 30]}
+
+    # La même taille. Trois formes dont la hauteur se règle — un bouton rotatif, un cadran, un réservoir —, trois qui n'en ont pas.
+    for nom, forme in (("gain", "knob"), ("produit", "gauge"), ("tours", "tank")):
+        cadre(page, 700, 500, 701, 501)                                 # un clic sur un élément déjà choisi garde les autres : d'abord, plus rien
+        expect(page.locator(".face-item.selected")).to_have_count(0)
+        choisit(page, nom)
+        regle(page, "style", forme)
+    par_edition(page, "m-select-all")
+    expect(compte).to_have_text(choisis(6))
+    avant = feuille(page)["places"]
+    hautes = ("gain", "produit", "tours")
+    haut, large = max(avant[nom][3] for nom in hautes), max(p[2] for p in avant.values())
+    assert len({avant[nom][3] for nom in hautes}) == 3 and haut > 150 and large == 200, avant
+    page.locator('#inspector [data-key="fa-size-h"]').click()
+    for nom in hautes:
+        expect(item(page, nom)).to_have_css("height", f"{haut}px")
+    vu = feuille(page)["places"]
+    assert all(vu[nom][:3] == avant[nom][:3] for nom in vu) and all(vu[nom][3] == avant[nom][3] for nom in vu if nom not in hautes), (avant, vu)
+    par_edition(page, "m-face-size", "m-face-size-w")
+    for nom in avant:
+        expect(item(page, nom)).to_have_css("width", "200px")
+    vu = feuille(page)["places"]
+    assert all(vu[nom][:2] == avant[nom][:2] for nom in vu), (avant, vu)
+    # Le VI enregistré : la place de chacun, et la taille de ceux-là seuls qui en ont changé.
+    save(page)
+    panneau = {e["var"]: e for e in saved_vi(srv, "Ranger", "Main")["panel"]["items"]}
+    assert {nom: [e["x"], e["y"]] for nom, e in panneau.items()} == {nom: p[:2] for nom, p in vu.items()}
+    assert {nom: e.get("w") for nom, e in panneau.items()} == {nom: (200 if avant[nom][2] != 200 else None) for nom in avant}
+    assert {nom: e.get("h") for nom, e in panneau.items()} == {nom: (haut if nom in hautes and avant[nom][3] != haut else None) for nom in avant}
+
+    # Un seul élément : rien à ranger, tant que cette face-avant n'est pas l'IHM du programme.
+    cadre(page, 700, 500, 701, 501)
+    expect(page.locator(".face-item.selected")).to_have_count(0)
+    choisit(page, "arreter")
+    expect(page.locator("#face-align")).to_be_disabled()
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete"]
+    cadre(page, 700, 500, 701, 501)
+    expect(page.locator(".face-item.selected")).to_have_count(0)
+    page.locator("#face-ihm").check()
+    expect(page.locator("#face-zone")).to_be_visible()
+    choisit(page, "arreter")
+    # Elle l'est : il se centre dans la fenêtre du programme, et ne s'aligne sur aucun de ses bords.
+    expect(page.locator("#face-align")).to_be_enabled()
+    zx, zy, zw, zh = page.evaluate("() => { const z = document.querySelector('#face-zone'); return [z.offsetLeft, z.offsetTop, z.offsetWidth, z.offsetHeight]; }")
+    _, _, w, h = feuille(page)["places"]["arreter"]
+    page.locator("#face-align").click()
+    assert [ligne[:2] for ligne in lignes(page) if not ligne[2]] == [["fb-align-center", "Centrer en X dans la fenêtre"], ["fb-align-middle", "Centrer en Y dans la fenêtre"]]
+    page.locator('.menu [data-key="fb-align-center"]').click()
+    expect(item(page, "arreter")).to_have_css("left", f"{(2 * zx + zw - w + 1) // 2}px")
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align"]
+    par_edition(page, "m-face-align", "m-face-align-middle")
+    expect(item(page, "arreter")).to_have_css("top", f"{(2 * zy + zh - h + 1) // 2}px")
+    assert autres(feuille(page), "arreter") == autres({"places": vu}, "arreter")
+    # « Supprimer la sélection », du menu : la commande n'est plus montrée, comme avec Suppr.
+    par_edition(page, "m-delete")
+    expect(item(page, "arreter")).to_have_count(0)
+    # « Utiliser » : plus rien à ranger, ni à la barre ni au menu.
+    utiliser(page)
+    expect(page.locator("#face-align")).to_have_count(0)
+    assert [cle for cle in edition_active(page) if cle != "m-undo"] == []
+
+
 def test_decors_et_variables_locales(app):
     """Un clic droit sur la feuille ajoute un texte, un cadre, et pose une variable locale du VI : en indicateur (ce que
     le diagramme y écrit) ou en commande (le diagramme la lit). Un décor se règle et se supprime ; une locale retirée

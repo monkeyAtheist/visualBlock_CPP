@@ -24,7 +24,8 @@ import {
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
-import { field, textInput, select } from './fields.js';
+import { field, textInput, select, arrangeButtons } from './fields.js';
+import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas } from './elementfields.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
@@ -322,6 +323,9 @@ function ihmSheet(rootEl, doc) {
 function paintSelection() {
   const doc = shownDoc;
   for (const [key, e] of els) e.box.classList.toggle('selected', doc.faceMode === 'edit' && doc.faceSel.has(key));
+  // « Aligner… », dans la barre, suit ce qui est choisi.
+  const align = document.getElementById('face-align');
+  if (align) align.disabled = !arrangeable(doc);
 }
 
 // --- La barre ---------------------------------------------------------------------------------------------------------
@@ -368,6 +372,15 @@ function renderBar() {
       class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
     }, h('input', { type: 'checkbox', id: 'face-ihm', checked: ihmOn(doc) ? true : null, disabled: own ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
     ' IHM du programme')] : []),
+    // Ranger les éléments choisis : en « Modifier » seulement, où ils se choisissent.
+    ...(doc.faceMode === 'edit' ? [button({
+      id: 'face-align', disabled: arrangeable(doc) ? null : true,
+      title: 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille' + (frameOf(doc) ? ' ; un seul se centre dans la fenêtre du programme' : ''),
+      onclick: (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(doc), arranging(doc), 'fb'));
+      },
+    }, 'Aligner…')] : []),
     button({
       id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,
       onclick: (e) => {
@@ -621,11 +634,7 @@ function onSheetDown(e) {
   }
   const box = e.target.closest('.face-item');
   if (!box) {
-    if (doc.faceSel.size) {
-      doc.faceSel.clear();
-      paintSelection();
-      emit('selection');
-    }
+    bandSelect(doc, e);
     return;
   }
   e.preventDefault();
@@ -656,9 +665,12 @@ function onSheetDown(e) {
         box.classList.add('sized');
       }
     } else {
+      // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
+      // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
+      const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
       for (const m of moved) {
-        m.el.box.style.left = Math.max(0, m.x + dx) + 'px';
-        m.el.box.style.top = Math.max(0, m.y + dy) + 'px';
+        m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
+        m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
       }
     }
   };
@@ -673,13 +685,124 @@ function onSheetDown(e) {
       } else {
         for (const m of moved) {
           const r = rectOf(m.el.box);
-          doc.setPanelItem(m.el.it.key, { x: snap(r.x, GRID), y: snap(r.y, GRID) });
+          doc.setPanelItem(m.el.it.key, { x: r.x, y: r.y });
         }
       }
     });
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+}
+
+// Le fond de la feuille : un cadre de sélection, qui prend ce qu'il touche — avec Maj ou Ctrl, en plus de ce qui est
+// déjà choisi. Un simple clic ne choisit plus rien. Comme sur le canevas d'une vue web (designer.js).
+function bandSelect(doc, e) {
+  const point = (ev) => {
+    const r = sheet.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  };
+  const from = point(e);
+  const band = h('div', { class: 'face-band' });
+  let drawn = false;
+  const reach = (ev) => {
+    const to = point(ev);
+    return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
+  };
+  const choose = (keys) => {
+    doc.faceSel = new Set(keys);
+    paintSelection();
+    emit('selection');
+  };
+  const move = (ev) => {
+    const r = reach(ev);
+    if (!drawn && r.w < 4 && r.h < 4) return;
+    if (!drawn) sheet.append(band);
+    drawn = true;
+    Object.assign(band.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  };
+  const up = (ev) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    band.remove();
+    if (!drawn) {
+      if (doc.faceSel.size) choose([]);
+      return;
+    }
+    const r = reach(ev);
+    const hit = [...els].filter(([, el]) => {
+      const b = rectOf(el.box);
+      return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
+    }).map(([key]) => key);
+    choose(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...doc.faceSel, ...hit])] : hit);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  e.preventDefault();
+  sheet.focus({ preventScroll: true });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Ranger les éléments choisis : les aligner, les répartir, leur donner la même taille
+// ------------------------------------------------------------------------------------------------------------------
+// Les calculs sont ceux de l'éditeur d'une vue web (viewgeom.js). Ici, un élément qu'on n'a jamais déplacé n'a pas de
+// place écrite : la feuille le range en colonne, autour de ceux qui en ont une (sheet.js). Ranger écrit donc, avec ce
+// qu'il change, la place de tous ceux qui n'en avaient pas — choisis ou non : sans cela la colonne se referait autour
+// des éléments rangés, et le geste déplacerait ce qu'on n'a pas choisi.
+
+// La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : un graphe, un cadran, un cadre.
+const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
+const chosenEls = (doc) => [...doc.faceSel].map((k) => els.get(k)).filter(Boolean);
+// La fenêtre où un élément seul se centre : la zone que montre la fenêtre du programme, si cette face-avant est son IHM.
+const frameOf = (doc) => (ihmOn(doc) ? doc.ihm.zone : null);
+// Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et s'il y a une fenêtre où centrer.
+const chosenCount = (doc) => ({ count: chosenEls(doc).length, tall: chosenEls(doc).filter(takesHeight).length, framed: !!frameOf(doc) });
+
+// Écrit ce qu'un calcul rend — [[clé, valeur], …], patch(valeur) disant ce que la valeur règle —, et la place où ils
+// sont de ceux que la feuille rangeait d'office. En une fois : une seule annulation.
+function arrange(doc, changes, patch) {
+  if (!changes.length) return;
+  const said = new Map(changes);
+  doc.change(() => {
+    for (const e of els.values()) {
+      const key = e.it.key;
+      const auto = e.box.classList.contains('auto');
+      if (!auto && !said.has(key)) continue;
+      const r = rectOf(e.box);
+      doc.setPanelItem(key, { ...(auto ? { x: r.x, y: r.y } : {}), ...(said.has(key) ? patch(said.get(key)) : {}) });
+    }
+  });
+}
+
+const rectsOf = (doc, only = () => true) => chosenEls(doc).filter(only).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+
+// Ce que les menus font de ces gestes : aligner sur un repère, répartir, donner la largeur du plus large ou la hauteur
+// du plus haut.
+const arranging = (doc) => ({
+  align: (side) => arrange(doc, aligned(rectsOf(doc), side, frameOf(doc)), (place) => ({ [axisOf(side)]: place })),
+  spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place) => ({ [way === 'v' ? 'y' : 'x']: Math.max(0, place) })),
+  size: (dim) => arrange(doc, sized(rectsOf(doc, dim === 'h' ? takesHeight : undefined), dim), (size) => ({ [dim]: size })),
+});
+
+// Y a-t-il de quoi ranger ? Deux éléments choisis, ou un seul et une fenêtre où le centrer.
+const arrangeable = (doc) => {
+  const chosen = chosenCount(doc);
+  return chosen.count > 1 || (chosen.count === 1 && chosen.framed);
+};
+
+// Ce que le menu « Édition » fait d'une face-avant qu'on dispose (« Modifier ») : tout choisir et retirer ce qui est
+// choisi, comme ses touches (faceKey), et ranger les éléments choisis. Rien si ce n'est pas elle que l'onglet montre.
+export function faceEdit() {
+  const doc = mine();
+  if (!doc || doc.faceMode !== 'edit') return null;
+  return {
+    any: els.size > 0,
+    some: chosenEls(doc).length > 0,
+    selectAll: () => chooseAll(doc),
+    remove: () => {
+      if (doc.faceSel.size) removeItems(doc, [...doc.faceSel]);
+    },
+    arrange: arrangeGroups(chosenCount(doc), arranging(doc), 'm-face'),
+  };
 }
 
 function onContext(e) {
@@ -695,6 +818,13 @@ function onContext(e) {
   if (!el) return;
   const it = el.it;
   const key = it.key;
+  const editing = doc.faceMode === 'edit';
+  // En « Modifier », le clic droit choisit l'élément s'il ne l'était pas : « Aligner » range ce qu'on voit choisi.
+  if (editing && !doc.faceSel.has(key)) {
+    doc.faceSel = new Set([key]);
+    paintSelection();
+    emit('selection');
+  }
   const styles = it.decor ? [] : stylesFor(it.type, it.control, fieldsOf(doc));
   const graph = el.handle?.graph;
   showMenu(e.clientX, e.clientY, [
@@ -718,6 +848,7 @@ function onContext(e) {
       label: name, checked: it.style === id, action: () => doc.change(() => doc.setPanelItem(key, { style: id, w: null, h: null })),
     }))] : []),
     '-',
+    editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
     it.decor || !shownOnDiagram(doc, it) ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
     it.decor || it.v.scope !== 'global' ? null : { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) },
     it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, { x: null, y: null, w: null, h: null })) } : null,
@@ -834,6 +965,13 @@ function showOnDiagram(doc, varId) {
   emit('selection');
 }
 
+// Choisit tous les éléments de la feuille.
+function chooseAll(doc) {
+  doc.faceSel = new Set(els.keys());
+  paintSelection();
+  emit('selection');
+}
+
 // Le clavier de la face-avant, quand le pointeur n'est pas dans un champ : rend vrai si la touche est prise.
 export function faceKey(e) {
   const doc = mine();
@@ -851,21 +989,19 @@ export function faceKey(e) {
     return true;
   }
   if (mod && e.key.toLowerCase() === 'a') {
-    doc.faceSel = new Set(els.keys());
-    paintSelection();
-    emit('selection');
+    chooseAll(doc);
     return true;
   }
   if (e.key.startsWith('Arrow') && doc.faceSel.size) {
     const dx = e.key === 'ArrowLeft' ? -GRID : e.key === 'ArrowRight' ? GRID : 0;
     const dy = e.key === 'ArrowUp' ? -GRID : e.key === 'ArrowDown' ? GRID : 0;
+    // Le coin de ce qui est choisi vient sur la grille, puis avance d'un pas ; chacun le suit du même pas : ce qu'on a
+    // rangé au pixel reste rangé. Un élément seul vient sur la grille, comme avant.
+    const rects = rectsOf(doc);
+    if (!rects.length) return true;
+    const [sx, sy] = stepOnGrid({ x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)) }, dx, dy, GRID);
     doc.change(() => {
-      for (const key of doc.faceSel) {
-        const el = els.get(key);
-        if (!el) continue;
-        const r = rectOf(el.box);
-        doc.setPanelItem(key, { x: Math.max(0, snap(r.x, GRID) + dx), y: Math.max(0, snap(r.y, GRID) + dy) });
-      }
+      for (const r of rects) doc.setPanelItem(r.key, { x: Math.max(0, r.x + sx), y: Math.max(0, r.y + sy) });
     });
     return true;
   }
@@ -892,6 +1028,7 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
     h('p', { class: 'insp-kind' }, `Face-avant du VI « ${doc.name} »`),
     h('p', { class: 'insp-hint', 'data-key': 'face-count' }, chosen.length > 1 ? `${chosen.length} éléments choisis : les flèches les déplacent, Suppr les retire.`
       : `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}.`),
+    ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
     less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
       `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
