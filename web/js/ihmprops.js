@@ -71,6 +71,8 @@ export function ihmTarget(node) {
 // Un décor de la face-avant du VI : un élément de « panel » qui n'est ni celui d'une variable ni celui d'une globale.
 const isDecor = (it) => !it.var && !it.global && typeof it.id === 'string' && !!it.id;
 const decorOf = (doc, id) => doc.panel.find((it) => isDecor(it) && it.id === id) || null;
+// Sa sorte dans la table : un texte y est un « label » (faceDecorKind, src/view.cpp).
+const decorKind = (it) => (it && it.kind !== 'text' && table?.decors?.[it.kind] ? it.kind : 'label');
 const decorName = (it) => String(it.text ?? '').trim() || it.id;
 
 // Ce que l'analyse dit des IHM du projet, pour ce VI : { vars, decors } (ce que montre sa face-avant, et la vue web s'il
@@ -86,13 +88,14 @@ function kindsOf(target, doc) {
   if (target.sort === 'var') return vi?.vars?.[target.id] || [];
   if (target.sort === 'global') return project?.globals?.[target.id] || [];
   if (target.sort === 'element') return (project?.elements || []).filter((e) => e.id === target.id).map((e) => e.kind);
-  return decorOf(doc, target.id) ? [vi?.decors?.[target.id] || 'frame'] : [];
+  const decor = decorOf(doc, target.id);
+  return decor ? [vi?.decors?.[target.id] || decorKind(decor)] : [];
 }
 
 // Les sortes qu'une cible pourrait prendre, quand aucune IHM ne la montre encore : les formes qui conviennent au type
 // d'une variable, toutes les formes et tous les décors pour un élément qu'on ne connaît pas.
 function possibleKinds(target, doc) {
-  if (target.sort === 'decor') return ['frame'];
+  if (target.sort === 'decor') return [decorKind(decorOf(doc, target.id))];
   if (target.sort === 'element') return [...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})];
   const v = doc.resolve(target.id);
   const resolved = proj(doc.project).analysis?.vis?.[doc.name]?.vars?.[target.id]?.type;
@@ -152,7 +155,7 @@ export function ihmTargets(doc) {
     var: doc.variables.map((v) => [v.id, (v.name || 'sans nom') + off(vi?.vars?.[v.id])]),
     global: doc.globals().filter((g) => !doc.variable(g.id)).map((g) => [g.id, g.name + off(project?.globals?.[g.id])]),
     element: (project?.elements || []).map((e) => [e.id, `${e.id} (${ihmKindName(e.kind)})`]),
-    decor: doc.panel.filter(isDecor).map((it) => [it.id, `${decorName(it)} (${it.kind === 'frame' ? 'Cadre' : 'Texte'})`]),
+    decor: doc.panel.filter(isDecor).map((it) => [it.id, `${decorName(it)} (${ihmKindName(decorKind(it))})`]),
   };
 }
 

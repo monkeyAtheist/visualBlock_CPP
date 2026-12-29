@@ -18,12 +18,14 @@
 // chargés une fois la vue dessinée : chaque élément porte alors son nom (« #e3 »), et « filaire » est là. Une page qui
 // les charge elle-même les garde pour elle : ils ne sont pas chargés deux fois.
 //
-// Une vue peut avoir plusieurs écrans : la fenêtre en montre un à la fois (« Les écrans », plus bas).
+// Une vue peut avoir plusieurs écrans : la fenêtre en montre un à la fois (« Les écrans », plus bas). Elle peut avoir des
+// onglets, posés comme un élément, qui montrent un de leurs contenus à la fois (« Les onglets »), et des barres de
+// menus, dont chaque article choisi se dit au diagramme (« Les barres de menus »).
 
-import { setNamedTypes } from './types.js';
+import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
-import { toWire, fromWire, initialOf, historyOf, rectOf, propName, propValue, withProps, settle } from './sheet.js';
-import { viewItems, drawView, dressView, redressView, moreOf, screenTo } from './viewsheet.js';
+import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle } from './sheet.js';
+import { viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -107,6 +109,27 @@ async function loadOwn(own) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Ce qui s'en va : un écran, le contenu d'un onglet
+// ------------------------------------------------------------------------------------------------------------------
+
+// Un écran qui s'en va, un onglet qu'on quitte : un bouton qu'on y tenait est relâché, et ce qui y avait le clavier le
+// perd — c'est keepKeyboard (sheet.js), que la fenêtre d'une face-avant a aussi pour ses onglets.
+
+// Ce que dit une variable liée à l'écran montré, ou à l'onglet montré : un nombre, le rang dans la liste à partir de 0,
+// ou un texte, le nom. ids : les noms, dans l'ordre. Rend { wireOf(nom) : ce qu'elle vaut pour lui, telle qu'elle
+// voyage ; idOf(ce qu'elle vaut) : le nom désigné, ou rien }.
+function sayer(ids, textual) {
+  return {
+    wireOf: (id) => (textual ? id : ids.indexOf(id)),
+    idOf: (wire) => {
+      if (textual) return typeof wire === 'string' && ids.includes(wire) ? wire : '';
+      const n = typeof wire === 'string' && wire.trim() !== '' ? Number(wire) : wire;
+      return typeof n === 'number' && Number.isInteger(n) ? ids[n] || '' : '';
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // Les écrans
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -123,13 +146,14 @@ async function loadOwn(own) {
 // indicateur : seul le diagramme change l'écran, et ce qui y mène ne se clique pas tant qu'il tourne. Une valeur qui ne
 // désigne aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
 //
-// Un écran qui s'en va : un bouton qu'on y tenait est relâché, et ce qui y avait le clavier le perd — une saisie en cours
-// est validée, comme chaque fois qu'un champ perd le clavier. Le clavier n'est alors donné à rien : la touche Tab qui
-// suit prend le premier élément de l'écran montré dans l'ordre de tabulation (Maj+Tab, le dernier).
+// Un écran qui s'en va rend ce qu'il tenait, et le clavier (keepKeyboard).
 //
-// ended() : le diagramme a-t-il fini ? Rend de quoi le dire aux écrans (release), ou rien si la vue n'en a pas.
-function startScreens(vue, variables, ended) {
-  const screens = (Array.isArray(vue.screens) ? vue.screens : []).filter((x) => x && typeof x.id === 'string' && x.id);
+// ended() : le diagramme a-t-il fini ? leave() : de quoi quitter ce qui va être caché (keepKeyboard). Rend de quoi dire
+// aux écrans que le diagramme a fini (release), ou rien si la vue n'en a pas.
+const screensOf = (vue) => (Array.isArray(vue.screens) ? vue.screens : []).filter((x) => x && typeof x.id === 'string' && x.id);
+
+function startScreens(vue, variables, ended, leave) {
+  const screens = screensOf(vue);
   if (!screens.length) return null;
   const bound = variables.find((v) => v.id === vue.screen) || null;
   const textual = bound?.type === 'string';
@@ -141,41 +165,8 @@ function startScreens(vue, variables, ended) {
 
   const rankOf = (id) => screens.findIndex((x) => x.id === id);
   // Ce que la variable vaut pour cet écran, telle qu'elle voyage ; et l'écran que désigne ce qu'elle vaut, ou rien.
-  const wireOf = (id) => (textual ? id : rankOf(id));
-  const idOf = (wire) => {
-    if (textual) return typeof wire === 'string' && rankOf(wire) >= 0 ? wire : '';
-    const n = typeof wire === 'string' && wire.trim() !== '' ? Number(wire) : wire;
-    return typeof n === 'number' && Number.isInteger(n) ? screens[n]?.id || '' : '';
-  };
+  const { wireOf, idOf } = sayer(screens.map((x) => x.id), textual);
 
-  let lost = false;               // un écran est parti avec le clavier, et rien ne l'a repris depuis
-  const leave = (node) => {
-    for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
-    if (node.contains(document.activeElement)) {
-      document.activeElement.blur();
-      lost = true;
-    }
-  };
-  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
-  // plus grand, puis le reste dans l'ordre de la page.
-  const tabStops = () => {
-    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
-      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
-    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
-  };
-  // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !lost || e.ctrlKey || e.altKey || e.metaKey) return;
-    lost = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const stops = tabStops();
-    const node = e.shiftKey ? stops[stops.length - 1] : stops[0];
-    if (!node) return;
-    e.preventDefault();
-    node.focus();
-  });
-  document.addEventListener('focusin', () => { lost = false; });
-  document.addEventListener('pointerdown', () => { lost = false; }, true);
   // Ce que la page cache d'elle-même, telle qu'elle est écrite (une boîte posée hors de la fenêtre, dans une page reprise
   // à la main), le reste sur tous les écrans.
   const kept = new WeakSet(document.querySelectorAll('[data-ecran][hidden]'));
@@ -254,6 +245,135 @@ function startScreens(vue, variables, ended) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Les onglets
+// ------------------------------------------------------------------------------------------------------------------
+
+// Des onglets (« tabs ») montrent un de leurs contenus à la fois, le premier au départ. Rien n'est retiré de la page :
+// ce qui est sur un onglet caché garde sa valeur et continue de la recevoir, comme ce qui est sur un écran caché, et se
+// retrouve tel quel quand on y revient. Un onglet qu'on quitte rend ce qu'il tenait, et le clavier (keepKeyboard).
+//
+// On change d'onglet par les boutons de leur barre, ou par la variable qu'ils lient à l'onglet montré (« var ») : un
+// nombre, le rang de l'onglet à partir de 0, ou un texte, son nom. Les règles sont celles de l'écran montré. Une
+// commande : la fenêtre la règle à chaque changement, et suit ce que le diagramme y écrit. Un indicateur : seul le
+// diagramme change l'onglet, et la barre ne se clique pas tant qu'il tourne. Une valeur qui ne désigne aucun onglet
+// laisse les onglets sur celui qu'ils montrent.
+//
+// Chaque changement se dit sur la boîte des onglets : l'événement « filaire-onglet », { onglets, onglet } (leur nom, et
+// celui de l'onglet montré), que le script de la vue peut écouter sur le document.
+//
+// ended() : le diagramme a-t-il fini ? leave() : de quoi quitter ce qui va être caché. Rend de quoi faire vivre des
+// onglets (take, une fois par élément : il ne fait rien d'un autre décor), et leur dire que le diagramme a fini (release).
+const saysRank = (v) => {
+  const { base, rank } = splitType(v.type);
+  return rank === 0 && (v.type === 'string' || isIntBase(base) || isFloatBase(base));
+};
+
+function startTabs(variables, ended, leave) {
+  const all = new Map();   // la boîte des onglets -> ce qui les fait vivre
+  const take = (e) => {
+    if (e.it.decor !== 'tabs' || all.has(e.box)) return;
+    const ids = pagesOf(e.it.item).map((p) => p.id);
+    if (!ids.length) return;
+    const said = typeof e.it.item.var === 'string' ? e.it.item.var : '';
+    const named = said ? variableOf(variables, said) : null;
+    const bound = named && saysRank(named) ? named : null;
+    const where = `les onglets « ${e.it.key} »`;
+    if (said && !named) console.warn(`filaire : ${where} nomment « ${said} », que la vue ne lie pas : ils ne changent qu'au clic`);
+    else if (named && !bound) console.warn(`filaire : ${where} : « ${named.name} » ne dit pas un onglet — il faut un nombre, son rang à partir de 0, ou un texte, son nom`);
+    const textual = bound?.type === 'string';
+    const control = bound?.role === 'control';
+    const { wireOf, idOf } = sayer(ids, textual);
+    const tabs = {
+      current: shownPage(e.box) || ids[0],
+      free: !bound || control,   // la fenêtre change d'onglet d'elle-même ; faux : seul le diagramme le fait
+      paint() {
+        for (const tab of pageNodes(e.box).tabs) tab.disabled = !tabs.free && tab.dataset.onglet !== tabs.current;
+      },
+      // tell : la fenêtre le dit au diagramme, par la commande que les onglets lient à l'onglet montré.
+      show(id, tell) {
+        if (!ids.includes(id)) return;
+        if (id !== tabs.current) {
+          tabs.current = id;
+          const moved = showPage(e.box, id);
+          if (moved?.left) leave(moved.left);
+          // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
+          for (const g of moved?.came.querySelectorAll('.fg') || []) g.dispatchEvent(new Event('fl-redraw'));
+          tabs.paint();
+          e.box.dispatchEvent(new CustomEvent('filaire-onglet', { bubbles: true, detail: { onglets: e.it.key, onglet: id } }));
+        }
+        if (tell && control && !ended()) gate.regler(bound.id, wireOf(id)).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
+      },
+    };
+    all.set(e.box, tabs);
+    if (bound) {
+      let told = false;   // la variable a dit une première fois ce qu'elle vaut
+      gate.ecouter(bound.id, (wire) => {
+        const id = idOf(wire);
+        const first = !told;
+        told = true;
+        if (id) {
+          tabs.show(id, false);
+        } else if (first && control) {
+          // Au départ, la commande ne désigne aucun onglet (un texte vide) : la fenêtre lui dit celui qu'elle montre.
+          tabs.show(tabs.current, true);
+        } else if (!(first && (wire === '' || wire === null || wire === undefined))) {
+          console.warn(`filaire : « ${bound.name} » vaut ${JSON.stringify(wire)}, qui ne désigne aucun onglet de « ${e.it.key} » (${textual ? ids.join(', ') : `un rang de 0 à ${ids.length - 1}`}) : ils restent sur « ${tabs.current} »`);
+        }
+      });
+    }
+    tabs.paint();
+  };
+  document.addEventListener('click', (e) => {
+    const tab = e.target instanceof Element ? e.target.closest('.fd-tab[data-onglet]') : null;
+    const tabs = tab && !tab.disabled ? all.get(tab.closest('.fd-tabs')?.parentElement) : null;
+    if (!tabs) return;
+    e.preventDefault();
+    if (tabs.free) tabs.show(tab.dataset.onglet, true);
+  });
+  return {
+    take,
+    // Le diagramme a fini : il ne choisit plus l'onglet, et la fenêtre en change librement.
+    release() {
+      for (const tabs of all.values()) {
+        tabs.free = true;
+        tabs.paint();
+      }
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les barres de menus
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une barre de menus (« menu ») déroule ses menus (wireMenu, sheet.js), et dit chaque article choisi. À la variable
+// qu'elle lie (« var »), une commande de texte, qui reçoit son nom : chaque choix est un réglage, même celui du même
+// article deux fois de suite — le diagramme qui attend ses événements les reçoit tous. Et sur sa boîte, par l'événement
+// « filaire-menu », { menu, article } (le nom de la barre, celui de l'article), que le script de la vue peut écouter sur
+// le document. Un article qui mène à un écran (data-vers) y mène de plus, par les règles des écrans : comme un bouton
+// d'écran, il est grisé quand il ne mène nulle part — le suivant, sur le dernier écran —, ou tant que le diagramme
+// choisit seul l'écran. Le diagramme fini, la variable n'est plus réglée ; les menus se déroulent encore, et mènent
+// encore aux écrans.
+//
+// ended() : le diagramme a-t-il fini ? Rend de quoi faire vivre une barre (une fois par élément : elle ne fait rien d'un
+// autre décor) ; l'élément la garde (e.menu).
+function startMenus(variables, ended) {
+  return (e) => {
+    if (e.it.decor !== 'menu' || e.menu) return;
+    const said = typeof e.it.item.var === 'string' ? e.it.item.var : '';
+    const named = said ? variableOf(variables, said) : null;
+    const bound = named && named.type === 'string' && named.role === 'control' ? named : null;
+    const where = `la barre de menus « ${e.it.key} »`;
+    if (said && !named) console.warn(`filaire : ${where} nomme « ${said} », que la vue ne lie pas : ses articles ne règlent rien`);
+    else if (named && !bound) console.warn(`filaire : ${where} : « ${named.name} » ne reçoit pas le nom d'un article — il faut une commande de texte`);
+    e.menu = wireMenu(e.box, e.it.item, (article) => {
+      e.box.dispatchEvent(new CustomEvent('filaire-menu', { bubbles: true, detail: { menu: e.it.key, article } }));
+      if (bound && !ended()) gate.regler(bound.id, article).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
+    });
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // La vie de la page
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -309,6 +429,7 @@ async function start() {
   let els = new Map();        // les éléments dessinés, que la fenêtre montre
   let all = new Map();        // tous ceux de la vue, dans l'ordre du dessin : ceux-là, et ceux qui sont hors de sa zone
   let screens = null;         // les écrans de la vue, si elle en a
+  let tabs = null;            // les onglets de la vue, si elle en a
 
   // Les éléments qui montrent une variable, ou la tracent : chacun la suit.
   const showing = (id) => [...els.values()].filter((e) => e.handle && !e.it.loose && (e.sources ? e.sources.includes(id) : e.it.v.id === id));
@@ -371,9 +492,12 @@ async function start() {
   // le programme garde chaque écriture de leurs indicateurs, et la page le lui demande — en arrivant, pour ceux qu'elle
   // montre alors.
   const byId = new Map(variables.map((v) => [v.id, v]));
+  const takeMenu = startMenus(variables, () => ended);
   const heard = new Set();    // les variables que la page écoute
   const traced = new Map();   // variable -> sa trace : { trail, length (sa longueur), feed (ce qui la nourrit) }
   const follow = (e) => {
+    tabs?.take(e);
+    takeMenu(e);
     for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) {
       const v = byId.get(id);
       if (!v || heard.has(id)) continue;
@@ -406,25 +530,30 @@ async function start() {
 
   // Ce qui est tout entier hors de la zone n'est pas montré, et la touche Tab n'y va pas (une vue dessinée ; une page
   // écrite à la main garde ses boîtes). Un élément que le diagramme déplace ou retaille (le nœud « Propriétés ») peut y
-  // entrer, ou en sortir : il est alors remis dans la page, à son rang, ou retiré. keys : les éléments à revoir.
+  // entrer, ou en sortir : il est alors remis dans la page, à son rang, ou retiré. Ce qui est posé dans un panneau, dans
+  // des onglets, est dans la fenêtre s'ils y sont : il s'en va avec eux, et revient avec eux. keys : les éléments à revoir.
   const cull = (keys) => {
     if (!drawn || !zone || !size) return;
     const order = [...all.keys()];
     let moved = false;
     for (const key of keys) {
       const e = all.get(key);
-      if (!e) continue;
+      if (!e || e.box.parentElement?.closest('.vue-item')) continue;
       const was = e.box.isConnected;
       if (!was) {
         // Remis à son rang, le temps au moins de le mesurer : devant le premier de ceux qui le suivent et qu'on montre.
-        const next = order.slice(order.indexOf(key) + 1).map((k) => all.get(k)).find((x) => x.box.isConnected);
+        const next = order.slice(order.indexOf(key) + 1).map((k) => all.get(k)).find((x) => x.box.parentNode === sheet);
         sheet.insertBefore(e.box, next ? next.box : null);
       }
       const inside = inZone(e.box);
       if (inside && !was) {
-        follow(e);   // la page suit désormais ce qu'il montre
+        for (const x of all.values()) {
+          if (!e.box.contains(x.box)) continue;
+          follow(x);   // la page suit désormais ce qu'il montre, et ce que montre ce qu'il contient
+          if (x.handle) x.handle.set(valueOf(x.it), false);
+        }
       } else if (!inside) {
-        if (was) settle(e.box);
+        if (was) (draw.leave || settle)(e.box);
         e.box.remove();
       }
       moved = moved || inside !== was;
@@ -432,8 +561,13 @@ async function start() {
     if (moved) els = new Map([...all].filter(([, e]) => e.box.isConnected));
   };
   cull([...all.keys()]);
-  // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché.
-  screens = startScreens(vue, variables, () => ended);
+  // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché. Puis les onglets, les menus (follow).
+  // Un écran, un onglet qu'on quitte, un élément que le diagramme grise rend le clavier (leave).
+  const paged = [...all.values()].some((e) => e.it.decor === 'tabs');
+  const leave = drawn || screensOf(vue).length || paged ? keepKeyboard() : null;
+  draw.leave = leave;
+  screens = startScreens(vue, variables, () => ended, leave);
+  if (paged) tabs = startTabs(variables, () => ended, leave);
   for (const e of els.values()) follow(e);
 
   // Les réglages que le diagramme écrit (le nœud « Propriétés », format 47 des VI) : « <variable>.<réglage> » pour tous
@@ -475,6 +609,7 @@ async function start() {
       if (!e.it.decor && e.it.control) e.box.inert = true;
     }
     screens?.release();
+    tabs?.release();
     if (!erreur && vue.end !== 'close') gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
   });
 

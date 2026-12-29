@@ -49,6 +49,7 @@ from test_evenements import ecoute
 from test_proprietes import prop, tourne as tourne_des_proprietes
 from test_structures import struct as cadres
 from test_face_avant import TYPES, boucle, genere, projet
+from test_globales_ihm import globales
 from test_ihm import demandes, dialogues, erreur
 from test_variables import const, rd, var, wr
 from test_vue_dessinee import FICHIERS, MODELE, dessine
@@ -271,6 +272,90 @@ def test_ce_qui_ne_vit_que_dans_un_navigateur(tmp_path):
                                      "« index.html », ne s'y montre pas. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou dessinez la vue."]
     code, out = cli("build", page)
     assert code != 0 and "ne s'y montre pas" in out and not os.path.exists(os.path.join(page, "build", "bin"))
+
+
+def test_ce_que_la_fenetre_de_bureau_refuse_encore(tmp_path):
+    """Un panneau, des onglets, une barre de menus : le designer les a appris avant la fenêtre de bureau. Un cadre à la place
+    d'un conteneur mettrait ses éléments ailleurs — leur place se compte de son intérieur —, et à la place d'une barre de
+    menus il laisserait le programme sans ses commandes. La vérification refuse donc une telle vue, en nommant chacun de ces
+    éléments et en disant quoi faire ; ce qu'ils contiennent ne se redit pas. Dans la fenêtre du navigateur, la même vue se
+    vérifie sans remarque ; et la fenêtre de bureau l'accepte, une fois ces éléments retirés."""
+    elements = [{"id": "cadre", "kind": "frame", "x": 10, "y": 300, "w": 200, "h": 60, "text": "Essai"},
+                {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30, "dock": "top", "menus": [{"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir"}]}]},
+                {"id": "boite", "kind": "panel", "x": 10, "y": 40, "w": 300, "h": 200, "text": "Réglages"},
+                {"id": "gain", "kind": "slider", "var": "gain", "in": "boite", "x": 10, "y": 10},
+                {"id": "onglets", "kind": "tabs", "x": 330, "y": 40, "w": 300, "h": 200, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
+                {"id": "produit", "kind": "bar", "var": "produit", "in": "onglets", "page": "deux", "x": 10, "y": 10}]
+    refus = (" : la fenêtre de bureau ne dessine pas encore les panneaux, les onglets ni les barres de menus. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cet "
+             "élément.")
+    d = dessine(tmp_path, elements, format=6, window={"w": 640, "h": 400, "kind": "desktop"})
+    code, erreurs, avertissements = verifie(d)
+    assert code != 0 and sorted(erreurs) == [f"{VUE} : « boite », un panneau{refus}", f"{VUE} : « menus », une barre de menus{refus}", f"{VUE} : « onglets », des onglets{refus}"], erreurs
+    assert avertissements == [], avertissements
+    code, out = cli("build", d)
+    assert code != 0 and "ne dessine pas encore les panneaux" in out and not os.path.exists(os.path.join(d, "build", "bin"))
+    web = dessine(tmp_path, elements, nom="Web", format=6, window={"w": 640, "h": 400})
+    assert verifie(web) == (0, [], [])
+    libres = [{k: v for k, v in e.items() if k not in ("in", "page")} for e in elements if e["kind"] not in ("menu", "panel", "tabs")]
+    assert verifie(dessine(tmp_path, libres, nom="Libres", window={"w": 640, "h": 400, "kind": "desktop"})) == (0, [], [])
+
+
+def test_l_etat_et_l_apparence_que_la_fenetre_de_bureau_laisse(tmp_path):
+    """Un élément grisé ou invisible, ses lettres, son fond, sa bordure : réglages que le designer a appris avant la fenêtre
+    de bureau. Elle dessine l'élément sans eux, et l'onglet « Erreurs » le dit en avertissement, sous les noms de la fiche et
+    dans leur ordre ; rien n'empêche de compiler. Ce qu'elle dessine depuis toujours ne se dit pas — la taille et la graisse
+    d'un texte, la taille d'un grand afficheur, la couleur d'un voyant —, ni un réglage qui ne change rien. Dans la fenêtre du
+    navigateur, rien de tout cela ne se dit."""
+    elements = [{"id": "titre", "kind": "label", "x": 10, "y": 10, "text": "Banc", "size": 22, "bold": True, "color": "red"},
+                {"id": "sous", "kind": "label", "x": 10, "y": 50, "text": "Essai", "size": 14, "italic": True, "font": "Georgia"},
+                {"id": "gros", "kind": "big", "var": "produit", "x": 10, "y": 90, "size": 40, "color": "amber"},
+                {"id": "gain", "kind": "slider", "var": "gain", "x": 10, "y": 180, "dimmed": True},
+                {"id": "fin", "kind": "button", "var": "arreter", "x": 10, "y": 240, "dimmed": False, "invisible": False},
+                {"id": "tours", "kind": "field", "var": "tours", "x": 300, "y": 10, "radius": 0, "fill": "#eef2f6", "borderWidth": 2, "border": "blue", "labelInk": "green", "size": 18, "bold": True,
+                 "ink": "red", "invisible": True}]
+    fenetre = {"w": 640, "h": 400, "kind": "desktop"}
+    d = dessine(tmp_path, elements, format=5, window=fenetre)
+    code, erreurs, avertissements = verifie(d)
+    laisse = " : la fenêtre de bureau ne dessine pas encore "
+    assert code == 0 and erreurs == [], erreurs
+    assert avertissements == [
+        f"{VUE} : « sous », un texte{laisse}ses réglages « Italique » et « Police ». Elle montre l'élément sans eux.",
+        f"{VUE} : « gain », une glissière{laisse}son réglage « Grisé ». Elle montre l'élément sans lui.",
+        f"{VUE} : « tours », un champ{laisse}ses réglages « Invisible », « Couleur du libellé », « Taille des lettres », « Gras », « Couleur des lettres », « Couleur du fond », "
+        "« Couleur de la bordure », « Épaisseur de la bordure » et « Arrondi ». Elle montre l'élément sans eux."], avertissements
+    assert verifie(dessine(tmp_path, elements, nom="Web", format=5, window={"w": 640, "h": 400})) == (0, [], [])
+
+
+def test_les_reglages_que_le_diagramme_ecrit_et_que_la_fenetre_de_bureau_laisse(tmp_path):
+    """Le nœud « Propriétés » écrit un réglage que la fenêtre de bureau ne dessine pas encore : l'élément n'y change pas, et
+    l'onglet « Erreurs » le dit sur le nœud, une fois par ligne — par la variable, par le nom de l'élément, pour une variable
+    globale. Ce qu'elle dessine ne se dit pas — un maximum, la taille des lettres d'un texte —, ni un réglage qu'on ne fait
+    que lire. Dans la fenêtre du navigateur, rien de tout cela ne se dit."""
+    noeuds, fils, variables, _ = boucle()
+    noeuds = noeuds + [const("oui", "bool", True, 700, 20), const("dix", "f64", 10, 700, 60), const("vingt", "i32", 20, 700, 100),
+                       prop("PG", 860, 20, ["=dimmed", "=max", "invisible"], {"var": "gain"}), prop("PT", 860, 140, ["=size", "=italic"], {"element": "titre"}),
+                       prop("PN", 860, 240, ["=invisible"], {"global": "g1"})]
+    fils = fils + [wire(901, ("oui", "out"), ("PG", "=dimmed")), wire(902, ("dix", "out"), ("PG", "=max")), wire(903, ("vingt", "out"), ("PT", "=size")),
+                   wire(904, ("oui", "out"), ("PT", "=italic")), wire(905, ("oui", "out"), ("PN", "=invisible"))]
+    elements = [{"id": "titre", "kind": "label", "x": 10, "y": 10, "text": "Banc", "size": 22}, {"id": "gain", "kind": "slider", "var": "gain", "x": 10, "y": 60},
+                {"id": "niveau", "kind": "tank", "var": "g1", "x": 300, "y": 10}]
+
+    def projet_a(nom, **fenetre):
+        d = vue(projet(tmp_path, {"Main": (noeuds, fils, variables)}, nom=nom), {"format": 4, "items": elements, "window": {"w": 640, "h": 400, **fenetre}}, {})
+        return globales(d, [{"id": "g1", "name": "niveau", "type": "f64", "default": 1}])
+
+    def dits(d):
+        code, out = cli("check", d)
+        assert code == 0, out
+        return re.findall(r"^avertissement \[Main / (\w+)\] : (.*)$", out, re.M) + re.findall(r"^avertissement : (.*)$", out, re.M)
+
+    ecarte = " : la fenêtre de bureau de la vue ne dessine pas encore ce réglage "
+    laisse = ", et ce que cette ligne écrit n'y change rien. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cette ligne."
+    assert dits(projet_a("Bureau", kind="desktop")) == [
+        ("PG", f"« Grisé »{ecarte}de « gain »{laisse}"),
+        ("PT", f"« Italique »{ecarte}de l'élément « titre »{laisse}"),
+        ("PN", f"« Invisible »{ecarte}de la variable globale « niveau »{laisse}")]
+    assert dits(projet_a("Web")) == []
 
 
 def test_sans_ihm_et_un_vi_seul(tmp_path):
@@ -2438,19 +2523,23 @@ def formes_du_designer():
 
 def test_les_formes_que_la_fenetre_de_bureau_dessine():
     """Trois listes s'accordent : la table des éléments du designer, ce que l'outil dit que la fenêtre de bureau dessine, et
-    ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine tout ce que le designer pose, sauf le bloc de HTML —
-    les huit formes du 28 décembre, les cadrans et les interrupteurs, y comprises. Une forme que le designer apprendra et
-    que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp) et
-    qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre la montre alors à sa place, et
-    l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre une forme à la fenêtre de
-    bureau : docs/architecture.md, « La fenêtre de bureau »."""
+    ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine toutes les formes du designer — les huit du 28
+    décembre, les cadrans et les interrupteurs, y comprises — et ses décors, sauf le bloc de HTML et les trois du 29
+    décembre, le panneau, les onglets et la barre de menus, qu'une vue de bureau ne peut pas encore avoir. Une forme que le
+    designer apprendra et que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à
+    kDesktopKinds (src/view.cpp) et qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre
+    la montre alors à sa place, et l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre
+    une forme à la fenêtre de bureau : docs/architecture.md, « La fenêtre de bureau »."""
     table, dites, dessinees = formes_du_designer()
     formes, decors = list(table["forms"]), list(table["decors"])
     assert len(formes) >= 22 and len(decors) >= 6 and len(set(dites)) == len(dites)
     # Ce que l'outil annonce est ce que le runtime dessine — le bloc de HTML à part, qu'il laisse vide et que l'outil dit.
     assert sorted(dites) == sorted(set(dessinees) - {"html"}), "kDesktopKinds (src/view.cpp) et isFormKind / isDecorKind (resources/desktop_transport.cpp) ne disent pas la même chose"
     assert set(dites) <= set(formes + decors), "kDesktopKinds nomme une forme que le designer n'a pas"
-    assert set(decors) - set(dites) == {"html"}, "un décor que la fenêtre de bureau ne dessine pas n'a rien pour le remplacer"
+    # Un décor qui manque à la fenêtre de bureau : le bloc de HTML, dont un cadre vide tient la place ; ou un décor qui nomme
+    # celui qui le remplacerait, et que la vérification refuse (test_ce_que_la_fenetre_de_bureau_refuse_encore).
+    assert set(decors) - set(dites) == {"html", "panel", "tabs", "menu"}
+    assert all(table["decors"][decor]["fallback"] in dites for decor in ("panel", "tabs", "menu"))
     assert {"rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"} <= set(dites)
     # Chaque forme qui manque à la fenêtre de bureau en nomme une qu'elle dessine.
     for forme in sorted(set(formes) - set(dites)):

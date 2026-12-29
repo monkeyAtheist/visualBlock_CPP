@@ -123,6 +123,35 @@ ECRANS = {"format": 3, "window": {"title": "Écrans", "w": 640, "h": 480, "stop"
 ECRIT_ECRANS = [({"element": "barre"}, {"dir": "choix"}), ({"element": "suite"}, {"text": "texte"}), ({"element": "loin"}, {"x": "gauche", "label": "texte"})]
 
 
+# Des éléments qui en contiennent d'autres (format 48 des VI, 5 d'une vue), le même banc deux fois. « reglages », un
+# panneau, tient un champ et un bouton ; « feuillets », des onglets posés hors de la fenêtre, tiennent un cadran et un
+# compteur. Sur la face-avant, les commandes du diagramme d'essai sont hors de la zone : les essais les règlent sans passer
+# par la fenêtre. La vue a de plus une barre de menus, dont les articles sont des couleurs : « couleur » reçoit leur nom.
+DEDANS = [{"id": "seuil", "var": "seuil", "in": "reglages", "x": 20, "y": 10, "w": 140},
+          {"id": "tenir", "var": "tenu", "action": "switch-hold", "text": "Tenir", "in": "reglages", "x": 20, "y": 80},
+          {"id": "cadran", "var": "jauge", "in": "feuillets", "page": "un", "x": 10, "y": 10},
+          {"id": "loin", "var": "dehors", "in": "feuillets", "page": "deux", "x": 10, "y": 10, "w": 120}]
+CONTENEURS = [{"id": "reglages", "kind": "panel", "x": 20, "y": 40, "w": 280, "h": 220, "text": "Réglages"},
+              {"id": "feuillets", "kind": "tabs", "x": 900, "y": 40, "w": 300, "h": 260, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]}]
+FORMES = {"seuil": "field", "tenu": "button", "jauge": "gauge", "dehors": "field"}
+FACE_CONTENEURS = CONTENEURS + [{**{k: v for k, v in e.items() if k != "id"}, "style": FORMES[e["var"]]} for e in DEDANS] + [
+    {"var": "tours", "x": 20, "y": 300}, {"var": "stop", "x": 20, "y": 400}] + [
+    {"var": v["var"], "x": 1400, "y": 40 + 60 * k} for k, v in enumerate(LIEES)]
+VUE_CONTENEURS = {"format": 6, "window": {"title": "Des panneaux", "w": 640, "h": 480, "stop": "stop"}, "vars": LIEES,
+                  "items": CONTENEURS + [{**e, "kind": FORMES[e["var"]]} for e in DEDANS] + [
+                      {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30, "var": "couleur",
+                       "menus": [{"id": "fond", "title": "Fond", "items": [{"id": "blue", "title": "Bleu"}, {"sep": True}, {"id": "green", "title": "Vert"}]}]},
+                      {"id": "tours", "kind": "field", "var": "tours", "x": 20, "y": 300, "w": 120},
+                      {"id": "arret", "kind": "button", "var": "stop", "x": 20, "y": 400, "text": "Arrêter"}]}
+
+
+def ecrit_conteneurs(sorte, barre=()):
+    """Ce que le diagramme écrit : au panneau son titre, son fond, sa largeur, et s'il est grisé ; aux onglets leur place et
+    le côté de leur barre ; au bouton posé dans le panneau, son texte."""
+    return [({sorte: "reglages"}, {"text": "texte", "fill": "couleur", "w": "large", "dimmed": "drapeau"}), ({sorte: "feuillets"}, {"x": "gauche", "side": "choix"}),
+            ({"var": "tenu"}, {"text": "texte"}), *barre]
+
+
 class Programmes:
     """Les programmes de ces essais, chacun compilé la première fois qu'un essai le demande."""
 
@@ -132,10 +161,12 @@ class Programmes:
 
     def __getitem__(self, nom):
         if nom not in self.faits:
-            if nom == "Face":
-                d = avec_ihm(projet(self.racine, {"Main": pilote(ECRIT_FACE, FACE)}, nom=nom), {"on": True, "title": "Banc des propriétés", "zone": ZONE, "stop": "stop"})
+            if nom in ("Face", "Conteneurs"):
+                ecritures, elements, zone = {"Face": (ECRIT_FACE, FACE, ZONE), "Conteneurs": (ecrit_conteneurs("decor"), FACE_CONTENEURS, dict(ZONE, w=640, h=480))}[nom]
+                d = avec_ihm(projet(self.racine, {"Main": pilote(ecritures, elements)}, nom=nom), {"on": True, "title": "Banc des propriétés", "zone": zone, "stop": "stop"})
             else:
-                ecritures, modele = {"Vue": (ECRIT_VUE, VUE), "Ecrans": (ECRIT_ECRANS, ECRANS)}[nom]
+                ecritures, modele = {"Vue": (ECRIT_VUE, VUE), "Ecrans": (ECRIT_ECRANS, ECRANS),
+                                     "VueConteneurs": (ecrit_conteneurs("element", [({"element": "menus"}, {"dimmed": "drapeau", "size": "entier"})]), VUE_CONTENEURS)}[nom]
                 d = vue(projet(self.racine, {"Main": pilote(ecritures)}, nom=nom), modele, {})
             code, out = cli("check", d)
             assert code == 0 and "avertissement" not in out, out[-3000:]
@@ -537,6 +568,165 @@ def test_les_ecrans_d_une_vue(programmes, fenetre):
     expect(element(page, "loin")).to_have_css("left", "80px")
 
 
+# --- des éléments qui en contiennent d'autres, l'état et l'apparence, dans les deux fenêtres --------------------------------
+
+@pytest.fixture(params=["Conteneurs", "VueConteneurs"], ids=["face-avant", "vue"])
+def panneaux(request, programmes, fenetre):
+    """Le banc des conteneurs, dans la fenêtre d'une face-avant et dans celle d'une vue dessinée : rend (programme, page,
+    boîte), boîte(nom) étant celle de l'élément de ce nom — celui de la vue."""
+    i, page = fenetre(programmes[request.param], 640, 480)
+    variables = {e["id"]: e["var"] for e in DEDANS} | {"arret": "stop", "tours": "tours"}
+
+    def cle(nom):
+        return nom if request.param == "VueConteneurs" else "v:" + variables[nom] if nom in variables else "d:" + nom
+
+    def boite(nom):
+        return page.locator(f'.face-item[data-key="{cle(nom)}"]')
+
+    boite.cle = cle
+    expect(boite("tours").locator("output")).not_to_have_text("0")
+    return i, page, boite
+
+
+SANS_CLAVIER = "() => document.activeElement === document.body || document.activeElement === null"
+
+
+def test_un_conteneur_regle_garde_ce_qu_il_contient(panneaux):
+    """Le diagramme change le titre, le fond et la largeur d'un panneau pendant qu'on saisit dans un champ posé dedans : le
+    panneau s'habille autour de ce qu'il contient, et le champ n'en sait rien — la même balise, la saisie en cours, le
+    clavier —, le programme n'a encore rien reçu. Seul le bouton, visé lui aussi, est refait. Un réglage retiré rend celui
+    d'office : un panneau sans titre n'a plus de barre."""
+    i, page, boite = panneaux
+    champ = boite("seuil").locator("input.fe-box")
+    champ.click()
+    champ.fill("7")
+    champ.evaluate("(e) => { e.dataset.avant = '1'; }")
+    page.evaluate(MARQUE)
+    corps = boite("reglages").locator(".fd-panel")
+    blanc = corps.evaluate("(n) => getComputedStyle(n).backgroundColor")
+    ok(i.regle("ecrire", True))
+    expect(boite("reglages").locator(".fd-panel-title")).to_have_text("Tension")
+    expect(boite("tenir").locator(".fe-key")).to_have_text("Tension")
+    expect(boite("reglages")).to_have_css("width", "180px")
+    rouge = corps.evaluate("(n) => getComputedStyle(n).backgroundColor")
+    assert rouge != blanc
+    assert champ.evaluate("(e) => [e.dataset.avant, e.value, document.activeElement === e]") == ["1", "7", True]
+    assert refaits(page) == [boite.cle("tenir")] and voit(i, lambda p: True).valeurs["seuil"] == 5
+    champ.press("Enter")
+    voit(i, lambda p: p.valeurs.get("seuil") == 7)
+    ok(i.regle("couleur", "blue"))
+    ok(i.regle("texte", ""))
+    expect(boite("reglages").locator(".fd-panel-title")).to_have_count(0)
+    assert corps.evaluate("(n) => getComputedStyle(n).backgroundColor") not in (blanc, rouge)
+
+
+def test_griser_un_panneau_pendant_qu_on_s_en_sert(panneaux):
+    """Le diagramme grise un panneau pendant qu'on saisit dans un champ posé dedans : le geste finit comme si le champ
+    perdait le clavier — la saisie est prise —, et rien n'y a plus le clavier ni la souris. Rendu, le panneau se règle de
+    nouveau, sans que le clavier y revienne de lui-même : la touche Tab repart du premier élément de la fenêtre. Le bouton
+    qu'on tient quand le panneau est grisé est relâché."""
+    i, page, boite = panneaux
+    ok(i.regle("ecrire", True))
+    expect(boite("tenir").locator(".fe-key")).to_have_text("Tension")
+    champ = boite("seuil").locator("input.fe-box")
+    champ.click()
+    champ.fill("8")
+    corps = boite("reglages").locator(".fd-panel")
+    ok(i.regle("drapeau", True))
+    voit(i, lambda p: p.valeurs.get("seuil") == 8)
+    expect(corps).to_have_js_property("inert", True)
+    page.wait_for_function(SANS_CLAVIER)
+    ok(i.regle("drapeau", False))
+    expect(corps).to_have_js_property("inert", False)
+    assert page.evaluate(SANS_CLAVIER) is True
+    premier = page.evaluate("""() => [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
+        .find((n) => n.tabIndex >= 0 && !n.disabled && n.getClientRects().length).closest('.face-item').dataset.key""")
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.closest('.face-item')?.dataset.key") == premier
+    # Le bouton tenu.
+    b = boite("tenir").locator(".fe-key").bounding_box()
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    page.mouse.down()
+    voit(i, lambda p: p.valeurs.get("tenu") is True)
+    ok(i.regle("drapeau", True))
+    voit(i, lambda p: p.valeurs.get("tenu") is False)
+    page.mouse.up()
+    ok(i.regle("drapeau", False))
+    expect(corps).to_have_js_property("inert", False)
+    champ.click()
+    champ.fill("9")
+    champ.press("Enter")
+    voit(i, lambda p: p.valeurs.get("seuil") == 9)
+
+
+def test_un_conteneur_entre_dans_la_fenetre_avec_ce_qu_il_contient(panneaux):
+    """Des onglets posés hors de la fenêtre n'y sont pas, ni rien de ce qu'ils contiennent. Le diagramme leur écrit une place
+    dans la fenêtre : ils y entrent, à leur rang, avec les valeurs du moment, et vivent — on change d'onglet, le compteur
+    compte. Leur barre change de côté sans que l'onglet montré change. Hors de la fenêtre, ils emportent ce qu'ils
+    contiennent ; de retour, ils montrent encore le même onglet."""
+    i, page, boite = panneaux
+    avant = page.evaluate(CLES)
+    absents = [boite.cle(n) for n in ("feuillets", "cadran", "loin")]
+    assert not set(absents) & set(avant) and boite.cle("seuil") in avant
+    ok(i.regle("gauche", 320))
+    ok(i.regle("ecrire", True))
+    expect(boite("feuillets")).to_have_css("left", "320px")
+    expect(boite("cadran").locator(".fe-dial-value")).to_have_text("10")
+    expect(boite("loin")).to_be_hidden()
+    apres = page.evaluate(CLES)
+    assert sorted(apres) == sorted(avant + absents) and [k for k in apres if k not in absents] == avant, apres
+    onglets = boite("feuillets").locator(".fd-tab")
+    onglets.nth(1).click()
+    expect(boite("loin").locator("output")).not_to_have_text("0")
+    lu = boite("loin").locator("output").inner_text()
+    expect(boite("loin").locator("output")).not_to_have_text(lu)
+    expect(boite("cadran")).to_be_hidden()
+    # Le côté de la barre : « v » n'en est pas un, ce qui rend celui d'office ; « left » en est un.
+    assert "at-top" in boite("feuillets").locator(".fd-tabs").get_attribute("class")
+    ok(i.regle("choix", "left"))
+    expect(boite("feuillets").locator(".fd-tabs")).to_have_class(re.compile(r"\bat-left\b"))
+    expect(boite("loin")).to_be_visible()
+    # Il sort avec ce qu'il contient, et revient avec, sur le même onglet.
+    ok(i.regle("gauche", 2000))
+    expect(boite("feuillets")).to_have_count(0)
+    assert page.evaluate(CLES) == avant
+    ok(i.regle("gauche", 330))
+    expect(boite("feuillets")).to_have_css("left", "330px")
+    expect(boite("loin")).to_be_visible()
+    assert page.evaluate(CLES) == apres
+    lu = boite("loin").locator("output").inner_text()
+    expect(boite("loin").locator("output")).not_to_have_text(lu)
+    onglets.nth(0).click()
+    expect(boite("cadran").locator(".fe-dial-value")).to_have_text("10")
+
+
+def test_une_barre_de_menus_reglee_vit_encore(programmes, fenetre):
+    """Le diagramme change la taille des lettres d'une barre de menus : ses menus se déroulent toujours, et l'article choisi
+    dit son nom à la variable. Il la grise pendant qu'un menu est déroulé : le menu se referme sans rien choisir. Rendue,
+    elle se sert comme avant."""
+    i, page = fenetre(programmes["VueConteneurs"], 640, 480)
+    expect(element(page, "tours").locator("output")).not_to_have_text("0")
+    barre = element(page, "menus")
+    ok(i.regle("entier", 22))
+    ok(i.regle("ecrire", True))
+    expect(barre.locator(".fd-menu-title")).to_have_css("font-size", "22px")
+    barre.locator(".fd-menu-title").click()
+    barre.locator(".fd-menu-item", has_text="Bleu").click()
+    voit(i, lambda p: p.valeurs.get("couleur") == "blue")
+    barre.locator(".fd-menu-title").click()
+    expect(barre.locator(".fd-menu-list")).to_be_visible()
+    ok(i.regle("drapeau", True))
+    expect(barre.locator(".fd-menu-list")).to_be_hidden()
+    expect(barre.locator(".fd-menu")).to_have_js_property("inert", True)
+    page.wait_for_function(SANS_CLAVIER)
+    ok(i.regle("drapeau", False))
+    expect(barre.locator(".fd-menu")).to_have_js_property("inert", False)
+    assert voit(i, lambda p: True).valeurs["couleur"] == "blue"
+    barre.locator(".fd-menu-title").click()
+    barre.locator(".fd-menu-item", has_text="Vert").click()
+    voit(i, lambda p: p.valeurs.get("couleur") == "green")
+
+
 # --- dans l'éditeur : un VI exécuté depuis sa face-avant --------------------------------------------------------------------
 
 def test_dans_l_editeur_un_vi_execute_depuis_sa_face_avant(app):  # noqa: F811
@@ -643,8 +833,12 @@ def labo(srv, page, noeuds=(), fils=(), vis=None, modele=None, variables=None, f
 
 
 # Ce qu'un cadran offre à lire : les réglages de sa forme, dans l'ordre de la table, puis ceux de tout élément.
-CADRAN_OFFRE = ["Libellé", "Libellé caché", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Valeur en chiffres", "Graduations", "Divisions", "Repère",
-                "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
+PARTOUT = ["Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation", "Grisé", "Invisible", "Dans", "Onglet"]     # de tout élément
+LUS_SEULEMENT = ("Rang de tabulation", "Dans", "Onglet")
+CADRAN_OFFRE = ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Valeur en chiffres", "Graduations", "Divisions",
+                "Repère", "Gras", "Italique", "Police", "Couleur des lettres"] + PARTOUT
+BOITE = ["Couleur du fond", "Couleur de la bordure", "Épaisseur de la bordure", "Arrondi"]
+TEXTE_OFFRE = ["Texte", "Couleur", "Taille des lettres", "Gras", "Italique", "Police"] + BOITE + ["Alignement"] + PARTOUT
 
 
 def titre(page, nid="P"):
@@ -738,7 +932,7 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     expect(pin(page, "P", "label")).to_have_count(1)
     assert broches(page) == ["▸=max:f64", "label:string▸"]
     assert choix(page, "ihmprop-1") == CADRAN_OFFRE                                 # « Maximum » compris : il peut aussi se lire
-    assert choix(page, "ihmprop-0") == [c for c in CADRAN_OFFRE if c != "Rang de tabulation"]      # en écriture : tout, sauf ce qui ne s'écrit pas
+    assert choix(page, "ihmprop-0") == [c for c in CADRAN_OFFRE if c not in LUS_SEULEMENT]          # en écriture : tout, sauf ce qui ne s'écrit pas
     # Une troisième ligne lit « Libellé caché » : la deuxième ne l'offre plus, un réglage ne se lit pas deux fois.
     inspector(page, "inputs-more").click()
     expect(pin(page, "P", "hideLabel")).to_have_count(1)
@@ -766,8 +960,8 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     assert broches(page) == ["tab:i32▸"]
     expect(page.locator(".wire")).to_have_count(0)
     assert choix(page, "ihmprop-target") == ["Mesure (Texte)", "d2 (Cadre)"]
-    assert choix(page, "ihmprop-0") == ["Texte", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
-    assert champ(page, "ihmprop-target") == ("Décor", "Un texte ou un cadre de la face-avant de ce VI.")
+    assert choix(page, "ihmprop-0") == TEXTE_OFFRE
+    assert champ(page, "ihmprop-target") == ("Décor", "Un texte, un cadre, un panneau ou des onglets de la face-avant de ce VI.")
     data, noeuds = enregistre(srv, page)
     assert data["format"] == 47 and noeuds == {"P": {"decor": "d1", "items": ["tab"]}}, noeuds
 
@@ -915,26 +1109,26 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     assert choix(page, "ihmprop-sort") == ["Une variable de ce VI", "Une variable globale", "Un élément de la vue web", "Un décor de la face-avant"]
     assert choix(page, "ihmprop-target") == ["consigne", "jauge", "marche (pas sur l'IHM)", "stop"]
     # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » de la barre.
-    assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres", "Graduations",
-                                         "Divisions", "Repère", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
+    assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres",
+                                         "Graduations", "Divisions", "Repère", "Taille des lettres", "Gras", "Italique", "Police", "Couleur des lettres"] + BOITE + PARTOUT
     # Un élément de la vue, par son nom : le premier d'abord, et son premier réglage.
     inspector(page, "ihmprop-sort").select_option("element")
     expect(titre(page)).to_have_text("Propriétés de l'élément « titre »")
     assert choix(page, "ihmprop-target") == ["titre (Texte)", "barre (Barre)", "niveau (Champ)", "arret (Bouton)"]
     assert champ(page, "ihmprop-target") == ("Élément", "L'élément de la vue web qui porte ce nom : le « Nom » de sa fiche, dans « Vue web ».")
-    assert choix(page, "ihmprop-0") == ["Texte", "Couleur", "Taille des lettres", "Gras", "Alignement", "Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation"]
+    assert choix(page, "ihmprop-0") == TEXTE_OFFRE
     assert broches(page) == ["text:string▸"]
-    inspector(page, "ihmprop-0").select_option("size")
+    inspector(page, "ihmprop-0").select_option("align")
     inspector(page, "ihmprop-target").select_option("barre")
     expect(titre(page)).to_have_text("Propriétés de l'élément « barre »")
-    assert broches(page) == ["label:string▸"]                                       # une barre n'a pas de taille de lettres
+    assert broches(page) == ["label:string▸"]                                       # une barre n'a pas d'alignement
     assert "Sens" in choix(page, "ihmprop-0") and "Base" not in choix(page, "ihmprop-0")
     # Une variable globale : le champ qui la montre dans la vue.
     inspector(page, "ihmprop-sort").select_option("global")
     expect(titre(page)).to_have_text("Propriétés de « niveau »")
     assert choix(page, "ihmprop-target") == ["niveau", "secret (pas sur l'IHM)"]
     assert champ(page, "ihmprop-target") == ("Variable globale", "Tous les éléments qui la montrent, sur une face-avant comme sur la vue web.")
-    assert choix(page, "ihmprop-0")[:9] == ["Libellé", "Libellé caché", "Minimum", "Maximum", "Pas", "Unité", "Décimales", "Base", "Prise en compte"]
+    assert choix(page, "ihmprop-0")[:10] == ["Libellé", "Libellé caché", "Couleur du libellé", "Minimum", "Maximum", "Pas", "Unité", "Décimales", "Base", "Prise en compte"]
     expect_no_error(page)
     idle(page)
     expect(page.locator("#inspector .insp-diag")).to_have_count(0)
@@ -1373,11 +1567,11 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "P")
     poignee(page, "P", 44)
     expect(page.locator('.pin[data-node="P"]')).to_have_count(3)
-    assert broches(page) == ["label:string▸", "hideLabel:bool▸", "color:string▸"]
+    assert broches(page) == ["label:string▸", "hideLabel:bool▸", "labelInk:string▸"]
     expect(inspector(page, "inputs")).to_have_text("3")
     compteur = inspector(page, "inputs").locator("xpath=ancestor::*[contains(@class, 'insp-field')]")
     expect(compteur.locator(".insp-label")).to_have_text("Nombre de réglages")
-    expect(compteur.locator(".insp-hint")).to_have_text("De 1 à 33. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 17 lus, 16 écrits
+    expect(compteur.locator(".insp-hint")).to_have_text("De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
     assert inspector(page, "inputs-less").get_attribute("title") == "Retirer le dernier réglage" and inspector(page, "inputs-more").get_attribute("title") == "Ajouter un réglage"
     inspector(page, "inputs-less").click()
     expect(page.locator('.pin[data-node="P"]')).to_have_count(2)

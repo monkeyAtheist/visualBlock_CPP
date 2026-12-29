@@ -53,16 +53,19 @@ export function sized(rects, dim) {
 
 // Ce qu'un menu propose pour ranger les éléments choisis, en trois groupes : { sides, spreads, sizes }, chacun une liste
 // de lignes { key, label, disabled, action }. chosen : { count, combien sont choisis ; tall, combien d'entre eux ont une
-// hauteur qui se règle ; framed, il y a une fenêtre où centrer un élément seul }. act : { align(repère), spread(sens),
+// hauteur qui se règle ; framed, il y a une fenêtre où centrer un élément seul ; held, cet élément seul est posé dans un
+// panneau ou dans des onglets, et c'est là qu'il se centre }. act : { align(repère), spread(sens),
 // size(dimension) }. Une ligne est grisée quand elle n'aurait rien à faire : il faut deux éléments pour aligner et pour
-// donner la même taille, trois pour répartir ; un seul se centre dans la fenêtre, et sa ligne le dit. key : le début des
+// donner la même taille, trois pour répartir ; un seul se centre dans la fenêtre — dans ce qui le contient, s'il est
+// posé dans un conteneur —, et sa ligne le dit. key : le début des
 // clés des lignes — « m-view » donne « m-view-align-left », « m-view-spread-h », « m-view-size-w ».
 export function arrangeGroups(chosen, act, key) {
-  const { count, tall = count, framed = false } = chosen;
+  const { count, tall = count, framed = false, held = false } = chosen;
   const alone = count === 1 && framed;
+  const where = held ? 'son conteneur' : 'la fenêtre';
   const side = ([id, label]) => {
     const centring = id === 'center' || id === 'middle';
-    return { key: `${key}-align-${id}`, label: alone && centring ? `${label} dans la fenêtre` : label, disabled: !(count >= 2 || (alone && centring)), action: () => act.align(id) };
+    return { key: `${key}-align-${id}`, label: alone && centring ? `${label} dans ${where}` : label, disabled: !(count >= 2 || (alone && centring)), action: () => act.align(id) };
   };
   return {
     sides: SIDES.map(side),

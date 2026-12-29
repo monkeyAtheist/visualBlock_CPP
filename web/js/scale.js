@@ -1,6 +1,8 @@
 // scale.js — l'échelle d'un élément gradué : un cadran, un bouton rotatif, une barre, un réservoir, un thermomètre.
 //
 // Ses bornes, ses graduations, ses zones de couleur, la place d'une valeur le long d'une barre ou sur l'arc d'un cadran.
+// Et, à la fin, ce que les réglages d'un élément disent de son apparence et de son état (lookOf) : ce qui se pose sur sa
+// boîte, que la feuille de style lit.
 // Rien ici ne touche à la page : elements.js dessine d'après ce que ce module calcule, et tests/editeur.test.mjs l'essaie
 // sous Node. Comme elements.js, il fait partie de la page d'un programme à IHM : il n'importe rien.
 
@@ -170,4 +172,90 @@ export function arcPath(cx, cy, r, a0, a1) {
 export function partAt(cx, cy, x, y) {
   const deg = Math.atan2(x - cx, cy - y) * 180 / Math.PI;   // 0 vers le haut, de -180 à 180
   return Math.min(1, Math.max(0, deg / SWEEP + 0.5));
+}
+
+// --- L'apparence et l'état réglés d'un élément -------------------------------------------------------------------------
+//
+// Ce que les réglages d'un élément disent de son état (« dimmed », « invisible ») et de son apparence (« font »,
+// « size », « bold », « italic », « ink », « labelInk », « fill », « border », « borderWidth », « radius ») se pose sur
+// sa boîte : une classe par réglage (« fl-… »), et sa valeur dans une variable (« --fl-… ») que la feuille de style lit
+// (style.css, « L'apparence et l'état réglés d'un élément »). La feuille n'écrit toujours aucune couleur : celle d'un
+// réglage est un nom de COLORS, que chaque thème teint, ou le code qu'écrit l'utilisateur.
+
+// Toutes ces classes et toutes ces variables : qui pose une apparence retire celles qu'elle ne dit plus.
+export const LOOK_CLASSES = ['fl-dimmed', 'fl-invisible', 'fl-font', 'fl-size', 'fl-bold', 'fl-regular', 'fl-italic', 'fl-ink', 'fl-label-ink', 'fl-fill', 'fl-on-light', 'fl-on-dark',
+  'fl-on-tint', 'fl-edge', 'fl-edge-w', 'fl-round'];
+export const LOOK_VARS = ['--fl-font', '--fl-size', '--fl-ink', '--fl-label-ink', '--fl-fill', '--fl-edge', '--fl-edge-w', '--fl-round'];
+
+// Les trois polices qui ne nomment aucun fichier : celle de la fenêtre, une police à empattements, celle à chasse fixe.
+export const FONTS = { sans: 'var(--font)', serif: 'Georgia, "Times New Roman", Times, serif', mono: 'var(--mono)' };
+// Les familles que CSS connaît sans guillemets ; le nom d'une police du PC : des lettres, des chiffres, des espaces.
+export const FAMILIES = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
+const FONT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u;
+
+// Une police réglée, telle qu'elle s'écrit dans un style : « sans », « serif », « mono », ou le nom d'une police du PC
+// (plusieurs, séparés par des virgules : la première que le PC a) — suivie de celle de la fenêtre, qui la remplace là où
+// elle manque. Rien pour ce qui ne peut pas être un nom : ce qui est écrit ici entre dans une feuille de style.
+export function fontOf(said) {
+  if (typeof said !== 'string') return '';
+  const text = said.trim();
+  if (Object.keys(FONTS).includes(text)) return FONTS[text];
+  const names = text.split(',').map((x) => x.trim().replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
+  if (!names.length || !names.every((n) => FONT_NAME.test(n))) return '';
+  return names.map((n) => (FAMILIES.includes(n.toLowerCase()) ? n.toLowerCase() : `"${n}"`)).join(', ') + ', var(--font)';
+}
+
+// Un entier réglé dans ses bornes, ou rien : une clé absente ou vide, ce qui n'est pas un nombre, ce qui sort des bornes.
+function wholeOf(said, lo, hi) {
+  const n = numberOf(said);
+  if (n === null) return null;
+  const whole = Math.round(n);
+  return whole >= lo && whole <= hi ? whole : null;
+}
+
+// La clarté d'une couleur écrite (« #c00 », « #c00000 »), de 0 (noir) à 1 (blanc) : sa luminance relative.
+export function lightOf(hex) {
+  const text = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+  const part = (k) => {
+    const c = parseInt(text.slice(2 * k, 2 * k + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * part(0) + 0.7152 * part(1) + 0.0722 * part(2);
+}
+
+// L'encre qui se lit sur un fond réglé, quand on n'a pas réglé la couleur des lettres : la classe qui la donne. Sur une
+// couleur écrite, l'encre sombre dès que le fond est assez clair pour qu'elle s'y lise mieux que la claire ; sur une
+// couleur nommée, que chaque thème teint, celle qui s'écrit sur les couleurs.
+const inkOn = (fill) => (Object.keys(COLORS).includes(fill) ? 'fl-on-tint' : lightOf(fill) > 0.19 ? 'fl-on-light' : 'fl-on-dark');
+
+// L'apparence et l'état d'un élément d'après ses réglages : { classes, vars (nom de la variable : sa valeur), off }.
+// « off » : il est grisé ou invisible, et ne se règle pas.
+export function lookOf(props) {
+  const p = props && typeof props === 'object' ? props : {};
+  const classes = [];
+  const vars = {};
+  const say = (cls, name, value) => {
+    classes.push(cls);
+    if (name) vars[name] = value;
+  };
+  if (p.dimmed === true) say('fl-dimmed');
+  if (p.invisible === true) say('fl-invisible');
+  if (fontOf(p.font)) say('fl-font', '--fl-font', fontOf(p.font));
+  const size = wholeOf(p.size, 6, 400);
+  if (size !== null) say('fl-size', '--fl-size', size + 'px');
+  if (p.bold === true) say('fl-bold');
+  else if (p.bold === false) say('fl-regular');
+  if (p.italic === true) say('fl-italic');
+  if (colorOf(p.ink)) say('fl-ink', '--fl-ink', colorOf(p.ink));
+  if (colorOf(p.labelInk)) say('fl-label-ink', '--fl-label-ink', colorOf(p.labelInk));
+  if (colorOf(p.fill)) {
+    say('fl-fill', '--fl-fill', colorOf(p.fill));
+    if (!colorOf(p.ink)) say(inkOn(p.fill));
+  }
+  if (colorOf(p.border)) say('fl-edge', '--fl-edge', colorOf(p.border));
+  const width = wholeOf(p.borderWidth, 0, 20);
+  if (width !== null) say('fl-edge-w', '--fl-edge-w', width + 'px');
+  const radius = wholeOf(p.radius, 0, 100);
+  if (radius !== null) say('fl-round', '--fl-round', radius + 'px');
+  return { classes, vars, off: p.dimmed === true || p.invisible === true };
 }

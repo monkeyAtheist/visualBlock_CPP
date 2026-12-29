@@ -62,6 +62,17 @@
   --plot-bg: #fff;                    /* le fond du tracé d'un graphe, sa grille, l'axe du zéro (graph.js les lit) */
   --plot-grid: #e6eaee;
   --plot-zero: #aab3bd;
+  /* L'encre qui se lit sur le fond qu'on a réglé à un élément d'IHM (« fill »), clair ou sombre : ces huit-là ne
+     changent pas avec le thème — le fond réglé non plus. */
+  --ink-on-light: #18222e;
+  --ink-2-on-light: #33404f;
+  --slate-on-light: #566373;
+  --grid-on-light: rgba(24, 34, 46, 0.14);
+  --ink-on-dark: #e6eaef;
+  --ink-2-on-dark: #cbd2d9;
+  --slate-on-dark: #a2acb7;
+  --grid-on-dark: rgba(230, 234, 239, 0.2);
+  --grid-on-color: rgba(255, 255, 255, 0.3);   /* un trait léger sur la couleur d'un type : lui suit le thème, comme --on-color */
   /* La coloration du code. */
   --tk-comment: #6b7785;
   --tk-string: #a02f78;
@@ -188,6 +199,15 @@
   --plot-bg: #11151b;
   --plot-grid: #2b3138;
   --plot-zero: #5b646f;
+  --ink-on-light: #18222e;
+  --ink-2-on-light: #33404f;
+  --slate-on-light: #566373;
+  --grid-on-light: rgba(24, 34, 46, 0.14);
+  --ink-on-dark: #e6eaef;
+  --ink-2-on-dark: #cbd2d9;
+  --slate-on-dark: #a2acb7;
+  --grid-on-dark: rgba(230, 234, 239, 0.2);
+  --grid-on-color: rgba(16, 20, 25, 0.25);
   --tk-comment: #8d99a7;
   --tk-string: #f784c8;
   --tk-pre: #d2b46a;
@@ -2301,17 +2321,22 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 .face-item { position: absolute; box-sizing: border-box; z-index: 1; }
 .face-item.decor-frame { z-index: 0; }
+/* Sur une face-avant, un panneau et des onglets sont derrière ce qui est posé sur la feuille, comme un cadre : les
+   décors y sont dessinés après les éléments des variables. Dans une vue, l'ordre est celui du modèle. */
+.face-item.decor-panel:not(.vue-item), .face-item.decor-tabs:not(.vue-item) { z-index: 0; }
 .face-item.sized > .fe, .face-item.sized > .fd { height: 100%; }
 .face-sheet:not(.editing) .face-item.decor { pointer-events: none; }
 .face-sheet.editing .face-item { cursor: move; outline: 1px dashed transparent; outline-offset: 4px; }
 .face-sheet.editing .face-item:hover { outline-color: var(--slate-2); }
 .face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
+/* Le conteneur visé pendant qu'on déplace un élément : le lâcher l'y fait entrer. */
+.face-sheet.editing .face-item.face-into { outline: 2px dashed var(--hi); outline-offset: 1px; }
 /* Le cadre de sélection tracé sur le fond de la feuille, en « Modifier » : celui du diagramme (.marquee). */
 .face-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
 .face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: var(--surface); cursor: ew-resize; }
 .face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }
-.face-item.selected .face-grip { display: block; }
+.face-item.selected > .face-grip { display: block; }
 .face-item.refused .fe-box { border-color: var(--err); }
 .face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
 /* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
@@ -2327,6 +2352,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Une couleur qu'on écrit, à côté de la liste qui l'a demandée ; les zones de couleur d'une échelle, une par ligne. */
 .insp-color { display: flex; gap: 6px; min-width: 0; }
 .insp-color > .field { flex: 1 1 0; min-width: 0; }
+.insp-color > .insp-swatch { flex: none; box-sizing: border-box; width: 30px; height: 24px; padding: 0 1px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); cursor: pointer; }
 .insp-zone { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 24px; gap: 6px; align-items: center; margin-top: 4px; }
 .insp-zone-head { color: var(--slate); font-size: 11.5px; }
 .insp-zone > .mini { min-width: 0; padding: 0; }
@@ -2429,7 +2455,11 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-dial-mark { stroke: var(--err); stroke-width: 2.5; stroke-linecap: round; }
 .fe-needle path { fill: var(--tc); }
 .fe-hub { fill: var(--surface); stroke: var(--tc); stroke-width: 3; }
-.fe-dial-value { fill: var(--ink); font: 700 24px var(--font); font-variant-numeric: tabular-nums; text-anchor: middle; }
+.fe-dial-value { fill: var(--ink); font: 700 24px var(--font); text-anchor: middle; }
+/* À part : le canevas d'une vue recopie chaque règle telle que le navigateur la récrit, et il ne sait pas récrire un
+   raccourci écrit avec une variable (« font ») dont la même règle redit un morceau — il le perdait, et le cadran du
+   canevas écrivait sa valeur en petit. tests/test_ui_vue_dessinee.py le refuse. */
+.fe-dial-value { font-variant-numeric: tabular-nums; }
 .fe-dial-unit { fill: var(--tc); font: 11.5px var(--font); text-anchor: middle; }
 .fe-rotary { cursor: pointer; touch-action: none; }
 .fe-rotary .fe-dial-value { font: 13px var(--mono); }
@@ -2465,7 +2495,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe.on .fe-knob { left: 26px; background: var(--tc); }
 .fe-check { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-indicator .fe-check { border-width: 1px; }
-.fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: 5px; width: 6px; height: 12px; border: solid var(--tc); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: 5px; width: 6px; height: 12px; border-style: solid; border-color: var(--tc); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .fe-key:focus-visible, .fe-switch:focus-visible, .fe-check:focus-visible, .fe-range:focus-visible, .fe-list:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .fe-led { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 3px var(--surface); }
 .fe-led.led-square { border-radius: 0; }
@@ -2515,6 +2545,102 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fd-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--ink); }
 .fd-title { position: absolute; top: -9px; left: 10px; padding: 0 5px; background: var(--paper); font-size: 12px; font-weight: 600; }
 
+/* Un panneau, des onglets : les décors qui contiennent d'autres éléments (après la 0.62 ; viewsheet.js). Leur contenu
+   (« fd-hold ») est le repère de ce qui y est posé : il le coupe à son bord, d'un rectangle, et ne défile jamais. Les
+   mesures sont celles du modèle, que la fenêtre de bureau suit aussi (docs/architecture.md, § 4) : une bordure de
+   1 px, ou celle qu'on règle ; la barre de titre d'un panneau, 28 px, ou la taille de ses lettres plus 14 ; la barre
+   d'onglets, 30 px en haut ou en bas — ou la taille des lettres plus 16 —, 120 px sur un côté. Dans un conteneur,
+   « --paper » est sa surface : le titre d'un cadre posé dedans s'y fond. Et rien de ce qu'on règle sur lui ne passe à ce
+   qu'il contient : son contenu oublie ses variables d'apparence. */
+.fd-panel, .fd-tabs { display: flex; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.fd-panel { flex-direction: column; border: 1px solid var(--ink); --paper: var(--panel); background: var(--paper); }
+.fd-panel-title { flex: none; box-sizing: border-box; height: 28px; padding: 0 10px; overflow: hidden; border-bottom: 1px solid var(--ink); background: var(--panel-2); color: var(--ink);
+  font-size: 13px; font-weight: 600; line-height: 27px; white-space: nowrap; text-overflow: ellipsis; }
+.fd-tabs { flex-direction: column; }
+.fd-tabs.at-bottom { flex-direction: column-reverse; }
+.fd-tabs.at-left { flex-direction: row; }
+.fd-tabs.at-right { flex-direction: row-reverse; }
+/* La barre : chaque onglet à la largeur de son titre, depuis le début ; trop nombreux, ils se serrent. Sur un côté, ils
+   s'empilent depuis le haut. Celui qu'on voit est marqué ; ceux que le diagramme tient sont éteints. */
+.fd-tabs-strip { display: flex; flex: none; gap: 4px; box-sizing: border-box; min-width: 0; min-height: 0; height: 30px; }
+.fd-tabs.at-left > .fd-tabs-strip, .fd-tabs.at-right > .fd-tabs-strip { flex-direction: column; width: 120px; height: auto; }
+.fd-tabs.at-none > .fd-tabs-strip { display: none; }
+.fd-tab { flex: 0 1 auto; box-sizing: border-box; min-width: 0; height: 100%; padding: 0 14px; overflow: hidden; border: 1px solid var(--ink); border-radius: 0; background: var(--surface); color: var(--ink);
+  font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.fd-tabs.at-left > .fd-tabs-strip > .fd-tab, .fd-tabs.at-right > .fd-tabs-strip > .fd-tab { flex: none; width: 100%; height: 30px; }
+.fd-tabs.at-top > .fd-tabs-strip > .fd-tab { border-bottom-width: 0; }
+.fd-tabs.at-bottom > .fd-tabs-strip > .fd-tab { border-top-width: 0; }
+.fd-tabs.at-left > .fd-tabs-strip > .fd-tab { border-right-width: 0; }
+.fd-tabs.at-right > .fd-tabs-strip > .fd-tab { border-left-width: 0; }
+.fd-tab:disabled { border-color: var(--slate-2); color: var(--slate-2); }
+.fd-tab.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.fd-tab:focus-visible { outline: 2px solid var(--hi); outline-offset: -4px; }
+.fd-tabs-none { align-self: center; padding: 5px 7px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; white-space: nowrap; }
+.fd-tabs-body { display: flex; flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 0; border: 1px solid var(--ink); --paper: var(--panel); background: var(--paper); }
+.fd-hold { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: clip;
+  --fl-font: initial; --fl-size: initial; --fl-ink: initial; --fl-label-ink: initial; --fl-fill: initial; --fl-edge: initial; --fl-edge-w: initial; --fl-round: initial; }
+.fd-hold[hidden] { display: none !important; }
+/* Un conteneur prend la souris, même sur une face-avant, où un décor la laisse passer : ce qu'il couvre ne se clique
+   pas à travers lui. En « Modifier », son corps la laisse à sa boîte ; ce qui est posé dedans la reprend, et les boutons
+   de sa barre aussi, pour qu'on passe d'un onglet à l'autre. Les poignées de ce qui est choisi dedans restent à portée :
+   le contenu ne coupe alors qu'un peu plus loin que son bord. */
+.face-sheet:not(.editing) .face-item.decor-panel, .face-sheet:not(.editing) .face-item.decor-tabs { pointer-events: auto; }
+.face-sheet.editing .fd-hold > .face-item { pointer-events: auto; }
+.face-sheet.editing .fd-tab { pointer-events: auto; cursor: pointer; }
+.face-sheet.editing .fd-hold { overflow-clip-margin: 12px; }
+
+/* Une barre de menus (après la 0.62 ; sheet.js, menuNode et wireMenu). Collée à un bord : couchée en haut ou en bas,
+   debout sur un côté ; un trait la sépare de la fenêtre, du côté de l'intérieur. Ses titres ont la largeur de leur
+   texte ; trop nombreux, ils se serrent. La liste d'un menu se déroule dans la couche du dessus du navigateur
+   (l'attribut popover) : aucun conteneur ne la coupe ; sans cette couche (« inline »), dans la boîte de la barre.
+   « --m-ink », « --m-bar » et « --m-list » sont ses lettres, son fond et celui de ses listes : ce qu'on règle sur elle
+   les change (« L'apparence et l'état réglés d'un élément », plus bas). Les mesures sont celles du modèle, que la
+   fenêtre de bureau suit aussi (docs/architecture.md, § 4) : une barre couchée haute de 30 px, ou de la taille de ses
+   lettres plus 16 ; debout, large de 160 px, ses titres hauts de même ; un article haut de 28 px, ou de cette taille
+   plus 14 ; un séparateur de 9 px. */
+.fd-menu { position: relative; display: flex; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  --m-ink: var(--ink); --m-bar: var(--panel-2); --m-list: var(--surface); border: 0 solid var(--m-ink); background: var(--m-bar); color: var(--m-ink); font-size: 13px; }
+.fd-menu.at-top { border-bottom-width: 1px; }
+.fd-menu.at-bottom { border-top-width: 1px; }
+.fd-menu.at-left { flex-direction: column; border-right-width: 1px; }
+.fd-menu.at-right { flex-direction: column; border-left-width: 1px; }
+.fd-menu-title { display: flex; flex: 0 1 auto; align-items: center; box-sizing: border-box; min-width: 0; height: 100%; padding: 0 12px; border: 0; border-radius: 0; background: transparent;
+  color: inherit; white-space: nowrap; }
+.fd-menu:is(.at-left, .at-right) > .fd-menu-title { flex: none; width: 100%; height: 30px; }
+.fd-menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Sur un côté, un menu qui se déroule le dit d'un chevron, tourné vers l'intérieur. */
+.fd-menu.at-left > .fd-menu-title.unfolds::after { content: "›"; margin-left: auto; padding-left: 8px; }
+.fd-menu.at-right > .fd-menu-title::before { content: ""; flex: none; width: 14px; }
+.fd-menu.at-right > .fd-menu-title.unfolds::before { content: "‹"; }
+.fd-menu-title:hover:not(:disabled), .fd-menu-title:focus-visible, .fd-menu-item:hover:not(:disabled), .fd-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--m-ink) 14%, transparent); outline: none; }
+/* Le titre du menu déroulé ; et, dans une vue à écrans, celui qui mène à l'écran qu'on voit. */
+.fd-menu > .fd-menu-title.open, .fd-menu > .fd-menu-title.on { background: var(--m-ink); color: var(--m-bar); }
+.fd-menu-item.on { font-weight: 700; }
+.fd-menu-title:disabled, .fd-menu-item:disabled { opacity: 0.45; }
+.fd-menu-none { align-self: center; margin: 0 8px; padding: 3px 7px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; white-space: nowrap; }
+.fd-menu-list { position: fixed; inset: auto; box-sizing: border-box; min-width: 160px; max-width: min(360px, 90vw); max-height: 90vh; margin: 0; padding: 4px 0; overflow-x: hidden; overflow-y: auto;
+  border: 1px solid var(--m-ink); background: var(--m-list); color: var(--m-ink); box-shadow: 3px 3px 0 rgba(var(--shade), 0.18); transform-origin: 0 0; }
+.fd-menu-list.inline { position: absolute; z-index: 5; display: none; }
+.fd-menu-list.inline.open { display: block; }
+.fd-menu-item { display: block; box-sizing: border-box; width: 100%; min-height: 28px; padding: 0 14px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: inherit;
+  text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.fd-menu-sep { height: 1px; margin: 4px 0; background: color-mix(in srgb, var(--m-ink) 30%, transparent); }
+/* Sur une feuille qui sert, un décor laisse passer la souris : une barre de menus la prend, et passe devant ce qui est
+   posé sur une face-avant. En « Modifier », son corps la laisse à sa boîte, comme tout élément. */
+.face-sheet:not(.editing) .face-item.decor-menu { pointer-events: auto; }
+.face-item.decor-menu:not(.vue-item) { z-index: 2; }
+/* Une liste déroulée dans la boîte de sa barre (« inline » : sans la couche du dessus, ou sur le canevas d'un éditeur)
+   passerait sous ce qui est posé après la barre : sa boîte monte le temps qu'elle l'est (« unfolded »). */
+.face-item.unfolded { z-index: 3; }
+/* Sur le canevas d'un éditeur, le menu qu'on règle est déroulé dans la boîte de sa barre (unfoldIn) : la liste y prend la
+   souris — un clic y choisit une ligne, un geste déplace la barre — ; ce qui est grisé la lui laisse. Ce qu'on règle
+   est cerné. */
+.face-sheet.editing .fd-menu-list { pointer-events: auto; cursor: default; }
+.face-sheet.editing .fd-menu-list > :disabled { pointer-events: none; }
+.face-sheet.editing .fd-menu .picked { outline: 2px solid var(--hi); outline-offset: -2px; }
+.face-sheet.editing .fd-menu .fd-menu-sep.picked { outline-offset: 3px; }
+
 /* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant. */
 .row-action.face-action { display: inline-flex; align-items: center; padding: 2px 3px; visibility: hidden; }
 .tree-row.vi:hover .face-action, .face-action:focus-visible, .face-action.shown { visibility: visible; }
@@ -2547,6 +2673,161 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fg-tip-row span { overflow: hidden; color: var(--slate); text-overflow: ellipsis; }
 .fe.fs-chart > .fe-body, .fe.fs-graph > .fe-body, .fe.fs-xy > .fe-body { align-items: stretch; box-sizing: border-box; padding: 6px 6px 4px; border: 1px solid var(--tc); background: var(--surface); }
 .fe.stale .fg-plot { opacity: 0.5; }
+
+/* ----------------------------------------------------------------------------------------------
+   L'apparence et l'état réglés d'un élément (après la 0.62). Chacun de ses réglages pose sur sa boîte une classe
+   (« fl-… ») et, quand il a une valeur, une variable (« --fl-… ») : applyLook (elements.js), d'après lookOf (scale.js) ;
+   viewpage.js les écrit pour un décor d'une page reprise à la main. Les règles d'ici les portent sur le corps de
+   l'élément — sa case, sa face, ses lettres — ; son libellé ne prend que la police, et sa couleur à lui (« labelInk »).
+   Aucune n'écrit de couleur : celle d'un réglage est dans sa variable, un nom que chaque thème teint ou le code qu'a
+   écrit l'utilisateur.
+   ---------------------------------------------------------------------------------------------- */
+
+/* Grisé : pâli, sans couleur ; son corps est inerte (applyLook). Invisible : la fenêtre ne le montre pas, et sa place
+   reste vide ; la feuille d'un éditeur le montre très pâle, dans un pointillé, pour qu'on le reprenne. */
+.fl-dimmed > .fe, .fl-dimmed > .fd { opacity: 0.45; filter: grayscale(1); }
+.fl-invisible { visibility: hidden; }
+.face-sheet.editing .fl-invisible { visibility: visible; outline: 1px dashed var(--slate-2); outline-offset: 4px; }
+.face-sheet.editing .fl-invisible > .fe, .face-sheet.editing .fl-invisible > .fd { opacity: 0.25; }
+/* Dans un panneau ou des onglets grisés, ou invisibles, tout l'est avec eux : ce qui l'est aussi de son côté ne pâlit
+   pas une seconde fois. */
+.fl-dimmed .fl-dimmed > .fe, .fl-dimmed .fl-dimmed > .fd { opacity: 1; filter: none; }
+.face-sheet.editing .fl-invisible .fl-invisible > .fe, .face-sheet.editing .fl-invisible .fl-invisible > .fd { opacity: 1; }
+
+/* La police : tout l'élément la prend, son libellé aussi. --font et --mono sont redites sur son corps et non sur sa
+   boîte : la police réglée finit par celle de la fenêtre (fontOf), qui se lit sur la boîte. */
+.fl-font > :is(.fe, .fd-text, .fd-frame, .fd-goto, .fd-nav) { --font: var(--fl-font); --mono: var(--fl-font); font-family: var(--fl-font); }
+/* Un panneau, des onglets : leurs lettres sont celles de leur titre et des boutons de leur barre, pas celles de ce
+   qu'ils contiennent. */
+.fl-font > .fd-panel > .fd-panel-title, .fl-font > .fd-tabs > .fd-tabs-strip { --font: var(--fl-font); --mono: var(--fl-font); font-family: var(--fl-font); }
+
+/* Les lettres du corps : leur taille, leur graisse, leur pente. Une case, un bouton grandissent avec elles ; le titre
+   d'un cadre reste à cheval sur son bord. Les chiffres d'un cadran et d'un grand afficheur sont gras d'office. */
+.fl-size > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix), .fl-size > .fe > .fe-body > .fe-big,
+.fl-size > .fd-text, .fl-size > .fd-frame > .fd-title, .fl-size > .fd-goto, .fl-size > .fd-nav > .fd-nav-tab { font-size: var(--fl-size); }
+.fl-size > .fe > .fe-body .fe-box:not(.fe-area), .fl-edge-w > .fe > .fe-body .fe-box:not(.fe-area) { height: auto; min-height: 28px; line-height: 1.3; }
+.fl-size > .fe > .fe-body .fe-key, .fl-edge-w > .fe > .fe-body .fe-key { height: auto; min-height: 32px; padding-top: 0.2em; padding-bottom: 0.2em; }
+.fl-size > .fd-frame > .fd-title { top: calc(var(--fl-size) * -0.72); }
+/* Le titre d'un panneau et les boutons d'une barre d'onglets : leur barre grandit avec leurs lettres. */
+.fl-size > .fd-panel > .fd-panel-title { height: max(28px, calc(var(--fl-size) + 14px)); font-size: var(--fl-size); line-height: calc(max(28px, calc(var(--fl-size) + 14px)) - 1px); }
+.fl-size > .fd-tabs > .fd-tabs-strip > .fd-tab { font-size: var(--fl-size); }
+.fl-size > .fd-tabs:is(.at-top, .at-bottom) > .fd-tabs-strip, .fl-size > .fd-tabs:is(.at-left, .at-right) > .fd-tabs-strip > .fd-tab { height: max(30px, calc(var(--fl-size) + 16px)); }
+.fl-bold > .fd-panel > .fd-panel-title, .fl-bold > .fd-tabs > .fd-tabs-strip > .fd-tab { font-weight: 600; }
+.fl-regular > .fd-panel > .fd-panel-title, .fl-regular > .fd-tabs > .fd-tabs-strip > .fd-tab { font-weight: 400; }
+.fl-italic > .fd-panel > .fd-panel-title, .fl-italic > .fd-tabs > .fd-tabs-strip > .fd-tab { font-style: italic; }
+.fl-bold > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix), .fl-bold > .fe > .fe-body .fe-rotary .fe-dial-value,
+.fl-bold > .fd-text, .fl-bold > .fd-frame > .fd-title, .fl-bold > .fd-goto, .fl-bold > .fd-nav > .fd-nav-tab { font-weight: 600; }
+.fl-regular > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value),
+.fl-regular > .fd-text, .fl-regular > .fd-frame > .fd-title, .fl-regular > .fd-goto, .fl-regular > .fd-nav > .fd-nav-tab { font-weight: 400; }
+.fl-italic > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value),
+.fl-italic > .fd-text, .fl-italic > .fd-frame > .fd-title, .fl-italic > .fd-goto, .fl-italic > .fd-nav > .fd-nav-tab { font-style: italic; }
+
+/* La couleur des lettres : l'encre du corps — ses lettres, les graduations d'une échelle, ce qu'un graphe écrit. Un
+   bouton enfoncé garde la sienne, sur la couleur de son type ; un grand afficheur n'en a pas d'autre que sa couleur
+   (« color »). Le libellé a sa couleur à lui : il est écrit sur la fenêtre, ou sur le cadre où l'élément est posé, pas
+   sur le fond de l'élément. */
+.fl-ink > .fe:not(.fs-big) > .fe-body { --ink: var(--fl-ink); --ink-2: var(--fl-ink); --slate: var(--fl-ink); color: var(--fl-ink); }
+.fl-label-ink > .fe > .fe-label { color: var(--fl-label-ink); }
+.fl-ink > .fd-frame > .fd-title, .fl-ink > .fd-goto:not(:disabled), .fl-ink > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
+.fl-ink > .fd-panel > .fd-panel-title, .fl-ink > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
+
+/* Le fond : la surface du corps, et celle du tracé d'un graphe. Ce qui se teinte d'office de la couleur du type — la
+   case d'une commande, un bouton relâché — prend la couleur réglée telle quelle ; ce qui dit un état (un interrupteur
+   à vrai, un bouton enfoncé) la mêle toujours à celle du type. Un voyant et un cadran n'ont pas de fond : la table ne
+   leur en donne pas. */
+.fl-fill > .fe:not(.fs-led):not(.fs-gauge) > .fe-body { --surface: var(--fl-fill); --plot-bg: var(--fl-fill); }
+.fl-fill > .fe.fe-control > .fe-body .fe-box:not(.invalid), .fl-fill > .fe:not(.on):not(.down) > .fe-body .fe-key, .fl-fill > .fe > .fe-body > .fe-big,
+.fl-fill > .fd-text, .fl-fill > .fd-frame, .fl-fill > .fd-goto, .fl-fill > .fd-nav > .fd-nav-tab:not(.on) { background: var(--fl-fill); }
+.fl-fill > .fe:not(.down) > .fe-body .fe-rotary-body { fill: var(--fl-fill); }
+.fl-fill > .fe:not(.on) > .fe-body .fe-rock-off { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
+/* Le fond d'un panneau, de ce que montrent des onglets : la surface où se pose ce qu'ils contiennent. La barre de titre
+   en est une nuance, les boutons des onglets qu'on ne voit pas la prennent telle quelle. */
+.fl-fill > .fd-panel, .fl-fill > .fd-tabs > .fd-tabs-body { --paper: var(--fl-fill); }
+.fl-fill > .fd-panel > .fd-panel-title { background: color-mix(in srgb, var(--ink) 10%, var(--fl-fill)); }
+.fl-fill > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on) { background: var(--fl-fill); }
+.fl-on-light > .fd-panel > .fd-panel-title, .fl-on-light > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--ink-on-light); }
+.fl-on-dark > .fd-panel > .fd-panel-title, .fl-on-dark > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--ink-on-dark); }
+.fl-on-tint > .fd-panel > .fd-panel-title, .fl-on-tint > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--on-color); }
+/* Sur un fond réglé, sans couleur de lettres réglée, ce qui est écrit sur ce fond prend l'encre qui s'y lit, dans les
+   deux thèmes (lookOf) : sombre sur un fond clair, claire sur un fond sombre, et sur une couleur nommée celle qui
+   s'écrit sur les couleurs. Ce qui est écrit à côté — l'état d'un interrupteur, la valeur d'une barre — garde l'encre
+   de la fenêtre. Un graphe y prend aussi sa grille, et les couleurs de courbes qui vont à ce fond. */
+.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-light > .fe.fs-group > .fe-body,
+.fl-on-light > .fd-text, .fl-on-light > .fd-goto:not(:disabled), .fl-on-light > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
+  --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); color: var(--ink-on-light);
+}
+.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-dark > .fe.fs-group > .fe-body,
+.fl-on-dark > .fd-text, .fl-on-dark > .fd-goto:not(:disabled), .fl-on-dark > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
+  --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); color: var(--ink-on-dark);
+}
+.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-tint > .fe.fs-group > .fe-body,
+.fl-on-tint > .fd-text, .fl-on-tint > .fd-goto:not(:disabled), .fl-on-tint > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
+  --ink: var(--on-color); --ink-2: var(--on-color); --slate: var(--on-color); color: var(--on-color);
+}
+/* Enfoncé ou tenu, un bouton ne montre plus son fond réglé, mais la couleur de son type, comme tout bouton : ses
+   lettres sont alors celles qui s'écrivent sur les couleurs, et non l'encre de ce fond. */
+:is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fe:is(.on, .down) > .fe-body .fe-key { color: var(--on-color); }
+.fl-on-light > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-light); --plot-zero: var(--slate-on-light); --line: var(--slate-on-light); --line-2: var(--grid-on-light); }
+.fl-on-dark > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-dark); --plot-zero: var(--slate-on-dark); --line: var(--slate-on-dark); --line-2: var(--grid-on-dark); }
+.fl-on-tint > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-color); --plot-zero: var(--on-color); --line: var(--on-color); --line-2: var(--grid-on-color); }
+.fl-on-light > .fe > .fe-body .fg { color-scheme: light; }
+.fl-on-dark > .fe > .fe-body .fg { color-scheme: dark; }
+
+/* La bordure : sa couleur, son épaisseur, l'arrondi de ses coins. Un texte, une image, un grand afficheur n'en ont que
+   si on leur en règle une ; l'élément que le programme refuse garde son trait rouge. Un réservoir, un thermomètre ont
+   leur dessin : ils ne prennent que la couleur. */
+.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse),
+.fl-edge > .fe.fs-group > .fe-body, .fl-edge > .fe.fs-chart > .fe-body, .fl-edge > .fe.fs-graph > .fe-body, .fl-edge > .fe.fs-xy > .fe-body,
+.fl-edge > .fd-frame, .fl-edge > .fd-goto:not(:disabled), .fl-edge > .fd-nav > .fd-nav-tab:not(:disabled) { border-color: var(--fl-edge); }
+.fl-edge > .fe:not(.on):not(.down) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
+.fl-edge > .fe > .fe-body .fe-rotary-body { stroke: var(--fl-edge); }
+.fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
+.fl-edge-w > .fe.fs-group > .fe-body, .fl-edge-w > .fe.fs-chart > .fe-body, .fl-edge-w > .fe.fs-graph > .fe-body, .fl-edge-w > .fe.fs-xy > .fe-body,
+.fl-edge-w > .fd-frame, .fl-edge-w > .fd-goto, .fl-edge-w > .fd-nav > .fd-nav-tab { border-width: var(--fl-edge-w); }
+.fl-round > .fe > .fe-body :is(.fe-box, .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-toggle, .fe-list), .fl-round > .fe > .fe-body > .fe-big,
+.fl-round > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
+.fl-round > .fe.fs-group > .fe-body, .fl-round > .fe.fs-chart > .fe-body, .fl-round > .fe.fs-graph > .fe-body, .fl-round > .fe.fs-xy > .fe-body,
+.fl-round > .fd-text, .fl-round > .fd-frame, .fl-round > .fd-image, .fl-round > .fd-goto, .fl-round > .fd-nav > .fd-nav-tab { border-radius: var(--fl-round); }
+.fl-round > .fe > .fe-body .fe-knob { border-radius: max(0px, calc(var(--fl-round) - 4px)); }
+.fl-round > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-fill { border-radius: max(0px, calc(var(--fl-round) - 1px)); }
+.fl-edge > .fd-text, .fl-edge-w > .fd-text, .fl-edge > .fd-image, .fl-edge-w > .fd-image { box-sizing: border-box; border: var(--fl-edge-w, 1px) solid var(--fl-edge, var(--ink)); }
+.fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { border: var(--fl-edge-w, 1px) solid var(--fl-edge, var(--tc)); }
+.fl-fill > .fd-text, .fl-edge > .fd-text, .fl-edge-w > .fd-text { box-sizing: border-box; padding: 3px 8px; }
+/* Celle d'un panneau ; celle de ce que montrent des onglets, et de leurs boutons, qui n'en ont pas du côté où ils le
+   touchent. Le trait sous le titre d'un panneau en prend la couleur, et garde son épaisseur. */
+.fl-edge > .fd-panel, .fl-edge > .fd-panel > .fd-panel-title, .fl-edge > .fd-tabs > .fd-tabs-body, .fl-edge > .fd-tabs > .fd-tabs-strip > .fd-tab:not(:disabled) { border-color: var(--fl-edge); }
+.fl-edge-w > .fd-panel, .fl-edge-w > .fd-tabs > .fd-tabs-body { border-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-tabs.at-top > .fd-tabs-strip > .fd-tab { border-width: var(--fl-edge-w) var(--fl-edge-w) 0; }
+.fl-edge-w > .fd-tabs.at-bottom > .fd-tabs-strip > .fd-tab { border-width: 0 var(--fl-edge-w) var(--fl-edge-w); }
+.fl-edge-w > .fd-tabs.at-left > .fd-tabs-strip > .fd-tab { border-width: var(--fl-edge-w) 0 var(--fl-edge-w) var(--fl-edge-w); }
+.fl-edge-w > .fd-tabs.at-right > .fd-tabs-strip > .fd-tab { border-width: var(--fl-edge-w) var(--fl-edge-w) var(--fl-edge-w) 0; }
+.fl-round > .fd-panel, .fl-round > .fd-tabs > .fd-tabs-body { border-radius: var(--fl-round); }
+.fl-round > .fd-panel > .fd-panel-title { border-radius: max(0px, calc(var(--fl-round) - var(--fl-edge-w, 1px))) max(0px, calc(var(--fl-round) - var(--fl-edge-w, 1px))) 0 0; }
+.fl-round > .fd-tabs.at-top > .fd-tabs-strip > .fd-tab { border-radius: var(--fl-round) var(--fl-round) 0 0; }
+.fl-round > .fd-tabs.at-bottom > .fd-tabs-strip > .fd-tab { border-radius: 0 0 var(--fl-round) var(--fl-round); }
+.fl-round > .fd-tabs.at-left > .fd-tabs-strip > .fd-tab { border-radius: var(--fl-round) 0 0 var(--fl-round); }
+.fl-round > .fd-tabs.at-right > .fd-tabs-strip > .fd-tab { border-radius: 0 var(--fl-round) var(--fl-round) 0; }
+/* Une barre de menus : ses lettres, son fond et son trait sont aussi ceux de ses listes. Le trait est celui qui la
+   sépare de la fenêtre ; l'arrondi, celui de ses coins et de ceux des listes. */
+.fl-font > .fd-menu { --font: var(--fl-font); --mono: var(--fl-font); font-family: var(--fl-font); }
+.fl-size > .fd-menu { font-size: var(--fl-size); }
+.fl-size > .fd-menu:is(.at-left, .at-right) > .fd-menu-title { height: max(30px, calc(var(--fl-size) + 16px)); }
+.fl-size > .fd-menu > .fd-menu-list > .fd-menu-item { min-height: max(28px, calc(var(--fl-size) + 14px)); }
+.fl-bold > .fd-menu { font-weight: 600; }
+.fl-regular > .fd-menu { font-weight: 400; }
+.fl-italic > .fd-menu { font-style: italic; }
+.fl-ink > .fd-menu { --m-ink: var(--fl-ink); }
+.fl-fill > .fd-menu { --m-bar: var(--fl-fill); --m-list: var(--fl-fill); }
+.fl-on-light > .fd-menu { --m-ink: var(--ink-on-light); }
+.fl-on-dark > .fd-menu { --m-ink: var(--ink-on-dark); }
+.fl-on-tint > .fd-menu { --m-ink: var(--on-color); }
+.fl-edge > .fd-menu, .fl-edge > .fd-menu > .fd-menu-list { border-color: var(--fl-edge); }
+.fl-edge-w > .fd-menu.at-top { border-bottom-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-bottom { border-top-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-left { border-right-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-right { border-left-width: var(--fl-edge-w); }
+.fl-round > .fd-menu, .fl-round > .fd-menu > .fd-menu-list { border-radius: var(--fl-round); }
+.fl-fill > .fe > .fe-body > .fe-big, .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 8px; }
 
 /* ----------------------------------------------------------------------------------------------
    La barre de menus et la barre d'état (après la 0.62). La première range toutes les commandes de l'éditeur, avec leur

@@ -389,6 +389,11 @@ bool isViKey(const std::string& key, std::string* why = nullptr);
 // écrit : le cœur les garde tels quels. D'une variable locale, il lit seulement le rôle (« role » : « control », une
 // commande ; sinon un indicateur).
 //
+// Deux décors contiennent d'autres éléments (format 48) : le panneau (« panel ») et les onglets (« tabs », leurs
+// « pages »). Un élément dit ce qui le contient (« in », l'identifiant du décor) et son onglet (« page ») ; le cœur
+// écarte ce qui ne tient pas — un conteneur inconnu, une boucle, plus de huit l'un dans l'autre — et laisse le dessin à
+// l'éditeur et à la page du programme.
+//
 // Une variable globale du projet s'y pose aussi (« global », son identifiant, format 45) : son rôle se lit de même, et
 // tous les VI du programme la lisent et l'écrivent alors à travers la face-avant (faceGlobals, codegen.h). Le VI ne sait
 // pas si elle existe encore : c'est l'analyse qui le dit.
@@ -513,6 +518,7 @@ struct Vi {
     bool hasPanelGlobals() const;   // variable globale du projet posée sur la face-avant
     bool hasEvents() const;         // structure d'événements (format 46)
     bool hasIhmProperties() const;  // nœud « Propriétés » d'un élément de l'IHM (format 47)
+    bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 
@@ -599,12 +605,13 @@ struct ViewFile {
     std::uintmax_t size = 0;
 };
 // Un élément d'une vue dessinée : la commande ou l'indicateur d'une variable (« var »), sous une forme (« kind » : « slider »,
-// « led », « chart »… celles d'une face-avant), ou un décor (« kind » : « label », « frame », « image », « html »). Sa place,
+// « led », « chart »… celles d'une face-avant), ou un décor (« kind » : « label », « frame », « image », « html »…). Sa place,
 // sa taille et ses réglages sont ceux que l'éditeur écrit : le cœur les garde tels quels (comme PanelItem).
 struct ViewItem {
     std::string id;     // son nom dans la vue, unique : « e3 »
     std::string kind;   // sa forme, ou la sorte du décor
-    std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié
+    std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié.
+                        // Des onglets y nomment celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit l'article choisi
     std::string screen; // l'écran où il est, par son nom ; vide : il est sur tous les écrans
     Json data;          // l'élément entier, tel qu'il s'écrit
 };

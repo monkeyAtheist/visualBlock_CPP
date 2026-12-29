@@ -136,7 +136,7 @@ def test_format_47_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 48, "description": "", "diagram": {"nodes": [], "wires": []}}, f)
+        json.dump({"format": 49, "description": "", "diagram": {"nodes": [], "wires": []}}, f)
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -214,7 +214,8 @@ def test_ce_que_l_analyse_signale(tmp_path):
         "Globale": seul(["max"], {"global": "g1"}, [jauge]),
         "Element": seul(["text"], {"element": "titre"}, [jauge]),
         "Reglage": seul(["max", "=onText", "action"], JAUGE, [jauge], [CADRAN]),
-        "Decor": seul(["text", "size"], {"decor": "d1"}, [jauge], [{"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}]),
+        "Decor": seul(["text", "size", "max"], {"decor": "d1"}, [jauge], [{"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}]),
+        "Onglets": seul(["side", "text"], {"decor": "d1"}, [jauge], [{"id": "d1", "kind": "tabs", "x": 1, "y": 1, "pages": [{"id": "un"}]}]),
     }), [{"id": "g1", "name": "niveau", "type": "f64"}])
     out = verifie(d)
     res = analyse(tmp_path)
@@ -233,8 +234,10 @@ def test_ce_que_l_analyse_signale(tmp_path):
                           "choisissez un autre réglage."),
                     ("P", "« Action mécanique » n'est pas un réglage de « jauge » (un cadran) : cette ligne ne change rien, et sa lecture rend le réglage absent. Retirez-la, ou "
                           "choisissez un autre réglage.")],
-        "Decor": [("P", "« Taille des lettres » n'est pas un réglage du décor « Titre » (un décor de face-avant) : cette ligne ne change rien, et sa lecture rend le réglage "
+        "Decor": [("P", "« Maximum » n'est pas un réglage du décor « Titre » (un décor de face-avant) : cette ligne ne change rien, et sa lecture rend le réglage "
                         "absent. Retirez-la, ou choisissez un autre réglage.")],
+        "Onglets": [("P", "« Texte » n'est pas un réglage du décor « d1 » (un décor de face-avant) : cette ligne ne change rien, et sa lecture rend le réglage "
+                          "absent. Retirez-la, ou choisissez un autre réglage.")],
     }, dits
     assert "avertissement" in out
 
@@ -248,7 +251,8 @@ def test_ce_que_l_analyse_dit_a_l_editeur(tmp_path):
     noeuds, fils, variables, _ = banc()
     locales = [var("mem", "mémoire", "f64", "local", 0), var("pose", "posée", "bool", "local", False)]
     elements = [CADRAN, {"var": "pose", "role": "control", "x": 1, "y": 1}, {"var": "maxi", "style": "led", "x": 1, "y": 60}, {"var": "texte", "hidden": True},
-                {"global": "g1", "style": "tank", "x": 1, "y": 200}, {"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}, {"id": "d2", "kind": "frame", "x": 1, "y": 1}]
+                {"global": "g1", "style": "tank", "x": 1, "y": 200}, {"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}, {"id": "d2", "kind": "frame", "x": 1, "y": 1},
+                {"id": "d3", "kind": "panel", "x": 1, "y": 1}, {"id": "d4", "kind": "tabs", "x": 1, "y": 1, "pages": [{"id": "un"}]}]
     modele = {**VUE, "items": VUE["items"] + [{"id": "niveau", "kind": "thermo", "var": "g1", "x": 1, "y": 300}, {"id": "seuil", "kind": "knob", "var": "g2", "role": "control", "x": 1, "y": 380},
                                                 {"id": "libre", "kind": "slider", "x": 1, "y": 420}]}
     d = globales(vue(projet(tmp_path, {"Main": (noeuds, fils, variables + locales, elements), "Autre": ([], [], [var("jauge", "jauge", "i32", "in", 0)], [{"global": "g2", "role": "control"}])}),
@@ -257,7 +261,7 @@ def test_ce_que_l_analyse_dit_a_l_editeur(tmp_path):
     res = analyse(tmp_path)
     assert res["vis"]["Main"]["ihm"] == {"vars": {"chiffres": ["field"], "ecrire": ["button"], "jauge": ["gauge", "bar"], "lu_cache": ["led"], "lu_chiffres": ["field"],
                                                   "lu_max": ["field"], "lu_place": ["field"], "lu_unite": ["text"], "maxi": ["field"], "pose": ["button"], "stop": ["button"], "tours": ["field"]},
-                                         "decors": {"d1": "frame", "d2": "frame"}}
+                                         "decors": {"d1": "label", "d2": "frame", "d3": "panel", "d4": "tabs"}}
     assert res["vis"]["Autre"]["ihm"] == {"vars": {"jauge": ["field"]}, "decors": {}}
     assert res["ihm"] == {"globals": {"g1": ["tank", "thermo"], "g2": ["field", "knob"]},
                           "elements": [{"id": "cadran", "kind": "gauge", "var": "jauge"}, {"id": "barre", "kind": "bar", "var": "jauge"}, {"id": "titre", "kind": "label"},
