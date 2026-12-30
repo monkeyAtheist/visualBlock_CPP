@@ -2515,6 +2515,9 @@ l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont
   sans `IMGUI_USE_WCHAR32`, qu'elle exige depuis la pull request 30 ;
 - **les 100 suites de l'éditeur** : 859 essais passent. Deux lisaient ce que la réunion avait changé, l'entrée « Nouveau
   fichier C/C++ » rangée sous « Ajouter » et le nom d'une barre : avancés, et rejoués ;
+- **après les dernières reprises des deux autres branches**, les 29 suites qu'elles touchent (319 essais) : deux échecs, une
+  liste de la page qui coupait son choix à 1280 points, et un essai des macros qui lisait une page en train de se redessiner ;
+  corrigés, et rejoués ;
 - `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
   essais node ;
 - les ressources ré-embarquées : `tests/test_embedded.py`.
@@ -2525,7 +2528,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
 - une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
-  `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre largeurs de fenêtre.
+  `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre tailles de fenêtre, et le compilateur à chaque pas de 1600
+  à 1000 points. La page garde la place de sa barre de défilement.
 
 **Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont les lignes de commande sont écrites et comparées à ce qu'on en attend
 (`tests/banc_sortie_msvc.cpp`), jamais exécutées ; une DLL chargée par un vrai logiciel, un tableur ou un banc de mesure ; un
