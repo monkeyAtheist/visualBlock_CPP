@@ -527,13 +527,23 @@ def template(f):
     return re.sub(r"(?<![\w:.])(?<!->)(" + words + r")(?:\.\.\.)?(?!\w|::|[({])", lambda m: "{{%s}}" % said[m.group(1)], text)
 
 
-LITERAL = re.compile(r'(?<!R)"(?:\\.|[^"\\\n])*"')
+# Une chaîne, d'un guillemet à l'autre ; ce qui peut tenir un guillemet sans en ouvrir une se saute avec : un commentaire, un
+# caractère, une chaîne brute.
+LITERAL = re.compile(r"""//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])*'|R"\(.*?\)"|"(?:\\.|[^"\\])*\"""", re.S)
 ESCAPE = re.compile(r"""\\(?:["'\\abfnrtv?0-7eE]|x[0-9a-fA-F]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})""")
 
 
 def literals(text):
-    r"""Un chemin de Windows écrit d'un trait, "\\.\COM3" : ses « \ » se doublent, sans quoi la chaîne n'est pas ce chemin."""
-    return LITERAL.sub(lambda m: m.group(0).replace("\\", "\\\\") if "\\" in ESCAPE.sub("", m.group(0)) else m.group(0), text)
+    r"""Les chaînes d'un code, comme le compilateur les veut. Un chemin de Windows écrit d'un trait, "\\.\COM3" : ses « \ » se
+    doublent, sans quoi la chaîne n'est pas ce chemin. Un vrai retour à la ligne, une vraie tabulation (printf("%s⏎")) : « \n »."""
+    def right(m):
+        said = m.group(0)
+        if said[0] != '"':
+            return said
+        if "\\" in ESCAPE.sub("", said):
+            said = said.replace("\\", "\\\\")
+        return said.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+    return LITERAL.sub(right, text)
 
 
 def headers(text):
@@ -603,6 +613,11 @@ class Bank:
             out["more"] = "```".join(literals(part) if k % 2 else part for k, part in enumerate(more.split("```")))
         if f.get("parameters"):
             out["params"] = [self.param(p) for p in f["parameters"]]
+            # Un tableau s'écrit après le nom : « uint8_t[256] » et « tampon » donnent « uint8_t tampon[256] ».
+            for a, b in zip(out["params"], out["params"][1:]):
+                array = re.fullmatch(r"([\w ]+)(\[\w+\])", a[3])
+                if array and "{{%s}} {{%s}}" % (a[0], b[0]) in insert:
+                    a[3], b[3] = array[1], b[3] + array[2]
         if f.get("methods"):
             out["methods"] = [[m.get("signature") or m["name"], m.get("description") or ""] for m in f["methods"]]
         if f.get("enumValues"):
