@@ -54,6 +54,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <functional>
 #include <iterator>
@@ -111,6 +112,8 @@ struct Gone {
     std::uint64_t changed = 0;
     std::vector<Sample> trail;
     std::uint64_t before = 0;
+    bool drawn = false;     // c'était une image
+    Picture picture;        // … la dernière
 };
 
 struct Registry {
@@ -203,6 +206,7 @@ void remove(Slot& slot)
     if (!r.open) return;   // sans fenêtre, personne ne la lira
     Gone last;
     slot.trail(0, ~std::uint64_t{0}, last.trail, last.before);
+    last.drawn = slot.picture(last.picture);
     if (slot.snapshot(0, last.json, last.changed)) {
         last.changed = bump(r);   // la fenêtre la relit une dernière fois : elle ne changera plus
         r.gone[slot.id] = std::move(last);
@@ -647,13 +651,14 @@ std::vector<std::string> stylesFor(const Types& types, const std::string& type, 
     const Split s = splitType(type);
     if (type == "bool") out = control ? std::vector<std::string>{"button", "switch", "check", "rocker", "toggle", "lit"} : std::vector<std::string>{"led", "check"};
     else if (isNumberType(type)) {
-        out = control ? std::vector<std::string>{"field", "slider", "knob"} : std::vector<std::string>{"field", "bar", "gauge", "tank", "thermo", "big"};
+        out = control ? std::vector<std::string>{"field", "slider", "knob"} : std::vector<std::string>{"field", "bar", "gauge", "tank", "thermo", "big", "seven", "clock"};
         out.insert(out.end(), plots.begin(), plots.end());
     } else if (isScalarEnum(types, type)) out = {control ? "select" : "field"};
     else if (isScalarCluster(types, type)) {
         out = {"group"};
         out.insert(out.end(), plots.begin(), plots.end());
     } else if (type == "string") out = {"text", "tree"};
+    else if (type == "image") out = control ? std::vector<std::string>{"text"} : std::vector<std::string>{"picture", "text"};
     else {
         out = s.rank == 1 && s.base != "dict" && !control ? std::vector<std::string>{"list", "text"} : std::vector<std::string>{"text"};
         if (tableKind(types, type) != TableKind::None) out.push_back("table");
@@ -666,6 +671,13 @@ std::string styleOf(const Types& types, const std::string& type, bool control, c
 {
     const std::vector<std::string> styles = stylesFor(types, type, control);
     return std::find(styles.begin(), styles.end(), wanted) != styles.end() ? wanted : styles.front();
+}
+
+// La forme d'un champ de cluster, dans un groupe : celle d'office de son type ; une image y dit sa taille, ses pixels restent
+// à la variable (elements.js, clusterElement).
+std::string partStyle(const Types& types, const std::string& type, bool control)
+{
+    return styleOf(types, type, control, type == "image" ? std::string("text") : std::string());
 }
 
 // Un bouton porte son nom : il n'a pas de libellé au-dessus de lui (elements.js, isKey).
@@ -689,7 +701,7 @@ bool scaleShown(const std::string& style, const JsonValue& props)
 // Les formes qui prennent la couleur qu'on leur règle (« color ») à la place de celle de leur type (elements.js, isTinted).
 bool isTinted(const std::string& style)
 {
-    return style == "bar" || style == "gauge" || style == "tank" || style == "thermo" || style == "knob" || style == "big";
+    return style == "bar" || style == "gauge" || style == "tank" || style == "thermo" || style == "knob" || style == "big" || style == "seven";
 }
 
 // --- La vue ----------------------------------------------------------------------------------------------------------
@@ -816,7 +828,7 @@ bool coversItems(const std::string& kind) { return holdsItems(kind) || kind == "
 bool isFormKind(const std::string& kind)
 {
     static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree"};
+                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture"};
     for (const char* form : kForms)
         if (kind == form) return true;
     return false;
@@ -833,7 +845,8 @@ bool sampleOf(const std::string& kind, std::string& type, bool& control)
     } kSamples[] = {{"button", "bool", true}, {"switch", "bool", true}, {"check", "bool", true}, {"led", "bool", false}, {"field", "f64", true}, {"slider", "f64", true},
                     {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false},
                     {"rocker", "bool", true}, {"toggle", "bool", true}, {"lit", "bool", true}, {"knob", "f64", true}, {"gauge", "f64", false}, {"tank", "f64", false},
-                    {"thermo", "f64", false}, {"big", "f64", false}, {"table", "f64[][]", true}, {"tree", "string", true}};
+                    {"thermo", "f64", false}, {"big", "f64", false}, {"table", "f64[][]", true}, {"tree", "string", true}, {"seven", "f64", false},
+                    {"clock", "f64", false},  {"picture", "image", false}};
     for (const auto& sample : kSamples) {
         if (kind != sample.kind) continue;
         type = sample.type;
@@ -855,7 +868,8 @@ std::string formName(const std::string& kind, bool control)
     } kNames[] = {{"button", "Bouton"}, {"switch", "Interrupteur"}, {"check", "Case à cocher"}, {"led", "Voyant"}, {"slider", "Glissière"}, {"bar", "Barre"}, {"select", "Liste déroulante"},
                   {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"},
                   {"rocker", "Interrupteur à bascule"}, {"toggle", "Interrupteur à levier"}, {"lit", "Bouton lumineux"}, {"knob", "Bouton rotatif"}, {"gauge", "Cadran"},
-                  {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}, {"table", "Tableur"}, {"tree", "Arbre"}};
+                  {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}, {"table", "Tableur"}, {"tree", "Arbre"},
+                  {"seven", "Afficheur 7 segments"}, {"clock", "Horloge"}, {"picture", "Afficheur d'image"}};
     for (const auto& entry : kNames)
         if (kind == entry.kind) return entry.name;
     return kind;
@@ -866,6 +880,13 @@ int tabRank(const JsonValue& item)
 {
     const double rank = std::round(numberOf(item, "tab", 0));
     return rank >= 1 && rank <= 32767 ? static_cast<int>(rank) : 0;
+}
+
+// Ce que montre une horloge (« dial ») : l'heure en chiffres (« digits »), en 7 segments (« seven »), sinon des aiguilles : rien.
+std::string dialOf(const JsonValue& props)
+{
+    const std::string dial = textOf(props, "dial");
+    return dial == "digits" || dial == "seven" ? dial : std::string();
 }
 
 // La taille d'office d'un élément : sa largeur, et sa hauteur quand elle se règle (elements.js, defaultSize ;
@@ -905,7 +926,7 @@ void defaultSize(const Types& types, Item& it)
                 const char* style;
                 float w;
                 float h;
-            } kSizes[] = {{"gauge", 200, 172}, {"knob", 150, 150}, {"tank", 110, 190}, {"thermo", 90, 200}, {"big", 180, 0}};
+            } kSizes[] = {{"gauge", 200, 172}, {"knob", 150, 150}, {"tank", 110, 190}, {"thermo", 90, 200}, {"big", 180, 0}, {"seven", 180, 0}};
             w = it.style == "slider" || it.style == "bar" ? 200.0f : 150.0f;
             if (isUpright(it.style, it.props)) {
                 w = 80;
@@ -916,6 +937,14 @@ void defaultSize(const Types& types, Item& it)
                 w = size.w;
                 h = size.h;
             }
+            // Une horloge à aiguilles est aussi haute que large, son nom au-dessus ; celle qui écrit l'heure tient sur une ligne.
+            if (it.style == "clock") {
+                w = dialOf(it.props).empty() ? 130.0f : 180.0f;
+                h = dialOf(it.props).empty() ? 150.0f : 0.0f;
+            }
+        } else if (it.style == "picture") {
+            w = 240;
+            h = 190;
         } else if (isScalarEnum(types, type)) w = 170;
         else if (isScalarCluster(types, type)) w = 230;
         else if (type == "string") {
@@ -2692,6 +2721,15 @@ void disc(const Ctx& g, float cx, float cy, float r, ImU32 color)
     g.dl->AddCircleFilled(spot(g, cx, cy), radius, col(color), (std::max)(12, static_cast<int>(radius * 2.5f)));
 }
 
+// Un cercle, son trait à cheval sur ce rayon : AddCircle lui retire un demi-point, et le fait de peu de côtés.
+void ring(const Ctx& g, float cx, float cy, float r, float width, ImU32 color)
+{
+    const float radius = r * g.k;
+    const int sides = (std::min)(360, (std::max)(24, static_cast<int>(radius * 2)));
+    g.dl->PathArcTo(spot(g, cx, cy), radius, 0, static_cast<float>(2 * kPi * (sides - 1) / sides), sides - 1);
+    g.dl->PathStroke(col(color), (std::max)(1.0f, width * g.k), ImDrawFlags_Closed);
+}
+
 // La ligne de base d'un texte de ce corps, centré dans une ligne de hauteur « line » dont le haut est à « top », en pixels
 // du modèle : où elle tombe dans la fenêtre, sur un pixel entier (comme textTop).
 float baselineIn(const Ctx& g, const Face& f, float css, float top, float line)
@@ -2916,7 +2954,7 @@ double wholeNumber(const Whole& w)
 std::string wholeWire(const Whole& w)
 {
     const std::string digits = (w.negative && w.magnitude != 0 ? "-" : "") + std::to_string(w.magnitude);
-    return static_cast<double>(w.magnitude) <= kExact ? digits : "\"" + digits + "\"";
+    return w.magnitude <= static_cast<std::uint64_t>(kExact) ? digits : "\"" + digits + "\"";   // en flottant, 2^53 + 1 vaudrait 2^53
 }
 
 std::uint64_t maskOf(int bits)
@@ -3871,6 +3909,7 @@ struct Shown {
     bool has = false;           // le programme l'a dite
     unsigned turn = 0;          // … tant de fois : qui en tire quelque chose de long ne le refait que si elle change
     Trail trail;
+    Picture picture;            // d'une image, ses pixels : sa valeur ne dit que sa taille
 };
 
 // Ce qu'une partie d'élément qui se règle garde d'une image à la suivante : un bouton, un champ, une glissière.
@@ -3922,6 +3961,18 @@ struct Texture {
     float h = 0;
     SDL_Texture* grey = nullptr;   // la même sans couleur, pour l'élément grisé : faite la première fois qu'il en faut une
     bool greyTried = false;
+};
+
+// L'image d'une variable, telle qu'un élément la montre : donnée à la carte graphique quand le programme la change, ou quand son
+// cadre en demande une moins réduite.
+struct Canvas {
+    SDL_Texture* texture = nullptr;
+    int w = 0;                                // sa taille à elle
+    int h = 0;
+    std::shared_ptr<const std::uint8_t> of;   // les pixels dont elle vient
+    int by = 0;                               // … de combien ils sont réduits
+    bool grey = false;                        // sans couleur, pour un élément grisé
+    long long made = 0;                       // combien de fois elle a été refaite : l'image qui ne change pas ne coûte rien
 };
 
 // Ce que montrent des onglets : comme l'écran d'une vue (State, plus bas), pour chacun.
@@ -4038,11 +4089,13 @@ struct State {
     std::map<std::string, TableView> tables;
     std::map<std::string, TreeView> trees;
     std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier
+    std::map<std::string, Canvas> canvases; // celles que des variables portent, par élément
     const Desktop* desktop = nullptr;       // d'où elles viennent, et à qui les donner : pour en refaire une sans couleur
     SDL_Renderer* renderer = nullptr;
     std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
     std::map<std::string, std::string> said;   // ce que chaque élément montre, pour les essais
     std::map<std::string, std::string> scales; // ce que chaque élément gradué montre de son échelle, en JSON, pour eux aussi
+    std::map<std::string, std::string> shapes; // … ce que dessinent un afficheur 7 segments, une horloge, une image : ses cases, ses aiguilles, sa texture
     std::map<std::string, std::string> looks;  // l'état et l'apparence que chaque élément se règle, en JSON, pour eux encore
     std::map<std::string, float> scrolled;     // de combien un texte de plusieurs lignes et une liste ont défilé, pour eux de même
     std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
@@ -4247,6 +4300,7 @@ bool pull(State& st)
     const std::uint64_t version = r.version.load();
     if (version == st.seen) return false;
     std::vector<std::pair<std::string, std::string>> changed;
+    std::vector<std::pair<std::string, Picture>> pictures;
     bool done = false;
     {
         const std::lock_guard<std::mutex> lock(r.mu);
@@ -4267,7 +4321,9 @@ bool pull(State& st)
             if (slot->trail(st.seen, version, samples, before)) feed(st.shown[slot->id].trail, before, samples);
             std::uint64_t at = 0;
             json.clear();
-            if (slot->snapshot(st.seen, json, at)) changed.emplace_back(slot->id, json);
+            if (!slot->snapshot(st.seen, json, at)) continue;
+            changed.emplace_back(slot->id, json);
+            if (Picture picture; slot->picture(picture)) pictures.emplace_back(slot->id, std::move(picture));
         }
         for (const auto& entry : r.gone) {
             const std::vector<Sample>& kept = entry.second.trail;
@@ -4276,7 +4332,9 @@ bool pull(State& st)
             std::size_t to = from;
             while (to < kept.size() && kept[to].version <= version) ++to;
             if (to > from) feed(st.shown[entry.first].trail, entry.second.before + from, std::vector<Sample>(kept.begin() + static_cast<std::ptrdiff_t>(from), kept.begin() + static_cast<std::ptrdiff_t>(to)));
-            if (entry.second.changed > st.seen) changed.emplace_back(entry.first, entry.second.json);
+            if (entry.second.changed <= st.seen) continue;
+            changed.emplace_back(entry.first, entry.second.json);
+            if (entry.second.drawn) pictures.emplace_back(entry.first, entry.second.picture);
         }
         if (r.dialogOpen && !r.answered && r.dialogId != st.dialogId) {
             st.dialogId = r.dialogId;
@@ -4319,6 +4377,7 @@ bool pull(State& st)
             // une valeur qui ne se lit pas garde la précédente
         }
     }
+    for (auto& entry : pictures) st.shown[entry.first].picture = std::move(entry.second);
     for (const Order& order : std::exchange(st.orders, {})) obey(st, order);
     st.seen = version;
     return true;
@@ -4936,6 +4995,9 @@ const struct {
     {"big", "labelInk size font bold italic fill border borderWidth radius"},
     {"table", "labelInk font size bold italic ink fill border borderWidth radius"},
     {"tree", "labelInk font size bold italic ink fill border borderWidth radius"},
+    {"seven", "labelInk font fill border borderWidth radius"},
+    {"clock", "labelInk font ink fill border"},
+    {"picture", "labelInk font fill border borderWidth radius"},
     {"label", "size bold font italic fill border borderWidth radius"},
     {"frame", "font size bold italic ink fill border borderWidth radius"},
     {"image", "border borderWidth radius"},
@@ -6157,6 +6219,341 @@ BigLook bigLook(const Ctx& g, const JsonValue& props, float w = 0, float h = 0)
     return b;
 }
 
+// --- Les chiffres à sept segments (web/js/shapes.js ; qui change l'un change l'autre) -----------------------------------
+
+constexpr float kSevenH = 54;   // un écran de chiffres à sept segments dont rien ne règle la hauteur
+constexpr float kClockH = 48;   // … une horloge qui écrit l'heure
+
+// Une case a dix de large et dix-huit de haut, dans ses mesures à elle. Ses segments, chacun par ses coins : a, en haut ; b et
+// c, à droite ; d, en bas ; e et f, à gauche ; g, au milieu. Elle penche ; d'une case à la suivante, le point décimal tient.
+struct Segment {
+    int count;
+    ImVec2 at[6];
+};
+constexpr Segment kSegments[] = {
+    {4, {{1.6f, 0}, {8.4f, 0}, {7, 1.7f}, {3, 1.7f}}},
+    {5, {{8.8f, 0.4f}, {8.8f, 8.4f}, {8, 8.9f}, {7.1f, 8}, {7.1f, 2.1f}}},
+    {5, {{8.8f, 9.6f}, {8.8f, 17.6f}, {7.1f, 15.9f}, {7.1f, 10}, {8, 9.1f}}},
+    {4, {{1.6f, 18}, {3, 16.3f}, {7, 16.3f}, {8.4f, 18}}},
+    {5, {{1.2f, 9.6f}, {2, 9.1f}, {2.9f, 10}, {2.9f, 15.9f}, {1.2f, 17.6f}}},
+    {5, {{1.2f, 0.4f}, {2.9f, 2.1f}, {2.9f, 8}, {2, 8.9f}, {1.2f, 8.4f}}},
+    {6, {{2.4f, 9}, {3.2f, 8.15f}, {6.8f, 8.15f}, {7.6f, 9}, {6.8f, 9.85f}, {3.2f, 9.85f}}},
+};
+constexpr float kCellStep = 11.5f;
+constexpr float kCellHigh = 18;
+constexpr float kCellColon = 5;
+constexpr float kCellLean = 0.0875f;
+
+struct Cell {
+    unsigned lit = 0;     // ses segments allumés : le premier bit est a, le septième g
+    bool dot = false;     // son point décimal
+    bool colon = false;   // les deux points d'une heure, dans une case étroite
+};
+
+// Les segments qu'allume un signe : un chiffre, une lettre de l'hexadécimal, le signe moins. Faux : il ne s'écrit pas ainsi.
+bool segmentsOf(char sign, unsigned& lit)
+{
+    static const struct {
+        char sign;
+        const char* lit;
+    } kLit[] = {{'0', "abcdef"}, {'1', "bc"},      {'2', "abdeg"},  {'3', "abcdg"}, {'4', "bcfg"}, {'5', "acdfg"}, {'6', "acdefg"}, {'7', "abc"}, {'8', "abcdefg"},
+                {'9', "abcdfg"}, {'A', "abcefg"}, {'B', "cdefg"}, {'C', "adef"},  {'D', "bcdeg"}, {'E', "adefg"}, {'F', "aefg"},   {'-', "g"}};
+    for (const auto& entry : kLit) {
+        if (entry.sign != sign) continue;
+        lit = 0;
+        for (const char* p = entry.lit; *p; ++p) lit |= 1u << static_cast<unsigned>(*p - 'a');
+        return true;
+    }
+    return false;
+}
+
+// Un nombre écrit, en cases (shapes.js, cellsOf) : le point va à la case du chiffre qu'il suit ; sur un nombre de cases donné, il
+// se range à droite, derrière des cases éteintes ou des zéros ; ce qui n'y tient pas, ou n'est pas un nombre : des tirets.
+std::vector<Cell> cellsOf(const std::string& text, int places = 0, bool zeros = false)
+{
+    std::string said;
+    for (std::size_t k = 0; k < text.size();) {
+        if (text.compare(k, 3, "\xE2\x88\x92") == 0) {   // le signe moins de la typographie
+            said += '-';
+            k += 3;
+            continue;
+        }
+        const char c = text[k++];
+        if (c != '_') said += c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;   // « _ » groupe les chiffres du binaire
+    }
+    const std::size_t sign = !said.empty() && said[0] == '-' ? 1 : 0;
+    if (said.size() > sign + 1 && said[sign] == '0' && (said[sign + 1] == 'X' || said[sign + 1] == 'B')) said.erase(sign, 2);   // « 0x », « 0b »
+    const auto digits = [&said](std::size_t from, std::size_t to) {
+        for (std::size_t k = from; k < to; ++k)
+            if (!((said[k] >= '0' && said[k] <= '9') || (said[k] >= 'A' && said[k] <= 'F') || said[k] == '.' || said[k] == ':')) return false;
+        return true;
+    };
+    bool known = sign == 1 && said.find_first_not_of("-:") == std::string::npos;   // l'heure qu'on n'a pas
+    if (!known && said.find_first_of("0123456789ABCDEF") != std::string::npos) {
+        const std::size_t power = said.find_last_of("+-");   // « 1e+21 »
+        known = power == std::string::npos || power < sign ? digits(sign, said.size())
+                                                           : power > sign && said[power - 1] == 'E' && power + 1 < said.size() &&
+                                                                 said.find_first_not_of("0123456789", power + 1) == std::string::npos && digits(sign, power - 1);
+    }
+    std::vector<Cell> cells;
+    if (!known) said = "---";
+    for (const char c : said) {
+        Cell cell;
+        if (c == '.') {
+            if (!cells.empty() && !cells.back().dot && !cells.back().colon) {
+                cells.back().dot = true;
+                continue;
+            }
+            cell.dot = true;
+        } else if (c == ':') cell.colon = true;
+        else if (!segmentsOf(c, cell.lit)) continue;
+        cells.push_back(cell);
+    }
+    if (places < 1 || places > 16) return cells;
+    const std::size_t count = static_cast<std::size_t>(places);
+    Cell lead;
+    if (!known || cells.size() > count) {
+        segmentsOf('-', lead.lit);
+        return std::vector<Cell>(count, lead);
+    }
+    if (zeros) segmentsOf('0', lead.lit);
+    cells.insert(cells.begin() + (zeros && said[0] == '-' ? 1 : 0), count - cells.size(), lead);
+    return cells;
+}
+
+// Ces cases, pour les essais (« shapes ») : les segments allumés de chacune, « _ » pour aucun, puis son point ; « : » pour
+// les deux points d'une heure.
+std::string cellsSeen(const std::vector<Cell>& cells)
+{
+    std::string out;
+    for (const Cell& cell : cells) {
+        if (!out.empty()) out += ' ';
+        if (cell.colon) out += ':';
+        else if (!cell.lit) out += '_';
+        for (unsigned bit = 0; bit < 7; ++bit)
+            if (cell.lit & (1u << bit)) out += static_cast<char>('a' + bit);
+        if (cell.dot) out += '.';
+    }
+    return "{\"cells\":" + flrt::json_quoted(out) + "}";
+}
+
+float cellsWidth(const std::vector<Cell>& cells)
+{
+    float wide = kCellHigh * kCellLean;
+    for (const Cell& cell : cells) wide += cell.colon ? kCellColon : kCellStep;
+    return wide;
+}
+
+// Un dessin qui a ses mesures à lui, posé dans un rectangle comme un navigateur y pose un dessin SVG : en entier, sans le
+// déformer, au milieu. u : ce qu'y vaut une de ses mesures.
+struct Fit {
+    float x = 0;
+    float y = 0;
+    float u = 0;
+};
+Fit fitIn(float x, float y, float w, float h, float wide, float high)
+{
+    Fit f;
+    f.u = (std::max)(0.0f, (std::min)(w / wide, h / high));
+    f.x = x + (w - wide * f.u) / 2;
+    f.y = y + (h - high * f.u) / 2;
+    return f;
+}
+
+// Des cases, à partir de ce coin. off : l'encre des segments éteints ; transparente, on ne les voit pas.
+void drawCells(const Ctx& g, const std::vector<Cell>& cells, float left, float top, float u, ImU32 on, ImU32 off)
+{
+    float along = kCellHigh * kCellLean;
+    const auto dot = [&](float px, float py, float r, ImU32 ink) {
+        if (ink >> 24) disc(g, left + (along + px - kCellLean * py) * u, top + py * u, r * u, ink);
+    };
+    for (const Cell& cell : cells) {
+        if (cell.colon) {
+            dot(2.5f, 5.6f, 1.05f, on);
+            dot(2.5f, 12.4f, 1.05f, on);
+            along += kCellColon;
+            continue;
+        }
+        unsigned bit = 1;
+        for (const Segment& segment : kSegments) {
+            const ImU32 ink = cell.lit & bit ? on : off;
+            bit <<= 1;
+            if (!(ink >> 24)) continue;
+            ImVec2 corners[6];
+            for (int k = 0; k < segment.count; ++k) corners[k] = spot(g, left + (along + segment.at[k].x - kCellLean * segment.at[k].y) * u, top + segment.at[k].y * u);
+            g.dl->AddConvexPolyFilled(corners, segment.count, col(ink));
+        }
+        dot(10.35f, 17.05f, 0.95f, cell.dot ? on : off);
+        along += kCellStep;
+    }
+}
+
+// L'écran où s'écrivent des chiffres à sept segments : sa boîte ; rend la place d'un dessin de ces mesures dans ses marges.
+Fit sevenScreen(const Ctx& g, float x, float y, float w, float h, ImU32 tc, float wide, float high)
+{
+    const float bw = edgeWidth(g, 1);
+    box(g, x, y, w, h, g.c->surface, edgeOf(g, tc), bw, roundOf(g));
+    return fitIn(x + bw + 9, y + bw + 6, w - 2 * (bw + 9), h - 2 * (bw + 6), wide, high);
+}
+
+// L'encre des segments éteints (« ghost ») : on les devine, à sept pour cent.
+ImU32 ghostInk(const Ctx& g, const JsonValue& props) { return flagOf(props, "ghost", true) ? (g.written().ink & 0x00FFFFFFu) | (18u << 24) : 0; }
+
+void bodySeven(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h, ImU32 tc)
+{
+    const JsonValue& props = *s.props;
+    const std::string shown = shownText(st.vue.types, s.type, value, &props, s.base);
+    double places = 0;
+    if (saidNumber(member(props, "places"), places)) places = jsRound(places);
+    const std::vector<Cell> cells = cellsOf(shown, places >= 1 && places <= 16 ? static_cast<int>(places) : 0, flagOf(props, "zeros", false));
+    // Son unité, à droite de ses chiffres : la place qu'on lui laisse est comptée d'après le nombre de ses lettres.
+    const std::string unit = trimmed(textOf(props, "unit"));
+    const float wide = cellsWidth(cells);
+    const float tall = s.sized ? (std::max)(1.0f, h) : kSevenH;
+    const Fit at = sevenScreen(g, x, midTop(y, h, tall), w, tall, tc, wide + (unit.empty() ? 0.0f : 1.2f + 6.6f * 0.62f * static_cast<float>(signs(unit))), kCellHigh);
+    st.said[s.key] = shown + unitSuffix(props);
+    st.shapes[s.key] = cellsSeen(cells);
+    if (at.u <= 0) return;
+    drawCells(g, cells, at.x, at.y, at.u, tc, ghostInk(g, props));
+    const Face face = lettered(g, g.regular);
+    if (!unit.empty()) textOn(g, face, 6.6f * at.u, at.x + (wide + 1.2f) * at.u, baselineAt(g, face, 6.6f * at.u, at.y + kCellHigh * at.u), g.written().slate, unit);
+}
+
+// --- Une horloge (web/js/shapes.js, clockOf ; elements.js, clockElement) --------------------------------------------------
+
+struct Hour {
+    bool known = false;
+    double hour = 0;      // l'angle de chaque aiguille, en degrés, 0 vers le haut
+    double minute = 0;
+    double second = 0;
+    std::string time;     // « 14:32:07 », ou « 14:32 » sans les secondes
+    std::string date;     // « mercredi 30 décembre 2026 »
+};
+
+// L'heure de ce poste à cet instant, donné en secondes depuis 1970 (« Horodatage »). Inconnue : zéro, ce que vaut une variable
+// que rien n'a encore écrite ; un nombre qui n'est pas fini, ou hors du calendrier.
+Hour hourOf(double instant, bool seconds)
+{
+    static const char* const kDays[] = {"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"};
+    static const char* const kMonths[] = {"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"};
+    Hour out;
+    if (instant == 0 || !std::isfinite(instant) || std::fabs(instant) > 2.6e11) return out;
+    const std::time_t at = static_cast<std::time_t>(std::floor(instant));
+    std::tm t{};
+#if defined(_WIN32)
+    if (localtime_s(&t, &at) != 0) return out;
+#else
+    if (!localtime_r(&at, &t)) return out;
+#endif
+    const int year = t.tm_year + 1900;
+    if (year < 1 || year > 9999 || t.tm_wday < 0 || t.tm_wday > 6 || t.tm_mon < 0 || t.tm_mon > 11) return out;
+    const auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
+    out.known = true;
+    out.hour = (t.tm_hour % 12 + t.tm_min / 60.0) * 30;
+    out.minute = (t.tm_min + t.tm_sec / 60.0) * 6;
+    out.second = t.tm_sec * 6;
+    out.time = two(t.tm_hour) + ":" + two(t.tm_min) + (seconds ? ":" + two(t.tm_sec) : std::string());
+    out.date = std::string(kDays[t.tm_wday]) + " " + (t.tm_mday == 1 ? std::string("1er") : std::to_string(t.tm_mday)) + " " + kMonths[t.tm_mon] + " " + std::to_string(year);
+    return out;
+}
+
+// Une heure écrite autour de ce point : ses chiffres ont tous la même largeur, elle ne bouge pas quand ils changent.
+void textSteady(const Ctx& g, const Face& f, float css, float x, float baseline, ImU32 color, const std::string& s)
+{
+    const float size = g.size(f, css);
+    const auto wide = [&](char c) { return f.font->CalcTextSizeA(size, FLT_MAX, 0.0f, &c, &c + 1).x; };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    float most = 0;
+    for (char c = '0'; c <= '9'; ++c) most = (std::max)(most, wide(c));
+    float whole = 0;
+    for (const char c : s) whole += digit(c) ? most : wide(c);
+    float at = g.o.x + x * g.k - whole / 2;
+    for (const char c : s) {
+        const float own = wide(c);
+        const float cell = digit(c) ? most : own;
+        write(g.dl, f, size, {std::floor(at + (cell - own) / 2 + 0.5f), baseline - footing(f, size)}, col(color), &c, &c + 1);
+        at += cell;
+    }
+}
+
+void bodyClock(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h, ImU32 tc)
+{
+    const JsonValue& props = *s.props;
+    const std::string dial = dialOf(props);
+    const bool seconds = flagOf(props, "seconds", true);
+    const bool dated = flagOf(props, "date", false);
+    double instant = numberOr(value, 0);
+    if (s.item && s.item->loose) {
+        // Liée à rien, elle montre l'heure du poste : la fenêtre la redessine à chaque seconde qui commence.
+        instant = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+        redrawIn(st, 1.005 - (instant - std::floor(instant)));
+    }
+    const Hour now = hourOf(instant, seconds);
+    st.said[s.key] = now.known ? now.date + ", " + now.time : std::string("pas d'heure");
+    // La couleur qu'on lui règle : celle de l'aiguille des secondes, ou de l'heure écrite.
+    ImU32 hand = dial.empty() ? g.c->err : dial == "seven" ? tc : g.written().ink;
+    saidColor(*g.c, textOf(props, "color"), hand);
+    const Face letters = lettered(g, g.regular);
+    const auto dateAt = [&](const Fit& at, float middle, float line, float css, ImU32 ink) {
+        if (dated && now.known) textOn(g, letters, css * at.u, at.x + middle * at.u, baselineAt(g, letters, css * at.u, at.y + line * at.u), ink, now.date, 1);
+    };
+    if (dial == "digits") {
+        // L'heure en chiffres gras. Elle n'a de boîte que si on lui règle un fond, une bordure.
+        const float wide = seconds || dated ? 94.0f : 60.0f;
+        const float tall = s.sized ? (std::max)(1.0f, h) : kClockH;
+        const float top = midTop(y, h, tall);
+        const float bw = g.look.edged ? 1.0f : 0.0f;
+        if (g.look.filled || bw > 0) box(g, x, top, w, tall, g.look.filled ? g.look.fill : 0, bw > 0 ? g.look.edge : 0, bw);
+        const Fit at = fitIn(x + bw, top + bw, w - 2 * bw, tall - 2 * bw, wide, dated ? 29.0f : 20.0f);
+        if (at.u <= 0) return;
+        const Face face = lettered(g, g.heavy, false);
+        textSteady(g, face, 18 * at.u, at.x + wide / 2 * at.u, baselineAt(g, face, 18 * at.u, at.y + 16.4f * at.u), hand, now.known ? now.time : seconds ? "--:--:--" : "--:--");
+        dateAt(at, wide / 2, 26.6f, 5.8f, g.written().slate);
+        return;
+    }
+    if (dial == "seven") {
+        const std::vector<Cell> cells = cellsOf(now.known ? now.time : seconds ? "--:--:--" : "--:--");
+        const float wide = cellsWidth(cellsOf(seconds || dated ? "00:00:00" : "00:00"));
+        const float tall = s.sized ? (std::max)(1.0f, h) : kSevenH;
+        const Fit at = sevenScreen(g, x, midTop(y, h, tall), w, tall, tc, wide, dated ? 26.0f : kCellHigh);
+        st.shapes[s.key] = cellsSeen(cells);
+        if (at.u <= 0) return;
+        drawCells(g, cells, at.x + (wide - cellsWidth(cells)) / 2 * at.u, at.y, at.u, hand, ghostInk(g, props));
+        dateAt(at, wide / 2, 24.4f, 5, g.written().slate);
+        return;
+    }
+    // Un cadran : un cercle, un trait par heure, plus long et plus épais toutes les trois heures, des aiguilles. Avec les
+    // chiffres (« numerals »), les traits se retirent vers le bord.
+    const Fit at = fitIn(x, y, w, h, 100, dated ? 110.0f : 100.0f);
+    st.shapes[s.key] = now.known ? "{\"hands\":[" + jsNumber(now.hour) + "," + jsNumber(now.minute) + "," + jsNumber(now.second) + "]}" : std::string("{\"hands\":null}");
+    if (at.u <= 0) return;
+    const float u = at.u;
+    const float cx = at.x + 50 * u;
+    const float cy = at.y + 50 * u;
+    const ImU32 ink = g.written().ink;
+    const bool numbered = flagOf(props, "numerals", false);
+    const auto spoke = [&](double deg, float from, float to, float wide, ImU32 color) {
+        const float sine = static_cast<float>(std::sin(deg * kPi / 180));
+        const float cosine = static_cast<float>(std::cos(deg * kPi / 180));
+        stroke(g, cx + from * u * sine, cy - from * u * cosine, cx + to * u * sine, cy - to * u * cosine, wide * u, color, true);
+    };
+    disc(g, cx, cy, 47 * u, g.c->surface);
+    ring(g, cx, cy, 47 * u, 2 * u, edgeOf(g, ink));
+    for (int k = 0; k < 12; ++k) spoke(k * 30, numbered ? 43.0f : 42.5f, numbered ? 40.5f : k % 3 ? 37.5f : 33.5f, k % 3 ? 1.5f : 3.0f, ink);
+    for (int k = 1; numbered && k <= 12; ++k) {
+        const double turned = k * 30 * kPi / 180;
+        const float css = 9.5f * u;
+        textOn(g, letters, css, cx + 34 * u * static_cast<float>(std::sin(turned)), baselineAt(g, letters, css, cy - 34 * u * static_cast<float>(std::cos(turned)), true), ink, std::to_string(k), 1);
+    }
+    if (now.known) {
+        spoke(now.hour, -5, 22, 4.4f, ink);
+        spoke(now.minute, -6, 34, 3, ink);
+        if (seconds) spoke(now.second, -9, 37, 1.4f, hand);
+        disc(g, cx, cy, 3 * u, hand);
+    }
+    dateAt(at, 50, 107.5f, 6.4f, g.c->slate);
+}
+
 void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
 {
     const Types& types = st.vue.types;
@@ -6171,6 +6568,14 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
     }
     if (s.style == "bar" || s.style == "tank" || s.style == "thermo") {
         bodyLevel(g, st, s, value, x, y, w, h, tc);
+        return;
+    }
+    if (s.style == "seven") {
+        bodySeven(g, st, s, value, x, y, w, h, tc);
+        return;
+    }
+    if (s.style == "clock") {
+        bodyClock(g, st, s, value, x, y, w, h, tc);
         return;
     }
     Part& p = st.parts[s.key];
@@ -6730,6 +7135,7 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
     if (isPlot(style)) return 180;
     if (style == "table") return 180 - kBodyTop;
     if (style == "tree") return 200 - kBodyTop;
+    if (style == "picture") return 190 - kBodyTop;
     if (type == "bool") {
         // Un bouton a 32 px, et 3 px d'ombre dessous ; l'ombre d'un bouton lumineux déborde de sa boîte. Les autres ont la
         // hauteur de leur forme, ou celle de la ligne de leur état quand ses lettres sont plus hautes.
@@ -6747,6 +7153,8 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
         if (style == "gauge") return kGauge.h;
         if (style == "knob") return kKnob.h;
         if (style == "big") return g ? bigLook(*g, props).h : bigSize(props) * 1.1f;
+        if (style == "seven") return kSevenH;
+        if (style == "clock") return dialOf(props).empty() ? 150 - kBodyTop : dialOf(props) == "digits" ? kClockH : kSevenH;
         if (isUpright(style, props)) return (style == "tank" ? 190.0f : style == "thermo" ? 200.0f : 180.0f) - kBodyTop;
         if (style == "bar") {
             // La barre et son échelle, ou la ligne de son nombre, plus haute (bodyLevel).
@@ -6783,7 +7191,7 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
 // La hauteur d'un champ dans un groupe : son nom à gauche de son corps ; un groupe dans un groupe, son nom au-dessus.
 float compactHeight(const Types& types, const std::string& type, bool control, int depth, const Ctx* g)
 {
-    const std::string style = styleOf(types, type, control, std::string());
+    const std::string style = partStyle(types, type, control);
     const float body = bodyNatural(types, type, style, control, noProps(), depth, g);
     if (style == "group") return kBodyTop + body;
     if (style == "button") return body;   // le bouton porte son nom
@@ -6810,7 +7218,7 @@ void bodyCluster(const Ctx& g, State& st, const Spec& s, const JsonValue* value,
             Spec part;
             part.key = s.key + "/" + f.id;
             part.type = f.type;
-            part.style = styleOf(types, f.type, s.control, std::string());
+            part.style = partStyle(types, f.type, s.control);
             part.name = f.name;
             part.props = &noProps();
             part.control = s.control;
@@ -10635,6 +11043,175 @@ std::string treeState(const TreeView& t)
     return "{\"at\":" + flrt::json_quoted(t.at) + ",\"lines\":" + (t.told.empty() ? std::string("[]") : t.told) + ",\"scroll\":[" + jsNumber(std::floor(t.sx)) + "," + jsNumber(std::floor(t.sy)) + "]}";
 }
 
+// --- Une image du programme ---------------------------------------------------------------------------------------------
+
+// Ôte ses couleurs à une image de count pixels (filter: grayscale(1)).
+void fade(std::uint8_t* rgba, std::size_t count)
+{
+    for (std::size_t k = 0; k < count; ++k) {
+        std::uint8_t* p = rgba + k * 4;
+        const float light = 0.2126f * static_cast<float>(p[0]) + 0.7152f * static_cast<float>(p[1]) + 0.0722f * static_cast<float>(p[2]);
+        p[0] = p[1] = p[2] = static_cast<std::uint8_t>((std::min)(255.0f, light + 0.5f));
+    }
+}
+
+// Une texture de cette taille, à ces couleurs ; nulle si la carte graphique la refuse.
+SDL_Texture* textureOf(SDL_Renderer* renderer, const std::uint8_t* rgba, int w, int h)
+{
+    SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (!texture) return nullptr;
+    SDL_UpdateTexture(texture, nullptr, rgba, w * 4);
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+    return texture;
+}
+
+// L'image que montre cet élément, prête à dessiner. enough : de combien on peut la réduire sans que cela se voie ; la carte
+// graphique peut en demander plus, qui a sa plus grande taille. Refaite quand elle change ; quand son cadre a grandi.
+const Canvas& canvasOf(State& st, const std::string& key, const Picture& picture, int enough)
+{
+    Canvas& c = st.canvases[key];
+    const Sint64 most = SDL_GetNumberProperty(SDL_GetRendererProperties(st.renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+    int by = (std::max)(1, enough);
+    if (most > 0) by = (std::max)(by, static_cast<int>(((std::max)(picture.width, picture.height) + most - 1) / most));
+    const bool grey = drawTone.grey;
+    if (c.of == picture.pixels && c.by > 0 && c.by <= by && c.grey == grey) return c;
+    Picture shown = reduced(picture, by);
+    if (grey) {
+        const std::size_t count = static_cast<std::size_t>(shown.width) * static_cast<std::size_t>(shown.height);
+        const auto copy = std::make_shared<std::vector<std::uint8_t>>(shown.pixels.get(), shown.pixels.get() + count * 4);
+        fade(copy->data(), count);
+        shown.pixels = std::shared_ptr<const std::uint8_t>(copy, copy->data());
+    }
+    if (c.texture && c.w == shown.width && c.h == shown.height) SDL_UpdateTexture(c.texture, nullptr, shown.pixels.get(), shown.width * 4);   // une image de plus, comme la précédente
+    else {
+        if (c.texture) SDL_DestroyTexture(c.texture);
+        c.texture = textureOf(st.renderer, shown.pixels.get(), shown.width, shown.height);
+    }
+    c.w = shown.width;
+    c.h = shown.height;
+    c.of = picture.pixels;
+    c.by = by;
+    c.grey = grey;
+    ++c.made;
+    return c;
+}
+
+// Une texture qui couvre le rectangle [a, b], vue par la fenêtre [from, to], dont les coins sont arrondis.
+void drawThrough(ImDrawList* dl, SDL_Texture* texture, ImVec2 a, ImVec2 b, ImVec2 from, ImVec2 to, float round, ImU32 tint)
+{
+    const ImVec2 lo{(std::max)(a.x, from.x), (std::max)(a.y, from.y)};
+    const ImVec2 hi{(std::min)(b.x, to.x), (std::min)(b.y, to.y)};
+    if (!(tint >> 24) || lo.x >= hi.x || lo.y >= hi.y) return;
+    const ImTextureRef picture(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture)));
+    const auto part = [&](ImVec2 p) { return ImVec2((p.x - a.x) / (b.x - a.x), (p.y - a.y) / (b.y - a.y)); };
+    // Un coin de l'image que les arrondis laissent entier. Quatre : elle se pose telle quelle, ses bords nets.
+    const auto whole = [&](float px, float py) {
+        const float dx = (std::max)({from.x + round - px, px - (to.x - round), 0.0f});
+        const float dy = (std::max)({from.y + round - py, py - (to.y - round), 0.0f});
+        return dx * dx + dy * dy <= round * round;
+    };
+    if (round < 0.5f || (whole(lo.x, lo.y) && whole(hi.x, lo.y) && whole(lo.x, hi.y) && whole(hi.x, hi.y))) {
+        dl->AddImage(picture, lo, hi, part(lo), part(hi), tint);
+        return;
+    }
+    // Le contour de la fenêtre, coupé par les quatre bords de l'image.
+    dl->PathRect(from, to, round);
+    std::vector<ImVec2> outline(dl->_Path.begin(), dl->_Path.end());
+    dl->PathClear();
+    const auto cut = [&outline](bool across, float at, float side) {
+        std::vector<ImVec2> kept;
+        for (std::size_t k = 0; k < outline.size(); ++k) {
+            const ImVec2 p = outline[k];
+            const ImVec2 q = outline[(k + 1) % outline.size()];
+            const float dp = ((across ? p.x : p.y) - at) * side;
+            const float dq = ((across ? q.x : q.y) - at) * side;
+            if (dp >= 0) kept.push_back(p);
+            if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) kept.push_back({p.x + (q.x - p.x) * dp / (dp - dq), p.y + (q.y - p.y) * dp / (dp - dq)});
+        }
+        outline = std::move(kept);
+    };
+    cut(true, a.x, 1);
+    cut(true, b.x, -1);
+    cut(false, a.y, 1);
+    cut(false, b.y, -1);
+    if (outline.size() < 3) return;
+    dl->PushTexture(picture);
+    const int first = dl->VtxBuffer.Size;
+    dl->AddConvexPolyFilled(outline.data(), static_cast<int>(outline.size()), tint);
+    ImGui::ShadeVertsLinearUV(dl, first, dl->VtxBuffer.Size, a, b, {0, 0}, {1, 1}, true);
+    dl->PopTexture();
+}
+
+// La teinte d'une image : dans un conteneur grisé à plat, elle ne se pâlit pas couleur par couleur, elle se pose à 45 %.
+ImU32 imageTint() { return drawTone.flat && !drawTone.mute ? ImGui::GetColorU32(IM_COL32_WHITE, kDimmed) : col(IM_COL32_WHITE); }
+
+// L'image que porte une variable, dans son cadre (web/js/elements.js, pictureElement) : entière, sans la déformer ; ou comme on le
+// demande (« fit »). Tant qu'il n'y en a pas, un dessin en tient la place.
+void bodyPicture(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h)
+{
+    const JsonValue& props = *s.props;
+    const std::string shown = shownText(st.vue.types, s.type, value, &props, s.base);
+    const float bw = edgeWidth(g, 1);
+    const float t = bw > 0 ? g.T(bw) : 0.0f;
+    st.said[s.key] = shown;
+    box(g, x, y, w, h, g.c->surface, 0, 0, roundOf(g));
+    const ImVec2 from{g.X(x) + t, g.Y(y) + t};
+    const ImVec2 to{g.X(x + w) - t, g.Y(y + h) - t};
+    const float cw = to.x - from.x;
+    const float ch = to.y - from.y;
+    const auto found = s.item && !s.item->loose && s.item->v ? st.shown.find(s.item->v->id) : st.shown.end();
+    const Picture none;
+    const Picture& picture = found != st.shown.end() ? found->second.picture : none;
+    SDL_Texture* texture = nullptr;
+    if (cw > 0 && ch > 0 && picture.pixels && picture.width > 0 && picture.height > 0) {
+        const std::string fit = textOf(props, "fit");
+        const float pw = static_cast<float>(picture.width);
+        const float ph = static_cast<float>(picture.height);
+        ImVec2 size{cw, ch};
+        float enough = 1;
+        if (fit == "real") size = {pw * g.k, ph * g.k};
+        else {
+            const float across = cw / pw;
+            const float down = ch / ph;
+            const float scale = fit == "cover" ? (std::max)(across, down) : (std::min)(across, down);
+            if (fit != "stretch") size = {pw * scale, ph * scale};
+            enough = 1 / (fit == "cover" || fit == "stretch" ? (std::max)(across, down) : scale);
+        }
+        const Canvas& canvas = canvasOf(st, s.key, picture, enough >= 2 ? static_cast<int>((std::min)(enough, 100000.0f)) : 1);
+        texture = canvas.texture;
+        st.shapes[s.key] = "{\"by\":" + std::to_string(canvas.by) + ",\"made\":" + std::to_string(canvas.made) + "}";
+        const ImVec2 a{std::floor(from.x + (cw - size.x) / 2 + 0.5f), std::floor(from.y + (ch - size.y) / 2 + 0.5f)};
+        const ImVec2 b{std::floor(from.x + (cw + size.x) / 2 + 0.5f), std::floor(from.y + (ch + size.y) / 2 + 0.5f)};
+        // Agrandie, elle se fond ; ou garde ses pixels nets : la façon de lire une texture se demande au rendu, pour elle seule.
+        const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+        const bool sharp = flagOf(props, "sharp", false) && io.DrawCallback_SetSamplerNearest && io.DrawCallback_SetSamplerLinear;
+        if (sharp) g.dl->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+        if (texture && b.x > a.x && b.y > a.y) drawThrough(g.dl, texture, a, b, from, to, (std::min)(roundOf(g, bw) * g.k, (std::min)(cw, ch) / 2), imageTint());
+        if (sharp) g.dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
+    }
+    if (!texture && cw > 0 && ch > 0) {
+        // Un paysage : son cadre, une crête, un soleil ; de 32 × 24, et six dixièmes du cadre au plus.
+        const float iw = cw / g.k;
+        const float ih = ch / g.k;
+        const float dw = (std::min)(32.0f, 0.6f * iw);
+        const float dh = (std::min)(24.0f, 0.6f * ih);
+        const Fit at = fitIn((from.x - g.o.x) / g.k + (iw - dw) / 2, (from.y - g.o.y) / g.k + (ih - dh) / 2, dw, dh, 32, 24);
+        const auto point = [&](float px, float py) { return spot(g, at.x + px * at.u, at.y + py * at.u); };
+        const float line = (std::max)(1.0f, 1.6f * at.u * g.k);
+        const ImU32 ink = col(g.c->slate2);
+        const ImVec2 frame[] = {point(1.5f, 1.5f), point(30.5f, 1.5f), point(30.5f, 22.5f), point(1.5f, 22.5f)};
+        const ImVec2 ridge[] = {point(1.5f, 18.5f), point(9.5f, 10.5f), point(15.5f, 16.5f), point(20.5f, 12.5f), point(30.5f, 20.5f)};
+        for (const ImVec2& p : frame) g.dl->PathLineTo(p);
+        g.dl->PathStroke(ink, line, ImDrawFlags_Closed);
+        for (const ImVec2& p : ridge) g.dl->PathLineTo(p);
+        g.dl->PathStroke(ink, line);
+        ring(g, at.x + 22 * at.u, at.y + 7.5f * at.u, 2.5f * at.u, 1.6f * at.u, g.c->slate2);
+    }
+    box(g, x, y, w, h, 0, edgeOf(g, typeColor(*g.c, st.vue.types, s.type)), bw, roundOf(g));
+    if (!g.ghost && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(from, to)) hint(g, st, s.key, shown);
+}
+
 // --- L'élément : son libellé, son corps -------------------------------------------------------------------------------
 
 // Dessine un élément dans la boîte [x, y, w, h] du modèle ; h nul : il prend la hauteur de son contenu. Rend sa hauteur.
@@ -10650,6 +11227,7 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         if (isPlot(s.style)) bodyPlot(g, st, s, value, bx, by, bw, bh);
         else if (s.style == "table") TableFrame(g, st, s, value, sink).run(bx, by, bw, bh);
         else if (s.style == "tree") bodyTree(g, st, s, value, sink, bx, by, bw, bh);
+        else if (s.style == "picture") bodyPicture(g, st, s, value, bx, by, bw, bh);
         else if (s.type == "bool") bodyBool(g, st, s, value, sink, bx, by, bw, bh);
         else if (isNumberType(s.type)) bodyNumber(g, st, s, value, sink, bx, by, bw, bh);
         else if (isScalarEnum(types, s.type)) bodyEnum(g, st, s, value, sink, bx, by, bw, bh);
@@ -11767,8 +12345,7 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
         const ImVec2 b{g.X(ix + iw), g.Y(iy + ih)};
         const float inner = cw - iw < 0.5f && ch - ih < 0.5f ? (std::min)(roundOf(g, bw) * g.k, (std::min)(b.x - a.x, b.y - a.y) / 2) : 0.0f;
         if (b.x > a.x && b.y > a.y) {
-            // Dans un conteneur grisé à plat, une image ne se pâlit pas couleur par couleur : elle se pose à 45 % d'opacité.
-            const ImU32 tint = drawTone.flat && !drawTone.mute ? ImGui::GetColorU32(IM_COL32_WHITE, kDimmed) : col(IM_COL32_WHITE);
+            const ImU32 tint = imageTint();
             const ImTextureRef picture(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(shown)));
             if (inner >= 0.5f) g.dl->AddImageRounded(picture, a, b, {0, 0}, {1, 1}, tint, inner);
             else g.dl->AddImage(picture, a, b, {0, 0}, {1, 1}, tint);
@@ -12364,15 +12941,11 @@ void loadImages(const Desktop& desktop, SDL_Renderer* renderer, State& st)
         if (src.empty() || st.images.count(src)) continue;
         Texture& slot = st.images[src];
         const Asset* asset = assetNamed(desktop, src);
-        Picture picture;
+        Decoded picture;
         if (!asset || !desktop.decode || !desktop.decode(asset->data, asset->size, picture) || picture.width <= 0 || picture.height <= 0) continue;
         if (picture.rgba.size() < static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height) * 4) continue;
-        SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
-        if (!texture) continue;
-        SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
-        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-        slot.texture = texture;
+        slot.texture = textureOf(renderer, picture.rgba.data(), picture.width, picture.height);
+        if (!slot.texture) continue;
         slot.w = static_cast<float>(picture.width);
         slot.h = static_cast<float>(picture.height);
     }
@@ -12388,28 +12961,19 @@ SDL_Texture* greyImage(State& st, const std::string& src)
     if (slot.greyTried || !st.desktop || !st.renderer) return slot.grey;
     slot.greyTried = true;
     const Asset* asset = assetNamed(*st.desktop, src);
-    Picture picture;
+    Decoded picture;
     if (!asset || !st.desktop->decode || !st.desktop->decode(asset->data, asset->size, picture) || picture.width <= 0 || picture.height <= 0) return nullptr;
     const std::size_t count = static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height);
     if (picture.rgba.size() < count * 4) return nullptr;
-    for (std::size_t k = 0; k < count; ++k) {
-        unsigned char* p = &picture.rgba[k * 4];
-        const float light = 0.2126f * static_cast<float>(p[0]) + 0.7152f * static_cast<float>(p[1]) + 0.0722f * static_cast<float>(p[2]);
-        p[0] = p[1] = p[2] = static_cast<unsigned char>((std::min)(255.0f, light + 0.5f));
-    }
-    SDL_Texture* texture = SDL_CreateTexture(st.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
-    if (!texture) return nullptr;
-    SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
-    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-    slot.grey = texture;
-    return texture;
+    fade(picture.rgba.data(), count);
+    slot.grey = textureOf(st.renderer, picture.rgba.data(), picture.width, picture.height);
+    return slot.grey;
 }
 
 // Une image d'un fichier .ico qui n'est pas un PNG : un bitmap sans en-tête de fichier, ses lignes de bas en haut, suivi de
 // son masque (un bit par pixel : 1, transparent). De 32 ou de 24 bits par pixel ; ou de 8, 4 ou 1 bit, chaque pixel étant
 // alors le rang d'une couleur de la palette qui suit l'en-tête (bleu, vert, rouge, un octet libre).
-bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
+bool iconBitmap(const unsigned char* d, std::size_t size, Decoded& out)
 {
     const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(d[at]) | static_cast<std::uint32_t>(d[at + 1]) << 8; };
     const auto u32 = [&](std::size_t at) { return u16(at) | u16(at + 2) << 16; };
@@ -12461,7 +13025,7 @@ bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
 }
 
 // L'icône de la fenêtre : la plus grande image du fichier .ico de la vue, parmi celles qui se lisent.
-bool iconPicture(const Desktop& desktop, const std::string& name, Picture& out)
+bool iconPicture(const Desktop& desktop, const std::string& name, Decoded& out)
 {
     const Asset* asset = name.empty() ? nullptr : assetNamed(desktop, name);
     const unsigned char* d = asset ? asset->data : nullptr;
@@ -12506,7 +13070,7 @@ bool iconPicture(const Desktop& desktop, const std::string& name, Picture& out)
     return false;
 }
 
-void setIcon(SDL_Window* window, State& st, Picture& picture)
+void setIcon(SDL_Window* window, State& st, Decoded& picture)
 {
     SDL_Surface* surface = SDL_CreateSurfaceFrom(picture.width, picture.height, SDL_PIXELFORMAT_RGBA32, picture.rgba.data(), picture.width * 4);
     if (!surface) return;
@@ -12974,6 +13538,14 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     out += "},\"scales\":{";
     first = true;
     for (const auto& entry : st.scales) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + entry.second;
+        first = false;
+    }
+    // Les cases d'un afficheur 7 segments, d'une horloge qui écrit l'heure ainsi ; les aiguilles d'un cadran ; de combien une image
+    // est réduite, et combien de fois sa texture a été refaite.
+    out += "},\"shapes\":{";
+    first = true;
+    for (const auto& entry : st.shapes) {
         out += (first ? "" : ",") + quoted(entry.first) + ":" + entry.second;
         first = false;
     }
@@ -13459,7 +14031,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     startSite(window, openW, openH, scaleForced ? display : systemScale(window), scaleForced);
     if (vue.resizable) SDL_SetWindowMinimumSize(window, 160, 120);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    if (Picture icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
+    if (Decoded icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
     st.desktop = &desktop;
     st.renderer = renderer;
     loadImages(desktop, renderer, st);
@@ -13611,6 +14183,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         st.clickTaken = false;
         st.said.clear();
         st.scales.clear();
+        st.shapes.clear();
         st.zones.clear();
         st.redrawAt = Clock::time_point{};
         tabbing(st);
@@ -13844,6 +14417,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
             // Réduite : rien à dessiner. Ses valeurs sont lues quand même, sans hâte.
             st.frames = 0;
+            st.redrawAt = Clock::time_point{};
             SDL_Delay(static_cast<Uint32>(kFrameMs));
             continue;
         }
@@ -13884,6 +14458,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     SDL_SetWindowsMessageHook(nullptr, nullptr);
 #endif
     endSite();
+    for (auto& canvas : st.canvases)
+        if (canvas.second.texture) SDL_DestroyTexture(canvas.second.texture);
     for (auto& image : st.images) {
         if (image.second.texture) SDL_DestroyTexture(image.second.texture);
         if (image.second.grey) SDL_DestroyTexture(image.second.grey);

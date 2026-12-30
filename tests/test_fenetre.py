@@ -4,7 +4,8 @@ programme dans une fenêtre d'application, et sait quand elle se ferme.
 Sa branche Windows ne s'exécute pas ici : le banc tests/banc_fenetre_windows.cpp la compile contre un faux Windows (son
 registre, ses dossiers, CreateProcessW, ShellExecuteW, MessageBoxW) et dit ce qu'elle fait. Sa branche POSIX s'essaie pour
 de bon : les navigateurs cherchés dans PATH, le dossier du profil, les options du navigateur. Ce que le programme en fait
-(la fenêtre lancée, fermée, le navigateur par défaut) est dans tests/test_ihm_transport.py.
+(la fenêtre lancée, fermée, le navigateur par défaut) est dans tests/test_ihm_transport.py. Avec elle, deux règles de tout le
+runtime : un fil ne se détache que derrière sa porte, une interface de Windows s'appelle par sa table.
 
     python3 -m pytest tests/test_fenetre.py
 """
@@ -264,6 +265,43 @@ def test_aucun_fil_ne_se_detache_avant_d_avoir_commence():
         assert lignes[k].strip() == "t.detach();", (chemin, lignes[k])
         assert re.search(r"std::thread t\(\[gate, run = std::move\(f\)\](\(\) mutable)? \{\n\s+while \(!gate->load\(\)\) std::this_thread::yield\(\);\n\s+run\(\);", autour), (chemin, autour)
         assert autour.index("t.detach();") < autour.rindex("gate->store(true);"), (chemin, autour)
+
+
+def appels_perdus(dossier, texte):
+    """Combien d'appels d'une interface de Windows g++ -O2 a remplacés par celui d'une méthode qui n'existe pas, dans cette source
+    seule dans son objet, comme elle l'est dans un programme."""
+    (dossier / "source.cpp").write_text(texte, encoding="utf-8")
+    (dossier / "seule.cpp").write_text('#include <bits/stdc++.h>\n#define _WIN32 1\n#include "source.cpp"\n', encoding="utf-8")
+    r = subprocess.run(["g++", "-std=c++17", "-O2", "-I", RESOURCES, "-I", WINSTUB, "-c", "seule.cpp", "-o", "seule.o"], cwd=dossier, capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:4000]
+    return subprocess.run(["objdump", "-dr", "seule.o"], cwd=dossier, capture_output=True, text=True, check=True).stdout.count("__cxa_pure_virtual")
+
+
+def lue(nom):
+    with open(os.path.join(RESOURCES, nom), encoding="utf-8") as f:
+        return f.read()
+
+
+INTERFACES = sorted(nom for nom in os.listdir(RESOURCES) if nom.endswith(".cpp") and re.search(r"virtual \w+ __stdcall", lue(nom)))
+
+
+@faux_windows
+@pytest.mark.parametrize("source", INTERFACES)
+def test_les_interfaces_de_windows_s_appellent(tmp_path, source):
+    """Le son, la caméra, le Bluetooth parlent à Windows par des interfaces COM, que le runtime déclare lui-même. Déclarées dans un
+    espace anonyme, g++ voit que rien ne les réalise : à -O2, l'optimisation de tout programme livré, il remplace leurs appels par
+    celui d'une méthode qui n'existe pas, et le programme s'arrête au premier. C'était le cas du son et de la caméra depuis leur
+    arrivée (0.51, 0.52) ; à -O0 ou -O1, celle des essais, rien ne se voyait."""
+    assert appels_perdus(tmp_path, lue(source)) == 0
+
+
+@faux_windows
+def test_une_interface_dans_un_espace_anonyme_se_voit(tmp_path):
+    """L'essai précédent voit bien ce qu'il cherche : les interfaces du son, remises dans l'espace anonyme."""
+    texte = lue("sound_transport.cpp")
+    ouvre, referme = "// Les types de COM, tels que Windows les passe", "namespace {\n\ninline bool ok(Hr h) { return h >= 0; }\n"
+    assert texte.count(ouvre) == 1 and texte.count(referme) == 1
+    assert appels_perdus(tmp_path, texte.replace(ouvre, "namespace {\n" + ouvre).replace(referme, referme.replace("namespace {\n", ""))) > 0
 
 
 @posix

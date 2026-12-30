@@ -5,11 +5,14 @@
 // lectures où le bouton « go » était vrai. Le banc finit quand la commande « stop » est vraie, ou après le nombre de
 // tours donné par --tours=N ; il rend le code donné par --code=N. Avec --local, une commande et un indicateur de plus
 // vivent le temps d'une fonction, puis disparaissent. Avec --boites, il ouvre d'abord trois boîtes de dialogue (0.61) : un
-// message, une question, une saisie, et écrit ce qu'on y a répondu.
+// message, une question, une saisie, et écrit ce qu'on y a répondu. Avec --images, trois indicateurs portent une image
+// (après la 0.62) : « photo », celle que la commande « motif » demande ; « film », que chaque tour remplit d'un autre gris ;
+// « passage », avec --local aussi, le temps d'une fonction.
 #define FLRT_COMPLEX
 #define FLRT_DICT
 #define FLRT_TASKS
 #define FLRT_PANEL_MATRIX
+#define FLRT_PANEL_IMAGE
 #include "fl_runtime.h"
 #include "fl_panel.h"
 #include "fl_dialog.h"
@@ -18,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <thread>
 
 namespace flt {
@@ -98,6 +102,36 @@ void local_part(int turns)
     }
 }
 
+// L'image d'un motif : vide pour zéro ; sinon des pixels qu'un calcul donne, que les essais refont (tests/test_panel_transport.py).
+flrt::Image drawn(int motif)
+{
+    if (motif <= 0) return flrt::Image();
+    fl::img::Raster r;
+    r.width = 3 * motif + 2;
+    r.height = 2 * motif + 1;
+    for (int y = 0; y < r.height; ++y)
+        for (int x = 0; x < r.width; ++x)
+            for (const int v : {x * 37 + y * 11 + motif * 5, x * 7 + y * 53 + motif * 3, x * y + motif, (x + y) % 4 == 0 ? 0 : x * 29 + y * 17 + motif * 41}) r.rgba.push_back(static_cast<std::uint8_t>(v & 255));
+    return flrt::Image(std::move(r));
+}
+
+struct Pictures {
+    void turn(int t)
+    {
+        photo = drawn(motif);
+        film = flrt::Image();   // personne d'autre ne voit plus ces pixels, sauf la page qui les lirait : ils se changent sur place
+        fl::img::Raster& r = frame.edit();
+        r.width = 160;
+        r.height = 120;
+        r.rgba.assign(160u * 120u * 4u, static_cast<std::uint8_t>(t & 255));
+        film = frame;
+    }
+    flrt::Control<int32_t> motif{"motif", "motif", 0};
+    flrt::Indicator<flrt::Image> photo{"photo", "photo"};
+    flrt::Indicator<flrt::Image> film{"film", "film"};
+    flrt::Image frame;
+};
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -108,6 +142,7 @@ int main(int argc, char** argv)
     bool fast = false;
     bool trace = false;
     bool boxes = false;
+    bool images = false;
     for (int k = 1; k < argc; ++k) {
         if (std::strncmp(argv[k], "--tours=", 8) == 0) turns = std::atoi(argv[k] + 8);
         if (std::strncmp(argv[k], "--code=", 7) == 0) code = std::atoi(argv[k] + 7);
@@ -115,6 +150,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[k], "--vite") == 0) fast = true;
         if (std::strcmp(argv[k], "--trace") == 0) trace = true;
         if (std::strcmp(argv[k], "--boites") == 0) boxes = true;
+        if (std::strcmp(argv[k], "--images") == 0) images = true;
     }
     const bool panel = fl::panel::open(argc, argv);
     Pair<bool> b("b");
@@ -148,6 +184,8 @@ int main(int argc, char** argv)
     // nombre ; « fixe » reçoit 3 à chaque tour. Tracées (init.json, « traced »), chacune de leurs écritures est un point.
     flrt::Indicator<double> onde("onde", "onde", 0.0);
     flrt::Indicator<int32_t> fixe("fixe", "fixe", 0);
+    std::unique_ptr<Pictures> pictures;
+    if (images) pictures = std::make_unique<Pictures>();
     fl::panel::start();
     std::printf("banc : %s, port %d\n", panel ? "face-avant" : "sans face-avant", fl::panel::port());
     std::fflush(stdout);
@@ -161,11 +199,16 @@ int main(int argc, char** argv)
         std::fflush(stdout);
     }
     if (local) local_part(40);
+    if (local && images) {
+        flrt::Indicator<flrt::Image> passage("passage", "passage");
+        passage = drawn(3);
+    }
     int armed = 0;
     for (int t = 1; turns < 0 || t <= turns; ++t) {
         b.turn(); i8.turn(); u8.turn(); i16.turn(); u16.turn(); i32.turn(); u32.turn(); i64.turn(); u64.turn(); f32.turn(); f64.turn();
         s.turn(); c.turn(); e.turn(); m.turn(); mat.turn(); af.turn(); ab.turn(); as.turn(); a2.turn(); am.turn(); ds.turn(); di.turn();
         if (go) armes = ++armed;
+        if (pictures) pictures->turn(t);
         tours = t;
         if (trace) {
             onde = t % 7 == 0 ? std::nan("") : t * 0.5;

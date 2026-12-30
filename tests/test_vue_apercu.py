@@ -94,7 +94,7 @@ def test_l_apercu_sert_ce_que_le_programme_servirait(tmp_path):
         assert res["vue"] == json.loads(servis["vue.json"][1]) and res["vue"]["drawn"] is True and (res["errors"], res["warnings"]) == ([], [])
         # Les fichiers du programme, un par un.
         assert sorted(servis) == sorted(["index.html", "filaire.js", "vue.json", "logo.png", "perso.css", "perso.js", "filaire/style.css", "filaire/vue.css"] + [
-            f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "elements", "table", "tree", "graph", "plot", "scale", "types", "util")])
+            f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "util")])
         for adresse, (mime, octets) in servis.items():
             attendu = pont(srv, res["key"]) + b"\n" + octets if adresse == "filaire.js" else octets
             assert a_l_adresse(f"{res['origin']}/{adresse}") == (200, mime, attendu), adresse

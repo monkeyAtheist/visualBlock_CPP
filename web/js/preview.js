@@ -22,7 +22,7 @@ import { on, overridesFor, reportError } from './store.js';
 import { api } from './api.js';
 import { createElement, stylesFor, onPanel, shownText } from './elements.js';
 import { toWire, fromWire, initialOf } from './sheet.js';
-import { isEditable } from './types.js';
+import { isEditable, isImage } from './types.js';
 import { newProgram, answer } from './simulation.js';
 
 const TICK_MS = 50;      // l'horloge du programme simulé : vingt tours par seconde
@@ -235,6 +235,7 @@ async function start(page) {
   const program = newProgram(res.vue, {
     initial: (v) => {
       const type = known.get(v.id)?.type || v.type;
+      if (isImage(type)) return undefined;   // celle du programme simulé : une mire (simulation.js)
       try {
         return toWire(type, initialOf({ default: known.has(v.id) ? known.get(v.id).default : v.default }, type, fields), fields);
       } catch {

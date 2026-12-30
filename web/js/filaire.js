@@ -35,6 +35,9 @@
 //                                    rang : le numéro de l'écriture, compté depuis que le programme les garde (depuis la
 //                                    première, pour qui suit dès le chargement de la page) ; un saut dit que le
 //                                    diagramme a écrit plus vite que la page ne lit
+//   filaire.image(nom, k)            les pixels d'une image, que « lire » ne donne pas ({ w, h }, sa taille) : une promesse
+//                                    d'un ImageData, pour un <canvas>, k fois plus petit que l'image si k est donné ; de
+//                                    null si elle est vide
 //   filaire.fini                     une promesse, tenue quand le diagramme a fini : { code, erreur }
 //   filaire.ecrans                   les écrans d'une vue dessinée qui en a plusieurs : [{ nom, titre }], dans l'ordre ;
 //                                    vide pour une autre vue
@@ -89,6 +92,17 @@
   }
 
   const pause = (ms) => new Promise((suite) => setTimeout(suite, ms));
+
+  // Les pixels de l'image que porte une variable, k fois plus petite : sa largeur, sa hauteur, puis quatre octets par pixel
+  // (/picture, resources/panel_transport.h).
+  async function pixels(id, k = 1) {
+    const reponse = await fetch(avecJeton(`/picture?id=${encodeURIComponent(id)}&k=${Math.max(1, Math.round(Number(k)) || 1)}`), { cache: 'no-store' });
+    if (!reponse.ok) throw new Error('filaire : le programme ne donne pas cette image');
+    const lu = await reponse.arrayBuffer();
+    const tete = new DataView(lu);
+    const [l, h] = [tete.getUint32(0, true), tete.getUint32(4, true)];
+    return l > 0 && h > 0 && lu.byteLength === 8 + 4 * l * h ? new ImageData(new Uint8ClampedArray(lu, 8), l, h) : null;
+  }
 
   // L'icône de la fenêtre. Celle de la page, si elle en nomme une (<link rel="icon" href="…">) : placée en tête, la nôtre
   // cède à toute autre. À défaut le fichier favicon.ico de la vue, s'il y en a un (vue.json le dit). À défaut celle-ci.
@@ -758,6 +772,12 @@
       if (salue && !partie) saluer().catch(() => { /* le programme n'est plus là */ });
       return () => suivi.fonctions.delete(f);
     },
+    async image(cle, k = 1) {
+      await pret;
+      const v = exiger(cle);
+      if (v.forme !== 'i') throw new TypeError(`filaire : « ${v.nom} » n'est pas une image`);
+      return pixels(v.id, k);
+    },
   };
   // Pour la page qui dessine une vue (js/vue.js), et pour elle seule : les valeurs telles qu'elles voyagent, sans les
   // convertir, et les écritures tracées par lots. Rien de ceci n'est fait pour les pages des utilisateurs, ni promis d'une
@@ -789,6 +809,7 @@
         }
         return () => fils.get(id).delete(f);
       },
+      image: pixels,   // ceux de cette variable, par son identifiant
       // f(identifiant, valeur telle qu'elle voyage) pour chaque réglage d'élément que le diagramme écrit (le nœud
       // « Propriétés ») : ceux qu'on a déjà reçus d'abord, puis chaque changement.
       reglages(f) {

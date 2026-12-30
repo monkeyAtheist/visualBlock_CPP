@@ -54,6 +54,7 @@ void closeSocket(NativeSocket s) { ::close(s); }
 
 const std::size_t kMaxHeaderBytes = 64 * 1024;
 const std::size_t kMaxBodyBytes = 32 * 1024 * 1024;
+const std::size_t kMaxReplyBytes = 256 * 1024 * 1024;   // la réponse d'un programme de cette machine : une image de 64 millions de pixels y tient
 
 // Le socket ne doit pas être hérité par les processus lancés par l'outil (compilateur, programme).
 void makePrivate(NativeSocket s)
@@ -359,7 +360,7 @@ bool localRequest(int port, const std::string& method, const std::string& target
         const long n = receiveSome(s, buf, sizeof(buf));
         if (n <= 0) break;
         data.append(buf, static_cast<std::size_t>(n));
-        if (data.size() > kMaxBodyBytes) break;
+        if (data.size() > kMaxReplyBytes) break;
     }
     closeSocket(s);
     const std::size_t headerEnd = data.find("\r\n\r\n");

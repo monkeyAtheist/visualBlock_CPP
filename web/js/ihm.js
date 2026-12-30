@@ -14,6 +14,7 @@ import { newTrail, startTrail } from './plot.js';
 import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceTargets, decorKey, shownOf, obey } from './sheet.js';
 import { openBox, programBox } from './dialogbox.js';
 import { listenGestures, postsInTurn } from './gestures.js';
+import { pictureOf } from './elements.js';
 
 const token = new URLSearchParams(location.search).get('t') || '';
 // Qui est cette page, pour le programme : il sait ainsi laquelle arrive, laquelle s'en va.
@@ -30,6 +31,12 @@ const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + enc
 async function request(path, body) {
   const res = await fetch(withToken(path), body === undefined ? { cache: 'no-store' } : { method: 'POST', body: JSON.stringify(body), cache: 'no-store' });
   return res.json();
+}
+
+// Les pixels d'une image du programme, by fois plus petite.
+async function picture(id, by) {
+  const res = await fetch(withToken(`/picture?id=${encodeURIComponent(id)}&k=${by}`), { cache: 'no-store' });
+  return res.ok ? pictureOf(await res.arrayBuffer()) : null;
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -235,6 +242,7 @@ async function start() {
       if (online) sendInput(live, it, message, ctx);
     },
     onGesture: (it, event, at) => gestures.tell(event, it.key, at),
+    picture: (it, by) => picture(it.v.id, by),
     leave,
   });
   drawn = new Map(els);

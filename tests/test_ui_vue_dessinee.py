@@ -484,8 +484,8 @@ QUATRE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
 PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"], ["switch", "control", "Interrupteur"], ["rocker", "control", "Interrupteur à bascule"],
            ["toggle", "control", "Interrupteur à levier"], ["check", "control", "Case à cocher"], ["field", "control", "Champ"],
            ["slider", "control", "Glissière horizontale"], ["slider-v", "control", "Glissière verticale"], ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
-           ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"],
-           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"],
+           ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"], ["seven", "indicator", "Afficheur 7 segments"],
+           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
            ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
@@ -684,13 +684,13 @@ def test_poser_et_lier_des_elements(atelier):
     page.keyboard.press("Escape")
     expect(page.locator(".ask-bubble")).to_have_count(0)
     assert choisis(page) == ["voyant1"]
-    assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Afficheur de texte", "Arbre", "Liste", "Tableur",
-                                         "Graphe déroulant", "Graphe", "Graphe XY"]
+    assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Afficheur 7 segments", "Barre", "Cadran", "Réservoir", "Thermomètre", "Horloge",
+                                         "Afficheur de texte", "Afficheur d'image", "Arbre", "Liste", "Tableur", "Graphe déroulant", "Graphe", "Graphe XY"]
     # Lié par sa fiche à un nombre : un voyant n'y convient pas, il devient un afficheur.
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
     assert fiche_lue(page, "vi-id", "vi-var", "vi-kind") == ["voyant1", "produit", "field"]
-    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     assert "loose" not in pose(page, "voyant1").get_attribute("class") and comptes() == {"gain": "1", "produit": "1"}
     # Glissées sur la fenêtre : une variable, puis une forme.
     page.locator('.vd-pal[data-var="tours"]').drag_to(feuille, target_position={"x": 400, "y": 300})
@@ -841,7 +841,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     # Les menus.
     pose(page, "tours").click(button="right", position={"x": 5, "y": 5})
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant", "Dupliquer", "Copier", "Mettre devant", "Mettre derrière", "Aligner",
+        "Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant", "Dupliquer", "Copier", "Mettre devant", "Mettre derrière", "Aligner",
         "Délier de sa variable", "Supprimer"]
     page.locator(".menu > .menu-item", has_text="Barre").click()
     expect(fiche(page, "vi-kind")).to_have_value("bar")
@@ -1033,7 +1033,7 @@ def test_la_fiche_d_un_element(atelier):
     regle(page, "vi-role", "indicator")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — entier (I32)")
     assert fiche_lue(page, "vi-role", "vi-kind", "vi-when") == ["indicator", "field", None]
-    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     assert page.locator('.vd-pal[data-var="seuil"]').get_attribute("title").startswith("« seuil », variable locale (entier (I32)) : un indicateur.")
     # Un graphe déroulant : ses réglages, et les autres indicateurs du VI qu'il peut tracer — « seuil » en est un, à présent.
     choisit(page, "courbe")
@@ -1806,7 +1806,7 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     expect(fiche(page, "vi-id")).to_have_value("t")
     assert fiche_lue(page, "vi-kind", "vi-unfit") == ["field", "« Glissière » ne convient pas ici"] and pourquoi(page, "vi-unfit") == (
         "Le modèle demande cette forme, qui ne convient pas à la variable : l'élément prend la forme « Afficheur ». Gardez-la, ou choisissez-en une autre ci-dessus.")
-    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     assert fiche(page, "vi-keep").inner_text() == "Garder la forme « Afficheur »"
     fiche(page, "vi-keep").click()
     expect(page.locator(".diag", has_text="« t »")).to_have_count(0)

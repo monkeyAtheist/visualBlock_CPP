@@ -40,6 +40,7 @@ export const FILAIRE = [
   ['tenir', ['nom'], 'Un bouton tenu : vrai tant qu\'on le tient ; « relacher » le rend.'],
   ['relacher', ['nom'], 'Relâche un bouton tenu : faux une fois lu.'],
   ['suivre', ['nom', 'f', '{ points }'], 'Appelle f(valeur, instant, rang) pour chaque écriture d\'un nombre, sans en perdre : de quoi tracer une courbe.'],
+  ['image', ['nom', 'k'], 'Les pixels d\'une image, k fois plus petite : une promesse d\'un ImageData, pour un <canvas> ; de null si elle est vide.'],
 ];
 const FILAIRE_NAMES = new Map(FILAIRE.map((f) => [f[0], f]));
 

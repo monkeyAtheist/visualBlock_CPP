@@ -40,17 +40,40 @@
   });
 
   // L'adresse d'une demande au programme, si c'en est une : à l'adresse de la page, sous l'un de ces noms.
-  const auProgramme = (adresse) => {
+  const auProgramme = (adresse, noms = DEMANDES) => {
     try {
       const url = new URL(typeof adresse === 'string' ? adresse : adresse && adresse.url ? adresse.url : String(adresse), location.href);
-      return url.origin === location.origin && DEMANDES.has(url.pathname) ? url : null;
+      return url.origin === location.origin && noms.has(url.pathname) ? url : null;
     } catch {
       return null;
     }
   };
 
+  // Une image du programme : le programme simulé n'en fait pas, et la page en montre une à leur place, une mire — huit bandes
+  // de couleur, un dégradé de gris dessous —, à la taille que simulation.js donne à toute image, 320 × 240, k fois plus petite.
+  const IMAGES = new Set(['/picture']);
+  const BANDES = [[235, 235, 235], [235, 235, 16], [16, 235, 235], [16, 235, 16], [235, 16, 235], [235, 16, 16], [16, 16, 235], [16, 16, 16]];
+  const mire = (k) => {
+    const [l, h] = [Math.max(1, Math.floor(320 / k)), Math.max(1, Math.floor(240 / k))];
+    const lu = new ArrayBuffer(8 + 4 * l * h);
+    const tete = new DataView(lu);
+    tete.setUint32(0, l, true);
+    tete.setUint32(4, h, true);
+    const points = new Uint8Array(lu, 8);
+    for (let y = 0, n = 0; y < h; y++) {
+      for (let x = 0; x < l; x++, n += 4) {
+        const gris = Math.round((255 * x) / Math.max(1, l - 1));
+        points.set(y < 0.75 * h ? BANDES[Math.floor((8 * x) / l)] : [gris, gris, gris], n);
+        points[n + 3] = 255;
+      }
+    }
+    return lu;
+  };
+
   const reseau = window.fetch.bind(window);
   window.fetch = (adresse, options) => {
+    const image = auProgramme(adresse, IMAGES);
+    if (image) return Promise.resolve(new Response(mire(Math.max(1, Math.round(Number(image.searchParams.get('k'))) || 1)), { headers: { 'Content-Type': 'application/octet-stream' } }));
     const url = auProgramme(adresse);
     if (!url) return reseau(adresse, options);
     return new Promise((tenir) => {

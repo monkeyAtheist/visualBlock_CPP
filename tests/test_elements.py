@@ -5,11 +5,12 @@ ne se lit pas ; une vue qui se sert d'une forme arrivée au format 4 de vue.ihm.
 gardent le leur ; les réglages d'une échelle (bornes, graduations, zones de couleur, repère) vont tels quels jusqu'à la
 page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'état et l'apparence d'un
 élément — grisé, invisible, ses lettres, son fond, sa bordure — sont dans la table, l'éditeur pose ce qu'elle dit, et le
-cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, chacun au format où
-il arrive ; l'exemple DemoTableauDeBord.
+cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, l'afficheur 7 segments,
+l'horloge et l'afficheur d'image, chacun au format où il arrive ; l'exemple DemoTableauDeBord.
 
-Ce que l'échelle et l'apparence calculent (web/js/scale.js) est essayé sous Node par tests/editeur.test.mjs ; les éléments
-à l'écran, dans la fenêtre d'un programme et dans l'éditeur, par tests/test_ui_elements.py et tests/test_ui_apparence.py.
+Ce que l'échelle et l'apparence calculent (web/js/scale.js), les chiffres à segments et l'heure (web/js/shapes.js) sont
+essayés sous Node par tests/editeur.test.mjs ; les éléments à l'écran, dans la fenêtre d'un programme et dans l'éditeur,
+par tests/test_ui_elements.py et tests/test_ui_apparence.py.
 
     python3 -m pytest tests/test_elements.py
 """
@@ -39,7 +40,7 @@ A_PART = [*TRACES_FORMES, "table"]
 # Les types de ces essais, et leur classe dans « fits » : celle d'une commande, celle d'un indicateur.
 CLASSES = {"bool": ("bool", "bool"), "u8": ("number", "number"), "i32": ("number", "number"), "i64": ("number", "number"), "f32": ("number", "number"),
            "f64": ("number", "number"), "Couleur": ("enum", "enum"), "Point": ("cluster", "cluster"), "Signal": ("cluster", "cluster"), "string": ("string", "string"),
-           "f64[]": ("other", "list"), "string[]": ("other", "list"), "Point[]": ("other", "list"), "c64": ("other", "other"), "mat": ("other", "other"),
+           "image": ("image", "image"), "f64[]": ("other", "list"), "string[]": ("other", "list"), "Point[]": ("other", "list"), "c64": ("other", "other"), "mat": ("other", "other"),
            "i32[][]": ("other", "other"), "dict<string,f64>": ("other", "other")}
 ROLES = ("control", "indicator")
 EN_LIGNES = ["f64[]", "string[]", "Point[]", "mat", "i32[][]", "dict<string,f64>"]          # ceux qu'un tableur montre
@@ -89,8 +90,9 @@ def test_la_table_se_tient():
     assert not set(formes) & set(decors)
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
-        assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "size", "upright", "keys", "defaults"} and ligne.get("focus", True) is True, nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8), nom
+        assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "alone", "size", "upright", "keys", "defaults"} and ligne.get("focus", True) is True, nom
+        assert ligne.get("alone", True) is True and ("alone" not in ligne or nom in formes), nom        # « alone » : la forme vit sans variable
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
         for taille in ("size", "upright"):
@@ -120,7 +122,7 @@ def test_la_table_se_tient():
         assert parts[0] == 0 and parts[-1] < 1 and all(a < b for a, b in zip(parts, parts[1:])), nom
     assert set(cles["menus"]["of"]) == {"id", "title", "dimmed", "to", "items"} and set(cles["menus"]["of"]["items"]["of"]) == {"id", "title", "dimmed", "to", "sep"}
     # Ce qui convient à quoi : des formes de la table, sans redite ; et chaque forme convient à quelque chose.
-    assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "list", "other"]
+    assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "image", "list", "other"]
     conviennent = set(A_PART)
     for classe, ligne in TABLE["fits"].items():
         assert set(ligne) <= {"control", "indicator", "plots", "tables"} and isinstance(ligne["plots"], bool) and ligne.get("tables", True) is True, classe
@@ -149,7 +151,7 @@ def de_l_editeur():
     """Ce que l'éditeur sait de ses éléments (web/js/elements.js, viewsheet.js, scale.js), demandé à Node."""
     script = """
 import { stylesFor, defaultSize, hasScale, scaleShown, isKey, isTinted, isUpright, actionOf } from './web/js/elements.js';
-import { FORMS, DECORS, sizeOf } from './web/js/viewsheet.js';
+import { FORMS, DECORS, sizeOf, viewItems } from './web/js/viewsheet.js';
 import { COLORS } from './web/js/scale.js';
 import { setNamedTypes } from './web/js/types.js';
 const { types, list, forms, decors, sized } = JSON.parse(process.argv[1]);
@@ -163,9 +165,10 @@ for (const f of forms) {
                    hasScale: hasScale(f), scaleShown: scaleShown(f, {}), isKey: isKey(f), isTinted: isTinted(f), action: actionOf({}, f) };
 }
 for (const d of decors) out.decors[d] = sizeOf({ decor: d, item: {}, props: {} });
+out.alone = forms.filter((kind) => viewItems([{ id: 'x', kind }], [], fields)[0].alone);
 console.log(JSON.stringify(out));
 """
-    exemple = {"bool": "bool", "number": "f64", "enum": "Couleur", "cluster": "Point", "string": "string", "list": "f64[]", "other": "c64"}
+    exemple = {"bool": "bool", "number": "f64", "enum": "Couleur", "cluster": "Point", "string": "string", "image": "image", "list": "f64[]", "other": "c64"}
     taille = {}
     for forme in TABLE["forms"]:
         classe, role = premiere_classe(forme) or ("number", "indicator")
@@ -183,8 +186,8 @@ def test_l_editeur_dessine_ce_que_dit_la_table():
     sous leur nom, la forme d'office en premier ; puis le tableur, pour ce qui se range en lignes et en colonnes, là où
     « tables » le permet ; ce qui se trace en plus, là où « plots » le permet ; le nom de chaque forme et de chaque décor
     dans la palette ; la taille d'office, couchée et debout ; les formes à échelle, celles qui sont graduées d'office,
-    celles qui prennent une couleur, celles qui portent leur texte ; l'action mécanique d'office d'un bouton, d'un
-    interrupteur ; les couleurs qui ont un nom."""
+    celles qui prennent une couleur, celles qui portent leur texte, celles qui vivent sans variable ; l'action mécanique
+    d'office d'un bouton, d'un interrupteur ; les couleurs qui ont un nom."""
     if not shutil.which("node"):
         pytest.skip("node n'est pas installé")
     editeur = de_l_editeur()
@@ -202,6 +205,7 @@ def test_l_editeur_dessine_ce_que_dit_la_table():
     assert editeur["FORMS"] == {f: ligne["name"] for f, ligne in TABLE["forms"].items()}
     assert editeur["DECORS"] == {d: ligne["name"] for d, ligne in TABLE["decors"].items()}
     assert editeur["colors"] == [c for c, _ in TABLE["colors"]]
+    assert editeur["alone"] == [f for f, ligne in TABLE["forms"].items() if ligne.get("alone")] == ["clock"]
     cle = TABLE["keys"]
     for forme, ligne in TABLE["forms"].items():
         e = editeur["forms"][forme]
@@ -217,8 +221,8 @@ def test_l_editeur_dessine_ce_que_dit_la_table():
         assert e["isKey"] == ("text" in ligne["keys"] and "label" not in ligne["keys"]), forme
         if "action" in ligne["keys"]:
             assert e["action"] == ligne.get("defaults", {}).get("action", cle["action"]["default"]), forme
-        # Une couleur se règle sur ce qui la prend à la place de celle du type, et sur ce qui s'allume.
-        assert ("color" in ligne["keys"]) == (e["isTinted"] or forme in ("led", "lit")), forme
+        # Une couleur se règle sur ce qui la prend à la place de celle du type, sur ce qui s'allume, sur l'aiguille d'une horloge.
+        assert ("color" in ligne["keys"]) == (e["isTinted"] or forme in ("led", "lit", "clock")), forme
     for decor, ligne in TABLE["decors"].items():
         assert [editeur["decors"][decor]["w"], editeur["decors"][decor]["h"]] == ligne.get("size", [0, 0]), decor
 
@@ -384,6 +388,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "bar": lettres + bord, "switch": lettres + ["fill", "border", "radius"], "check": lettres + ["fill", "border", "radius"], "rocker": lettres + ["fill", "border", "radius"],
         "toggle": lettres + ["fill", "border", "radius"], "led": lettres, "slider": lettres, "tank": lettres + ["fill", "border"], "thermo": lettres + ["fill", "border"],
         "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
+        "seven": ["font", "labelInk"] + bord, "clock": ["font", "ink", "labelInk", "fill", "border"], "picture": ["font", "labelInk"] + bord,
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
         "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
@@ -429,7 +434,7 @@ def test_le_tableur_et_l_arbre_dans_la_table():
     si on la voit), ses titres, le rang de ses lignes, une ligne sur deux rayée, si l'on y ajoute des lignes, s'il suit la
     fin. L'arbre va à un texte, le nom de la branche choisie, et dit ses branches (« nodes » : un nom, un titre, si elle est
     grisée, si elle est ouverte au départ, et les siennes), ou la variable qui les donne (« more ») et ce qui en sépare les
-    morceaux (« sep »). Rien n'est arrivé après eux."""
+    morceaux (« sep »)."""
     cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
     assert {f: [ligne["since"], ligne["fallback"], ligne["size"]] for f, ligne in formes.items() if ligne["since"] == 8} == {"table": [8, "text", [320, 180]], "tree": [8, "text", [220, 200]]}
     assert [classe for classe, ligne in fits.items() if ligne.get("tables")] == ["list", "other"]
@@ -442,7 +447,82 @@ def test_le_tableur_et_l_arbre_dans_la_table():
     assert {c: x["type"] for c, x in cles["nodes"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "open": "bool", "items": "list"}
     assert {c: cles[c]["default"] for c in ("head", "rowNums", "stripes", "addRows", "follow", "sep", "unfolded")} == {
         "head": True, "rowNums": True, "stripes": False, "addRows": True, "follow": False, "sep": "/", "unfolded": False}
-    assert max(ligne["since"] for ligne in {**formes, **TABLE["decors"]}.values()) == 8
+
+
+def test_les_indicateurs_du_format_11_dans_la_table():
+    """Trois indicateurs sont arrivés au format 11 de vue.ihm.json, avec leur taille d'office ; une fenêtre qui ne les dessine
+    pas montre un champ, un texte. Un afficheur 7 segments et une horloge vont à un nombre, un afficheur d'image à une image,
+    dont il est la première forme. L'afficheur dit son nombre de chiffres, de 1 à 16, s'il met des zéros devant, et si ses
+    segments éteints se devinent ; l'horloge, comment elle montre l'heure — des aiguilles d'office, des chiffres, des segments
+    —, ses secondes, sa date, les chiffres de son cadran, et elle vit sans variable ; l'image, comment elle tient dans son
+    cadre — entière d'office —, et si ses pixels restent nets. Rien n'est arrivé après eux."""
+    cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
+    assert {f: [ligne["fallback"], ligne["size"], ligne.get("alone", False)] for f, ligne in formes.items() if ligne["since"] == 11} == {
+        "seven": ["field", [180, 0], False], "clock": ["field", [130, 150], True], "picture": ["text", [240, 190], False]}
+    for forme, classe in (("seven", "number"), ("clock", "number"), ("picture", "image")):
+        assert [(c, role) for c, ligne in fits.items() for role in ROLES if forme in dict(ligne.get(role, []))] == [(classe, "indicator")], forme
+    assert fits["image"] == {"control": [["text", "Saisie"]], "indicator": [["picture", "Afficheur d'image"], ["text", "Texte"]], "plots": False}
+    propres = {"seven": ["places", "zeros"], "clock": ["dial", "seconds", "date", "numerals"], "picture": ["fit", "sharp"]}
+    for forme, attendues in propres.items():
+        assert [c for c in cles if c in formes[forme]["keys"] and not any(c in ligne["keys"] for autre, ligne in {**formes, **TABLE["decors"]}.items() if autre != forme)] == attendues, forme
+    assert [f for f, ligne in formes.items() if "ghost" in ligne["keys"]] == ["seven", "clock"]
+    assert {c: cles[c]["default"] for c in ("zeros", "ghost", "seconds", "date", "numerals", "sharp")} == {
+        "zeros": False, "ghost": True, "seconds": True, "date": False, "numerals": False, "sharp": False}
+    assert [cles["places"][c] for c in ("type", "min", "max")] == ["int", 1, 16]
+    assert {c: [cles[c]["default"], [v for v, _ in cles[c]["values"]]] for c in ("dial", "fit")} == {
+        "dial": ["hands", ["hands", "digits", "seven"]], "fit": ["whole", ["whole", "cover", "stretch", "real"]]}
+    assert max(ligne["since"] for ligne in {**formes, **TABLE["decors"]}.values()) == 11
+
+
+# Une vue qui se sert de chaque forme arrivée au format 11 ; une image va dans la variable « caméra ».
+INDICATEURS = [
+    {"id": "afficheur", "kind": "seven", "var": "r", "x": 20, "y": 20, "w": 200, "h": 80, "digits": 1, "places": 5, "zeros": True, "ghost": False, "color": "red", "fill": "#101418"},
+    {"id": "horloge", "kind": "clock", "x": 240, "y": 20, "dial": "seven", "seconds": False, "date": True},
+    {"id": "instant", "kind": "clock", "var": "r", "x": 420, "y": 20, "numerals": True},
+    {"id": "camera", "kind": "picture", "var": "im", "x": 20, "y": 200, "fit": "cover", "sharp": True, "radius": 8},
+]
+
+
+def test_le_format_11_d_une_vue(tmp_path):
+    """Une vue qui se sert d'une des trois formes est écrite au format 11, ses réglages tels quels, et la page du programme
+    les reçoit. Une horloge sans variable montre l'heure du poste : rien n'est à redire, quand un autre élément sans variable
+    est signalé. Une horloge pour un booléen, une image pour un nombre ne conviennent pas. Sur la face-avant d'un VI, les
+    mêmes formes (« style ») ne montent pas le format du VI."""
+    variables = VARIABLES + [var("im", "caméra", "image", "out")]
+    d = vue(projet(tmp_path / "ws", {"Main": ([], [], variables)}, nom="Moteur"), {"format": 2, "window": {"w": 700, "h": 560}, "items": ANCIENNES}, {})
+    elements = [{**{c: v for c, v in x.items() if c not in ("id", "kind")}, "style": x["kind"]} for x in INDICATEURS if x["id"] in ("afficheur", "camera")]
+    face = projet(tmp_path / "ws", {"Main": ([], [], variables, elements)}, nom="Face")
+    nue = projet(tmp_path / "ws", {"Main": ([], [], variables, [{"var": "r", "x": 20, "y": 20}])}, nom="Nue")
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        def enregistre(items):
+            code, lue = srv.get("/api/view?project=Moteur")
+            assert code == 200
+            code, res = srv.post("/api/view/save", {"project": "Moteur", "model": {"window": {"w": 700, "h": 560}, "items": items}, "digest": lue["digest"]})
+            assert code == 200 and res["ok"] is True, res
+            return json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))
+
+        assert enregistre(ANCIENNES)["format"] == 2
+        for element in INDICATEURS:
+            assert enregistre(ANCIENNES + [element])["format"] == 11, element["id"]
+        assert enregistre(INDICATEURS) == {"format": 11, "window": {"w": 700, "h": 560}, "items": INDICATEURS}
+        for nom in ("Face", "Nue"):
+            code, vi = srv.get(f"/api/vi?project={nom}&vi=Main")
+            assert code == 200 and srv.post("/api/vi/save", {"project": nom, "vi": "Main", "data": vi})[0] == 200
+    assert verifie(d) == (0, [], [])
+    assert cli("gen", d)[0] == 0
+    assert vue_json(d)["items"] == INDICATEURS
+    ecrits = [json.loads(lit(x, "Main.vi.json")) for x in (face, nue)]
+    assert ecrits[0]["panel"]["items"] == elements and ecrits[0]["format"] == ecrits[1]["format"]
+    assert cli("check", face) == (0, "Projet « Face » : 1 VI, aucune erreur.\n")
+    vue(d, {"format": 11, "window": {"w": 700, "h": 560}, "items": [
+        {"id": "a", "kind": "seven", "x": 0, "y": 0}, {"id": "b", "kind": "clock", "x": 200, "y": 0}, {"id": "c", "kind": "clock", "var": "a", "x": 400, "y": 0},
+        {"id": "e", "kind": "picture", "var": "r", "x": 0, "y": 200}, {"id": "f", "kind": "gauge", "var": "im", "x": 300, "y": 200}]}, {})
+    suite = " Choisissez sa forme dans l'éditeur de la vue."
+    assert verifie(d) == (0, [], [
+        "La vue web « principale » : l'élément « a » (un afficheur 7 segments) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "La vue web « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
+        "La vue web « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
+        "La vue web « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

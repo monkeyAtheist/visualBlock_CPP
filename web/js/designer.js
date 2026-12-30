@@ -79,7 +79,7 @@ const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
+  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -1704,7 +1704,7 @@ function textContext(page) {
   return {
     elements: handWritten(page) ? [] : viewItems(itemsOf(page), vars, fields).map((it) => ({
       id: it.key,
-      what: it.decor ? DECORS[it.decor] : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
+      what: it.decor ? DECORS[it.decor] : it.alone ? nameOf(it.style, it.control) : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
     })),
     variables: bound.map((v) => ({ name: v.name, id: v.id, role: v.role, what: `${v.role === 'control' ? 'commande' : 'indicateur'}, ${typeLabel(v.type)}` })),
     properties: cssProperties(),
@@ -1871,12 +1871,14 @@ function build() {
 }
 
 // Entre quoi varie un nombre que la vue montre, pour l'aperçu : les bornes du premier élément qui le montre et qui en a
-// (une glissière, une barre ; l'axe d'un graphe). identifiant de la variable -> [bas, haut].
+// (une glissière, une barre ; l'axe d'un graphe). identifiant de la variable -> [bas, haut] ; ou 'clock', ce que montre une
+// horloge : l'heure qu'il est.
 function rangesOf(page) {
   const ranges = new Map();
   if (handWritten(page)) return ranges;
   for (const it of viewItems(itemsOf(page), variablesOf(page), fieldsOf(page))) {
     if (it.decor || it.loose || ranges.has(it.v.id)) continue;
+    if (it.style === 'clock') ranges.set(it.v.id, 'clock');
     const bounds = isPlot(it.style) ? [it.props.yMin, it.props.yMax] : [it.props.min, it.props.max];
     if (bounds.some((x) => x === undefined || x === null || x === '')) continue;
     const [lo, hi] = bounds.map(Number);
@@ -2117,7 +2119,7 @@ function renderCanvas(force) {
     e.box.classList.toggle('missing', !!it.missing);
     e.box.classList.toggle('unfit', !!it.unfit);
     e.box.title = it.decor ? '' : it.missing ? `« ${it.item.var} » : ${hasGlobals(page) ? 'ni le VI principal ni les variables globales du projet n\'ont' : 'le VI principal n\'a pas'} cette variable, ou son type ne se montre pas.`
-      : it.loose ? 'Cet élément n\'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche.'
+      : it.loose && !it.alone ? 'Cet élément n\'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche.'
         : it.unfit ? `La forme « ${FORMS[it.item.kind]} » ne convient pas à « ${it.v.name} » : l'élément prend la forme « ${nameOf(it.style, it.control)} ».` : '';
     // L'ordre de tabulation, tant qu'on le règle : le rang de ce qui prend le clavier, ou un point s'il n'en a pas.
     if (page.tabbing && takesKeyboard(it)) {
@@ -2673,7 +2675,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
     return;
   }
   const bound = list.filter((it) => !it.decor && !it.loose).length;
-  const loose = list.filter((it) => !it.decor && it.loose).length;
+  const loose = list.filter((it) => !it.decor && it.loose && !it.alone).length;
   put(rootEl,
     titleLine('Vue web', 'vueweb', 'la vue web et son éditeur'),
     h('p', { class: 'insp-kind' }, `Projet « ${page.project} »`));
@@ -3181,9 +3183,10 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const global = !it.loose && isGlobal(it.v);
   put(rootEl,
     titleLine(title, 'vueweb', 'la vue web et son éditeur'),
-    h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — sans variable` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
+    h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? 'l\'heure du PC' : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
     it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
       `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'en ont' : 'Le VI principal n\'en a pas'} de ce nom : choisissez-en une autre, ou retirez l'élément.`, { warn: true })
+      : it.alone ? remark('vi-alone', 'Montre l\'heure du PC', 'Liée à un nombre, une horloge montre l\'instant qu\'il dit, en secondes : ce que rend le bloc « Horodatage ».')
       : it.loose ? remark('vi-loose', 'À lier à une variable',
         `Il est dessiné, et ne fait rien : liez-le à une variable du VI principal${withGlobals ? ', ou à une variable globale du projet' : ''}.`) : null,
     global ? globalRemark('vi-global', it.v, control) : null,
@@ -3240,8 +3243,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       formHas(it.style, 'min') ? number('min', 'Minimum', scaled ? 'Le bas de l\'échelle ; vide : 0.' : 'La plus petite valeur que la commande accepte ; vide : celle du type.') : null,
       formHas(it.style, 'max') ? number('max', 'Maximum', scaled ? 'Le haut de l\'échelle ; vide : 100.' : 'La plus grande valeur que la commande accepte ; vide : celle du type.') : null,
       control ? number('step', 'Pas', it.style === 'knob' ? 'Ce qu\'ajoute ou retire un cran ; vide : 1, ou le deux-centième de l\'échelle pour un flottant.' : 'Ce qu\'ajoute ou retire une flèche ; vide : 1.') : null,
-      text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
-      isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
+      formHas(it.style, 'unit') ? text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.') : null,
+      isFloatBase(base) && formHas(it.style, 'digits') ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
   // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère ; les colonnes d'un
   // tableur, les branches d'un arbre (elementfields.js) — un arbre les a même sans variable.

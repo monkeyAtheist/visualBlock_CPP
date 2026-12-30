@@ -2887,7 +2887,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .insp-zone > .mini { min-width: 0; padding: 0; }
 /* Un choix par images : un dessin par valeur, son nom au survol ; celle du moment est cerclée. */
 .insp-gallery { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.insp-gallery > button { display: grid; flex: none; place-items: center; box-sizing: border-box; min-width: 34px; height: 28px; padding: 3px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.insp-gallery > button { display: grid; flex: none; place-items: center; box-sizing: border-box; min-width: 30px; height: 28px; padding: 3px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .insp-gallery > button:hover { border-color: var(--slate); }
 .insp-gallery > button.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .insp-gallery > button:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
@@ -2993,6 +2993,38 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-big { display: flex; align-items: baseline; justify-content: center; gap: 0.18em; width: 100%; min-width: 0; font-size: 40px; line-height: 1.1; }
 .fe-big-value { min-width: 0; overflow: hidden; color: var(--tc); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .fe-big-unit { flex: none; color: var(--slate); font-size: 0.4em; white-space: nowrap; }
+/* Un afficheur 7 segments : un dessin (SVG) sur son écran, à la taille de l'élément. Les segments éteints se devinent. */
+.fe-seven, .fe-clock-seven {
+  display: block; flex: 1 1 auto; box-sizing: border-box; width: 100%; height: 54px; min-width: 0; min-height: 0; overflow: visible; padding: 6px 9px;
+  border: 1px solid var(--tc); background: var(--surface);
+}
+.fe-seg { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+.fe-seg.on { fill: var(--tc); }
+.fe-seven-unit { fill: var(--slate); font-family: var(--font); }
+/* Une horloge : un cadran et ses aiguilles, ou l'heure écrite ; la date dessous. --hand : la couleur qu'on lui règle, celle
+   de l'aiguille des secondes ou de l'heure écrite. */
+.fe-clock-hands, .fe-clock-digits { display: block; flex: 1 1 auto; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.fe-clock-digits { height: 48px; }
+.fe-clock-face { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.fe-clock-tick, .fe-clock-hand, .fe-clock-second { stroke: var(--ink); stroke-linecap: round; }
+.fe-clock-second { stroke: var(--hand, var(--err)); }
+.fe-clock-hub { fill: var(--hand, var(--err)); }
+.fe-clock-numeral { fill: var(--ink); font-family: var(--font); text-anchor: middle; dominant-baseline: central; }
+.fe-clock-time { fill: var(--hand, var(--ink)); font-family: var(--font); font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; }
+.fe-clock-date { fill: var(--slate); font-family: var(--font); text-anchor: middle; }
+.fe-clock-seven .fe-seg.on { fill: var(--hand, var(--tc)); }
+/* Une image du programme, dans son cadre : entière, sans la déformer, tant qu'on ne demande pas autre chose ; sa place, tant
+   qu'il n'y en a pas. */
+.fe-picture {
+  display: flex; flex: 1 1 auto; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden;
+  border: 1px solid var(--tc); background: var(--surface);
+}
+.fe-picture-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.fit-cover > .fe-picture-image { object-fit: cover; }
+.fit-stretch > .fe-picture-image { object-fit: fill; }
+.fit-real > .fe-picture-image { object-fit: none; }
+.sharp > .fe-picture-image { image-rendering: pixelated; }
+.fe-picture-none { flex: 0 1 auto; max-width: 60%; max-height: 60%; fill: none; stroke: var(--slate-2); stroke-width: 1.6; stroke-linejoin: round; }
 /* Un cadran et un bouton rotatif : un dessin (SVG) qui prend la taille de l'élément. L'arc d'un cadran a la couleur de
    l'élément, et celles de ses zones ; celui d'un bouton rotatif est gris, et se colore jusqu'à la valeur. */
 .fe-gauge, .fe-rotary { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: visible; }
@@ -3022,6 +3054,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-rotary:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .fe.stale .fe-gauge, .fe.stale .fe-bulb { opacity: 0.5; }
 .fe.stale .fe-big-value { color: var(--slate-2); }
+.fe.stale :is(.fe-seven, .fe-clock, .fe-picture-image) { opacity: 0.5; }
 
 /* Un booléen : un bouton, un interrupteur, une case, un voyant. Les mesures d'un voyant, d'une case, d'un interrupteur sont
    celles de leur dessin, comptées en --u : un pixel d'office ; plus quand leur hauteur est réglée (« La hauteur réglée »). */
@@ -3346,7 +3379,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    bouton enfoncé garde la sienne, sur la couleur de son type ; un grand afficheur n'en a pas d'autre que sa couleur
    (« color »). Le libellé a sa couleur à lui : il est écrit sur la fenêtre, ou sur le cadre où l'élément est posé, pas
    sur le fond de l'élément. */
-.fl-ink > .fe:not(.fs-big) > .fe-body { --ink: var(--fl-ink); --ink-2: var(--fl-ink); --slate: var(--fl-ink); color: var(--fl-ink); }
+.fl-ink > .fe:not(.fs-big, .fs-seven, .fs-picture) > .fe-body { --ink: var(--fl-ink); --ink-2: var(--fl-ink); --slate: var(--fl-ink); color: var(--fl-ink); }
 .fl-label-ink > .fe > .fe-label { color: var(--fl-label-ink); }
 .fl-ink > .fd-frame > .fd-title, .fl-ink > .fd-goto:not(:disabled), .fl-ink > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
 .fl-ink > .fd-panel > .fd-panel-title, .fl-ink > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
@@ -3359,6 +3392,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-fill > .fe.fe-control > .fe-body .fe-box:not(.invalid), .fl-fill > .fe:not(.on):not(.down) > .fe-body .fe-key, .fl-fill > .fe > .fe-body > .fe-big,
 .fl-fill > .fd-text, .fl-fill > .fd-frame, .fl-fill > .fd-goto, .fl-fill > .fd-nav > .fd-nav-tab:not(.on) { background: var(--fl-fill); }
 .fl-fill > .fe:not(.down) > .fe-body .fe-rotary-body { fill: var(--fl-fill); }
+.fl-fill > .fe > .fe-body > .fe-clock-digits { background: var(--fl-fill); }
 .fl-fill > .fe:not(.on) > .fe-body .fe-rock-off { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 /* Le fond d'un panneau, de ce que montrent des onglets : la surface où se pose ce qu'ils contiennent. La barre de titre
    en est une nuance, les boutons des onglets qu'on ne voit pas la prennent telle quelle. */
@@ -3372,15 +3406,15 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    deux thèmes (lookOf) : sombre sur un fond clair, claire sur un fond sombre, et sur une couleur nommée celle qui
    s'écrit sur les couleurs. Ce qui est écrit à côté — l'état d'un interrupteur, la valeur d'une barre — garde l'encre
    de la fenêtre. Un graphe y prend aussi sa grille, et les couleurs de courbes qui vont à ce fond. */
-.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-light > .fe.fs-group > .fe-body,
+.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-light > .fe.fs-group > .fe-body,
 .fl-on-light > .fd-text, .fl-on-light > .fd-goto:not(:disabled), .fl-on-light > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); color: var(--ink-on-light);
 }
-.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-dark > .fe.fs-group > .fe-body,
+.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-dark > .fe.fs-group > .fe-body,
 .fl-on-dark > .fd-text, .fl-on-dark > .fd-goto:not(:disabled), .fl-on-dark > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); color: var(--ink-on-dark);
 }
-.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg), .fl-on-tint > .fe.fs-group > .fe-body,
+.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-tint > .fe.fs-group > .fe-body,
 .fl-on-tint > .fd-text, .fl-on-tint > .fd-goto:not(:disabled), .fl-on-tint > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--on-color); --ink-2: var(--on-color); --slate: var(--on-color); color: var(--on-color);
 }
@@ -3396,16 +3430,17 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 /* La bordure : sa couleur, son épaisseur, l'arrondi de ses coins. Un texte, une image, un grand afficheur n'en ont que
    si on leur en règle une ; l'élément que le programme refuse garde son trait rouge. Un réservoir, un thermomètre ont
    leur dessin : ils ne prennent que la couleur. */
-.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse),
+.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse, .fe-seven, .fe-clock-seven, .fe-picture),
 .fl-edge > .fe.fs-group > .fe-body, .fl-edge > .fe.fs-chart > .fe-body, .fl-edge > .fe.fs-graph > .fe-body, .fl-edge > .fe.fs-xy > .fe-body,
 .fl-edge > .fd-frame, .fl-edge > .fd-goto:not(:disabled), .fl-edge > .fd-nav > .fd-nav-tab:not(:disabled) { border-color: var(--fl-edge); }
 .fl-edge > .fe:not(.on):not(.down) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
-.fl-edge > .fe > .fe-body .fe-rotary-body { stroke: var(--fl-edge); }
+.fl-edge > .fe > .fe-body :is(.fe-rotary-body, .fe-clock-face) { stroke: var(--fl-edge); }
+.fl-edge > .fe > .fe-body > .fe-clock-digits { border: 1px solid var(--fl-edge); }
 .fl-edge > .fe > .fe-body .fe-lid { --tc: var(--fl-edge); }
-.fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
+.fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list, .fe-seven, .fe-picture), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-edge-w > .fe.fs-group > .fe-body, .fl-edge-w > .fe.fs-chart > .fe-body, .fl-edge-w > .fe.fs-graph > .fe-body, .fl-edge-w > .fe.fs-xy > .fe-body,
 .fl-edge-w > .fd-frame, .fl-edge-w > .fd-goto, .fl-edge-w > .fd-nav > .fd-nav-tab { border-width: var(--fl-edge-w); }
-.fl-round > .fe > .fe-body :is(.fe-box, .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-toggle, .fe-list), .fl-round > .fe > .fe-body > .fe-big,
+.fl-round > .fe > .fe-body :is(.fe-box, .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-toggle, .fe-list, .fe-seven, .fe-picture), .fl-round > .fe > .fe-body > .fe-big,
 .fl-round > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-round > .fe.fs-group > .fe-body, .fl-round > .fe.fs-chart > .fe-body, .fl-round > .fe.fs-graph > .fe-body, .fl-round > .fe.fs-xy > .fe-body,
 .fl-round > .fd-text, .fl-round > .fd-frame, .fl-round > .fd-image, .fl-round > .fd-goto, .fl-round > .fd-nav > .fd-nav-tab { border-radius: var(--fl-round); }
@@ -3465,6 +3500,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .face-item.sized > :is(.fs-field, .fs-select, .fs-text) > .fe-body > .fe-box:not(.fe-area) { align-self: stretch; align-content: center; height: auto; min-height: 0; }
 .face-item.sized > :is(.fs-field, .fs-text) > .fe-body > :is(.fe-steps, .fe-browse) { align-self: stretch; height: auto; }
 .face-item.sized > .fs-field > .fe-body > .fe-steps > .fe-step { flex: 1 1 0; height: auto; min-height: 0; }
+.face-item.sized > :is(.fs-seven, .fs-clock, .fs-picture) > .fe-body { flex-basis: 0; }   /* un dessin demande la hauteur que sa largeur lui donnerait */
+.face-item.sized > :is(.fs-seven, .fs-clock) > .fe-body > :is(.fe-seven, .fe-clock) { align-self: stretch; height: auto; }
 .face-item.sized > .fs-bar:not(.fe-upright) > .fe-body > :is(.fe-bar, .fe-track) { align-self: stretch; height: auto; min-height: 4px; }
 .face-item.sized > .fs-bar:not(.fe-upright) > .fe-body > .fe-track > .fe-bar { flex: 1 1 auto; height: auto; min-height: 4px; }
 .face-item.sized > .fe > .fe-body > .fe-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
