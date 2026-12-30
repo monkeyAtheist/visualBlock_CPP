@@ -401,7 +401,8 @@ CE_QUI_NE_TIENT_PAS = """([ou, listes]) => {
 
 def test_rien_ne_depasse(app):
     """Chaque rubrique d'une DLL dont tout est réglé, dans des fenêtres de plus en plus étroites, les deux colonnes ouvertes : rien
-    ne sort de sa carte ni de sa section, et chaque liste montre son choix entier — sauf dans la plus petite."""
+    ne sort de sa carte ni de sa section, et chaque liste montre son choix entier — sauf dans la plus petite. Les réglages du
+    compilateur, dont deux listes se suivent sur une ligne, se mesurent à chaque pas : la place y change à plusieurs seuils."""
     srv, page = app
     d = os.path.join(srv.workspace, "DemoBibliotheque")
     os.makedirs(os.path.join(d, "banc"))
@@ -417,7 +418,6 @@ def test_rien_ne_depasse(app):
     assert code == 200, res
     page.reload()
     page.wait_for_selector("#tree .tree-row")
-    page.add_style_tag(content=".po-body { border-right: 15px solid transparent; }")   # la place d'une barre de défilement, que Playwright cache
     options(page, "DemoBibliotheque")
     dit = []
     for largeur, hauteur in ((1440, 954), (1280, 860), (1024, 768), (900, 600)):
@@ -427,7 +427,14 @@ def test_rien_ne_depasse(app):
             if nom in ("Exécution", "Lignes de commande"):
                 expect(page.locator(".po-pre").first).to_be_visible()
             dit += page.evaluate(CE_QUI_NE_TIENT_PAS, [f"{largeur} × {hauteur}, {nom}", largeur > 900])
+    rubrique_(page, "Compilateur")
+    for largeur in range(1600, 990, -10):
+        page.set_viewport_size({"width": largeur, "height": 860})
+        page.evaluate("() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))")
+        dit += page.evaluate(CE_QUI_NE_TIENT_PAS, [f"{largeur} de large", True])
     assert not dit, "\n".join(dit)
+    # Playwright cache les barres de défilement : c'est la page qui leur garde une place, la même dans chaque rubrique.
+    assert page.evaluate("getComputedStyle(document.querySelector('.po-body')).scrollbarGutter") == "stable"
 
 
 # --- compiler, exécuter ------------------------------------------------------------------------------------------------------------

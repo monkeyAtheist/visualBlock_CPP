@@ -1094,7 +1094,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-state { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--slate); font-size: 12px; }
 .po-state > .ico { color: var(--ok); }
 /* Sa place dépend de la fenêtre et des volets, qu'on tire et qu'on replie : ses réglages se rangent d'après elle (@container). */
-.po-body { container: options / inline-size; min-height: 0; overflow: auto; padding: 14px 20px 24px; }
+.po-body { container: options / inline-size; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 14px 20px 24px; }
 .po-body > * { max-width: 860px; }
 .po-title { margin: 0 0 10px; font-size: 16px; }
 .po-body .sec { margin-bottom: 12px; border: 1px solid var(--line-2); background: var(--surface); }
@@ -1179,10 +1179,12 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
   .po-cards.three > :last-child { grid-column: 1 / -1; }
 }
 @container options (max-width: 560px) {
-  .po-row { grid-template-columns: 140px minmax(0, 1fr); gap: 3px 10px; }
+  .po-row { grid-template-columns: 138px minmax(0, 1fr); gap: 3px 8px; }
+  .po-two { gap: 6px; }
   .po-row:has(> .po-control > .po-list) { grid-template-columns: minmax(0, 1fr); }
 }
-@container options (max-width: 470px) {
+/* En dessous, deux listes côte à côte couperaient leur choix : le nom passe au-dessus. */
+@container options (max-width: 477px) {
   .po-row { grid-template-columns: minmax(0, 1fr); }
   .po-modes > span:first-child { display: none; }
 }
@@ -1194,7 +1196,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
   .po-line > .po-eq + .field { flex-basis: 90px; }
   .po-tools { margin-left: auto; }
 }
-@media (max-width: 1080px) {
+@media (max-width: 1130px) {
   #page.options { grid-template-columns: 172px minmax(0, 1fr); }
 }
 
