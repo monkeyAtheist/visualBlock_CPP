@@ -594,6 +594,10 @@ const mis = (avant, ...reste) => {
   assert.equal(inclut('#ifndef A_H\n#define A_H\n', 'map'), '#ifndef A_H\n#define A_H\n\n#include <map>\n');                // pas encore fermée
   assert.equal(inclut('#ifndef TAILLE\n// Des octets.\n#define TAILLE 10\n#endif\nint a;\n', 'map'), '#include <map>\n\n#ifndef TAILLE\n// Des octets.\n#define TAILLE 10\n#endif\nint a;\n');
   assert.equal(inclut('#ifdef _WIN32\n#define _X 1\n#endif\nint a;\n', 'map'), '#include <map>\n\n#ifdef _WIN32\n#define _X 1\n#endif\nint a;\n');
+  // Après le début du code, un #include n'est plus une place : une liste dans une accolade, ce que l'outil moc de Qt écrit, un texte.
+  assert.equal(inclut('#include <stdio.h>\nenum Code {\n#include "codes.def"\n};\n', '"mien.h'), '#include <stdio.h>\n#include "mien.h"\nenum Code {\n#include "codes.def"\n};\n');
+  assert.equal(inclut('#define DIT(x) \\\n    f(x)\n#include <QTimer>\nclass A { };\n#include "main.moc"\n', '"mien.h', 'map'), '#define DIT(x) \\\n    f(x)\n#include <QTimer>\n#include "mien.h"\n#include <map>\nclass A { };\n#include "main.moc"\n');
+  assert.equal(inclut('const char* const t = R"(\n#include <cstdio>\n)";\n', 'map'), '#include <map>\n\nconst char* const t = R"(\n#include <cstdio>\n)";\n');
   // Ce qu'un en-tête regarde se définit avant lui ; une constante du programme, après.
   assert.equal(inclut('// Titre\n#define _USE_MATH_DEFINES\n#define NOMINMAX\nint a;\n', 'cmath'), '// Titre\n#define _USE_MATH_DEFINES\n#define NOMINMAX\n\n#include <cmath>\n\nint a;\n');
   assert.equal(inclut('#define TAILLE 10\nint a;\n', 'map'), '#include <map>\n\n#define TAILLE 10\nint a;\n');
