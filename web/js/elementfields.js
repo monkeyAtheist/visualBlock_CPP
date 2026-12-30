@@ -11,7 +11,8 @@
 
 import { h, s, clamp } from './util.js';
 import { api } from './api.js';
-import { field, gallery, select, textInput } from './fields.js';
+import { field, fieldGroup, gallery, select, textInput, remark, listTools } from './fields.js';
+import { barGroup, barButton } from './bar.js';
 import { toast } from './dialogs.js';
 import { rangeOf, partOf, numberOf, colorOf, zonesOf, fontOf, FONTS, FAMILIES } from './scale.js';
 import { scaleShown, isUpright } from './elements.js';
@@ -47,6 +48,42 @@ const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.k
 const EXTRA = ['dir', 'lid', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
   'nodes', 'unfolded'];
 
+// Un élément qui montre ou règle une variable globale du projet : ce que cela change, dans sa fiche.
+export const globalRemark = (key, v, control) => remark(key, v.const ? 'Constante du projet' : 'Variable globale du projet',
+  v.const ? 'La fenêtre la montre, rien ne la change.' : control ? 'La fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.' : 'La fenêtre montre ce que les VI du projet y écrivent.');
+
+// Des onglets, dans leur fiche : de quoi en ajouter, déplacer celui qu'on règle — le k-ième de count —, le retirer.
+// act : { add(), move(±1), remove() }.
+export const tabTools = (prefix, k, count, act) => listTools(
+  barGroup('Ajouter', barButton(prefix + '-pages-add', 'Ajouter un onglet', { icon: 'add', onclick: act.add })),
+  barGroup('Déplacer',
+    barButton(prefix + '-pages-first', 'Vers le début', { icon: 'up', off: k <= 0, title: 'cet onglet, d\'un rang', onclick: () => act.move(-1) }),
+    barButton(prefix + '-pages-last', 'Vers la fin', { icon: 'down', off: k < 0 || k === count - 1, title: 'cet onglet, d\'un rang', onclick: () => act.move(1) })),
+  barGroup('Retirer', barButton(prefix + '-pages-del', 'Supprimer', {
+    icon: 'trash', danger: true, off: count < 2, title: count < 2 ? 'des onglets en ont au moins un' : 'cet onglet, et ce qui est posé sur lui', onclick: act.remove,
+  })));
+
+// La place et la taille d'un élément, au pixel. item : ses réglages ; now : ce que mesure sa boîte, { x, y, w, h } ; where :
+// d'où se compte sa place ; tall : sa hauteur se règle ; low : la plus petite largeur, la plus petite hauteur. Un élément
+// que la feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
+export function placeFields(item, now, { set, prefix, again, where, tall = true, low = [10, 10] }) {
+  const placed = Number.isFinite(item?.x);
+  const whole = (k, label, hint, shown, min, max, patchOf) => field(label, textInput(`${prefix}-${k}`, shown, (v) => {
+    const n = Number(String(v).replace(',', '.'));
+    if (v.trim() !== '' && Number.isFinite(n)) set(patchOf(clamp(Math.round(n), min, max)));
+    else if (v.trim() === '' && (k === 'w' || k === 'h')) set({ [k]: null });
+    else again();   // pas un nombre : le champ reprend ce qu'il montrait
+  }), hint);
+  const edge = (k, label, hint) => whole(k, label, hint, String((placed ? item[k] : now[k]) ?? 0), 0, 100000, (n) => (placed ? { [k]: n } : { x: now.x, y: now.y, [k]: n }));
+  const side = (k, label, hint, min) => whole(k, label, hint, item?.[k] > 0 ? String(item[k]) : '', min, 10000, (n) => ({ [k]: n }));
+  return [
+    h('div', { class: 'insp-sub', 'data-key': `${prefix}-place` }, 'Position et taille'),
+    h('div', { class: 'insp-sides' }, edge('x', 'Gauche', `Son bord gauche, en pixels, compté ${where}.`), edge('y', 'Haut', 'Son bord haut.')),
+    h('div', { class: 'insp-sides' }, side('w', 'Largeur', `Vide : sa largeur d'office (${now.w} à présent).`, low[0]),
+      tall ? side('h', 'Hauteur', `Vide : celle de son contenu (${now.h} à présent).`, low[1]) : null),
+  ];
+}
+
 // Ce que plusieurs éléments choisis n'ont pas en commun : la fiche le dit, et ne le change que si on choisit autre chose.
 const MIXED = '(différents)';
 
@@ -66,7 +103,7 @@ function colorControl(key, now, first, onPick, again, same = '', mixed = false) 
     if (v !== '~') onPick(v === '#' ? '#808080' : v);
   });
   if (!custom) return pick;
-  return h('span', { class: 'insp-color' }, pick, textInput(key + '-hex', shown, (v) => {
+  return h('span', { class: 'insp-color broad' }, pick, textInput(key + '-hex', shown, (v) => {
     const c = v.trim();
     if (c.startsWith('#') && colorOf(c)) onPick(c);
     else {
@@ -160,12 +197,12 @@ function zonesField(it, prefix, set, again) {
   const sets = range.flat ? null : gallery(`${prefix}-zone-set`, now || (zones.length ? '?' : ''),
     [['', 'Une seule couleur', strip([])], ...info.sets.map(([id, name, parts]) => [id, name, strip(parts.map(([at, c]) => [at, colorOf(c)]))])],
     (id) => set({ zones: id ? zonesFrom(info.sets.find((x) => x[0] === id)[2], range) : null }));
-  return h('div', { class: 'insp-field', 'data-key': prefix + '-zones' },
-    h('span', { class: 'insp-label has-tip', title: info.hint }, info.name),
+  sets?.setAttribute('aria-label', 'Jeux de couleurs');
+  return fieldGroup(prefix + '-zones', info.name, info.hint,
     sets,
     rows.length ? h('div', { class: 'insp-zone insp-zone-head' }, h('span', {}, info.of.from.name), h('span', {}, info.of.color.name), h('span', {})) : null,
     rows,
-    h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': prefix + '-zone-add', onclick: add }, '+ Zone')));
+    listTools(barGroup('Ajouter', barButton(prefix + '-zone-add', 'Zone', { icon: 'add', text: true, title: 'en ajouter une, au-dessus de la dernière', onclick: add }))));
 }
 
 // Ce que la fiche règle d'un élément fait de morceaux — une colonne d'un tableur, une branche d'un arbre : le début du nom
@@ -239,26 +276,25 @@ function columnFields(it, { set, prefix, again, fields, value, sheet }) {
   const { of } = table.keys.cols;
   return [
     h('div', { class: 'insp-sub', 'data-key': `${prefix}-cols` }, table.keys.cols.name),
-    now && props.head !== false ? h('p', { class: 'insp-hint', 'data-key': `${prefix}-cols-hint` }, `${sheet} cerne le titre de celle qu'on règle ici ; un clic sur un autre, dans le tableur choisi, la règle.`) : null,
-    now ? field('Colonne', select(`${prefix}-col`, now.id, all.map((c, n) => [c.id, lines(c, n)]), show), 'La colonne que règlent les champs qui suivent.')
-      : h('p', { class: 'insp-hint', 'data-key': `${prefix}-col-none` }, grid ? 'Aucune colonne pour l\'instant : ses colonnes sont celles de la valeur, ou celles qu\'on nomme ici.' : 'Ce type n\'a rien à montrer en colonnes.'),
+    now ? field('Colonne', select(`${prefix}-col`, now.id, all.map((c, n) => [c.id, lines(c, n)]), show),
+      'La colonne que règlent les champs qui suivent.' + (props.head !== false ? ` ${sheet} cerne son titre ; un clic sur un autre, dans le tableur choisi, la règle.` : ''))
+      : remark(`${prefix}-col-none`, 'Aucune colonne', grid ? 'Ses colonnes sont celles de la valeur, ou celles qu\'on nomme ici.' : 'Ce type n\'a rien à montrer en colonnes.'),
     now ? field(of.title.name, textInput(`${prefix}-col-title`, typeof entry.title === 'string' ? entry.title : '', (v) => change({ title: v.trim() })), `Écrit en tête de la colonne ; vide : « ${now.name} ».`) : null,
     now ? field(of.w.name, numberControl(`${prefix}-col-w`, entry.w, (n) => change({ w: n }), again, [of.w.min, of.w.max]),
       'En pixels ; vide : selon son type et son titre. Les colonnes sans largeur se partagent ce qui reste.') : null,
     isFloat ? field(of.digits.name, numberControl(`${prefix}-col-digits`, entry.digits, (n) => change({ digits: n }), again, [of.digits.min, of.digits.max]), 'Le nombre de chiffres après la virgule dans cette colonne ; vide : celui de tout le tableur.') : null,
     now ? field(of.hidden.name, select(`${prefix}-col-hidden`, now.hidden ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => change({ hidden: v === '1' })), 'Une colonne cachée ne se voit pas ; sa valeur reste celle du programme.') : null,
-    h('div', { class: 'insp-actions' }, ...(grid ? [
-      h('button', { type: 'button', 'data-key': `${prefix}-col-add`, title: 'Nommer une colonne de plus : le tableur la montre même sans valeur', onclick: () => {
-        showPart(prefix, it.key, String(all.length));
-        write(ranks(all.length + 1));
-      } }, '+ Colonne'),
-      h('button', {
-        type: 'button', 'data-key': `${prefix}-col-del`, disabled: named ? null : true, title: 'Ne plus nommer la dernière colonne', onclick: () => write(ranks(named - 1)),
-      }, 'Retirer la dernière'),
-    ] : [
-      h('button', { type: 'button', 'data-key': `${prefix}-col-first`, disabled: k <= 0 ? true : null, title: 'Déplacer cette colonne vers la gauche', onclick: () => move(-1) }, 'Vers le début'),
-      h('button', { type: 'button', 'data-key': `${prefix}-col-last`, disabled: k < 0 || k === all.length - 1 ? true : null, title: 'Déplacer cette colonne vers la droite', onclick: () => move(1) }, 'Vers la fin'),
-    ])),
+    grid ? listTools(
+      barGroup('Ajouter', barButton(`${prefix}-col-add`, 'Ajouter une colonne', {
+        icon: 'add', title: 'la nommer : le tableur la montre même sans valeur', onclick: () => {
+          showPart(prefix, it.key, String(all.length));
+          write(ranks(all.length + 1));
+        },
+      })),
+      barGroup('Retirer', barButton(`${prefix}-col-del`, 'Retirer la dernière', { icon: 'trash', danger: true, off: !named, title: 'ne plus nommer la dernière colonne', onclick: () => write(ranks(named - 1)) })))
+      : listTools(barGroup('Déplacer',
+        barButton(`${prefix}-col-first`, 'Vers le début', { icon: 'left', off: k <= 0, title: 'cette colonne, d\'un rang vers la gauche', onclick: () => move(-1) }),
+        barButton(`${prefix}-col-last`, 'Vers la fin', { icon: 'right', off: k < 0 || k === all.length - 1, title: 'cette colonne, d\'un rang vers la droite', onclick: () => move(1) }))),
     h('div', { class: 'insp-sub' }, 'Tableur'),
     floats ? field(table.keys.digits.name, numberControl(`${prefix}-digits`, props.digits, (n) => set({ digits: n }), again, [table.keys.digits.min, table.keys.digits.max]),
       'Le nombre de chiffres après la virgule des flottants ; vide : autant qu\'il en faut.') : null,
@@ -272,11 +308,11 @@ function treeFields(it, { set, prefix, again, lists, from, sheet }) {
   const cut = typeof it.props?.sep === 'string' && it.props.sep ? it.props.sep : SEPARATOR;
   return [
     h('div', { class: 'insp-sub', 'data-key': `${prefix}-nodes` }, table.keys.nodes.name),
-    lists.length || from ? field('D\'où elles viennent', select(`${prefix}-nodes-from`, from, [['', 'Dessinées ici'], ...lists], (v) => set({ more: v ? [v] : null })),
+    lists.length || from ? field('Origine', select(`${prefix}-nodes-from`, from, [['', 'Dessinées ici'], ...lists], (v) => set({ more: v ? [v] : null })),
       'Dessinées dans cette fiche, ou données en marche par un tableau de textes du diagramme : un chemin par branche.') : null,
     from ? field(table.keys.sep.name, textInput(`${prefix}-sep`, it.props?.sep ?? '', (v) => set({ sep: v.trim() && v.trim() !== SEPARATOR ? v.trim() : null })), table.keys.sep.hint) : null,
-    from ? h('p', { class: 'insp-hint', 'data-key': `${prefix}-nodes-hint` },
-      `Le texte « Moteur${cut}Vitesse » donne la branche « Vitesse » de la branche « Moteur ». ${it.control ? 'Le diagramme reçoit ce texte quand on la choisit.' : 'Le diagramme écrit ce texte pour la montrer.'}`) : null,
+    from ? remark(`${prefix}-nodes-hint`, `Un chemin par branche : « Moteur${cut}Vitesse »`,
+      `Ce texte donne la branche « Vitesse » de la branche « Moteur ». ${it.control ? 'Le diagramme le reçoit quand on la choisit.' : 'Le diagramme l\'écrit pour la montrer.'}`) : null,
     from ? null : branchFields(it, { set, prefix, again, sheet, shown: partShown(prefix, it.key), pick: (id) => showPart(prefix, it.key, id) }),
     h('div', { class: 'insp-sub' }, 'Arbre'),
   ];
@@ -300,7 +336,7 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
       (v) => set({ lid: v === 'open' ? null : v })),
     color: () => (it.style === 'led' || it.style === 'lit'
       ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Vert', (c) => set({ color: c || null }), again, 'green')
-      : colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Celle du type', (c) => set({ color: c || null }), again)),
+      : colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'D\'office', (c) => set({ color: c || null }), again)),
     shape: () => select(`${prefix}-shape`, props.shape === 'square' ? 'square' : 'round', table.keys.shape.values, (v) => set({ shape: v === 'square' ? 'square' : null })),
     readout: () => yesNo('readout', props.readout !== false),
     scale: () => yesNo('scale', scaleShown(it.style, props)),
@@ -348,6 +384,9 @@ export const stateFields = (it, { set, prefix, text }) => [
 // Ces réglages, dans l'ordre où une fiche les montre.
 const STATE = ['dimmed', 'invisible'];
 const LOOK = ['font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'border', 'borderWidth', 'radius'];
+
+// Sous « Apparence », un mot par réglage : son nom entier, celui que montre un nœud « Propriétés », ouvre son explication.
+const BRIEF = { size: 'Taille', ink: 'Lettres', labelInk: 'Libellé', fill: 'Fond', border: 'Bordure', borderWidth: 'Épaisseur' };
 
 // La ligne de la table pour un élément : celle de sa forme, ou de son décor — le texte d'une face-avant (« text ») est le
 // décor « label » d'une vue.
@@ -407,9 +446,9 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     if (now === MIXED) input.placeholder = MIXED;
     return input;
   };
-  const color = (k, first) => {
+  const color = (k) => {
     const now = text(k);
-    return colorControl(`${prefix}-${k}`, now === MIXED ? '' : now, first, (c) => all(() => ({ [k]: c || null })), again, '', now === MIXED);
+    return colorControl(`${prefix}-${k}`, now === MIXED ? '' : now, 'D\'office', (c) => all(() => ({ [k]: c || null })), again, '', now === MIXED);
   };
   // La police : celle de la forme, l'une des trois qui ne nomment aucun fichier, ou « Autre… », qui ouvre un champ où
   // écrire le nom d'une police du PC.
@@ -417,7 +456,7 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     const now = text('font');
     const mixed = now === MIXED;
     const custom = !mixed && !!now && !Object.keys(FONTS).includes(now);
-    const choices = [...(mixed ? [['~', MIXED]] : []), ['', 'Celle de la forme'], ['sans', 'Sans empattements'], ['serif', 'À empattements'], ['mono', 'À chasse fixe'], ['#', 'Autre…']];
+    const choices = [...(mixed ? [['~', MIXED]] : []), ['', 'D\'office'], ['sans', 'Sans empattements'], ['serif', 'À empattements'], ['mono', 'À chasse fixe'], ['#', 'Autre…']];
     const pick = select(`${prefix}-font`, mixed ? '~' : custom ? '#' : now, choices, (v) => {
       if (v !== '~') all(() => ({ font: v === '#' ? 'Arial' : v || null }));
     });
@@ -434,7 +473,7 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     const known = fontNames(now).some((n) => FAMILIES.includes(n.toLowerCase()) || hasFont(n));
     return [
       field(table.keys.font.name, h('span', { class: 'insp-color' }, pick, name, h('datalist', { id: `${prefix}-font-list` }, PC_FONTS.map((n) => h('option', { value: n })))), table.keys.font.hint),
-      known ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-font-missing` }, `Ce PC n'a pas de police « ${now} » : ici, l'élément garde celle de la fenêtre.`),
+      known ? null : remark(`${prefix}-font-missing`, `« ${now} » n'est pas sur ce PC`, 'Ici, l\'élément garde la police de la fenêtre.', { warn: true }),
     ];
   };
   const build = {
@@ -443,14 +482,15 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     size: () => number('size'),
     bold: () => yesNo('bold'),
     italic: () => yesNo('italic'),
-    ink: () => color('ink', 'Celle de la fenêtre'),
-    labelInk: () => color('labelInk', 'Celle de la fenêtre'),
-    fill: () => color('fill', 'Celui de la forme'),
-    border: () => color('border', 'Celle de la forme'),
+    ink: () => color('ink'),
+    labelInk: () => color('labelInk'),
+    fill: () => color('fill'),
+    border: () => color('border'),
     borderWidth: () => number('borderWidth'),
     radius: () => number('radius'),
   };
-  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font() : [field(table.keys[k].name, build[k](), table.keys[k].hint)]));
+  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font()
+    : [field(BRIEF[k] || table.keys[k].name, build[k](), (BRIEF[k] ? `${table.keys[k].name}. ` : '') + table.keys[k].hint)]));
   const state = rows(STATE);
   const look = rows(LOOK);
   return [
@@ -481,7 +521,7 @@ export function labelFields(props, { set, prefix, again }) {
     field('Graisse', select(`${prefix}-bold`, props.bold === false ? '0' : '', [['', 'Gras'], ['0', 'Normal']], (v) => set({ bold: v === '0' ? false : null })), 'Un titre, ou un texte courant.'),
     field('Alignement', select(`${prefix}-align`, props.align || '', [['', 'À gauche'], ['center', 'Centré'], ['right', 'À droite']], (v) => set({ align: v })),
       'Dans sa largeur, quand elle est réglée.'),
-    field('Couleur', table ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Celle de la fenêtre', (c) => set({ color: c || null }), again) : written(),
+    field('Couleur', table ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'D\'office', (c) => set({ color: c || null }), again) : written(),
       'La couleur des lettres : une de celles qui ont un nom, que chaque thème teint à sa façon, ou « Autre… », qui s\'écrit comme en CSS (#c00000).'),
   ];
 }

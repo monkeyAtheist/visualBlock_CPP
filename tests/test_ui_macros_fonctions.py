@@ -73,7 +73,8 @@ def test_page_des_macros_et_ses_directives(app):
     expect_macros(srv, "Banc", [
         {"name": "SIMULATION"}, {"directive": "ifdef", "name": "SIMULATION"}, {"name": "NB_VOIES", "value": "4"}, {"directive": "else"},
         {"name": "NB_VOIES", "value": "16"}, {"directive": "endif"}], page)
-    depth = page.locator("#page td.m-what").evaluate_all("(els) => els.map((e) => e.style.getPropertyValue('--depth'))")
+    # En une fois : la page se redessine quand l'enregistrement répond, et une case qui n'y est plus n'a plus de style.
+    depth = page.evaluate("() => [...document.querySelectorAll('#page td.m-what')].map((e) => getComputedStyle(e).getPropertyValue('--depth'))")
     assert depth == ["0", "0", "1", "0", "1", "0"]
     expect(page.locator("#page .m-directive")).to_have_text(["#ifdef", "#else", "#endif"])
     # La colonne « Compilée » suit la dernière vérification.
@@ -258,7 +259,7 @@ def test_completion_dans_un_noeud_de_code(app):
                      {"name": "SEUIL", "value": "4"}])
     prepared(srv, page, "Texte", {"Main": ([const("c", "f64", 2.0, 0, 60), code("k", 120, 60, "", inputs=[("x", "x", "f64")], outputs=[("y", "y", "f64")])],
                                            [wire(1, ("c", "out"), ("k", "x"))])})
-    page.locator('.node[data-id="k"] .code-text').dblclick()
+    page.locator('.node[data-id="k"] .nt-code').last.dblclick()   # une ligne : entre deux, la souris est sur le bloc
     editor = page.locator("textarea.inline-edit.cpp")
     expect(editor).to_be_focused()
     # 0.31 : la liste s'ouvre d'elle-même dès la deuxième lettre d'un nom ; ce qui commence comme lui

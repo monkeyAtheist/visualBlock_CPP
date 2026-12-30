@@ -36,7 +36,7 @@ from test_vue_menus import MENUS
 NEUVE = [{"id": "menu1", "title": "Menu 1", "items": [{"id": "article1", "title": "Article 1"}]}]
 OUTILS = [{"id": "outils", "title": "Outils", "items": [{"id": f"outil{k}", "title": f"Outil {k}"} for k in range(1, 8)]}]
 FEUILLE = "La feuille déroule le menu qu'on règle ici ; un clic sur un titre ou sur un article de la barre choisie le règle."
-DECOLLEE = "Elle n'est plus collée à son bord : elle garde la place et la taille qu'on lui a données, et ne suit plus la taille de ce qui la tient."
+DECOLLEE = "Elle garde la place et la taille qu'on lui a données, et ne suit plus la taille de ce qui la tient."
 LIBRE = "Cette face-avant n'est pas l'IHM du programme : la barre reste où vous la posez. Elle se colle à son bord dans un panneau, dans des onglets, et dans la fenêtre du programme."
 # Une barre posée librement sur la feuille ; la commande qu'elle règle, montrée sous elle ; ce que le diagramme en a lu.
 SUR_LA_FEUILLE = [
@@ -44,6 +44,12 @@ SUR_LA_FEUILLE = [
     {"var": "choix", "role": "control", "x": 40, "y": 180}, {"var": "vu", "x": 320, "y": 180}, {"var": "arreter", "x": 40, "y": 260}, {"var": "tours", "x": 320, "y": 260},
 ]
 CACHEE = {"var": "choix", "role": "control", "hidden": True}
+
+
+def dit(page, cle, mots, pourquoi):
+    """Une remarque de la fiche : ses quelques mots, et ce qu'explique son « ? »."""
+    expect(champ(page, cle)).to_have_text(mots)
+    expect(champ(page, cle)).to_have_attribute("title", pourquoi)
 
 
 def ouvre(srv, page, vis, nom="Menus", ihm=None, variables=None, mode="edit"):
@@ -269,8 +275,8 @@ def test_ajouter_une_barre_de_menus(app):  # noqa: F811
     assert barre_lue(page) == {"titres": [["Menu 1", True, True]], "liste": [["Article 1", False, False]], "devant": True}      # devant « tours », posé là
     expect(page.locator("#inspector .insp-kind")).to_have_text("Décor de la face-avant")
     assert page.locator("#inspector .insp-title, #inspector h2, #inspector h3").first.inner_text().startswith("Barre de menus")
-    expect(champ(page, "menu-count")).to_have_text("1 menu, 1 article. " + FEUILLE)
-    expect(champ(page, "free")).to_have_text(LIBRE)
+    dit(page, "menu-count", "1 menu, 1 article", FEUILLE)
+    dit(page, "free", "Posée librement", LIBRE)
     assert [champ(page, c).input_value() for c in ("id", "menu-at", "menu-title", "menu-dimmed", "dock", "menu-var")] == ["Menu1", "0", "Menu 1", "0", "top", ""]
     assert champ(page, "menu-to").count() == 0 and champ(page, "undocked").count() == 0 and champ(page, "text").count() == 0
     forme, lus = elements(page, srv, "Menus")
@@ -323,7 +329,7 @@ def test_regler_les_menus_sur_la_feuille(app):  # noqa: F811
     expect(page.locator(".toast.error").last).to_have_text("Dans cette barre, un autre menu ou un autre article porte déjà le nom « fichier ».")
     expect(champ(page, "menu-id")).to_have_value("sous")
     clique_dans(page, liste(page, "fichier").locator(".fd-menu-sep"))
-    expect(champ(page, "menu-sep")).to_have_text("Un séparateur : un trait entre deux articles.")
+    expect(champ(page, "menu-sep")).to_have_text("Un trait entre deux articles")
     champ(page, "menu-article").click()
     expect(champ(page, "menu-id")).to_have_value("article1")
     champ(page, "menu-last").click()
@@ -411,14 +417,14 @@ def test_coller_la_barre_a_un_bord(app):  # noqa: F811
     assert (x, y) == (0, 40) and place(page) == [0, 40, w, 40] and place(page, "d:d3") == [0, 80, 160, h - 40]       # 80 − 20 − 160 : au bord de la feuille
     # Tirée à la main, elle n'est plus collée ; la seconde prend tout son bord. « La recoller à son bord » la remet.
     tire(page, "d:d1", (300, 330), prise=(300, 4))
-    expect(champ(page, "undocked")).to_have_text(DECOLLEE)
+    dit(page, "undocked", "Décollée de son bord", DECOLLEE)
     assert place(page, "d:d3") == [0, 40, 160, h] and place(page)[1] > 200
     champ(page, "redock").click()
     expect(champ(page, "undocked")).to_have_count(0)
     assert place(page) == [0, 40, w, 40] and place(page, "d:d3") == [0, 80, 160, h - 40]
     # Sans la fenêtre, elles restent là ; la fenêtre revenue, elles suivent de nouveau sa taille.
     page.locator("#face-ihm").uncheck()
-    expect(champ(page, "free")).to_have_text(LIBRE)
+    dit(page, "free", "Posée librement", LIBRE)
     assert place(page) == [0, 40, w, 40] and place(page, "d:d3") == [0, 80, 160, h - 40]
     page.locator("#face-ihm").check()
     expect(champ(page, "free")).to_have_count(0)
@@ -500,7 +506,7 @@ def variees(elements_=None):
 
 
 def test_la_variable_de_l_article(app):  # noqa: F811
-    """« Variable de l'article choisi » propose ce qui peut le recevoir : les commandes de texte de la face-avant ; les
+    """« Variable », dans la fiche d'une barre, propose ce qui peut recevoir l'article choisi : les commandes de texte de la face-avant ; les
     variables locales de texte et les globales du projet qui n'y sont pas. Choisie, une de celles-là vient sur la face-avant
     en commande, sans se montrer ; plus rien ne la nomme, elle s'en va. « Remettre », au clic droit sur la feuille, la
     montre ; retirée de la feuille, elle y reste sans se montrer, tant que la barre la nomme."""
@@ -558,12 +564,13 @@ def test_creer_la_variable_de_la_barre(app):  # noqa: F811
     srv, page = app
     b = lambda n, y, nom: {**SUR_LA_FEUILLE[0], "id": f"d{n}", "y": y, "menus": [{"id": f"a{n}"}], "menuVar": nom}                     # noqa: E731
     journal = ouvre(srv, page, variees([b(1, 20, "note"), b(2, 60, "arreter"), b(3, 100, "choix"), {"var": "note", "x": 460, "y": 100}, {"var": "arreter", "x": 460, "y": 20}]))
-    for cle, nom, dit in (("d:d1", "note", "« note » (un indicateur)"), ("d:d2", "arreter", "« arrêter » (pas un texte)"), ("d:d3", "choix", "« choix » (absente de cette face-avant)")):
+    for cle, nom, choisie in (("d:d1", "note", "« note » (un indicateur)"), ("d:d2", "arreter", "« arrêter » (pas un texte)"), ("d:d3", "choix", "« choix » (absente de cette face-avant)")):
         prend(page, cle)
-        assert champ(page, "menu-var").input_value() == nom and champ(page, "menu-var").locator("option:checked").inner_text() == dit
-        expect(champ(page, "menu-idle")).to_have_text({
-            "note": "La barre ne règle pas « note » : c'est un indicateur, il lui faut une commande.", "arreter": "La barre ne règle pas « arrêter » : ce n'est pas un texte.",
-            "choix": "La barre ne règle pas « choix » : cette face-avant ne l'a pas."}[nom])
+        assert champ(page, "menu-var").input_value() == nom and champ(page, "menu-var").locator("option:checked").inner_text() == choisie
+        dit(page, "menu-idle", *{
+            "note": ("« note » est un indicateur", "La barre ne la règle pas : il lui faut une commande de texte."),
+            "arreter": ("« arrêter » n'est pas un texte", "La barre ne la règle pas : il lui faut une commande de texte."),
+            "choix": ("« choix » n'est pas ici", "La barre ne la règle pas : cette face-avant ne l'a pas.")}[nom])
         assert champ(page, "menu-place").count() == (nom == "choix")
     champ(page, "menu-place").click()
     expect(champ(page, "menu-idle")).to_have_count(0)
@@ -731,7 +738,7 @@ def test_l_aide_dit_la_barre_de_menus(app):  # noqa: F811
     for texte in ("ajouter un texte, un cadre, un panneau, des onglets, une barre de menus",
                   "la feuille déroule le menu qu'on règle, et un clic sur un titre ou sur un article le règle",
                   "Elle se colle à un bord de ce qui la tient",
-                  "la variable qui reçoit le nom de l'article choisi, un texte en commande",
+                  "« Variable », dans la fiche d'une barre de menus : celle qui reçoit le nom de l'article choisi, un texte en commande",
                   "« Créer sa variable »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     page.locator('.help-topic[data-topic="ihm"]').click()

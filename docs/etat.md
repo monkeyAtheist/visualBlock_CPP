@@ -24,8 +24,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 62 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 76 fichiers, 45 000 lignes (`web/js/` : 74 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 222 suites pytest, 3 200 essais, 138 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 81 fichiers, 46 000 lignes (`web/js/` : 79 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 223 suites pytest, 3 200 essais, 139 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -49,7 +49,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   pages Types, Variables globales, Macros, Bibliothèques ; éditeur de code avec coloration et complétion ; aide.
 - **L'interface de l'éditeur** (après la 0.62.0, pas encore dans une version livrée) : un thème sombre (clair, sombre, ou
   comme le système), une barre de menus, une barre d'outils à pictogrammes, une barre d'état, des panneaux qui se replient,
-  une fenêtre « Paramètres ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+  une fenêtre « Paramètres ». Sur chaque page, la même disposition : une boîte à outils à gauche — les blocs d'un
+  diagramme, les éléments d'une face-avant ou d'une vue web —, une barre d'une ligne au-dessus, à droite une fiche dont les
+  explications sont derrière un « ? ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -2415,6 +2417,92 @@ captures du mode d'emploi se font depuis dans une fenêtre plus haute (`FENETRE`
 Trouvé au passage, et corrigé : dans la barre de la face-avant d'un VI qui n'est pas le VI principal, le mot « null »
 s'affichait à la place de la case « IHM du programme » (présent dans la 0.62.0).
 
+## Après la 0.62, pas encore dans une version : une même disposition sur chaque page
+
+Demandée le 30 décembre 2026 à 17 h 04 (temps universel), dans un long message dont `docs/interface.md` garde la part :
+des bandeaux qu'on replie, une palette à gauche sur la face-avant comme sur la vue web, des fiches moins brouillonnes, des
+boutons qui ne flottent plus sans lien, « quelques mots clés » et un « ? » à la place des textes. Fait sur une branche à
+part, sans changer le numéro de version, ni un format, ni le C++ généré :
+- **les volets** : les colonnes de gauche et de droite se replient par un chevron à leur tête, et laissent au bord une
+  bande de 26 pixels, où le nom de leurs volets les rouvre ; les deux volets de gauche se replient aussi l'un sans
+  l'autre ; la limite d'une colonne se tire. Tout est retenu d'une séance à l'autre, dans le navigateur ;
+- **la boîte à outils** suit la page : les blocs sur un diagramme, les éléments d'une IHM sur une face-avant et dans
+  l'onglet « Vue web », sous les mêmes noms, avec la même recherche. Sur une face-avant, une forme arrive avec la variable
+  qu'elle montre (`docs/face-avant.md`, décisions 550 à 557) ;
+- **les barres** de la vue web et de la face-avant tiennent sur une ligne, en groupes séparés d'un trait, dans le même
+  ordre. « Enregistrer » n'est plus dans celle de la vue web : la barre d'outils l'a déjà ;
+- **les fiches** ont une ligne par réglage et des sections qui se replient. Une explication se lit au survol ou derrière
+  un « ? » ; à l'écran restent l'état des choses (« 3 onglets ; ici, 1 élément ») et ce qui ne va pas ;
+- **les pages d'un projet** tiennent dans leur feuille : le tableau d'une classe et celui des macros, dont les boutons se
+  cachaient à droite dans une fenêtre de 1440 pixels, se plient sur deux lignes par entrée quand la place manque ;
+- **les fenêtres posées par-dessus** suivent les mêmes règles : « Paramètres » a une ligne par réglage, « Instruments » une
+  barre en groupes et une console sur trois lignes ; « Ajouter un exemple », les noms à gauche sous une recherche qui lit
+  aussi les descriptions, et à droite celle de l'exemple choisi. Dans l'onglet « Vue web », « Style », « Script »,
+  « Aperçu » et la note d'une page écrite à la main n'ont plus que quelques mots et un « ? » ;
+- **les barres de défilement** de l'éditeur sont fines, à la couleur du thème ; ce que montre un programme garde celles du
+  système.
+
+Tout est dans l'éditeur (`web/`). Du cœur, seuls deux messages de `src/view.cpp` ont changé : ils nomment un réglage par
+son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches », dit comment c'est fait et ce qu'un
+écran de plus doit suivre.
+
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, Chromium) :
+- **les 95 suites de l'éditeur**, quatre fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
+  échouer : les uns lisaient l'ancienne disposition ; les autres montraient des défauts du lot, corrigés. Le plus sérieux :
+  un clic sur le nom d'un réglage ouvrait son « ? » au lieu d'aller à sa commande, et un lecteur d'écran n'annonçait plus
+  la commande par son nom. La seconde, après ces corrections, 792 essais : quatre échecs, tous dans l'essai lui-même
+  (l'un lisait une ligne où un « ? » est venu, un autre comptait sur la durée d'un message, deux cliquaient au milieu d'un
+  bloc de code, tombé entre deux lignes depuis que la feuille est moins large de quinze pixels) ; retouchés, ils passent.
+  La troisième, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
+  Deux essais lisaient un style et une classe là où ils ne sont plus. Le dernier, plus ancien, trouvait puis mesurait la
+  poignée d'un nœud pendant que le retour de la vérification le redessinait : 36 mesures sans réponse sur 2 492, aucune
+  depuis qu'il la lit d'un coup. Retouchés, ils passent. La quatrième, après les fenêtres posées par-dessus : 805 essais,
+  neuf échecs, de trois causes. Le même essai, à sept tailles de fenêtre : dans « Ajouter un exemple », le bouton de choix
+  d'une ligne n'était plus qu'un pixel sous son nom ; il tient maintenant toute la ligne, sans dessin. Un essai lisait
+  l'ancienne phrase d'une vue vide. Le dernier lisait en deux temps, lui aussi, le retrait d'une ligne de macros : 30
+  lectures vides sur 4 265, aucune d'un coup. Les suites qui lisent ce qui a changé depuis, rejouées : 102 essais, aucun
+  échec ;
+- **les suites du cœur** qui lisent la page, les fiches ou leurs messages, et celles des programmes à IHM : vingt-sept,
+  517 essais, aucun échec. 79 essais de la fenêtre de bureau sont sautés, faute de la SDL3 du poste, d'openbox et de
+  xdotool : le programme qu'ils compilent est celui d'avant ;
+- **chaque fiche, mesurée** : 534 fiches, celles de 210 sortes de blocs, de 209 éléments de faces-avant et de 115 éléments
+  de vues web, dans les 57 exemples. Aucune commande écrasée, aucun choix coupé qui pouvait prendre la largeur, rien qui
+  dépasse de la colonne. Chromium joue les essais sans barres de défilement : la mesure leur laisse quinze pixels, et a
+  montré ainsi un nom sur trois lignes et une page qui dépassait de six pixels, corrigés ;
+- **ce qui ne devait pas changer** : les styles calculés de tous les diagrammes des exemples (1 850 sortes d'éléments), des
+  menus, des pages et des boîtes (530) sont ceux d'avant, au centrage du texte d'un bouton et à la hauteur d'une ligne
+  près ; seul le tableau d'une classe, qui se plie, change de dessin. C'est ce qui a montré deux défauts qu'aucune suite ne
+  voyait : une classe de la page effaçait le bandeau des blocs de mise en forme, une autre élargissait les menus de la
+  barre ; un essai garde maintenant chacun des deux ;
+- **93 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches, les fenêtres et la
+  feuille de style. Douze n'étaient vus par aucun essai : ils le sont maintenant. Un treizième a montré un critère de
+  recherche qui ne servait à rien, retiré ;
+- `tools/controles.sh` : sans remarque — g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
+  en-têtes, ESLint, les cinq essais node. MinGW-w64 n'est pas sur la machine : l'outil n'a pas été recompilé pour Windows ;
+- les ressources ré-embarquées : `tests/test_embedded.py`, et trois suites de l'éditeur (volets, mise en page, reprise de la
+  page) sur le binaire autonome (`FILAIRE_DEV=0`).
+
+Trouvés en complétant ces essais, et corrigés : la palette des éléments s'ouvrait à mi-hauteur, là où l'on avait fait
+défiler celle des blocs ; et, plus ancien que ce lot, un bloc pris d'un clic dans la palette ne se rendait pas avec Échap,
+le clavier étant resté dans la colonne. La palette d'une vue ne comptait pas une variable qu'un graphe trace en plus de la
+sienne, ni celle que lient des onglets, et « Poser les entrées et les sorties » leur donnait un second élément. Un essai de
+la fenêtre de bureau échouait sur un poste sans SDL3, au lieu d'être sauté. Dans le menu de pose, une plaque refermée par
+Échap se rouvrait si la souris venait d'arriver sur sa tuile : trouvé et corrigé par le fil des projets textuels, repris ici.
+Quatre des autres lots du même jour ont repris cette disposition avant sa fusion, et en ont signalé trois défauts, corrigés :
+la limite d'une colonne recouvrait trois pixels de la page, un module des fiches ne se chargeait plus sans navigateur, et
+les menus élargis.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows, dont la police (Bahnschrift) n'a pas les
+largeurs de celle qui la remplace ici : les fiches et les barres sont à regarder chez lui ; Firefox ; un écran tactile, où
+rien ne se survole ; une passe complète des 223 suites (`tools/verifier.sh`).
+**Limites.** La description d'un bloc reste écrite dans sa fiche, exprès : c'est elle qu'on vient y lire. Les réglages
+« Oui / Non » sont encore des listes. Dans une fenêtre plus étroite, colonnes ouvertes, les pages d'un projet défilent
+encore de côté : les variables globales à partir de 1400 pixels, les macros de 1360, les types de 1330. Les captures du mode
+d'emploi (`docs/*.png`) montrent encore la disposition d'avant : elles se referont quand les autres lots demandés le même
+jour, qui changent les mêmes écrans, y seront réunis.
+**Choisi sans lui, et modifiable** : les décisions 550 à 557, et ce que `docs/interface.md` range sous « Ce qui a été
+choisi sans lui ».
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2632,6 +2720,12 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
   l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses
   emplacements (son Bureau est dans OneDrive), ses lecteurs, un chemin collé depuis l'Explorateur.
+- **Une même disposition sur chaque page** (30 décembre), à sa demande du même jour, faite sans autre message de lui. À
+  essayer chez lui, dans Edge : replier une colonne et la rouvrir, tirer sa limite ; poser un cadran sur une face-avant
+  depuis la colonne de gauche ; la fiche d'un élément et ses « ? ». Ce qui a été choisi sans lui, à lui dire
+  (`docs/interface.md` ; `docs/face-avant.md`, décisions 550 à 557) ; ce qui pèse le plus : une forme posée sur une
+  face-avant crée une variable locale ; « Enregistrer » n'est plus dans la barre de la vue web ; les réglages ont des noms
+  plus courts.
 - **L'interface de l'éditeur** (26 décembre) : il l'a choisie sur des captures prises sous Linux. À constater chez lui, dans
   la fenêtre d'Edge : le thème sombre, « Comme le système », la police technique sur fond sombre. Et une règle prise sans
   lui, à lui dire : la fenêtre d'un programme à IHM reste claire, quel que soit le thème de l'éditeur.
@@ -2728,7 +2822,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 94
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 95
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

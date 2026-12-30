@@ -91,6 +91,8 @@ const SAMPLES = {
   gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false],
   table: ['f64[][]', true], tree: ['string', true],
 };
+// Le type que montre cette forme sans variable : celui de la variable qu'une face-avant lui crée quand on l'y pose (face.js).
+export const sampleType = (kind) => SAMPLES[kind]?.[0] || null;
 
 // La variable qu'un élément nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
 // une variable globale du projet (« scope: 'global' ») — comme le cœur, src/view.cpp.

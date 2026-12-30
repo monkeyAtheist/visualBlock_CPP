@@ -22,7 +22,7 @@ from playwright.sync_api import expect
 from harness import ROOT
 from test_ui import browser  # noqa: F401
 from test_ui_vue_apercu import apercu, relance
-from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, ouvre_la_vue, regle, sur_le_disque, verifie_le_projet
+from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, ouvre_la_vue, pourquoi, regle, sur_le_disque, verifie_le_projet
 from test_ui_vue_style import montre as sous_onglet
 from test_ui_vue_web import atelier  # noqa: F401
 from test_vue_bureau import a_l_ecran, ecran, poste  # noqa: F401 (ecran, poste : l'écran virtuel et le cache du poste, pris par leur nom)
@@ -41,7 +41,7 @@ HABILLEE = {**VUE, "items": VUE["items"] + [{"id": "bloc", "kind": "html", "x": 
                                             {"id": "plan", "kind": "image", "x": 300, "y": 220, "w": 40, "h": 40, "src": "plan.svg"}]}
 OPTIONS = ("vw-closable", "vw-resizable", "vw-movable", "vw-top")
 NOTE = ("Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et le script de la vue, "
-        "les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. ")
+        "les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG.")
 
 
 def couleur_du_titre(page):
@@ -78,14 +78,15 @@ def test_la_fiche_de_la_vue_choisit_la_fenetre(atelier):  # noqa: F811
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 640 × 480")
     regle(page, "vw-kind", "desktop")
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 640 × 480, de bureau")
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas.")
+    expect(fiche(page, "vw-desktop")).to_have_text("Elle montre toute la vue")
+    assert pourquoi(page, "vw-desktop") == NOTE
     assert "warn" not in fiche(page, "vw-desktop").get_attribute("class") and fiche_lue(page, "vw-kind", *OPTIONS) == ["desktop", "", "", "", ""]
     assert [choix_de(page, cle) for cle in OPTIONS] == [
-        ["Ferme la fenêtre", "Inactive tant que le diagramme tourne"], ["Se règle en tirant son bord", "Fixe"],
-        ["Se déplace par sa barre de titre", "Reste où elle s'ouvre"], ["Comme les autres fenêtres", "Toujours devant les autres"]]
+        ["Ferme la fenêtre", "Inactive en marche"], ["Réglable", "Fixe"], ["Libre", "Fixe"], ["Comme les autres", "Toujours devant"]]
     # Les réglages d'une fenêtre ordinaire restent là, et la reprise de la page à la main n'a plus lieu d'être.
     assert fiche_lue(page, "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop") == ["Banc", "640", "480", "", "", "", "", "arreter"]
-    assert fiche(page, "vw-take").count() == 0 and fiche(page, "vw-icon").inner_text() == "L'icône de la fenêtre : rangez dans ce dossier un fichier nommé favicon.ico."
+    assert fiche(page, "vw-take").count() == 0 and fiche(page, "vw-icon").inner_text() == "Icône de la fenêtre : aucune"
+    assert pourquoi(page, "vw-icon") == "Rangez dans ce dossier un fichier nommé favicon.ico."
     assert not reprise_au_menu(page)
     enregistre(page)
     assert sur_le_disque(d)["window"] == {"title": "Banc", "w": 640, "h": 480, "stop": "arrêter", "kind": "desktop"}
@@ -120,9 +121,10 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
     d = dessine_dans(srv, page, HABILLEE, {"perso.css": STYLE, "perso.js": SCRIPT, "plan.svg": PLAN, "favicon.ico": b"\0\0\1\0"})
     expect(page.locator(".vd-tabs .tb", has_text=re.compile("^Style$"))).to_have_attribute("title", "perso.css : la feuille de style de la vue, que la page charge une fois ses éléments dessinés")
     page.wait_for_function("getComputedStyle(%s.querySelector('.vd-sheet .vue-item[data-key=\"titre\"] .fd-text')).color === 'rgb(0, 0, 255)'" % ARBRE)
-    assert erreurs_dites(page) == [] and fiche(page, "vw-icon").inner_text() == "L'icône de la fenêtre est favicon.ico, dans ce dossier."
+    assert erreurs_dites(page) == [] and fiche(page, "vw-icon").inner_text() == "Icône de la fenêtre : favicon.ico"
     regle(page, "vw-kind", "desktop")
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Dans cette vue : la feuille de style (perso.css), le script (perso.js), un bloc HTML, l'image plan.svg.")
+    expect(fiche(page, "vw-desktop")).to_have_text("Sans perso.css, perso.js, un bloc HTML, plan.svg")
+    assert pourquoi(page, "vw-desktop") == NOTE
     assert "warn" in fiche(page, "vw-desktop").get_attribute("class")
     page.wait_for_function("getComputedStyle(%s.querySelector('.vd-sheet .vue-item[data-key=\"titre\"] .fd-text')).color !== 'rgb(0, 0, 255)'" % ARBRE)
     assert couleur_du_titre(page) == "rgb(24, 34, 46)"                                     # l'encre du thème clair (--ink)
@@ -134,23 +136,29 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
         ["avertissement", vue_ + "le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place."],
         ["avertissement", vue_ + "l'image « plan » (« plan.svg ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. Un cadre vide tient sa place."]]
     assert "kind" not in sur_le_disque(d)["window"]                                        # rien n'est encore enregistré
-    # Les sous-onglets : leur infobulle, et la note au-dessus du texte.
+    # Les sous-onglets : leur infobulle, et ce qui s'écrit au-dessus du texte ; pourquoi, derrière le « ? ».
     sans_effet = {"Style": "perso.css : la feuille de style de la vue, sans effet dans une fenêtre de bureau", "Script": "perso.js : le script de la vue, sans effet dans une fenêtre de bureau",
                   "Aperçu": "La vue, jouée ici sans compiler, dans un navigateur : la fenêtre de bureau la dessine aux mêmes mesures ; un programme simulé lui répond"}
     for nom, bulle in sans_effet.items():
         expect(page.locator(".vd-tabs .tb", has_text=re.compile(f"^{nom}$"))).to_have_attribute("title", bulle)
+    dit = page.locator('[data-key="vd-text-kind"]')
     sous_onglet(page, "Style")
-    expect(page.locator('[data-key="vd-text-kind"]')).to_have_text("La vue a une fenêtre de bureau, sans navigateur : cette feuille de style ne s'y applique pas, et le canevas ne l'applique plus. "
-                                                                   "Elle resservira si la vue reprend la fenêtre du navigateur.")
+    expect(dit).to_have_text("Sans effet dans une fenêtre de bureau")
+    expect(page.locator(".vd-code .fp-head .ask")).to_have_attribute("title", "La vue a une fenêtre de bureau, sans navigateur : cette feuille de style ne s'y applique pas, et le canevas ne "
+                                                                     "l'applique plus. Elle resservira si la vue reprend la fenêtre du navigateur.")
     sous_onglet(page, "Script")
-    expect(page.locator('[data-key="vd-text-kind"]')).to_have_text("La vue a une fenêtre de bureau, sans navigateur : ce script ne s'y exécute pas. Il resservira si la vue reprend la fenêtre du "
-                                                                   "navigateur.")
+    expect(dit).to_have_text("Sans effet dans une fenêtre de bureau")
+    expect(page.locator(".vd-code .fp-head .ask")).to_have_attribute("title", "La vue a une fenêtre de bureau, sans navigateur : ce script ne s'y exécute pas. Il resservira si la vue reprend la "
+                                                                     "fenêtre du navigateur.")
     sous_onglet(page, "Dessin")
     # Les fiches du bloc et de l'image.
     choisit(page, "bloc")
-    expect(fiche(page, "vi-desktop")).to_have_text("La fenêtre de bureau n'a pas de navigateur : ce bloc n'y sera pas dessiné, un cadre vide tiendra sa place.")
+    expect(fiche(page, "vi-desktop")).to_have_text("Un cadre vide dans la fenêtre de bureau")
+    assert pourquoi(page, "vi-desktop") == "Elle n'a pas de navigateur : ce bloc n'y est pas dessiné."
     choisit(page, "plan")
-    expect(fiche(page, "vi-desktop")).to_have_text("La fenêtre de bureau lit les images PNG, BMP et JPEG : celle-ci n'y sera pas dessinée, un cadre vide tiendra sa place.")
+    expect(fiche(page, "vi-id")).to_have_value("plan")
+    expect(fiche(page, "vi-desktop")).to_have_text("Un cadre vide dans la fenêtre de bureau")
+    assert pourquoi(page, "vi-desktop") == "Elle lit les images PNG, BMP et JPEG : celle-ci n'y est pas dessinée."
     choisit(page, "gain")
     assert fiche(page, "vi-desktop").count() == 0
     page.keyboard.press("Escape")
@@ -180,7 +188,7 @@ def test_une_fenetre_de_bureau_prend_tout_ce_qu_on_pose(atelier):  # noqa: F811
         {"id": "arret", "kind": "button", "var": "arrêter", "x": 20, "y": 260, "text": "Arrêter", "dimmed": True}]})
     assert erreurs_dites(page) == [] and fiche(page, "vw-desktop").count() == 0
     regle(page, "vw-kind", "desktop")
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Dans cette vue : un bloc HTML.")
+    expect(fiche(page, "vw-desktop")).to_have_text("Sans un bloc HTML")
     expect(page.locator(".diag")).to_have_count(1)
     assert erreurs_dites(page) == [["avertissement", "La vue web « principale » : le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide "
                                     "tient sa place."]]
@@ -198,7 +206,7 @@ def test_ce_qu_elle_ne_dessinerait_pas_encore(atelier):  # noqa: F811
     dessine_dans(srv, page, {**VUE, "format": 8, "window": {**VUE["window"], "kind": "desktop"}, "items": VUE["items"] + [
         {"id": "devis", "kind": "table", "x": 20, "y": 200, "w": 160, "h": 120}, {"id": "tarif", "kind": "table", "x": 200, "y": 200, "w": 160, "h": 120},
         {"id": "choix", "kind": "tree", "x": 380, "y": 200, "w": 160, "h": 120, "nodes": [{"id": "un", "title": "Un"}]}]})
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas.")
+    expect(fiche(page, "vw-desktop")).to_have_text("Elle montre toute la vue")
     assert "warn" not in (fiche(page, "vw-desktop").get_attribute("class") or "")
     expect(page.locator(".diag", has_text="n'est lié à aucune variable")).to_have_count(3)
     expect(page.locator(".diag", has_text="fenêtre de bureau")).to_have_count(0)
@@ -215,11 +223,13 @@ def test_ce_qu_elle_ne_dessinerait_pas_encore(atelier):  # noqa: F811
     page.reload()
     page.wait_for_selector(".tab.active")
     ouvre_la_vue(page, "Compteur")
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas. Un champ de texte y remplace ce qu'elle ne dessine pas encore : 2 tableurs, un arbre.")
-    assert "warn" in fiche(page, "vw-desktop").get_attribute("class")
+    expect(fiche(page, "vw-desktop")).to_have_text("Un champ de texte pour 2 tableurs, un arbre")
+    assert "warn" in fiche(page, "vw-desktop").get_attribute("class") and pourquoi(page, "vw-desktop") == NOTE + " Un champ de texte y remplace ce qu'elle ne dessine pas encore."
     for nom, dit in (("devis", "un tableur"), ("choix", "un arbre")):
         choisit(page, nom)
-        expect(fiche(page, "vi-desktop")).to_have_text(f"La fenêtre de bureau ne dessine pas encore {dit} : un champ de texte y tiendra sa place.")
+        expect(fiche(page, "vi-id")).to_have_value(nom)
+        expect(fiche(page, "vi-desktop")).to_have_text("Un champ de texte dans la fenêtre de bureau")
+        assert pourquoi(page, "vi-desktop") == f"Elle ne dessine pas encore {dit}."
     choisit(page, "gain")
     expect(fiche(page, "vi-desktop")).to_have_count(0)
     page.keyboard.press("Escape")
@@ -251,8 +261,9 @@ def test_une_page_ecrite_a_la_main_n_a_pas_de_fenetre_de_bureau(atelier):  # noq
     srv, page, _ = atelier
     dessine_dans(srv, page, A_LA_MAIN, {"index.html": PAGE})
     assert fiche_lue(page, "vw-mode", "vw-kind") == ["hand", "desktop"] and [fiche(page, cle).count() for cle in OPTIONS] == [0, 0, 0, 0]
-    expect(fiche(page, "vw-desktop")).to_have_text("Une fenêtre de bureau dessine les éléments de la vue : la page écrite à la main, index.html, ne s'y montre pas, et le projet ne se compile pas "
-                                                   "ainsi. Choisissez la fenêtre du navigateur, ou « Dessinée ici ».")
+    expect(fiche(page, "vw-desktop")).to_have_text("Elle ne montre pas index.html")
+    assert pourquoi(page, "vw-desktop") == ("Une fenêtre de bureau dessine les éléments de la vue : la page écrite à la main ne s'y montre pas, et le projet ne se compile pas ainsi. "
+                                            "Choisissez la fenêtre du navigateur, ou « Dessinée ici ».")
     assert "warn" in fiche(page, "vw-desktop").get_attribute("class")
     expect(page.locator(".diag.error")).to_have_count(1)
     assert erreurs_dites(page) == [["erreur", "La vue web « principale » demande une fenêtre de bureau, que le programme dessine lui-même d'après les éléments de la vue : sa page écrite à la "
@@ -331,7 +342,7 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
                   "L'état et l'apparence dans une fenêtre de bureau", "par son nom de famille", "la fenêtre la penche ou l'épaissit",
                   "Les panneaux, les onglets et les menus dans une fenêtre de bureau", "une barre de menus au bord que vous voulez", "ce n'est pas le menu de Windows",
                   "Les réglages d'une fenêtre de bureau",
-                  "« Croix de la fenêtre » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
+                  "« Croix » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
                   "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau",
                   "« DemoVueBureau » : le banc dans une fenêtre de bureau, avec son icône, un interrupteur et une barre"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
@@ -354,9 +365,9 @@ def test_l_exemple_dans_l_editeur(atelier):  # noqa: F811
     assert not vu["modifie"] and page.locator(".vd-sheet .vue-item.loose, .vd-sheet .vue-item.missing, .vd-sheet .vue-item.unfit").count() == 0
     assert page.evaluate("() => { const f = document.querySelector('.vd-window'); return [f.offsetWidth, f.offsetHeight, document.querySelector('.vd-tag').textContent]; }") == [
         840, 550, "Fenêtre du programme, 840 × 550, à l'échelle, de bureau"]
-    assert fiche_lue(page, "vw-title", "vw-kind", "vw-count", *OPTIONS) == ["Banc de mesure", "desktop", "16 éléments, dont 13 liés à une variable.", "", "", "", ""]
-    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas.")
+    assert fiche_lue(page, "vw-title", "vw-kind", "vw-count", *OPTIONS) == ["Banc de mesure", "desktop", "16 éléments, 13 liés", "", "", "", ""]
+    expect(fiche(page, "vw-desktop")).to_have_text("Elle montre toute la vue")
     assert "warn" not in (fiche(page, "vw-desktop").get_attribute("class") or "")
-    expect(fiche(page, "vw-icon")).to_have_text("L'icône de la fenêtre est favicon.ico, dans ce dossier.")
+    expect(fiche(page, "vw-icon")).to_have_text("Icône de la fenêtre : favicon.ico")
     assert verifie_le_projet(srv, "DemoVueBureau") == []
     assert erreurs_dites(page) == []

@@ -1631,9 +1631,11 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
 
 
 def poignee(page, nid, dy):
-    """Tire la poignée sous un nœud de dy pixels : vingt-deux par ligne."""
-    box = page.locator(f'.node[data-id="{nid}"] .count-grip .hit').bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    """Tire la poignée sous un nœud de dy pixels : vingt-deux par ligne. Sa place se lit d'un coup : le nœud se redessine quand
+    la vérification revient, et bounding_box, qui trouve puis mesure, tombe parfois entre l'ancien et le neuf (None)."""
+    grip = f'.node[data-id="{nid}"] .count-grip .hit'
+    expect(page.locator(grip)).to_have_count(1)
+    x, y = page.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", grip)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x, y + dy / 2, steps=3)
@@ -1656,7 +1658,7 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     expect(inspector(page, "inputs")).to_have_text("3")
     compteur = inspector(page, "inputs").locator("xpath=ancestor::*[contains(@class, 'insp-field')]")
     expect(compteur.locator(".insp-label")).to_have_text("Nombre de réglages")
-    expect(compteur.locator(".insp-hint")).to_have_text("De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
+    expect(compteur.locator(".insp-label")).to_have_attribute("title", "De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
     assert inspector(page, "inputs-less").get_attribute("title") == "Retirer le dernier réglage" and inspector(page, "inputs-more").get_attribute("title") == "Ajouter un réglage"
     inspector(page, "inputs-less").click()
     expect(page.locator('.pin[data-node="P"]')).to_have_count(2)

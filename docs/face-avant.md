@@ -59,6 +59,7 @@ la vraie hauteur de chaque élément — est fait ce soir-là.
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 | Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
+| La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
@@ -691,6 +692,13 @@ design d'un élément neuf, d'après l'image jointe » :
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
 ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
 avant (décisions 391 à 399).
+
+Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
+
+> Améliorer par exemple le design des face-avant car contrairement à la vue web on a pas de bandeau à gauche pour déposer
+> des items (il faudrait uniformiser les vues de design dans la mesure du possible).
+
+C'est fait, sans autre question (décisions 550 à 557).
 
 ## Ses idées et la feuille de route
 
@@ -1844,7 +1852,7 @@ question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui,
      d'onglets (décision 227), les mêmes limites — huit l'un dans l'autre, cent onglets —, le même état et la même
      apparence (décision 236). Ce qu'on a appris dans l'une sert dans l'autre.
 251. **Ils s'ajoutent au clic droit sur la feuille**, comme un texte ou un cadre : « Ajouter un panneau », « Ajouter des
-     onglets ». La face-avant n'a pas de palette. Un panneau arrive titré « Panneau », 240 × 160 ; des onglets, avec
+     onglets » — et, depuis le 30 décembre, de la palette (décision 550). Un panneau arrive titré « Panneau », 240 × 160 ; des onglets, avec
      « Onglet 1 » et « Onglet 2 », 320 × 200.
 252. **Le fichier du VI dit ce qui contient quoi** comme le fait une vue (décision 223) : un élément de `panel.items` —
      celui d'une variable, d'une variable globale, un décor — nomme son conteneur par « in », l'identifiant du décor
@@ -2586,6 +2594,36 @@ ceci près que ce qui avait une hauteur réglée la prend enfin.
      sans rien bouger. Dans les deux fiches, le réglage d'un champ de texte qui s'appelait aussi « Hauteur » — une ligne
      ou plusieurs — s'appelle « Lignes ».
 
+La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
+des vues de design uniformes ; le reste est choisi sans lui.
+
+550. **La palette de la vue web est aussi celle de la face-avant.** Même place — la colonne de gauche, où le diagramme a
+     ses blocs —, mêmes familles, mêmes noms, même recherche, mêmes gestes : un clic pose, un glissé pose où l'on lâche,
+     dans un panneau ou un onglet compris. La face-avant y a ce qu'y a la vue web, sauf les décors propres à une vue :
+     une image de son dossier, un bloc de HTML, les écrans. Le clic droit sur la feuille garde ses lignes.
+551. **Une forme posée sur une face-avant arrive avec sa variable** : locale, au nom de la forme (« Bouton rotatif » :
+     `bouton rotatif`), du type qu'elle montre d'habitude. Son accès est posé sur le diagramme, sous le reste : une
+     lecture pour une commande, une écriture pour un indicateur. Sur une face-avant, un élément sans variable n'existe
+     pas ; et une entrée ou une sortie de plus changerait la signature du VI (décision 66). Un seul Ctrl+Z retire
+     l'élément, l'accès et la variable.
+552. **Dans la vue web, une forme arrive toujours sans variable**, qu'on lui choisit dans sa fiche : la vue est au
+     projet, et poser un cadran n'y change pas un VI.
+553. **Une variable n'a qu'un élément sur une face-avant.** Sa ligne, grisée, le choisit d'un clic, et l'amène où on la
+     lâche. Une vue peut la montrer plusieurs fois : la ligne y compte ses éléments.
+554. **Ce que devient une variable qu'on pose** : une entrée se règle, une sortie se montre ; une variable locale se règle
+     quand le diagramme ne fait que la lire, se montre sinon ; une globale se montre. La fiche change ce rôle.
+555. **Un clic pose à une place libre** de ce qu'on voit — dans la zone de la fenêtre du programme, quand la face-avant
+     en est l'IHM. Poser passe la face-avant en « Modifier » ; tant que le VI tourne, rien ne se pose.
+556. **Le clavier suit ce qu'on vient de poser** : les flèches le déplacent, Suppr le retire, sans cliquer d'abord sur la
+     feuille.
+557. **Des noms plus courts dans les fiches.** Le nœud « Propriétés » garde les siens, et l'explication d'un réglage
+     d'« Apparence » commence par ce nom-là. Les décisions d'avant citent les anciens ; voici ce qui a changé :
+     « Titre de la fenêtre » est « Titre » ; « Contenu de la fenêtre », « Contenu » (« À sa taille », « À l'échelle ») ;
+     « À la fin du diagramme », « À la fin » ; « À la fermeture de la fenêtre », « À la fermeture » ; « Déplacement »,
+     « Position » ; « Variable de l'écran montré », « de l'onglet montré », « de l'article choisi », « Variable » ;
+     « Écran dessiné », « Écran » ; « Son rôle », « Rôle » ; « D'où elles viennent », « Origine » ; « Rang de
+     tabulation », « Rang de Tab » ; « Celle de la forme », « Celle de la fenêtre », « D'office ».
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -2601,6 +2639,11 @@ ceci près que ce qui avait une hauteur réglée la prend enfin.
 
 ## Ouvert
 
+- La palette de la face-avant (décisions 550 à 557), à lui montrer sous son Windows et dans Edge : un cadran pris dans la
+  colonne de gauche, sa variable sur le diagramme, Ctrl+Z ; une ligne déjà posée, qui choisit son élément. Rien de cela
+  n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable
+  locale créée avec la forme (décision 551), quand la vue web n'en crée pas (décision 552) ; les noms courts (décision
+  557).
 - Ses retours sur le nœud « Propriétés » (décisions 190 à 199), à lui montrer sous son Windows : le bloc et son onglet,
   l'ID dans les fiches, la croix ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et
   qu'il peut vouloir autrement : l'ID d'un élément lié à une variable, qui est le nom de sa variable (décision 194) ; un

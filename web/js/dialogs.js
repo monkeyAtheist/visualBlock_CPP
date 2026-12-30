@@ -2,6 +2,7 @@
 // Le menu de pose, ouvert par un clic droit sur la feuille, est dans pose.js.
 
 import { h } from './util.js';
+import { icon } from './icons.js';
 import { typeClass, typeLabel } from './types.js';
 
 const overlays = () => document.getElementById('overlays');
@@ -25,6 +26,9 @@ let closeCurrent = null;
 export function closeMenu() {
   if (closeCurrent) closeCurrent();
 }
+
+// Un menu, une liste ou la bulle d'un « ? » est ouvert : Échap est pour lui, pas pour la fenêtre qui est dessous.
+export const overlayOpen = () => !!closeCurrent;
 
 // Pose un menu ou une liste à l'écran, près du point demandé et sans sortir de la fenêtre.
 export function placeOverlay(el, x, y) {
@@ -92,7 +96,7 @@ function buildMenu(items, parent) {
   const menu = h('div', { class: 'menu' + (parent ? ' sub' : ''), role: 'menu' });
   const marks = items.some((it) => it && typeof it === 'object' && 'checked' in it);
   // La coche est dessinée par la feuille de style : le texte d'une entrée reste son libellé, sans rien devant.
-  const mark = (it) => (marks ? h('span', { class: 'menu-mark' + (it.checked ? ' on' : ''), 'aria-hidden': 'true' }) : null);
+  const mark = (it) => (marks ? h('span', { class: 'menu-mark' + (it.checked ? ' on' : ''), 'aria-hidden': 'true' }) : it.icon ? icon(it.icon) : null);
   let sub = null;         // sous-menu ouvert : { button, el }
   let closing = 0;
   const closeSub = () => {
@@ -415,7 +419,7 @@ function openDialog(title, content, okLabel, danger, onSubmit, single = false, a
         ok));
     const back = h('div', { class: 'backdrop' }, form);
     const onKey = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !overlayOpen()) {
         e.stopPropagation();
         done(null);
       }

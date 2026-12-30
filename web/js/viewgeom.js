@@ -52,7 +52,7 @@ export function sized(rects, dim) {
 }
 
 // Ce qu'un menu propose pour ranger les éléments choisis, en trois groupes : { sides, spreads, sizes }, chacun une liste
-// de lignes { key, label, disabled, action }. chosen : { count, combien sont choisis ; tall, combien d'entre eux ont une
+// de lignes { key, icon, label, disabled, action }. chosen : { count, combien sont choisis ; tall, combien d'entre eux ont une
 // hauteur qui se règle ; framed, il y a une fenêtre où centrer un élément seul ; held, cet élément seul est posé dans un
 // panneau ou dans des onglets, et c'est là qu'il se centre }. act : { align(repère), spread(sens),
 // size(dimension) }. Une ligne est grisée quand elle n'aurait rien à faire : il faut deux éléments pour aligner et pour
@@ -65,12 +65,12 @@ export function arrangeGroups(chosen, act, key) {
   const where = held ? 'son conteneur' : 'la fenêtre';
   const side = ([id, label]) => {
     const centring = id === 'center' || id === 'middle';
-    return { key: `${key}-align-${id}`, label: alone && centring ? `${label} dans ${where}` : label, disabled: !(count >= 2 || (alone && centring)), action: () => act.align(id) };
+    return { key: `${key}-align-${id}`, icon: 'align-' + id, label: alone && centring ? `${label} dans ${where}` : label, disabled: !(count >= 2 || (alone && centring)), action: () => act.align(id) };
   };
   return {
     sides: SIDES.map(side),
-    spreads: SPREADS.map(([way, label]) => ({ key: `${key}-spread-${way}`, label, disabled: count < 3, action: () => act.spread(way) })),
-    sizes: SIZES.map(([dim, label]) => ({ key: `${key}-size-${dim}`, label, disabled: (dim === 'h' ? tall : count) < 2, action: () => act.size(dim) })),
+    spreads: SPREADS.map(([way, label]) => ({ key: `${key}-spread-${way}`, icon: 'spread-' + way, label, disabled: count < 3, action: () => act.spread(way) })),
+    sizes: SIZES.map(([dim, label]) => ({ key: `${key}-size-${dim}`, icon: 'size-' + dim, label, disabled: (dim === 'h' ? tall : count) < 2, action: () => act.size(dim) })),
   };
 }
 

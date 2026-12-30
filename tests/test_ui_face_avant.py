@@ -136,7 +136,7 @@ def test_commutateur_et_disposition(app):
     expect(item(page, "n6").locator(".fe")).to_have_class(re.compile(r"\bfe-indicator\b"))
     expect(item(page, "n1").locator(".fe-label")).to_have_text("a")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Face-avant du VI « Moyenne »")
-    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("2 commandes, 1 indicateur.")
+    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("2 commandes, 1 indicateur")
     # Ctrl+E : de l'une à l'autre.
     page.keyboard.press("Control+e")
     expect(page.locator("#face")).to_be_hidden()
@@ -401,7 +401,8 @@ def test_modifier_la_face_avant(app):
     page.mouse.click(b["x"] + 4, b["y"] + 4)
     page.keyboard.up("Shift")
     expect(page.locator(".face-item.selected")).to_have_count(2)
-    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("2 éléments choisis : les flèches les déplacent, Suppr les retire.")
+    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("2 éléments choisis")
+    expect(page.locator('#inspector [data-key="face-count"]')).to_have_attribute("title", "Les flèches les déplacent, Suppr les retire.")
     page.keyboard.press("Escape")
     expect(page.locator(".face-item.selected")).to_have_count(0)
     # Suppr retire « pas » : l'entrée reste au VI, sa commande n'est plus montrée.
@@ -409,7 +410,7 @@ def test_modifier_la_face_avant(app):
     page.keyboard.press("Delete")
     expect(item(page, "pas")).to_have_count(0)
     assert page.locator(".face-item").count() == 5
-    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("3 commandes, 2 indicateurs.")
+    expect(page.locator('#inspector [data-key="face-count"]')).to_have_text("3 commandes, 2 indicateurs")
     # Annuler, refaire.
     page.keyboard.press("Control+z")
     expect(item(page, "pas")).to_have_count(1)
@@ -518,7 +519,7 @@ def test_ranger_les_elements(app):
         "gain": [40, 30, 150], "arreter": [40, 100, 120], "pas": [40, 150, 150], "total": [40, 220, 150], "produit": [340, 30, 150], "tours": [340, 100, 150]}
     assert depart["offices"] == list(depart["places"]) and depart["choisis"] == []
     compte = page.locator('#inspector [data-key="face-count"]')
-    choisis = lambda n: f"{n} éléments choisis : les flèches les déplacent, Suppr les retire."  # noqa: E731
+    choisis = lambda n: f"{n} éléments choisis"  # noqa: E731
     autres = lambda vu, *sauf: {nom: p for nom, p in vu["places"].items() if nom not in sauf}  # noqa: E731
     # « Aligner… » n'est à la barre qu'en « Modifier », où les éléments se choisissent ; rien de choisi, il ne sert pas.
     expect(page.locator("#face-align")).to_have_count(0)
@@ -566,7 +567,7 @@ def test_ranger_les_elements(app):
 
     # Par la fiche de plusieurs éléments choisis : les mêmes gestes, sans celui qui n'aurait rien à faire.
     expect(compte).to_have_text(choisis(3))
-    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.textContent])") == [
+    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
         ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"],
         ["fa-size-h", "Même hauteur"]]
@@ -761,7 +762,9 @@ def test_decors_et_variables_locales(app):
     # Retirer : la locale quitte la face-avant, le décor disparaît ; ce qui reste suffit au VI.
     modifier(page)
     choisit(page, "memo")
-    page.locator("#inspector button", has_text="Retirer de la face-avant").click()
+    retirer = page.locator('#inspector [data-key="fa-del"]')
+    assert (retirer.inner_text(), retirer.get_attribute("title")) == ("Retirer", "Retirer de la face-avant")
+    retirer.click()
     expect(item(page, "memo")).to_have_count(0)
     b = box_of(texte)
     page.mouse.click(b["x"] + 3, b["y"] + 3)
@@ -772,7 +775,9 @@ def test_decors_et_variables_locales(app):
     assert [i.get("var") or i["id"] for i in items] == ["seuil", "d1"], items
     # « Montrer sur le diagramme » : le nœud de la variable, choisi.
     choisit(page, "seuil")
-    page.locator("#inspector button", has_text="Montrer sur le diagramme").click()
+    montrer = page.locator('#inspector [data-key="fa-show"]')
+    assert montrer.get_attribute("aria-label") == "Montrer sur le diagramme"
+    montrer.click()
     expect(page.locator("#face")).to_be_hidden()
     expect(page.locator('.node.selected[data-id="rs"]')).to_have_count(1)
 
@@ -1144,7 +1149,8 @@ def test_refus_sans_element_et_aide(app):
     ecrit(srv, page, "Sans", {"Main": (noeuds, [wire(1, ("rx", "out"), ("wy", "in"))], variables), "Faux": faux})
     face(page)
     assert page.locator(".face-item").count() == 2
-    expect(page.locator('#inspector [data-key="face-less"]')).to_have_text("Sans élément : « file » (file d'attente d'entiers (I32)). Elle part non créée quand le VI s'exécute seul.")
+    expect(page.locator('#inspector [data-key="face-less"]')).to_have_text("Sans élément : « file »")
+    expect(page.locator('#inspector [data-key="face-less"]')).to_have_attribute("title", "« file » : file d'attente d'entiers (I32). Elle part non créée quand le VI s'exécute seul.")
     execute(page)
     assert lu(page, "y") == "3"
     # Une erreur dans le diagramme (un nombre vers une chaîne) : rien ne part, la console dit pourquoi.

@@ -138,7 +138,7 @@ def test_la_liste_de_completion_suit_le_champ_qui_defile(app):
     activate(page, "DemoGenerique")
     open_vi(page, "Main", project="DemoGenerique")
     idle(page)
-    page.locator('.node[data-id="n1"] .code-text').dblclick()
+    page.locator('.node[data-id="n1"] .nt-code').last.dblclick()   # une ligne : entre deux, la souris est sur le bloc
     editor = page.locator("textarea.inline-edit.cpp")
     expect(editor).to_be_focused()
     page.keyboard.press("Control+End")
@@ -188,7 +188,7 @@ def test_completion_des_vi_dans_un_noeud_de_code(app):
     activate(page, "DemoGenerique")
     open_vi(page, "Main", project="DemoGenerique")
     idle(page)                                                    # la vérification du projet est revenue : c'est d'elle que viennent ses VI
-    page.locator('.node[data-id="n1"] .code-text').dblclick()
+    page.locator('.node[data-id="n1"] .nt-code').last.dblclick()   # une ligne : entre deux, la souris est sur le bloc
     editor = page.locator("textarea.inline-edit.cpp")
     expect(editor).to_be_focused()
     page.keyboard.press("Control+End")
@@ -204,7 +204,7 @@ def test_completion_des_vi_dans_un_noeud_de_code(app):
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(editor).to_have_count(0)
-    page.locator('.node[data-id="n1"] .code-text').dblclick()
+    page.locator('.node[data-id="n1"] .nt-code').last.dblclick()   # une ligne : entre deux, la souris est sur le bloc
     expect(editor).to_be_focused()
     page.keyboard.press("Control+End")
     page.keyboard.press("Enter")

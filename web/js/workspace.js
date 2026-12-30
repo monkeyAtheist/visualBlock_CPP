@@ -8,6 +8,7 @@
 import { h } from './util.js';
 import { api } from './api.js';
 import { askForm, nameError } from './dialogs.js';
+import { plain } from './toolbox.js';
 import { browseFiles, startOf, baseName } from './filebrowser.js';
 
 export { baseName };
@@ -95,51 +96,78 @@ export async function pickNewWorkspace() {
   return picked ? { path: picked.path } : null;
 }
 
-// Fait choisir un projet d'exemple et le nom qu'il portera dans le workspace.
-// taken : noms des projets du workspace. Renvoie { example, name } ou null.
+// Fait choisir un projet d'exemple et le nom qu'il portera dans le workspace : à gauche les noms, avec une recherche qui lit
+// aussi les descriptions ; à droite, ce que fait celui qui est choisi. Le clavier ne quitte pas la recherche : ses flèches
+// changent d'exemple, Entrée l'ajoute, comme un double clic. taken : noms des projets du workspace. Renvoie { example, name }
+// ou null.
 export async function askExample(taken) {
   const { examples } = await api.examples();
   if (!examples.length) return null;
-  let chosen = examples[0].name;
-  let name = freeName(chosen, taken);
+  let chosen = null;
   let edited = false;    // le nom proposé suit l'exemple choisi tant qu'on ne l'a pas retouché
-  let error = '';
+  const name = h('input', {
+    type: 'text', class: 'field', spellcheck: 'false', autocomplete: 'off', dataset: { key: 'name' },
+    oninput: () => {
+      edited = true;
+    },
+  });
+  const about = h('div', { class: 'example-about', 'aria-live': 'polite' });
+  const none = h('p', { class: 'empty-note', hidden: true }, 'Aucun exemple ne correspond.');
+  const error = h('div', { class: 'field-error', role: 'alert' });
+  const rows = examples.map((ex) => {
+    const row = { ex, said: plain(`${ex.name} ${ex.description || ''}`) };
+    row.radio = h('input', { type: 'radio', name: 'example', value: ex.name, onchange: () => choose(row) });
+    row.root = h('label', {
+      class: 'example-row', dataset: { example: ex.name }, ondblclick: (e) => e.currentTarget.closest('form').requestSubmit(),
+    }, row.radio, h('span', { class: 'example-name' }, ex.name));
+    return row;
+  });
+  const choose = (row) => {
+    chosen = row;
+    for (const r of rows) r.root.classList.toggle('chosen', r === row);
+    if (row) row.radio.checked = true;
+    about.replaceChildren(...(row ? [h('h4', {}, row.ex.name), h('p', {}, row.ex.description || 'Sans description.')] : []));
+    if (!edited) name.value = row ? freeName(row.ex.name, taken) : '';
+    error.textContent = '';
+    row?.root.scrollIntoView({ block: 'nearest' });
+  };
+  const shown = () => rows.filter((r) => !r.root.hidden);
+  // Chaque mot compte, où qu'il soit. L'exemple choisi le reste tant que la recherche le montre ; sinon, le premier dont le
+  // nom répond, ou à défaut le premier de la liste.
+  const filter = () => {
+    const words = plain(search.value).split(/\s+/).filter(Boolean);
+    for (const r of rows) r.root.hidden = !words.every((w) => r.said.includes(w));
+    const left = shown();
+    none.hidden = left.length > 0;
+    choose(left.includes(chosen) ? chosen : left.find((r) => words.every((w) => plain(r.ex.name).includes(w))) || left[0] || null);
+  };
+  const search = h('input', {
+    type: 'search', class: 'field', placeholder: 'Rechercher un exemple', 'aria-label': 'Rechercher un exemple', spellcheck: 'false', autocomplete: 'off',
+    dataset: { key: 'search' }, oninput: filter,
+    onkeydown: (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const left = shown();
+      const next = left[left.indexOf(chosen) + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (next) choose(next);
+    },
+  });
+  choose(rows[0]);
   return askForm({
     title: 'Ajouter un exemple',
     okLabel: 'Ajouter au workspace',
     wide: true,
-    build: (refresh) => [
-      h('div', { class: 'example-list', role: 'radiogroup', 'aria-label': 'Projets d\'exemple' }, examples.map((ex) => h('label', {
-        class: 'example-row' + (ex.name === chosen ? ' chosen' : ''), dataset: { example: ex.name },
-      },
-      h('input', {
-        type: 'radio', name: 'example', value: ex.name, checked: ex.name === chosen ? true : null, dataset: { key: 'ex-' + ex.name },
-        onchange: () => {
-          chosen = ex.name;
-          if (!edited) name = freeName(chosen, taken);
-          error = '';
-          refresh();
-        },
-      }),
-      h('span', { class: 'example-name' }, ex.name),
-      h('span', { class: 'example-text' }, ex.description || '')))),
-      h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet dans le workspace'),
-        h('input', {
-          type: 'text', class: 'field', value: name, spellcheck: 'false', autocomplete: 'off', dataset: { key: 'name' },
-          oninput: (e) => {
-            name = e.target.value.trim();
-            edited = true;
-          },
-        })),
-      h('div', { class: 'field-error', role: 'alert' }, error),
+    build: () => [
+      h('div', { class: 'example-pick' }, search,
+        h('div', { class: 'example-list', role: 'radiogroup', 'aria-label': 'Projets d\'exemple' }, rows.map((r) => r.root), none), about),
+      h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet dans le workspace'), name),
+      error,
     ],
     submit: () => {
-      error = nameError(name) || (taken.some((n) => n.toLowerCase() === name.toLowerCase()) ? 'Un projet porte déjà ce nom.' : '');
-      if (error) {
-        document.querySelector('.dialog .field-error').textContent = error;
-        return undefined;
-      }
-      return { example: chosen, name };
+      const said = name.value.trim();
+      error.textContent = !chosen ? 'Choisissez un exemple.'
+        : nameError(said) || (taken.some((n) => n.toLowerCase() === said.toLowerCase()) ? 'Un projet porte déjà ce nom.' : '');
+      return error.textContent ? undefined : { example: chosen.ex.name, name: said };
     },
   });
 }

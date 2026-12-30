@@ -209,7 +209,7 @@ def test_une_commande_tient_au_vi_par_son_vi_de_rappel(app):  # noqa: F811
     expect(page.locator("#face")).to_be_visible()
     expect(element(page, "v:stop")).to_have_class(re.compile(r"\bselected\b"))
     expect(inspector(page, "fa-on")).to_have_value("Quitter")
-    expect(page.locator("#inspector button", has_text="Montrer sur le diagramme")).to_have_count(0)
+    expect(inspector(page, "fa-show")).to_have_count(0)
     # Une commande que le diagramme lit n'a rien à craindre : son VI de rappel retiré, elle reste, et l'on ne dit rien.
     choisit(page, "v:gain")
     inspector(page, "fa-on").select_option("")
@@ -236,8 +236,8 @@ def test_une_commande_tient_au_vi_par_son_vi_de_rappel(app):  # noqa: F811
     assert [v["name"] for v in saved_vi(srv, "Banc", "Main")["variables"]] == ["gain", "code", "fermée"] and enregistres(srv) == {"g1": "Doubler", "gain": "Doubler"}
     # Une commande que le diagramme lit : la face-avant la retire sans qu'elle quitte le VI, et garde son VI de rappel.
     choisit(page, "v:gain")
-    expect(page.locator("#inspector button", has_text="Montrer sur le diagramme")).to_have_count(1)
-    page.locator("#inspector button", has_text="Montrer sur le diagramme").click()
+    expect(inspector(page, "fa-show")).to_have_attribute("title", "Montrer sur le diagramme")
+    inspector(page, "fa-show").click()
     expect(page.locator('.node.k-var.selected[data-id="rg"]')).to_have_count(1)
     acces = page.locator("#inspector .insp-pins", has=page.locator(".insp-sub", has_text="Accès à cette variable")).locator("button.insp-pin")
     expect(acces).to_have_count(2)
@@ -1029,7 +1029,7 @@ def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     # Dans la palette de gauche, la famille « IHM » suit la console, d'un seul tenant.
-    familles = page.locator(".pal-group > span:nth-child(2)").all_inner_texts()
+    familles = page.locator("#palette .sec-name").all_inner_texts()
     rang = familles.index("Console")
     assert familles[rang:rang + 3] == ["Console", "IHM", "Système"] and familles.count("IHM") == 1, familles
     trois = ["Exécuter l'IHM", "Traiter les événements", "Quitter l'IHM"]

@@ -546,9 +546,9 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
                           "vi-zones", "vi-zone-set", "vi-zone-set-none", "vi-zone-set-rise", "vi-zone-set-fall", "vi-zone-set-cold", "vi-zone-set-band", "vi-zone-add",
                           "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
                           "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
-                          "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
+                          "vi-place", "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
     assert fiche_lue(page, "vi-kind", "vi-min", "vi-max", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark") == ["gauge", "", "", "", "1", "1", "", ""]
-    assert choix_de(page, "vi-color") == ["Celle du type", "Vert", "Rouge", "Orange", "Bleu", "Autre…"] and choix_de(page, "vi-scale") == ["Oui", "Non"]
+    assert choix_de(page, "vi-color") == ["D'office", "Vert", "Rouge", "Orange", "Bleu", "Autre…"] and choix_de(page, "vi-scale") == ["Oui", "Non"]
     assert dessine(page, "cadran1") == {"echelle": ["0", "20", "40", "60", "80", "100"], "zones": [], "repere": 0, "chiffres": 1, "couleur": "", "forme": "gauge", "debout": False}
     # L'échelle, sa couleur, son repère.
     regle(page, "vi-max", 50)
@@ -942,7 +942,7 @@ def test_l_aide_dit_les_formes_nouvelles(app):
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
     for texte in ("un bouton lumineux, un interrupteur, à bascule ou à levier", "Un cadran, un bouton rotatif, une barre, un réservoir, un thermomètre",
-                  "Une barre n'est graduée que si on le demande", "« Zones de couleur »", "« + Zone » ajoute une zone", "quatre jeux tout faits", "« Sens »", "Tourner un bouton rotatif",
+                  "Une barre n'est graduée que si on le demande", "« Zones de couleur »", "« Zone » ajoute une zone", "quatre jeux tout faits", "« Sens »", "Tourner un bouton rotatif",
                   "Page précédente et Page suivante de dix", "« Autre… », qui s'écrit #c00000", "Un grand afficheur"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()

@@ -27,6 +27,7 @@ function choice(id, options, value) {
   return el;
 }
 const labelled = (text, control, cls = '') => h('label', { class: 'ic-field' + (cls ? ' ' + cls : '') }, h('span', {}, text), control);
+const ticked = (box, text, title = null) => h('label', { class: 'ic-check', title }, box, text);
 
 // Une ressource VISA de port série : ses réglages s'appliquent.
 const serialResource = (address) => /^(asrl|com)/i.test(address.trim());
@@ -68,18 +69,18 @@ export function consolePanel({ workspace, profile, onState = () => {} }) {
   const connect = h('button', { type: 'button', class: 'btn primary' }, 'Connecter');
   const disconnect = h('button', { type: 'button', class: 'btn' }, 'Déconnecter');
 
-  const tcpFields = h('div', { class: 'ic-row' }, labelled('Port TCP', port));
-  const serialFields = h('div', { class: 'ic-row' },
+  // À qui l'on parle, et le bouton qui ouvre la session, sur la première ligne ; dessous, les réglages de la liaison.
+  const tcpField = labelled('Port TCP', port, 'narrow');
+  const serialFields = h('div', { class: 'ic-row ic-serial' },
     labelled('Débit (bauds)', rate), rates, labelled('Bits de données', bits), labelled('Bits de stop', stop), labelled('Parité', parity),
-    labelled('Contrôle de flux', flow), labelled('DTR', h('span', { class: 'ic-check' }, dtr, 'levée'), 'narrow'),
-    labelled('RTS', h('span', { class: 'ic-check' }, rts, 'levée'), 'narrow'));
+    labelled('Contrôle de flux', flow), ticked(dtr, 'DTR levée', 'La ligne DTR, levée à l\'ouverture du port'), ticked(rts, 'RTS levée', 'La ligne RTS, levée à l\'ouverture du port'));
   const settings = h('fieldset', { class: 'ic-settings' },
     h('legend', {}, 'Session'),
-    h('div', { class: 'ic-row' }, labelled('Liaison', link), labelled('Adresse ou ressource', h('span', { class: 'ic-address' }, address, search), 'wide'), found),
-    tcpFields, serialFields,
+    h('div', { class: 'ic-row' }, labelled('Liaison', link, 'link'), labelled('Adresse ou ressource', h('span', { class: 'ic-address' }, address, search), 'wide'), found,
+      tcpField, connect, disconnect),
+    serialFields,
     h('div', { class: 'ic-row' }, labelled('Délai (ms)', timeout), labelled('Terminaison des commandes', tx), labelled('Terminaison des réponses', rx),
-      labelled('Lignes vides', h('span', { class: 'ic-check' }, skip, 'sautées'), 'narrow')),
-    h('div', { class: 'ic-row ic-actions' }, connect, disconnect));
+      ticked(skip, 'Sauter les lignes vides')));
 
   // --- ligne de commande ---
   const mode = choice('ic-mode', MODES, 'query');
@@ -148,7 +149,7 @@ export function consolePanel({ workspace, profile, onState = () => {} }) {
   function update() {
     const connected = !!state.connected;
     const serial = link.value === 'serial' || (link.value === 'visa' && serialResource(address.value));
-    tcpFields.hidden = link.value !== 'tcp';
+    tcpField.hidden = link.value !== 'tcp';
     serialFields.hidden = !serial;
     search.hidden = link.value === 'tcp';
     // « Fin de message » n'existe qu'avec VISA.
@@ -156,20 +157,20 @@ export function consolePanel({ workspace, profile, onState = () => {} }) {
     if (link.value !== 'visa' && rx.value === '') rx.value = '\n';
     for (const c of [link, address, search, port, rate, bits, stop, parity, flow, dtr, rts, timeout, tx, rx, skip]) c.disabled = busy || connected;
     connect.disabled = busy || connected;
+    connect.hidden = connected;
     disconnect.disabled = busy || !connected;
+    disconnect.hidden = !connected;
     const needsText = !['read', 'clear'].includes(mode.value);
     command.disabled = busy || !needsText;
     append.disabled = busy || !needsText;
     mode.disabled = busy;
     send.disabled = busy || !connected || (needsText && !command.value.trim());
-    const c = state.config;
-    status.textContent = busy ? 'opération en cours…'
-      : connected ? `connecté : ${c.type === 'tcp' ? `${c.address}:${c.port}` : c.address}` : 'déconnecté';
-    status.className = 'ic-status' + (connected ? ' on' : '');
+    // Connecté ou non, et à quoi : l'en-tête de la fenêtre le dit.
+    status.textContent = busy ? 'opération en cours…' : '';
     if (prepared && prepared.text !== command.value) prepared = null;
     notice.textContent = !prepared ? ''
       : prepared.command.allowExecution ? `${prepared.command.label} — ${VERIFICATION[prepared.command.verification]}.`
-        : `${prepared.command.label} — ${VERIFICATION[prepared.command.verification].toLowerCase()} : vérifiez dans la documentation de l'instrument ce que fait cette commande avant de l'envoyer.`;
+        : `${prepared.command.label} — ${VERIFICATION[prepared.command.verification].toLowerCase()} : à vérifier dans la documentation de l'instrument avant de l'envoyer.`;
     notice.className = 'ic-notice' + (prepared && !prepared.command.allowExecution ? ' warn' : '');
   }
 

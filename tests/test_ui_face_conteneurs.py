@@ -234,7 +234,8 @@ def test_ajouter_un_panneau_et_des_onglets(app):
     expect(page.locator("#inspector .insp-kind")).to_have_text("Décor de la face-avant")
     assert page.locator("#inspector .insp-title, #inspector h2, #inspector h3").first.inner_text().startswith("Panneau")
     assert champ(page, "id").input_value() == "Panneau1" and champ(page, "text").input_value() == "Panneau"
-    expect(champ(page, "panel-hint")).to_contain_text("Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille.")
+    expect(champ(page, "held")).to_have_text("Vide")
+    expect(champ(page, "held")).to_have_attribute("title", re.compile("^Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille"))
     b = box_of(boite(page, "d:d1"))
     assert sur_la_feuille(page, "d:d1") == (520, 60) and (round(b["width"]), round(b["height"])) == (240, 160)
     regle(page, "text", "Mesures")
@@ -246,7 +247,7 @@ def test_ajouter_un_panneau_et_des_onglets(app):
     b = box_of(boite(page, "d:d2"))
     assert sur_la_feuille(page, "d:d2") == (520, 260) and (round(b["width"]), round(b["height"])) == (320, 200)
     assert onglets_lus(page, "d:d2") == {"barre": [["Onglet 1", "onglet1", True, False], ["Onglet 2", "onglet2", False, False]], "montre": ["onglet1"]}
-    expect(champ(page, "pages-count")).to_contain_text("2 onglets. Celui-ci a 0 élément : un élément y entre quand on le lâche dedans.")
+    expect(champ(page, "pages-count")).to_have_text("2 onglets ; ici, 0 élément")
     assert champ(page, "id").input_value() == "Onglets1"
     regle(page, "id", "vues")
     assert champ(page, "id").input_value() == "vues"
@@ -378,25 +379,26 @@ def test_choisir_dans_un_conteneur(app):
 
 
 def test_la_fiche_des_onglets(app):
-    """La fiche d'onglets : combien ils sont, et ce que porte celui qu'on voit ; « Onglet montré » en change sur la
+    """La fiche d'onglets : combien ils sont, et ce que porte celui qu'on voit ; « Onglet » en change sur la
     feuille ; son titre, son nom — refusé s'il ne convient pas ou s'il est pris —, que suivent les éléments posés sur lui ;
     « Ajouter », « Vers le début », « Vers la fin » ; « Supprimer » retire l'onglet avec ce qui est posé sur lui, et se
-    grise pour le dernier ; « Barre d'onglets » la met en haut, en bas, sur un côté, ou la cache."""
+    grise pour le dernier ; « Barre » la met en haut, en bas, sur un côté, ou la cache."""
     srv, page = app
     elements_ = [e for e in ELEMENTS if e.get("var") != "memo"] + [{"var": "memo", "in": "d2", "x": 200, "y": 20}]   # « mémo » ne dit pas son onglet : le premier
     journal = ouvre(srv, page, vis={"Main": boucle(elements_)})
     prend(page, "d:d2", -20, 10)                                                  # par leur barre, à côté des onglets
     expect(boite(page, "d:d2")).to_have_class(re.compile(r"\bselected\b"))
     expect(page.locator("#inspector .insp-kind")).to_have_text("Décor de la face-avant")
-    expect(champ(page, "pages-count")).to_contain_text("3 onglets. Celui-ci a 3 éléments : un élément y entre quand on le lâche dedans.")
+    expect(champ(page, "pages-count")).to_have_text("3 onglets ; ici, 3 éléments")
+    expect(champ(page, "pages-count")).to_have_attribute("title", re.compile("^Un élément entre dans l'onglet montré quand on le lâche dedans"))
     assert champ(page, "pages").locator("option").all_inner_texts() == ["1. Mesures", "2. Total", "3. vide"]
     assert [champ(page, c).input_value() for c in ("pages", "pages-title", "pages-id", "side", "pages-var")] == ["mesures", "Mesures", "mesures", "top", ""]
     expect(champ(page, "pages-first")).to_be_disabled()
     expect(champ(page, "pages-last")).to_be_enabled()
-    # « Onglet montré » change l'onglet que la feuille montre.
+    # « Onglet » change l'onglet que la feuille montre.
     regle(page, "pages", "vide")
     montre(page, "d:d2", "vide")
-    expect(champ(page, "pages-count")).to_contain_text("3 onglets. Celui-ci a 1 élément : ")
+    expect(champ(page, "pages-count")).to_have_text("3 onglets ; ici, 1 élément")
     assert [champ(page, c).input_value() for c in ("pages", "pages-title", "pages-id")] == ["vide", "", "vide"]
     expect(champ(page, "pages-last")).to_be_disabled()
     # Son titre, puis son nom : le panneau posé sur lui le suit.
@@ -417,7 +419,7 @@ def test_la_fiche_des_onglets(app):
     # « Ajouter » : un onglet de plus, après les autres, montré.
     champ(page, "pages-add").click()
     montre(page, "d:d2", "onglet4")
-    expect(champ(page, "pages-count")).to_contain_text("4 onglets. Celui-ci a 0 élément : ")
+    expect(champ(page, "pages-count")).to_have_text("4 onglets ; ici, 0 élément")
     assert [champ(page, c).input_value() for c in ("pages", "pages-title", "pages-id")] == ["onglet4", "Onglet 4", "onglet4"]
     # « Vers le début », trois fois : il devient le premier. Ce qui ne disait pas son onglet était sur le premier : il le
     # dit maintenant, pour y rester.
@@ -459,7 +461,7 @@ def test_la_fiche_des_onglets(app):
         champ(page, "pages-del").click()
         expect(boite(page, "d:d2").locator(":scope > .fd-tabs > .fd-tabs-strip > .fd-tab")).to_have_count(reste)
     expect(champ(page, "pages-del")).to_be_disabled()
-    assert champ(page, "pages-del").get_attribute("title") == "Des onglets en ont au moins un"
+    assert champ(page, "pages-del").get_attribute("title") == "Supprimer : des onglets en ont au moins un"
     assert journal == []
 
 
@@ -1046,7 +1048,7 @@ def test_l_aide_dit_les_conteneurs(app):
                   "deux décors qui contiennent d'autres éléments ; « Ajouter un panneau », « Ajouter des onglets », au clic droit sur la feuille",
                   "lâcher un élément dessus l'y fait entrer — sur l'onglet que la feuille montre —, le lâcher sur la feuille l'en sort",
                   "retire ce qu'ils contiennent, et le dit",
-                  "« Onglet montré » choisit celui que la feuille montre, comme un clic sur sa barre",
+                  "« Onglet » choisit celui que la feuille montre, comme un clic sur sa barre",
                   "une variable que la face-avant montre — un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom",
                   "posé dans un panneau ou dans des onglets, il se centre dans leur intérieur"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
