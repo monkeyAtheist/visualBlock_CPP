@@ -2,6 +2,8 @@
 // Servent au panneau des propriétés et aux boîtes de dialogue.
 
 import { h } from './util.js';
+import { ask } from './ask.js';
+import { barButton, barGroup } from './bar.js';
 import { closeEditorPopups } from './editor.js';
 import {
   isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, isUnarrayable, INT_BASES,
@@ -71,23 +73,62 @@ export function rebuild(root, render) {
   el.focus();
 }
 
-// Un champ : son nom, sa commande, et ce qu'il règle (hint). Depuis la 0.44, l'indication se lit au survol, du nom (souligné
-// de points) comme de la commande : la fiche ne montre que les réglages. shown : une indication qui dit un état, ou ce
-// qui manque (« en ce moment… », « aucune macro… »), reste visible sous la commande, comme un texte qui n'en est pas un.
+const FILLED = 'input, select, textarea';
+const LONG_CHOICE = 18;   // ce qu'une liste montre d'un choix, à côté de son nom, dans une fiche de largeur ordinaire
+let fields = 0;   // les réglages dessinés depuis l'ouverture : de quoi donner à chaque commande un identifiant que nulle autre n'a
+
+// Un réglage : son nom à gauche, de quoi le changer à droite. hint : ce qu'il règle, derrière un « ? » que montre la ligne
+// quand on s'en approche ; il se lit aussi au survol du nom et de la commande. shown : une indication qui dit un état, ou ce
+// qui manque (« en ce moment… », « aucune macro… »), reste écrite sous la commande, comme un texte qui n'en est pas un.
+// Une commande qui a besoin de place prend toute la largeur, son nom au-dessus : un texte de plusieurs lignes, une liste dont un
+// choix ne tiendrait pas à côté du nom, ce qui porte la classe « broad », et un nom trop long pour deux lignes.
 export function field(label, control, hint, shown = false) {
   const tip = hint && !shown && typeof hint === 'string' ? hint : null;
-  if (tip && control && control.nodeType === 1 && !control.title) control.title = tip;
-  return h('label', { class: 'insp-field' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), control,
+  const el = control && control.nodeType === 1 ? control : null;
+  if (tip && el && !el.title) el.title = tip;
+  // Le nom désigne la commande, pas le « ? » qui la précède : un clic sur le nom y mène, et c'est lui qu'annonce un lecteur
+  // d'écran ; avec ce que dit la case, si c'en est une (« Condition », « Continuer si vrai »).
+  const own = el && (el.matches(FILLED) ? el : el.querySelector(FILLED));
+  const broad = !!el && (String(label).length > 30 || el.matches('textarea, .broad') || !!el.querySelector('textarea, .broad')
+    || [...(own?.options || [])].some((o) => o.text.length > LONG_CHOICE));
+  if (own) {
+    own.id ||= 'field-' + (++fields);
+    const check = own.closest('.insp-check');
+    if (check) check.id = own.id + '-check';
+    if (!own.getAttribute('aria-label')) own.setAttribute('aria-labelledby', own.id + '-name' + (check ? ' ' + check.id : ''));
+  }
+  return h('label', { class: 'insp-field' + (broad ? ' broad' : ''), for: own?.id },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), id: own ? own.id + '-name' : null, title: tip }, label),
+      tip ? ask(tip, { label, quiet: true }) : null), control,
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
 }
 
+// Un réglage fait de plusieurs commandes — des cases à cocher, des lignes qu'on ajoute et qu'on retire — : son nom au-dessus,
+// sur toute la largeur. key : sa clé (data-key).
+export function fieldGroup(key, label, hint, ...controls) {
+  return h('div', { class: 'insp-field broad', role: 'group', 'aria-label': label, 'data-key': key },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (hint ? ' has-tip' : ''), title: hint || null }, label), hint ? ask(hint, { label, quiet: true }) : null), controls);
+}
+
+// Une ligne de la fiche qui n'est pas un réglage : un compte, un état, ce qui manque. Quelques mots ; ce qui les explique
+// tient derrière un « ? » (ask.js), à côté du texte et non dedans. key : sa clé (data-key) ; warn : quelque chose ne va pas.
+export function remark(key, text, why = '', { warn = false } = {}) {
+  const said = h('p', { class: 'insp-hint' + (warn ? ' warn' : ''), 'data-key': key || null, title: why || null }, text);
+  return why ? h('div', { class: 'insp-said' }, said, ask(why, { label: text })) : said;
+}
+
+// Les boutons d'une liste qui se règle ligne à ligne — des écrans, des onglets, des colonnes, des branches, des menus — : une
+// rangée, en groupes (bar.js, barGroup) : ajouter, déplacer, retirer.
+export const listTools = (...groups) => h('div', { class: 'insp-tools' }, groups.filter(Boolean));
+
 // Les boutons d'une fiche qui rangent plusieurs éléments choisis, d'après les groupes d'un menu (viewgeom.js,
 // arrangeGroups) : les mêmes gestes, sous les mêmes noms, une rangée par groupe — les trois repères en X, les trois en Y,
-// répartir, même taille. Un geste qui n'aurait rien à faire n'a pas de bouton.
+// répartir, même taille. Des pictogrammes : le nom de chacun se lit au survol. Un geste qui n'aurait rien à faire n'a pas
+// de bouton.
 export function arrangeButtons(groups) {
   const row = (lines) => {
     const live = lines.filter((line) => !line.disabled);
-    return live.length ? h('div', { class: 'insp-actions' }, live.map((line) => h('button', { type: 'button', 'data-key': line.key, onclick: line.action }, line.label))) : null;
+    return live.length ? barGroup('', live.map((line) => barButton(line.key, line.label, { icon: line.icon, onclick: line.action }))) : null;
   };
   return [h('div', { class: 'insp-sub' }, 'Ranger'),
     h('div', { class: 'insp-arrange' }, [row(groups.sides.slice(0, 3)), row(groups.sides.slice(3)), row(groups.spreads), row(groups.sizes)])];

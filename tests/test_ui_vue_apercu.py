@@ -120,9 +120,10 @@ def test_l_apercu_joue_la_vue_sans_compiler(atelier):  # noqa: F811
         {"titre": True, "filaire": "function"}, "rgb(0, 0, 255)", "filaire-vue fit", ["filaire/style.css", "filaire/vue.css", "perso.css"]]
     # L'onglet : la palette et le canevas laissent la place ; la fenêtre de la page a la taille que la vue lui donne.
     assert page.evaluate("""() => { const f = document.querySelector('.vp-window'); const c = document.querySelector('[data-key="vp-frame"]');
-        return [document.querySelector('.vd-side').hidden, document.querySelector('.vd-preview').hidden, c.clientWidth, c.clientHeight, c.getAttribute('sandbox'),
+        return [document.querySelector('#palette-panel').offsetParent === null, document.querySelector('.vd-preview').hidden, c.clientWidth, c.clientHeight, c.getAttribute('sandbox'),
                 document.querySelector('[data-key="vp-tag"]').textContent]; }""") == [
-        True, False, 500, 380, "allow-scripts allow-same-origin", "500 × 380 : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre."]
+        True, False, 500, 380, "allow-scripts allow-same-origin", "500 × 380"]
+    expect(page.locator('[data-key="vp-tag"]')).to_have_attribute("title", "La taille que la vue donne à sa fenêtre. Tirez le coin de la page pour en essayer une autre.")
     assert sous_onglets(page) == {"noms": ["Dessin", "Style", "Script", "Aperçu"], "montre": "Aperçu", "modifies": []}
     # Le programme simulé.
     assert page.locator(".vd-preview .pal-sub").all_inner_texts() == ["Indicateurs : le programme les écrit", "Commandes : la page les règle", "Journal de la page"]
@@ -200,7 +201,7 @@ def test_l_apercu_montre_ce_qui_n_est_pas_enregistre(atelier):  # noqa: F811
     vue = relance(page, lambda: regle(page, "vw-title", "Autre titre"))
     assert vue.title() == "Autre titre"
     vue = relance(page, lambda: regle(page, "vw-w", 600))
-    expect(page.locator('[data-key="vp-tag"]')).to_have_text("600 × 380 : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre.")
+    expect(page.locator('[data-key="vp-tag"]')).to_have_text("600 × 380")
     assert page.locator('[data-key="vp-frame"]').evaluate("(c) => [c.clientWidth, c.clientHeight]") == [600, 380]
     # Le dessin, le style, le script : trois changements, sans enregistrer.
     montre(page, "Dessin")
@@ -240,7 +241,7 @@ def test_la_fenetre_de_l_apercu(atelier):  # noqa: F811
     dessine_dans(srv, page, MODELE, FICHIERS)
     vue = apercu(page)
     lue = lambda: page.evaluate("""() => { const c = document.querySelector('[data-key="vp-frame"]'); return [c.clientWidth, c.clientHeight, document.querySelector('[data-key="vp-tag"]').textContent]; }""")  # noqa: E731
-    assert lue() == [500, 380, "500 × 380 : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre."]
+    assert lue() == [500, 380, "500 × 380"]
     assert vue.locator("#filaire-zone").get_attribute("data-scale") == "1"
     coin = page.locator(".vp-grip")
     assert coin.get_attribute("title") == "Faire glisser pour essayer une autre taille de fenêtre ; celle de la vue se règle dans sa fiche"
@@ -255,7 +256,7 @@ def test_la_fenetre_de_l_apercu(atelier):  # noqa: F811
     c = box_of(page.locator('[data-key="vp-frame"]'))
     assert (round(b["x"] - c["x"]), round(b["y"] - c["y"]), round(b["width"])) == (30, 75, 300), (b, c)
     page.locator('[data-key="vp-size"]').click()
-    assert lue() == [500, 380, "500 × 380 : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre."]
+    assert lue() == [500, 380, "500 × 380"]
     expect(vue.locator("#filaire-zone")).to_have_attribute("data-scale", "1")
     # Le thème : celui de la vue.
     themes = lambda cadre_: [page.locator(":root").get_attribute("data-theme"), cadre_.locator(":root").get_attribute("data-theme"),  # noqa: E731

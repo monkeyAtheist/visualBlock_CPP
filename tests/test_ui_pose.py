@@ -166,6 +166,25 @@ def test_le_pointeur_traverse_les_tuiles_sans_changer_de_famille(app):
     expect(target).to_have_class(re.compile(r"\bactive\b"))
 
 
+def test_une_plaque_fermee_ne_se_rouvre_pas(app):
+    """Le survol d'une tuile ouvre sa plaque un instant plus tard. Un clic l'ouvre aussitôt ; si Échap la referme avant que
+    cet instant soit passé, elle reste fermée, et le second Échap ferme le menu."""
+    srv, page = app
+    new_project(page, "Vif")
+    open_pose(page)
+    page.evaluate("""() => {
+        const tuile = document.querySelector('.pose-tile[data-family="Signal"]');
+        tuile.dispatchEvent(new PointerEvent('pointerenter'));
+        tuile.click();
+        if (document.querySelector('.pose-family').hidden) throw new Error('la plaque ne s\\'ouvre pas');
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }""")
+    page.wait_for_timeout(400)
+    expect(plate(page)).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator(".pose")).to_have_count(0)
+
+
 def test_derniers_poses(app):
     srv, page = app
     new_project(page, "Pose")

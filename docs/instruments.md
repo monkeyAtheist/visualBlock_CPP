@@ -61,7 +61,7 @@ De la liste, une commande se choisit ; ses paramètres se règlent (une valeur h
 
 ### Vos profils
 
-Un profil intégré ne se modifie pas : « Dupliquer » en fait un profil personnel, que l'on modifie, complète, exporte. « Nouveau » part d'un profil vide, « Importer » d'un fichier JSON. Un profil personnel a ses commandes à lui : « Nouvelle commande », « Importer une commande », et sur chacune « Modifier la commande », « Exporter la commande », « Supprimer la commande ». « JSON complet » montre tout le profil ou toute la commande, pour ce que le formulaire ne propose pas. « Reprendre les réglages de la console » recopie dans le transport du profil le port, le débit et les terminaisons qui ont marché.
+Un profil intégré ne se modifie pas : « Dupliquer » en fait un profil personnel, que l'on modifie, complète, exporte. « Nouveau » part d'un profil vide, « Importer » d'un fichier JSON. Ce sont les pictogrammes de la barre, à droite du nom du profil ; leur nom se lit au survol. Un profil personnel a ses commandes à lui : « Nouvelle commande », « Importer une commande », à côté de la recherche, et à côté du nom de chacune « Modifier la commande », « Exporter la commande », « Supprimer la commande ». « JSON complet » montre tout le profil ou toute la commande, pour ce que le formulaire ne propose pas. « Reprendre les réglages de la console » recopie dans le transport du profil le port, le débit et les terminaisons qui ont marché.
 
 Les profils personnels sont rangés dans le workspace, dans `.instruments.json` : ils suivent le workspace d'un poste à l'autre, et un autre workspace a les siens. Un profil est vérifié avant d'être enregistré, par la page puis par l'outil ; une faute est dite, et rien n'est écrit.
 

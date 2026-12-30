@@ -36,6 +36,7 @@
   --sym: #f6f8fa;                     /* le fond d'un symbole de la palette */
   --op: #f5f7f9;                      /* le corps d'un opérateur, d'une porte logique */
   --dot: #bcc5cf;                     /* les points de la grille */
+  --scroll: #7d8895;                  /* une barre de défilement de l'éditeur */
   --member: #fdfaea;                  /* un nœud de propriétés ou de méthode, et son en-tête */
   --member-head: #efe3a8;
   --strip: #fbf7ec;                   /* la bande du format, celle de la légende */
@@ -173,6 +174,7 @@
   --sym: #2c343d;
   --op: #353e49;
   --dot: #38414a;
+  --scroll: #6b7683;
   --member: #3b3520;
   --member-head: #645826;
   --strip: #322e22;
@@ -233,6 +235,12 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+
+/* Les barres de défilement de l'éditeur : fines, sur le fond de ce qu'elles font défiler. Ce que montre un programme garde celles
+   du système : dans sa fenêtre, sur une face-avant, dans le canevas d'une vue. */
+:root[data-font] { scrollbar-color: var(--scroll) transparent; }
+:where(:root[data-font] *:not(.face-sheet, .face-sheet *)) { scrollbar-width: thin; }
+.face-sheet, .vd-page { scrollbar-color: auto; }
 
 html, body { height: 100%; }
 
@@ -344,7 +352,6 @@ button:disabled { cursor: default; }
 .ico .solid { fill: currentColor; stroke: none; }
 /* Compiler, arrêter : la couleur dit l'action dès qu'elle est possible. */
 #btn-stop:not(:disabled) { color: var(--err); }
-.when-narrow { display: none; }
 
 /* Les boutons d'une fiche d'élément d'IHM n'ont pas de classe : ils sont ceux du reste de la fiche, et non du navigateur. */
 .tb, .btn, .mini, .insp-actions > button {
@@ -362,6 +369,7 @@ button:disabled { cursor: default; }
 .tb.primary, .btn.primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   background: var(--ink);
   border-color: var(--ink);
@@ -413,21 +421,34 @@ button:disabled { cursor: default; }
    Structure générale
    ---------------------------------------------------------------------------------------------- */
 
+/* Trois volets autour de la feuille (js/panels.js). Une colonne a sa largeur d'office (--left, --right), que la fenêtre
+   étroite resserre (en fin de fichier), ou celle qu'on lui a donnée en tirant sa limite (--left-set, --right-set) ; repliée,
+   elle laisse sa bande (.side-strip). La limite (.edge) a sa place entre la colonne et la feuille, comme celles des volets de
+   gauche et du panneau du bas : posée par-dessus, elle recouvrirait ce qu'une page montre à son bord. */
 #workarea {
+  --left: 245px;
+  --right: 280px;
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) 270px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
+#left, #left-strip { grid-area: 1 / 1; }
+#left-edge { grid-area: 1 / 2; }
+#center { grid-area: 1 / 3; }
+#right-edge { grid-area: 1 / 4; }
+#right, #right-strip { grid-area: 1 / 5; }
 
 /* La colonne garde sa largeur quoi qu'elle contienne : sans minmax(0, …), une ligne qui ne se coupe
    pas (le chemin du workspace, un nom long) élargissait la piste, et les boutons de droite passaient
    sous la feuille. */
 #left {
   --tree: 40%;
+  box-sizing: border-box;
+  width: min(var(--left-set, var(--left)), 36vw);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(90px, var(--tree)) 5px minmax(0, 1fr);
-  border-right: 1px solid var(--line);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -435,6 +456,15 @@ button:disabled { cursor: default; }
 #left > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #left-resize { background: var(--line-2); border-top: 1px solid var(--line); cursor: ns-resize; touch-action: none; }
 #left-resize:hover { background: var(--line); }
+/* L'un des deux volets de gauche est replié sous son titre : l'autre prend la hauteur. Une page qui n'a pas de boîte à outils
+   (alone) laisse toute la colonne à l'arborescence. */
+#left.fold-tree { grid-template-rows: auto minmax(0, 1fr); }
+#left.fold-tools { grid-template-rows: minmax(0, 1fr) auto; }
+#left.fold-tree.fold-tools { grid-template-rows: auto auto; align-content: start; }
+#left.alone { grid-template-rows: minmax(0, 1fr); }
+#left.fold-tree > #left-resize, #left.fold-tools > #left-resize, #left.alone > #left-resize, #left.alone > #palette-panel { display: none; }
+#left.fold-tree > #tree-panel > :not(.panel-head), #left.fold-tools > #palette-panel > :not(.panel-head) { display: none; }
+#left.fold-tree > #palette-panel, #left.fold-tools > #palette-panel { border-top: 1px solid var(--line); }
 
 #center {
   --dock: clamp(120px, 26vh, 240px);
@@ -445,20 +475,86 @@ button:disabled { cursor: default; }
   min-height: 0;
 }
 
-#right { position: relative; min-width: 0; border-left: 1px solid var(--line); overflow: auto; background: var(--panel); }
+#right {
+  box-sizing: border-box;
+  width: min(var(--right-set, var(--right)), 40vw);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+#right > .scroll { flex: 1 1 auto; }
 
+#workarea > .edge { box-sizing: border-box; width: 5px; background: var(--line-2); cursor: ew-resize; touch-action: none; }
+#workarea > .edge:hover { background: var(--line); }
+#left-edge { border-right: 1px solid var(--line); }
+#right-edge { border-left: 1px solid var(--line); }
+
+/* La tête d'un volet : son nom, qui le replie, et ses commandes en pictogrammes. */
 .panel-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  box-sizing: border-box;
+  height: 31px;
   min-width: 0;
-  padding: 8px 10px 4px;
+  padding: 0 5px 0 10px;
 }
 /* Le titre cède la place : ce sont les boutons qui doivent rester entiers. */
 .panel-head h2 { margin: 0; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel-actions { display: flex; flex: none; gap: 4px; }
-.mini.more { padding: 2px 7px; font-weight: 700; letter-spacing: 1px; }
+.panel-title {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel-title::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: -3px 8px 0 2px;
+  border-style: solid;
+  border-color: var(--slate);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.panel-title[aria-expanded="false"]::before { margin-top: 0; transform: rotate(-45deg); }
+.panel-title:hover::before { border-color: var(--ink); }
+/* Seul dans sa colonne, un volet ne se replie pas sous son titre : c'est la colonne qui se replie. */
+#left.alone .panel-title { cursor: default; }
+#left.alone .panel-title::before { display: none; }
+.panel-actions { display: flex; flex: none; gap: 1px; }
+.panel-actions > .tb.ic { width: 24px; height: 24px; padding: 0; }
+
+/* La bande d'une colonne repliée, au bord de la fenêtre. */
+.side-strip { display: none; flex-direction: column; align-items: center; gap: 4px; width: 26px; padding: 3px 0; box-sizing: border-box; background: var(--panel); overflow: hidden; }
+#left-strip { border-right: 1px solid var(--line); }
+#right-strip { border-left: 1px solid var(--line); }
+.side-strip > button { flex: none; border: 0; border-radius: 3px; padding: 0; background: transparent; color: var(--ink-2); font-size: 12px; }
+.side-strip > button:hover { background: var(--surface); color: var(--ink); }
+.strip-open { display: flex; align-items: center; justify-content: center; width: 22px; height: 24px; }
+.side-strip > .strip-name { padding: 9px 3px; writing-mode: vertical-rl; white-space: nowrap; }
+#left-strip > .strip-name { transform: rotate(180deg); }
+body.no-left #left, body.no-left #left-edge, body.no-right #right, body.no-right #right-edge { display: none; }
+body.no-left #left-strip, body.no-right #right-strip { display: flex; }
+/* Le panneau du bas, replié : ses onglets restent, et le rouvrent. */
+body.no-dock #center { grid-template-rows: 31px minmax(0, 1fr) auto; }
+body.no-dock #dock { border-top: 1px solid var(--line); }
+body.no-dock #dock-resize, body.no-dock .dock-body, body.no-dock #dock-tools, body.no-dock #fold-dock { display: none; }
+body.no-dock .dock-head { border-bottom: 0; }
+body.no-dock .dock-tabs button.active { border-bottom-color: transparent; font-weight: 400; color: var(--slate); }
+
 .panel-sub {
   flex: none;              /* une liste trop longue en dessous défile : elle ne rogne pas cette ligne */
   padding: 0 10px 6px;
@@ -557,20 +653,9 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 
 #palette { padding-bottom: 10px; }
 
-.pal-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  border: 0;
-  border-top: 1px solid var(--line-2);
-  background: transparent;
-  padding: 6px 10px 4px;
-  font-weight: 700;
-  text-align: left;
-}
-.pal-group:hover { background: var(--panel-2); }
-.pal-count { margin-left: auto; font-weight: 400; font-size: 11.5px; color: var(--slate); }
+/* Les familles sont des sections (.sec) : le nom de celle qu'on parcourt reste en haut. */
+#palette .sec-head { position: sticky; top: 0; z-index: 1; }
+.pal-count { margin-left: auto; padding-left: 6px; font-weight: 400; font-size: 11.5px; color: var(--slate); }
 
 .pal-item {
   display: flex;
@@ -674,7 +759,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 
 /* position: relative : un élément en position absolue de la page (un libellé réservé aux lecteurs
    d'écran, .sr-only) défile avec elle au lieu d'élargir tout le document. */
-#page { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--paper); padding: 22px 28px 28px; }
+#page { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--paper); padding: 22px 28px 28px; container: page / inline-size; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
 .page-head h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.15; }
 .page-sub { margin: 2px 0 0; color: var(--slate); }
@@ -683,7 +768,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 .page-note { max-width: 78ch; margin: 16px 0 0; color: var(--slate); font-size: 12px; }
 #page code { font: 12px var(--mono); }
 
-table.globals { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; }
+table.globals { width: 100%; min-width: 800px; border-collapse: collapse; table-layout: fixed; }
 table.globals .c-type { width: 138px; }
 table.globals .c-shape { width: 142px; }
 table.globals .c-value { width: 14%; }
@@ -722,7 +807,7 @@ table.globals .g-items .field { flex: 1 1 0; }
 /* Un dictionnaire (0.56) : sa clé, puis le type de ses valeurs et leur forme, l'un sous l'autre. */
 .g-dict { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 5px; }
 .g-dict .field { width: 100%; min-width: 0; }
-table.globals th:nth-child(5) { text-align: center; }
+table.globals th.g-const { text-align: center; }
 .g-const input { margin-top: 5px; }
 table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .g-usage .muted { color: var(--slate-2); }
@@ -751,7 +836,7 @@ table.macros td.m-active { text-align: center; }
 table.macros .field.mono { font-family: var(--mono); font-size: 12.5px; }
 table.macros textarea.field.mono { display: block; resize: vertical; line-height: 1.45; white-space: pre; overflow-x: auto; }
 table.macros tr.off .field.mono { color: var(--slate-2); text-decoration: line-through; }
-table.macros td.m-what {
+table.macros :is(td.m-what, td.m-desc) {
   padding-left: calc(8px + 18px * var(--depth, 0));
   background-image: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 18px);
   background-size: calc(18px * var(--depth, 0)) 100%;
@@ -767,6 +852,7 @@ tr.m-dir .m-directive[title] { cursor: help; }
 .m-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--ink-2); font-size: 12px; }
 .m-option { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .m-option select.field { width: auto; padding-top: 1px; padding-bottom: 1px; font-size: 12px; }
+table.macros td.m-desc { --depth: 0; }   /* à côté du nom, la description n'a pas de cran ; dessous (plus bas), elle a celui de sa ligne */
 table.macros td.m-live { color: var(--slate); font-size: 12px; white-space: nowrap; }
 table.macros tr.dead td { color: var(--slate-2); }
 table.macros tr.dead .field, table.macros tr.dead .m-directive { opacity: .6; }
@@ -774,6 +860,31 @@ table.macros tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--err); }
 table.macros tr.flash { background: var(--flash); transition: background .3s; }
 table.macros td.m-actions { text-align: right; white-space: nowrap; }
 table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-right: 4px; }
+/* Une page plus étroite que ce tableau : ce à quoi sert une macro passe sous son nom — sous sa seule signature quand son
+   corps prend de la hauteur —, et la tête du tableau suit. */
+@container page (max-width: 979px) {
+  table.macros { min-width: 760px; }
+  table.macros, table.macros > :is(thead, tbody) { display: block; }
+  table.macros > colgroup { display: none; }
+  table.macros tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.35fr) 96px 118px; align-items: start; }
+  table.macros thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.macros th { padding: 0 8px; border-bottom: 0; }
+  table.macros td { padding: 6px 8px 3px; }
+  table.macros td.m-desc { --depth: inherit; padding-top: 3px; padding-bottom: 6px; }
+  table.macros :is(.m-active, .m-what) { align-self: stretch; }
+  table.macros tr > :nth-child(1) { grid-row: 1 / span 2; }
+  table.macros tr > :nth-child(4) { grid-area: 2 / 2 / auto / span 2; }
+  table.macros tr > :nth-child(5) { grid-area: 1 / 4; }
+  table.macros tr > :nth-child(6) { grid-area: 1 / 5; }
+  table.macros tr.m-fn { grid-template-rows: auto 1fr; }
+  table.macros tr.m-fn > :nth-child(3) { grid-row: 1 / span 2; }
+  table.macros tr.m-fn > :nth-child(4) { grid-column: 2; }
+  /* Ce qui n'est pas un champ se met à la hauteur de ceux de la première ligne. */
+  table.macros td.m-active input { margin: 8px 0 0; }
+  table.macros :is(.m-live, .m-explain) { line-height: 28px; }
+  table.macros .m-directive { margin-top: 4px; }
+  table.macros .m-actions .mini { margin-top: 3px; }
+}
 .page-faults { max-width: 78ch; margin: 14px 0 0; padding-left: 18px; color: var(--err); }
 .page-faults li.warning { color: var(--warn); }
 .insp-macros { display: grid; gap: 4px; margin: 4px 0 2px; }
@@ -814,13 +925,16 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .lib-section h2 { margin: 0; font-size: 14px; font-weight: 700; }
 .lib-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .lib-head h2 { margin-right: auto; }
+.lib-head > h2:has(+ .ask) { margin-right: -4px; }
+.lib-head > h2 + .ask { margin-right: auto; }
+.lib-found + .ask { margin-left: -6px; }
 .lib-count { color: var(--slate); }
 .lib-filter { width: 180px; }
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; margin: 8px 0; }
 .lib-field { display: grid; gap: 3px; }
 .lib-field > span, .lib-set > span { color: var(--slate); font-size: 12px; }
 .lib-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-.lib-found { margin: 4px 0 0; color: var(--slate); font-size: 12px; }
+.lib-found { margin: 0; color: var(--slate); font-size: 12px; }
 .lib-found.ok { color: var(--ok); }
 .lib-header textarea, .lib-header pre { min-height: 220px; }
 .lib-diags { margin: 6px 0 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }
@@ -858,12 +972,13 @@ table.lib-params tr.lib-result td { border-top: 1px solid var(--line); }
 
 /* Page des types du projet (0.38) : une carte par cluster, ses champs dans un tableau. */
 .type-cards { display: grid; gap: 20px; }
-.type-card { min-width: 860px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
+.type-card { min-width: 760px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
 /* Une énumération (0.39) : sa couleur sur le filet, une ligne par valeur, l'entier dans une colonne étroite. */
 .type-card.enum-card { border-left-color: var(--t-enum); }
 /* Une classe (0.41) : ses attributs, avec une colonne « Public », puis ses membres. Ses largeurs passent devant
-   celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. */
-.type-card.class-card { min-width: 1150px; border-left-color: var(--t-object); }   /* 0.43 : la colonne des accesseurs en plus ; 0.44 : la portée ; 0.47 : la sorte ; au besoin, la page défile */
+   celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. Neuf colonnes tiennent sur
+   une ligne à partir de 1150 pixels ; une page plus étroite en fait deux lignes (fin de cette partie). */
+.type-card.class-card { min-width: 700px; border-left-color: var(--t-object); }
 /* La portée d'un attribut (0.44) : public, protégé ou privé, dans une liste étroite. */
 table.type-fields.class-fields .c-scope { width: 100px; }
 /* La sorte d'un attribut (0.47) : de l'objet, de classe, constante. Pour lui faire place sans retirer la sienne à la
@@ -920,7 +1035,8 @@ table.type-fields tr.t-field:hover { background: var(--row-hover); }
 .t-fdesc-line { display: flex; align-items: baseline; gap: 10px; }
 .t-factions { text-align: right; white-space: nowrap; }
 .t-factions .mini { min-width: 24px; padding-left: 5px; padding-right: 5px; margin-left: 3px; }
-.type-foot { display: flex; align-items: center; gap: 16px; padding: 8px 10px 9px 12px; }
+.type-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 10px 9px 12px; }
+.type-foot > .type-usage { flex: 1 1 260px; }
 .type-foot .btn + .btn { margin-left: -8px; }
 /* L'héritage d'une classe (0.44) : sa base et ses interfaces sous l'en-tête ; ce qu'elle hérite, en une ligne grise sous
    ses attributs et sous ses membres ; « interface », « abstraite » en étiquette dans l'en-tête. */
@@ -938,7 +1054,32 @@ table.type-fields tr.t-field:hover { background: var(--row-hover); }
 .type-inherited { margin: 0; padding: 5px 12px 6px; color: var(--ink-2); font-size: 12.5px; border-top: 1px solid var(--line-2); }
 .type-inherited .inherit-label { margin-right: 8px; }
 .type-tag { flex: none; padding: 1px 6px; border: 1px solid var(--t-object); border-radius: 2px; color: var(--t-object); font-size: 11.5px; }
-.type-card.interface-card { min-width: 860px; border-left-style: dashed; }
+.type-card.interface-card { border-left-style: dashed; }
+/* Une page trop étroite pour les neuf colonnes d'une classe : deux lignes par attribut — le nom, le type, la forme, la valeur ;
+   dessous, la description, la sorte, la portée, les accesseurs —, et la description d'un membre sous son nom. La tête du
+   tableau suit. */
+@container page (max-width: 1149px) {
+  table.class-fields, table.class-fields > thead, table.class-fields > tbody,
+  .class-card:not(.interface-card) > table.class-members, .class-card:not(.interface-card) > table.class-members > :is(thead, tbody) { display: block; }
+  table.class-fields > colgroup, .class-card:not(.interface-card) > table.class-members > colgroup { display: none; }
+  table.class-fields tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 138px 142px minmax(0, 1fr) 96px; align-items: center; }
+  .class-card:not(.interface-card) > table.class-members tr { display: grid; grid-template-columns: minmax(0, 1fr) 170px 120px 150px 76px; align-items: center; }
+  table.class-fields thead > tr, .class-card:not(.interface-card) > table.class-members thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.class-fields th, .class-card:not(.interface-card) > table.class-members th { padding: 0 8px; border-bottom: 0; }
+  table.class-fields td, .class-card:not(.interface-card) > table.class-members td { padding: 3px 8px; }
+  table.class-fields tr.t-field, .class-card:not(.interface-card) > table.class-members tr.t-member { padding: 3px 0; }
+  table.class-fields tr > :nth-child(5) { grid-area: 2 / 2; }
+  table.class-fields tr > :nth-child(6) { grid-area: 2 / 3; }
+  table.class-fields tr > :nth-child(7) { grid-area: 2 / 4 / auto / span 2; }
+  table.class-fields tr > :nth-child(8) { grid-area: 2 / 1; }
+  table.class-fields tr > :nth-child(9) { grid-area: 1 / 5; }
+  table.class-fields td.t-fdesc { padding-left: 25px; }   /* sous le nom, et non sous la pastille */
+  table.class-fields td.t-faccess { display: flex; gap: 14px; }
+  .t-accessor-line + .t-accessor-line { margin-top: 0; }
+  .class-card:not(.interface-card) > table.class-members tr > :nth-child(5) { grid-area: 2 / 1 / auto / span 5; }
+  .class-card:not(.interface-card) > table.class-members tr > :nth-child(6) { grid-area: 1 / 5; }
+  .class-card:not(.interface-card) > table.class-members td.t-mdesc { padding: 0 8px 4px 29px; color: var(--ink-2); }
+}
 /* Le titre d'une page et son bouton « ? » (0.44). */
 .page-title-line { display: flex; align-items: center; gap: 8px; }
 .type-usage { color: var(--ink-2); font-size: 12.5px; }
@@ -1635,21 +1776,33 @@ ul.cf-problems.cf-float {
    Propriétés
    ---------------------------------------------------------------------------------------------- */
 
-#inspector { padding: 10px 12px 20px; }
-.insp-title { margin: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-/* Le titre de la fiche et son « ? » (0.44) ; le nom d'un champ dont l'indication se lit au survol ; une description repliée. */
+#inspector { padding: 9px 0 20px; }
+#inspector > * { margin-right: 12px; margin-left: 12px; }
+.insp-title { margin: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+/* Le titre de la fiche et son « ? » (0.44) ; une description repliée. */
 .insp-title-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .insp-title-line .help-q { margin-top: 1px; }
 .insp-sub-line { display: flex; align-items: center; gap: 6px; }
-.insp-label.has-tip { text-decoration: underline dotted var(--slate-2); text-underline-offset: 3px; cursor: help; }
 .insp-more { margin-left: 2px; font-weight: 600; font-size: 12px; }
 .insp-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.insp-kind { margin: 1px 0 10px; color: var(--slate); font-size: 12px; }
-.insp-text { margin: 8px 0; color: var(--ink-2); font-size: 12.5px; }
+.insp-kind { margin-top: 1px; margin-bottom: 8px; color: var(--slate); font-size: 12px; }
+.insp-text { margin-top: 8px; margin-bottom: 8px; color: var(--ink-2); font-size: 12.5px; }
 .insp-empty { color: var(--slate); padding-top: 4px; }
-.insp-field { display: block; margin: 10px 0; }
-.insp-label { display: block; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
-.insp-hint { display: block; margin-top: 3px; color: var(--slate); font-size: 11.5px; line-height: 1.3; }
+/* Un réglage : son nom à gauche, sa commande à droite. Le « ? » de son nom ne se montre qu'à l'approche : une colonne de
+   « ? » se lirait avant les réglages. Ce qui demande de la place prend la largeur, son nom au-dessus (broad). */
+.insp-field { display: grid; grid-template-columns: minmax(95px, 37%) minmax(0, 1fr); gap: 3px 8px; align-items: center; margin-top: 4px; margin-bottom: 4px; }
+.insp-field.broad { grid-template-columns: minmax(0, 1fr); }
+.insp-name { position: relative; min-width: 0; }
+.insp-label { min-width: 0; font-size: 12px; line-height: 1.25; color: var(--ink-2); overflow-wrap: break-word; }
+.insp-label.has-tip { cursor: help; }
+.insp-field > .field, .insp-field > .insp-pair { width: 100%; min-width: 0; }
+.insp-field select.field { text-overflow: ellipsis; }
+.insp-hint { display: block; margin-top: 3px; margin-bottom: 0; color: var(--slate); font-size: 11.5px; line-height: 1.35; }
+.insp-field > .insp-hint { grid-column: 1 / -1; margin-top: 0; }
+/* Un compte, un état : quelques mots, et le « ? » qui les explique. */
+.insp-said { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; margin-bottom: 4px; }
+.insp-said > .insp-hint { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#inspector > .insp-hint, #inspector > .insp-said { margin-bottom: 8px; }
 /* « Parcourir… », sous une valeur qu'attend un chemin : le navigateur de fichiers. */
 .insp-browse { margin: -4px 0 10px; }
 .insp-check { display: flex; align-items: center; gap: 7px; }
@@ -1658,11 +1811,17 @@ ul.cf-problems.cf-float {
 .insp-static { color: var(--slate); }
 .insp-field > .field:disabled { color: var(--slate); background: transparent; }
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
-.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-/* Ranger plusieurs éléments choisis : une rangée de boutons par groupe de gestes, serrées. */
-.insp-arrange { display: grid; gap: 6px; margin: 6px 0 12px; }
-.insp-arrange > .insp-actions { margin: 0; }
-.insp-sub { margin: 14px 0 4px; font-weight: 700; font-size: 12px; }
+.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; margin-bottom: 8px; }
+/* Ranger plusieurs éléments choisis, tenir une liste : des groupes de boutons, serrés, un trait entre deux. Celui qui passe
+   à la ligne commence au bord : son trait est rogné. */
+.insp-arrange, .insp-tools { display: flex; flex-wrap: wrap; gap: 4px 0; margin-top: 4px; margin-bottom: 6px; }
+.insp-arrange > .bar-group, .insp-tools > .bar-group { margin-left: 7px; padding-left: 7px; border-left: 1px solid var(--line); }
+/* Trois noms tiennent dans la largeur d'une fiche. */
+.insp-tools .tb:not(.ic) { gap: 3px; padding: 0 5px; }
+.insp-tools .tb:not(.ic) > svg { width: 12px; height: 12px; }
+#inspector :is(.insp-arrange, .insp-tools) { margin-left: -15px; clip-path: inset(-3px -3px -3px 12px); }
+#inspector > :is(.insp-arrange, .insp-tools) { margin-left: -3px; }
+.insp-sub { font-weight: 700; font-size: 12px; }
 .insp-pin { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 12.5px; }
 .pin-chip { color: var(--tc); font-size: 11px; flex: none; }
 .insp-count { display: flex; align-items: center; gap: 6px; }
@@ -1712,12 +1871,72 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Une remarque sur ce que fait la variable, avec le geste qui y répond. */
 .insp-note { margin: 6px 0 10px; padding: 6px 8px; border-left: 3px solid var(--slate); background: var(--surface); font-size: 12px; color: var(--ink-2); }
 .insp-note p { margin: 0 0 6px; }
-.insp-ref { margin-top: 16px; color: var(--slate); font-size: 11.5px; }
+.insp-ref { margin-top: 14px; margin-bottom: 0; color: var(--slate); font-size: 11.5px; }
 /* Fiche d'un fil (0.20) : ce qu'il porte, d'où il part, où il arrive, ce qu'il devient en C++. */
 .insp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 4px 0 10px; font-size: 12.5px; }
 .insp-facts dt { color: var(--slate); font-size: 11.5px; padding-top: 1px; }
 .insp-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .insp-cpp { display: block; font: 12px var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; overflow-wrap: anywhere; }
+
+/* ----------------------------------------------------------------------------------------------
+   La structure commune des écrans de l'éditeur : ce qui se replie (sections.js), le « ? » qui explique (ask.js), la barre
+   d'une vue ou d'une page (bar.js).
+   ---------------------------------------------------------------------------------------------- */
+
+/* Une section : sa tête est une bande d'un bord à l'autre de la fiche, son titre la replie. */
+#inspector > .sec { margin-right: 0; margin-left: 0; }
+.sec-head { display: flex; align-items: center; gap: 6px; min-height: 26px; padding-right: 10px; border-top: 1px solid var(--line); background: var(--panel-2); }
+.sec-title { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; align-self: stretch; min-width: 0; border: 0; padding: 0 0 0 10px; background: none; color: var(--ink); font-size: 12px; font-weight: 700; text-align: left; }
+.sec-title > :not(.sec-fold) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-title:hover { color: var(--ink); background: var(--hover); }
+.sec-title:focus-visible { outline-offset: -2px; }
+.sec-detail { font-weight: 400; color: var(--slate); }
+.sec-head > .tb.ic { width: 22px; height: 22px; margin-right: -3px; }
+/* Le chevron, tracé : deux côtés d'un carré, tourné selon que la section est ouverte ou repliée. */
+.sec-fold { flex: none; width: 6px; height: 6px; margin: -3px 2px 0 1px; border-style: solid; border-color: var(--slate); border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
+.folded > .sec-head .sec-fold { margin-top: 0; transform: rotate(-45deg); }
+.sec-body { padding: 5px 12px 9px; }
+.sec-body[hidden] { display: none; }
+.sec-body > :first-child { margin-top: 2px; }
+.sec-body > :last-child { margin-bottom: 0; }
+#inspector > .insp-end { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+#inspector > .insp-end + .insp-end { padding-top: 6px; border-top: 0; }
+.insp-end > .danger { margin-left: auto; }
+.tb.danger:hover:not(:disabled) { color: var(--err); }
+
+/* La barre d'une vue ou d'une page : une ligne, des groupes séparés d'un trait. Un pictogramme n'a de cadre que sous la souris ;
+   ce qui dure (une case, un mode) reste enfoncé. */
+.page-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 36px; box-sizing: border-box; padding: 3px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar-group { display: flex; flex: none; align-items: center; gap: 2px; }
+.page-bar > * + .bar-group { margin-left: 7px; padding-left: 7px; border-left: 1px solid var(--line); }
+.page-bar > .bar-gap + .bar-group { margin-left: 0; padding-left: 0; border-left: 0; }
+.bar-gap { flex: 1 1 8px; }
+.bar-group > .tb, .page-bar > .seg > .tb { height: 28px; box-sizing: border-box; }
+.bar-group > .tb:not(.ic) { display: inline-flex; align-items: center; gap: 6px; }
+.bar-group > .tb.has-menu { display: inline-flex; align-items: center; gap: 3px; width: auto; padding: 0 5px; }
+.bar-group > .tb.has-menu .ico-caret { opacity: 0.7; }
+.bar-group > .tb.on, .bar-check:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.bar-group > .tb.on:hover:not(:disabled), .bar-check:has(:checked):hover { background: var(--ink-2); color: var(--on-ink); }
+.bar-group > .field { width: auto; height: 26px; padding: 0 4px; }
+.bar-check { position: relative; }
+.bar-check > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.bar-check:has(:focus-visible) { outline: 2px solid var(--hi); outline-offset: 1px; }
+.bar-check:has(:disabled) { color: var(--slate-2); opacity: 0.55; }
+
+/* Le « ? » : rond, discret ; celui d'un réglage attend qu'on s'approche de sa ligne. */
+.ask {
+  flex: none; width: 15px; height: 15px; padding: 0; border: 1px solid var(--slate-2); border-radius: 50%; background: transparent;
+  color: var(--slate); font-size: 10px; font-weight: 700; line-height: 12px; text-align: center; cursor: help;
+}
+.ask:hover, .ask:focus-visible { border-color: var(--ink); color: var(--ink); }
+.insp-field .ask { position: absolute; top: 50%; right: -2px; background: var(--panel); transform: translateY(-50%); opacity: 0; }
+.insp-field:hover .ask, .insp-field:focus-within .ask { opacity: 1; }
+.ask-bubble {
+  position: fixed; z-index: 65; max-width: min(300px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--pop); color: var(--ink-2);
+  box-shadow: 0 6px 22px rgba(var(--shade), 0.22); font-size: 12.5px; line-height: 1.45;
+}
+.ask-bubble > p { margin: 0; overflow-wrap: anywhere; }
+.ask-bubble > .link { margin-top: 6px; font-size: 12px; }
 
 /* ----------------------------------------------------------------------------------------------
    Menus, dialogues, messages
@@ -2003,23 +2222,24 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .iw-error:not(:empty) { margin: 0; padding: 6px 16px; background: var(--err-bg); color: var(--err); border-bottom: 1px solid var(--line); }
 .iw-error:empty { display: none; }
 .iw-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; overflow: auto; }
+.iw-body > .page-bar { flex: none; margin: -12px -16px 2px; padding: 3px 14px; }
+.iw-body > .page-bar select.field { width: auto; max-width: 300px; height: 28px; }
 .iw-wait, .iw-none { color: var(--slate); }
 .iw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .iw-bar > input[type="search"] { flex: 1 1 220px; min-width: 150px; }
 .iw-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .iw-field > span { font-weight: 600; font-size: 12px; }
 .iw-field > small { color: var(--slate); font-size: 11.5px; line-height: 1.3; }
-.iw-bar > .iw-field { flex-direction: row; align-items: center; gap: 6px; }
-.iw-bar > .iw-field > span { font-weight: 400; color: var(--slate); }
 .iw-label { color: var(--slate); }
 .inst-window input:not([type="checkbox"]), .inst-window select, .inst-window textarea {
   border: 1px solid var(--line); border-radius: 3px; background: var(--surface); padding: 4px 6px; font: inherit; min-width: 0;
 }
 .inst-window input:focus, .inst-window select:focus, .inst-window textarea:focus { border-color: var(--ink); outline: none; }
 .inst-window .mono { font-family: var(--mono); font-size: 12.5px; }
-.iw-about p { margin: 0 0 4px; color: var(--ink-2); }
-.iw-about details { margin: 0 0 6px; color: var(--ink-2); font-size: 12.5px; }
-.iw-about ul { margin: 4px 0; padding-left: 20px; }
+.iw-about { margin: 0; color: var(--ink-2); font-size: 12.5px; }
+.iw-about > summary { width: fit-content; cursor: pointer; }
+.iw-about > ul { max-width: 90ch; margin: 4px 0; padding-left: 20px; }
+.iw-more { margin-left: 4px; color: var(--ink); text-decoration: underline; }
 .iw-grid { flex: 1; min-height: 260px; display: grid; grid-template-columns: minmax(220px, 38%) minmax(0, 1fr); gap: 12px; }
 .iw-list { overflow: auto; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); }
 .iw-row { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; text-align: left; }
@@ -2029,20 +2249,21 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .iw-row small { color: var(--slate); font-size: 11.5px; }
 .iw-none { padding: 10px; }
 .iw-detail { overflow: auto; padding: 2px 2px 8px; display: flex; flex-direction: column; gap: 8px; }
-.iw-detail h4 { margin: 0; font-size: 15px; }
+.iw-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.iw-title > h4 { margin: 0; font-size: 15px; }
 .iw-template { font: 13px var(--mono); overflow-wrap: anywhere; }
 .iw-meta, .iw-notes, .iw-source { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 .iw-badge { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 2px; font-size: 11.5px; font-weight: 600; }
 .iw-badge.documented, .iw-badge.tested { border-color: var(--ok); color: var(--ok); }
 .iw-badge.candidate { border-color: var(--warn); color: var(--warn); }
-.iw-warn { margin: 0; padding: 5px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12.5px; }
+.iw-warn { width: fit-content; margin: 0; padding: 5px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12.5px; }
 .iw-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
 .iw-preview { display: flex; align-items: center; gap: 8px; }
 .iw-preview input { flex: 1; background: var(--paper) !important; }
 .iw-check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .iw-problem { margin: 0; color: var(--err); font-size: 12.5px; }
 .iw-problem:empty { display: none; }
-.iw-own { padding-top: 8px; border-top: 1px solid var(--line-2); }
+.iw-acts { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 6px 12px; }
 .iw-editor { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .iw-editor h4 { margin: 0; font-size: 15px; }
 .iw-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; align-content: start; overflow: auto; }
@@ -2059,13 +2280,14 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .ic-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .ic-row[hidden] { display: none; }
 .ic-field { display: flex; flex-direction: column; gap: 3px; flex: 0 1 180px; min-width: 0; }
+.ic-field.link { flex-basis: 230px; }
 .ic-field.wide { flex: 1 1 320px; }
-.ic-field.narrow { flex: 0 0 auto; }
+.ic-field.narrow { flex: 0 1 100px; }
+.ic-serial > .ic-field { flex-basis: 148px; }
 .ic-field > span { font-weight: 600; font-size: 12px; }
 .ic-address { display: flex; gap: 6px; }
 .ic-address input { flex: 1; }
 .ic-check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 28px; }
-.ic-actions { justify-content: flex-end; }
 .ic-exchange { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .ic-command { display: flex; align-items: center; gap: 8px; }
 .ic-command select { flex: 0 0 auto; }
@@ -2076,7 +2298,6 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .ic-log-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
 .ic-spacer { flex: 1; }
 .ic-status { color: var(--slate); }
-.ic-status.on { color: var(--ink); }
 .ic-log {
   flex: 1; min-height: 140px; margin: 0; padding: 8px 12px; overflow: auto;
   border: 1px solid var(--line); border-radius: 3px; background: var(--paper);
@@ -2212,23 +2433,23 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   .fb-new span { display: none; }
 }
 
-/* Choix d'un projet d'exemple. */
-.example-list { display: grid; gap: 2px; margin-bottom: 12px; max-height: min(380px, 50vh); overflow: auto; }
-.example-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: baseline;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  cursor: pointer;
-}
+/* Choix d'un projet d'exemple : la recherche et les noms à gauche, ce que fait celui qui est choisi à droite. */
+.example-pick { display: grid; grid-template: auto minmax(0, 1fr) / 210px minmax(0, 1fr); gap: 8px 16px; height: min(360px, 50vh); margin-bottom: 14px; }
+.example-list { grid-column: 1; overflow: auto; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); }
+.example-row { position: relative; display: block; padding: 4px 10px; cursor: pointer; }
+/* Le bouton de choix tient toute sa ligne, sans dessin : c'est lui qu'on clique. */
+.example-row > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; outline: none; cursor: pointer; }
 .example-row:hover { background: var(--panel); }
-.example-row.chosen { border-color: var(--ink); background: var(--panel); }
-.example-row input { grid-row: span 2; margin: 0; align-self: center; }
-.example-name { font-weight: 600; }
-.example-text { color: var(--ink-2); font-size: 12.5px; }
+.example-row.chosen { background: var(--ink); color: var(--paper); }
+.example-row:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+.example-row.chosen:has(:focus-visible) { outline-color: var(--slate-2); }
+.example-about { grid-area: 1 / 2 / span 2; overflow: auto; }
+.example-about h4 { margin: 5px 0 8px; font-size: 14px; }
+.example-about p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+@media (max-width: 600px) {
+  .example-pick { grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); height: 60vh; }
+  .example-about { grid-area: 3 / 1; }
+}
 
 #toasts {
   position: fixed;
@@ -2257,15 +2478,14 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
    ---------------------------------------------------------------------------------------------- */
 
 @media (max-width: 1100px) {
-  #workarea { grid-template-columns: 210px minmax(0, 1fr) 230px; }
+  #workarea { --left: 205px; --right: 225px; }
 }
 @media (max-width: 860px) {
-  #workarea { grid-template-columns: 190px minmax(0, 1fr); }
-  #right { display: none; }
+  #workarea { --left: 185px; }
+  #right, #right-edge, body.no-right #right-strip { display: none; }
 }
 @media (max-width: 600px) {
-  #workarea { grid-template-columns: minmax(0, 1fr); }
-  #left { display: none; }
+  #left, #left-edge, body.no-left #left-strip { display: none; }
   .brand span, #status, #sb-version { display: none; }
 }
 
@@ -2282,11 +2502,6 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 @media (max-width: 780px) {
   .tb-main > .tb-group + .tb-group { display: none; }
-}
-/* Colonne des projets étroite : le bouton de l'en-tête raccourcit son libellé, le titre reste lisible. */
-@media (max-width: 1100px) {
-  .when-wide { display: none; }
-  .when-narrow { display: inline; }
 }
 
 /* ----------------------------------------------------------------------------------------------
@@ -2308,8 +2523,6 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 
 #face { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
 #face[hidden] { display: none; }
-.face-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.face-fill { flex: 1 1 0; }
 .face-state { margin-left: 8px; font-size: 12.5px; color: var(--slate); }
 .face-state.done { color: var(--ok); }
 .face-state.bad, .face-state.refused { color: var(--err); }
@@ -2364,7 +2577,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-zone-grip.e { top: 50%; right: -6px; height: 18px; margin-top: -9px; cursor: ew-resize; }
 .face-zone-grip.s { left: 50%; bottom: -6px; width: 18px; margin-left: -9px; cursor: ns-resize; }
 .face-zone-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
-.insp-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.insp-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.insp-sides > .insp-field { grid-template-columns: 50px minmax(0, 1fr); gap: 3px 4px; }
+.insp-sides .insp-label { white-space: nowrap; }
+.insp-sides .ask { display: none; }   /* un mot, une cote : le survol du mot suffit */
 /* Une couleur qu'on écrit, à côté de la liste qui l'a demandée ; les zones de couleur d'une échelle, une par ligne. */
 .insp-color { display: flex; gap: 6px; min-width: 0; }
 .insp-color > .field { flex: 1 1 0; min-width: 0; }
@@ -2991,24 +3207,6 @@ button.sb-item:hover { background: var(--surface); color: var(--ink); }
 /* Dans la barre d'état, le message n'a plus à se pousser à droite d'un bouton : il se lit là où il est, aligné à droite. */
 #statusbar #status { align-self: center; }
 
-/* Les panneaux se replient (menu Affichage, boutons de la barre d'état) : la feuille prend la place. */
-body.no-left #workarea { grid-template-columns: minmax(0, 1fr) 270px; }
-body.no-right #workarea { grid-template-columns: 250px minmax(0, 1fr); }
-body.no-left.no-right #workarea { grid-template-columns: minmax(0, 1fr); }
-body.no-left #left, body.no-right #right { display: none; }
-body.no-dock #center { grid-template-rows: 31px minmax(0, 1fr); }
-body.no-dock #dock, body.no-dock #dock-resize { display: none; }
-@media (max-width: 1100px) {
-  body.no-left #workarea { grid-template-columns: minmax(0, 1fr) 230px; }
-  body.no-right #workarea { grid-template-columns: 210px minmax(0, 1fr); }
-}
-@media (max-width: 860px) {
-  body.no-left #workarea { grid-template-columns: minmax(0, 1fr); }
-  body.no-right #workarea { grid-template-columns: 190px minmax(0, 1fr); }
-}
-@media (max-width: 600px) {
-  body.no-right #workarea, body.no-left #workarea { grid-template-columns: minmax(0, 1fr); }
-}
 /* Une fenêtre trop étroite pour un panneau ne propose pas de le montrer (plus haut : « Fenêtres étroites »). */
 @media (max-width: 860px) { #sb-panels [data-panel="right"] { display: none; } }
 @media (max-width: 600px) { #sb-panels [data-panel="left"] { display: none; } }
@@ -3042,21 +3240,27 @@ body.no-dock #dock, body.no-dock #dock-resize { display: none; }
 .set-tab:hover { background: var(--panel-2); }
 .set-tab[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
 .set-body { overflow: auto; padding: 14px 22px 22px; }
-.set-title { margin: 0 0 4px; font-size: 16px; }
+.set-top { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.set-title { margin: 0; font-size: 16px; }
 .set-lead { max-width: 70ch; margin: 0 0 14px; color: var(--slate); font-size: 12.5px; }
-.set-row { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 4px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line-2); }
+/* Un réglage : une ligne, trois colonnes. Son nom, de quoi le changer, où il est retenu. */
+.set-row { display: grid; grid-template-columns: minmax(150px, 30%) minmax(0, 1fr) max-content; gap: 6px 18px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line-2); }
+.set-said { display: flex; align-items: center; gap: 7px; min-height: 28px; }
 /* Un réglage qui demande de la place (les aperçus des thèmes) : son nom au-dessus, de quoi le changer en dessous. */
-.set-row.wide { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.set-row.wide { grid-template-columns: minmax(0, 1fr) max-content; }
+.set-row.wide > .set-control { grid-area: 2 / 1 / 3 / 3; }
+.set-row.wide > .set-scope { grid-area: 1 / 2; }
 .set-name { font-weight: 600; }
-.set-what { margin-top: 2px; color: var(--slate); font-size: 12px; line-height: 1.35; }
-.set-scope { display: inline-block; margin-top: 5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--slate); font-size: 10.5px; line-height: 15px; white-space: nowrap; }
-.set-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.set-scope { grid-column: 3; margin-top: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--slate); font-size: 10.5px; line-height: 15px; white-space: nowrap; }
+.set-control { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
 .set-control select.field { width: auto; min-width: 200px; max-width: 100%; }
 .set-check { display: inline-flex; align-items: center; gap: 7px; }
+.set-stack { display: grid; gap: 7px; padding: 5px 0; }
 .set-note { flex-basis: 100%; margin: 0; color: var(--slate); font-size: 12px; overflow-wrap: anywhere; }
 .set-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .set-facts dt { color: var(--slate); }
 .set-facts dd { margin: 0; overflow-wrap: anywhere; }
+.set-facts .ask { margin-left: 3px; }
 .set-facts code { font: 12px var(--mono); }
 /* Le thème se choisit sur son aperçu : une petite fenêtre, sa barre, sa feuille, un bloc et un fil. */
 .theme-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 168px)); gap: 12px; width: 100%; }
@@ -3070,7 +3274,9 @@ body.no-dock #dock, body.no-dock #dock-resize { display: none; }
   .set-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .set-nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .set-tab { width: auto; }
-  .set-row { grid-template-columns: 1fr; }
+  .set-row { grid-template-columns: minmax(0, 1fr) max-content; }
+  .set-row > .set-control { grid-area: 2 / 1 / 3 / 3; }
+  .set-row > .set-scope { grid-area: 1 / 2; }
 }
 
 /* ----------------------------------------------------------------------------------------------
