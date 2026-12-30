@@ -1,6 +1,6 @@
-"""Les extraits de code : ceux de l'outil (web/js/snippets.js), tous compilés, et ceux que l'utilisateur garde (src/snippets.cpp),
-dans le fichier « extraits.json » voisin de ses préférences. Leur texte et leur insertion : tests/code.test.mjs ; leurs écrans :
-tests/test_ui_aides.py.
+"""Les extraits de code : ceux de l'outil (web/js/snippets.js), tous compilés, avec les modèles d'un fichier neuf
+(web/js/skeletons.js), et ceux que l'utilisateur garde (src/snippets.cpp), dans le fichier « extraits.json » voisin de ses
+préférences. Leur texte et leur insertion : tests/code.test.mjs ; leurs écrans : tests/test_ui_aides.py.
 
     python3 -m pytest tests/test_extraits.py
 """
@@ -26,7 +26,8 @@ def extraits(tmp_path_factory):
     dossier = tmp_path_factory.mktemp("extraits")
     liste = json.loads(r.stdout)
     for e in liste:
-        (dossier / e["fichier"]).write_text(e["texte"], encoding="utf-8")
+        for nom, texte in [(e["fichier"], e["texte"]), *e.get("avec", [])]:
+            (dossier / nom).write_text(texte, encoding="utf-8")
         e["source"] = e["fichier"]
         if e["fichier"].endswith(".h"):
             e["source"] = f"{e['fichier'][:-2]}.{e['langue']}"
@@ -46,7 +47,8 @@ def compile_tout(dossier, liste, gcc, gxx):
 def test_ils_se_compilent(extraits):
     """Sous Linux, en C et en C++, sans un avertissement ; ceux qui demandent Windows sont à l'essai suivant."""
     dossier, liste = extraits
-    assert {e["nom"] for e in liste if e["windows"]} == {"WinMain", "DllMain", "Ouvrir un port série (Windows)"}
+    assert {e["nom"] for e in liste if e["windows"]} == {"WinMain", "DllMain", "Ouvrir un port série (Windows)", "modèle winmain", "modèle dllmain"}
+    assert [e["nom"] for e in liste if e.get("avec")] == ["modèle module", "modèle module", "modèle class"]
     compile_tout(dossier, [e for e in liste if not e["windows"]], "gcc", "g++")
 
 

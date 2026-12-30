@@ -76,10 +76,11 @@ export function tokenize(text, { directives = true } = {}) {
     out.push({ type, text: s.slice(i, end), start: i, end, ...extra });
     i = end;
   };
-  // Une chaîne ou un caractère qui commence à j (le guillemet) ; rend sa fin, et open si rien ne la ferme.
+  // Une chaîne ou un caractère qui commence à j (le guillemet) ; rend sa fin, et open si rien ne la ferme. « \ » au bout d'une
+  // ligne la prolonge sur la suivante.
   const quoted = (j, q) => {
     let k = j + 1;
-    while (k < s.length && s[k] !== q && s[k] !== '\n') k += s[k] === '\\' && s[k + 1] !== '\n' ? 2 : 1;
+    while (k < s.length && s[k] !== q && s[k] !== '\n') k += s[k] !== '\\' ? 1 : s[k + 1] === '\r' && s[k + 2] === '\n' ? 3 : 2;
     if (k < s.length && s[k] === q) return { end: k + 1, open: false };
     return { end: Math.min(k, s.length), open: true };
   };
@@ -107,6 +108,7 @@ export function tokenize(text, { directives = true } = {}) {
     }
     if (c === '/' && s[i + 1] === '/') {
       let k = s.indexOf('\n', i);
+      while (k > 0 && /\\\r?$/.test(s.slice(k - 2, k))) k = s.indexOf('\n', k + 1);      // « \ » au bout : la ligne suivante en est aussi
       if (k < 0) k = s.length;
       push('comment', k);
       continue;

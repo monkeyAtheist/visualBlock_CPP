@@ -1314,7 +1314,7 @@
 {"name":"Lier zlib, OpenSSL, regex","entries":[
 {"name":"CMake find_package ZLIB","kind":"snippet","sig":"find_package(ZLIB REQUIRED)","insert":"find_package(ZLIB REQUIRED)\ntarget_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)","what":"Link a CMake target against zlib."},
 {"name":"CMake find_package OpenSSL","kind":"snippet","sig":"find_package(OpenSSL REQUIRED)","insert":"find_package(OpenSSL REQUIRED)\ntarget_link_libraries(${PROJECT_NAME} PRIVATE OpenSSL::SSL OpenSSL::Crypto)","what":"Link a CMake target against OpenSSL TLS and crypto."},
-{"name":"pkg-config zlib openssl","kind":"snippet","insert":"pkg-config --cflags --libs zlib openssl","header":"shell","what":"Query compiler and linker flags for zlib and OpenSSL."}
+{"name":"pkg-config zlib openssl","kind":"snippet","insert":"pkg-config --cflags --libs zlib openssl","what":"Query compiler and linker flags for zlib and OpenSSL."}
 ]},
 {"name":"Lier les bibliothèques de formats","entries":[
 {"name":"pkg-config data formats and archives","kind":"snippet","sig":"pkg-config json-c libxml-2.0 expat liblz4 libarchive uuid","insert":"pkg-config --cflags --libs json-c libxml-2.0 expat liblz4 libarchive uuid","what":"Print compiler and linker flags for the libraries introduced in phase 8."}

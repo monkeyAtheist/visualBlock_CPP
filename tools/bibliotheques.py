@@ -539,7 +539,7 @@ def literals(text):
 def headers(text):
     """« <stddef.h>, <stdint.h> » → « stddef.h, stdint.h » ; ce qui n'est pas un en-tête (« language keyword ») s'en va."""
     names = [n.strip().strip('<>"') for n in (text or "").split(",")]
-    return ", ".join(n for n in names if re.fullmatch(r"[\w./+-]+", n) and n != "CMakeLists.txt")
+    return ", ".join(n for n in names if re.fullmatch(r"[\w./+-]+", n) and n not in ("CMakeLists.txt", "shell"))
 
 
 class Bank:
