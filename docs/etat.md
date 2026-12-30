@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 57 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 109 fichiers, 55 000 lignes (`web/js/` : 107 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 237 suites pytest, 3 400 essais, 147 000 lignes ; six essais node (`tests/`) |
+| Essais | 237 suites pytest, 3 490 essais, 147 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2466,26 +2466,28 @@ format :
   bloc suivant (F10), entrer (F11), sortir (Maj+F11) ; la pile des appels, chacun avec ses valeurs ; F8 met en pause ;
 - **les valeurs** : la souris sur un fil dit son nom, son type, la dernière valeur passée et combien de fois, même après la
   fin du programme ; une sonde la garde affichée, sur la feuille et dans l'onglet « Débogage », en bas ;
-- pour un VI exécuté seul depuis sa face-avant et pour un programme à fenêtre aussi ; une erreur que rien n'attrape montre
-  le bloc d'où elle part.
+- pour un VI exécuté seul depuis sa face-avant et pour un programme à fenêtre aussi ; une DLL, dans son programme cible : F5 la
+  compile, le lance, et ses appels s'arrêtent dans les VI ; une erreur que rien n'attrape montre le bloc d'où elle part, même
+  sortie d'une tâche ou d'une boucle parallèle.
 
 Le programme compilé avec « Débogage » fait tout cela lui-même (`resources/fl_debug.h`, `debug_transport.cpp`) : ni gdb, ni
 rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'est différente.
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
-(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 104 essais) ; les 57 exemples et leurs VI
+(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 124 essais) ; les 57 exemples et leurs VI
 exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
 programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. Environ cent
 quatre-vingts fautes posées exprès dans le code neuf, une à la fois : les essais les voient toutes, dont une quarantaine
 depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la vitesse, la mémoire ou rien. **Sous Wine** : le banc du
-programme débogué, puis l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter » (`tests/test_windows.py`). Par un script à
+programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL dans son programme cible
+(`tests/test_windows.py`). Par un script à
 part, sur un écran virtuel : un programme à fenêtre de bureau, qui répond pendant l'arrêt.
 **Pas vérifié** : un vrai Windows, Edge, MSVC.
 **Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
-valeur se lit, elle ne se change pas ; le programme qui charge une DLL du projet n'est pas lancé par Filaire. Compilé avec
+valeur se lit, elle ne se change pas ; un projet C/C++ sans diagramme ne se débogue pas. Compilé avec
 « Débogage », un programme est plus lent : trois millions de tours d'une boucle presque vide passent de 0,17 à 2 s
 quand Filaire le suit (`docs/debogage.md`, « Ce que cela coûte »).
-**Choisi sans lui, et modifiable** : les décisions 1 à 17 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
+**Choisi sans lui, et modifiable** : les décisions 1 à 22 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
 toutes les tâches ; le premier point d'arrêt coche « Débogage » ; les touches sont celles de Visual Studio ; les points
 d'arrêt restent dans `build`, hors de git.
 
@@ -2730,7 +2732,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **Déboguer sur le diagramme** (30 décembre), annoncé le jour même et fait sans autre message de lui. À essayer chez lui,
   dans Edge, avec `DemoBoucles` : un point d'arrêt au clic droit dans la boucle, F5, F10, la souris sur les fils, une sonde ;
   F11, que son navigateur prend d'habitude pour le plein écran. Ce qui a été choisi sans lui, à lui dire :
-  `docs/debogage.md`, décisions 1 à 17. À lui demander : s'il veut ensuite la « lampe » de LabVIEW, les points d'arrêt à
+  `docs/debogage.md`, décisions 1 à 22. À lui demander : s'il veut ensuite la « lampe » de LabVIEW, les points d'arrêt à
   condition et l'historique d'une sonde, annoncés comme second lot ; et s'il veut le pas à pas dans du C++ écrit à la main —
   dans un nœud de code, un fichier de `code/` ou un projet textuel —, qui demande gdb, donc un outil de plus chez lui.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme

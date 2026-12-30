@@ -549,11 +549,12 @@ pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande 
 demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
 
-**Fait le 30 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour, « du debug à la façon de
+**Fait le 30 décembre, pull request 34, sans numéro de version encore** — à sa demande du jour, « du debug à la façon de
 labview » (`docs/debogage.md`) : les points d'arrêt sur un bloc, une structure, un fil ; le pas à pas ; les sondes ; la
-valeur d'un fil sous la souris. **Annoncé comme second lot, pas commencé** : la « lampe » (chaque bloc s'allume, chaque
-valeur se voit passer, au ralenti), les points d'arrêt à condition, l'historique d'une sonde. **À lui demander** : le pas à
-pas dans du C++ écrit à la main — un nœud de code, un projet textuel — demande gdb, à trouver ou à installer sur son poste.
+valeur d'un fil sous la souris ; une DLL suivie dans son programme cible. **Annoncé comme second lot, pas commencé** : la
+« lampe » (chaque bloc s'allume, chaque valeur se voit passer, au ralenti), les points d'arrêt à condition, l'historique
+d'une sonde, la pause sur une erreur. **À lui demander** : le pas à pas dans du C++ écrit à la main — un nœud de code, un
+projet textuel — demande gdb, à trouver ou à installer sur son poste.
 
 **Fait le 30 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : les
 colonnes et leurs volets qui se replient, la même palette d'éléments à gauche sur la face-avant et dans la vue web, les

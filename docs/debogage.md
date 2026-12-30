@@ -9,8 +9,8 @@ l'aide de l'éditeur, « Débogage ».
 
 | Lot | Version | Livré |
 | --- | --- | --- |
-| Points d'arrêt, pas à pas, sondes, valeur au survol, onglet « Débogage » | après la 0.62.0, sans numéro encore | 30 décembre, sur une branche |
-| La lampe, les points d'arrêt à condition, l'historique d'une sonde | — | annoncé, pas commencé |
+| Points d'arrêt, pas à pas, sondes, valeur au survol, onglet « Débogage » ; une DLL dans son programme cible | après la 0.62.0, sans numéro encore | 30 décembre, pull request 34 |
+| La lampe, les points d'arrêt à condition, l'historique d'une sonde, la pause sur une erreur | — | annoncé, pas commencé |
 | Le pas à pas dans du C++ écrit à la main (gdb) | — | à lui demander |
 
 ## Ce qu'il a écrit
@@ -77,13 +77,25 @@ Ces numéros sont propres à ce document.
     un VI renommé garde les siens, un bloc supprimé perd les siens quand le VI s'enregistre (jusque-là, annuler les rend).
     Posé pendant que le programme se compile, ou juste avant F5, un point d'arrêt vaut pour ce programme-là.
 12. **Le premier point d'arrêt coche « Débogage »**, et un avis le dit : sans cela, le geste n'aurait pas d'effet.
-13. **Une erreur que rien n'attrape montre d'où elle part** : à la fin du programme, le VI s'ouvre sur le bloc, en rouge.
+13. **Une erreur que rien n'attrape montre d'où elle part** : à la fin du programme, le VI s'ouvre sur le bloc, en rouge. Sortie
+    d'une tâche ou d'une boucle parallèle, relancée par une gestion d'erreur ou après « Dans tous les cas », elle a traversé
+    d'autres blocs, qui l'attendaient : c'est toujours le premier qui est montré.
 14. **Les touches sont celles de Visual Studio et de VS Code** : F9, F10, F11, Maj+F11 ; F5 continue. F8 met en pause ou
     continue ; tant qu'une pause demandée n'est pas arrivée, dans un bloc qui dure, F8 y renonce.
 15. **Aucun format ne change** : ni celui des VI, ni celui des projets.
 16. **Les dernières valeurs survivent au programme**, même s'il finit mal : arrêté par « Arrêter », sa fenêtre fermée pendant
     une pause, tué. Les valeurs gardées sont alors celles de cet arrêt. Un plantage en pleine course n'en laisse pas.
 17. **La page rechargée retrouve le programme arrêté.** Sans cela, il attendrait sans que rien puisse le faire continuer.
+18. **Une DLL se débogue dans son programme cible**, celui que nomment les options du projet : F5 la compile, puis le lance, et
+    ses appels s'arrêtent dans les VI. Il peut travailler longtemps avant le premier : l'onglet dit qu'il n'en a appelé aucun.
+19. **On ne suit que le projet que l'on débogue.** Un programme cible fait lui aussi avec Filaire et compilé avec « Débogage » ne
+    s'arrête pas dans ses propres VI, et ne prend pas la place de la DLL. De plusieurs programmes qui la chargent — un lanceur et ce
+    qu'il lance —, le premier à l'appeler est suivi ; les autres vont jusqu'au bout.
+20. **Les options de compilation du projet valent pour le code du débogage.** Il se compile une fois pour tous les projets du
+    poste, ce qui évite de l'attendre ; mais une option peut changer la forme des objets que ce code et celui des VI se
+    passent (`-D_GLIBCXX_DEBUG`). Un projet qui en a à lui le compile donc avec les siennes.
+21. **« Nettoyer » garde les points d'arrêt et les sondes**, et retire ce que les programmes débogués ont laissé à côté.
+22. **Un projet sans diagramme n'a pas l'onglet « Débogage »**, et ses commandes sont grisées : rien n'y arrêterait le programme.
 
 ## Ce que cela coûte
 
@@ -104,8 +116,8 @@ tour. Un programme qui mesure, attend ou affiche ne s'en ressent pas. Pour mesur
   lisent sur leurs fils.
 - Un programme compilé sans « Débogage » : l'éditeur le dit quand on y pose un point d'arrêt.
 - La valeur d'une référence (un fichier, une liaison, un objet) : la bulle dit ce qu'elle désigne, pas ce qu'il y a derrière.
-- Le programme qui charge une DLL du projet : Filaire ne le lance pas encore. Les VI de la DLL se déboguent depuis leur
-  face-avant.
+- Un projet C/C++ sans diagramme, et le programme cible d'une DLL hors des VI qu'il en appelle : il faudrait gdb. L'éditeur de
+  code sait déjà porter une marque par ligne dans sa marge (`onMark`, `web/js/codeview.js`).
 - Une valeur ne se change pas pendant un arrêt.
 - Le temps ne s'arrête pas avec le programme : un délai, l'échéance d'une réponse courent toujours.
 
@@ -129,21 +141,22 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
 
 **Vérifié sous Linux** (g++ 13.3, clang++ 18.1, Chromium), le 30 décembre :
 
-- le programme, au plus près : `tests/test_debogage_transport.py`, 38 essais sur des VI écrits à la main — s'arrêter, avancer,
-  lire, plusieurs tâches, quatre fils sous TSan ;
-- le code généré : les 57 exemples et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
+- le programme, au plus près : `tests/test_debogage_transport.py`, 49 essais sur des VI écrits à la main — s'arrêter, avancer,
+  lire, plusieurs tâches, d'où part une erreur, quatre fils sous TSan ;
+- le code généré : les 57 exemples qui ont un diagramme et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
   avertissement ; chacun des 1 937 fils de leurs diagrammes est suivi ; les suites du cœur rejouées avec tous leurs
   programmes mis en débogage se comportent de même ;
-- l'outil : `tests/test_debogage.py`, 34 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
-  DLL et une bibliothèque statique chargées par un programme en C ;
-- l'éditeur : `tests/test_ui_debogage.py`, 32 essais ; les deux thèmes, regardés ;
+- l'outil : `tests/test_debogage.py`, 40 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
+  DLL dans son programme cible — un programme en C++, un autre fait avec Filaire —, une bibliothèque statique ; huit chemins
+  par où une erreur sort d'un VI ;
+- l'éditeur : `tests/test_ui_debogage.py`, 35 essais ; les deux thèmes, regardés ;
 - une fenêtre de bureau (SDL3), sur un écran virtuel, par un script à part : elle répond pendant l'arrêt, et fermée alors, les
   valeurs restent ;
 - les touches, de même, dans une vraie fenêtre de Chromium en mode application : F11 entre dans le bloc, la fenêtre ne passe
   pas en plein écran.
 
-**Vérifié sous Wine** (MinGW-w64 croisé, GCC 13) : le banc du programme débogué, sauf TSan, puis l'outil de Windows, d'un
-point d'arrêt posé dans un workspace au nom accentué jusqu'à « Arrêter ».
+**Vérifié sous Wine** (MinGW-w64 croisé, GCC 13) : le banc du programme débogué, sauf TSan ; l'outil de Windows, d'un point
+d'arrêt posé dans un workspace au nom accentué jusqu'à « Arrêter » ; une DLL dans son programme cible, lancé deux fois.
 
 **Pas vérifié** : un vrai Windows ; Edge, touche F11 comprise ; MSVC ; un antivirus qui retiendrait la liaison locale entre
 l'outil et le programme (c'est celle de la face-avant d'un VI, qui marche déjà ainsi).

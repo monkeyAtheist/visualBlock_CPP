@@ -577,10 +577,10 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // Les objets d'une bibliothèque ne sont pas ceux d'un programme : ils ont le leur.
     const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "");
     // Le dossier du cache du poste, un par compilateur et par jeu d'options.
-    const auto cached = [&toolchain](const std::string& cache, const std::vector<std::string>& options) {
+    const auto cached = [&toolchain](const std::string& cache, const std::vector<std::string>& args) {
         const std::string target = thirdPartyTarget(toolchain.target);
         return cache + "/" + toolchain.id + "-" + (target.empty() ? std::string("cible") : target) + "-" +
-               thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(options, "\n"));
+               thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(args, "\n"));
     };
     // Le runtime du débogage, le même pour tous les projets du poste. -O1 : il se compile aussi vite que sans, et chaque bloc
     // y passe.
