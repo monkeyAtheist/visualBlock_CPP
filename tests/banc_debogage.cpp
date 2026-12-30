@@ -75,7 +75,7 @@ struct Inconnu {};
 // Un sous-VI : deux blocs.
 static double Moyenne(double a, double b)
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Moyenne", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Moyenne", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     const double somme = a + b;
     fl_dbg.out(0, somme); fl_dbg.at(1);
@@ -86,7 +86,7 @@ static double Moyenne(double a, double b)
 // Un bloc, un appel, une boucle de trois tours avec deux blocs dedans, un bloc.
 static void Sequence()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Séquence", {"n1", "n2", "n3", "n4", "n5", "n6"}, {"n1.out", "n2.out", "n3:i", "n4.out", "n3.total"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Séquence", {"n1", "n2", "n3", "n4", "n5", "n6"}, {"n1.out", "n2.out", "n3:i", "n4.out", "n3.total"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0); dit("bloc n1");
     const double x = 3;
     fl_dbg.out(0, x); fl_dbg.at(1); dit("bloc n2");
@@ -105,7 +105,7 @@ static void Sequence()
 // Une boucle dans une boucle, une valeur entre les deux ; puis une condition, dont le cadre a son bloc.
 static void Imbriquees()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Imbriquées", {"n1", "n2", "n3", "n4", "n5", "n6", "n7"}, {"n1:i", "n2:i", "n4.out", "n2.total"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Imbriquées", {"n1", "n2", "n3", "n4", "n5", "n6", "n7"}, {"n1:i", "n2:i", "n4.out", "n2.total"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     for (int32_t i = 0; i < 2; ++i) {
         fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
@@ -127,7 +127,7 @@ static void Imbriquees()
 // Chaque sorte de valeur.
 static void Valeurs()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Valeurs", {"n1"},
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Valeurs", {"n1"},
         {"bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "grand", "f32", "f64", "nan", "inf", "moins", "enum", "texte", "octets", "long", "coupe",
          "complexe", "tableau", "vrais", "million", "textes", "cluster", "clusters", "dict", "dicten", "matrice", "image", "son", "file", "nom long", "inconnu", "vide", "lignes", "jamais"}); fl::dbg::Frame fl_dbg(fl_unit);
     int k = 0;
@@ -180,7 +180,7 @@ static void Valeurs()
 // Une boucle qui dure, à qui l'on pose et retire des points d'arrêt en route.
 static void Boucle(int tours)
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Boucle", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Boucle", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     for (int32_t i = 0; i < tours; ++i) {
         fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
@@ -198,7 +198,7 @@ static void Boucle(int tours)
 // est un élément d'un tableau de booléens, qui n'est pas un bool.
 static void Lecture()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Lecture", {"n1", "n2", "n3"}, {"n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Lecture", {"n1", "n2", "n3"}, {"n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     std::vector<bool> voyants{false, true, false};
     fl_dbg.at(0); dit("bloc n1");
     fl_dbg.pass(1);
@@ -208,7 +208,7 @@ static void Lecture()
 
 static int Factorielle(int n)
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Factorielle", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Factorielle", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     fl_dbg.out(0, n);
     if (n <= 1) return 1;
@@ -222,7 +222,7 @@ static int Factorielle(int n)
 template <typename T>
 static T Double(const T& v)
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Double", {"n1"}, {"n1.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Double", {"n1"}, {"n1.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     const T deux = v + v;
     fl_dbg.out(0, deux);
@@ -230,7 +230,7 @@ static T Double(const T& v)
 }
 static void Generique()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Générique", {"n1", "n2", "n3"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Générique", {"n1", "n2", "n3"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     fl_dbg.out(0, Double(int32_t{4})); fl_dbg.at(1);
     fl_dbg.out(1, Double(std::string("ab"))); fl_dbg.at(2);
@@ -242,7 +242,7 @@ static void Generique()
 // arrête l'une, l'autre est là pour s'arrêter aussi, même sur une machine chargée.
 static void Taches()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Tâches", {"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"}, {"n2.out", "n4.out", "n5:i", "n6.out", "n9.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Tâches", {"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"}, {"n2.out", "n4.out", "n5:i", "n6.out", "n9.out"}); fl::dbg::Frame fl_dbg(fl_unit);
     std::atomic<bool> premiere{false}, seconde{false}, finie{false};
     fl_dbg.out(4, 12); fl_dbg.at(0);
     std::thread a([&] {
@@ -297,14 +297,14 @@ static void Taches()
 // Le VI qui l'appelle : la pile d'une tâche continue par lui.
 static void Appelant()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Appelant", {"n1"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Appelant", {"n1"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     Taches();
 }
 
 static void Fautif(int n)
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Fautif", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Fautif", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     if (n == 0) throw std::runtime_error("la pompe est vide");
     fl_dbg.at(1);
@@ -313,7 +313,7 @@ static void Fautif(int n)
 
 static void Attrape()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Attrape", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Attrape", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
     fl_dbg.at(0);
     try {
         Fautif(2);
@@ -322,13 +322,64 @@ static void Attrape()
     fl_dbg.at(1);
 }
 
+// Le destructeur d'un objet est un VI. L'erreur qu'il lève s'arrête à lui : personne ne l'attend.
+static void Libere(bool casse)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Libère", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    Moyenne(1, 2);
+    fl_dbg.at(1);
+    if (casse) throw std::runtime_error("la vanne ne se ferme pas");
+}
+class Ressource {
+public:
+    explicit Ressource(bool casse) : casse_(casse) {}
+    ~Ressource()
+    {
+        try {
+            Libere(casse_);
+        } catch (const std::exception&) {
+        }
+    }
+
+private:
+    bool casse_;
+};
+
+// Un objet disparaît pendant qu'une erreur remonte (cas 0, et 1 : il en lève une lui-même) ; ou avant, et l'erreur suivante est
+// d'un bloc d'ici (cas 2).
+static void Objet(int cas)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Objet", {"n1", "n2", "n3"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    {
+        const Ressource objet(cas > 0);
+        fl_dbg.at(1);
+        if (cas < 2) Fautif(1);
+    }
+    fl_dbg.at(2);
+    throw std::runtime_error("le réservoir est vide");
+}
+
+// Ce qu'un autre programme appelle d'une DLL, un VI après l'autre : le premier échoue, le dernier aussi si on le veut.
+static void Hote(bool rate)
+{
+    for (const int n : {0, 1, rate ? 0 : 1}) {
+        try {
+            if (n == 0) Fautif(2);
+            else Moyenne(n, 3);
+        } catch (const std::exception&) {
+        }
+    }
+}
+
 // Beaucoup d'appels et de tours, sur plusieurs fils à la fois : ce que coûte le débogage, et les courses (TSan).
 static void Cadence(int fils, int tours)
 {
     std::vector<std::thread> equipe;
     for (int f = 0; f < fils; ++f) {
         equipe.emplace_back([tours] {
-            static fl::dbg::Unit& fl_unit = fl::dbg::unit("Cadence", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+            static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Cadence", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
             double somme = 0;
             for (int32_t i = 0; i < tours; ++i) {
                 fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
@@ -355,13 +406,15 @@ int main(int argc, char** argv)
     else if (scene == "taches") Taches();
     else if (scene == "appelant") Appelant();
     else if (scene == "attrape") Attrape();
+    else if (scene == "hote") Hote(n > 0);
     else if (scene == "cadence") {
         const auto debut = std::chrono::steady_clock::now();
         Cadence(argc > 3 ? std::atoi(argv[3]) : 1, n);
         dit("durée " + std::to_string(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - debut).count()));
-    } else if (scene == "erreur") {
+    } else if (scene == "erreur" || scene == "objet") {
         try {
-            Fautif(2);
+            if (scene == "objet") Objet(n);
+            else Fautif(2);
         } catch (const std::exception& e) {
             dit(std::string("Erreur : ") + e.what());
             return 1;

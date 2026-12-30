@@ -4,14 +4,14 @@
 
 import { h } from './util.js';
 import { heldIn } from './held.js';
-import { S, on, activeDoc, activeProject, shownProject } from './store.js';
+import { S, on, activeDoc, activeProject, shownProject, isTextProject, targetOf } from './store.js';
 import { typeLabel } from './types.js';
 import { icon } from './icons.js';
 import { barButton } from './bar.js';
 import { addDockTab, openDockTab } from './dock.js';
 import { helpButton } from './help.js';
 import {
-  marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, startPaused, staleNote, markThere,
+  marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, canStep, startPaused, staleNote, markThere,
   breakAt, probeAt, wireKey,
 } from './debug.js';
 import { breakSelection, probeSelection, probeGot, wireType, wireName, fieldsIn, valueBox, passes } from './debugsheet.js';
@@ -28,7 +28,7 @@ export function initDebugPanel(diagramView) {
   pane = addDockTab('debug', 'Débogage', (tools) => {
     tools.append(helpButton('debogage', 'Débogage'));
     renderDebug();
-  });
+  }, (project) => !isTextProject(project) || !!debugged());   // un projet sans diagramme n'a rien à y montrer
   dot = h('span', { id: 'dbg-dot', title: 'Le programme attend', hidden: true });
   document.querySelector('.dock-tabs [data-tab="debug"]').append(dot);
   buildTools();
@@ -40,7 +40,10 @@ export function initDebugPanel(diagramView) {
     if (greeted !== S.job) openDockTab('debug');
     greeted = S.job;
   });
-  on('job', updateTools);
+  on('job', () => {
+    updateTools();
+    renderDebug();
+  });
   on('active', () => queueMicrotask(renderDebug));   // une fois la feuille passée à l'autre VI
   updateTools();
 }
@@ -112,7 +115,7 @@ export function debugMenu() {
   const chosen = sheet ? sheet.sel.nodes.size + sheet.sel.wires.size : 0;
   const project = shownProject() || activeProject();
   const { breaks, probes } = marksOf(project);
-  const idle = !S.job.running && !!activeProject();
+  const idle = canStep();
   const [wire] = sheet?.sel.wires || [];
   const mark = wire ? { vi: sheet.name, wire: wireKey(sheet, wire) } : null;
   const [node] = sheet?.sel.nodes || [];
@@ -142,7 +145,7 @@ function renderDebug() {
   if (pane.hidden) return;
   const { breaks, probes } = marksOf(project);
   const mine = run && run.project === project ? run : null;
-  const sign = JSON.stringify([project, activeDoc()?.name, view.doc?.name, breaks, probes, probes.map((p) => probeGot(project, p)), mine && [mine.state, mine.why, mine.threads, mine.at], [...opened]]);
+  const sign = JSON.stringify([project, activeDoc()?.name, view.doc?.name, breaks, probes, probes.map((p) => probeGot(project, p)), mine && [mine.state, mine.why, mine.threads, mine.at, doing(mine)], [...opened]]);
   if (sign === drawn || heldIn(pane, renderDebug)) return;
   drawn = sign;
   pane.replaceChildren(probesPart(project, probes), callsPart(mine), breaksPart(project, breaks));
@@ -218,10 +221,19 @@ function probesPart(project, probes) {
 // Ce qu'un fil d'exécution déroule : « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition », ou « Tâche 2 », sans nom.
 const threadName = (from, rank) => (from?.i?.n ? `Tour i = ${from.i.v}` : `Tâche ${from?.name || rank}`);
 
+// Ce que fait un programme qui n'attend pas ; vide : il a fini, ou il attend. Le programme cible d'une bibliothèque peut tourner
+// longtemps avant d'en appeler un VI, et de se laisser déboguer.
+function doing(run) {
+  if (!run || run.state === 'done' || run.state === 'paused') return '';
+  if (run.state !== 'starting') return run.state === 'pausing' ? 'Arrêt au prochain bloc…' : 'Le programme tourne.';
+  if (S.job.phase !== 'run') return 'Compilation…';
+  const target = S.job.face ? '' : targetOf(run.project);
+  return target ? `« ${target.split(/[\\/]/).pop()} » n'a encore appelé aucun VI.` : 'Le programme démarre…';
+}
+
 function callsPart(run) {
   const body = [];
-  const said = !run || run.state === 'done' ? null : run.state === 'starting' ? 'Compilation…' : run.state === 'paused' ? null
-    : run.state === 'pausing' ? 'Arrêt au prochain bloc…' : 'Le programme tourne.';
+  const said = doing(run);
   if (run?.state === 'paused') {
     const several = run.threads.length > 1;
     run.threads.forEach((t, k) => {

@@ -7,7 +7,7 @@
 
 import { api } from './api.js';
 import { toast } from './dialogs.js';
-import { S, on, emit, isDoc, build, openVi, showFace, saveSettings, activeProject, projectInfo, reportError } from './store.js';
+import { S, on, emit, isDoc, build, openVi, showFace, saveSettings, activeProject, projectInfo, isTextProject, reportError } from './store.js';
 import { isParallel } from './structures.js';
 
 // --- Les points d'arrêt et les sondes ------------------------------------------------------------
@@ -163,7 +163,7 @@ on('state', () => {
 
 // Celui que l'on débogue, ou que l'on vient de déboguer ; null : aucun.
 //   project   son projet
-//   state     'starting' (il se compile), 'running', 'pausing', 'paused', 'done'
+//   state     'starting' (il se compile, ou n'a pas encore commencé un VI), 'running', 'pausing', 'paused', 'done'
 //   why       pourquoi il attend : 'break', 'pause', 'step'
 //   threads   [{ id, stopped, from, calls: [{ vi, node, wire, turns }] }], quand il attend ; from : { vi, node, i, name }, la
 //             structure qui l'a lancé : le « i » de son tour quand c'est une boucle, le nom d'une tâche qui en a un
@@ -313,11 +313,15 @@ export async function command(what) {
   }
 }
 
+// Peut-on lancer le projet actif bloc par bloc ? Un projet sans diagramme n'a pas de blocs.
+export const canStep = () => !S.job.running && !!activeProject() && !isTextProject(activeProject());
+
 // Lance le programme du projet actif, qui s'arrête à son premier bloc.
 export async function startPaused() {
-  if (S.job.running || !activeProject()) return;
+  if (!canStep()) return;
+  const project = activeProject();
   if (!S.info?.settings?.debug) await saveSettings({ debug: true }).catch(reportError);
-  await build(true, false, true);
+  await build(true, false, project, true);
 }
 
 // --- Les valeurs -----------------------------------------------------------------------------------

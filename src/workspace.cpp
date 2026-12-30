@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -13,6 +14,7 @@
 #include "dll.h"
 #include "library.h"
 #include "resources.h"
+#include "textproject.h"
 #include "tiers.h"
 #include "view.h"
 
@@ -217,9 +219,15 @@ bool Workspace::load(const std::string& project, Project& out, std::string& err)
     return true;
 }
 
+// Le format suit ce que le manifeste contient : une version de l'outil qui n'en connaît pas tout le dit alors, plutôt que de
+// construire autre chose. Celui d'une version plus récente reste ce qu'il est.
 bool Workspace::writeManifest(const std::string& project, const Json& manifest, std::string& err)
 {
-    return writeFile(projectDir(project) / kProjectFile, manifest.dump(2), &err);
+    Json out = manifest;
+    const int before = manifest["format"].asInt(1);
+    const int format = hasOptions(manifest) || manifest["kind"].asString() == kProjectText ? 3 : manifest["ihm"]["kind"].asString() == "web" ? 2 : 1;
+    if (before <= kProjectFormat && before != format) out.set("format", format);
+    return writeFile(projectDir(project) / kProjectFile, out.dump(2), &err);
 }
 
 bool Workspace::setManifestName(const std::string& project, std::string& err)
@@ -349,7 +357,7 @@ bool Workspace::codePath(const std::string& project, const std::string& name, bo
 {
     if (!checkProject(project, err)) return false;
     // Un fichier rangé là par un autre programme peut porter un nom que Filaire ne donnerait pas : il s'ouvre quand même.
-    if (!isValidName(name) || codeKind(name) == CodeKind::None) {
+    if (!isCodePath(name) || codeKind(name, isText(project)) == CodeKind::None) {
         err = "« " + name + " » n'est pas le nom d'un fichier C ou C++.";
         return false;
     }
@@ -423,21 +431,43 @@ bool Workspace::saveCode(const std::string& project, const std::string& name, co
     return true;
 }
 
+bool Workspace::isText(const std::string& project) const
+{
+    Json manifest;
+    std::string ignored;
+    return parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored) && manifest["kind"].asString() == kProjectText;
+}
+
+// Le nom d'un fichier ou d'un dossier de code/ est-il libre ? Sous Windows, « Sonde.cpp » et « sonde.cpp » sont le même, à
+// chaque étage du chemin : un dossier qui existe se nomme comme il s'écrit. except : ce qu'on renomme, qui ne se gêne pas lui-même.
+bool Workspace::freeCodeEntry(const std::string& project, const std::string& name, const std::string& except, std::string& err) const
+{
+    const std::vector<std::string> parts = split(name, '/');
+    std::string at;   // le chemin parcouru
+    for (std::size_t k = 0; k < parts.size(); ++k) {
+        const bool last = k + 1 == parts.size();
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(projectDir(project) / kCodeDir / toPath(at), ec)) {
+            const std::string other = fromPath(entry.path().filename());
+            if (toLowerAscii(other) != toLowerAscii(parts[k])) continue;
+            const bool folder = entry.is_directory(ec);
+            if (at + other == except || (!last && folder && other == parts[k])) continue;
+            err = std::string("Le projet a déjà un ") + (folder ? "dossier « " : "fichier « ") + at + other + " ».";
+            return false;
+        }
+        at += parts[k] + "/";
+    }
+    return true;
+}
+
 bool Workspace::freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const
 {
     std::string why;
-    if (!isCodeFileName(name, &why)) {
+    if (!isCodeFileName(name, &why, isText(project))) {
         err = "« " + name + " » ne convient pas : " + why + ".";
         return false;
     }
-    std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(projectDir(project) / kCodeDir, ec)) {
-        const std::string other = fromPath(entry.path().filename());
-        if (other == except || toLowerAscii(other) != toLowerAscii(name)) continue;
-        err = "Le projet a déjà un fichier « " + other + " ».";
-        return false;
-    }
-    return true;
+    return freeCodeEntry(project, name, except, err);
 }
 
 bool Workspace::createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err)
@@ -447,19 +477,33 @@ bool Workspace::createCode(const std::string& project, const std::string& name, 
         err = "« " + name + " » dépasse 2 Mo, ou n'est pas un texte en UTF-8. Copiez-le vous-même dans le dossier " + kCodeDir + "/ du projet.";
         return false;
     }
-    const fs::path dir = projectDir(project) / kCodeDir;
+    const fs::path file = projectDir(project) / kCodeDir / toPath(name);
     std::error_code ec;
-    fs::create_directories(dir, ec);
-    return writeFile(dir / toPath(name), text ? *text : starterCodeFile(name), &err);
+    fs::create_directories(file.parent_path(), ec);
+    if (text) return writeFile(file, *text, &err);
+    if (!isText(project)) return writeFile(file, starterCodeFile(name), &err);
+    // Dans un projet textuel : un en-tête commence par sa garde, une source par l'en-tête qui l'accompagne, s'il y est.
+    std::string start;
+    if (codeKind(name) == CodeKind::Header) start = "#pragma once\n\n";
+    else if (codeKind(name) != CodeKind::None) {
+        for (const char* ext : {".h", ".hpp", ".hxx"}) {
+            fs::path header = file;
+            header.replace_extension(ext);
+            if (start.empty() && fs::is_regular_file(header, ec)) start = "#include \"" + fromPath(header.filename()) + "\"\n\n";
+        }
+    }
+    return writeFile(file, start, &err);
 }
 
 bool Workspace::renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err)
 {
     fs::path path;
     if (!codePath(project, name, true, path, err) || !freeCodeName(project, newName, name, err)) return false;
+    const fs::path target = projectDir(project) / kCodeDir / toPath(newName);
     std::error_code ec;
-    fs::rename(path, path.parent_path() / toPath(newName), ec);
-    if (!ec) return true;
+    fs::create_directories(target.parent_path(), ec);
+    fs::rename(path, target, ec);
+    if (!ec) return followExcluded(project, name, newName, err);
     err = "« " + name + " » n'a pas pu être renommé : il est peut-être ouvert dans un autre programme.";
     return false;
 }
@@ -468,7 +512,120 @@ bool Workspace::deleteCode(const std::string& project, const std::string& name, 
 {
     fs::path path;
     if (!codePath(project, name, true, path, err)) return false;
-    return moveToTrash(path, project + " - " + fromPath(path.stem()), fromPath(path.extension()), err);
+    return moveToTrash(path, project + " - " + fromPath(path.stem()), fromPath(path.extension()), err) && followExcluded(project, name, std::string(), err);
+}
+
+bool Workspace::codeFolderPath(const std::string& project, const std::string& name, fs::path& path, std::string& err) const
+{
+    if (!checkProject(project, err)) return false;
+    path = projectDir(project) / kCodeDir / toPath(name);
+    std::error_code ec;
+    if (isCodePath(name) && fs::is_directory(path, ec)) return true;
+    err = "Le projet n'a pas de dossier « " + std::string(kCodeDir) + "/" + name + " ».";
+    return false;
+}
+
+bool Workspace::createCodeFolder(const std::string& project, const std::string& name, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    std::string why;
+    if (!isCodeFolderName(name, &why)) {
+        err = "« " + name + " » ne convient pas : " + why + ".";
+        return false;
+    }
+    if (!freeCodeEntry(project, name, std::string(), err)) return false;
+    std::error_code ec;
+    if (fs::create_directories(projectDir(project) / kCodeDir / toPath(name), ec) && !ec) return true;
+    err = "Impossible de créer le dossier « " + name + " ».";
+    return false;
+}
+
+bool Workspace::renameCodeFolder(const std::string& project, const std::string& name, const std::string& newName, std::string& err)
+{
+    fs::path path;
+    std::string why;
+    if (!codeFolderPath(project, name, path, err)) return false;
+    if (!isCodeFolderName(newName, &why)) {
+        err = "« " + newName + " » ne convient pas : " + why + ".";
+        return false;
+    }
+    if (startsWith(toLowerAscii(newName) + "/", toLowerAscii(name) + "/") && toLowerAscii(newName) != toLowerAscii(name)) {
+        err = "Un dossier ne peut pas entrer dans lui-même.";
+        return false;
+    }
+    if (!freeCodeEntry(project, newName, name, err)) return false;
+    const fs::path target = projectDir(project) / kCodeDir / toPath(newName);
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    fs::rename(path, target, ec);
+    if (!ec) return followExcluded(project, name, newName, err);
+    err = "« " + name + " » n'a pas pu être renommé : un de ses fichiers est peut-être ouvert dans un autre programme.";
+    return false;
+}
+
+bool Workspace::deleteCodeFolder(const std::string& project, const std::string& name, std::string& err)
+{
+    fs::path path;
+    if (!codeFolderPath(project, name, path, err)) return false;
+    return moveToTrash(path, project + " - " + fromPath(path.filename()), std::string(), err) && followExcluded(project, name, std::string(), err);
+}
+
+bool Workspace::followExcluded(const std::string& project, const std::string& from, const std::string& to, std::string& err)
+{
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    if (manifest["exclude"].size() == 0) return true;
+    Json list = Json::array();
+    bool changed = false;
+    for (const Json& e : manifest["exclude"].items()) {
+        const std::string name = e.asString();
+        const bool inside = startsWith(name, from + "/");
+        if (name != from && !inside) {
+            list.push(e);
+            continue;
+        }
+        changed = true;
+        if (!to.empty()) list.push(Json(to + (inside ? name.substr(from.size()) : std::string())));
+    }
+    if (!changed) return true;
+    if (list.size() > 0) manifest.set("exclude", list);
+    else manifest.remove("exclude");
+    return writeManifest(project, manifest, err);
+}
+
+bool Workspace::setExcluded(const std::string& project, const std::string& name, bool excluded, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    const fs::path path = projectDir(project) / kCodeDir / toPath(name);
+    std::error_code ec;
+    if (!isCodePath(name) || !fs::exists(path, ec)) {
+        err = "Le projet n'a pas de « " + std::string(kCodeDir) + "/" + name + " ».";
+        return false;
+    }
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    if (manifest["kind"].asString() != kProjectText) {
+        err = "Seul un projet textuel laisse une source hors du programme.";
+        return false;
+    }
+    std::vector<std::string> list;
+    for (const Json& e : manifest["exclude"].items()) {
+        const std::string one = e.asString();
+        // Un dossier exclu emporte ce qu'il contient : ce qui y est nommé à part ne compte plus.
+        if (one == name || (excluded && startsWith(one, name + "/"))) continue;
+        if (!excluded && startsWith(name, one + "/")) {
+            err = "« " + name + " » est dans « " + one + " », un dossier laissé hors du programme : c'est lui qu'il faut y remettre.";
+            return false;
+        }
+        list.push_back(one);
+    }
+    if (excluded) list.push_back(name);
+    std::sort(list.begin(), list.end());
+    Json out = Json::array();
+    for (const std::string& one : list) out.push(Json(one));
+    if (list.empty()) manifest.remove("exclude");
+    else manifest.set("exclude", out);
+    return writeManifest(project, manifest, err);
 }
 
 bool Workspace::deleteLibrary(const std::string& project, const std::string& name, std::string& err)
@@ -616,8 +773,17 @@ bool Workspace::setActiveProject(const std::string& project, std::string& err)
     return saveSettings(s, err);
 }
 
-bool Workspace::createProject(const std::string& name, std::string& err)
+bool Workspace::createProject(const std::string& name, std::string& err, const std::string& kind, const std::string& output)
 {
+    const bool text = kind == "c" || kind == "cpp";
+    if (!text && !kind.empty() && kind != "diagram") {
+        err = "Sorte de projet inconnue : « " + kind + " » (diagram, cpp ou c).";
+        return false;
+    }
+    if (output != "exe" && output != "dll" && output != "lib") {
+        err = "Sortie inconnue : « " + output + " » (exe, dll ou lib).";
+        return false;
+    }
     if (!checkName(name, "projet", err) || !checkFreeName(name, err)) return false;
     std::error_code ec;
     fs::create_directories(projectDir(name), ec);
@@ -628,6 +794,20 @@ bool Workspace::createProject(const std::string& name, std::string& err)
     Json manifest = Json::object();
     manifest.set("format", 1);
     manifest.set("name", name);
+    if (text) {
+        manifest.set("kind", kProjectText);
+        manifest.set("type", output);
+        Json build = Json::object();
+        build.set("warnings", "extra");   // du code écrit à la main : ce que le compilateur y trouve de louche se dit
+        manifest.set("build", build);
+        if (!writeManifest(name, manifest, err)) return false;
+        for (const auto& file : starterTextProject(name, kind, output)) {
+            const fs::path path = projectDir(name) / kCodeDir / toPath(file.first);
+            fs::create_directories(path.parent_path(), ec);
+            if (!writeFile(path, file.second, &err)) return false;
+        }
+        return true;
+    }
     manifest.set("type", "exe");
     manifest.set("main", "Main");
     if (!writeManifest(name, manifest, err)) return false;
@@ -651,13 +831,13 @@ bool Workspace::setMainVi(const std::string& project, const std::string& vi, std
 bool Workspace::setStandard(const std::string& project, const std::string& standard, std::string& err)
 {
     if (!checkProject(project, err)) return false;
-    if (standard != "c++17" && standard != "c++20") {
-        err = "Norme du C++ inconnue : « " + standard + " » (c++17 ou c++20).";
+    if (!isCppStandard(standard, false)) {
+        err = "Norme du C++ inconnue : « " + standard + " » (c++17, c++20 ou c++23).";
         return false;
     }
     Json manifest;
     if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
-    // Le C++17 est la norme d'un projet qui n'en dit rien : project.json ne la nomme que pour le C++20.
+    // Le C++17 est la norme d'un projet qui n'en dit rien : project.json ne nomme que les autres.
     if (standard == "c++17") manifest.remove("standard");
     else manifest.set("standard", standard);
     return writeManifest(project, manifest, err);
@@ -673,6 +853,16 @@ bool Workspace::setOutput(const std::string& project, const std::string& type, s
     Json manifest;
     if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
     manifest.set("type", type);   // les VI exportés restent notés : revenir à une bibliothèque les retrouve
+    return writeManifest(project, manifest, err);
+}
+
+bool Workspace::setOptions(const std::string& project, const Json& changes, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    for (const Json::Member& m : changes.members())
+        if (!setOption(manifest, m.first, m.second, err)) return false;   // rien n'est écrit si l'une d'elles ne va pas
     return writeManifest(project, manifest, err);
 }
 
@@ -726,7 +916,6 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
         Json ihm = Json::object();
         ihm.set("kind", "web");
         ihm.set("view", view);
-        manifest.set("format", kProjectFormat);   // une version qui ne connaît pas les vues web le dira
         manifest.set("ihm", ihm);
         return writeManifest(project, manifest, err);
     }
@@ -760,7 +949,6 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
     }
     if (manifest.has("ihm")) {
         manifest.remove("ihm");
-        if (manifest["format"].asInt(1) == kProjectFormat) manifest.set("format", 1);
         return writeManifest(project, manifest, err);
     }
     return true;
@@ -1674,6 +1862,10 @@ bool Workspace::saveVi(const std::string& project, const std::string& vi, const 
 bool Workspace::createVi(const std::string& project, const std::string& vi, std::string& err, const std::string& role)
 {
     if (!checkProject(project, err) || !checkVi(vi, err)) return false;
+    if (isText(project)) {
+        err = "« " + project + " » est un projet textuel : il n'a pas de VI.";
+        return false;
+    }
     Vi fresh;
     fresh.setKey(vi);
     if (role != kRoleMethod && role != kRoleConstructor && role != kRoleDestructor) {
@@ -2342,7 +2534,7 @@ bool Workspace::saveSettings(const Json& settings, std::string& err)
 Json exampleList()
 {
     const std::string prefix = "examples/";
-    std::map<std::string, std::string> found;   // nom -> description de son VI principal
+    std::map<std::string, std::string> found;   // nom -> description de son VI principal, ou celle de project.json (un projet textuel)
     for (const std::string& res : listResources(prefix)) {
         const std::string rest = res.substr(prefix.size());
         const std::size_t cut = rest.find('/');
@@ -2353,8 +2545,10 @@ Json exampleList()
         std::string text;
         try {
             if (loadResource(prefix + name + "/" + kProjectFile, text)) {
-                const std::string main = Json::parse(text)["main"].asString();
-                if (isValidName(main) && loadResource(prefix + name + "/" + main + kViExt, text))
+                const Json manifest = Json::parse(text);
+                const std::string main = manifest["main"].asString();
+                description = manifest["description"].asString();
+                if (description.empty() && isValidName(main) && loadResource(prefix + name + "/" + main + kViExt, text))
                     description = Json::parse(text)["description"].asString();
             }
         } catch (const JsonError&) {
@@ -2487,14 +2681,276 @@ std::string faceRunDir(const PreparedBuild& build)
     return "build/face/" + build.request.exeName;
 }
 
-bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
+namespace {
+
+// L'icône que nomme le projet, telle que Windows la lit ; faux, et pourquoi, si elle manque ou n'en est pas une.
+bool readIcon(const Project& project, std::string& data, std::string& err)
+{
+    const fs::path file = optionPath(project.dir, expandVariables(project.options.icon, {}));
+    std::string why;
+    if (!readFile(file, data)) err = "L'icône du projet est introuvable : " + nativePath(file);
+    else if (!toIcon(data, why)) err = "L'icône du projet, « " + project.options.icon + " », " + why + ".";
+    else return true;
+    return false;
+}
+
+// Les ressources de Windows que le projet demande (son icône, sa version), parmi les fichiers générés. Elles s'écrivent sur
+// tous les systèmes : le code généré ne dépend pas de celui où l'on compile.
+bool addResources(const Project& project, GeneratedProject& generated, std::string& err)
+{
+    const ProjectOptions& options = project.options;
+    if (generated.output == "lib" || !hasResources(options)) return true;
+    std::string icon;
+    if (!options.icon.empty()) {
+        std::string data;
+        if (!readIcon(project, data, err)) return false;
+        icon = "icone.ico";
+        generated.files.push_back({icon, data});
+    }
+    const bool dll = generated.output == "dll";
+    generated.files.push_back({"ressources.rc", resourceScript(options, generated.exeName + (dll ? ".dll" : ".exe"), dll, icon)});
+    return true;
+}
+
+// « *.dll » : une étoile vaut n'importe quelle suite de caractères, un point d'interrogation un seul ; à la casse près.
+bool matches(const std::string& pattern, const std::string& name, std::size_t p = 0, std::size_t n = 0)
+{
+    for (; p < pattern.size(); ++p, ++n) {
+        if (pattern[p] == '*') {
+            for (std::size_t k = n; k <= name.size(); ++k)
+                if (matches(pattern, name, p + 1, k)) return true;
+            return false;
+        }
+        if (n >= name.size() || (pattern[p] != '?' && pattern[p] != name[n])) return false;
+    }
+    return n == name.size();
+}
+
+// Les fichiers qu'une option demande de copier à côté du programme : un fichier, un dossier et tout ce qu'il contient, ou un
+// motif dans un dossier (« lib/*.dll »). Rend ce qui l'empêche, ou rien. outputs : les dossiers où la compilation écrit. Ils ne
+// se copient pas dans eux-mêmes : le dossier du projet, qui les contient, y grossirait à chaque compilation. walk : faux pour
+// savoir seulement si l'option va, sans parcourir un dossier.
+std::string addCopies(const fs::path& named, const std::vector<fs::path>& outputs, bool walk, std::vector<std::pair<fs::path, std::string>>& copies)
+{
+    const fs::path path = named.has_filename() ? named : named.parent_path();   // « notices/ » : le dossier « notices »
+    const std::string leaf = fromPath(path.filename()), wanted = "À copier à côté du programme, mais ";
+    const auto written = [&outputs](const fs::path& folder) {
+        std::error_code ignored;
+        return std::any_of(outputs.begin(), outputs.end(), [&](const fs::path& output) { return fs::equivalent(folder, output, ignored); });
+    };
+    std::error_code ec;
+    if (fs::is_regular_file(path, ec)) {
+        copies.push_back({path, leaf});
+    } else if (fs::is_directory(path, ec)) {
+        if (leaf.empty()) return wanted + "c'est un disque entier : " + nativePath(path);
+        if (written(path)) return wanted + "c'est là que la compilation écrit : " + nativePath(path);
+        if (!walk) return std::string();
+        for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code entry;
+            if (it->is_directory(entry) && written(it->path())) it.disable_recursion_pending();
+            else if (it->is_regular_file(entry)) copies.push_back({it->path(), leaf + "/" + fromPath(it->path().lexically_relative(path))});
+        }
+    } else {
+        std::vector<fs::path> found;
+        if (leaf.find_first_of("*?") != std::string::npos)
+            for (const auto& entry : fs::directory_iterator(path.parent_path(), ec))
+                if (entry.is_regular_file(ec) && matches(toLowerAscii(leaf), toLowerAscii(fromPath(entry.path().filename())))) found.push_back(entry.path());
+        if (found.empty()) return wanted + "introuvable : " + nativePath(path);
+        std::sort(found.begin(), found.end());
+        for (const fs::path& file : found) copies.push_back({file, fromPath(file.filename())});
+    }
+    return std::string();
+}
+
+// Ce que les options du projet ajoutent à sa compilation : ses drapeaux, ses dossiers et ses bibliothèques, vus du dossier de
+// compilation ; ce qu'il faut copier, ses étapes. whole : le programme du projet, et non un VI exécuté seul. walk : parcourir
+// les dossiers à copier, ou voir seulement s'ils sont là.
+void applyOptions(const Project& project, bool whole, bool walk, PreparedBuild& out)
+{
+    const ProjectOptions& options = project.options;
+    BuildRequest& request = out.request;
+    out.projectDir = project.dir;
+    out.options = options;
+    if (!whole) {
+        // Un VI exécuté seul reste dans le dossier du projet, d'où se lit celui de son exécution (faceRunDir) ; la ligne de
+        // commande du projet n'est pas la sienne.
+        out.options.dir.clear();
+        out.options.args.clear();
+    }
+    out.executable = builtExecutable(request);
+    if (request.output != "exe" && !project.text) {
+        // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle. Il garde le nom du projet, comme les
+        // fonctions qu'il déclare, quel que soit celui que les options donnent au fichier produit. Un projet textuel a les siens.
+        out.header = out.executable.parent_path() / toPath(projectIdent(project) + ".h");
+    }
+    out.variables = {{"FILAIRE_PROJET", nativePath(project.dir)},
+                     {"FILAIRE_SORTIE", nativePath(out.executable)},
+                     {"FILAIRE_BIN", nativePath(out.executable.parent_path())},
+                     {"FILAIRE_MODE", request.debug ? "debug" : "release"}};
+    // Le texte d'une option, ses variables remplacées ; une variable qui n'existe pas se dit de cette option-là.
+    OptionNote at;
+    const auto note = [&](const std::string& text) { out.notes.push_back({at.key, at.index, text}); };
+    const auto expand = [&](const std::string& text) {
+        std::vector<std::string> unknown;
+        const std::string value = expandVariables(text, out.variables, &unknown);
+        for (const std::string& name : unknown) note("La variable d'environnement « " + name + " » n'existe pas.");
+        return value;
+    };
+    std::error_code ec;
+
+    request.cstandard = options.cstandard;
+    request.options = options.forMode(request.debug);
+    CompileOptions& own = request.options;
+    // Une liste de ce mode : celle que le projet dit pour les deux, puis la sienne.
+    const auto each = [&](const char* name, std::vector<std::string> CompileOptions::*list, const auto& change) {
+        const std::size_t common = (options.both.*list).size();
+        for (std::size_t k = 0; k < (own.*list).size(); ++k) {
+            at.key = k < common ? "build." + std::string(name) : std::string(request.debug ? "build.debug." : "build.release.") + name;
+            at.index = static_cast<int>(k < common ? k : k - common);
+            std::string& entry = (own.*list)[k];
+            entry = change(expand(entry));
+        }
+    };
+    each("includes", &CompileOptions::includes, [&](const std::string& text) {
+        if (!fs::is_directory(optionPath(project.dir, text), ec)) note("Le dossier d'en-têtes « " + text + " » n'existe pas.");
+        request.includeDirs.push_back(buildPath(text));
+        return buildPath(text);
+    });
+    each("libdirs", &CompileOptions::libdirs, [&](const std::string& text) {
+        if (!fs::is_directory(optionPath(project.dir, text), ec)) note("Le dossier de bibliothèques « " + text + " » n'existe pas.");
+        return buildPath(text);
+    });
+    each("libs", &CompileOptions::libs, [&](const std::string& text) {
+        if (text.find_first_of("/\\") == std::string::npos) return text;   // un nom : l'éditeur de liens la cherche
+        if (!fs::is_regular_file(optionPath(project.dir, text), ec)) note("La bibliothèque « " + text + " » n'existe pas.");
+        return buildPath(text);
+    });
+    const auto same = [](const std::string& text) { return text; };
+    each("flags", &CompileOptions::flags, same);
+    each("cflags", &CompileOptions::cflags, same);
+    each("cxxflags", &CompileOptions::cxxflags, same);
+    each("ldflags", &CompileOptions::ldflags, same);
+    std::vector<fs::path> outputs{request.buildDir, out.executable.parent_path()};
+    if (!options.copy.empty()) outputs.push_back(optionPath(project.dir, expandVariables(options.copy, out.variables)));
+    // Ce que le projet produit ne cède sa place à rien : une ancienne version, prise avec « lib/*.dll », partirait à la sienne.
+    const auto product = [&out](const std::pair<fs::path, std::string>& copy) {
+        const std::string top = copy.second.substr(0, copy.second.find('/'));
+        const std::string made = fromPath(out.executable.filename());
+        return (*exeSuffix() ? toLowerAscii(top) == toLowerAscii(made) : top == made) || (!out.header.empty() && top == fromPath(out.header.filename()));
+    };
+    std::vector<std::pair<fs::path, std::string>>& copies = out.generated.copies;
+    at.key = "build.files";
+    for (at.index = 0; at.index < static_cast<int>(options.files.size()); ++at.index) {
+        const std::size_t known = copies.size();
+        const std::string why = addCopies(optionPath(project.dir, expand(options.files[static_cast<std::size_t>(at.index)])), outputs, walk, copies);
+        if (!why.empty()) note(why);
+        const auto taken = std::find_if(copies.begin() + static_cast<std::ptrdiff_t>(known), copies.end(), product);
+        if (taken == copies.end()) continue;
+        note("Pas copié à côté du programme : « " + taken->second.substr(0, taken->second.find('/')) + " » est le nom de ce que le projet produit.");
+        copies.erase(std::remove_if(copies.begin() + static_cast<std::ptrdiff_t>(known), copies.end(), product), copies.end());
+    }
+    at.index = -1;
+    out.before = options.before;
+    if (whole) {
+        if (options.window) request.windowed = *options.window && !request.gui;
+        if (options.window) request.gui = *options.window;
+        if (request.output != "lib" && hasResources(options)) {
+            request.resources = "gen/ressources.rc";
+            if (!options.icon.empty()) request.resourceFiles = {"gen/icone.ico"};
+        }
+        at.key = "build.copy";
+        if (!options.copy.empty()) out.copyTo = optionPath(project.dir, expand(options.copy));
+        out.after = options.after;
+    }
+}
+
+}  // namespace
+
+bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     out = PreparedBuild();
-    if (!generateProject(project, analysis, out.generated, err, face, ihm, debug)) return false;
+    if (project.text ? !generateTextProject(project, out.generated, err) : !generateProject(project, analysis, out.generated, err, face, ihm, debug)) return false;
+    if (face.empty() && !addResources(project, out.generated, err)) return false;
     if (!face.empty()) out.stamp = out.generated.exeName + ".json";
     else if (out.generated.output != "exe") out.stamp = "compilation_" + out.generated.output + ".json";   // chaque sortie a la sienne
 
-    const fs::path buildDir = project.dir / "build";
+    out.request.buildDir = project.dir / "build";
+    out.request.exeName = out.generated.exeName;
+    out.request.output = out.generated.output;
+    out.request.debug = debug;
+    // La norme du projet (0.28) ; le préprocesseur conforme de MSVC dès qu'une macro est variadique, ou en C++20.
+    out.request.standard = project.standard;
+    bool variadic = standardYear(project.standard) >= 20 && standardYear(project.standard) < 89;
+    for (const Macro& m : project.macros) variadic = variadic || m.variadic();
+    for (const auto& kv : project.vis)
+        for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
+    out.request.conformingPreprocessor = variadic;
+    // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
+    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI) ; le débogage, qui répond
+    // à l'éditeur pendant que le programme avance ou attend.
+    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events || out.generated.debug;
+    // La fenêtre de bureau d'une vue : le diagramme a son fil, la fenêtre garde le premier. Dear ImGui et SDL3 se prennent
+    // dans le dossier « tiers » de l'outil ; s'il manque, c'est la compilation qui le dira — le code, lui, est généré.
+    if (!out.generated.desktop.empty()) {
+        out.request.threads = true;
+        fillDesktopKit(out.request.desktop);
+        for (const std::string& src : out.generated.desktop) out.request.desktop.users.push_back("gen/" + src);
+    }
+    out.request.instruments = out.generated.instruments;   // les instruments (0.30)
+    out.request.links = out.generated.links;               // les liaisons (0.35)
+    out.request.web = out.generated.web;                   // les requêtes web (0.36)
+    out.request.system = out.generated.system;             // le système (0.48)
+    out.request.image = out.generated.image;               // l'image (0.50)
+    out.request.gui = out.generated.window;                // l'IHM (0.61) : pas de console sous Windows
+    out.request.panel = out.generated.panel;               // la face-avant, les boîtes de dialogue : leur serveur sait ouvrir une fenêtre
+    out.request.sound = out.generated.sound;               // le son (0.52)
+    out.request.dll = out.generated.dll || out.generated.debug;   // les bibliothèques (0.49) ; le débogage, qui se retient en mémoire (dladdr)
+    // Un projet textuel : la compilation de tout le monde, sans ce que le code généré attend d'elle. Ses sources peuvent se
+    // servir des fils d'exécution : on ne sait pas lesquelles.
+    out.request.plain = project.text;
+    if (project.text) out.request.threads = true;
+    if (!project.text) out.request.includeDirs.push_back("gen");
+    if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
+    for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
+    for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
+    // Les fichiers libres du projet, ou d'un projet textuel, toutes ses sources. Ce qu'il laisse hors du programme ne lui donne
+    // pas ses en-têtes non plus : celui d'une ancienne version passerait devant le bon.
+    std::vector<CodeFile> taken = project.codeFiles;
+    taken.erase(std::remove_if(taken.begin(), taken.end(), [&](const CodeFile& f) { return project.isExcluded(f.name); }), taken.end());
+    if (!project.codeFiles.empty())
+        for (const std::string& folder : codeIncludeDirs(taken))
+            out.request.includeDirs.push_back("../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder));
+    for (const CodeFile& f : taken)
+        if (f.compiled()) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
+    applyOptions(project, face.empty(), true, out);
+    // Le runtime du débogage ne dépend pas du projet : il se compile une fois pour tous ceux du poste. Sauf celui d'une
+    // bibliothèque, qui a les options de la sienne (-fPIC), et celui d'un projet qui en donne au compilateur : avec
+    // « -D_GLIBCXX_DEBUG » ou « -m32 », un objet compilé sans elles n'irait pas avec les autres.
+    const CompileOptions& own = out.request.options;
+    if (out.generated.debug && out.generated.output == "exe" && own.defines.empty() && own.flags.empty() && own.cxxflags.empty()) {
+        out.request.common = {"gen/debug_transport.cpp", "gen/link_transport.cpp"};
+        if (const fs::path cache = thirdPartyCache(); !cache.empty()) out.request.commonCache = fromPath(cache);
+    }
+    return true;
+}
+
+void describeOptions(const Project& project, bool debug, PreparedBuild& out, bool walk)
+{
+    out = PreparedBuild();
+    out.generated.output = out.request.output = project.type;
+    out.generated.exeName = out.request.exeName = executableName(project);
+    out.request.buildDir = project.dir / "build";
+    out.request.debug = debug;
+    out.request.standard = project.standard;
+    applyOptions(project, true, walk, out);
+    std::string icon, why;
+    if (project.type != "lib" && !project.options.icon.empty() && !readIcon(project, icon, why)) out.notes.push_back({"build.icon", -1, why});
+}
+
+bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
+{
+    if (!describeBuild(project, analysis, debug, out, err, face, ihm)) return false;
+    const fs::path& buildDir = out.request.buildDir;
     const fs::path genDir = buildDir / "gen";
     std::error_code ec;
     fs::create_directories(genDir, ec);
@@ -2525,62 +2981,13 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
         if (readFile(path, current) && current == f.content) continue;
         if (!writeFile(path, f.content, &err)) return false;
     }
-
-    out.request.buildDir = buildDir;
-    out.request.exeName = out.generated.exeName;
-    out.request.output = out.generated.output;
-    out.request.debug = debug;
-    // La norme du projet (0.28) ; le préprocesseur conforme de MSVC dès qu'une macro est variadique, ou en C++20.
-    out.request.standard = project.standard;
-    bool variadic = project.standard == "c++20";
-    for (const Macro& m : project.macros) variadic = variadic || m.variadic();
-    for (const auto& kv : project.vis)
-        for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
-    out.request.conformingPreprocessor = variadic;
-    // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
-    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI) ; le débogage, qui répond
-    // à l'éditeur pendant que le programme avance ou attend.
-    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events || out.generated.debug;
-    // Le runtime du débogage ne dépend pas du projet : il se compile une fois pour tous ceux du poste. Celui d'une bibliothèque
-    // a ses options (-fPIC) : il se compile avec elle.
-    if (out.generated.debug && out.generated.output == "exe") {
-        out.request.common = {"gen/debug_transport.cpp", "gen/link_transport.cpp"};
-        if (const fs::path cache = thirdPartyCache(); !cache.empty()) out.request.commonCache = fromPath(cache);
-    }
-    // La fenêtre de bureau d'une vue : le diagramme a son fil, la fenêtre garde le premier. Dear ImGui et SDL3 se prennent
-    // dans le dossier « tiers » de l'outil ; s'il manque, c'est la compilation qui le dira — le code, lui, est généré.
-    if (!out.generated.desktop.empty()) {
-        out.request.threads = true;
-        fillDesktopKit(out.request.desktop);
-        for (const std::string& src : out.generated.desktop) out.request.desktop.users.push_back("gen/" + src);
-    }
-    out.request.instruments = out.generated.instruments;   // les instruments (0.30)
-    out.request.links = out.generated.links;               // les liaisons (0.35)
-    out.request.web = out.generated.web;                   // les requêtes web (0.36)
-    out.request.system = out.generated.system;             // le système (0.48)
-    out.request.image = out.generated.image;               // l'image (0.50)
-    out.request.gui = out.generated.window;                // l'IHM (0.61) : pas de console sous Windows
-    out.request.panel = out.generated.panel;               // la face-avant, les boîtes de dialogue : leur serveur sait ouvrir une fenêtre
-    out.request.sound = out.generated.sound;               // le son (0.52)
-    out.request.dll = out.generated.dll || out.generated.debug;   // les bibliothèques (0.49) ; le débogage, qui se retient en mémoire (dladdr)
-    out.request.includeDirs.push_back("gen");
-    if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
-    for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
-    for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
-    // Les fichiers libres du projet.
-    if (!project.codeFiles.empty()) out.request.includeDirs.push_back("../" + std::string(kCodeDir));
-    for (const CodeFile& f : project.codeFiles)
-        if (f.kind != CodeKind::Header) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
-    out.executable = builtExecutable(out.request);
     // Les licences de Dear ImGui et de SDL3, à côté du programme qui les contient : c'est avec lui qu'elles se donnent.
     if (std::string notice; !out.generated.desktop.empty() && desktopNotice(out.request.desktop, notice)) {
         const fs::path file = out.executable.parent_path() / toPath(out.generated.exeName + kDesktopNotice);
         std::string current;
         if (!(readFile(file, current) && current == notice) && !writeFile(file, notice, &err)) return false;
     }
-    if (out.generated.output != "exe") {
-        // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle.
-        out.header = out.executable.parent_path() / toPath(out.generated.exeName + ".h");
+    if (!out.header.empty()) {
         for (const GeneratedFile& f : out.generated.files) {
             if (f.name != libraryFile(project) + ".h") continue;
             std::string current;
@@ -2599,8 +3006,9 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
             continue;
         fs::copy_file(copy.first, target, fs::copy_options::overwrite_existing, cec);
         if (cec) {
-            err = "La DLL « " + copy.second + " » n'a pas pu être copiée à côté du programme (" + cec.message() +
-                  ") : le programme la tient-il encore ? Fermez-le, puis recommencez.";
+            const bool dll = endsWith(toLowerAscii(copy.second), ".dll");
+            err = std::string(dll ? "La DLL" : "Le fichier") + " « " + copy.second + " » n'a pas pu être " + (dll ? "copiée" : "copié") + " à côté du programme (" +
+                  cec.message() + ") : le programme " + (dll ? "la" : "le") + " tient-il encore ? Fermez-le, puis recommencez.";
             return false;
         }
         fs::last_write_time(target, fs::last_write_time(copy.first, cec), cec);
@@ -2608,14 +3016,128 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     return true;
 }
 
+bool prepareAgain(const Project& project, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
+{
+    Project fresh;
+    if (!loadProject(project.dir, fresh, err)) return false;
+    fresh.name = project.name;
+    fresh.type = project.type;
+    return prepareBuild(fresh, analyzeProject(fresh), debug, out, err, face, ihm);
+}
+
+bool cleanProject(const Project& project, int& removed, std::vector<std::string>& kept, std::string& err)
+{
+    const fs::path build = project.dir / "build", bin = build / "bin";
+    removed = 0;
+    kept.clear();
+    std::error_code ec;
+    // Les noms de ce qu'il produit, et de ce qu'il a produit : un projet qui a changé de nom laisse l'ancien.
+    std::set<std::string> names{toLowerAscii(executableName(project)), toLowerAscii(projectIdent(project))};
+    std::vector<fs::path> gone;
+    for (const auto& entry : fs::directory_iterator(build, ec)) {
+        const std::string name = fromPath(entry.path().filename());
+        if (!endsWith(name, ".json") || !(startsWith(name, "compilation") || startsWith(name, "face_"))) continue;
+        Json stamp;
+        std::string ignored;
+        if (parseJsonFile(entry.path(), stamp, ignored)) {
+            std::string known = toLowerAscii(fromPath(toPath(stamp["executable"].asString()).stem()));
+            names.insert(known);
+            if (startsWith(known, "lib")) names.insert(known.substr(3));
+        }
+        gone.push_back(entry.path());
+    }
+    // Les fichiers copiés à côté du programme, dans un mode ou dans l'autre : retirés s'ils sont restés ceux d'origine.
+    std::vector<std::pair<fs::path, std::string>> copies;
+    for (const bool debug : {false, true}) {
+        PreparedBuild described;
+        describeOptions(project, debug, described, true);
+        copies.insert(copies.end(), described.generated.copies.begin(), described.generated.copies.end());
+    }
+    for (const auto& entry : fs::directory_iterator(project.dir / kDllDir, ec))
+        if (entry.is_regular_file(ec)) copies.push_back({entry.path(), fromPath(entry.path().filename())});
+    std::set<std::string> copied;
+    for (const auto& copy : copies) {
+        const fs::path target = bin / toPath(copy.second);
+        if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == fs::file_size(copy.first, ec) && fs::last_write_time(target, ec) == fs::last_write_time(copy.first, ec) &&
+            !fs::equivalent(target, copy.first, ec))   // l'original, posé là par l'utilisateur, n'est pas une copie
+            copied.insert(copy.second);
+    }
+    const auto produced = [&names](const std::string& file) {
+        const std::string name = toLowerAscii(file);
+        for (const char* suffix : {"", ".exe", ".dll", ".so", ".dylib", ".dll.a", ".dll.lib", ".dll.exp", ".lib", ".a", ".h", ".pdb", ".ilk", ".exp", kDesktopNotice}) {
+            if (!endsWith(name, suffix)) continue;
+            const std::string stem = name.substr(0, name.size() - std::string(suffix).size());
+            if (names.count(stem) || (startsWith(stem, "lib") && names.count(stem.substr(3))) || startsWith(stem, "face_")) return true;
+        }
+        return false;
+    };
+    std::vector<fs::path> folders{bin};
+    for (fs::recursive_directory_iterator it(bin, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = fromPath(it->path().lexically_relative(bin));
+        if (it->is_directory(ec) && !it->is_symlink(ec)) folders.push_back(it->path());
+        else if (copied.count(name) || (it.depth() == 0 && produced(name))) gone.push_back(it->path());
+        else kept.push_back(name);
+    }
+    for (const char* folder : {"gen", "obj", "face"})
+        for (fs::recursive_directory_iterator it(build / folder, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ec)) folders.push_back(it->path());
+            else gone.push_back(it->path());
+        }
+    for (const fs::path& path : gone) {
+        fs::remove(path, ec);
+        if (fs::exists(path, ec)) {
+            err = "« " + fromPath(path.filename()) + " » ne se laisse pas retirer : un programme le tient-il encore ? Fermez-le, puis recommencez.";
+            return false;
+        }
+        ++removed;
+    }
+    for (const char* folder : {"gen", "obj", "face"}) folders.push_back(build / folder);
+    folders.push_back(build);
+    // Les plus profonds d'abord ; un dossier où il reste quelque chose ne se laisse pas retirer, et c'est bien ainsi.
+    std::sort(folders.begin(), folders.end(), [](const fs::path& a, const fs::path& b) { return a.native().size() > b.native().size(); });
+    for (const fs::path& folder : folders) fs::remove(folder, ec);
+    std::sort(kept.begin(), kept.end());
+    return true;
+}
+
 // « ../code/outils.cpp », ou son chemin entier : « outils.cpp » ; vide si ce n'est pas un fichier libre du projet.
 static std::string freeFile(const PreparedBuild& build, std::string path)
 {
     std::replace(path.begin(), path.end(), '\\', '/');
+    // Un en-tête pris d'un dossier voisin : « ../code/capteurs/../outils.h ».
+    if (path.find("/../") != std::string::npos) path = fromPath(toPath(path).lexically_normal());
     const std::string relative = "../" + std::string(kCodeDir) + "/";
     if (startsWith(path, relative)) return path.substr(relative.size());
     const std::string absolute = fromPath(build.request.buildDir.parent_path() / kCodeDir) + "/";
     return startsWith(toLowerAscii(path), toLowerAscii(absolute)) ? path.substr(absolute.size()) : std::string();
+}
+
+// La source libre que désigne l'éditeur de liens : son chemin, ou, sans les lignes du Débogage, son seul nom (« sonde.cpp »,
+// « sonde.obj » avec MSVC), s'il n'y en a qu'une de ce nom ; vide sinon.
+static std::string linkedFile(const PreparedBuild& build, const SourceRef& at)
+{
+    if (at.file.empty()) return std::string();
+    if (const std::string known = freeFile(build, at.file); !known.empty()) return known;
+    const std::string relative = "../" + std::string(kCodeDir) + "/";
+    const fs::path wanted = toPath(at.file).filename();
+    const bool object = toLowerAscii(fromPath(wanted.extension())) == ".obj";
+    std::string found;
+    for (const std::string& src : build.request.sources) {
+        const fs::path path = toPath(src);
+        if (!startsWith(src, relative) || (object ? path.stem() != wanted.stem() : path.filename() != wanted)) continue;
+        if (!found.empty()) return std::string();
+        found = src.substr(relative.size());
+    }
+    return found;
+}
+
+// Le nom que cite un message de l'éditeur de liens : « undefined reference to `geo::aire(double)' » donne geo::aire(double).
+static std::string quotedSymbol(const std::string& text)
+{
+    const std::size_t open = text.find_first_of("`\"'");
+    if (open == std::string::npos) return std::string();
+    const std::size_t close = text.find_first_of("\"'", open + 1);
+    return close == std::string::npos ? std::string() : text.substr(open + 1, close - open - 1);
 }
 
 std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std::string& output)
@@ -2624,6 +3146,28 @@ std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std
     std::vector<Diagnostic> out;
     std::set<std::string> seen;
     for (const CompilerMessage& m : parseCompilerOutput(output)) {
+        if (m.link) {
+            // Une fonction que personne ne définit, ou que deux sources définissent : à la ligne de la source fautive quand on
+            // la trouve. Pour main, le message de l'éditeur de liens parle du démarrage du système : il est dit autrement.
+            Diagnostic d;
+            d.compiler = true;
+            d.severity = "error";
+            d.message = m.text;
+            const std::string symbol = quotedSymbol(m.text);
+            const bool absent = startsWith(m.text, "undefined reference") || startsWith(m.text, "référence indéfinie") || startsWith(m.text, "unresolved external");
+            if (build.request.plain && absent && (symbol == "main" || startsWith(symbol, "WinMain") || startsWith(symbol, "wWinMain"))) {
+                d.message = "Aucune source du projet ne définit main : c'est par elle qu'un programme commence.";
+            } else if (d.file = linkedFile(build, m.at); !d.file.empty()) {
+                d.line = m.at.line;
+                std::string text;
+                if (d.line == 0 && readFile(build.request.buildDir.parent_path() / kCodeDir / toPath(d.file), text)) d.line = symbolLine(text, symbol, !absent);
+                if (d.line == 0) d.line = 1;
+            }
+            if (!seen.insert("\n" + d.file + "\n" + std::to_string(d.line) + "\n" + d.message).second) continue;
+            out.push_back(d);
+            if (out.size() >= kMax) break;
+            continue;
+        }
         // Un fichier libre du projet : l'erreur y est, ou elle est signalée dans un en-tête du système à cause de lui.
         SourceRef own = m.at;
         std::string file = freeFile(build, own.file);

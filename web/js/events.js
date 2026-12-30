@@ -13,6 +13,12 @@
 // debug      : les points d'arrêt, les sondes ou l'état du programme débogué ont changé (debug.js)
 // debug-place : montrer un bloc ou un fil d'un VI ouvert (argument : { doc, node, wire, select })
 // before-run : un programme va partir (argument : { project, waits }) ; il attend les promesses que l'on ajoute à waits
+// file-loaded   : le texte d'un fichier de code est arrivé, ou a été relu (argument : la page)
+// file-symbols  : ce que définit un fichier de code a changé (argument : la page)
+// file-caret    : le curseur d'un fichier de code a bougé (argument : { page, line, column, chosen, symbol })
+// project-search : on cherche dans les fichiers d'un projet (argument : { project, text, word })
+// library-entry : une fiche de l'explorateur de bibliothèques s'ouvre (argument : la fiche)
+// snippets      : les extraits de code de l'utilisateur ont été lus, ou ont changé
 
 const handlers = {};
 

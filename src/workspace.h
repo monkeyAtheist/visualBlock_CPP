@@ -33,7 +33,9 @@ public:
     fs::path trashDir() const;
     bool load(const std::string& project, Project& out, std::string& err) const;
 
-    bool createProject(const std::string& name, std::string& err);
+    // kind : vide, un projet à diagrammes, avec un VI « Main » ; « cpp » ou « c », un projet purement textuel (textproject.h), avec
+    // son main ; output, pour lui : « exe », « dll » ou « lib ».
+    bool createProject(const std::string& name, std::string& err, const std::string& kind = std::string(), const std::string& output = "exe");
     // Renomme le dossier du projet ; le projet actif suit s'il s'agit de lui.
     bool renameProject(const std::string& oldName, const std::string& newName, std::string& err);
     // Copie un projet sous un autre nom, sans son dossier build (tout s'y régénère).
@@ -80,8 +82,11 @@ public:
     // « Additionner (2) » si ce nom est pris dans la famille de la classe). Son entrée « autre » et sa sortie « résultat »
     // sont des objets de la classe, la sortie un booléen pour « == » et « < ». name reçoit sa clé.
     bool createOperator(const std::string& project, const std::string& cls, const std::string& op, std::string& name, std::string& err);
-    // Norme du C++ des programmes du projet (0.28) : « c++17 » ou « c++20 », dans project.json.
+    // Norme du C++ des programmes du projet (0.28) : « c++17 », « c++20 » ou « c++23 », dans project.json.
     bool setStandard(const std::string& project, const std::string& standard, std::string& err);
+    // Ses options de compilation et d'exécution (options.h), dans project.json. changes nomme celles qui changent :
+    // { "build.debug.optimize": "g", "run.args": null }. Si l'une d'elles ne va pas, aucune ne change.
+    bool setOptions(const std::string& project, const Json& changes, std::string& err);
     // Ce que le projet produit : « exe », « dll » ou « lib », et les VI qu'une bibliothèque exporte, dans project.json.
     bool setOutput(const std::string& project, const std::string& type, std::string& err);
     bool setExported(const std::string& project, const std::string& vi, bool exported, std::string& err);
@@ -119,14 +124,21 @@ public:
     // Déplace sa définition et son en-tête dans la corbeille du workspace ; sa DLL reste.
     bool deleteLibrary(const std::string& project, const std::string& name, std::string& err);
 
-    // Les fichiers C et C++ libres, dans code/. readCode rend le texte (UTF-8, fins de ligne « \n ») et l'empreinte du fichier ;
-    // saveCode refuse (conflict) si le fichier n'a plus cette empreinte, sauf digest vide, et rend la nouvelle. Il garde les
-    // fins de ligne du fichier. createCode : text nul, un modèle.
+    // Les fichiers C et C++ libres, dans code/ ; name est un chemin dans ce dossier, « capteurs/sonde.cpp ». readCode rend le
+    // texte (UTF-8, fins de ligne « \n ») et l'empreinte du fichier ; saveCode refuse (conflict) si le fichier n'a plus cette
+    // empreinte, sauf digest vide, et rend la nouvelle. Il garde les fins de ligne du fichier. createCode : text nul, un
+    // modèle ; les dossiers du chemin sont créés avec lui. renameCode déplace aussi, d'un dossier à l'autre.
     bool readCode(const std::string& project, const std::string& name, std::string& text, std::string& digest, std::string& err) const;
     bool saveCode(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool& conflict, std::string& err);
     bool createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err);
     bool renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err);
     bool deleteCode(const std::string& project, const std::string& name, std::string& err);   // dans la corbeille
+    // Un sous-dossier de code/ : le créer, le renommer ou le déplacer, le mettre à la corbeille avec ce qu'il contient.
+    bool createCodeFolder(const std::string& project, const std::string& name, std::string& err);
+    bool renameCodeFolder(const std::string& project, const std::string& name, const std::string& newName, std::string& err);
+    bool deleteCodeFolder(const std::string& project, const std::string& name, std::string& err);
+    // Laisse une source d'un projet textuel, ou un dossier entier, hors du programme (« exclude » de project.json), ou l'y remet.
+    bool setExcluded(const std::string& project, const std::string& name, bool excluded, std::string& err);
 
     // Texte du VI dans le format courant : un VI d'un format antérieur est converti à la lecture.
     bool readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const;
@@ -154,7 +166,12 @@ public:
 private:
     bool checkProject(const std::string& project, std::string& err) const;
     bool codePath(const std::string& project, const std::string& name, bool exists, fs::path& path, std::string& err) const;
+    bool codeFolderPath(const std::string& project, const std::string& name, fs::path& path, std::string& err) const;
     bool freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
+    bool freeCodeEntry(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
+    bool isText(const std::string& project) const;   // un projet purement textuel
+    // Un fichier ou un dossier de code/ a changé de nom (to vide : il a disparu) : « exclude » le suit.
+    bool followExcluded(const std::string& project, const std::string& from, const std::string& to, std::string& err);
     // Un nouveau projet ne prend pas le nom d'un dossier déjà présent, à la casse près.
     bool checkFreeName(const std::string& name, std::string& err) const;
     fs::path viPath(const std::string& project, const std::string& vi) const;
@@ -192,6 +209,13 @@ Json userPrefs();
 // ou systeme ; grid : un booléen), et enregistre le tout. Faux, et err : une valeur inconnue, ou le fichier ne s'écrit pas.
 bool saveUserPrefs(const Json& values, std::string& err);
 
+// Ce qui manque à une option, et laquelle : sa clé (« build.debug.includes »), sa place dans sa liste, ce qu'il faut en dire.
+struct OptionNote {
+    std::string key;
+    int index = -1;
+    std::string text;   // « Le dossier d'en-têtes « x » n'existe pas. »
+};
+
 struct PreparedBuild {
     GeneratedProject generated;
     BuildRequest request;
@@ -200,17 +224,45 @@ struct PreparedBuild {
     // La marque de sa dernière compilation réussie, dans <projet>/build : « compilation.json » pour le programme du projet,
     // « face_<VI>.json » pour un VI exécuté seul (0.59). Chacun garde la sienne.
     std::string stamp = "compilation.json";
+    fs::path projectDir;                   // le dossier du projet
+    ProjectOptions options;                // ses options (options.h) : ce que « Exécuter » lance s'y lit (launch.h)
+    // Ce qu'elles demandent en plus de la compilation.
+    std::vector<std::string> before;       // les commandes à lancer avant elle, et après, si elle a produit quelque chose
+    std::vector<std::string> after;
+    fs::path copyTo;                       // le dossier où copier ce qu'elle produit, en entier ; vide : aucun
+    std::vector<OptionNote> notes;         // ce qui y manque, à dire avant de compiler
+    // Ce que ses commandes, ses chemins et sa ligne de commande peuvent nommer : FILAIRE_PROJET (le dossier du projet),
+    // FILAIRE_SORTIE (le fichier produit), FILAIRE_BIN (son dossier), FILAIRE_MODE (« debug » ou « release »).
+    Variables variables;
 };
 
-// Écrit le code généré dans <projet>/build/gen (en retirant les fichiers périmés) et prépare la
-// compilation. L'analyse doit provenir du même projet.
+// Ce que fera la compilation d'un projet : son code, ses sources, ses options, ce qu'elle produira. Rien n'est écrit.
+// L'analyse doit provenir du même projet.
 //
 // face (0.59) : le nom d'un VI à exécuter seul, depuis sa face-avant. Son programme, build/bin/face_<VI>, partage le dossier
 // de génération et les objets du programme du projet : ses fichiers s'ajoutent aux autres, et rien n'est retiré.
 //
 // ihm (0.61) : faux pour le programme console d'un projet dont le VI principal porte une IHM (voir generateProject).
+bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
+                   const std::string& face = std::string(), bool ihm = true);
+// Ce que ses options en disent à elles seules, sans générer son code : le fichier produit, ce qui manque (notes), de quoi
+// dire ce qu'« Exécuter » lancerait (planRun). Un projet qui a des erreurs le dit aussi. walk : parcourir les dossiers à copier
+// à côté du programme (out.generated.copies) ; sinon, voir seulement s'ils sont là.
+void describeOptions(const Project& project, bool debug, PreparedBuild& out, bool walk = false);
+
+// La prépare : la même, puis le code généré est écrit dans <projet>/build/gen (en retirant les fichiers périmés), avec ce qui
+// se copie à côté du programme.
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
                   const std::string& face = std::string(), bool ihm = true);
+
+// Relit le projet et le prépare de nouveau, après ses étapes d'avant la compilation : elles ont pu écrire une source, un
+// en-tête, une ressource. project : tel qu'il a été préparé — son dossier, son nom et sa sortie restent les siens.
+bool prepareAgain(const Project& project, bool debug, PreparedBuild& out, std::string& err, const std::string& face = std::string(), bool ihm = true);
+
+// « Nettoyer » : retire du dossier build/ d'un projet ce que ses compilations y ont mis — le code généré, les objets, les
+// programmes et les bibliothèques, les fichiers copiés à côté, leurs marques. Tout le reste est gardé, et kept le nomme : les
+// résultats qu'un programme a écrits à côté de lui. Faux, et pourquoi, si un fichier est tenu par un programme qui tourne.
+bool cleanProject(const Project& project, int& removed, std::vector<std::string>& kept, std::string& err);
 
 // Le dossier d'une exécution depuis la face-avant (0.59), relatif à celui du projet : « build/face/face_<VI> ». L'outil y
 // écrit init.json (le jeton, les valeurs de départ des commandes), le programme son port.

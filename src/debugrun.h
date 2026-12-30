@@ -33,8 +33,9 @@ void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, cons
 // pendant qu'elle parle au programme.
 class DebugRun {
 public:
-    // Prépare le dossier de l'exécution d'un programme, build/debug/<programme> : son jeton, les points d'arrêt et les
-    // sondes du projet, et pause pour qu'il s'arrête au premier bloc. env reçoit la variable qui le dit au programme.
+    // Prépare le dossier de l'exécution d'un programme, build/debug/<programme> : le projet que l'on débogue, son jeton, ses
+    // points d'arrêt et ses sondes, et pause pour qu'il s'arrête au premier bloc. env reçoit la variable qui le dit au
+    // programme lancé : le sien ou, pour une DLL, son programme cible.
     bool prepare(const std::string& project, const fs::path& projectDir, const std::string& program, const std::string& token, bool pause,
                  std::vector<std::pair<std::string, std::string>>& env, std::string& err);
     // La tâche qui le compile et le lance (JobRunner). Une autre tâche prend sa place : il n'y a plus rien à déboguer.
@@ -68,6 +69,8 @@ private:
         int job = 0;
         int port = 0;
     };
+    // Ce que le programme lit au premier VI du projet (init.txt, voir debug_transport.cpp).
+    static bool writeInit(const Run& run, std::string* err);
     // Celle de cette tâche, son port lu dans le dossier dès que le programme l'a écrit ; job vaut zéro si ce n'est pas elle.
     Run now(int job);
     // Lui donne ceux qu'il doit avoir, s'il répond et ne les a pas déjà.

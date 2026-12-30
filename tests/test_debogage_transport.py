@@ -49,12 +49,12 @@ def banc(tmp_path_factory):
 class Programme:
     """Un banc lancé comme l'outil lance un programme à déboguer : son dossier, son port, et ce qu'on lui demande."""
 
-    def __init__(self, exe, d, *args, marques=(), pause=False, jeton=JETON, init=True, env=None):
+    def __init__(self, exe, d, *args, marques=(), pause=False, jeton=JETON, projet="Banc", init=True, env=None):
         self.dir = str(d)
         os.makedirs(self.dir, exist_ok=True)
         if init:
             with open(os.path.join(self.dir, "init.txt"), "w", encoding="utf-8", newline="\n") as f:
-                f.write("token\t%s\n" % jeton + ("pause\n" if pause else "") + self.lignes(marques))
+                f.write(f"project\t{projet}\ntoken\t{jeton}\n" + ("pause\n" if pause else "") + self.lignes(marques))
         self.jeton = jeton
         self.vu = ""
         self.sortie = open(os.path.join(self.dir, "sortie.txt"), "w+", encoding="utf-8")
@@ -672,11 +672,47 @@ def test_une_erreur_attrapee_est_oubliee(lance):
     assert code == 0 and "error" not in fin
 
 
+@pytest.mark.parametrize("cas,attendu", [(0, ("Fautif", "n1")), (1, ("Fautif", "n1")), (2, ("Objet", "n3"))])
+def test_une_erreur_et_le_destructeur_d_un_objet(lance, cas, attendu):
+    """Un objet disparaît pendant qu'une erreur remonte, et son destructeur est un VI : l'erreur garde son bloc, même si lui aussi en
+    lève une. Celle d'un destructeur, que personne n'apprend, ne prend pas la place de la suivante."""
+    code, fin = lance("objet", cas).fin()
+    assert code == 1 and fin["error"] == dict(zip(("vi", "node"), attendu))
+
+
+@pytest.mark.parametrize("rate", [0, 1])
+def test_le_dernier_appel_d_une_dll_decide(lance, rate):
+    """Un programme appelle plusieurs VI d'une DLL : une erreur qu'il a prise pour lui, et suivie d'appels qui réussissent, n'est pas
+    celle sur quoi il finit."""
+    code, fin = lance("hote", rate).fin()
+    assert code == 0 and fin.get("error") == ({"vi": "Fautif", "node": "n1"} if rate else None)
+
+
 def test_les_enfants_ne_sont_pas_debogues(lance):
     """Un programme que celui-ci lance ne reçoit pas la variable : il n'est pas celui que l'éditeur débogue."""
     p = lance("enfant")
     p.fin()
     assert "FILAIRE_DEBUG=(absente)" in p.dit()
+
+
+def test_un_autre_projet(lance):
+    """Les VI d'un autre projet que celui que l'on débogue : rien ne s'arrête, rien ne s'ouvre, et le dossier reste à qui
+    l'attend — la DLL qu'un programme de Filaire charge, un programme qu'il lance."""
+    p = lance("enfant", projet="Lib", pause=True, marques=[("B", "Moyenne", "n1")])
+    assert p.p.wait(timeout=20) == 0
+    assert p.dit() == ["FILAIRE_DEBUG=" + p.dir, "fini"] and sorted(os.listdir(p.dir)) == ["init.txt", "sortie.txt"]
+
+
+def test_un_dossier_deja_pris(lance, banc):
+    """Deux programmes chargent la même DLL : le premier est débogué, l'autre va jusqu'au bout sans s'arrêter, et ne prend ni son
+    port, ni ses dernières valeurs."""
+    p = lance("sequence", marques=[("B", "Séquence", "n2")])
+    assert p.ou() == [("Séquence", "n2")]
+    r = subprocess.run([banc, "sequence"], capture_output=True, text=True, env={**os.environ, "FILAIRE_DEBUG": p.dir}, timeout=20)
+    assert r.returncode == 0 and r.stdout.endswith("fini\n") and r.stderr == ""
+    assert not os.path.exists(os.path.join(p.dir, "final.json")) and p.ou(p.etat("")) == [("Séquence", "n2")]
+    assert p.fais("continue") == {"ok": True}
+    assert p.fin()[0] == 0
 
 
 def test_sans_avertissement(tmp_path):

@@ -234,20 +234,185 @@ std::string builtName(const BuildRequest& request)
     return request.exeName + exeSuffix();
 }
 
-// L'archiveur, qui fait une bibliothèque statique des objets de g++ ou de clang++ : celui qui accompagne le compilateur,
-// sinon celui du PATH.
-std::string archiver(const Toolchain& toolchain)
+// Un outil qui accompagne le compilateur : le premier de ces noms dans son dossier ; vide s'il n'y en a aucun.
+std::string companion(const Toolchain& toolchain, const std::vector<std::string>& names)
 {
     std::vector<fs::path> dirs;
     if (!toolchain.binDir.empty()) dirs.push_back(toPath(toolchain.binDir));
     if (toPath(toolchain.exe).has_parent_path()) dirs.push_back(toPath(toolchain.exe).parent_path());
     std::error_code ec;
     for (const fs::path& dir : dirs)
-        for (const char* name : {"ar", "llvm-ar"}) {
-            const fs::path file = dir / toPath(std::string(name) + exeSuffix());
+        for (const std::string& name : names) {
+            const fs::path file = dir / toPath(name + exeSuffix());
             if (fs::is_regular_file(file, ec)) return nativePath(file);
         }
-    return "ar";
+    return std::string();
+}
+
+// L'archiveur, qui fait une bibliothèque statique des objets de g++ ou de clang++ : celui qui accompagne le compilateur,
+// sinon celui du PATH.
+std::string archiver(const Toolchain& toolchain)
+{
+    const std::string own = companion(toolchain, {"ar", "llvm-ar"});
+    return own.empty() ? "ar" : own;
+}
+
+#if FL_WINDOWS
+// windres, qui fait un objet d'un fichier de ressources : celui qui accompagne le compilateur — d'un compilateur croisé,
+// celui de son préfixe —, sinon celui du PATH ; vide s'il n'y en a pas.
+std::string resourceCompiler(const Toolchain& toolchain)
+{
+    const std::string own = fromPath(toPath(toolchain.exe).stem());   // « x86_64-w64-mingw32-g++ »
+    const std::size_t dash = own.rfind('-');
+    std::vector<std::string> names = {"windres", "llvm-windres"};
+    if (dash != std::string::npos) names.insert(names.begin(), own.substr(0, dash + 1) + "windres");
+    const std::string found = companion(toolchain, names);
+    return found.empty() ? findInPath("windres") : found;
+}
+#endif
+
+// --- Les options du projet (options.h) ---
+
+void addAll(std::vector<std::string>& args, const std::vector<std::string>& more)
+{
+    args.insert(args.end(), more.begin(), more.end());
+}
+
+// Chaque ligne de la liste, coupée en arguments : « -include debut.h » en donne deux.
+void addLines(std::vector<std::string>& args, const std::vector<std::string>& lines)
+{
+    for (const std::string& line : lines) addAll(args, splitArguments(line));
+}
+
+// L'optimisation et les informations de débogage : celles du mode, sauf si le projet en dit d'autres.
+std::string optimization(const BuildRequest& request)
+{
+    return request.options.optimize.empty() ? (request.debug ? "0" : "2") : request.options.optimize;
+}
+
+std::string symbols(const BuildRequest& request)
+{
+    return request.options.symbols.empty() ? (request.debug ? "normal" : "") : request.options.symbols;
+}
+
+// Un source que Filaire a copié de son runtime : ce qu'un compilateur à venir y trouverait à redire n'est pas à celui qui
+// écrit le projet. Les fichiers générés de ses VI, eux, portent ses nœuds de code.
+bool ownRuntime(const std::string& source)
+{
+    if (!startsWith(source, "gen/")) return false;
+    for (const char* ending : {"_transport.cpp", "_codecs.cpp", "_calc.cpp", "/video_avi.cpp"})
+        if (endsWith(source, ending)) return true;
+    return false;
+}
+
+// Les avertissements que le projet demande à g++ et à clang++. « strict » ajoute -Wconversion aux seuls fichiers écrits à la
+// main : le code généré convertit partout où le diagramme le fait.
+void addWarnings(std::vector<std::string>& args, const BuildRequest& request, const std::string& source)
+{
+    const std::string& level = request.options.warnings;
+    const bool written = !startsWith(source, "gen/");
+    if (ownRuntime(source)) return;
+    if (level == "none") args.push_back("-w");
+    if (level == "all" || level == "extra" || level == "strict") args.push_back("-Wall");
+    if (level == "extra" || level == "strict") args.push_back("-Wextra");
+    if (level == "strict") {
+        addAll(args, {"-Wpedantic", "-Wshadow"});
+        if (written) args.push_back("-Wconversion");
+    }
+    if (request.options.werror.value_or(false)) args.push_back("-Werror");
+}
+
+// La norme d'un fichier C, avec les extensions que ses auteurs attendent (M_PI, strdup…) : « c17 » donne « gnu17 ». Le C23
+// par son premier nom, que tous les compilateurs connaissent.
+std::string gnuStandard(const std::string& cstandard)
+{
+    return cstandard == "c23" ? "gnu2x" : "gnu" + cstandard.substr(1);
+}
+
+// Une bibliothèque nommée par le projet.
+struct Library {
+    std::string file;   // le fichier trouvé, vu de buildDir ; vide : à l'éditeur de liens de la trouver
+    std::string name;   // son nom, sans « lib » ni extension : « user32 »
+    std::string dir;    // le dossier où elle est, quand elle y a été trouvée par son nom
+};
+
+// Cherche une bibliothèque : un fichier, s'il est nommé par son chemin ou avec son extension ; sinon son nom, dans les
+// dossiers de bibliothèques du projet — les systèmes n'écrivent pas tous « foo » de la même façon.
+Library findLibrary(const BuildRequest& request, const std::string& text, bool msvc)
+{
+    Library lib;
+    std::error_code ec;
+    const auto exists = [&](const std::string& path) { return fs::is_regular_file(request.buildDir / toPath(path), ec); };
+    const std::string leaf = fromPath(toPath(text).filename());
+    const std::string lower = toLowerAscii(leaf);
+    bool file = text.find_first_of("/\\") != std::string::npos;
+    std::string stem = leaf;
+    for (const char* extension : {".dll.a", ".a", ".lib", ".dll", ".so", ".dylib", ".o", ".obj"})
+        if (endsWith(lower, extension)) {
+            file = true;
+            stem = leaf.substr(0, leaf.size() - std::string(extension).size());
+            if (startsWith(stem, "lib") && std::string(extension) != ".lib" && std::string(extension) != ".dll") stem = stem.substr(3);
+            break;
+        }
+    lib.name = stem;
+    if (file) {
+        // Un chemin est déjà vu de buildDir (prepareBuild) ; un nom de fichier se cherche dans les dossiers du projet.
+        if (text != leaf) {
+            lib.file = text;
+            return lib;
+        }
+        for (const std::string& dir : request.options.libdirs)
+            if (exists(dir + "/" + leaf)) {
+                lib.file = dir + "/" + leaf;
+                return lib;
+            }
+        return lib;
+    }
+#if FL_WINDOWS
+    const std::vector<std::string> shapes = msvc ? std::vector<std::string>{".lib", "lib*.lib", "lib*.a"}
+                                                 : std::vector<std::string>{"lib*.a", ".lib", "lib*.lib", "lib*.dll.a", ".dll.a", ".a", "lib*.dll", ".dll"};
+#else
+    (void)msvc;
+    const std::vector<std::string> shapes = {"lib*.so", "lib*.dylib", "lib*.a"};
+#endif
+    for (const std::string& dir : request.options.libdirs)
+        for (const std::string& shape : shapes) {
+            const std::size_t star = shape.find('*');
+            const std::string candidate = dir + "/" + (star == std::string::npos ? text + shape : shape.substr(0, star) + text + shape.substr(star + 1));
+            if (!exists(candidate)) continue;
+            lib.file = candidate;
+            lib.dir = dir;
+            return lib;
+        }
+    return lib;
+}
+
+// Un fichier vu de buildDir, en entier : ce que l'empreinte de la compilation lit.
+std::string wholePath(const BuildRequest& request, const std::string& path)
+{
+    std::error_code ec;
+    return fromPath(fs::absolute(request.buildDir / toPath(path), ec).lexically_normal());
+}
+
+// Le nom de l'objet d'un source : « gen/vi_Main.cpp » donne vi_Main ; « ../blocs/filtre.cpp », blocs_filtre ;
+// « ../code/util/a.c », code_util_a. Un bloc C++ du projet peut porter le nom d'un fichier généré, et deux dossiers de code/
+// un fichier du même nom. names retient ceux qui sont pris.
+std::string objectName(const std::string& source, std::set<std::string>& names)
+{
+    std::string path = source;
+    if (startsWith(path, "gen/")) path = path.substr(4);
+    else if (startsWith(path, "../")) path = path.substr(3);
+    const std::size_t dot = path.rfind('.');
+    if (dot != std::string::npos && dot > path.rfind('/') + 1) path = path.substr(0, dot);
+    std::replace(path.begin(), path.end(), '/', '_');
+    std::string name = path;
+    for (int k = 2; !names.insert(toLowerAscii(name)).second; ++k) name = path + "_" + std::to_string(k);
+    return name;
+}
+
+bool isC(const std::string& source)
+{
+    return startsWith(source, "../code/") && endsWith(toLowerAscii(source), ".c");   // un fichier libre du projet, en C
 }
 
 }  // namespace
@@ -256,6 +421,94 @@ fs::path builtExecutable(const BuildRequest& request)
 {
     return request.buildDir / "bin" / toPath(builtName(request));
 }
+
+namespace {
+
+// La ligne de MSVC : cl.exe n'est utilisable qu'après vcvars64.bat, et les deux sont enchaînés dans le même cmd.exe. Une
+// seule commande compile tout et lie ; /MP : plusieurs sources à la fois (0.35). Il en faut une par source quand deux
+// sources ont le même nom (leurs objets se remplaceraient), ou quand le projet a des options pour un seul langage.
+std::string msvcLine(const Toolchain& toolchain, const BuildRequest& request, const std::string& exeRel, std::vector<std::string>& libraries)
+{
+    const bool dll = request.output == "dll", lib = request.output == "lib";
+    const CompileOptions& o = request.options;
+    const auto quoted = [](const std::string& text) { return " \"" + text + "\""; };
+    const auto lines = [](const std::vector<std::string>& list) {
+        std::string out;
+        for (const std::string& l : list) out += " " + l;   // telles qu'on les a écrites : cmd les lit comme on les taperait
+        return out;
+    };
+
+    // Les options communes à tous les sources. Le C++23 n'a pas encore son nom : /std:c++latest ; le C++11, plus de sien.
+    const int year = standardYear(request.standard);
+    std::string common = std::string(" /std:") + (year >= 23 ? "c++latest" : year < 14 ? "c++14" : request.standard);
+    if (request.cstandard != "c11" && standardYear(request.cstandard) < 89) common += std::string(" /std:") + (request.cstandard == "c23" ? "clatest" : request.cstandard);
+    common += " /EHsc /utf-8";
+    // Le préprocesseur conforme (0.28) : __VA_OPT__, et __VA_ARGS__ transmis comme le font les autres compilateurs.
+    if (request.conformingPreprocessor) common += " /Zc:preprocessor";
+    const std::string level = optimization(request);
+    common += level == "0" || level == "g" ? " /Od" : level == "1" || level == "s" ? " /O1" : level == "fast" ? " /O2 /fp:fast" : " /O2";
+    const std::string debugging = symbols(request);
+    if (debugging == "normal" || debugging == "full") common += " /Zi";
+    if (request.debug && !request.plain) common += " /DFL_DEBUG";
+    common += o.warnings == "none" ? " /w" : o.warnings == "all" ? " /W3" : o.warnings == "extra" || o.warnings == "strict" ? " /W4" : "";
+    if (o.warnings == "strict") common += " /permissive-";
+    if (o.werror.value_or(false)) common += " /WX";
+    for (const std::string& define : o.defines) common += " /D" + quoted(replaceAll(define, "\"", "\\\"")).substr(1);
+    // Une bibliothèque statique prend la bibliothèque C du programme qui la recevra : /MD, le choix d'office d'un projet
+    // de Visual Studio. Un programme et une DLL gardent la leur, comprise dans le fichier (/MT, celui de cl).
+    if (lib) common += request.debug ? " /c /MDd" : " /c /MD";
+    if (dll) common += " /LD";
+    for (const std::string& dir : request.includeDirs) common += " /I\"" + toBackslashes(dir) + "\"";
+    common += lines(o.flags);
+
+    // Ce que l'édition de liens reçoit après « /link » : la bibliothèque d'importation de la DLL, <exe>.dll.lib (<exe>.lib est
+    // le nom de la bibliothèque statique), puis ce que demande le projet.
+    std::string link;
+    if (dll) link += " /IMPLIB:\"bin\\" + request.exeName + ".dll.lib\"";
+    if (!lib) {
+        if (request.windowed) link += request.plain ? " /SUBSYSTEM:WINDOWS" : " /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup";
+        for (const std::string& dir : o.libdirs) link += " /LIBPATH:\"" + toBackslashes(dir) + "\"";
+        for (const std::string& name : o.libs) {
+            const Library found = findLibrary(request, name, true);
+            link += quoted(found.file.empty() ? found.name + ".lib" : toBackslashes(found.file));
+            if (!found.file.empty()) libraries.push_back(wholePath(request, found.file));
+        }
+        link += lines(o.ldflags);
+        if (!link.empty()) link = " /link" + link;
+    }
+    std::string resources, before;
+    if (!request.resources.empty() && !lib) {
+        before = " && rc /nologo /fo\"obj\\ressources.res\"" + quoted(toBackslashes(request.resources));
+        resources = " \"obj\\ressources.res\"";
+    }
+
+    std::set<std::string> stems, names;
+    bool together = o.cflags.empty() && o.cxxflags.empty();
+    for (const std::string& src : request.sources) together = together && stems.insert(toLowerAscii(fromPath(toPath(src).stem()))).second;
+    std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1" + before;
+    std::string objects;
+    if (together) {
+        line += " && cl /nologo /MP" + common + " /Fo\"obj\\\\\" /Fd\"obj\\\\\"";
+        if (!lib) line += " /Fe\"" + toBackslashes(exeRel) + "\"";
+        for (const std::string& src : request.sources) {
+            line += quoted(toBackslashes(src));
+            objects += " \"obj\\" + fromPath(toPath(src).stem()) + ".obj\"";
+        }
+        if (!lib) line += resources + link;
+    } else {
+        for (const std::string& src : request.sources) {
+            const std::string object = "obj\\" + objectName(src, names) + ".obj";
+            line += " && cl /nologo" + common + (lib ? "" : " /c") + lines(isC(src) ? o.cflags : o.cxxflags) + " /Fo\"" + object + "\" /Fd\"obj\\\\\"" + quoted(toBackslashes(src));
+            objects += quoted(object);
+        }
+        if (!lib) line += std::string(" && cl /nologo") + (dll ? " /LD" : "") + (debugging.empty() || debugging == "none" ? "" : " /Zi") + " /Fe\"" + toBackslashes(exeRel) + "\"" + objects + resources + link;
+    }
+    // Les objets se nomment un par un : obj peut en garder d'une compilation précédente.
+    if (lib) line += " && lib /nologo /OUT:\"" + toBackslashes(exeRel) + "\"" + objects;
+    return line;
+}
+
+}  // namespace
 
 CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
 {
@@ -276,41 +529,21 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     }
 
     if (toolchain.id == "msvc") {
-        // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe. Une
-        // seule commande compile tout et lie ; /MP : plusieurs sources à la fois (0.35).
-        std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1 && cl /nologo /MP /std:" + request.standard + " /EHsc /utf-8";
-        // Le préprocesseur conforme (0.28) : __VA_OPT__, et __VA_ARGS__ transmis comme le font les autres compilateurs.
-        if (request.conformingPreprocessor) line += " /Zc:preprocessor";
-        line += request.debug ? " /Od /Zi /DFL_DEBUG" : " /O2";
-        // Une bibliothèque statique prend la bibliothèque C du programme qui la recevra : /MD, le choix d'office d'un projet
-        // de Visual Studio. Un programme et une DLL gardent la leur, comprise dans le fichier (/MT, celui de cl).
-        if (lib) line += request.debug ? " /c /MDd" : " /c /MD";
-        if (dll) line += " /LD";
-        for (const std::string& dir : request.includeDirs) line += " /I\"" + toBackslashes(dir) + "\"";
-        line += " /Fo\"obj\\\\\" /Fd\"obj\\\\\"";
-        if (!lib) line += " /Fe\"" + toBackslashes(exeRel) + "\"";
-        for (const std::string& src : request.sources) line += " \"" + toBackslashes(src) + "\"";
-        // La bibliothèque d'importation de la DLL, <exe>.dll.lib : <exe>.lib est le nom de la bibliothèque statique.
-        if (dll) line += " /link /IMPLIB:\"bin\\" + request.exeName + ".dll.lib\"";
-        // Les objets se nomment un par un : obj peut en garder d'une compilation précédente.
-        if (lib) {
-            line += " && lib /nologo /OUT:\"" + toBackslashes(exeRel) + "\"";
-            for (const std::string& src : request.sources) line += " \"obj\\" + fromPath(toPath(src).stem()) + ".obj\"";
-        }
         plan.link = base;
-        plan.link.shellLine = line;
+        plan.link.shellLine = msvcLine(toolchain, request, exeRel, plan.libraries);
         return plan;
     }
 
     base.exe = toolchain.exe;
     base.pathPrepend = toolchain.binDir;
     // Les options communes à chaque source.
+    const CompileOptions& options = request.options;
     std::vector<std::string> common = toolchain.extraArgs;
     common.push_back("-std=" + request.standard);
     // Un entier signé qui déborde reboucle (0.39), comme le fait déjà un entier sans signe : sans cette option,
     // le C++ laisse ce cas indéfini, et l'optimiseur de g++ ou de clang++ peut en tirer n'importe quoi. cl n'a
-    // pas d'option équivalente ; il reboucle de fait.
-    common.push_back("-fwrapv");
+    // pas d'option équivalente ; il reboucle de fait. Un projet textuel garde les règles du C++.
+    if (!request.plain) common.push_back("-fwrapv");
 #if !FL_WINDOWS
     // Les tâches (0.29) : la bibliothèque des fils d'exécution. Sous Windows, MinGW la lie de lui-même
     // quand son modèle de fils l'exige, et cl n'en a pas besoin.
@@ -321,24 +554,26 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // bibliothèques de Filaire dans un même programme ne se prennent alors pas leurs fonctions l'une à l'autre.
     if (dll || lib) {
         common.push_back("-fPIC");
-        common.push_back("-fvisibility=hidden");
-        common.push_back("-fvisibility-inlines-hidden");
+        // Un projet textuel choisit lui-même ce qu'il montre.
+        if (!request.plain) {
+            common.push_back("-fvisibility=hidden");
+            common.push_back("-fvisibility-inlines-hidden");
+        }
     }
 #endif
-    if (request.debug) {
-        common.push_back("-g");
-        common.push_back("-O0");
-        common.push_back("-DFL_DEBUG");   // les structures de désactivation liées au mode Débogage
-    } else {
-        common.push_back("-O2");
-    }
+    // Le mode : -g -O0 en Débogage, -O2 sinon, à moins que le projet n'en décide autrement.
+    const std::string debugging = symbols(request);
+    if (debugging == "normal") common.push_back("-g");
+    if (debugging == "full") common.push_back("-g3");
+    if (optimization(request) == "fast") addAll(common, {"-O3", "-ffast-math"});   // -Ofast, que clang++ abandonne
+    else common.push_back("-O" + optimization(request));
+    if (request.debug && !request.plain) common.push_back("-DFL_DEBUG");   // les structures de désactivation liées au mode Débogage
+    for (const std::string& define : options.defines) common.push_back("-D" + define);
     for (const std::string& dir : request.includeDirs) {
         common.push_back("-I");
         common.push_back(dir);
     }
     // Un objet par source, dans un dossier par mode : passer de Débogage à Release, et retour, ne refait pas tout.
-    // « gen/vi_Main.cpp » donne vi_Main.o ; « ../blocs/filtre.cpp », blocs_filtre.o : un bloc C++ du projet
-    // peut porter le nom d'un fichier généré.
     // Les objets d'une bibliothèque ne sont pas ceux d'un programme : ils ont le leur.
     const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "");
     // Le dossier du cache du poste, un par compilateur et par jeu d'options.
@@ -369,19 +604,21 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         }
         CompileStep step;
         step.source = src;
-        const bool free = startsWith(src, "../code/");   // un fichier libre du projet
-        const std::string stem = (startsWith(src, "gen/") ? std::string() : std::string(free ? "code_" : "blocs_")) + fromPath(toPath(src).stem());
-        std::string name = stem;
-        for (int k = 2; !names.insert(toLowerAscii(name)).second; ++k) name = stem + "_" + std::to_string(k);
-        step.object = dir + "/" + name + ".o";
+        step.object = dir + "/" + objectName(src, names) + ".o";
         step.command = base;
         step.command.args = common;
-        if (free && endsWith(toLowerAscii(src), ".c")) {
-            // Un fichier C du projet se compile en C, avec les extensions que ses auteurs attendent (M_PI, strdup…).
+        addWarnings(step.command.args, request, src);
+        // Ses options après celles de Filaire : g++ et clang++ gardent la dernière de deux qui se contredisent.
+        addLines(step.command.args, options.flags);
+        if (isC(src)) {
+            // Un fichier C du projet se compile en C.
             for (std::string& a : step.command.args)
-                if (a == "-std=" + request.standard) a = "-std=gnu11";
+                if (a == "-std=" + request.standard) a = "-std=" + gnuStandard(request.cstandard);
+            addLines(step.command.args, options.cflags);
             step.command.args.push_back("-x");
             step.command.args.push_back("c");
+        } else {
+            addLines(step.command.args, options.cxxflags);
         }
         // Un source du programme qui se sert de Dear ImGui et de SDL3 — le runtime de la fenêtre de bureau : leurs en-têtes,
         // pour lui seul. Les autres ne les voient pas, et passer d'une fenêtre à l'autre ne les fait pas recompiler. Quand le
@@ -455,6 +692,25 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         }
     }
 
+#if FL_WINDOWS
+    // Les ressources du programme ou de la DLL : son icône, sa version. windres en fait un objet comme les autres.
+    if (!request.resources.empty() && !lib) {
+        const std::string windres = resourceCompiler(toolchain);
+        if (windres.empty()) {
+            plan.notes.push_back("L'icône et la version ne sont pas posées : windres, qui le fait, n'est pas à côté du compilateur.");
+        } else {
+            CompileStep step;
+            step.source = request.resources;
+            step.object = dir + "/" + objectName(request.resources, names) + ".o";
+            step.reads = request.resourceFiles;
+            step.command = base;
+            step.command.exe = windres;
+            step.command.args = {"--include-dir", "gen", "-O", "coff", request.resources, step.object};
+            plan.objects.push_back(step);
+        }
+    }
+#endif
+
     // Une bibliothèque statique : une archive des objets, sans édition de liens.
     if (lib) {
         plan.link = base;
@@ -486,6 +742,26 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         plan.link.args.push_back(sdl);
         plan.libraries.push_back(sdl);
     }
+    // Les bibliothèques du projet, avant celles du système : elles peuvent s'en servir.
+    std::set<std::string> searched;
+    for (const std::string& name : options.libs) {
+        const Library found = findLibrary(request, name, false);
+        if (!found.file.empty()) plan.libraries.push_back(wholePath(request, found.file));
+#if !FL_WINDOWS
+        // Une bibliothèque partagée se donne par son nom : le programme noterait sinon le chemin d'ici.
+        const std::string leaf = fromPath(toPath(found.file).filename());
+        const bool shared = leaf.find(".so") != std::string::npos || endsWith(leaf, ".dylib");
+        const std::string from = shared ? fromPath(toPath(found.file).parent_path()) : std::string();
+        if (shared && searched.insert(from).second) addAll(plan.link.args, {"-L", from, "-Wl,-rpath,$ORIGIN"});
+        if (shared) {
+            plan.link.args.push_back(found.dir.empty() ? "-l:" + leaf : "-l" + found.name);
+            continue;
+        }
+#endif
+        plan.link.args.push_back(found.file.empty() ? "-l" + found.name : found.file);
+    }
+    for (const std::string& where : options.libdirs)
+        if (!searched.count(where)) addAll(plan.link.args, {"-L", where});
 #if FL_WINDOWS
     // Exécutable autonome : pas de dépendance aux DLL de MinGW (libstdc++, libgcc, winpthread).
     plan.link.args.push_back("-static");
@@ -548,6 +824,8 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
             wanted("-ldl");
         }
     }
+    if (debugging == "none") plan.link.args.push_back("-s");   // aucun symbole : le fichier est plus petit
+    addLines(plan.link.args, options.ldflags);
     return plan;
 }
 
@@ -661,6 +939,35 @@ LineKind classifyMsvc(std::string& text)
     return kind;
 }
 
+// Ce que l'éditeur de liens de g++ écrit devant son message : « C:/…/code/main.cpp:5: » ou « …/code/main.cpp:5:(.text+0xe): »
+// quand l'objet a ses lignes (Débogage), « main.cpp:(.text+0x9): » sinon — le nom de la source, sans son dossier ni sa ligne.
+// Celui de MinGW-w64 met l'objet devant : « ld.exe: obj/release/code_main.o:main.cpp:(.text+0x9): ».
+SourceRef linkerLocation(std::string before)
+{
+    SourceRef ref;
+    before = trim(before);
+    if (before.empty() || before.back() != ':') return ref;
+    before.pop_back();
+    const bool section = !before.empty() && before.back() == ')';
+    if (section) {
+        const std::size_t open = before.rfind(":(");
+        if (open == std::string::npos) return ref;
+        before.resize(open);
+    }
+    const std::size_t colon = before.rfind(':');
+    if (colon != std::string::npos && allDigits(before.substr(colon + 1))) {
+        ref.line = std::atoi(before.c_str() + colon + 1);
+        before.resize(colon);
+    } else if (!section) {
+        return ref;
+    }
+    // « /usr/bin/ld: main.cpp » : le nom de l'éditeur de liens le précède.
+    if (const std::size_t tool = before.rfind(": "); tool != std::string::npos) before = before.substr(tool + 2);
+    if (const std::size_t object = before.find(".o:"); object != std::string::npos) before = before.substr(object + 3);
+    ref.file = before;
+    return ref;
+}
+
 }  // namespace
 
 std::vector<CompilerMessage> parseCompilerOutput(const std::string& output)
@@ -696,14 +1003,19 @@ std::vector<CompilerMessage> parseCompilerOutput(const std::string& output)
             for (const char* key : {"undefined reference to ", "multiple definition of ", "référence indéfinie vers ", "définitions multiples de "})
                 if (at == std::string::npos) at = line.find(key);
             if (at != std::string::npos) {
-                add(LineKind::Error, SourceRef(), line.substr(at));
+                add(LineKind::Error, linkerLocation(line.substr(0, at)), line.substr(at));
+                messages.back().link = true;
                 continue;
             }
             for (const char* key : {" : fatal error LNK", " : error LNK"}) {
                 const std::size_t pos = line.find(key);
                 if (pos == std::string::npos) continue;
                 std::string text = line.substr(pos + 3);
-                if (classifyMsvc(text) == LineKind::Error) add(LineKind::Error, SourceRef(), text);
+                SourceRef from;
+                from.file = line.substr(0, pos);   // « sonde.obj » : l'objet fautif
+                if (classifyMsvc(text) != LineKind::Error) break;
+                add(LineKind::Error, from, text);
+                messages.back().link = true;
                 break;
             }
         }

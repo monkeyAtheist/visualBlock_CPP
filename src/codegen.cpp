@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <map>
@@ -1906,7 +1907,8 @@ private:
         if (apart) {
             tapFrames_.push_back(here + "_" + id);
             const std::string name = taskName(*info.node);
-            tap("fl::dbg::Frame " + tapFrames_.back() + "(" + here + ", " + tapNode(owner) + (name.empty() ? "" : ", " + cppStringLiteral(name)) + ");");
+            const std::string named = info.kind != NodeKind::Task ? "" : name.empty() ? ", nullptr" : ", " + cppStringLiteral(name);
+            tap("fl::dbg::Frame " + tapFrames_.back() + "(" + here + ", " + tapNode(owner) + named + ");");
         } else if (loop) {
             tap("fl::dbg::Turn fl_in_" + id + "(" + here + ", " + tapNode(owner) + ");");
         } else {
@@ -1935,6 +1937,13 @@ private:
         for (const std::string& pin : wiredFrom(*where->second, id)) tapValue(id + "." + pin);
     }
 
+    // Avant ce qui attend une structure, ou relance l'erreur qu'elle a attrapée : une erreur qui sort de là est la sienne (relay).
+    // Au début de ce qui l'attrape : d'où elle part est retenu (caught).
+    void tapError(const char* what, const std::string& id)
+    {
+        if (debug_) tap(tapFrames_.back() + "." + what + "(" + tapNode(id) + ");");
+    }
+
     // Le débogage nomme-t-il cet identifiant, depuis ce point du corps ?
     bool tapped(std::size_t from, const std::string& ident) const
     {
@@ -1960,8 +1969,8 @@ public:
             for (const std::string& name : names) quoted.push_back(cppStringLiteral(name));
             return "{" + join(quoted, ", ") + "}";
         };
-        std::string waiting = "static fl::dbg::Unit& fl_unit = fl::dbg::unit(" + cppStringLiteral(vi_.name) + ", " + listed(tapNodes_) + ", " + listed(tapWires_) +
-                              "); fl::dbg::Frame fl_dbg(fl_unit);";
+        std::string waiting = "static fl::dbg::Unit& fl_unit = fl::dbg::unit(" + cppStringLiteral(project_.name) + ", " + cppStringLiteral(vi_.name) + ", " +
+                              listed(tapNodes_) + ", " + listed(tapWires_) + "); fl::dbg::Frame fl_dbg(fl_unit);";
         std::string woven = "{\n";
         std::size_t next = 0;   // la prochaine de taps_
         const std::string text = lead_ + body_;
@@ -2237,6 +2246,7 @@ private:
             }
             if (first) gap();
             first = false;
+            tapError("relay", it->first);
             line(it->second + ".join();   // attend la fin de la tâche [" + it->first + "], et relance son erreur");
             tapAfter(it->first);
             it = pending.erase(it);
@@ -3794,6 +3804,7 @@ private:
         vars_[inner(kPinIndex)] = index;
         const std::string name = cppStringLiteral("un tour de la boucle For " + n.id + " du " + placeName());
         const std::string head = "flrt::parallel_for(" + count + ", " + std::to_string(parallelWorkers(n)) + ", " + name + ", [&](const int32_t";
+        tapError("relay", n.id);
         const std::size_t openAt = body_.size();
         open(head + " " + index + ") {");
         const std::size_t inside = body_.size();
@@ -4064,6 +4075,7 @@ private:
             ++depth_;
             fresh_ = true;
             const std::size_t handler = body_.size();
+            tapError("caught", n.id);
             if (info.innerUsed.count(kPinErrorCode) || info.innerUsed.count(kPinErrorMessage)) {
                 const std::string caught = newVar("erreur_" + n.id);
                 line("const flrt::Error " + caught + " = flrt::current_error();");
@@ -4079,6 +4091,7 @@ private:
                 const std::string value = valueOf(again->second.source);
                 owner_ = outerOwner;
                 if (value != "false" && body_.size() != handler) gap();
+                if (value != "false") tapError("relay", n.id);
                 if (value == "true") line("throw;");
                 else if (value != "false") line("if (" + value + ") throw;");
             }
@@ -4089,10 +4102,12 @@ private:
             close("} catch (...) {");
             ++depth_;
             fresh_ = true;
+            tapError("caught", n.id);
             line(pending + " = std::current_exception();");
             close("}");
             put(last);
             fresh_ = false;
+            tapError("relay", n.id);
             line("if (" + pending + ") std::rethrow_exception(" + pending + ");");
         } else if (!info.catches) {
             close("}");
@@ -4717,6 +4732,107 @@ std::string argReader(Type t)
     return t.rank == 1 ? name + "_array" : name;
 }
 
+// Un texte des options du projet, pour CMakeLists.txt : ses variables d'environnement s'y écrivent $ENV{NOM}.
+std::string cmakeText(const std::string& text)
+{
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool dollar = text.compare(i, 2, "${") == 0;
+        const std::size_t from = i + (dollar ? 2 : 1);
+        const std::size_t to = dollar || text[i] == '%' ? text.find(dollar ? '}' : '%', from) : std::string::npos;
+        if (to != std::string::npos && isPlainIdent(text.substr(from, to - from))) {
+            out += "$ENV{" + text.substr(from, to - from) + "}";
+            i = to;
+        } else {
+            if (text[i] == '"' || text[i] == '\\') out += '\\';
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+// Un chemin des options du projet : entier, ou depuis son dossier, à deux pas de build/gen.
+std::string cmakePath(const std::string& text)
+{
+    const bool whole = !text.empty() && (text.find_first_of("/\\%$") == 0 || (text.size() > 1 && text[1] == ':'));
+    return (whole ? "" : "${CMAKE_CURRENT_SOURCE_DIR}/../../") + cmakeText(replaceAll(text, "\\", "/"));
+}
+
+// Les choix d'un mode, en options de g++ et de clang++, ou de MSVC (toolchain.cpp fait de même).
+std::string cmakeFlags(const CompileOptions& o, bool msvc)
+{
+    std::vector<std::string> flags;
+    const auto add = [&](const char* gnu, const char* cl) { flags.push_back(msvc ? cl : gnu); };
+    if (o.warnings == "none") add("-w", "/w");
+    if (o.warnings == "all") add("-Wall", "/W3");
+    if (o.warnings == "extra") add("-Wall;-Wextra", "/W4");
+    if (o.warnings == "strict") add("-Wall;-Wextra;-Wpedantic;-Wshadow", "/W4;/permissive-");
+    if (o.werror.value_or(false)) add("-Werror", "/WX");
+    if (o.optimize == "fast") add("-O3;-ffast-math", "/fp:fast");
+    else if (!o.optimize.empty() && !msvc) flags.push_back("-O" + o.optimize);   // MSVC : CMake a déjà les siennes
+    if (!o.symbols.empty() && !msvc) flags.push_back(o.symbols == "none" ? "-g0" : o.symbols == "full" ? "-g3" : "-g");
+    return join(flags, ";");
+}
+
+// Les options du projet (options.h), pour qui compile sans Filaire : les mêmes drapeaux, dossiers et bibliothèques, et
+// l'icône. Ce qui ne vaut que pour un mode est sous $<CONFIG:Debug>. Vide pour un projet qui n'en a pas.
+std::string cmakeOptions(const Project& project, const GeneratedProject& gen)
+{
+    const ProjectOptions& o = project.options;
+    const std::string target = "(" + gen.exeName + " PRIVATE";
+    const std::string onlyDebug = "$<CONFIG:Debug>", onlyRelease = "$<NOT:$<CONFIG:Debug>>";
+    std::string s;
+    using List = std::vector<std::string> CompileOptions::*;
+    using Write = std::function<std::string(const std::string&)>;
+    const auto same = [](const std::string& value) { return value; };
+    // Une commande de CMake et ses valeurs : celles des deux modes, puis celles d'un seul.
+    const auto command = [&](const char* name, List list, const Write& write, const Write& around) {
+        std::string values;
+        for (const auto& mode : {std::make_pair(&o.both, std::string()), std::make_pair(&o.debug, onlyDebug), std::make_pair(&o.release, onlyRelease)})
+            for (const std::string& text : mode.first->*list) {
+                const std::string value = around(write(text));
+                values += " \"" + (mode.second.empty() ? value : "$<" + mode.second + ":" + value + ">") + "\"";
+            }
+        if (!values.empty()) s += name + target + values + ")\n";
+    };
+    const auto line = [](const std::string& text) {
+        std::vector<std::string> args;
+        for (const std::string& a : splitArguments(text)) args.push_back(cmakeText(a));
+        return join(args, ";");
+    };
+    const auto language = [](const char* name) { return [name](const std::string& value) { return "$<$<COMPILE_LANGUAGE:" + std::string(name) + ">:" + value + ">"; }; };
+
+    for (const bool msvc : {true, false}) {
+        const std::string debug = cmakeFlags(o.forMode(true), msvc), release = cmakeFlags(o.forMode(false), msvc);
+        if (debug.empty() && release.empty()) continue;
+        s += msvc ? "if(MSVC)\n" : "if(NOT MSVC)\n";
+        if (debug == release) s += "  target_compile_options" + target + " \"" + debug + "\")\n";
+        if (debug != release && !debug.empty()) s += "  target_compile_options" + target + " \"$<" + onlyDebug + ":" + debug + ">\")\n";
+        if (debug != release && !release.empty()) s += "  target_compile_options" + target + " \"$<" + onlyRelease + ":" + release + ">\")\n";
+        s += "endif()\n";
+    }
+    command("target_compile_definitions", &CompileOptions::defines, cmakeText, same);
+    command("target_include_directories", &CompileOptions::includes, cmakePath, same);
+    command("target_compile_options", &CompileOptions::flags, line, same);
+    command("target_compile_options", &CompileOptions::cflags, line, language("C"));
+    command("target_compile_options", &CompileOptions::cxxflags, line, language("CXX"));
+    if (gen.output != "lib") {
+        command("target_link_directories", &CompileOptions::libdirs, cmakePath, same);
+        command("target_link_libraries", &CompileOptions::libs, [](const std::string& lib) { return lib.find_first_of("/\\") == std::string::npos ? cmakeText(lib) : cmakePath(lib); }, same);
+        command("target_link_options", &CompileOptions::ldflags, line, same);
+        if (hasResources(o)) s += "if(WIN32)\n  target_sources" + target + " ressources.rc)\nendif()\n";
+    }
+    for (const std::string& file : o.files)
+        s += "file(GLOB FILAIRE_COPIES \"" + cmakePath(file) + "\")\nfile(COPY ${FILAIRE_COPIES} DESTINATION \"${CMAKE_CURRENT_BINARY_DIR}\")\n";
+    if (!o.copy.empty())
+        s += "add_custom_command(TARGET " + gen.exeName + " POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory \"" + cmakePath(o.copy) + "\"\n" +
+             "  COMMAND ${CMAKE_COMMAND} -E copy_if_different \"$<TARGET_FILE:" + gen.exeName + ">\" \"" + cmakePath(o.copy) + "\")\n";
+    for (const auto& steps : {std::make_pair(&o.before, "avant"), std::make_pair(&o.after, "après")})
+        for (const std::string& step : *steps.first)
+            if (step[0] != '#') s += "# À lancer " + std::string(steps.second) + " la compilation, dans le dossier du projet : " + step + "\n";
+    return s.empty() ? s : "# Les options du projet (project.json, « build »).\n" + s;
+}
+
 std::string cmakeLists(const Project& project, const GeneratedProject& gen)
 {
     bool hasC = false;
@@ -4728,16 +4844,19 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += "# Généré par Filaire " + std::string(kVersion) + " — projet « " + project.name + " ».\n";
     s += "# Permet de compiler le code généré sans l'outil :\n";
     s += "#   cmake -S . -B out && cmake --build out\n";
-    // La norme du projet (0.28) : le C++20 demande CMake 3.12 ; MSVC, son préprocesseur conforme pour les
-    // macros variadiques, comme la compilation par Filaire (toolchain.cpp).
-    const bool cxx20 = project.standard == "c++20";
-    bool variadic = cxx20;
+    // La norme du projet (0.28) : le C++20 demande CMake 3.12, le C++23 et les options du projet davantage ; MSVC, son
+    // préprocesseur conforme pour les macros variadiques, comme la compilation par Filaire (toolchain.cpp).
+    const int year = standardYear(project.standard);
+    const std::string options = cmakeOptions(project, gen);
+    bool variadic = year >= 20;
     for (const Macro& m : project.macros) variadic = variadic || m.variadic();
     for (const auto& kv : project.vis)
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
-    s += std::string("cmake_minimum_required(VERSION ") + (cxx20 ? "3.12" : "3.10") + ")\n";
+    const bool cstandard = hasC && project.options.cstandard != "c11";
+    s += std::string("cmake_minimum_required(VERSION ") + (cstandard ? "3.21" : year >= 23 ? "3.20" : !options.empty() ? "3.13" : year >= 20 ? "3.12" : "3.10") + ")\n";
     s += "project(" + gen.exeName + " LANGUAGES " + (hasC ? "C CXX" : "CXX") + ")\n\n";
-    s += std::string("set(CMAKE_CXX_STANDARD ") + (cxx20 ? "20" : "17") + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
+    s += "set(CMAKE_CXX_STANDARD " + std::to_string(year) + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
+    if (cstandard) s += "set(CMAKE_C_STANDARD " + (project.options.cstandard == "c89" ? "90" : project.options.cstandard.substr(1)) + ")\n";
     // -fwrapv (0.39) : un entier signé qui déborde reboucle, comme la compilation par Filaire le demande (toolchain.cpp).
     s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nelse()\n  add_compile_options(-fwrapv)\nendif()\n\n";
     // Une bibliothèque : CMake nomme lui-même ses fichiers ; sous Windows, la DLL prend le nom que lui donne Filaire, sans « lib ».
@@ -4747,12 +4866,13 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
     for (const CodeFile& f : project.codeFiles)
-        if (f.kind != CodeKind::Header) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
+        if (f.compiled()) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
     s += ")\n";
     s += "target_include_directories(" + gen.exeName + " PRIVATE .";
     if (project.hasUserBlocksDir) s += " ../../blocs";
-    if (!project.codeFiles.empty()) s += " ../../" + std::string(kCodeDir);
-    s += ")\n";
+    if (!project.codeFiles.empty())
+        for (const std::string& folder : codeIncludeDirs(project.codeFiles)) s += " \"../../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder) + "\"";
+    s += ")\n" + options;
     if (gen.output != "exe") {
         s += "set_target_properties(" + gen.exeName + " PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)\n";
         s += "if(WIN32)\n  set_target_properties(" + gen.exeName + " PROPERTIES PREFIX \"\")\nendif()\n";
@@ -4783,10 +4903,14 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         s += "# La face-avant : sa fenêtre cherche Edge ou Chrome dans le registre, et sait ouvrir le navigateur par défaut.\n";
         s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE user32 advapi32 shell32)\nendif()\n";
     }
-    if (gen.window) {
+    if (gen.window && project.options.window.value_or(true)) {
         // L'IHM (0.61) : sous Windows, un programme sans console. Avec MSVC, main.cpp demande lui-même son point d'entrée.
         s += "# L'IHM : la face-avant du VI principal dans la fenêtre du programme, sans console sous Windows.\n";
         s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+    } else if (project.options.window.value_or(false) && gen.output == "exe") {
+        s += "# Le projet le veut sans console sous Windows.\n";
+        s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+        s += "if(MSVC)\n  target_link_options(" + gen.exeName + " PRIVATE /ENTRY:mainCRTStartup)\nendif()\n";
     }
     if (desktop) {
         // La fenêtre de bureau : Dear ImGui se compile avec le programme, SDL3 se lie. Les deux sont dans le dossier « tiers »
@@ -5341,10 +5465,15 @@ SourcePlace locate(const GeneratedProject& generated, const std::string& file, i
     return place;
 }
 
-std::string executableName(const Project& project)
+std::string projectIdent(const Project& project)
 {
     const std::string id = asciiIdent(project.name);
     return id.empty() ? std::string("programme") : id;
+}
+
+std::string executableName(const Project& project)
+{
+    return project.options.name.empty() ? projectIdent(project) : project.options.name;
 }
 
 // Un VI générique (0.55) : le corps de chaque instance que le programme exécute, T écrit « T » là où l'instance a son type.
@@ -5539,11 +5668,13 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "#include \"fl_desktop.h\"\n";
     }
     s += "\n";
-    if (window) {
+    if (window && project.options.window.value_or(true)) {   // le projet peut garder sa console (options.h)
         s += "#if defined(_MSC_VER)\n";
         s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa vue web. (MinGW : -mwindows, à l'édition de liens.)\n"
                   : "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
         s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
+    }
+    if (window) {
         if (desktop) {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : vue.json, et les images que la vue nomme\n}\n\n";
         } else if (view) {

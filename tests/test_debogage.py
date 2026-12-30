@@ -26,9 +26,11 @@ from test_debogage_transport import Programme
 from test_face_avant import projet
 from test_ihm import compteur
 from test_ihm_transport import Ihm
-from test_parallele import carres
+from test_options_projet import regle
+from test_parallele import carres, parallel
 from test_structures import struct
-from test_time_errors import attempt, boom, frame, say
+from test_synchro import wait
+from test_time_errors import attempt, boom, frame, merge, say
 from test_variables import const, rd, show, var, wr
 
 EXEMPLES = sorted(os.listdir(os.path.join(ROOT, "examples")))
@@ -152,6 +154,54 @@ def en_panne(root, nom="Panne"):
     noeuds, fils = boom(5, 7, "capteur muet", 60, 200)
     rattrapee = attempt("n1", 40, 20, 320, 150, frame(*boom(2, 3, "sans gravité", 40, 30)), frame(*say(20, "rattrapée", 40, 30)))
     return projet(root, {"Main": ([node("n1", "subvi", 100, 60, vi="Mesurer")], [], []), "Mesurer": ([rattrapee, *noeuds], fils, [])}, nom=nom)
+
+
+def leve(k, y=40):
+    """Un bloc qui lève une erreur, « n<k>r » ; son code est k."""
+    return frame([const(f"n{k}c", "i32", k, 40, y), const(f"n{k}m", "string", f"panne {k}", 40, y + 40), node(f"n{k}r", "err.raise", 180, y)],
+                 [wire(f"{k}c", (f"n{k}c", "out"), (f"n{k}r", "code")), wire(f"{k}m", (f"n{k}m", "out"), (f"n{k}r", "message"))])
+
+
+def des_pannes(root, nom="Pannes"):
+    """« cas » choisit d'où part une erreur, et par où elle passe avant de sortir de « Main » : voir PANNES."""
+    def tache(nid, corps, y=30, **props):
+        return struct(nid, "task", 40, y, 330, 170, frames=[corps], **props)
+
+    def essai(nid, corps, *suite):
+        return frame([attempt(nid, 40, 20, 420, 330, corps, *suite)])
+
+    def mesurer(nid):
+        return frame([node(nid, "subvi", 100, 60, vi="Mesurer")])
+    selon = struct("c1", "case", 60, 30, 400, 230, frames=[
+        (*merge(wait("w1", 150, 20, 20), leve(12, 100)), {"values": [1]}), (*leve(13), {"values": [2]}), ([], [], {"default": True})])
+    tours = parallel(struct("f1", "for", 100, 60, 520, 300, frames=[([selon], [wire(40, ("f1", "i"), ("c1", "sel"))])]), -1)
+    relancer = frame([const("k1", "bool", True, 40, 200)], [wire(41, ("k1", "out"), ("e2", "rethrow"))])
+    cas = [
+        merge(frame([tache("t0", merge(leve(10), say(60, "dans la tâche", 40, 120)))]), say(62, "à côté", 60, 260)),
+        frame([tache("t1", mesurer("a1"), name="Acquisition"), tache("t2", merge(wait("w2", 80, 20, 20), leve(11, 100)), 230)]),
+        frame([const("k2", "i32", 4, 20, 20), tours], [wire(42, ("k2", "out"), ("f1", "n"))]),
+        essai("e1", leve(14), None, frame(*say(64, "fermé", 40, 40))),
+        essai("e2", mesurer("a2"), merge(say(66, "noté", 40, 40), relancer), frame(*say(68, "fermé", 40, 40))),
+        essai("e3", mesurer("a3"), leve(15)),
+        merge(essai("e4", mesurer("a4"), frame(*say(70, "attrapée", 40, 40))), leve(16, 380)),
+        merge(essai("e5", frame([tache("t3", leve(17))]), frame(*say(72, "attrapée", 40, 40))), say(74, "la suite", 40, 380)),
+    ]
+    choix = struct("n2", "case", 120, 20, 700, 520, frames=[(*corps, {"values": [k]}) for k, corps in enumerate(cas)] + [([], [], {"default": True})])
+    return projet(root, {"Main": ([rd("n1", "v1", 20, 40), choix], [wire(1, ("n1", "out"), ("n2", "sel"))], [var("v1", "cas", "i32", "in")]),
+                         "Mesurer": (*leve(18), [])}, nom=nom)
+
+
+# Le chemin de l'erreur, et le bloc d'où elle part ; None : elle est attrapée.
+PANNES = [
+    ("une tâche", ("Main", "n10r")),
+    ("un VI que la première de deux tâches appelle, la seconde en panne aussi", ("Mesurer", "n18r")),
+    ("le tour 1 d'une boucle parallèle, après une panne du tour 2", ("Main", "n12r")),
+    ("« Essayer », puis « Dans tous les cas »", ("Main", "n14r")),
+    ("un VI appelé, relancée par « En cas d'erreur », puis « Dans tous les cas »", ("Mesurer", "n18r")),
+    ("« En cas d'erreur », qui en a attrapé une autre", ("Main", "n15r")),
+    ("un bloc, après une autre attrapée", ("Main", "n16r")),
+    ("une tâche, attrapée par qui l'attend", None),
+]
 
 
 # --- ce que voit l'éditeur ---------------------------------------------------------------------------------------------------
@@ -289,7 +339,7 @@ def test_chaque_fil_est_suivi(tmp_path):
     for nom, fichiers in codes.items():
         suivis = {}                           # un VI que le programme n'appelle pas n'y est pas ; un VI générique, une fois par type
         for texte in (fichiers[fichier] for fichier in fichiers if fichier != "fl_debug.h"):
-            for vi, fils in re.findall(r'fl::dbg::unit\("([^"]*)", \{[^}]*\}, \{([^}]*)\}\)', texte):
+            for vi, fils in re.findall(r'fl::dbg::unit\("[^"]*", "([^"]*)", \{[^}]*\}, \{([^}]*)\}\)', texte):
                 suivis.setdefault(vi, set()).update(re.findall('"([^"]+)"', fils))
         for vi, fils in suivis.items():
             dossier = tmp_path.joinpath(nom, *(["classes", vi.split(":")[0]] if ":" in vi else []))
@@ -392,7 +442,7 @@ def test_dans_une_bibliotheque(tmp_path, sortie):
     r = subprocess.run(["gcc", str(tmp_path / "appel.c"), "-I", bin_, *lien, "-o", exe], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert subprocess.run([exe], capture_output=True, text=True, timeout=30).stdout.split() == ["2", "4", "6"]
-    p = Programme(exe, tmp_path / "suivi", marques=[("B", "Doubler", "n4")])
+    p = Programme(exe, tmp_path / "suivi", marques=[("B", "Doubler", "n4")], projet="Lib")
     try:
         assert p.ou() == [("Doubler", "n4")]
         assert p.fais("continue") == {"ok": True}
@@ -632,6 +682,27 @@ def test_une_boucle_parallele(outil):
     assert dbg.attend("done")["vis"]["Main"]["s1.out"]["v"] == 140
 
 
+def test_d_ou_part_une_erreur(tmp_path):
+    """Le bloc dit est celui qui a levé l'erreur, par où qu'elle passe avant de sortir du programme : l'attente d'une tâche, la fin
+    d'une boucle parallèle, une gestion d'erreur qui la relance. Le code et le message de l'erreur, dans la console, sont les siens."""
+    d = des_pannes(tmp_path)
+    code, out = cli("build", d, "--debug")
+    assert code == 0, out
+    exe = os.path.join(d, "build", "bin", "Pannes")
+
+    def joue(cas):
+        p = Programme(exe, tmp_path / f"cas{cas}", f"--cas={cas}", projet="Pannes")
+        try:
+            code, fin = p.fin()
+            return code, fin.get("error"), " ".join(p.dit())
+        finally:
+            p.ferme()
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (chemin, attendu), (code, trouve, dit) in zip(PANNES, pool.map(joue, range(len(PANNES)))):
+            assert trouve == (dict(zip(("vi", "node"), attendu)) if attendu else None), (chemin, trouve, dit)
+            assert (code != 0) == bool(attendu) and (not attendu or f"panne {attendu[1][1:-1]}" in dit), (chemin, code, dit)
+
+
 def test_une_erreur_que_rien_n_attrape(outil):
     """Le programme finit sur une erreur : le bloc d'où elle part est dit ; celle qu'une gestion d'erreur attrape ne l'est
     pas."""
@@ -645,8 +716,8 @@ def test_une_erreur_que_rien_n_attrape(outil):
 
 @pytest.mark.parametrize("sorte", ["exe", "dll"])
 def test_un_vi_lance_seul(outil, sorte):
-    """« Exécuter ce VI », depuis sa face-avant : le même débogage, sur ses diagrammes à lui. D'une DLL, dont Filaire ne lance
-    pas le programme qui la charge, c'est ainsi que ses VI se déboguent."""
+    """« Exécuter ce VI », depuis sa face-avant : le même débogage, sur ses diagrammes à lui. D'une DLL de même, avec ou sans
+    programme cible."""
     manifeste = os.path.join(banc(outil.workspace), "project.json")
     with open(manifeste, encoding="utf-8") as f:
         ecrit(manifeste, {**json.load(f), "type": sorte})
@@ -657,6 +728,114 @@ def test_un_vi_lance_seul(outil, sorte):
     assert dbg.valeur("Doubler", "n2.out")["v"] == 42
     assert dbg.fais("continue")["ok"]
     assert dbg.attend("done")["vis"]["Doubler"]["n1.out"]["v"] == 21
+
+
+# Un programme cible : il charge la bibliothèque qu'on lui donne et appelle son VI trois fois. « attends » : seulement quand on lui
+# écrit une ligne ; « deux » : il lance d'abord une copie de lui-même, et l'attend.
+HOTE = r"""
+#include <dlfcn.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+int main(int argc, char** argv)
+{
+    const std::string quoi = argc > 2 ? argv[2] : "";
+    char ligne[80];
+    if (quoi == "deux" && std::system(("\"" + std::string(argv[0]) + "\" \"" + argv[1] + "\"").c_str()) != 0) return 5;
+    if (quoi == "attends" && !std::fgets(ligne, sizeof ligne, stdin)) return 6;
+    void* dll = dlopen(argv[1], RTLD_NOW);
+    const auto doubler = dll ? reinterpret_cast<int (*)(int32_t, int32_t*)>(dlsym(dll, "Lib_Doubler")) : nullptr;
+    int32_t y = 0;
+    for (int k = 1; k <= 3; ++k) {
+        if (!doubler || doubler(k, &y) != 0) return 1;
+        std::printf("%d\n", static_cast<int>(y));
+        std::fflush(stdout);
+    }
+    dlclose(dll);
+    return 0;
+}
+"""
+
+
+def avec_un_hote(root, quoi="", nom="Lib"):
+    """Une DLL, et le programme cible qui l'appelle : HOTE, compilé dans banc/."""
+    d = bibliotheque(root, {"Doubler": doubler()}, ["Doubler"], nom=nom)
+    os.makedirs(os.path.join(d, "banc"))
+    ecrit(os.path.join(d, "banc", "hote.cpp"), HOTE)
+    r = subprocess.run(["g++", "-std=c++17", os.path.join(d, "banc", "hote.cpp"), "-o", os.path.join(d, "banc", "hote"), "-ldl"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    regle(d, run={"program": "banc/hote", "args": '"%FILAIRE_SORTIE%" ' + quoi})
+    return d
+
+
+def console(outil, *sortes):
+    return "".join(e["t"] for e in outil.wait_job()[1] if e["k"] in (sortes or ("out",)))
+
+
+@pytest.mark.parametrize("quoi", ["", "deux"])
+def test_une_dll_dans_son_programme_cible(outil, quoi):
+    """F5 compile la DLL et lance son programme cible : chaque appel du VI s'y arrête, on en lit les fils. De deux programmes qui la
+    chargent, le premier seul est débogué : l'autre va jusqu'au bout."""
+    avec_un_hote(outil.workspace, quoi)
+    dbg = Debogueur(outil, "Lib")
+    dbg.reperes([{"vi": "Doubler", "node": "n4"}])
+    dbg.lance()
+    for k in (1, 2, 3):
+        assert dbg.ou() == [("Doubler", "n4")] and dbg.valeur("Doubler", "n1.out") == {"n": k, "turn": dbg.valeur("Doubler", "n1.out")["turn"], "v": k}
+        assert dbg.fais("continue")["ok"]
+    fin = dbg.attend("done")
+    assert list(fin["vis"]) == ["Doubler"] and fin["vis"]["Doubler"]["n2.out"]["v"] == 6 and "error" not in fin
+    assert console(outil).split() == ["2", "4", "6"] * (2 if quoi else 1)
+    # « Bloc suivant », rien ne tourne : le premier bloc du premier VI qu'il appelle.
+    dbg.reperes()
+    dbg.lance(pause=True)
+    assert dbg.ou() == [("Doubler", "n2")] and dbg.pas("over") == [("Doubler", "n4")]
+    assert dbg.fais("continue")["ok"] and dbg.attend("done")["over"]
+
+
+def test_un_programme_cible_de_filaire(outil):
+    """Le programme cible vient d'un autre projet de Filaire, compilé lui aussi avec « Débogage » : on ne s'arrête que dans les VI de
+    la DLL. Débogué à son tour, il ne s'arrête que dans les siens."""
+    charge = """#include <dlfcn.h>
+#include <cstdio>
+void* dll = dlopen(chemin.c_str(), RTLD_NOW);
+int32_t y = 0;
+if (dll) reinterpret_cast<int (*)(int32_t, int32_t*)>(dlsym(dll, "Lib_Doubler"))(21, &y);
+std::printf("%d\\n", static_cast<int>(y));
+"""
+    hote = projet(outil.workspace, {"Main": ([rd("n1", "v1", 40, 60), code_cpp("n2", 200, 60, charge, inputs=[("p1", "chemin", "string")])], [wire(1, ("n1", "out"), ("n2", "p1"))],
+                                             [var("v1", "chemin", "string", "in")])}, nom="Hote")
+    code, out = cli("build", hote, "--debug")
+    assert code == 0, out
+    d = bibliotheque(outil.workspace, {"Doubler": doubler()}, ["Doubler"])
+    regle(d, run={"program": os.path.join(hote, "build", "bin", "Hote"), "args": '"--chemin=%FILAIRE_SORTIE%"'})
+    dbg = Debogueur(outil, "Lib")
+    dbg.lance(pause=True)
+    assert dbg.ou() == [("Doubler", "n2")]
+    assert dbg.fais("continue")["ok"]
+    assert list(dbg.attend("done")["vis"]) == ["Doubler"] and console(outil).split() == ["42"]
+    regle(hote, run={"args": '"--chemin=' + os.path.join(d, "build", "bin", "libLib.so") + '"'})
+    dbg = Debogueur(outil, "Hote")
+    dbg.lance(pause=True)
+    assert dbg.ou() == [("Main", "n2")]
+    assert dbg.fais("into")["ok"]                                   # il n'entre pas dans la DLL : elle est à un autre projet
+    assert list(dbg.attend("done")["vis"]) == ["Main"] and console(outil).split() == ["42"]
+
+
+def test_les_options_du_projet(outil):
+    """Un projet compilé avec ses propres options se débogue de même. « _GLIBCXX_DEBUG » change la forme des conteneurs : le code du
+    débogage se compile alors avec elle, et non une fois pour tous les projets."""
+    regle(banc(outil.workspace), build={"defines": ["_GLIBCXX_DEBUG"]})
+    dbg = Debogueur(outil, "Banc")
+    dbg.reperes([{"vi": "Doubler", "node": "n4"}])
+    dbg.lance()
+    assert dbg.ou() == [("Main", "n3"), ("Doubler", "n4")] and dbg.valeur("Main", "n14.out")["n"] == 0
+    dbg.reperes()
+    assert dbg.fais("continue")["ok"]
+    assert dbg.attend("done")["vis"]["Main"]["n4.out"]["v"] == 6
+    commandes = console(outil, "cmd").splitlines()
+    assert any("debug_transport.cpp" in c and "-D_GLIBCXX_DEBUG" in c for c in commandes), commandes
 
 
 class Page(Ihm):

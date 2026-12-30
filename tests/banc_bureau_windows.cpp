@@ -11,7 +11,7 @@
 // chemins écrits sont donnés depuis lui (« <tiers> »).
 //
 //   g++ -std=c++17 -DFL_FAKE_WINDOWS -I tests/winstub -I src tests/banc_bureau_windows.cpp src/tiers.cpp
-//       src/toolchain.cpp src/util.cpp -Wl,--unresolved-symbols=ignore-all -o banc && ./banc <tiers>   (sur une seule ligne)
+//       src/toolchain.cpp src/options.cpp src/json.cpp src/util.cpp -Wl,--unresolved-symbols=ignore-all -o banc && ./banc <tiers>   (sur une seule ligne)
 //
 // Chaque ligne écrite dit un fait, que tests/test_vue_bureau.py compare à ce qui est attendu.
 #include <algorithm>

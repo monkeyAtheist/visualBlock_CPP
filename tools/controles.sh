@@ -5,7 +5,7 @@
 #   - les branches Windows des sources, compilées contre les en-têtes factices de tests/winstub : aucune remarque ;
 #   - les en-têtes de la bibliothèque standard (tools/entetes.py) : aucun manque ;
 #   - ESLint sur web/js (tools/eslint.config.mjs) : rien. « node --check » ne voit pas les fautes de ces modules ES ;
-#   - les cinq essais node (tests/*.test.mjs) ;
+#   - les six essais node (tests/*.test.mjs) ;
 #   - l'outil compilé pour Windows par MinGW-w64, s'il est installé (les vrais en-têtes de Windows) : aucun message.
 # Écrit <journaux>/resume.log, l'affiche, et rend 0 si tout est sans remarque. De trois à dix minutes selon la machine.
 #   tools/controles.sh [<arbre>] [<journaux>]        d'office : le dépôt lui-même, et $FILAIRE_VERIF/controles
@@ -38,7 +38,7 @@ python3 "$A/tools/entetes.py" "$A" 2>&1 | tail -1 >> "$R"
 
 eslint --no-config-lookup -c "$A/tools/eslint.config.mjs" web/js/*.js > "$L/eslint.log" 2>&1
 echo "eslint : $? ($(wc -l < "$L/eslint.log") lignes)" >> "$R"
-for t in types editeur instruments graphes chemins; do
+for t in types editeur code instruments graphes chemins; do
   timeout 600 node "tests/$t.test.mjs" > "$L/node_$t.log" 2>&1
   echo "node $t : $? : $(tail -1 "$L/node_$t.log" | cut -c1-80)" >> "$R"
 done
@@ -64,7 +64,7 @@ grep -q "^compilation : 0 ; avertissements : 0 ;" "$R" || ok=0
 [ "$(grep -A1 '^== branches Windows' "$R" | tail -1)" = "0" ] || ok=0
 grep -q "^manques : 0$" "$R" || ok=0
 grep -q "^eslint : 0 (0 lignes)$" "$R" || ok=0
-for t in types editeur instruments graphes chemins; do grep -q "^node $t : 0 :" "$R" || ok=0; done
+for t in types editeur code instruments graphes chemins; do grep -q "^node $t : 0 :" "$R" || ok=0; done
 grep -q "^mingw : 0 échecs ; 0 lignes" "$R" || grep -q "^mingw : absent" "$R" || ok=0
 [ $ok = 1 ] && echo "contrôles : sans remarque" >> "$R" || echo "contrôles : À REPRENDRE" >> "$R"
 cat "$R"

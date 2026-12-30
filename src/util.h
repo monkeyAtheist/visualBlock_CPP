@@ -50,6 +50,8 @@ std::vector<UserFolder> userFolders();
 // Un fichier ou un dossier que l'explorateur du système ne montre pas : son nom commence par un point ou par « $ » ;
 // sous Windows, il porte aussi l'attribut « caché » ou « système » (AppData, ntuser.dat, desktop.ini).
 bool isHiddenEntry(const fs::path& p);
+// L'heure d'un fichier (fs::last_write_time), en secondes depuis 1970.
+double unixTime(fs::file_time_type time);
 // Date et heure locales sous une forme qui convient à un nom de fichier : « 2026-12-08 18.45.12 ».
 std::string fileStamp();
 // Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide.

@@ -5,18 +5,21 @@
 //
 // Le code généré porte alors, sur ses propres lignes, des appels à ces classes :
 //
-//     static fl::dbg::Unit& fl_unit = fl::dbg::unit("Moyenne", {"n1", "n5"}, {"n1.out", "n5:i"});
-//     fl::dbg::Frame fl_dbg(fl_unit);           // un appel du VI
+//     static fl::dbg::Unit& fl_unit = fl::dbg::unit("Mesures", "Moyenne", {"n1", "n5"}, {"n1.out", "n5:i"});
+//     fl::dbg::Frame fl_dbg(fl_unit);           // un appel du VI « Moyenne » du projet « Mesures »
 //     fl_dbg.at(0);                             // avant le bloc n1 : le programme s'y arrête si on le lui a demandé
 //     const double somme = a + b;
 //     fl_dbg.out(0, somme);                     // ce qui vient de passer dans le fil
 //     for (int32_t i = 0; i < n; ++i) {
 //         fl::dbg::Turn fl_in_n5(fl_dbg, 1);    // un tour de la boucle n5
 //         fl_dbg.out(1, i);
+//     …
+//     fl_dbg.relay(2); tache_n7.join();         // une erreur qui sort d'ici vient du bloc de la tâche n7 qui l'a levée
 //
 // Rien ne se passe tant que l'éditeur ne le demande pas : la variable d'environnement FILAIRE_DEBUG, qu'il pose en lançant le
-// programme, nomme le dossier de l'exécution. Le même programme lancé à la main tourne sans s'arrêter, sans rien garder et
-// sans ouvrir de port.
+// programme, nomme le dossier de l'exécution, et ce dossier le projet que l'on débogue. Le même programme lancé à la main
+// tourne sans s'arrêter, sans rien garder et sans ouvrir de port ; celui d'un autre projet aussi, qui appelle une DLL du
+// projet débogué : elle seule est suivie.
 //
 // L'arrêt est général et coopératif : le fil d'exécution qui atteint un point d'arrêt s'arrête, et chacun des autres s'arrête
 // à son prochain bloc. Un bloc commencé va jusqu'à son bout : une attente, une lecture. Le temps, lui, ne s'arrête pas.
@@ -308,7 +311,7 @@ struct Unit {
     std::string vi;
     std::vector<std::string> nodes;
     std::vector<std::string> wires;
-    std::atomic<std::uint8_t>* stops = nullptr;   // un par bloc : kStop
+    std::atomic<std::uint8_t>* stops = nullptr;   // un par bloc : kStop. Nul : son projet n'est pas celui que l'on débogue
     std::atomic<std::uint8_t>* taps = nullptr;    // un par fil : kStop, kProbe
     std::atomic<std::uint64_t> last{0};           // le numéro de son dernier appel
     std::mutex mu;                                // ce qui suit
@@ -317,9 +320,9 @@ struct Unit {
     std::vector<std::uint64_t> retired;           // les passages comptés par des valeurs qu'on n'a pas gardées
 };
 
-// Le VI que décrit cette fonction. Appelée une fois par fonction générée ; un VI générique, ou exécuté depuis sa face-avant,
-// en a plusieurs, qui portent le même nom.
-Unit& unit(const char* vi, std::initializer_list<const char*> nodes, std::initializer_list<const char*> wires);
+// Le VI que décrit cette fonction, et son projet. Appelée une fois par fonction générée ; un VI générique, ou exécuté depuis
+// sa face-avant, en a plusieurs, qui portent le même nom.
+Unit& unit(const char* project, const char* vi, std::initializer_list<const char*> nodes, std::initializer_list<const char*> wires);
 
 // ------------------------------------------------------------------------------------------------------------------
 // L'exécution
@@ -327,27 +330,25 @@ Unit& unit(const char* vi, std::initializer_list<const char*> nodes, std::initia
 
 class Frame;
 
-// Un fil d'exécution qui est dans un VI. depth n'est touché que par lui.
+// Le bloc d'où une erreur est partie. unit nul : aucun.
+struct Origin {
+    const Unit* unit = nullptr;
+    int node = -1;
+};
+
+// Un fil d'exécution qui est dans un VI. depth et failed ne sont touchés que par lui.
 struct Thread {
     std::mutex mu;               // top
     Frame* top = nullptr;        // le VI où il est ; les appelants suivent (Frame::up_)
     int depth = 0;               // les VI et les structures où il est entré
     int id = 0;
     bool stopped = false;        // il attend qu'on le relance (sous le verrou de la session)
-    const Unit* failed = nullptr;   // une erreur remonte : le bloc d'où elle part
-    int failedNode = -1;
+    Origin failed;               // une erreur remonte d'un VI qui vient de finir ; un bloc qui commence l'oublie
 };
 
-inline std::atomic<int> gMode{0};                  // 0 : pas encore regardé ; 1 : on débogue ; 2 : non
 inline std::atomic<int> gSignal{0};                // non nul : chaque bloc demande s'il doit s'arrêter
 inline std::atomic<std::uint64_t> gSerial{0};      // les appels et les tours de boucle, numérotés dans l'ordre
 
-bool begin();                                      // lit FILAIRE_DEBUG, une fois
-inline bool on()
-{
-    const int mode = gMode.load(std::memory_order_acquire);
-    return mode == 1 || (mode == 0 && begin());
-}
 inline std::uint64_t nextSerial() { return gSerial.fetch_add(1, std::memory_order_relaxed) + 1; }
 
 class Turn;
@@ -357,9 +358,15 @@ class Frame {
 public:
     explicit Frame(Unit& of) : unit_(of)
     {
-        if (on()) enter(nullptr, -1);
+        if (of.stops) enter(nullptr, -1);
     }
-    Frame(Frame& parent, int node, const char* name = nullptr) : unit_(parent.unit_), name_(name)
+    // Un tour de la boucle parallèle node.
+    Frame(Frame& parent, int node) : unit_(parent.unit_)
+    {
+        if (parent.thread_) enter(&parent, node);
+    }
+    // La tâche node, et son nom si elle en a un.
+    Frame(Frame& parent, int node, const char* name) : unit_(parent.unit_), name_(name), task_(true)
     {
         if (parent.thread_) enter(&parent, node);
     }
@@ -375,6 +382,7 @@ public:
     {
         if (!thread_) return;
         node_.store(node, std::memory_order_relaxed);
+        thread_->failed.unit = nullptr;
         if (gSignal.load(std::memory_order_relaxed) != 0 || unit_.stops[static_cast<std::size_t>(node)].load(std::memory_order_relaxed) != 0) halt(node, -1);
     }
 
@@ -383,6 +391,7 @@ public:
     {
         if (!thread_) return;
         node_.store(node, std::memory_order_relaxed);
+        thread_->failed.unit = nullptr;
         if (unit_.stops[static_cast<std::size_t>(node)].load(std::memory_order_relaxed) != 0) halt(node, -1);
     }
 
@@ -411,6 +420,21 @@ public:
         if ((tap & kStop) != 0) halt(-1, wire);
     }
 
+    // La gestion d'erreur node vient d'attraper une erreur : d'où elle part est retenu, pour le cas où elle la relancerait.
+    void caught(int node)
+    {
+        if (thread_) keepError(node);
+    }
+
+    // Ce qui suit attend la structure node, ou relance ce qu'elle a retenu : une erreur qui sort de là est la sienne. Celle d'une
+    // tâche, d'un tour d'une boucle parallèle, née dans un autre fil d'exécution ; celle que la gestion d'erreur a attrapée.
+    void relay(int node)
+    {
+        if (!thread_) return;
+        node_.store(-2 - node, std::memory_order_relaxed);
+        thread_->failed.unit = nullptr;
+    }
+
 private:
     friend class Turn;
     friend class Scope;
@@ -424,24 +448,43 @@ private:
         slot.bits.store(bits, std::memory_order_relaxed);
         slot.kind.store(kindOf<T>(), std::memory_order_relaxed);
     }
+    // Une erreur passée par une structure : le bloc d'où elle est partie.
+    struct Failure {
+        int structure;
+        std::uint64_t since;               // le numéro du corps qui l'a levée
+        Origin from;
+    };
     void enter(Frame* parent, int node);
     void leave();
     void hand();
     void halt(int node, int wire);
+    void keepError(int node);
+    Origin rising();
+    void remember(const Failure& failure);
+    void forget(int structure);
+    // Le bloc où l'on est, ou la structure que l'on attend (relay).
+    int place() const
+    {
+        const int at = node_.load(std::memory_order_relaxed);
+        return at < -1 ? -2 - at : at;
+    }
 
     Unit& unit_;
     const char* const name_ = nullptr;     // celui d'une tâche, si elle en a un
+    const bool task_ = false;
     Thread* thread_ = nullptr;             // nul : on ne débogue pas
     Values* values_ = nullptr;
     Frame* up_ = nullptr;                  // l'appelant, dans le même fil d'exécution
     Frame* parent_ = nullptr;              // l'appel qui a lancé ce corps, dans un autre
     int origin_ = -1;                      // et la structure d'où il l'a lancé
     const int failures_ = std::uncaught_exceptions();   // les erreurs qui remontaient déjà en entrant (le destructeur d'un objet)
+    Origin before_;                        // et le bloc d'où partait la dernière
+    std::vector<Failure> below_;           // les erreurs des structures de ce corps (sous le verrou du VI)
     std::uint64_t call_ = 0;               // le numéro de cet appel
     std::uint64_t base_ = 0;               // celui de ce corps : l'appel, ou ce qu'un autre fil d'exécution en déroule
     std::uint64_t turn_ = 0;               // celui du tour en cours, ou de ce corps hors d'une boucle
     const Turn* turns_ = nullptr;          // les tours en cours, le plus intérieur d'abord
-    std::atomic<int> node_{-1};            // le bloc où l'on est
+    std::atomic<int> node_{-1};            // le bloc où l'on est ; -2 - n : ce qui suit attend la structure n (relay)
     std::atomic<int> wire_{-1};            // le fil où l'on s'est arrêté, s'il en est la cause
 };
 

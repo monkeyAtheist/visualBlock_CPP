@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
-| `examples/` | 57 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 227 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 58 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 237 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
@@ -31,7 +31,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 
 - Windows : `build.bat` (MinGW-w64) donne `filaire.exe` et `filaire-console.exe` ; `build_msvc.bat` existe, jamais essayé.
 - Linux : `./build.sh` donne `./filaire` ; pour les essais, `tools/construire.sh` donne `out/filaire` (CMake, incrémental).
-- `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `diagnose`, `toolchains`, `embed`, `serve`,
+- `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `clean`, `diagnose`, `toolchains`, `embed`, `serve`,
   `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`,
   `--sortie exe|dll|lib` (un programme, une DLL, une bibliothèque statique, à la place de ce que dit le projet).
 - **Pendant le travail, lancer avec `--dev <racine>`** juste après la sous-commande (`filaire serve --dev . …`) :
@@ -130,6 +130,8 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Qu'a demandé l'utilisateur pour la face-avant, pour la vue web, pour la fenêtre de bureau ? | `docs/face-avant.md` |
 | Déboguer sur le diagramme : ce qu'il a demandé, ce qui est décidé, ce qui ne se débogue pas ? | `docs/debogage.md` |
 | Comment est faite la fenêtre de bureau d'une vue, d'où viennent ses bibliothèques ? | `docs/architecture.md` § 7 et § 8, « La fenêtre de bureau » ; `tiers/LISEZ-MOI.md` |
+| Qu'a-t-il demandé et choisi pour les projets sans diagramme, l'éditeur de code, les bibliothèques ? | `docs/code-textuel.md` |
 | Qu'a-t-il demandé et choisi pour l'interface de l'éditeur (thème, menus, paramètres) ? | `docs/interface.md` |
+| Qu'a-t-il demandé pour les options d'un projet et le programme cible d'une DLL ? | `docs/options-projet.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
 | Comment vérifier, empaqueter ? | `tools/README.md` |

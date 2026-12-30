@@ -29,6 +29,8 @@ paths:
     (`ask.js`). Un nom de réglage tient sur sa ligne ; « D'office » dit ce qu'on a sans rien choisir ; ce qui a besoin de
     place porte la classe « broad ». `test_chaque_fiche_tient_dans_sa_colonne` ouvre chaque fiche des exemples et refuse
     ce qui s'y écrase ou s'y coupe ;
+  - **chaque commande d'une fiche a sa clé** (`data-key`), un petit bouton comme un champ : une fiche redessinée rend la main
+    à celle qui l'avait par cette clé (`rebuild`, `fields.js`) ; sans elle, la main est perdue au milieu d'un geste ;
   - ce qu'on pose depuis la colonne de gauche prend le clavier (`toSheet`, `designer.js` ; `posing`, `face.js`) ;
   - un tableau plus large que sa page (`#page`) se plie (`@container page`, `style.css`) au lieu de la faire défiler de côté.
   **Playwright cache les barres de défilement**, qui prennent dix à quinze pixels à l'écran : une mesure de fiche ou de page
@@ -239,6 +241,12 @@ paths:
   `scale.js` que la couleur d'un texte et l'apparence d'un décor (`colorOf`, `lookOf`) ; aucun ne touche à la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
+- Un fichier de code (`docs/architecture.md` § 9, « Un fichier de code ») : sa feuille est `codeview.js`, son calcul est dans
+  des modules sans DOM (`editkeys.js`, `edithistory.js`, `search.js`, `outline.js`, `locals.js`, `libcall.js`, `snippets.js`,
+  `converters.js`), que `tests/code.test.mjs` essaie sous Node. Un texte y change par `code.edit`, `code.edits` ou `code.replaceText`,
+  jamais par `input.value` : l'annulation, les marques et le calque en vivent. Une fiche de bibliothèque ne se corrige pas dans
+  `web/bib/` : elle se refait par `tools/bibliotheques.py`. Un extrait de plus (`snippets.js`) est compilé par
+  `tests/test_extraits.py`.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.

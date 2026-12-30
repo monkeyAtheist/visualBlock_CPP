@@ -7,7 +7,7 @@
 import { h } from './util.js';
 import { S } from './store.js';
 
-const GROUPS = ['Prise en main', 'Diagramme', 'Données', 'Communication', 'Projet'];
+const GROUPS = ['Prise en main', 'Diagramme', 'Données', 'Communication', 'Code C/C++', 'Projet'];
 
 const TOPICS = [
   {
@@ -64,8 +64,9 @@ const TOPICS = [
   {
     id: 'projets', group: 'Projet', title: 'Workspace et projets',
     rows: () => [
+      ['« Nouveau projet… »', 'un projet à diagrammes, ou des fichiers C ou C++ que vous écrivez en entier'],
       ['Projet actif, en gras dans l\'arborescence', 'celui que compilent F5 et Ctrl+B, quel que soit l\'onglet affiché'],
-      ['Clic droit sur un projet', 'en fait le projet actif, le renomme, le duplique, ouvre son dossier, le supprime'],
+      ['Clic droit sur un projet', 'en fait le projet actif, l\'exécute, le compile, le nettoie ; « Ajouter » lui crée un VI ou un fichier, « Options du projet… » règle ce qu\'il produit et comment ; le renomme, le duplique, ouvre son dossier, le supprime'],
       ['Clic droit sur un VI', 'l\'ouvre, en fait le VI principal, le renomme, le duplique, le supprime'],
       ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
       ['Importer un projet, ouvrir ou créer un workspace', 'ouvrent le navigateur de fichiers : à gauche le workspace, votre dossier, le Bureau, les Documents, les Téléchargements, les dossiers récents et les lecteurs ; en haut le chemin, dont chaque dossier se clique ; un projet et un workspace portent leur marque dans la liste'],
@@ -503,7 +504,7 @@ const TOPICS = [
       'Une bibliothèque est une DLL que le programme appelle : un pilote d\'instrument, une bibliothèque d\'un fournisseur, une DLL écrite par votre équipe. Elle se déclare dans le projet, avec son en-tête .h ; chaque fonction cochée devient un bloc.',
     ],
     rows: [
-      ['Menu « ⋯ » du projet, « Ajouter une bibliothèque (DLL)… »', 'crée sa page : le fichier de la DLL sous Windows (« ftd2xx.dll ») et sous Linux, et son en-tête'],
+      ['Menu « ⋯ » du projet, « Ajouter », « Bibliothèque (DLL)… »', 'crée sa page : le fichier de la DLL sous Windows (« ftd2xx.dll ») et sous Linux, et son en-tête'],
       ['L\'en-tête', 'celui du fournisseur, tel quel (« Importer un fichier .h… »), ou quelques déclarations : « int mesure(int voie, double* valeur); ». Filaire en lit les typedef, struct, enum, #define, #ifdef, #pragma pack, WINAPI, __declspec ; ce qu\'il ne comprend pas s\'affiche sous lui'],
       ['Une case par fonction', 'en fait un bloc de la famille « Bibliothèques », rangé sous le nom de la bibliothèque, avec une entrée par paramètre et la sortie « résultat »'],
       ['Les types du C', 'les entiers et les flottants de même taille ; BOOL et bool, un booléen ; char* et wchar_t*, une chaîne ; void*, un HANDLE, un pointeur de fonction, une adresse sur un fil U64'],
@@ -517,13 +518,13 @@ const TOPICS = [
     ],
   },
   {
-    id: 'fichiers', group: 'Communication', title: 'Fichiers C/C++',
+    id: 'fichiers', group: 'Code C/C++', title: 'Fichiers C/C++ d\'un diagramme',
     intro: [
-      'Un projet peut contenir des fichiers C et C++ écrits à la main, dans son dossier code/. Ils sont compilés et liés avec le code des VI ; le diagramme appelle leurs fonctions, et ils appellent les VI.',
+      'Un projet à diagrammes peut contenir des fichiers C et C++ écrits à la main, dans son dossier code/. Ils sont compilés et liés avec le code des VI ; le diagramme appelle leurs fonctions, et ils appellent les VI. Un projet sans aucun diagramme a son sujet : « Projet C ou C++ textuel ».',
     ],
     rows: [
-      ['Menu « ⋯ » du projet, « Nouveau fichier C/C++… »', 'crée un fichier .cpp, .c ou .h, et l\'ouvre dans un onglet ; « Ajouter des fichiers C/C++… » copie ceux de votre disque'],
-      ['L\'onglet du fichier', 'l\'éditeur du nœud de code : coloration, complétion (Ctrl+Espace), aide de signature. Ctrl+S enregistre ; compiler enregistre aussi'],
+      ['Menu « ⋯ » du projet, « Ajouter », « Nouveau fichier C/C++… »', 'crée un fichier .cpp, .c ou .h, et l\'ouvre dans un onglet ; « Fichiers C/C++ existants… » copie ceux de votre disque'],
+      ['L\'onglet du fichier', 'l\'éditeur de code (il a son sujet), avec les bibliothèques à gauche. Ctrl+S enregistre ; compiler enregistre aussi'],
       ['Une fonction devient un bloc', 'il suffit de la déclarer dans un .h : « double moyenne(const std::vector<double>& valeurs); ». Elle se glisse depuis l\'arbre du projet, ou se choisit dans la famille « Fichiers C/C++ »'],
       ['Les types', 'les entiers de 8 à 64 bits, float, double, bool, std::string, const char*, et les std::vector de ces valeurs'],
       ['Une référence non constante', '« double& x » se lit et s\'écrit : une entrée facultative et une sortie'],
@@ -531,7 +532,74 @@ const TOPICS = [
       ['Un fichier .c', 'est compilé en C : son en-tête entoure ses déclarations de extern "C", sans quoi l\'édition de liens ne trouve pas ses fonctions'],
       ['Une erreur du compilateur', 'est rendue au fichier et à la ligne : un clic dessus l\'ouvre'],
       ['Un autre éditeur en parallèle', 'un fichier modifié ailleurs est relu au retour dans Filaire ; s\'il a changé des deux côtés, l\'enregistrement demande avant d\'écraser'],
-      ['Pas encore', 'les pointeurs autres que const char*, les struct, enum et classes de vos fichiers, les surcharges (la première compte), les sous-dossiers de code/, un main() écrit à la main'],
+      ['Pas encore', 'en blocs : les pointeurs autres que const char*, les struct, enum et classes de vos fichiers, les surcharges (la première compte). Le main() reste celui de l\'outil ; pour écrire le vôtre, créez un projet textuel'],
+    ],
+  },
+  {
+    id: 'projettextuel', group: 'Code C/C++', title: 'Projet C ou C++ textuel',
+    intro: [
+      'Un projet peut se passer de diagramme : des fichiers C ou C++, leurs dossiers et votre main(), comme dans un IDE classique. Filaire les compile tels qu\'ils sont écrits, les lie et les exécute. F5, la console, la liste des erreurs, la sortie en programme, en DLL ou en .lib sont ceux de tous les projets.',
+    ],
+    rows: [
+      ['« Nouveau projet… », « C++ » ou « C »', 'crée le projet et sa première source ; « Ce qu\'il produit » : un programme, une DLL ou une bibliothèque statique, que « Sortie », au menu du projet, change ensuite'],
+      ['Clic droit sur le projet, « Ajouter »', 'un fichier C/C++, un dossier, neufs ou existants (un dossier de l\'arbre a les mêmes) ; « Dossier existant… » copie un code que vous avez déjà, ses sous-dossiers compris, sans ce qu\'une compilation y a laissé'],
+      ['« Modèle », dans « Nouveau fichier »', 'un en-tête et sa source, une classe, un main, un WinMain, un DllMain, ou l\'un de vos extraits ; un nom comme « capteurs/sonde.cpp » le range dans son dossier'],
+      ['Glisser un fichier, un dossier', 'le range ailleurs ; « Renommer… » accepte aussi un chemin. Les `#include` qui le citent restent à corriger'],
+      ['Les `#include` entre vos fichiers', 'un en-tête se trouve par son nom, d\'où qu\'on l\'inclue : chaque dossier qui en contient un est donné au compilateur'],
+      ['« Exclure du programme »', 'garde une source ou un dossier dans le projet sans le compiler, ni y chercher un en-tête : un second main, un essai, une version pour un autre système'],
+      ['Un fichier .c', 'est compilé en C, un .cpp en C++ ; les deux se mêlent, à condition que l\'en-tête d\'un .c entoure ses déclarations de `extern "C"`'],
+      ['Arguments du programme', 'au-dessus de la console : ce que reçoit argv ; les guillemets gardent deux mots ensemble'],
+      ['Une erreur', 'mène à sa ligne, celle du compilateur comme celle de l\'éditeur de liens : la fonction qui manque, à l\'endroit de l\'appel ; celle qui est définie deux fois, à la seconde'],
+      ['Autres fichiers', 'un texte, un .csv, un .json, un .md se rangent dans le projet et s\'ouvrent aussi. Le programme lancé par Filaire part du dossier du projet : « code/mesures.csv » y mène'],
+      ['Sur le disque', 'le dossier code/ du projet, tel que vous l\'écrivez : un autre éditeur, git ou un makefile y travaillent en même temps'],
+    ],
+  },
+  {
+    id: 'editeurcode', group: 'Code C/C++', title: 'Éditeur de code',
+    intro: [
+      'L\'onglet d\'un fichier C ou C++ : coloration, complétion, aide de signature, numéros des lignes, fautes dans la marge. Sa barre dit où l\'on est et porte les commandes courantes ; à droite, la liste de ce que le fichier définit ; à gauche, les bibliothèques et les outils.',
+    ],
+    rows: [
+      ['Complétion', 'vient en tapant, ou par Ctrl+Espace : ce que définissent ce fichier et les autres du projet, puis les bibliothèques du C et du C++ ; celles de Windows ou de Qt, si le fichier en inclut un en-tête. Un nom choisi ajoute l\'`#include` qui lui manque'],
+      ['« #include » suivi de « < » ou de « " »', 'propose les en-têtes du système, ou ceux du projet'],
+      ['Ctrl+F, Ctrl+H', 'cherchent et remplacent dans le fichier ; F3 et Maj+F3 vont à la place suivante, à la précédente'],
+      ['Ctrl+Maj+F', 'cherche et remplace dans tout le projet, dans le volet du bas ; « Défaire » rend chaque fichier comme il était'],
+      ['F12, ou Ctrl+clic', 'va à la définition du nom où est le curseur ; de la définition, à sa déclaration ; d\'un `#include`, au fichier'],
+      ['Maj+F12', 'cherche les usages de ce nom dans tout le projet'],
+      ['Alt+O', 'passe de l\'en-tête à la source du même nom, et retour'],
+      ['Ctrl+G', 'va à une ligne ; « 12:5 » va aussi à la colonne'],
+      ['Nom de la fonction, dans la barre', 'celle où est le curseur ; un clic donne la liste des autres'],
+      ['Ctrl+:', 'commente les lignes choisies, ou leur rend le jour ; Ctrl+/ aussi'],
+      ['Tab, Maj+Tab', 'décalent les lignes choisies'],
+      ['Alt+↑, Alt+↓', 'montent, descendent des lignes ; avec Maj, en font une copie'],
+      ['Ctrl+D', 'fait une copie des lignes choisies, dessous ; Ctrl+Maj+K les supprime'],
+      ['Ctrl+Entrée', 'ouvre une ligne sous celle-ci, où que soit le curseur'],
+      ['« /** » puis Entrée', 'au-dessus d\'une fonction : son commentaire, avec une ligne par paramètre'],
+      ['Clic droit', 'la définition, la fiche de bibliothèque, « Insérer », les usages ; Maj + clic droit garde le menu du navigateur'],
+      ['Ctrl+Z', 'défait geste par geste, un remplacement entier d\'un coup ; chaque fichier a le sien'],
+      ['Une faute du compilateur', 'rougit le numéro de sa ligne, qui dit le message au survol, et se lit sous le texte ; la marque suit sa ligne quand le texte bouge'],
+      ['Un autre éditeur en parallèle', 'un fichier modifié ailleurs est relu au retour dans Filaire ; s\'il a changé des deux côtés, l\'enregistrement demande avant d\'écraser'],
+    ],
+  },
+  {
+    id: 'explorateur', group: 'Code C/C++', title: 'Bibliothèques et outils',
+    intro: [
+      'À gauche d\'un fichier de code : les fonctions du projet, des extraits de code, des convertisseurs, et 3 279 fiches du C, du C++ et de Qt. Un clic ouvre une fiche à droite : ce que fait la fonction, un champ par paramètre, le code tel qu\'il s\'écrira. Les fiches du C, du C++ et de Qt sont rédigées en anglais.',
+    ],
+    rows: [
+      ['Rechercher une fonction', 'par son nom, son en-tête, son groupe ou un mot de sa description, dans n\'importe quel ordre ; les flèches et Entrée suffisent'],
+      ['« Insérer »', 'écrit l\'appel au curseur et ajoute l\'`#include` qui manque ; Ctrl+Z défait les deux. Un double-clic insère sans passer par la fiche ; glisser une ligne la pose où vous la lâchez'],
+      ['Un paramètre', 'quand il n\'admet que certaines valeurs, le chevron de son champ les donne, avec leur sens ; un chemin se choisit dans le navigateur de fichiers. Un dernier argument facultatif, vidé, quitte l\'appel'],
+      ['« Affecter à »', 'la variable qui reçoit ce que l\'appel rend : « total », ou « auto total » pour la déclarer'],
+      ['Maj+F1', 'la fiche du nom où est le curseur'],
+      ['« Ce projet »', 'les fonctions de vos en-têtes, avec le commentaire écrit au-dessus d\'elles'],
+      ['« Extraits », Ctrl+Alt+I', 'l\'en-tête d\'un fichier et ses évolutions, des titres de section, une machine à états, un port série, un client TCP… Votre nom et votre société, saisis une fois, s\'y retrouvent'],
+      ['« Garder la sélection comme extrait… »', 'au clic droit, « Insérer » : elle rejoint « Mes extraits », d\'un workspace à l\'autre, et sert aussi de modèle à un fichier neuf'],
+      ['Les champs d\'un extrait', '`{{port}}` se remplit dans la fiche, `{{port=COM3}}` a une valeur de départ, `{{|}}` dit où va le curseur, ou ce qui était choisi. Se remplissent seuls : `{{fichier}}`, `{{nom}}`, `{{garde}}`, `{{projet}}`, `{{date}}`, `{{annee}}`, `{{auteur}}`'],
+      ['Convertisseur de couleurs', 'choisit une couleur, son opacité, et l\'écrit dans la forme voulue : #RRGGBB, 0xRRGGBB, 0xAARRGGBB, RGB() de Windows, QColor, une SDL_Color, des flottants de 0 à 1…'],
+      ['Convertisseur de nombres', 'lit du décimal, de l\'hexadécimal, du binaire, de l\'octal ou un petit calcul, sur 8 à 64 bits, signé ou non ; il donne aussi ses octets, dans les deux ordres, et ses bits, qui se basculent d\'un clic'],
+      ['Convertisseur de caractères', 'un texte en octets, ou l\'inverse, en UTF-8, en Windows-1252, en UTF-16 ou en points de code ; et la table des caractères'],
+      ['Clic droit sur un nombre, une couleur', 'ouvre son convertisseur dessus ; « Remplacer » change ce qui est écrit à cet endroit'],
     ],
   },
   {
@@ -784,6 +852,7 @@ const TOPICS = [
       ['Champ sous la console', 'envoie au programme en cours la ligne saisie, à la touche Entrée ; il prend le clavier quand le programme pose une question'],
       ['« Fin de saisie », ou Ctrl+D dans le champ vide', 'dit au programme qu\'il n\'y a plus rien à lire'],
       ['Flèches haut et bas, dans ce champ', 'rappellent les lignes déjà envoyées'],
+      ['« Arguments du programme », au-dessus', 'la ligne de commande du projet actif, retenue dans ses options ; la roue dentée y mène'],
       ['Clic droit sur un onglet', 'le ferme, ferme les autres, ceux de droite, ceux qui n\'ont pas de modification, ou tous ; l\'enregistre ; montre son VI dans l\'arborescence'],
       ['Clic du milieu sur un onglet', 'le ferme'],
     ],
@@ -829,7 +898,10 @@ const TOPICS = [
       ['Ctrl+Z, Ctrl+Y', 'annuler, rétablir'],
       ['Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D', 'copier, couper, coller, dupliquer'],
       ['Ctrl+A, Suppr, flèches', 'tout sélectionner, supprimer, décaler la sélection'],
+      ['Ctrl+Maj+F', 'chercher et remplacer dans les fichiers C/C++ du projet'],
+      ['Ctrl+F, Ctrl+H, F3, Ctrl+G, F12, Alt+O', 'dans un fichier C/C++ : chercher, remplacer, la place suivante, aller à une ligne, à une définition, à l\'en-tête ou à la source. Les autres touches sont au sujet « Éditeur de code »'],
       ['F1', 'ouvrir l\'aide'],
+      ['Alt+Entrée', 'ouvrir les options du projet affiché'],
       ['Ctrl+,', 'ouvrir les paramètres'],
     ],
   },
@@ -850,7 +922,7 @@ const TOPICS = [
       ['Grille de la feuille', 'ses points se cachent ; les blocs s\'alignent sur elle même cachée'],
       ['Panneaux', 'le workspace et la boîte à outils à gauche, les propriétés à droite, la console en bas. Le chevron de leur tête les replie ; une colonne repliée laisse à son bord une bande étroite, où le nom de ses panneaux la rouvre d\'un clic. Aussi au menu « Affichage » et dans la barre d\'état ; « La feuille seule » les replie tous. La console revient d\'elle-même quand une compilation part'],
       ['Largeur d\'une colonne', 'se tire par son bord ; un double-clic lui rend celle du départ. À gauche, un clic sur le titre « Workspace », ou sur celui de la boîte à outils, le replie et laisse la place à l\'autre'],
-      ['Boîte à outils', 'sous le workspace, elle suit la page affichée : les blocs d\'un diagramme ; les variables et les éléments d\'une face-avant ou d\'une vue web, sous les mêmes familles. Le champ du haut y cherche ; un clic pose, un glissement pose où l\'on veut'],
+      ['Boîte à outils', 'sous le workspace, elle suit la page affichée : les blocs d\'un diagramme ; les variables et les éléments d\'une face-avant ou d\'une vue web, sous les mêmes familles ; les bibliothèques et les outils d\'un fichier C/C++. Le champ du haut y cherche ; un clic pose, un glissement pose où l\'on veut'],
       ['Propriétés', 'une ligne par réglage : son nom à gauche, sa valeur à droite. Les sections se replient d\'un clic sur leur titre, et le restent d\'un élément à l\'autre'],
       ['Barre d\'une page', 'à gauche, ce que la page montre ; puis ce qu\'on y fait, en groupes séparés d\'un trait ; à droite, l\'échelle, le dossier et l\'aide'],
       ['Graphes', 'en thème sombre, leur tracé est sombre et leurs courbes gardent leur teinte ; l\'image qu\'on enregistre reste sur fond blanc, pour un document'],
@@ -1108,6 +1180,28 @@ const TOPICS = [
     ],
   },
   {
+    id: 'optionsprojet', group: 'Projet', title: 'Options du projet',
+    intro: [
+      'Ce que le projet produit, comment il se compile, ce qu\'« Exécuter » lance. Clic droit sur le projet, « Options du projet… », ou Alt+Entrée.',
+      'Un réglage s\'enregistre dans `project.json` dès que vous quittez son champ. Ce que vous ne réglez pas reste d\'office.',
+    ],
+    rows: [
+      ['Rechercher', 'trouve un réglage par son nom ou par l\'option du compilateur : « -O2 », « include »'],
+      ['Vue d\'ensemble', 'ce qui est compilé, ce qui serait lancé, et tout ce que vous avez réglé : un clic y mène, la croix le remet d\'office'],
+      ['Programme cible d\'une DLL', 'dans « Exécution » : le programme qui charge la bibliothèque. F5 la compile, puis le lance avec vos arguments. Il trouve la DLL dans le PATH, où son dossier passe en tête, ou à côté de lui si vous demandez de l\'y copier'],
+      ['Arguments', 'la ligne de commande, la même que dans la console. Des guillemets gardent les espaces'],
+      ['`%FILAIRE_SORTIE%`', 'le fichier produit ; `%FILAIRE_BIN%`, son dossier ; `%FILAIRE_PROJET%`, celui du projet ; `%FILAIRE_MODE%`, « debug » ou « release ». Dans un argument, un chemin, une étape. Une variable d\'environnement de votre poste s\'écrit de même : `%TEMP%`, ou `${TEMP}`'],
+      ['« Partout », « Débogage », « Optimisé »', 'une définition, un dossier, une bibliothèque, une option peut ne servir que dans un mode'],
+      ['Définitions', 'comme un #define en tête de chaque source : `BANC`, ou `BANC=3`'],
+      ['Bibliothèques', 'un nom (`user32`), que l\'éditeur de liens cherche dans ses dossiers et les vôtres, ou le chemin d\'un fichier'],
+      ['Étapes', 'des commandes avant et après la compilation, dans le dossier du projet. Si l\'une échoue, la compilation s\'arrête'],
+      ['« Copier dans », « Fichiers à côté »', 'le fichier produit est copié dans un dossier de votre choix ; des données, une DLL le suivent'],
+      ['Icône et version', 'ce que Windows montre du fichier, dans son dossier et dans ses propriétés'],
+      ['Lignes de commande', 'celles que Filaire lance, à relire ou à copier'],
+      ['« Nettoyer »', 'retire de build/ ce que les compilations y ont écrit ; un fichier que vous y avez mis reste'],
+    ],
+  },
+  {
     id: 'bibliotheque', group: 'Projet', title: 'Produire une DLL ou une .lib',
     intro: [
       'Un projet produit un programme, ou une bibliothèque que d\'autres programmes appellent, écrits en C, en C++ ou dans un langage qui sait appeler du C. Chaque VI exporté y devient une fonction C, `Projet_VI`. (Pour appeler la DLL d\'un autre depuis un diagramme : « Bibliothèques ».)',
@@ -1122,6 +1216,7 @@ const TOPICS = [
       ['Une chaîne, un tableau rendus', 'sont à libérer par `Projet_free`, et rien d\'autre'],
       ['.dll ou .lib', 'une .lib entre dans le programme, qui doit être compilé avec le même compilateur ; une DLL va à côté de lui, et tous les compilateurs savent l\'appeler'],
       ['Essayer un VI', 'une bibliothèque ne s\'exécute pas seule : ouvrez la face-avant du VI (Ctrl+E), puis « Exécuter ce VI »'],
+      ['L\'essayer dans le programme qui la charge', 'nommez-le dans les options du projet, « Exécution », « Programme cible » : F5 compile la bibliothèque, puis lance ce programme avec vos arguments'],
       ['Exemple « DemoBibliotheque »', 'trois VI exportés, et `programme/appel.cpp`, un petit programme C++ qui les appelle'],
     ],
   },

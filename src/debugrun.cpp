@@ -15,6 +15,7 @@ namespace {
 const char* const kDebugDir = "build/debug";
 const char* const kMarksFile = "reperes.json";
 const char* const kPortFile = "port";
+const char* const kTaken = "pris";               // un dossier vide : le programme que l'on débogue l'a créé
 const char* const kFinalFile = "final.json";     // écrit par le programme, quand il finit
 const char* const kPausedFile = "arret.json";    // écrit par l'outil : ses valeurs quand il s'est arrêté, s'il ne finit pas de lui-même
 
@@ -50,12 +51,6 @@ std::string markLines(const Json& marks)
     for (const Json& mark : marks["probes"].items())
         if (readMark(mark, kind, vi, target)) out += "P\t" + vi + "\t" + target + "\n";
     return out;
-}
-
-// Ce que le programme lit en partant : son jeton, s'il s'arrête à son premier bloc, ses points d'arrêt et ses sondes.
-bool writeInit(const fs::path& dir, const std::string& token, bool pause, const std::string& marks, std::string* err)
-{
-    return writeFile(dir / "init.txt", "token\t" + token + "\n" + (pause ? "pause\n" : "") + marks, err);
 }
 
 // Un objet JSON ; faux pour un texte qui n'en est pas un.
@@ -142,20 +137,24 @@ void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, cons
 bool DebugRun::prepare(const std::string& project, const fs::path& projectDir, const std::string& program, const std::string& token, bool pause,
                        std::vector<std::pair<std::string, std::string>>& env, std::string& err)
 {
-    const fs::path dir = projectDir / toPath(kDebugDir) / toPath(program);
+    Run next;
+    next.project = project;
+    next.dir = projectDir / toPath(kDebugDir) / toPath(program);
+    next.token = token;
+    next.pause = pause;
+    next.marks = next.told = markLines(loadDebugMarks(projectDir));
     std::error_code ec;
-    for (const char* file : {kPortFile, kFinalFile, kPausedFile}) fs::remove(dir / file, ec);
-    const std::string marks = markLines(loadDebugMarks(projectDir));
-    if (!writeInit(dir, token, pause, marks, &err)) return false;
-    env.emplace_back("FILAIRE_DEBUG", nativePath(dir));
+    for (const char* file : {kPortFile, kTaken, kFinalFile, kPausedFile}) fs::remove(next.dir / file, ec);
+    if (!writeInit(next, &err)) return false;
+    env.emplace_back("FILAIRE_DEBUG", nativePath(next.dir));
     const std::lock_guard<std::mutex> lock(mu_);
-    run_ = Run();
-    run_.project = project;
-    run_.dir = dir;
-    run_.token = token;
-    run_.pause = pause;
-    run_.marks = run_.told = marks;
+    run_ = next;
     return true;
+}
+
+bool DebugRun::writeInit(const Run& run, std::string* err)
+{
+    return writeFile(run.dir / "init.txt", "project\t" + run.project + "\ntoken\t" + run.token + "\n" + (run.pause ? "pause\n" : "") + run.marks, err);
 }
 
 void DebugRun::started(int job)
@@ -238,7 +237,7 @@ void DebugRun::marksChanged(const std::string& project, const Json& marks, int j
         if (run_.job != job) return;
         run_.marks = markLines(marks);
         // Il se compile encore : il les lira en partant. Il l'a peut-être déjà fait, sans répondre encore : tellMarks.
-        if (run_.port == 0) writeInit(run_.dir, run_.token, run_.pause, run_.marks, nullptr);
+        if (run_.port == 0) writeInit(run_, nullptr);
     }
     tellMarks(job);
 }

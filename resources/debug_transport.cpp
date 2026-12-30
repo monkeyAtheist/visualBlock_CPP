@@ -4,14 +4,16 @@
 // L'outil lance le programme avec FILAIRE_DEBUG : le dossier de l'exécution. Il y a mis init.txt, une donnée par ligne, ses
 // champs séparés par des tabulations :
 //
+//     project <projet>         celui que l'on débogue : le programme est le sien, ou charge sa DLL
 //     token <jeton>            ce que chaque demande doit porter
 //     pause                    s'arrêter au premier bloc
 //     B <VI> <bloc>            un point d'arrêt sur un bloc
 //     W <VI> <fil>             un point d'arrêt sur un fil (« n1.out », « n5:i »)
 //     P <VI> <fil>             une sonde
 //
-// Le programme y écrit port, le port de son serveur, puis final.json : les dernières valeurs de tous ses fils, qu'on lit
-// quand il ne tourne plus.
+// Au premier VI de ce projet, le programme prend le dossier (il y crée « pris », un dossier vide : de plusieurs programmes qui
+// chargent la même DLL, un seul est débogué), écrit port, le port de son serveur, puis, en finissant, final.json : les dernières
+// valeurs de tous ses fils, qu'on lit quand il ne tourne plus.
 //
 // Le serveur est fait des liaisons (link_transport.h) : une écoute sur 127.0.0.1, un fil qui accepte, quelques fils qui
 // servent (une connexion, une demande, une réponse). Il connaît cinq demandes, toutes avec ?t=<jeton> :
@@ -391,19 +393,25 @@ private:
 // Les fichiers du dossier de l'exécution
 // ------------------------------------------------------------------------------------------------------------------
 
-// Le dossier que donne FILAIRE_DEBUG ; vide : on ne débogue pas. La variable est retirée : un programme que celui-ci lance
-// n'est pas celui que l'éditeur débogue.
-std::filesystem::path takeFolder()
+// Le dossier que donne FILAIRE_DEBUG ; vide : on ne débogue pas.
+std::filesystem::path givenFolder()
 {
-    std::filesystem::path dir;
 #if defined(_WIN32)
-    if (const wchar_t* found = _wgetenv(L"FILAIRE_DEBUG")) dir = std::filesystem::path(found);
-    if (!dir.empty()) _wputenv_s(L"FILAIRE_DEBUG", L"");
+    const wchar_t* const found = _wgetenv(L"FILAIRE_DEBUG");
 #else
-    if (const char* found = std::getenv("FILAIRE_DEBUG")) dir = std::filesystem::path(found);
-    if (!dir.empty()) ::unsetenv("FILAIRE_DEBUG");
+    const char* const found = std::getenv("FILAIRE_DEBUG");
 #endif
-    return dir;
+    return found ? std::filesystem::path(found) : std::filesystem::path();
+}
+
+// Le dossier est pris, la variable s'en va : un programme que celui-ci lance n'est pas celui que l'éditeur débogue.
+void dropFolder()
+{
+#if defined(_WIN32)
+    _wputenv_s(L"FILAIRE_DEBUG", L"");
+#else
+    ::unsetenv("FILAIRE_DEBUG");
+#endif
 }
 
 // Écrit un fichier d'un seul tenant : sous un autre nom, puis renommé.
@@ -471,6 +479,11 @@ struct Request {
 
 }  // namespace
 
+struct Session;
+namespace {
+Session& session();
+}
+
 // ------------------------------------------------------------------------------------------------------------------
 // La session : ce que l'éditeur a demandé, où en est le programme
 // ------------------------------------------------------------------------------------------------------------------
@@ -503,12 +516,14 @@ struct Session {
     Thread* walker = nullptr;               // celui que le pas à pas conduit ; nul : il a fini, son lanceur prend la suite
     Thread* heir = nullptr;
     int walkDepth = 0;
-    std::string errorVi;                    // le bloc d'où est partie l'erreur qui a fini un fil d'exécution
-    std::string errorNode;
+    Origin error;                           // le bloc d'où est partie l'erreur qui a fini le programme, ou le dernier appel d'une DLL
     bool done = false;
 
     std::filesystem::path dir;
+    std::string project;                    // celui que l'on débogue ; vide : aucun
     std::string token;
+    bool looked = false;                    // le dossier a été cherché
+    bool opened = false;                    // un VI de ce projet a commencé : le serveur répond
     std::atomic<bool> stopping{false};
     std::atomic<int> alive{0};              // les fils du serveur
     std::atomic<int> polling{0};            // les demandes d'état en attente
@@ -773,7 +788,7 @@ struct Session {
     {
         std::vector<Call> calls;
         for (const Frame* f = t.top; f;) {
-            calls.push_back(Call{f, f->node_.load(std::memory_order_relaxed), f->wire_.load(std::memory_order_relaxed)});
+            calls.push_back(Call{f, f->place(), f->wire_.load(std::memory_order_relaxed)});
             while (f->parent_) f = f->parent_;
             f = f->up_;
         }
@@ -862,11 +877,11 @@ struct Session {
             }
             out += ']';
         }
-        if (!errorVi.empty()) {
+        if (error.unit) {
             out += ",\"error\":{\"vi\":";
-            quote(out, errorVi);
+            quote(out, error.unit->vi);
             out += ",\"node\":";
-            quote(out, errorNode);
+            quote(out, error.unit->nodes[static_cast<std::size_t>(error.node)]);
             out += '}';
         }
         out += ",\"probes\":[";
@@ -1095,22 +1110,52 @@ struct Session {
         --alive;
     }
 
-    bool open()
+    // Ce que l'outil a mis dans le dossier. Faux : il ne se lit pas.
+    bool readInit()
     {
         std::ifstream in(dir / "init.txt", std::ios::binary);
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         std::istringstream lines(text);
         std::string line;
+        project.clear();
+        token.clear();
+        wanted = false;
         while (std::getline(lines, line)) {
             const std::vector<std::string> f = fieldsOf(line);
-            if (f[0] == "token" && f.size() > 1) token = f[1];
+            if (f[0] == "project" && f.size() > 1) project = f[1];
+            else if (f[0] == "token" && f.size() > 1) token = f[1];
             else if (f[0] == "pause") wanted = true;
         }
-        if (token.empty()) {
-            complain("le dossier de l'exécution ne se lit pas : le programme tourne sans débogage.");
-            return false;
-        }
         setMarks(text);
+        return !project.empty() && !token.empty();
+    }
+
+    // Un VI de ce projet commence : le suit-on ? Au premier qui est du projet que l'on débogue, le serveur s'ouvre. À appeler
+    // sous mu.
+    bool follows(const char* of)
+    {
+        if (!looked) {
+            looked = true;
+            dir = givenFolder();
+            if (!dir.empty() && !readInit()) {
+                complain("le dossier de l'exécution ne se lit pas : le programme tourne sans débogage.");
+                dropFolder();
+            }
+        }
+        if (project.empty() || project != of) return false;   // un autre projet : le dossier attend le sien
+        if (!opened) {
+            opened = open();
+            if (!opened) project.clear();
+        }
+        return opened;
+    }
+
+    bool open()
+    {
+        std::error_code ec;
+        if (!std::filesystem::create_directory(dir / "pris", ec)) return false;   // un autre programme de cette exécution l'a pris
+        if (!readInit()) return false;                                            // relu : l'éditeur a pu y poser un point d'arrêt depuis
+        dropFolder();
         signal();
         try {
             listener = link::listenTcp("127.0.0.1", 0);
@@ -1122,6 +1167,8 @@ struct Session {
             return false;
         }
         if (!writeWhole(dir / "port", std::to_string(listener->port()) + "\n")) complain("le port ne s'écrit pas dans le dossier de l'exécution : l'éditeur ne verra pas le programme.");
+        stayLoaded();
+        std::atexit([] { session().finish(); });
         return true;
     }
 
@@ -1162,46 +1209,20 @@ Thread*& here()
     return t;
 }
 
-bool start()
-{
-    const std::filesystem::path dir = takeFolder();
-    Session& s = session();
-    bool open = false;
-    if (!dir.empty()) {
-        const std::lock_guard<std::mutex> lock(s.mu);
-        s.dir = dir;
-        open = s.open();
-    }
-    if (open) {
-        stayLoaded();
-        std::atexit([] { session().finish(); });
-    } else {
-        gSignal = 0;
-    }
-    gMode.store(open ? 1 : 2, std::memory_order_release);
-    return open;
-}
-
 }  // namespace
 
-bool begin()
-{
-    static const bool started = start();
-    return started;
-}
-
-Unit& unit(const char* vi, std::initializer_list<const char*> nodes, std::initializer_list<const char*> wires)
+Unit& unit(const char* project, const char* vi, std::initializer_list<const char*> nodes, std::initializer_list<const char*> wires)
 {
     Unit* u = new Unit;
     u->vi = vi;
-    if (!on()) return *u;   // rien ne s'y arrêtera, rien ne s'y gardera
+    Session& s = session();
+    const std::lock_guard<std::mutex> lock(s.mu);
+    if (!s.follows(project)) return *u;   // rien ne s'y arrêtera, rien ne s'y gardera
     u->nodes.assign(nodes.begin(), nodes.end());
     u->wires.assign(wires.begin(), wires.end());
     u->retired.assign(wires.size(), 0);
     u->stops = new std::atomic<std::uint8_t>[nodes.size() + 1]();
     u->taps = new std::atomic<std::uint8_t>[wires.size() + 1]();
-    Session& s = session();
-    const std::lock_guard<std::mutex> lock(s.mu);
     s.units.push_back(u);
     s.apply(*u);
     return *u;
@@ -1229,6 +1250,7 @@ void Frame::enter(Frame* parent, int node)
         {
             const std::lock_guard<std::mutex> lock(unit_.mu);
             unit_.active.push_back(values_);
+            if (task_) parent->forget(node);   // l'erreur d'une exécution précédente, que personne n'a relancée
         }
         // Le pas à pas suit ce que lance le fil qu'il conduit : on y « entre » par ce corps-ci.
         if (gSignal.load(std::memory_order_relaxed) != 0 && parent->thread_ != mine) {
@@ -1253,6 +1275,7 @@ void Frame::enter(Frame* parent, int node)
         unit_.active.push_back(values_);
     }
     turn_ = base_;
+    if (failures_ > 0) before_ = mine->failed;
     {
         const std::lock_guard<std::mutex> lock(mine->mu);
         up_ = mine->top;
@@ -1266,13 +1289,11 @@ void Frame::leave()
 {
     Session& s = session();
     Thread* const mine = thread_;
-    // Une erreur qui remonte : le bloc d'où elle part, au plus profond. Si un VI l'attrape, elle est oubliée.
-    const bool failing = std::uncaught_exceptions() > failures_;
-    if (!failing) mine->failed = nullptr;
-    else if (!mine->failed && node_.load(std::memory_order_relaxed) >= 0) {
-        mine->failed = &unit_;
-        mine->failedNode = node_.load(std::memory_order_relaxed);
-    }
+    // Une erreur qui sort d'ici : le bloc d'où elle part, au plus profond, est dit à l'appelant. Celle d'un corps passe à ce qui
+    // l'a lancé, par la structure (relay). Un VI exécuté pendant qu'une autre remontait, le destructeur d'un objet, la laisse
+    // repartir : ce que lui-même lève n'ira pas plus loin.
+    const Origin from = std::uncaught_exceptions() > failures_ ? rising() : Origin();
+    mine->failed = failures_ > 0 ? before_ : parent_ ? Origin() : from;
     --mine->depth;
     {
         const std::lock_guard<std::mutex> lock(mine->mu);
@@ -1287,6 +1308,7 @@ void Frame::leave()
             break;
         }
         if (parent_) {
+            if (from.unit) parent_->remember({origin_, base_, from});
             hand();
             delete values_;
         } else {
@@ -1305,10 +1327,7 @@ void Frame::leave()
     {
         const std::lock_guard<std::mutex> lock(s.mu);
         s.threads.erase(std::remove(s.threads.begin(), s.threads.end(), mine), s.threads.end());
-        if (mine->failed) {
-            s.errorVi = mine->failed->vi;
-            s.errorNode = mine->failed->nodes[static_cast<std::size_t>(mine->failedNode)];
-        }
+        if (!parent_) s.error = from;   // le dernier appel fini l'emporte : d'une DLL, le programme en fait plusieurs
         Thread* const launcher = parent_ && parent_->thread_ != mine ? parent_->thread_ : nullptr;
         if (s.walker == mine || (!s.walker && s.heir == mine)) {   // il était conduit : la suite est à qui l'a lancé
             s.walker = nullptr;
@@ -1340,6 +1359,51 @@ void Frame::hand()
         }
         slot.passes.fetch_add(passes, std::memory_order_release);
     }
+}
+
+// Le bloc d'où part l'erreur qui remonte jusqu'ici : un bloc d'un VI appelé ; celui qu'une structure a retenu, si on l'attendait ;
+// sinon, celui où l'on est.
+Origin Frame::rising()
+{
+    if (thread_->failed.unit) return thread_->failed;
+    const int at = place();
+    if (at < 0) return Origin();
+    if (at != node_.load(std::memory_order_relaxed)) {
+        const std::lock_guard<std::mutex> lock(unit_.mu);
+        for (const Failure& known : below_) {
+            if (known.structure != at) continue;
+            const Origin from = known.from;
+            forget(at);
+            return from;
+        }
+    }
+    return Origin{&unit_, at};
+}
+
+void Frame::keepError(int node)
+{
+    const Origin from = rising();
+    thread_->failed = Origin();
+    const std::lock_guard<std::mutex> lock(unit_.mu);
+    forget(node);
+    if (from.unit) remember({node, 0, from});
+}
+
+// Retient d'où part l'erreur d'une structure de ce corps. De plusieurs tours d'une boucle parallèle, le premier parti : c'est la
+// sienne qui est relancée. Sous le verrou du VI, comme ce qui suit.
+void Frame::remember(const Failure& failure)
+{
+    for (Failure& known : below_) {
+        if (known.structure != failure.structure) continue;
+        if (failure.since < known.since) known = failure;
+        return;
+    }
+    below_.push_back(failure);
+}
+
+void Frame::forget(int structure)
+{
+    below_.erase(std::remove_if(below_.begin(), below_.end(), [&](const Failure& f) { return f.structure == structure; }), below_.end());
 }
 
 void Frame::halt(int node, int wire)

@@ -219,7 +219,9 @@ std::string objectFingerprint(const Toolchain& toolchain, const CompileStep& ste
     d.field("filaire-objet-1");
     toolchainFields(d, toolchain);
     commandFields(d, step.command);
-    for (const std::string& file : inputs.closure(step.source, step.includeDirs)) {
+    std::vector<std::string> files = inputs.closure(step.source, step.includeDirs);
+    files.insert(files.end(), step.reads.begin(), step.reads.end());   // l'icône d'un fichier de ressources
+    for (const std::string& file : files) {
         const std::string* text = inputs.content(file);
         d.field(file);
         // Un fichier illisible compte pour ce qu'il est : son état change l'empreinte.
@@ -290,12 +292,14 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
     commandFields(d, plan.link);
     // Ce qui l'empêche (la fenêtre de bureau sans sa bibliothèque) : aucune marque d'avant ne vaut alors.
     d.field(plan.error);
-    // Ce qu'elle lit hors du projet, pour la fenêtre de bureau : les sources de Dear ImGui, ses en-têtes et ceux de SDL3
-    // (chacun une fois), et la bibliothèque SDL3 liée. Une autre version des bibliothèques tierces : tout est à refaire.
+    // Ce qu'elle lit hors du projet. Pour la fenêtre de bureau : les sources de Dear ImGui, ses en-têtes et ceux de SDL3
+    // (chacun une fois), et la bibliothèque SDL3 liée. Une autre version des bibliothèques tierces : tout est à refaire. Et,
+    // si le projet nomme des dossiers d'en-têtes, ceux que ses sources y prennent.
     Inputs inputs(build);
     std::set<std::string> outside;
+    const bool named = !build.request.options.includes.empty();
     for (const CompileStep& step : plan.objects) {
-        if (step.shared.empty() && step.includeDirs.empty()) continue;
+        if (!named && step.shared.empty() && step.includeDirs.empty()) continue;
         for (const std::string& file : inputs.closure(step.source, step.includeDirs))
             if (!startsWith(file, "gen/")) outside.insert(file);
     }
@@ -308,6 +312,8 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
         d.field(library);
         d.field(fileDigest(toPath(library)));
     }
+    // Les étapes d'après la compilation : une de plus, une autre, et ce qu'elle a produit est à refaire.
+    for (const std::string& step : build.after) d.field(step);
     // Ce que le générateur vient de produire (build/gen) : le code des VI et le runtime qu'il copie.
     for (const GeneratedFile& f : build.generated.files) {
         d.field(f.name);
@@ -446,6 +452,26 @@ void Compilation::cancel()
     for (const std::shared_ptr<Process>& p : impl_->running) p->kill();
 }
 
+CompileResult Compilation::steps(const std::vector<std::string>& commands, const Toolchain& toolchain, const PreparedBuild& build, const CompileSink& sink)
+{
+    CompileResult result;
+    for (const std::string& step : commands) {
+        const std::string line = trim(step);
+        if (line.empty() || line[0] == '#') continue;
+        Command command;
+        command.shellLine = shellVariables(line, build.variables);
+        // Les outils de MSVC (cl, lib, dumpbin) ne sont à portée qu'après son propre script.
+        if (toolchain.id == "msvc") command.shellLine = "call \"" + toolchain.exe + "\" >nul 2>&1 && " + command.shellLine;
+        command.cwd = nativePath(build.projectDir);
+        command.pathPrepend = toolchain.binDir;
+        command.env = build.variables;
+        if (sink.command) sink.command(line);
+        result.code = impl_->runOne(command, result.output, result.started, result.error, &sink.output);
+        if (!result.started || result.code != 0) break;
+    }
+    return result;
+}
+
 CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& build, const CompilePlan& plan, bool force, const CompileSink& sink)
 {
     CompileResult result;
@@ -554,7 +580,9 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
             {
                 const std::lock_guard<std::mutex> lock(mu);
                 while (next < count && slots[next].state != Slot::Pending) ++next;
-                if (next >= count || failed || impl_->isCancelled()) return;
+                // Une source du code généré en faute suffit : les autres diraient la même chose. Celles d'un projet textuel ont
+                // chacune les leurs, que l'on corrige ensemble.
+                if (next >= count || (failed && !build.request.plain) || impl_->isCancelled()) return;
                 i = next++;
                 slots[i].state = Slot::Running;
             }
