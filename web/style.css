@@ -951,6 +951,37 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .sym-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sym-line { flex: none; color: var(--slate-2); font-size: 11px; }
 
+/* L'explorateur de bibliothèques (libraries.js) : un arbre dans la boîte à outils. */
+.bib-tree .sec-body { padding: 0; }
+.bib-tree .sec-body > * { margin: 0; }
+.bib-group, .bib-row { border-radius: 0; padding: 2px 10px 2px 12px; }
+.bib-row { font-size: 12px; cursor: grab; }
+.bib-row > .sym-line { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); }
+.bib-group { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 23px; border: 0; background: none; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+.bib-group:hover, .bib-group:focus-visible { background: var(--hover); }
+.bib-group > .sec-fold { margin-right: 3px; }
+.bib-group > .pal-count, .bib-tree .sec-detail { font-variant-numeric: tabular-nums; }
+.bib-branch.folded > .bib-group .sec-fold { margin-top: 0; transform: rotate(-45deg); }
+
+/* La fiche d'une fonction de bibliothèque (libsheet.js), à droite. */
+.bib-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 7px; font-size: 12px; }
+.insp-facts.bib-facts { align-items: baseline; }
+.insp-facts.bib-facts dt { padding-top: 0; }
+.insp-facts.bib-facts dd { font-weight: 400; }
+.bib-declared { margin-bottom: 8px; font-size: 12px; }
+.sec-body > .insp-code + .insp-code { margin-top: 6px; }
+.insp-facts .bib-code, .bib-value > .field, .field.bib-code { font: 12px var(--mono); }
+.bib-value { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.bib-value > .field { flex: 1 1 auto; width: 100%; min-width: 0; }
+.bib-value > .tb { flex: none; width: 22px; height: 24px; padding: 0; }
+.bib-list { margin: 0; font-size: 12px; }
+.bib-list dt { font: 11.5px/1.45 var(--mono); overflow-wrap: anywhere; }
+.bib-list dd { margin: 0 0 5px 12px; color: var(--slate); }
+.menu.values { max-width: min(460px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow-y: auto; }
+.menu.values .menu-item { align-items: baseline; }
+.menu.values .menu-item > span:first-child { flex: 0 0 auto; min-width: 58px; max-width: 45%; font: 12px var(--mono); overflow-wrap: anywhere; }
+.menu.values .menu-hint { min-width: 0; margin-left: 0; padding-left: 4px; }
+
 .fp-notes { list-style: none; margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); font-size: 12px; }
 .fp-note { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--slate); font: inherit; }
 .fp-note.error { color: var(--err); }

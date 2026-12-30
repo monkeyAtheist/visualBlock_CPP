@@ -530,3 +530,22 @@ export function choose(found, { file, at, qualifier = '', member = false, scope 
   kept((x) => !x.symbol.decl);
   return found;
 }
+
+// Le commentaire écrit juste au-dessus d'une place : ses mots, d'un trait, sans ses étoiles ni ses balises (@brief) ; '' s'il n'y
+// en a pas. C'est ce que l'explorateur de bibliothèques dit d'une fonction du projet.
+export function commentAbove(text, at) {
+  const rows = text.slice(0, text.lastIndexOf('\n', at - 1) + 1).split('\n').slice(0, -1);
+  const out = [];
+  if (/\*\/\s*$/.test(rows[rows.length - 1] || '')) {
+    do out.unshift(rows.pop()); while (rows.length && !out[0].includes('/*'));
+    if (!/^\s*\/\*/.test(out[0])) return '';
+  } else while (/^\s*\/\//.test(rows[rows.length - 1] || '')) out.unshift(rows.pop());
+  const said = [];
+  for (const row of out) {
+    const line = row.replace(/\*\/\s*$/, '').replace(/^\s*(?:\/\*+!?<?|\/\/+!?<?|\*+)/, '').replace(/[@\\]brief\s*/, '').trim();
+    if (/^[@\\]\w+/.test(line)) break;                 // @param, @return : la suite est pour chaque paramètre
+    if (/[\p{L}\d]/u.test(line)) said.push(line);
+    else if (said.length) break;                      // une ligne vide : la première phrase est finie
+  }
+  return said.join(' ').slice(0, 400);
+}

@@ -49,8 +49,9 @@ export class EditHistory {
 
   get canRedo() { return this.undone.length > 0; }
 
-  // Retient un changement. typing : une lettre tapée ou effacée ; celles d'un même mot se défont d'un coup.
-  push(step, typing = false) {
+  // Retient un changement. typing : une lettre tapée ou effacée ; celles d'un même mot se défont d'un coup. joined : il se
+  // défait avec celui d'avant (un appel inséré, et son #include).
+  push(step, typing = false, joined = false) {
     this.undone = [];
     const last = this.done[this.done.length - 1];
     if (typing && this.open && last && joins(last, step)) {
@@ -64,7 +65,7 @@ export class EditHistory {
       last.after = step.after;
       return;
     }
-    this.done.push({ ...step });
+    this.done.push({ ...step, joined });
     this.size += step.removed.length + step.added.length;
     while (this.done.length > KEPT || (this.size > KEPT_TEXT && this.done.length > 1)) {
       const old = this.done.shift();
@@ -78,13 +79,14 @@ export class EditHistory {
     this.open = false;
   }
 
-  // Le changement qui défait la dernière étape, ou refait la dernière défaite : { from, to, text, a, b } ; null, rien.
+  // Le changement qui défait la dernière étape, ou refait la dernière défaite : { from, to, text, a, b, more } ; null, rien.
+  // more : la suivante va avec.
   undo() {
     const step = this.done.pop();
     this.open = false;
     if (!step) return null;
     this.undone.push(step);
-    return { from: step.at, to: step.at + step.added.length, text: step.removed, a: step.before[0], b: step.before[1] };
+    return { from: step.at, to: step.at + step.added.length, text: step.removed, a: step.before[0], b: step.before[1], more: step.joined };
   }
 
   redo() {
@@ -92,7 +94,7 @@ export class EditHistory {
     this.open = false;
     if (!step) return null;
     this.done.push(step);
-    return { from: step.at, to: step.at + step.removed.length, text: step.added, a: step.after[0], b: step.after[1] };
+    return { from: step.at, to: step.at + step.removed.length, text: step.added, a: step.after[0], b: step.after[1], more: !!this.undone[this.undone.length - 1]?.joined };
   }
 }
 

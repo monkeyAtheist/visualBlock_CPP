@@ -137,7 +137,7 @@ const INITIAL_HINT = {
 
 export function initInspector(diagramView) {
   view = diagramView;
-  for (const evt of ['active', 'selection', 'analysis', 'doc', 'state', 'file-symbols']) on(evt, schedule);
+  for (const evt of ['active', 'selection', 'analysis', 'doc', 'state', 'file-symbols', 'library-entry']) on(evt, schedule);
 }
 
 // Le rendu est différé et regroupé : un champ en cours de saisie garde le focus, son texte et sa
