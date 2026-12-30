@@ -140,6 +140,35 @@ def test_un_point_d_arret_sur_un_bloc(app):  # noqa: F811
     expect(page.locator("#console-out")).to_contain_text("grand")
 
 
+def test_pose_juste_avant_ou_pendant_la_compilation(app):  # noqa: F811
+    """F9 puis F5 aussitôt : le programme part avec le point d'arrêt, même si le serveur tarde à le recevoir. Un autre, posé
+    pendant que le programme se compile, l'arrête aussi."""
+    srv, page = app
+    ouvre(srv, page)
+    tenus, retient = [], [True]
+    page.route("**/api/debug/marks", lambda r: tenus.append(r) if r.request.method == "POST" and retient[0] else r.continue_())
+    page.mouse.click(*sur_le_bloc(page, "n4"))
+    page.keyboard.press("F9")
+    page.keyboard.press("F5")
+    expect(page.locator(".dbg-break.on-node")).to_have_count(1)
+    page.wait_for_timeout(300)
+    assert len(tenus) == 1 and page.locator(LIBELLE).text_content() == "Exécuter"      # il attend que le serveur l'ait
+    retient[0] = False
+    avant = page.evaluate("window.lieux")
+    tenus[0].continue_()
+    expect(page.locator(LIBELLE)).to_have_text("Compilation…")
+    menu_du_bloc(page, "n9", "Poser un point d'arrêt")
+    expect(page.locator(".dbg-break.on-node")).to_have_count(2)
+    assert page.locator(LIBELLE).text_content() == "Compilation…", "le programme est déjà parti : l'essai ne montre rien"
+    page.wait_for_function("(avant) => window.lieux > avant", arg=avant, timeout=60000)
+    assert ici(page) == [["now", "n4"]]
+    menu_du_bloc(page, "n4", "Retirer le point d'arrêt")
+    arrete(page, "F5")
+    assert ici(page) == [["now", "n9"]]
+    page.keyboard.press("F5")
+    fini(page)
+
+
 def test_pas_a_pas_dans_un_sous_vi(app):  # noqa: F811
     """F10 sans programme en cours le lance et l'arrête à son premier bloc. F11 entre dans le sous-VI, dont le diagramme
     s'ouvre ; la pile des appels mène à l'appelant, où le bloc qui appelle est marqué ; Maj+F11 en sort."""

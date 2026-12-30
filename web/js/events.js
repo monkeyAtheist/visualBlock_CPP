@@ -12,6 +12,7 @@
 // panels     : un panneau a été replié ou déplié (panels.js)
 // debug      : les points d'arrêt, les sondes ou l'état du programme débogué ont changé (debug.js)
 // debug-place : montrer un bloc ou un fil d'un VI ouvert (argument : { doc, node, wire, select })
+// before-run : un programme va partir (argument : { project, waits }) ; il attend les promesses que l'on ajoute à waits
 
 const handlers = {};
 

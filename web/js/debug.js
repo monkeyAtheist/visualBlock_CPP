@@ -39,23 +39,26 @@ export function marksOf(project) {
   return marks.get(project) || NONE;
 }
 
-// Change ceux d'un projet, et le dit au serveur, qui les garde et les donne au programme en cours. Un envoi à la fois : le
-// dernier porte tout.
-const sending = new Map();
+// Change ceux d'un projet, et le dit au serveur, qui les garde et les donne au programme en cours.
+const sending = new Map();   // projet -> l'envoi en cours
 function setMarks(project, next) {
   marks.set(project, next);
   emit('debug');
-  if (sending.has(project)) {
-    sending.set(project, true);
-    return;
-  }
-  sending.set(project, false);
-  api.saveDebugMarks(project, next).catch(reportError).finally(() => {
-    const again = sending.get(project);
-    sending.delete(project);
-    if (again) setMarks(project, marks.get(project));
-  });
+  if (!sending.has(project)) sending.set(project, send(project));
 }
+
+// Un envoi à la fois, et chacun porte tout : un dernier, s'ils ont changé pendant le précédent.
+async function send(project) {
+  let sent = null;
+  while (marks.has(project) && marks.get(project) !== sent) {
+    sent = marks.get(project);
+    await api.saveDebugMarks(project, sent).catch(reportError);
+  }
+  sending.delete(project);
+}
+
+// Un programme part avec ceux que l'on vient de poser : F9, puis F5 aussitôt.
+on('before-run', ({ project, waits }) => waits.push(sending.get(project)));
 
 async function known(project) {
   if (!marks.has(project)) await readMarks(project);

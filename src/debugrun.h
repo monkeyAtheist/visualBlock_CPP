@@ -29,8 +29,8 @@ bool saveDebugMarks(const fs::path& projectDir, const Json& marks, std::string& 
 // ce VI, le dossier du projet n'est pas touché.
 void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, const std::string& newVi);
 
-// L'exécution en cours, ou la dernière. Chaque fonction peut s'appeler de plusieurs fils à la fois ; aucune ne garde son
-// verrou pendant qu'elle parle au programme.
+// L'exécution en cours, ou la dernière. Chaque fonction peut s'appeler de plusieurs fils à la fois ; aucune ne garde « mu_ »
+// pendant qu'elle parle au programme.
 class DebugRun {
 public:
     // Prépare le dossier de l'exécution d'un programme, build/debug/<programme> : son jeton, les points d'arrêt et les
@@ -50,7 +50,8 @@ public:
     Json state(const std::string& since, int job, bool running);
     // Une demande pour lui (« /do », « /value »), et sa réponse. « idle » : il ne tourne pas, ou plus.
     Json ask(const std::string& route, const std::string& body, int job);
-    // Les points d'arrêt du projet ont changé : s'il est celui que l'on débogue, le programme les reçoit.
+    // Les points d'arrêt du projet ont changé : s'il est celui que l'on débogue, le programme les reçoit, tout de suite ou, s'il se
+    // compile encore, en partant.
     void marksChanged(const std::string& project, const Json& marks, int job);
     // Garde les dernières valeurs de ses fils, qu'un programme qui ne finit pas de lui-même n'écrit pas : avant de l'arrêter, et
     // à chaque pause.
@@ -61,12 +62,18 @@ private:
         std::string project;
         fs::path dir;
         std::string token;
+        bool pause = false;     // il s'arrête à son premier bloc
+        std::string marks;      // les points d'arrêt et les sondes qu'il doit avoir, comme il les lit
+        std::string told;       // les derniers qu'on lui a donnés
         int job = 0;
         int port = 0;
     };
     // Celle de cette tâche, son port lu dans le dossier dès que le programme l'a écrit ; job vaut zéro si ce n'est pas elle.
     Run now(int job);
+    // Lui donne ceux qu'il doit avoir, s'il répond et ne les a pas déjà.
+    void tellMarks(int job);
 
+    std::mutex telling_;        // un envoi à la fois : le dernier parti est le dernier posé
     std::mutex mu_;
     Run run_;
 };

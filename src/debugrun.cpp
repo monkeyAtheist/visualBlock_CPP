@@ -52,6 +52,12 @@ std::string markLines(const Json& marks)
     return out;
 }
 
+// Ce que le programme lit en partant : son jeton, s'il s'arrête à son premier bloc, ses points d'arrêt et ses sondes.
+bool writeInit(const fs::path& dir, const std::string& token, bool pause, const std::string& marks, std::string* err)
+{
+    return writeFile(dir / "init.txt", "token\t" + token + "\n" + (pause ? "pause\n" : "") + marks, err);
+}
+
 // Un objet JSON ; faux pour un texte qui n'en est pas un.
 bool parseObject(const std::string& text, Json& out)
 {
@@ -139,14 +145,16 @@ bool DebugRun::prepare(const std::string& project, const fs::path& projectDir, c
     const fs::path dir = projectDir / toPath(kDebugDir) / toPath(program);
     std::error_code ec;
     for (const char* file : {kPortFile, kFinalFile, kPausedFile}) fs::remove(dir / file, ec);
-    const std::string init = "token\t" + token + "\n" + (pause ? "pause\n" : "") + markLines(loadDebugMarks(projectDir));
-    if (!writeFile(dir / "init.txt", init, &err)) return false;
+    const std::string marks = markLines(loadDebugMarks(projectDir));
+    if (!writeInit(dir, token, pause, marks, &err)) return false;
     env.emplace_back("FILAIRE_DEBUG", nativePath(dir));
     const std::lock_guard<std::mutex> lock(mu_);
     run_ = Run();
     run_.project = project;
     run_.dir = dir;
     run_.token = token;
+    run_.pause = pause;
+    run_.marks = run_.told = marks;
     return true;
 }
 
@@ -173,6 +181,7 @@ Json DebugRun::state(const std::string& since, int job, bool running)
         out.set("none", true);
         return out;
     }
+    if (running) tellMarks(job);    // ceux qu'on a posés pendant qu'il démarrait
     const auto named = [&](Json& state) {
         state.set("job", run.job);
         state.set("project", run.project);
@@ -223,7 +232,25 @@ Json DebugRun::ask(const std::string& route, const std::string& body, int job)
 
 void DebugRun::marksChanged(const std::string& project, const Json& marks, int job)
 {
-    if (now(job).project == project) ask("/marks", markLines(marks), job);
+    if (now(job).project != project) return;
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        if (run_.job != job) return;
+        run_.marks = markLines(marks);
+        // Il se compile encore : il les lira en partant. Il l'a peut-être déjà fait, sans répondre encore : tellMarks.
+        if (run_.port == 0) writeInit(run_.dir, run_.token, run_.pause, run_.marks, nullptr);
+    }
+    tellMarks(job);
+}
+
+void DebugRun::tellMarks(int job)
+{
+    const std::lock_guard<std::mutex> turn(telling_);
+    const Run run = now(job);
+    if (run.port == 0 || run.marks == run.told) return;
+    ask("/marks", run.marks, job);
+    const std::lock_guard<std::mutex> lock(mu_);
+    if (run_.job == job) run_.told = run.marks;
 }
 
 void DebugRun::snapshot(int job)

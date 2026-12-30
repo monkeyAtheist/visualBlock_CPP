@@ -414,6 +414,38 @@ def test_poser_en_route_arreter(outil):
     assert fin["over"] and fin["vis"]["Main"]["n1w:i"]["v"] >= compte["v"]
 
 
+def test_poser_pendant_la_compilation(outil):
+    """Un point d'arrêt posé pendant que le programme se compile vaut pour ce programme-là ; il s'arrête toujours à son premier
+    bloc si on le lui a demandé."""
+    d = banc(outil.workspace)
+    dossier = os.path.join(d, "build", "debug", "Banc")
+    dbg = Debogueur(outil, "Banc")
+    dbg.lance(pause=True)
+    dbg.reperes([{"vi": "Main", "node": "n9"}])
+    assert not os.path.exists(os.path.join(dossier, "port")), "le programme est déjà parti : l'essai ne montre rien"
+    st = dbg.attend("paused")
+    assert st["why"] == "pause" and dbg.ou(st) == [("Main", "n2")]      # une constante n'est pas un pas
+    assert dbg.fais("continue")["ok"]
+    assert dbg.ou() == [("Main", "n9")]
+
+
+def test_poser_pendant_qu_il_demarre(outil):
+    """Il a lu ses points d'arrêt et n'a pas encore dit son port : ceux que l'on pose alors lui arrivent dès qu'il répond."""
+    d = sans_fin(outil.workspace)
+    port, cache = os.path.join(d, "build", "debug", "SansFin", "port"), os.path.join(d, "port.retenu")
+    dbg = Debogueur(outil, "SansFin")
+    dbg.lance()
+    limite = time.time() + 60
+    while not os.path.exists(port) and time.time() < limite:
+        time.sleep(0.01)
+    os.replace(port, cache)                                       # l'outil n'a encore rien demandé : il ne l'a pas lu
+    dbg.reperes([{"vi": "Main", "node": "n1wa"}])
+    assert dbg.appelle("GET", "/api/debug/state?since=")["waiting"]
+    dbg.reperes([{"vi": "Main", "node": "n2wa"}])
+    os.replace(cache, port)
+    assert dbg.ou()[-1] == ("Main", "n2wa")                       # le dernier posé, et lui seul
+
+
 def test_une_erreur_que_rien_n_attrape(outil):
     """Le programme finit sur une erreur : le bloc d'où elle part est dit ; celle qu'une gestion d'erreur attrape ne l'est
     pas."""

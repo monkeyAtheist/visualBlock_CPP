@@ -1076,6 +1076,15 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
+// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers, et ce que d'autres modules
+// envoient encore (les points d'arrêt que l'on vient de poser, debug.js).
+async function readyToRun(project) {
+  await saveProject(project);
+  const waits = [];
+  emit('before-run', { project, waits });
+  await Promise.all(waits);
+}
+
 // force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation.
 // pause : le programme, compilé avec « Débogage », s'arrête à son premier bloc.
 export async function build(run, force = false, pause = false) {
@@ -1086,7 +1095,7 @@ export async function build(run, force = false, pause = false) {
     return;
   }
   try {
-    await saveProject(project);
+    await readyToRun(project);
     emit('console-clear');
     const res = await api.build({
       project,
@@ -1120,7 +1129,7 @@ export async function buildFace(doc, values, latched, traced = {}, force = false
   if (S.job.running) return false;
   const project = doc.project;
   try {
-    await saveProject(project);
+    await readyToRun(project);
     emit('console-clear');
     const res = await api.faceRun({
       project,
