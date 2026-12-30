@@ -2656,6 +2656,10 @@ l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont
   318 essais : un échec, un essai qui cherchait « Nouveau fichier C/C++ » hors d'« Ajouter » ; avancé, et rejoué ;
 - **sur l'arbre des trois branches réunies**, celui que `main` a depuis la pull request 35, les 111 suites hors de l'éditeur qui
   se servent de l'outil : 1 376 essais passent, un est sauté, aucun échec ;
+- **au g++ 16.1 de Windows**, la version du compilateur de l'utilisateur (WinLibs, lancé sous Wine), avec le `windres.exe` et le
+  `ar.exe` du même dossier : l'essai du programme cible, ceux des projets textuels et du débogage ; les 448 fichiers générés des
+  58 exemples, avec et sans « Débogage », sans un avertissement. Il en donnait deux que g++ 13 et clang++ 18 ne disent pas, l'un
+  dans l'outil, l'autre dans le runtime du débogage : corrigés ;
 - `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
   essais node ;
 - les ressources ré-embarquées : `tests/test_embedded.py`.

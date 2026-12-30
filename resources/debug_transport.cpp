@@ -176,7 +176,7 @@ void putFloating(std::string& out, double v, int least, int most, bool single)
         out += v > 0 ? "\"Infinity\"" : "\"-Infinity\"";
         return;
     }
-    char buf[40];
+    char buf[40] = "";
     for (int digits = least; digits <= most; ++digits) {
         std::snprintf(buf, sizeof buf, "%.*g", digits, v);
         if (single ? static_cast<double>(std::strtof(buf, nullptr)) == v : std::strtod(buf, nullptr) == v) break;

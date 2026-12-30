@@ -4827,7 +4827,8 @@ std::string cmakeOptions(const Project& project, const GeneratedProject& gen)
     if (!o.copy.empty())
         s += "add_custom_command(TARGET " + gen.exeName + " POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory \"" + cmakePath(o.copy) + "\"\n" +
              "  COMMAND ${CMAKE_COMMAND} -E copy_if_different \"$<TARGET_FILE:" + gen.exeName + ">\" \"" + cmakePath(o.copy) + "\")\n";
-    for (const auto& steps : {std::make_pair(&o.before, "avant"), std::make_pair(&o.after, "après")})
+    const std::pair<const std::vector<std::string>*, const char*> all[] = {{&o.before, "avant"}, {&o.after, "après"}};
+    for (const auto& steps : all)
         for (const std::string& step : *steps.first)
             if (step[0] != '#') s += "# À lancer " + std::string(steps.second) + " la compilation, dans le dossier du projet : " + step + "\n";
     return s.empty() ? s : "# Les options du projet (project.json, « build »).\n" + s;
