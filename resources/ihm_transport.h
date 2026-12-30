@@ -66,6 +66,10 @@ void closeWindow();
 // faux si la fenêtre n'a pas été trouvée. Ailleurs, sans effet : faux.
 bool raiseWindow();
 
+// La page de la fenêtre du programme se présente : laquelle c'est, parmi celles du navigateur, se retient maintenant. Le programme
+// peut en ouvrir d'autres ensuite, et c'est elle que raiseWindow met au premier plan. Sans effet hors de Windows.
+void noteWindow();
+
 // Ouvre l'adresse dans le navigateur par défaut du système. Faux s'il n'y a rien pour l'ouvrir.
 bool openDefault(const std::string& url);
 

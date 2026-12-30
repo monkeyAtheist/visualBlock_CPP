@@ -129,7 +129,7 @@ int port();
 // Un ordre pour la fenêtre.
 struct Order {
     std::string id;                 // sa cible
-    std::string method;             // « focus », « scroll », « clear »
+    std::string method;             // « focus », « scroll », « clear », « front »
     std::string args;               // ses paramètres, des membres JSON : « "line":12 » ; vide : aucun
     std::uint64_t version = 0;      // quand il a été donné
 };

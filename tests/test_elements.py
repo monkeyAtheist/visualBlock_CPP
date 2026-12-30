@@ -5,8 +5,8 @@ ne se lit pas ; une vue qui se sert d'une forme arrivée au format 4 de vue.ihm.
 gardent le leur ; les réglages d'une échelle (bornes, graduations, zones de couleur, repère) vont tels quels jusqu'à la
 page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'état et l'apparence d'un
 élément — grisé, invisible, ses lettres, son fond, sa bordure — sont dans la table, l'éditeur pose ce qu'elle dit, et le
-cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, chacun au format où
-il arrive ; l'exemple DemoTableauDeBord.
+cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, la fenêtre de plus,
+chacun au format où il arrive ; l'exemple DemoTableauDeBord.
 
 Ce que l'échelle et l'apparence calculent (web/js/scale.js) est essayé sous Node par tests/editeur.test.mjs ; les éléments
 à l'écran, dans la fenêtre d'un programme et dans l'éditeur, par tests/test_ui_elements.py et tests/test_ui_apparence.py.
@@ -65,18 +65,19 @@ def test_la_table_se_tient():
     qui ne sait pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait
     l'utilisateur d'un élément, et la clé qui nomme alors son VI de rappel ; un geste dit aussi sa sorte (« event »), celle
     des événements d'une structure, son nom court (« said »), et la forme où il se fait s'il ne se fait que là (« of ») ; ce
-    n'est pas un réglage, et aucune clé ne porte le nom d'un réglage. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
+    n'est pas un réglage, et aucune clé ne porte le nom d'un réglage. Un décor peut ne pas prendre toutes les clés communes : il
+    dit celles qu'il n'a pas (« without »). « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
     entrées, chacune avec ce qu'elle vaut sans fil (la liste en entier : tests/test_methodes.py)."""
     assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "methods", "forms", "decors", "fits"}
     gestes = dict(TABLE["events"])
-    assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur", "onCell", "onPick", "onOpen", "onFold"]
+    assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur", "onCell", "onPick", "onOpen", "onFold", "onClose"]
     assert gestes.pop("on") == {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
                                                                  "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}
     assert [(g["name"], g["event"], g["said"]) for g in gestes.values()] == [
         ("Au clic", "click", "clic"), ("Au double clic", "double", "double clic"), ("À une touche", "key", "touche"),
         ("Au focus reçu", "focus", "focus reçu"), ("Au focus perdu", "blur", "focus perdu"), ("À une case changée", "cell", "case changée"), ("À une case choisie", "pick", "case choisie"),
-        ("À une branche ouverte", "open", "branche ouverte"), ("À une branche refermée", "fold", "branche refermée")]
-    assert {cle: g["of"] for cle, g in gestes.items() if "of" in g} == {"onCell": ["table"], "onPick": ["table"], "onOpen": ["tree"], "onFold": ["tree"]}
+        ("À une branche ouverte", "open", "branche ouverte"), ("À une branche refermée", "fold", "branche refermée"), ("À la fermeture", "shut", "fenêtre fermée")]
+    assert {cle: g["of"] for cle, g in gestes.items() if "of" in g} == {"onCell": ["table"], "onPick": ["table"], "onOpen": ["tree"], "onFold": ["tree"], "onClose": ["popup"]}
     assert all(set(g) - {"of"} == {"name", "event", "said", "hint"} and g["hint"].startswith("Le VI du projet appelé ") and g["hint"].endswith(".") for g in gestes.values())
     assert not set(TABLE["events"]) & (set(TABLE["keys"]) | set(TABLE["common"]) | {"id", "kind", "var", "global", "role", "style"})
     assert TABLE["colors"] == [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]]
@@ -89,8 +90,9 @@ def test_la_table_se_tient():
     assert not set(formes) & set(decors)
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
-        assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "size", "upright", "keys", "defaults"} and ligne.get("focus", True) is True, nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8), nom
+        assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "size", "upright", "keys", "defaults", "without"} and ligne.get("focus", True) is True, nom
+        assert set(ligne.get("without", [])) <= set(TABLE["common"]) and ("without" not in ligne or nom in decors), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 12), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
         for taille in ("size", "upright"):
@@ -104,7 +106,7 @@ def test_la_table_se_tient():
     for nom, cle in cles.items():
         assert set(cle) <= {"name", "type", "min", "max", "above", "values", "of", "default", "live", "hint"} and cle["name"] and cle["hint"].endswith("."), nom
         assert cle.get("live", False) is False, nom        # « live » ne se dit que pour refuser : un réglage fixé quand la fenêtre se dessine
-        assert cle["type"] in ("bool", "number", "int", "string", "text", "choice", "color", "list", "vars"), nom
+        assert cle["type"] in ("bool", "number", "int", "string", "text", "choice", "color", "list", "vars", "place"), nom
         assert ("values" in cle) == (cle["type"] == "choice") and ("of" in cle) == (cle["type"] == "list"), nom
         if cle["type"] == "choice":
             assert cle["default"] in [v for v, _ in cle["values"]] and all(texte for _, texte in cle["values"]), nom
@@ -364,7 +366,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         assert "borderWidth" not in prises or "border" in prises, nom
     assert not {"ink"} & set(formes["big"]["keys"]) and not {"ink"} & set(decors["label"]["keys"]) and {"color", "font"} <= set(formes["big"]["keys"]) & set(decors["label"]["keys"])
     assert not set(decors["html"]["keys"]) & set(APPARENCE)
-    assert sorted(nom for nom, ligne in {**formes, **decors}.items() if ligne.get("defaults", {}).get("bold") is True) == ["big", "button", "frame", "gauge", "goto", "label", "lit", "nav", "panel", "tabs"]
+    assert sorted(nom for nom, ligne in {**formes, **decors}.items() if ligne.get("defaults", {}).get("bold") is True) == ["big", "button", "frame", "gauge", "goto", "label", "lit", "nav", "panel", "popup", "tabs"]
     assert all(ligne.get("defaults", {}).get("bold", True) is True for ligne in {**formes, **decors}.values())
     # Ce que chaque forme prend de l'apparence, dans l'ordre de la fiche. Les formes dont le dessin a ses mesures — un
     # interrupteur, une case, un réservoir — n'ont pas d'épaisseur de bordure ; un cadran, un voyant, une glissière, pas de fond.
@@ -377,7 +379,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
-        "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
+        "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "popup": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
 
@@ -420,7 +422,7 @@ def test_le_tableur_et_l_arbre_dans_la_table():
     si on la voit), ses titres, le rang de ses lignes, une ligne sur deux rayée, si l'on y ajoute des lignes, s'il suit la
     fin. L'arbre va à un texte, le nom de la branche choisie, et dit ses branches (« nodes » : un nom, un titre, si elle est
     grisée, si elle est ouverte au départ, et les siennes), ou la variable qui les donne (« more ») et ce qui en sépare les
-    morceaux (« sep »). Rien n'est arrivé après eux."""
+    morceaux (« sep »)."""
     cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
     assert {f: [ligne["since"], ligne["fallback"], ligne["size"]] for f, ligne in formes.items() if ligne["since"] == 8} == {"table": [8, "text", [320, 180]], "tree": [8, "text", [220, 200]]}
     assert [classe for classe, ligne in fits.items() if ligne.get("tables")] == ["list", "other"]
@@ -433,7 +435,25 @@ def test_le_tableur_et_l_arbre_dans_la_table():
     assert {c: x["type"] for c, x in cles["nodes"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "open": "bool", "items": "list"}
     assert {c: cles[c]["default"] for c in ("head", "rowNums", "stripes", "addRows", "follow", "sep", "unfolded")} == {
         "head": True, "rowNums": True, "stripes": False, "addRows": True, "follow": False, "sep": "/", "unfolded": False}
-    assert max(ligne["since"] for ligne in {**formes, **TABLE["decors"]}.values()) == 8
+
+
+def test_la_fenetre_dans_la_table():
+    """Une autre fenêtre du programme est un décor arrivé au format 12 de vue.ihm.json, le dernier arrivé, avec sa taille
+    d'office. Elle dit son titre (« text »), celle dont elle dépend (« parent »), où elle s'ouvre (« at »), si elle est ouverte
+    au départ (« shown »), ce que l'utilisateur en fait — la fermer, la déplacer, la retailler —, si elle retient les autres
+    (« modal ») ou reste devant (« top »). Le diagramme n'en change, le programme lancé, que l'ouverture, le titre et
+    l'apparence, celle d'un cadre aux lettres grasses. Rien ne la contient, et la touche Tab n'y a pas de rang : de ce que tout
+    élément a, il lui manque le rang, le conteneur, l'onglet et « invisible », puisqu'elle s'ouvre et se ferme."""
+    cles, decors = TABLE["keys"], TABLE["decors"]
+    fenetre = decors["popup"]
+    assert {d for d, ligne in {**TABLE["forms"], **decors}.items() if ligne["since"] > 8} == {"popup"}
+    assert (fenetre["name"], fenetre["a"], fenetre["since"], fenetre["size"], fenetre["focus"], fenetre["defaults"]) == ("Fenêtre", "une fenêtre", 12, [320, 240], True, {"bold": True})
+    propres = ["parent", "at", "shown", "modal", "closable", "movable", "resizable", "top"]
+    assert fenetre["keys"] == ["text", *propres, *decors["frame"]["keys"][1:]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
+    assert [c for c in cles if c in fenetre["keys"] and not any(c in ligne["keys"] for d, ligne in {**TABLE["forms"], **decors}.items() if d != "popup")] == propres
+    assert {c: cles[c]["type"] for c in propres} == {"parent": "string", "at": "place", **{c: "bool" for c in propres[2:]}}
+    assert {c: cles[c]["default"] for c in propres[2:]} == {"shown": False, "modal": False, "closable": True, "movable": True, "resizable": True, "top": False}
+    assert [c for c in propres if cles[c].get("live", True)] == ["shown"]
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():
@@ -447,7 +467,7 @@ import { lookOf, LOOK_CLASSES, LOOK_VARS } from './web/js/scale.js';
 const essais = JSON.parse(process.argv[1]);
 console.log(JSON.stringify({ classes: LOOK_CLASSES, vars: LOOK_VARS, posent: Object.entries(essais).filter(([cle, valeurs]) => valeurs.some((v) => lookOf({ [cle]: v }).classes.length)).map(([cle]) => cle) }));
 """
-    exemple = {"bool": [True, False], "int": [10], "number": [10], "string": ["serif"], "text": ["serif"], "color": ["red"], "list": [[{"from": 1, "color": "red"}]], "vars": [["a"]]}
+    exemple = {"bool": [True, False], "int": [10], "number": [10], "string": ["serif"], "text": ["serif"], "color": ["red"], "list": [[{"from": 1, "color": "red"}]], "vars": [["a"]], "place": [[10, 20]]}
     essais = {nom: [v for v, _ in cle["values"]] if cle["type"] == "choice" else exemple[cle["type"]] for nom, cle in TABLE["keys"].items()}
     r = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(essais)], cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr

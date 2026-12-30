@@ -674,7 +674,7 @@ bool placesOf(const std::string& text, const Gesture& done, std::vector<Gesture>
 }
 
 // Ce que l'utilisateur a fait d'un élément (panel_events.h) : un clic, une touche, le clavier qui y vient ou s'en va, une case
-// changée ou choisie, une branche ouverte ou refermée. id : la cible, telle que « hears » l'a dite ; « shown » : la variable
+// changée ou choisie, une branche ouverte ou refermée, une fenêtre fermée. id : la cible, telle que « hears » l'a dite ; « shown » : la variable
 // que montre cet élément, s'il en montre une.
 std::string gesture(const std::vector<Member>& members, const std::string& id, const std::string& wordText)
 {
@@ -691,7 +691,7 @@ std::string gesture(const std::vector<Member>& members, const std::string& id, c
     done.y = number("y");
     if (const std::string* key = memberOf(members, "key"); key && (!stringOf(*key, done.key) || done.key.size() > 64)) return failure("la demande ne dit pas quelle touche");
     std::vector<Gesture> gestures;
-    if (done.kind < kEventCell) gestures.push_back(done);
+    if (done.kind < kEventCell || done.kind == kEventShut) gestures.push_back(done);
     else if (const std::string* at = memberOf(members, "at"); !at || !placesOf(*at, done, gestures)) return failure("la demande ne dit ni quelle case, ni quelle branche");
     std::string shown = id;
     if (const std::string* other = memberOf(members, "shown"); other && !stringOf(*other, shown)) return failure("la demande ne dit pas quelle variable montre l'élément");
@@ -863,6 +863,7 @@ std::string hello(const std::string& body)
     const std::string page = pageOf(members);
     if (page.empty()) return failure("la page ne dit pas qui elle est");
     Registry& r = registry();
+    if (r.ihm) fl::ihm::noteWindow();
     const std::lock_guard<std::mutex> lock(r.mu);
     heard(r, page, rankOf(members));
     if (const std::string* d = memberOf(members, "dialogs"); d && *d == "true") r.dialogs = true;

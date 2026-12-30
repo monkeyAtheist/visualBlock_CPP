@@ -22,6 +22,7 @@
      couleurs que la feuille écrivait en dur jusqu'à la 0.62 ; le thème sombre les redonne toutes plus bas. */
   --surface: #fff;                    /* ce qui est posé sur un panneau ou sur la feuille : boutons, champs, blocs, menus */
   --sheet: #fff;                      /* les grandes zones de lecture : la console, le code d'un fichier */
+  --window: var(--paper);             /* le fond d'une fenêtre de plus d'une IHM : celui de la fenêtre du programme */
   --pop: #fff;                        /* les fenêtres : boîtes de dialogue, aide, instruments, paramètres */
   --edge: var(--ink);                 /* le trait d'une fenêtre, d'un menu */
   --hover: var(--panel-2);            /* une entrée survolée, sur une surface */
@@ -159,6 +160,7 @@
 
   --surface: #2c343d;
   --sheet: #11151b;
+  --window: var(--paper);
   --pop: #1f262d;
   --edge: #6b7681;
   --hover: #38424d;
@@ -2667,10 +2669,36 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    pas à travers lui. En « Modifier », son corps la laisse à sa boîte ; ce qui est posé dedans la reprend, et les boutons
    de sa barre aussi, pour qu'on passe d'un onglet à l'autre. Les poignées de ce qui est choisi dedans restent à portée :
    le contenu ne coupe alors qu'un peu plus loin que son bord. */
-.face-sheet:not(.editing) .face-item.decor-panel, .face-sheet:not(.editing) .face-item.decor-tabs { pointer-events: auto; }
+.face-sheet:not(.editing) .face-item.decor-panel, .face-sheet:not(.editing) .face-item.decor-tabs, .face-sheet:not(.editing) .face-item.decor-popup { pointer-events: auto; }
 .face-sheet.editing .fd-hold > .face-item { pointer-events: auto; }
 .face-sheet.editing .fd-tab { pointer-events: auto; cursor: pointer; }
 .face-sheet.editing .fd-hold { overflow-clip-margin: 12px; }
+
+/* Une fenêtre de plus (formats 56 des VI et 12 des vues ; sheet.js) : un panneau, avec une barre de titre qui la déplace et
+   une croix qui la ferme. Les mesures sont celles du modèle, que la fenêtre de bureau suit aussi (docs/architecture.md,
+   § 4) : « w » et « h » sont la taille de son contenu ; son bord — 1 px, ou celui qu'on règle — et sa barre — 28 px, ou la
+   taille de ses lettres plus 14 — s'y ajoutent. */
+.fd-popup { --paper: var(--window); outline: none; box-shadow: 4px 4px 0 rgba(var(--shade), 0.18); }
+.fd-popup-bar { display: flex; padding: 0; user-select: none; touch-action: none; }
+.fd-popup-text { flex: 1 1 0; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; }
+.fd-popup-close { flex: none; width: 34px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: 18px; font-weight: 400; font-style: normal; line-height: 1; }
+.fd-popup-close:hover { background: var(--err); color: var(--on-color); }
+.fd-popup-close:focus-visible { outline: 2px solid var(--hi); outline-offset: -3px; }
+/* Dans la page d'un programme (windows.js). La couche où s'affichent celles qui dépendent de la fenêtre principale, devant ce
+   qui y est posé ; elle laisse passer la souris à côté d'elles. Celles qui ne sont pas devant ont le titre plus pâle. */
+.fw-layer { position: absolute; inset: 0; z-index: 10; min-width: 0; min-height: 0; overflow: clip; background-image: none; pointer-events: none; }
+.fw-back > .fd-popup > .fd-popup-bar { color: var(--slate); }
+.fw-grip { position: absolute; touch-action: none; }
+.fw-grip.e { top: 0; right: -4px; bottom: 0; width: 8px; cursor: ew-resize; }
+.fw-grip.s { left: 0; right: 0; bottom: -4px; height: 8px; cursor: ns-resize; }
+.fw-grip.se { right: -5px; bottom: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+.fl-dimmed > .fw-grip { pointer-events: none; }
+/* Ce qu'une modale retient : un voile y prend la souris. */
+.fw-veil { position: absolute; inset: 0; z-index: 199999; background: rgba(var(--shade), 0.16); pointer-events: auto; }
+/* Une vraie fenêtre : sa boîte remplit la page ; le système lui donne son bord et sa barre. */
+.face-item.fw-whole { right: 0; bottom: 0; left: 0 !important; top: 0 !important; width: auto !important; height: auto !important; }
+.fw-whole > .fd-popup { border: 0; border-radius: 0 !important; box-shadow: none; }
+.fw-whole > .fd-popup > .fd-popup-bar { display: none; }
 
 /* Une barre de menus (après la 0.62 ; sheet.js, menuNode et wireMenu). Collée à un bord : couchée en haut ou en bas,
    debout sur un côté ; un trait la sépare de la fenêtre, du côté de l'intérieur. Ses titres ont la largeur de leur

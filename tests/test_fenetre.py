@@ -32,7 +32,7 @@ EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
 CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 LOCAL = "C:\\Users\\Jérôme\\AppData\\Local"
 URL = "http://127.0.0.1:50123/?t=0123456789abcdef0123456789abcdef"
-FIXES = "--no-first-run --no-default-browser-check --disable-sync --hide-crash-restore-bubble"
+FIXES = "--no-first-run --no-default-browser-check --disable-sync --hide-crash-restore-bubble --disable-popup-blocking"
 
 ATTENDU_WINDOWS = [
     # Trouver le navigateur : Edge, puis Chrome ; ce que l'utilisateur a inscrit, puis la machine ; puis les dossiers habituels.
@@ -69,6 +69,9 @@ ATTENDU_WINDOWS = [
     "devant_reduite=trouvée : rouverte 4, au-dessus 4, ordinaire 4, clavier 4",
     "devant=trouvée : au-dessus 4, ordinaire 4, clavier 4",
     "devant_epinglee=trouvée : clavier 5",
+    "devant_notee=trouvée : clavier 5",
+    "devant_notee_une_fois=trouvée : clavier 5",
+    "devant_disparue=trouvée : au-dessus 6, ordinaire 6, clavier 6",
     "arret_dit=oui",
     "arrets=1",
     "devant_arretee=pas trouvée",

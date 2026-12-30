@@ -25,6 +25,10 @@
 // change d'onglet (vue.js), d'après ce que disent les balises : data-onglet, l'onglet d'un bouton de la barre ;
 // data-page, celui d'un contenu.
 //
+// Un décor est une fenêtre de plus (« popup », « parent » : celle dont elle dépend) : elle contient aussi des éléments (« in »),
+// et s'ouvre et se ferme pendant que le programme tourne. Ce module dessine sa boîte, avec sa barre de titre ; l'éditeur les
+// montre toutes sur sa planche, à leur place (« x », « y ») ; c'est la page qui les ouvre, et dit où elles vont (windows.js).
+//
 // Un décor est une barre de menus (« menu », « menus » : [{ id, title, items }], « dock » : le bord où elle est collée) :
 // ses menus se déroulent, et choisir un article dit son nom à la variable qu'elle lie (« var », une commande de texte).
 // Ce module la dessine ; c'est la page qui la fait vivre (vue.js, wireMenu).
@@ -33,7 +37,10 @@ import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
-import { BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus } from './sheet.js';
+import {
+  BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus,
+  isPopup, opensPopup, popupFrame, popupTitle, POPUP_CLOSE,
+} from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -43,11 +50,11 @@ export const FORMS = {
   gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur',
   table: 'Tableur', tree: 'Arbre',
 };
-// Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; deux contiennent
-// d'autres éléments (« panel », « tabs ») ; un déroule des menus (« menu »).
+// Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; trois contiennent
+// d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu »).
 export const DECORS = {
   label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML', nav: 'Barre d\'écrans', goto: 'Bouton d\'écran', panel: 'Panneau', tabs: 'Onglets',
-  menu: 'Barre de menus',
+  menu: 'Barre de menus', popup: 'Fenêtre',
 };
 export const isDecor = (kind) => kind in DECORS;
 export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
@@ -56,6 +63,8 @@ export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
 export { holds, pagesOf, pageIn, SIDES, sideOf, HOLD_DEPTH, holdersOf, holdChain, pageNodes, shownPage, showPage, dressHolder } from './sheet.js';
 // Une barre de menus : de même — ses menus, son bord, sa place quand elle y est collée, ce qui la fait vivre.
 export { DOCKS, dockOf, lyingDock, MENU_LINES, menusOf, unfolds, menuTitle, menuThickness, dockedRect, isDocked, roomBeside, eachBarRoom, innerBox, innerRoom, wireMenu, unfoldIn } from './sheet.js';
+// Les fenêtres : celle dont chacune dépend, ce qui les ouvre et les ferme, leurs mesures.
+export { isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle, popupFrame } from './sheet.js';
 // Ce qui est d'office sur tous les écrans d'une vue : une barre d'écrans, une barre de menus.
 export const onEveryScreen = (kind) => kind === 'nav' || kind === 'menu';
 // Un décor qui lie une variable : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit le
@@ -71,11 +80,14 @@ export function screenTo(screens, current, to) {
   if (to === '+1' || to === '-1') return screens[screens.findIndex((x) => x.id === current) + Number(to)]?.id || '';
   return screens.find((x) => x.id === to)?.id || '';
 }
-// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran où il mène.
-export function gotoText(item, screens) {
+// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran, ou de la fenêtre, où il mène. popups : les
+// fenêtres de la vue, leurs éléments du modèle.
+export function gotoText(item, screens, popups = []) {
   if (item.text) return String(item.text);
   if (item.to === '+1') return 'Suivant';
   if (item.to === '-1') return 'Précédent';
+  if (item.to === POPUP_CLOSE) return 'Fermer';
+  if (opensPopup(item.to)) return popupTitle(popups.find((x) => x.id === item.to.slice(1)) || { id: item.to.slice(1) });
   const target = screens.find((x) => x.id === item.to);
   return target ? target.title || target.id : 'Écran';
 }
@@ -196,6 +208,7 @@ export function trailsOf(it, variables, fields, trailOf) {
 export function sizeOf(it) {
   if (it.decor === 'frame' || it.decor === 'panel') return { w: 240, h: 160 };
   if (it.decor === 'html') return { w: 240, h: 120 };
+  if (isPopup(it.decor)) return { w: 320, h: 240 };
   if (it.decor === 'tabs') return { w: 320, h: 200 };
   // Une barre de menus : couchée, 320 sur son épaisseur ; debout, son épaisseur sur 240.
   if (it.decor === 'menu') return lyingDock(dockOf(it.item)) ? { w: 320, h: menuThickness(it.item) } : { w: menuThickness(it.item), h: 240 };
@@ -214,7 +227,7 @@ function decorNode(it, o) {
   if (movesScreen(it.decor)) {
     // screens : les écrans de la vue ; screen : celui qu'on voit. Chaque onglet, chaque bouton dit où il mène (data-vers).
     const screens = Array.isArray(o.screens) ? o.screens : [];
-    if (it.decor === 'goto') return h('button', { type: 'button', class: 'fd fd-goto', dataset: { vers: typeof item.to === 'string' ? item.to : '' } }, gotoText(item, screens));
+    if (it.decor === 'goto') return h('button', { type: 'button', class: 'fd fd-goto', dataset: { vers: typeof item.to === 'string' ? item.to : '' } }, gotoText(item, screens, o.popups));
     return h('div', { class: 'fd fd-nav' + (item.dir === 'v' ? ' vertical' : ''), role: 'navigation', 'aria-label': 'Écrans' },
       screens.length ? screens.map((x) => h('button', {
         type: 'button', class: 'fd-nav-tab' + (x.id === o.screen ? ' on' : ''), dataset: { vers: x.id }, 'aria-current': x.id === o.screen ? 'page' : null,
@@ -294,11 +307,13 @@ function bodyOf(it, o) {
 // Ce qu'un élément dessiné suit : un graphe, un arbre, sa variable et celles qu'il montre avec elle.
 const sourcesOf = (it, handle, o) => (handle?.follows && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
-// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend.
+// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend. Celle
+// d'une fenêtre a son bord et sa barre de titre en plus.
 function placeBox(box, it) {
   const size = sizeOf(it);
-  const w = it.item.w > 0 ? it.item.w : size.w;
-  const tall = it.item.h > 0 ? it.item.h : size.h;
+  const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
+  const w = frame ? frame.wide : it.item.w > 0 ? it.item.w : size.w;
+  const tall = frame ? frame.tall : it.item.h > 0 ? it.item.h : size.h;
   box.style.width = w ? w + 'px' : '';
   box.style.height = tall ? tall + 'px' : '';
   box.classList.toggle('sized', !!tall);
@@ -314,7 +329,8 @@ function placeBox(box, it) {
 // retrouve pas. Son rang de tabulation suit de lui-même (rankBox).
 // Un panneau, des onglets, une barre de menus gardent leur corps : ce qu'ils contiennent y est posé, et leurs boutons
 // vivent. Leur titre, leur barre, leur apparence sont refaits autour (dressHolder) ; ce qu'ils contiennent n'en sait
-// rien, et y garde le clavier tant qu'ils ne sont ni grisés ni invisibles.
+// rien, et y garde le clavier tant qu'ils ne sont ni grisés ni invisibles. Une fenêtre de même, qui garde aussi sa place et
+// sa taille : l'utilisateur les a peut-être changées, et c'est windows.js qui les tient.
 // e : l'élément dessiné, { it, box, handle, sources, menu (pour une barre de menus qui vit : wireMenu) } ; it : le même,
 // sous ses nouveaux réglages ; o : comme pour drawView, et leave(nœud) (de quoi quitter ce qu'on grise : keepKeyboard).
 export function redressView(e, it, o) {
@@ -324,7 +340,7 @@ export function redressView(e, it, o) {
     (o.leave || settle)(e.box);
   }
   e.it = it;
-  placeBox(e.box, it);
+  if (!isPopup(it.decor)) placeBox(e.box, it);
   if (holds(it.decor) || it.decor === 'menu') {
     dressHolder(e.box, it.item, o);
     return;
@@ -348,8 +364,9 @@ export function redressView(e, it, o) {
 // de la vue), html(boîte, texte) (pose un bloc de HTML), value(it) (ce que l'élément montre à présent), onInput(it,
 // message) (une commande vient d'être réglée), onGesture(it, événement, cases) (ce qu'un tableur, un arbre dit de lui-même :
 // tell, gestures.js), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le graphe d'un élément garde d'un
-// dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit), page(nom) (l'onglet que montrent des
-// onglets ; rien : le premier) }.
+// dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit), popups (ses fenêtres, leurs éléments du
+// modèle), page(nom) (l'onglet que montrent des onglets ; rien : le premier), popupIn(it, table) (où va la boîte d'une fenêtre,
+// qui n'est dans aucun élément ; rien : nulle part. Sans elle, sur la feuille : la planche d'un éditeur) }.
 // Une boîte dit l'écran de son élément (data-ecran) : qui la dessine décide de ce qui se voit. Ce qui est dans un
 // conteneur n'en dit pas : il est sur l'écran de son conteneur.
 // Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.
@@ -376,7 +393,8 @@ export function drawView(sheet, list, o) {
   // Chacun à sa place : sur la feuille, ou dans le contenu de ce qui le tient — qu'il soit avant ou après lui dans le modèle.
   for (const [it, box] of made) {
     const holder = els.get(inside.get(it.key));
-    ((holder && holdFor(holder.box, holder.it.item, it.item)) || sheet).append(box);
+    if (isPopup(it.decor) && o.popupIn) o.popupIn(it, els)?.append(box);
+    else ((holder && holdFor(holder.box, holder.it.item, it.item)) || sheet).append(box);
     if (!o.editing) rankBox(box, it.item);
   }
   return els;
@@ -385,7 +403,7 @@ export function drawView(sheet, list, o) {
 // Habille des boîtes qui sont déjà dans la page : celles d'une page écrite à la main qui garde les éléments de l'outil
 // (« Reprendre la page à la main », ou une page qu'on écrit ainsi). La page les place et les dimensionne elle-même ;
 // chacune reçoit le corps de son élément, à la place de ce qu'elle contenait.
-// Un panneau, des onglets gardent ce que la page a écrit dans leur boîte — d'autres boîtes, ou ses propres balises — :
+// Un panneau, des onglets, une fenêtre gardent ce que la page a écrit dans leur boîte — d'autres boîtes, ou ses propres balises — :
 // chaque balise va dans leur contenu ; dans des onglets, dans celui de l'onglet qu'elle dit (data-onglet), le premier
 // sinon.
 // pairs : [boîte, élément prêt à dessiner (viewItems)], dans l'ordre de la page ; o : comme pour drawView. Rend la même table.
@@ -401,6 +419,13 @@ export function dressView(pairs, o) {
     applyLook(box, it.item);
     rankBox(box, it.item);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
+  }
+  // Une fenêtre quitte l'endroit de la page où elle est écrite : elle s'affiche devant, où disent ses réglages (windows.js).
+  for (const [box, it] of pairs) {
+    if (!isPopup(it.decor) || !o.popupIn) continue;
+    box.classList.add('face-item', 'vue-item', 'decor', 'decor-popup');
+    box.dataset.key = it.key;
+    o.popupIn(it, els)?.append(box);
   }
   return els;
 }

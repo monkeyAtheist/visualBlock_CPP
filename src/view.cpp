@@ -20,17 +20,20 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 10 : une vue dont un élément en a un pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une
+// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : réservé à un
+// autre lot, que cette version n'a pas ; 10 : une vue dont un élément en a un pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une
 // vue dont un élément a un VI de rappel pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
 // (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ;
 // 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran,
 // un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »),
 // ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une
 // page écrite à la main.
-const int kViewFormat = 10;
+const int kViewFormat = 12;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
+const int kViewReserved = 11;
+const int kViewPopups = 12;     // celui où arrivent les fenêtres de plus
 
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
@@ -75,6 +78,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/viewsheet.js", "web/js/viewsheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/gestures.js", "web/js/gestures.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/windows.js", "web/js/windows.js", "text/javascript; charset=utf-8"},
     {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"filaire/js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
     {"filaire/js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
@@ -148,7 +152,8 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu"};
+                                     "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu",
+                                     "popup"};
 
 bool desktopDraws(const std::string& kind)
 {
@@ -199,6 +204,10 @@ std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
 // écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
+
+// Ce que dit « to », d'un bouton ou d'un article de menu : ouvrir une fenêtre (« # » et son nom), refermer celle où il est ;
+// sinon, un écran.
+bool movesPopup(const std::string& to) { return to == kPopupClose || (!to.empty() && to[0] == '#'); }
 
 // Un décor qui lie une variable (« var ») : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui
 // reçoit le nom de l'article choisi.
@@ -597,14 +606,41 @@ bool hasScreen(const View& view, const std::string& id)
     return std::any_of(view.screens.begin(), view.screens.end(), [&](const ViewScreen& s) { return s.id == id; });
 }
 
-// Ce qui contient quoi (format 5). Deux décors contiennent d'autres éléments : le panneau (« panel ») et les onglets
-// (« tabs », « pages » : [{ id, title }]). Un élément dit ce qui le contient (« in », le nom d'un panneau ou d'onglets)
-// et, dans des onglets, l'onglet où il est (« page » ; sans rien dire, le premier) ; sa place se compte alors depuis le
+// Les fenêtres de plus (format 12) : ce qu'on en comprend. Une fenêtre n'est dans aucun élément, et se voit quel que soit
+// l'écran de la principale ; elle dit celle dont elle dépend (« parent »). Les règles sont celles de l'éditeur et de la page
+// (parentOf, web/js/sheet.js).
+void readPopups(View& view, const std::string& model)
+{
+    std::vector<std::pair<std::string, Json*>> popups;
+    for (ViewItem& item : view.items) {
+        if (item.kind != kPopupKind) continue;
+        const std::string said = model + " : la fenêtre « " + item.id + " »";
+        if (const std::string in = item.data["in"].asString(); !in.empty())
+            view.remarks.push_back(said + " se dit dans « " + in + " » (« in ») : une fenêtre n'est contenue dans aucun élément. Celle dont elle dépend se dit par « parent ».");
+        if (!item.screen.empty()) view.remarks.push_back(said + " se dit sur l'écran « " + item.screen + " » : une fenêtre se voit quel que soit l'écran. Ce réglage est ignoré.");
+        item.screen.clear();
+        popups.emplace_back(item.id, &item.data);
+    }
+    for (const PopupFault& fault : settlePopups(popups)) {
+        const std::string said = model + " : la fenêtre « " + fault.id + " »";
+        const std::string alone = " Elle ne dépend d'aucune.";
+        if (fault.why == PopupFault::Why::Unknown)
+            view.remarks.push_back(said + " se dit dépendre de « " + fault.parent + " » (« parent »), qui n'est pas une fenêtre de la vue." + alone);
+        else if (fault.why == PopupFault::Why::Loop)
+            view.remarks.push_back(said + " se dit dépendre de « " + fault.parent + " » (« parent »), qui dépend déjà d'elle." + alone);
+        else
+            view.remarks.push_back(said + " dépendrait de plus de huit fenêtres, l'une de l'autre." + alone);
+    }
+}
+
+// Ce qui contient quoi (format 5). Trois décors contiennent d'autres éléments : le panneau (« panel »), les onglets
+// (« tabs », « pages » : [{ id, title }]) et une fenêtre de plus (« popup », format 12). Un élément dit ce qui le contient
+// (« in », leur nom) et, dans des onglets, l'onglet où il est (« page » ; sans rien dire, le premier) ; sa place se compte alors depuis le
 // coin de leur intérieur, et il est sur leur écran. Ce qui ne tient pas debout est écarté, et dit : l'élément revient
 // dans la fenêtre. Les deux règles qui gardent un arbre sont celles de l'éditeur et de la page (holdersOf,
 // web/js/viewsheet.js) : dans l'ordre de la liste, l'élément qui fermerait une boucle ; puis, de la fenêtre vers le fond,
 // celui qui aurait plus de huit conteneurs autour de lui.
-bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs"; }
+bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs" || kind == kPopupKind; }
 
 void readHolders(View& view, const std::string& model)
 {
@@ -656,7 +692,7 @@ void readHolders(View& view, const std::string& model)
         const std::string to = item.data["in"].asString();
         const auto target = at.find(to);
         if (to.empty() || target == at.end() || !holdsItems(view.items[target->second].kind)) {
-            view.remarks.push_back(said(item) + " se dit dans « " + to + " » (« in »), qui n'est ni un panneau ni des onglets de la vue. Il est posé dans la fenêtre.");
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " » (« in »), qui n'est ni un panneau, ni des onglets, ni une fenêtre de la vue. Il est posé dans la fenêtre principale.");
             leave(item);
             continue;
         }
@@ -671,7 +707,7 @@ void readHolders(View& view, const std::string& model)
             k = up->second;
         }
         if (loop) {
-            view.remarks.push_back(said(item) + " se dit dans « " + to + " », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre.");
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre principale.");
             leave(item);
             continue;
         }
@@ -690,7 +726,7 @@ void readHolders(View& view, const std::string& model)
             ++d;
             if (d > kMaxHoldDepth) {
                 ViewItem& deep = view.items[at[*it]];
-                view.remarks.push_back(said(deep) + " aurait plus de " + std::to_string(kMaxHoldDepth) + " conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre, avec ce qu'il contient.");
+                view.remarks.push_back(said(deep) + " aurait plus de " + std::to_string(kMaxHoldDepth) + " conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre principale, avec ce qu'il contient.");
                 leave(deep);
                 inside.erase(*it);
                 d = 0;
@@ -712,7 +748,7 @@ void readHolders(View& view, const std::string& model)
             const std::string page = item.data["page"].asString();
             const std::vector<Json>& pages = holder.data["pages"].items();
             if (holder.kind != "tabs") {
-                view.remarks.push_back(said(item) + " dit un onglet (« page ») dans « " + holder.id + " », qui est un panneau. Ce réglage est ignoré.");
+                view.remarks.push_back(said(item) + " dit un onglet (« page ») dans « " + holder.id + " », qui est " + viewKindName(holder.kind) + ". Ce réglage est ignoré.");
                 item.data.remove("page");
             } else if (std::none_of(pages.begin(), pages.end(), [&](const Json& pj) { return pj["id"].asString() == page; })) {
                 view.remarks.push_back(said(item) + " est sur l'onglet « " + page + " », que les onglets « " + holder.id + " » n'ont pas. Il est montré sur le premier.");
@@ -961,6 +997,7 @@ void readItems(View& view, const Json& list, const std::string& model)
         names.insert(item.id);
         item.data.set("id", Json(item.id));
     }
+    readPopups(view, model);
     readHolders(view, model);
     readMenus(view, model);
     readTrees(view, model);
@@ -1047,17 +1084,27 @@ void checkDrawn(View& view)
         if (src.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
         else if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
     }
+    // Un bouton, un article de menu qui ouvre une fenêtre : la vue l'a-t-elle ?
+    const auto opens = [&](const std::string& to) {
+        return to == kPopupClose || std::any_of(view.items.begin(), view.items.end(), [&](const ViewItem& item) { return item.kind == kPopupKind && "#" + item.id == to; });
+    };
     // Ce qui mène d'un écran à l'autre : il lui faut des écrans, et un bouton dit où il mène.
     for (const ViewItem& item : view.items) {
         if (!movesScreen(item.kind)) continue;
         const std::string said = label(view) + (item.kind == "nav" ? " : la barre d'écrans « " : " : le bouton d'écran « ") + item.id + " »";
+        if (const std::string to = item.data["to"].asString(); item.kind == "goto" && movesPopup(to)) {
+            if (!opens(to)) view.remarks.push_back(said + " ouvre « " + to.substr(1) + " », une fenêtre que la vue n'a pas : il ne fait rien.");
+            continue;
+        }
         if (view.screens.empty()) {
             view.remarks.push_back(said + (item.kind == "nav" ? " n'a rien à montrer" : " ne mène nulle part") + " : la vue n'a pas d'écrans. Ajoutez-en dans l'éditeur de la vue.");
             continue;
         }
         if (item.kind != "goto") continue;
         const std::string to = item.data["to"].asString();
-        if (to.empty()) view.remarks.push_back(said + " ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent.");
+        if (to.empty())
+            view.remarks.push_back(said + " ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent, « # » et le nom d'une fenêtre pour "
+                                          "l'ouvrir, « !close » pour fermer celle où il est.");
         else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il ne fait rien.");
     }
     // Un article de menu qui mène à un écran (« to ») : de même. Dans la fenêtre, il suit la règle d'un bouton d'écran :
@@ -1068,7 +1115,9 @@ void checkDrawn(View& view)
             const std::string to = ej["to"].asString();
             if (to.empty()) return;
             const std::string said = label(view) + " : l'article « " + ej["id"].asString() + " » de la barre de menus « " + item.id + " »";
-            if (view.screens.empty()) view.remarks.push_back(said + " mène à « " + to + " » (« to »), et la vue n'a pas d'écrans : il n'y mène pas.");
+            if (movesPopup(to)) {
+                if (!opens(to)) view.remarks.push_back(said + " ouvre « " + to.substr(1) + " », une fenêtre que la vue n'a pas : il est grisé, et ne se choisit pas.");
+            } else if (view.screens.empty()) view.remarks.push_back(said + " mène à « " + to + " » (« to »), et la vue n'a pas d'écrans : il n'y mène pas.");
             else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il est grisé, et ne se choisit pas.");
         };
         for (const Json& mj : item.data["menus"].items()) {
@@ -1180,7 +1229,7 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
         return view;
     }
     view.format = j["format"].asInt(1);
-    if (view.format > kViewFormat) {
+    if (view.format > kViewFormat || view.format == kViewReserved) {
         view.problems.push_back(model + " : format plus récent que cette version de l'outil.");
         return view;
     }
@@ -1209,9 +1258,18 @@ Json viewModel(const View& view)
         forEachCallback(item.data, [&](const std::string& key, const std::string&) {
             int since = kViewCallbacks;
             for (const IhmGesture& gesture : ihmGestures())
-                if (key == gesture.key) since = *gesture.form ? kViewInside : kViewGestures;
+                if (key == gesture.key) since = *gesture.form ? (std::max)(kViewInside, kindSince(gesture.form)) : kViewGestures;
             format = (std::max)(format, since);
         });
+        // Un bouton, un article qui ouvre une fenêtre, ou qui referme la sienne : une version d'avant y lirait un écran.
+        const auto moves = [&](const Json& said) {
+            if (movesPopup(said["to"].asString())) format = (std::max)(format, kViewPopups);
+        };
+        if (item.kind == "goto") moves(item.data);
+        for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
+            moves(menu);
+            for (const Json& article : menu["items"].items()) moves(article);
+        }
     }
     j.set("format", Json(format));
     j.set("window", view.window);
@@ -1619,6 +1677,61 @@ bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& 
     return true;
 }
 
+// Les fenêtres de plus que rien n'ouvre : ni ouvertes au départ, ni par un bouton ou un menu, ni par le diagramme (un nœud
+// « Méthode » qui l'ouvre, un nœud « Propriétés » qui écrit « Ouverte »). Un nœud dont l'élément arrive sur un fil peut
+// ouvrir n'importe laquelle : rien n'est dit alors.
+void checkPopups(const Project& project, ProjectAnalysis& result, bool view)
+{
+    const auto main = project.vis.find(project.mainVi);
+    const bool face = !project.hasView() && main != project.vis.end() && main->second.ihm["on"].asBool(false);
+    if (!(view && project.view.drawn()) && !face) return;
+    std::set<std::string> opened;   // leurs identifiants
+    bool any = false;
+    for (const auto& kv : project.vis) {
+        if (face && kv.first != project.mainVi) continue;   // un décor de la face-avant ne se vise que de son VI
+        forEachNode(kv.second.diagram, [&](const Node& n) {
+            const std::vector<Json>& items = n.props["items"].items();
+            const bool opens = n.type == kNodeIhmCall ? n.props[kIhmCallMethod].asString() == "show"
+                                                     : n.type == kNodeIhmProp && std::any_of(items.begin(), items.end(), [](const Json& item) { return item.asString() == "=shown"; });
+            if (!opens) return;
+            any = any || n.props[kIhmPropWired].asBool(false);
+            opened.insert(n.props[face ? kIhmPropDecor : kIhmPropElement].asString());
+        });
+    }
+    if (any) return;
+    const auto never = [&](const std::string& id, const Json& data) { return !data["shown"].asBool(false) && !opened.count(id); };
+    const auto warn = [&](const std::string& message, const std::string& vi, const std::string& element) {
+        Diagnostic d;
+        d.severity = "warning";
+        d.vi = vi;
+        d.message = message;
+        d.element = element;
+        result.diagnostics.push_back(d);
+    };
+    if (face) {
+        for (const PanelItem& item : main->second.panel)
+            if (!item.id.empty() && item.data["kind"].asString() == kPopupKind && never(item.id, item.data))
+                warn("Rien n'ouvre la fenêtre « " + item.name + " » de la face-avant : elle n'est pas ouverte au départ, et le diagramme ne l'ouvre pas (nœud « Méthode », « Ouvrir la fenêtre »).",
+                     project.mainVi, "d:" + item.id);
+        return;
+    }
+    for (const ViewItem& item : project.view.items) {
+        const auto moves = [&](const Json& said) {
+            if (const std::string to = said["to"].asString(); to != kPopupClose && movesPopup(to)) opened.insert(to.substr(1));
+        };
+        if (item.kind == "goto") moves(item.data);
+        for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
+            moves(menu);
+            for (const Json& article : menu["items"].items()) moves(article);
+        }
+    }
+    for (const ViewItem& item : project.view.items)
+        if (item.kind == kPopupKind && never(item.id, item.data))
+            warn(label(project.view) + " : rien n'ouvre la fenêtre « " + item.id + " ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
+                                       "(nœud « Méthode », « Ouvrir la fenêtre »).",
+                 std::string(), std::string());
+}
+
 }  // namespace
 
 void checkView(const Project& project, ProjectAnalysis& result)
@@ -1628,6 +1741,7 @@ void checkView(const Project& project, ProjectAnalysis& result)
     checkIhmProps(project, result, read ? &links : nullptr);
     checkIhmGestures(project, result, read ? &links : nullptr);
     checkIhmCallbacks(project, result, read ? &links : nullptr);
+    checkPopups(project, result, read);
 }
 
 // --- Les propriétés des éléments de l'IHM (format 47 des VI) ---
@@ -1706,10 +1820,13 @@ std::vector<std::string> ihmKeys(const std::string& kind)
     std::vector<std::string> keys;
     const Json& line = kindLine(kind);
     if (!line.isObject()) return keys;
+    // Les communs, puis les siens ; « without » : les communs qu'elle n'a pas (une fenêtre n'est dans rien).
+    const std::vector<Json>& without = line["without"].items();
     IhmKey read;
     for (const Json* list : {&elementTable().json["common"], &line["keys"]})
         for (const Json& k : list->items())
-            if (ihmKey(k.asString(), read) && !among(keys, read.id)) keys.push_back(read.id);
+            if (ihmKey(k.asString(), read) && !among(keys, read.id) && std::none_of(without.begin(), without.end(), [&](const Json& w) { return w.asString() == read.id; }))
+                keys.push_back(read.id);
     return keys;
 }
 
@@ -1762,11 +1879,6 @@ std::vector<std::string> ihmMethods()
 bool ihmForWindow(const IhmMethod& method)
 {
     return among(method.of, "window");
-}
-
-bool ihmForElements(const IhmMethod& method)
-{
-    return std::any_of(method.of.begin(), method.of.end(), [](const std::string& of) { return of != "window"; });
 }
 
 bool ihmDoes(const IhmElement& element, const IhmMethod& method)
@@ -1871,6 +1983,20 @@ void showBare(IhmShown& out, const ProjectAnalysis& analysis, const std::string&
 
 }  // namespace
 
+Json programItem(const Json& data)
+{
+    if (data["kind"].asString() != kPopupKind) return data;
+    Json item = data;
+    const std::vector<Json>& at = data["at"].items();
+    for (std::size_t k = 0; k < 2; ++k) {
+        const char* const side = k ? "y" : "x";
+        if (at.size() == 2) item.set(side, at[k]);
+        else item.remove(side);
+    }
+    item.remove("at");
+    return item;
+}
+
 IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
 {
     IhmShown out;
@@ -1912,7 +2038,8 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
         } else if (item.var.empty() && !item.id.empty()) {
             IhmElement e;
             e.kind = faceDecorKind(item);
-            e.data = item.data;
+            e.data = programItem(item.data);
+            e.closes = e.kind == kPopupKind && e.data["closable"].asBool(true);
             out.decors[item.id] = std::move(e);
         }
     }
@@ -1934,7 +2061,8 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
         if (item.id.empty() || !kindLine(item.kind).isObject()) continue;
         IhmElement e;
         e.kind = item.kind;
-        e.data = item.data;
+        e.data = programItem(item.data);
+        e.closes = e.kind == kPopupKind && e.data["closable"].asBool(true);
         const auto shown = links.shown.find(item.id);
         if (shown == links.shown.end()) {
             out.elements[item.id] = std::move(e);
@@ -1961,6 +2089,23 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
     }
     for (const ViewItem& item : project.view.items)
         if (const auto e = out.elements.find(item.id); e != out.elements.end() && e->second.control) holdCommand(out, out.elements, e->second.shown.front(), item.data);
+    // Un bouton, un article de menu qui ferme la fenêtre où il est.
+    for (const ViewItem& item : project.view.items) {
+        bool closes = item.kind == "goto" && item.data["to"].asString() == kPopupClose;
+        for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
+            closes = closes || menu["to"].asString() == kPopupClose;
+            for (const Json& article : menu["items"].items()) closes = closes || article["to"].asString() == kPopupClose;
+        }
+        for (std::string in = closes ? item.data["in"].asString() : std::string(); !in.empty();) {
+            const auto holder = out.elements.find(in);
+            if (holder == out.elements.end()) break;
+            if (holder->second.kind == kPopupKind) {
+                holder->second.closes = true;
+                break;
+            }
+            in = holder->second.data["in"].asString();
+        }
+    }
     std::vector<std::string> moves{links.screen};
     for (const auto* where : {&links.paged, &links.picked})
         for (const auto& kv : *where) moves.push_back(kv.second);
@@ -2014,6 +2159,7 @@ IhmElement expectedElement(const std::string& kind)
     IhmElement e;
     e.kind = kind;
     e.data = Json::object();
+    e.closes = kind == kPopupKind;
     if (elementTable().json["forms"].has(kind)) {
         e.control = true;
         e.shown.push_back(std::string());
@@ -2196,7 +2342,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             for (const std::string& kind : kinds) said.push_back(decor ? std::string("un décor de face-avant") : viewKindName(kind));
             if (call) {
                 IhmMethod method;
-                if (!ihmMethod(n.props[kIhmCallMethod].asString(), method) || !ihmForElements(method)) return;
+                if (!ihmMethod(n.props[kIhmCallMethod].asString(), method)) return;
                 std::vector<const IhmElement*> able;
                 for (const IhmElement* e : aimed)
                     if (ihmDoes(*e, method)) able.push_back(e);
@@ -2249,13 +2395,19 @@ bool takesKeys(const std::string& event)
     return event == "key" || event == "focus" || event == "blur";
 }
 
-// Pourquoi aucun de ces éléments ne fera jamais ce geste, quand il ne se fait que dans un tableur, ou que dans un arbre ; vide
-// si l'un d'eux le peut. Un élément qui n'est lié à rien : viewLinks le dit.
+// Pourquoi aucun de ces éléments ne fera jamais ce geste, quand il ne se fait que dans un tableur, que dans un arbre, que sur
+// une fenêtre ; vide si l'un d'eux le peut. Un élément qui n'est lié à rien : viewLinks le dit.
 std::string outsideOf(const IhmGesture& gesture, const std::vector<const IhmElement*>& aimed)
 {
     const std::string form = gesture.form;
     if (form.empty()) return std::string();
     const auto fits = [&](const IhmElement* e) { return e->kind == form; };
+    if (form == kPopupKind) {
+        if (std::none_of(aimed.begin(), aimed.end(), fits)) return "cet élément n'est pas une fenêtre";
+        if (std::none_of(aimed.begin(), aimed.end(), [&](const IhmElement* e) { return fits(e) && e->closes; }))
+            return "cette fenêtre n'a pas de croix, et seul le programme la ferme";
+        return std::string();
+    }
     if (std::none_of(aimed.begin(), aimed.end(), fits)) return "cet élément n'est pas " + kindLine(form)["a"].asString() + ". Donnez-lui cette forme dans sa fiche";
     // L'utilisateur ne change une case que dans une commande.
     if (gesture.event == std::string("cell") && std::none_of(aimed.begin(), aimed.end(), [&](const IhmElement* e) { return fits(e) && (e->control || e->shown.empty()); }))
@@ -2377,7 +2529,7 @@ bool callbackGets(const std::string& event, CallbackInput input)
         }
         case CallbackInput::Name: {
             const IhmGesture* gesture = ihmGesture(event);
-            return gesture && *gesture->form;
+            return gesture && *gesture->form && gesture->form != std::string(kPopupKind);
         }
         default: return true;
     }
@@ -2846,7 +2998,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         j.set("drawn", Json(true));
         Json items = Json::array();
         for (const ViewItem& item : view.items) {
-            Json ij = item.data;
+            Json ij = programItem(item.data);
             const auto shown = links.shown.find(item.id);
             const auto paged = links.paged.find(item.id);
             const auto picked = links.picked.find(item.id);

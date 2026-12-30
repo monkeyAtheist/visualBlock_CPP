@@ -36,7 +36,8 @@ IHM = {"on": True, "title": "Banc des méthodes", "zone": ZONE, "stop": "stop"}
 FENETRE = {"window": True}
 # Les méthodes de la table : leur clé, leur nom, à qui elles s'adressent.
 METHODES = {"focus": ("Donner le clavier", ["keyboard"]), "reset": ("Remettre à la valeur initiale", ["value", "window"]), "clear": ("Effacer le graphe", ["chart"]),
-            "scroll": ("Montrer une ligne", ["text", "list", "table"]), "front": ("Mettre au premier plan", ["window"]), "close": ("Fermer la fenêtre", ["window"])}
+            "scroll": ("Montrer une ligne", ["text", "list", "table"]), "show": ("Ouvrir la fenêtre", ["popup"]),
+            "front": ("Mettre au premier plan", ["window", "popup"]), "close": ("Fermer la fenêtre", ["window", "popup"])}
 CHOISIR = " Choisissez une autre méthode dans sa fiche, ou une autre cible."
 
 # Le banc : un texte, un journal de quatre lignes, un graphe qui trace « mesure » et « moyenne » ; un panneau tient « niveau »
@@ -181,22 +182,24 @@ ELEMENTS_A_L_ECRAN = [*CONTENEURS, *[{"id": nom, "kind": forme, "var": nom, **({
 # --- ce qui s'en enregistre --------------------------------------------------------------------------------------------------
 
 def test_les_listes_des_methodes_sont_d_accord():
-    """Les six méthodes sont dans la table des éléments, dans l'ordre où l'éditeur les offre : leur nom, ce qu'elles font, à qui
-    elles s'adressent — ce qui prend le clavier, ce qui montre une variable, la fenêtre, ou des formes de la table — et leurs
-    entrées. Le runtime a une fonction pour chacune ; les deux fenêtres savent les ordres que le runtime leur donne."""
+    """Les sept méthodes sont dans la table des éléments, dans l'ordre où l'éditeur les offre : leur nom, ce qu'elles font, à qui
+    elles s'adressent — ce qui prend le clavier, ce qui montre une variable, la fenêtre, ou des formes et des décors de la
+    table — et leurs entrées. Le runtime a une fonction pour chacune ; les deux pages et la fenêtre de bureau savent les ordres
+    que le runtime leur donne."""
     table = json.loads(lit(ROOT, "resources", "ihm.elements.json"))
     methodes = table["methods"]
     assert {k: (m["name"], m["of"]) for k, m in methodes.items()} == METHODES and list(methodes) == list(METHODES)
     assert all(m["hint"].endswith(".") for m in methodes.values())
     assert {k: {e: (i["name"], i["type"], i["default"]) for e, i in m["inputs"].items()} for k, m in methodes.items() if "inputs" in m} == {"scroll": {"line": ("ligne", "int", -1)}}
     formes = {f for m in METHODES.values() for f in m[1]} - {"keyboard", "value", "window"}
-    assert formes <= set(table["forms"]), formes
+    assert formes <= {*table["forms"], *table["decors"]}, formes
     runtime = lit(ROOT, "resources", "fl_panel.h")
     assert set(re.findall(r"^inline void method_(\w+)\(", runtime, re.M)) == set(METHODES)
     transport = lit(ROOT, "resources", "panel_transport.cpp")
     ordres = set(re.findall(r'fl::panel::order\(id, "(\w+)"', runtime)) | set(re.findall(r'give\(r, id, "(\w+)"', transport))
-    assert ordres == {"focus", "scroll", "clear"}
-    assert set(re.findall(r"c\.do [!=]== '(\w+)'", lit(ROOT, "web", "js", "sheet.js"))) == ordres
+    assert ordres == {"focus", "scroll", "clear", "front"}
+    for page in ("ihm.js", "vue.js"):          # une fenêtre passe devant dans la page qui la montre ; le reste se fait sur la feuille
+        assert set(re.findall(r"c\.do [!=]== '(\w+)'", lit(ROOT, "web", "js", "sheet.js") + lit(ROOT, "web", "js", page))) == ordres, page
     bureau = lit(ROOT, "resources", "desktop_transport.cpp")
     assert set(re.findall(r'order\.method [!=]= "(\w+)"', bureau)) == ordres
 
@@ -221,7 +224,7 @@ def test_format_52_et_modele(tmp_path):
     assert json.loads(texte["Main"])["format"] == 52 and json.loads(texte["Sans"])["format"] < 46
     assert '      {"id": "A", "type": "ihmcall", "x": 40, "y": 40, "props": {"method": "focus", "var": "nom"}},\n' in texte["Main"], texte["Main"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
+        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -241,7 +244,7 @@ def test_les_broches_du_noeud(tmp_path):
 def test_ce_que_l_analyse_refuse(tmp_path):
     """Un nœud sans cible, avec ou sans méthode ; une variable, une variable globale, un décor que le VI ou le projet n'a pas ;
     un élément que la vue web dessinée du projet n'a pas ; un nœud sans méthode ; une méthode inconnue de la table ; celle d'un
-    élément pour la fenêtre, celle de la fenêtre pour un élément."""
+    élément pour la fenêtre du programme."""
     viser = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."
     aucune = ("Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la vue web, un décor de la face-avant, "
               "un élément reçu sur un fil, la fenêtre.")
@@ -257,7 +260,7 @@ def test_ce_que_l_analyse_refuse(tmp_path):
         "FenetreNue": (None, FENETRE, "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche."),
         "Inconnue": ("sonner", {"var": "nom"}, "Ce nœud appelle une méthode que les éléments d'une IHM n'ont pas (« sonner »)." + CHOISIR),
         "Clavier": ("focus", FENETRE, "« Donner le clavier » est une méthode d'un élément de l'IHM, et ce nœud vise la fenêtre." + CHOISIR),
-        "Ferme": ("close", {"var": "nom"}, "« Fermer la fenêtre » est une méthode de la fenêtre, et ce nœud vise un élément de l'IHM." + CHOISIR),
+        "Ouvre": ("show", FENETRE, "« Ouvrir la fenêtre » est une méthode d'un élément de l'IHM, et ce nœud vise la fenêtre." + CHOISIR),
     }
     d = vue(projet(tmp_path, {"Main": ([], [], [STOP]), **{nom: seul(quoi, cible) for nom, (quoi, cible, _) in cas.items()}}),
             {"format": 2, "window": {"title": "Banc", "w": 640, "h": 480, "stop": "stop"}, "items": [{"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Banc"}]}, {})
@@ -283,6 +286,7 @@ def test_ce_que_l_analyse_signale(tmp_path):
         "Indicateur": ("focus", {"var": "moyenne"}, "« Donner le clavier » n'est pas une méthode de « moyenne » (un champ)." + autre),
         "PasUnGraphe": ("clear", {"var": "nom"}, "« Effacer le graphe » n'est pas une méthode de « nom » (un texte)." + autre),
         "Texte": ("reset", {"decor": "d3"}, "« Remettre à la valeur initiale » n'est pas une méthode du décor « Titre » (un décor de face-avant)." + autre),
+        "PasUneFenetre": ("close", {"var": "nom"}, "« Fermer la fenêtre » n'est pas une méthode de « nom » (un texte)." + autre),
         "UneLigne": ("scroll", {"var": "nom"}, "Ce qui montre « nom » est un texte d'une ligne : il n'a rien à faire défiler." + rien + " Donnez-lui plusieurs lignes dans sa fiche."),
         "Journal": ("scroll", {"var": "journal"}, None),
         "Fenetre": ("close", FENETRE, None),
@@ -297,7 +301,7 @@ def test_ce_que_l_analyse_signale(tmp_path):
         assert cli("gen", d, "--face", nom)[0] == 0
         cpp = genere(d, f"face_{nom}.cpp")
         faits[nom] = appels(cpp) or ["// L'IHM de ce programme ne montre pas sa cible : rien à faire." in cpp]
-    assert faits == {**{nom: [True] for nom in ("Locale", "Globale", "Element", "Indicateur", "PasUnGraphe", "Texte")}, "UneLigne": ['method_scroll("nom", -1)'],
+    assert faits == {**{nom: [True] for nom in ("Locale", "Globale", "Element", "Indicateur", "PasUnGraphe", "Texte", "PasUneFenetre")}, "UneLigne": ['method_scroll("nom", -1)'],
                      "Journal": ['method_scroll("journal", -1)'], "Fenetre": ["method_close()"], "Liste": ['method_scroll("valeurs", -1)']}, faits
 
 

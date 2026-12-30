@@ -818,7 +818,7 @@ def verifie_navigateur(lance, d):
     i.adresse(args[0][len("--app="):])
     assert args[0].startswith("--app=http://127.0.0.1:")
     assert args[1:] == ["--user-data-dir=" + env["FILAIRE_IHM_PROFILE"], "--no-first-run", "--no-default-browser-check", "--disable-sync",
-                        "--hide-crash-restore-bubble", "--window-size=336,239", "--un-de-plus", "--deux=2"]
+                        "--hide-crash-restore-bubble", "--disable-popup-blocking", "--window-size=336,239", "--un-de-plus", "--deux=2"]
     # Son profil : un dossier à lui, créé avec son témoin de premier lancement.
     assert os.path.isfile(os.path.join(env["FILAIRE_IHM_PROFILE"], "First Run"))
     assert i.erreurs == []                                       # l'adresse n'est dite qu'à la fenêtre
@@ -831,7 +831,7 @@ def test_le_navigateur_est_lance(lance, tmp_path):
     verifie_navigateur(lance, tmp_path)
 
 
-FIXES_NAVIGATEUR = ["--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble"]
+FIXES_NAVIGATEUR = ["--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble", "--disable-popup-blocking"]
 
 
 @posix

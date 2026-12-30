@@ -68,6 +68,7 @@ struct Launched {
     bool running = false;
 #if defined(_WIN32)
     HANDLE process = nullptr;
+    HWND window = nullptr;          // celle du programme, une fois vue (noteWindow)
 #else
     pid_t pid = 0;
 #endif
@@ -363,8 +364,9 @@ std::vector<std::string> windowArguments(const WindowSettings& settings, const s
     }
     if (!profile.empty()) args.push_back("--user-data-dir=" + profile);
     // Un profil à lui : ni premier lancement, ni question du navigateur par défaut, ni synchronisation, ni proposition
-    // de restaurer les pages quand la fenêtre a été fermée de force.
-    for (const char* a : {"--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble"}) args.push_back(a);
+    // de restaurer les pages quand la fenêtre a été fermée de force. Et le programme ouvre ses autres fenêtres quand il le
+    // veut : sans la dernière, le navigateur ne le permettrait qu'à la suite d'un clic.
+    for (const char* a : {"--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble", "--disable-popup-blocking"}) args.push_back(a);
     if (settings.start == Start::Maximized) args.push_back("--start-maximized");
     else if (settings.start == Start::Sized && settings.width > 0 && settings.height > 0)
         args.push_back("--window-size=" + std::to_string(settings.width) + "," + std::to_string(settings.height));
@@ -431,6 +433,7 @@ bool openWindow(const Browser& browser, const WindowSettings& settings, std::fun
     {
         const std::lock_guard<std::mutex> lock(l.mu);
         l.process = process;
+        l.window = nullptr;
         l.running = true;
     }
     launchDetached([process, started, onExit] {
@@ -522,33 +525,55 @@ BOOL CALLBACK seek(HWND h, LPARAM p)
     s.found = h;
     return FALSE;
 }
+HWND windowOf(DWORD process)
+{
+    Sought s;
+    s.process = process;
+    EnumWindows(seek, reinterpret_cast<LPARAM>(&s));
+    return s.found;
+}
+// Est-elle encore là ? Windows redonne à d'autres le numéro d'une fenêtre disparue.
+bool stillOf(HWND window, DWORD process)
+{
+    DWORD owner = 0;
+    return window != nullptr && IsWindow(window) && GetWindowThreadProcessId(window, &owner) != 0 && owner == process;
+}
 
 }  // namespace
 #endif
 
+void noteWindow()
+{
+#if defined(_WIN32)
+    Launched& l = launched();
+    const std::lock_guard<std::mutex> lock(l.mu);
+    if (l.running && l.window == nullptr) l.window = windowOf(GetProcessId(l.process));
+#endif
+}
+
 bool raiseWindow()
 {
 #if defined(_WIN32)
-    Sought s;
+    HWND window = nullptr;
     {
         Launched& l = launched();
         const std::lock_guard<std::mutex> lock(l.mu);
         if (!l.running) return false;
-        s.process = GetProcessId(l.process);
+        const DWORD process = GetProcessId(l.process);
+        window = stillOf(l.window, process) ? l.window : windowOf(process);
     }
-    EnumWindows(seek, reinterpret_cast<LPARAM>(&s));
-    if (!s.found) return false;
-    if (IsIconic(s.found)) ShowWindowAsync(s.found, SW_RESTORE);
+    if (window == nullptr) return false;
+    if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
     // Un programme peut ranger les fenêtres : celle-ci passe un instant au-dessus de toutes, puis redevient une fenêtre
     // ordinaire, la première. Une fenêtre qu'on garde au-dessus des autres y est déjà, et y reste.
-    if ((GetWindowLongW(s.found, GWL_EXSTYLE) & static_cast<LONG>(WS_EX_TOPMOST)) == 0) {
+    if ((GetWindowLongW(window, GWL_EXSTYLE) & static_cast<LONG>(WS_EX_TOPMOST)) == 0) {
         const UINT how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-        SetWindowPos(s.found, HWND_TOPMOST, 0, 0, 0, 0, how);
-        SetWindowPos(s.found, HWND_NOTOPMOST, 0, 0, 0, 0, how);
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, how);
+        SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, how);
     }
     // Le clavier, lui, est à Windows, qui ne le prend pas à la fenêtre où l'on travaille : refusé, il fait clignoter le bouton de
     // celle-ci dans la barre des tâches.
-    SetForegroundWindow(s.found);
+    SetForegroundWindow(window);
     return true;
 #else
     return false;

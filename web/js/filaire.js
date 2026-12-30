@@ -41,6 +41,12 @@
 //   filaire.ecran                    le nom de l'écran que la fenêtre montre ; '' s'il n'y a pas d'écrans
 //   filaire.afficher(nom)            montre cet écran, comme un clic sur son onglet ; « filaire-ecran », sur le document,
 //                                    dit chaque changement (event.detail.ecran)
+//   filaire.fenetres                 les autres fenêtres de la vue : [{ nom, titre, ouverte }, …]
+//   filaire.ouvrir(nom)              ouvre cette fenêtre, comme un bouton qui y mène, ou la met devant ; filaire.fermer(nom), comme
+//                                    par sa croix : sans nom, celle de cette page. « filaire-fenetre », sur le document, dit chaque
+//                                    changement (event.detail : { fenetre, ouverte }). Une fenêtre qui ne dépend d'aucune a sa
+//                                    propre page, qui charge aussi le script de la vue : filaire.fenetre.nom dit laquelle, et ''
+//                                    dans celle du programme
 //
 // Les valeurs sont celles de JavaScript : un nombre (NaN et les infinis compris), un booléen, un texte, un tableau ; une
 // énumération par le nom de sa valeur ; un cluster en objet, un champ par nom ; un complexe en { re, im } ; un entier de 64
@@ -58,6 +64,10 @@
   // La page qui dessine une vue (vue.html, js/vue.js) le dit sur la balise qui charge ce fichier (« data-dessin ») : il
   // attend alors, pour se présenter au programme, qu'elle ait posé ses éléments et dit ce qu'elle trace.
   const dessin = !!document.currentScript && document.currentScript.hasAttribute('data-dessin');
+  // La fenêtre que montre cette page, quand ce n'est pas celle du programme : une vue dessinée peut en avoir d'autres
+  // (js/windows.js). Sa page ne se présente pas au programme, et ne lui demande pas son état : la page principale lui passe
+  // chacun, et envoie ce qu'on y règle.
+  const fenetre = dessin ? new URLSearchParams(location.search).get('w') || '' : '';
 
   // ----------------------------------------------------------------------------------------------------------------
   // Parler au programme
@@ -210,7 +220,10 @@
   // programme : de deux réglages partis ensemble, le second pouvait être traité le premier, et la commande gardait
   // l'avant-dernier.
   let envoi = Promise.resolve();   // tenue quand le dernier parti a sa réponse, quelle qu'elle soit
+  // Dans la page d'une autre fenêtre, tout passe par la principale (js/windows.js) : { envoyer(message), tracer(longueurs) }.
+  let relais = null;
   function envoyer(message) {
+    if (relais) return relais.envoyer(message);
     const parti = envoi.then(() => demande('/set', message));
     envoi = parti.then(() => {}, () => {});
     return parti;
@@ -232,11 +245,16 @@
   // pendant une boîte de dialogue attend sa réponse.
   let surOrdres = null;
   let enSuspens = [];
+  // Les autres fenêtres de la vue (js/windows.js) : { boite(d), cette boîte de dialogue se montre-t-elle dans celle-ci ;
+  // etat(etat), un état que cette page vient de s'appliquer, à leur passer ; fermer(), elles se ferment avec elle }.
+  let partage = null;
   // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
   // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
   let ecrans = [];
   let ecran = '';
   let montrer = null;
+  // Ses autres fenêtres, de même : { liste() -> [{ nom, titre, ouverte }], mener(nom, ouvrir) }.
+  let fenetres = null;
 
   function reprendre() {
     for (const suite of attentes.splice(0)) suite();
@@ -283,14 +301,15 @@
     prevenir(v);
   }
 
-  // Ce que le programme dit d'un réglage d'élément : la page qui dessine la vue l'apprend, une fois par changement.
-  function reglage(id, fil) {
+  // Ce que le programme dit d'un réglage d'élément : la page qui dessine la vue l'apprend, une fois par changement. Une fenêtre
+  // ouverte ou fermée se règle aussi de la page (« shown ») : ce que le programme en dit y vaut chaque fois.
+  function reglage(id, fil, version) {
     const texte = JSON.stringify(fil);
-    if (reglages.get(id)?.texte === texte) return;
+    if (reglages.get(id)?.texte === texte && !id.endsWith('.shown')) return;
     reglages.set(id, { texte, fil });
     if (!surReglage) return;
     try {
-      surReglage(id, fil);
+      surReglage(id, fil, version);
     } catch (err) {
       console.error(err);
     }
@@ -301,7 +320,7 @@
     for (const [id, fil] of Object.entries(etat.values)) {
       const v = variables.find((x) => x.id === id);
       if (!v) {
-        if (dessin) reglage(id, fil);   // ce qui n'est pas une variable de la vue : le réglage d'un de ses éléments
+        if (dessin) reglage(id, fil, etat.version);   // ce qui n'est pas une variable de la vue : le réglage d'un de ses éléments
         continue;
       }
       if (v.role === 'commande' && miens.has(id) && !(etat.version >= miens.get(id))) {
@@ -481,8 +500,9 @@
   function fermer(pourquoi) {
     if (fermeture) return;
     fermeture = true;
+    if (partage) partage.fermer();
     window.close();
-    setTimeout(() => dire(`${pourquoi} Vous pouvez fermer cette fenêtre.`), 400);
+    setTimeout(() => dire(`${pourquoi} Vous pouvez fermer cette fenêtre.`.trim()), 400);
   }
 
   // ----------------------------------------------------------------------------------------------------------------
@@ -525,7 +545,7 @@
     return t;
   }
 
-  const saluer = () => demande('/hello', { page, n: envoyes++, traced: traces(), dialogs: true });
+  const saluer = async () => (relais ? relais.tracer(traces()) : demande('/hello', { page, n: envoyes++, traced: traces(), dialogs: true }));
 
   // La fenêtre à la taille que la vue lui donne, au pixel près — sauf si elle s'est ouverte agrandie ou en plein écran,
   // ce que cela déferait. Une fenêtre d'application se laisse redimensionner par sa page ; un onglet ordinaire, non.
@@ -563,6 +583,11 @@
     const reponse = await fetch('/vue.json', { cache: 'no-store' });
     if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
     vue = await reponse.json();
+    if (fenetre) {
+      const elle = (Array.isArray(vue.items) ? vue.items : []).find((x) => x && x.kind === 'popup' && x.id === fenetre);
+      if (!elle) throw new Error(`la vue n'a pas de fenêtre « ${fenetre} »`);
+      vue = { ...vue, title: elle.text || elle.id, w: elle.w > 0 ? elle.w : 320, h: elle.h > 0 ? elle.h : 240, start: '' };
+    }
     vetir();
     for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
       variables.push({
@@ -580,6 +605,7 @@
     if (document.readyState === 'loading') await new Promise((suite) => document.addEventListener('DOMContentLoaded', suite, { once: true }));
     if (!document.title) document.title = vue.title || 'Programme';
     if (vue.icon && document.querySelectorAll('link[rel~="icon"]').length === 1) icone.href = vue.icon;
+    if (fenetre) return;   // js/vue.js fait le reste, avec la page principale
     tailler();
     // L'au revoir se prépare avant le bonjour : une fenêtre fermée à peine ouverte le dit aussi.
     window.addEventListener('pagehide', () => {
@@ -617,23 +643,30 @@
       }
       manques = 0;
       depuis = etat.version;
-      appliquer(etat);
-      if (!enLigne) {
-        enLigne = true;
-        tenirPret(api);
-      }
-      if (!etat.error || !termine) montrerBoite(etat.dialog || null);
-      if (etat.done && !termine) {
-        // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues.
-        termine = true;
-        fermerBoite();
-        if (etat.error) dire('Le programme s\'est arrêté sur une erreur.\n' + etat.error, true);
-        tenirFini({ code: etat.code, erreur: etat.error || '' });
-      }
-      reprendre();
-      if (surOrdres) enSuspens = surOrdres.apres([...enSuspens, ...(etat.calls || [])], !!ouverte);
+      prendre(etat);
+      if (partage) partage.etat(etat);
       if (etat.closing) fermer(etat.done ? 'Le programme a fini.' : 'Le programme ferme cette fenêtre.');
     }
+  }
+
+  // Un état du programme, tout entier. ici : c'est dans cette fenêtre que se montre sa boîte de dialogue.
+  function prendre(etat, ici = !partage || partage.boite(etat.dialog || null)) {
+    appliquer(etat);
+    if (!enLigne) {
+      enLigne = true;
+      tenirPret(api);
+    }
+    if (!etat.error || !termine) montrerBoite((ici && etat.dialog) || null);
+    if (etat.done && !termine) {
+      // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues.
+      termine = true;
+      fermerBoite();
+      if (etat.error && !fenetre) dire('Le programme s\'est arrêté sur une erreur.\n' + etat.error, true);
+      tenirFini({ code: etat.code, erreur: etat.error || '' });
+    }
+    reprendre();
+    // Une boîte de dialogue, même dans une autre fenêtre, retient le clavier jusqu'à sa réponse.
+    if (surOrdres) enSuspens = surOrdres.apres([...enSuspens, ...(etat.calls || [])], !!ouverte || (!ici && !!etat.dialog));
   }
 
   // ----------------------------------------------------------------------------------------------------------------
@@ -701,6 +734,12 @@
     return v.valeur;
   }
 
+  function mener(nom, ouvrir) {
+    const liste = api.fenetres;
+    if (!liste.some((f) => f.nom === nom)) throw new Error(`filaire : la vue n'a pas de fenêtre « ${nom} » (${liste.map((f) => f.nom).join(', ') || 'aucune'})`);
+    fenetres.mener(nom, ouvrir);
+  }
+
   function inscrire(table, cle, f, creer) {
     if (typeof cle !== 'string' || typeof f !== 'function') throw new TypeError('filaire : un nom de variable et une fonction sont attendus');
     if (vue && !trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
@@ -718,7 +757,7 @@
       return vue ? vue.project : '';
     },
     get fenetre() {
-      return vue ? { titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
+      return vue ? { nom: fenetre, titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
     },
     get ecrans() {
       return ecrans.map((e) => ({ nom: e.nom, titre: e.titre }));
@@ -730,6 +769,11 @@
       if (!montrer) throw new Error('filaire : cette vue n\'a pas d\'écrans');
       montrer(String(nom));
     },
+    get fenetres() {
+      return fenetres ? fenetres.liste() : [];
+    },
+    ouvrir: (nom) => mener(String(nom), true),
+    fermer: (nom = fenetre) => (nom === '' ? fermer('') : mener(String(nom), false)),
     lire(cle) {
       return trouver(cle)?.valeur;
     },
@@ -768,6 +812,24 @@
       dessinee: () => tenirDessin(),
       dire,
       ferme: () => fermeture,   // la fenêtre a reçu l'ordre de se fermer : si elle est encore là, elle le dit
+      // Les autres fenêtres de la vue (js/windows.js). fenetre : celle que montre cette page, '' pour la principale ; adresse(nom) :
+      // celle de la page d'une fenêtre ; quitter() : fermer celle du programme, comme par sa croix.
+      fenetre,
+      adresse: (nom) => avecJeton('/?w=' + encodeURIComponent(nom)),
+      quitter: () => fermer(''),
+      // Dans la page principale : partager({ boite, etat, fermer }) ; montrerBoite(d), quand la fenêtre qui la montrait s'est fermée. Dans
+      // celle d'une autre fenêtre : relayer({ envoyer, tracer }) ; etat(), tout ce que le programme sait ; prendre(état, montrer ici sa boîte).
+      partager(f) {
+        partage = f;
+      },
+      montrerBoite,
+      relayer(f) {
+        relais = f;
+        salue = true;
+        saluer();
+      },
+      etat: () => demande('/state?since=0'),
+      prendre,
       // Les écrans de la vue — [{ nom, titre }] — et la fonction qui en change ; puis, à chaque changement, le nom de celui
       // qui est montré.
       ecrans(liste, f) {
@@ -776,6 +838,9 @@
       },
       ecranMontre(nom) {
         ecran = nom;
+      },
+      fenetres(f) {
+        fenetres = f;
       },
       // f(valeur telle qu'elle voyage) à chaque changement, et d'abord avec la valeur connue.
       ecouter(id, f) {
@@ -789,11 +854,11 @@
         }
         return () => fils.get(id).delete(f);
       },
-      // f(identifiant, valeur telle qu'elle voyage) pour chaque réglage d'élément que le diagramme écrit (le nœud
-      // « Propriétés ») : ceux qu'on a déjà reçus d'abord, puis chaque changement.
+      // f(identifiant, valeur telle qu'elle voyage, version de l'état qui le dit) pour chaque réglage d'élément que le diagramme
+      // écrit (le nœud « Propriétés ») : ceux qu'on a déjà reçus d'abord, puis chaque changement.
       reglages(f) {
         surReglage = f;
-        for (const [id, r] of reglages) f(id, r.fil);
+        for (const [id, r] of reglages) f(id, r.fil, 0);
       },
       // Règle une commande d'une valeur déjà telle qu'elle voyage ; action : { latch, held }, ou { release }.
       regler(id, fil, action = {}) {

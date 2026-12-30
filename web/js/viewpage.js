@@ -8,7 +8,8 @@
 // filaire/js/vue.js qui les montre, les cache et en change. Un panneau, des onglets sont une boîte qui dit ce qu'elle
 // est (data-filaire), et les boîtes de ce qu'ils contiennent sont écrites dans la leur : le module dessine le panneau
 // ou les onglets autour d'elles, et range chacune dans son contenu — dans des onglets, celui qu'elle dit (data-onglet).
-// Une barre de menus est aussi une boîte qui dit ce qu'elle est : le module la dessine et la fait vivre.
+// Une barre de menus est aussi une boîte qui dit ce qu'elle est : le module la dessine et la fait vivre. Une fenêtre de plus
+// de même, avec ce qu'elle contient ; elle dit aussi sa place et sa taille, que la page ne lui donne pas.
 // Une fois écrite, la page est à l'utilisateur.
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
@@ -26,22 +27,26 @@ const attr = (text) => esc(text).replace(/"/g, '&quot;');
 // Ce que dit un élément est du JSON, plein de guillemets : son attribut s'écrit entre apostrophes.
 const quoted = (text) => '\'' + esc(text).replace(/'/g, '&#39;') + '\'';
 
-// Ce qu'un bouton d'écran porte quand il ne le dit pas, comme gotoText (viewsheet.js) : le titre de l'écran où il mène.
-function gotoText(item, screens) {
+// Ce qu'un bouton d'écran porte quand il ne le dit pas, comme gotoText (viewsheet.js) : le titre de l'écran, ou de la fenêtre,
+// où il mène.
+function gotoText(item, screens, popups) {
   if (item.text) return String(item.text);
   if (item.to === '+1') return 'Suivant';
   if (item.to === '-1') return 'Précédent';
+  if (item.to === '!close') return 'Fermer';
+  if (typeof item.to === 'string' && item.to.startsWith('#')) return popups.find((x) => x.id === item.to.slice(1))?.text || item.to.slice(1) || 'Fenêtre';
   const target = screens.find((x) => x.id === item.to);
   return target ? target.title || target.id : 'Écran';
 }
 
 // Le corps d'un décor, comme decorNode (viewsheet.js) le construit. html : celui d'un bloc de HTML, déjà prêt à écrire ;
-// screens : les écrans de la vue, [{ id, title }]. Grisé ou invisible, il est inerte (« inert »), comme applyLook
-// (elements.js) le rend sur une vue dessinée : ni la souris ni le clavier ne l'atteignent.
-function decorHtml(decor, item, html, screens) {
+// screens : les écrans de la vue, [{ id, title }] ; popups : ses fenêtres, leurs éléments du modèle. Grisé ou invisible, il
+// est inerte (« inert »), comme applyLook (elements.js) le rend sur une vue dessinée : ni la souris ni le clavier ne
+// l'atteignent.
+function decorHtml(decor, item, html, screens, popups) {
   const off = lookOf(item).off ? ' inert' : '';
   if (decor === 'frame') return `<div class="fd fd-frame"${off}>${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
-  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens))}</button>`;
+  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens, popups))}</button>`;
   if (decor === 'nav') {
     const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-vers="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
     return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}" role="navigation" aria-label="Écrans"${off}>${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
@@ -64,6 +69,9 @@ function decorHtml(decor, item, html, screens) {
 // Ce qu'un élément du modèle garde pour lui : sa place, son écran, ce qui le contient et son onglet sont écrits dans la
 // page, sa variable et son rôle sont dits à part.
 const PLACE = new Set(['id', 'screen', 'in', 'page', 'x', 'y', 'w', 'h', 'var', 'role', 'more']);
+// Une fenêtre, elle, dit sa taille et la place où elle s'ouvre, « at » (sans elle, au milieu) ; « x » et « y » étaient sa place
+// sur la planche de l'éditeur.
+const seatOf = ({ w, h, at }) => ({ ...(Array.isArray(at) && at.length === 2 ? { x: at[0], y: at[1] } : {}), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}) });
 
 // Ce que dit la boîte d'un élément : sa forme, sa variable, ses réglages — un élément du modèle sans sa place.
 // variable et more : ce par quoi la page nomme sa variable et celles qu'un graphe trace avec elle (leur nom, de
@@ -72,9 +80,11 @@ export function saidOf(item, { variable = '', more = [], role = '' } = {}) {
   const said = { kind: item.kind };
   if (variable) said.var = variable;
   else if (role) said.role = role;
+  const popup = item.kind === 'popup';
   for (const [key, value] of Object.entries(item)) {
-    if (!PLACE.has(key) && key !== 'kind') said[key] = value;
+    if (!PLACE.has(key) && key !== 'kind' && !(popup && key === 'at')) said[key] = value;
   }
+  if (popup) Object.assign(said, seatOf(item));
   if (more.length) said.more = more;
   return said;
 }
@@ -82,9 +92,12 @@ export function saidOf(item, { variable = '', more = [], role = '' } = {}) {
 // La boîte d'un élément, sur une ligne. e : { id, decor (la sorte d'un décor, sinon rien), item (l'élément du modèle),
 // x, y, w, h (en pixels ; w et h à 0 : ceux de son contenu), loose (rien ne le lie), outside (tout entier hors de la
 // fenêtre), said (ce que dit un élément lié — ou un panneau, des onglets), html (le HTML d'un bloc), screen (son écran ;
-// rien : il est sur tous), page (dans des onglets : le sien), inside (ce qu'un panneau ou des onglets contiennent : ces
-// boîtes-là sont écrites dans la sienne, une par ligne) }. screens : les écrans de la vue ; pad : le retrait de la ligne.
-function boxHtml(e, screens, pad = '  ') {
+// rien : il est sur tous), page (dans des onglets : le sien), inside (ce qu'un panneau, des onglets ou une fenêtre
+// contiennent : ces boîtes-là sont écrites dans la sienne, une par ligne) }. screens : les écrans de la vue ; popups : ses
+// fenêtres ; pad : le retrait de la ligne. Une fenêtre n'a pas de place dans la page : elle s'affiche devant, une fois ouverte.
+function boxHtml(e, screens, popups, pad = '  ') {
+  const inside = e.inside?.length ? `\n${e.inside.map((x) => boxHtml(x, screens, popups, pad + '  ')).join('\n')}\n${pad}` : '';
+  if (e.decor === 'popup') return `${pad}<div id="${attr(e.id)}" hidden data-filaire=${quoted(JSON.stringify(e.said))}>${inside}</div>`;
   const classes = ['face-item', 'vue-item'];
   if (e.decor) classes.push('decor', 'decor-' + e.decor);
   if (e.loose) classes.push('loose');
@@ -104,10 +117,9 @@ function boxHtml(e, screens, pad = '  ') {
   // Hors de la fenêtre, un élément n'était ni montré ni atteint par la touche Tab : il reste dans la page, caché.
   const open = `${pad}<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${attr(style.join('; '))}"${e.screen ? ` data-ecran="${attr(e.screen)}"` : ''}`
     + `${e.page ? ` data-onglet="${attr(e.page)}"` : ''}${e.outside ? ' hidden' : ''}`;
-  if (e.decor && !e.said) return `${open}>${decorHtml(e.decor, e.item, e.html, screens)}</div>`;
-  const told = `${open} data-filaire=${quoted(JSON.stringify(e.said))}>`;
+  if (e.decor && !e.said) return `${open}>${decorHtml(e.decor, e.item, e.html, screens, popups)}</div>`;
   // Un panneau, des onglets : les boîtes de ce qu'ils contiennent, dans la leur.
-  return e.inside?.length ? `${told}\n${e.inside.map((x) => boxHtml(x, screens, pad + '  ')).join('\n')}\n${pad}</div>` : `${told}</div>`;
+  return `${open} data-filaire=${quoted(JSON.stringify(e.said))}>${inside}</div>`;
 }
 
 // Ce que l'en-tête de la page dit des panneaux et des onglets, quand la vue en a.
@@ -129,6 +141,17 @@ const MENUS_NOTE = `
 `;
 const menued = (entries) => entries.some((e) => e.decor === 'menu' || (e.inside && menued(e.inside)));
 
+// Ce que l'en-tête de la page dit de ses autres fenêtres, quand la vue en a.
+const POPUPS_NOTE = `
+     Une autre fenêtre est une boîte qui dit ce qu'elle est (« kind » : « popup »), et les boîtes de ce qu'elle contient
+     sont écrites dans la sienne. ${KIT_MODULE} la montre quand on l'ouvre, devant celle dont elle dépend
+     (« parent »), à la place (« x », « y ») et à la taille (« w », « h ») qu'elle dit. Une balise l'ouvre d'un clic
+     (data-vers : « # » et son nom) ; « !close » ferme celle où est la balise. Depuis un script : filaire.ouvrir(nom),
+     filaire.fermer(nom) ; l'événement « filaire-fenetre », sur le document, dit chaque changement. Dans une page écrite à
+     la main, elles s'affichent toutes dans la fenêtre du programme, et le diagramme n'en sait rien.
+`;
+const popupsOf = (entries) => entries.flatMap((e) => [...(e.decor === 'popup' ? [e.item] : []), ...popupsOf(e.inside || [])]);
+
 // Ce que l'en-tête de la page dit des écrans, quand la vue en a.
 const SCREENS_NOTE = `
      Cette vue a plusieurs écrans (« screens », dans vue.ihm.json) : la fenêtre en montre un à la fois, le premier au
@@ -141,6 +164,7 @@ const SCREENS_NOTE = `
 // La page. entries : ses éléments, dans l'ordre du dessin — le dernier est dessus —, ceux qu'un panneau ou des onglets
 // contiennent rangés sous eux (inside) ; screens : les écrans de la vue, [{ id, title }], si elle en a plusieurs.
 export function pageOf(entries, screens = []) {
+  const popups = popupsOf(entries);
   return `<!DOCTYPE html>
 <html lang="fr" translate="no">
 <head>
@@ -161,7 +185,7 @@ export function pageOf(entries, screens = []) {
      La zone (#filaire-zone) prend la taille que la fiche de la vue donne à la fenêtre, et suit son réglage « Contenu de
      la fenêtre ». perso.css et perso.js, s'ils sont dans ce dossier, sont chargés une fois les éléments dessinés, comme
      pour une vue dessinée ; si cette page les charge elle-même, ils ne le sont pas une seconde fois.
-${screens.length ? SCREENS_NOTE : ''}${holding(entries) ? HOLDERS_NOTE : ''}${menued(entries) ? MENUS_NOTE : ''}
+${screens.length ? SCREENS_NOTE : ''}${holding(entries) ? HOLDERS_NOTE : ''}${menued(entries) ? MENUS_NOTE : ''}${popups.length ? POPUPS_NOTE : ''}
      Le titre est vide : la fenêtre prend celui que donne la fiche de la vue, ou le nom du projet. -->
 <title></title>
 <!-- Ce qui est sous « filaire/ », et filaire.js, vient du programme, pas de ce dossier. -->
@@ -171,7 +195,7 @@ ${screens.length ? SCREENS_NOTE : ''}${holding(entries) ? HOLDERS_NOTE : ''}${me
 <body class="filaire-vue">
 <div id="filaire-zone">
 <div class="face-sheet" id="filaire-feuille">
-${entries.map((e) => boxHtml(e, screens)).join('\n')}
+${entries.map((e) => boxHtml(e, screens, popups)).join('\n')}
 </div>
 </div>
 <!-- « data-dessin » : filaire.js attend, pour se présenter au programme, que ${KIT_MODULE} ait dessiné les éléments.

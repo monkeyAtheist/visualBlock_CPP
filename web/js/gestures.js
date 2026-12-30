@@ -10,7 +10,8 @@
 // (face.js). Un élément y est une boîte qui porte sa clé (data-key) ; celles de ses conteneurs l'entourent. Un geste vaut
 // pour l'élément où il est fait, puis pour chaque conteneur de l'intérieur vers le dehors, puis pour la fenêtre : un
 // panneau entend ce qu'on fait de ce qu'il contient, et le clavier ne le quitte pas tant qu'il passe d'un de ses éléments
-// à l'autre. Une case, une branche ne regardent que leur élément. Un élément grisé n'annonce rien.
+// à l'autre. Une fenêtre de plus (windows.js) est la dernière à entendre ce qu'on fait dans elle : celle du programme, celle où
+// elle s'affiche n'en savent rien. Une case, une branche ne regardent que leur élément. Un élément grisé n'annonce rien.
 
 // Le nom de chaque touche : ceux que donnent déjà « Touche enfoncée ? » et « Appuyer sur des touches » (famille Système).
 const KEYS = {
@@ -56,6 +57,9 @@ const changed = (at) => new Promise((next) => {
 
 // Un élément grisé : son corps est inerte, pas sa boîte, où tombe alors un clic qu'on y fait. Ce qui le contient l'entend.
 const DIMMED = '.fl-dimmed';
+// Une fenêtre de plus ; ce qui n'est pas son contenu : sa barre, ses bords, le voile d'une modale.
+const POPUP = '.decor-popup';
+const FRAME = '.fd-popup-bar, .fw-grip, .fw-veil';
 const STILL = 4;   // un appui qui a bougé de plus de quatre pixels n'est pas un clic : une glissière qu'on tire
 
 // Ce que la feuille envoie au programme, un réglage ou l'annonce d'un geste, part l'un après l'autre. Chaque envoi a sa
@@ -80,15 +84,19 @@ export function postsInTurn() {
 // ({ ids, shown }), ou rien ; keyOf(ID) : à l'inverse, la clé de l'élément que nomme la cible « #ID ». settled() : une
 // promesse tenue quand le programme a reçu ce qu'on vient de régler ; send(message) : l'annonce, et rend une promesse.
 // among : la feuille n'est pas seule dans la page (l'éditeur) ; le clavier n'est à elle que s'il est dans la feuille, ou à
-// rien depuis qu'on y a cliqué, et les raccourcis de la page restent à la page. Rend de quoi dire ce que le programme
-// attend, hear(« hears » de son état), hear({}) quand il n'attend plus rien ; et de quoi annoncer ce qu'un élément dit de
-// lui-même, tell(événement, clé, [[ligne, colonne, nom], …]) : « cell », « pick », « open », « fold ».
-export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = false }) {
+// rien depuis qu'on y a cliqué, et les raccourcis de la page restent à la page. root : la clé de la fenêtre que montre cette
+// page, quand ce n'est pas celle du programme (windows.js). Rend de quoi dire ce que le programme
+// attend, hear(« hears » de son état), hear({}) quand il n'attend plus rien ; de quoi annoncer ce qu'un élément dit de
+// lui-même, tell(événement, clé, [[ligne, colonne, nom], …]) : « cell », « pick », « open », « fold » ; de quoi annoncer
+// qu'une fenêtre vient d'être fermée, shut(clé) ; et de quoi dire qu'une autre fenêtre du programme a pris le clavier, away(vrai),
+// ou l'a rendu, away(faux) : les éléments de celle-ci l'ont alors perdu.
+export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = false, root = '' }) {
   let hears = new Map();       // cible -> les sortes que le programme en attend
   let lane = Promise.resolve();
   let down = null;             // où l'appui a commencé
   let inside = !among;         // le dernier appui était dans la feuille
   let holding = [];            // les clés des éléments qui ont le clavier, de l'intérieur vers le dehors
+  let elsewhere = false;       // une autre fenêtre du programme a le clavier
   let due = 0;
   // Un texte, un cadre laissent passer la souris à ce qu'ils couvrent (style.css, vue.css) : celui dont le programme attend
   // un clic la prend, et le montre ; pas s'il est grisé.
@@ -99,6 +107,7 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     const boxes = [];
     for (let box = node instanceof Element ? node.closest('[data-key]') : null; box; box = box.parentElement?.closest('[data-key]')) {
       if (!box.matches(DIMMED)) boxes.push(box);
+      if (box.matches(POPUP)) break;
     }
     return zone()?.contains(node) ? boxes : [];
   };
@@ -116,8 +125,13 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     const to = hears.size ? targetsOf(key) : null;   // le programme fini, plus personne ne sait dire les cibles
     return (to?.ids || []).map((id) => tell(event, id, to.shown, more, after)).some(Boolean);
   };
-  // L'endroit d'un clic dans une boîte, en pixels du modèle : la fenêtre a pu être mise à l'échelle.
-  const placeIn = (box, e) => {
+  const tellRoot = (event, more, after) => (root ? tellOf(event, root, more, after) : tell(event, '', '', more, after));
+  // La fenêtre de plus où est cette balise, ou rien.
+  const popupOf = (node) => (node instanceof Element ? node.closest(POPUP) : null);
+  // L'endroit d'un clic dans une boîte, en pixels du modèle : la fenêtre a pu être mise à l'échelle. Dans une fenêtre de plus,
+  // il se compte de son contenu, comme la place de ce qu'on y pose.
+  const placeIn = (of, e) => {
+    const box = (of.matches(POPUP) && of.querySelector(':scope > .fd-popup > .fd-hold')) || of;
     const r = box.getBoundingClientRect();
     const k = box.offsetWidth ? r.width / box.offsetWidth : 1;
     return { x: Math.round((e.clientX - r.left) / k), y: Math.round((e.clientY - r.top) / k) };
@@ -128,8 +142,8 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
   const readFocus = () => {
     due = 0;
     const at = document.activeElement;
-    if (!document.hasFocus() || inDialog(at)) return;
-    const now = boxesOf(at).map((box) => box.dataset.key);
+    if (!elsewhere && (!document.hasFocus() || inDialog(at))) return;
+    const now = elsewhere ? [] : boxesOf(at).map((box) => box.dataset.key);
     const left = holding.filter((key) => !now.includes(key));
     const came = now.filter((key) => !holding.includes(key));
     holding = now;
@@ -165,9 +179,10 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     const sheet = zone();
     if (!(e.target instanceof Node) || !sheet?.contains(e.target)) return;
     settle();
+    if (e.target instanceof Element && e.target.closest(FRAME)) return;
     const event = e.type === 'dblclick' ? 'double' : 'click';
     for (const box of boxesOf(e.target)) tellOf(event, box.dataset.key, placeIn(box, e));
-    tell(event, '', '', placeIn(sheet, e));
+    if (!popupOf(e.target)) tellRoot(event, placeIn(sheet, e));
   };
   const onKey = (e) => {
     const key = e.isComposing ? '' : keyName(e);
@@ -177,7 +192,8 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     settle();
     const after = writes(e, at) ? changed(at) : null;
     const heard = boxesOf(at).map((box) => tellOf('key', box.dataset.key, { key }, after));
-    if ([...heard, tell('key', '', '', { key }, after)].some(Boolean) && !among && isTaken(e)) e.preventDefault();
+    if (!popupOf(at)) heard.push(tellRoot('key', { key }, after));
+    if (heard.some(Boolean) && !among && isTaken(e)) e.preventDefault();
   };
 
   // À la descente, avant que l'élément n'ait servi : il a pu, en servant, être redessiné ou retiré.
@@ -188,6 +204,16 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
       if (!hears.size || !zone()) return;
       own.push([event, key, at]);
       soon = soon || setTimeout(settle, 0);
+    },
+    // Rien à laisser faire à la page d'abord : la fenêtre n'est déjà plus là. Et sans minuterie, que le navigateur ralentit
+    // quand la fenêtre du programme est réduite.
+    shut(key) {
+      tellOf('shut', key, {}, Promise.resolve());
+    },
+    away(on) {
+      if (on === elsewhere) return;
+      elsewhere = on;
+      onFocus();
     },
     hear(said) {
       hears = new Map(Object.entries(said && typeof said === 'object' ? said : {}).map(([id, kinds]) => [id, new Set(Array.isArray(kinds) ? kinds : [])]));

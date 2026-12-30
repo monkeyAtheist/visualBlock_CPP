@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <list>
 #include <map>
 #include <mutex>
 #include <set>
@@ -70,7 +71,7 @@ struct Window {
     bool iconic = false;
     bool topmost = false;                        // on la garde au-dessus des autres
 };
-std::vector<Window> windows;
+std::list<Window> windows;                       // une liste : la fenêtre que le programme a notée garde sa place quand il en vient d'autres
 std::string raised;                              // ce qu'on a fait aux fenêtres, dans l'ordre : « rouverte 4 », « clavier 4 »
 
 HWND handleOf(Window& w) { return reinterpret_cast<HWND>(&w); }
@@ -287,6 +288,12 @@ DWORD GetWindowThreadProcessId(HWND h, LPDWORD process)
     return 1;
 }
 
+BOOL IsWindow(HWND h)
+{
+    for (faux::Window& w : faux::windows)
+        if (faux::handleOf(w) == h) return TRUE;
+    return FALSE;
+}
 BOOL IsWindowVisible(HWND h) { return faux::windowOf(h).visible ? TRUE : FALSE; }
 BOOL IsIconic(HWND h) { return faux::windowOf(h).iconic ? TRUE : FALSE; }
 HWND GetWindow(HWND h, UINT which) { return which == GW_OWNER && faux::windowOf(h).owned ? faux::handleOf(faux::windows.front()) : nullptr; }
@@ -462,9 +469,18 @@ int main()
     faux::windows.push_back({5, faux::kBrowser});
     front("devant_reduite");
     front("devant");
-    faux::windows.erase(faux::windows.begin() + 3);
+    faux::windows.erase(std::next(faux::windows.begin(), 3));
     faux::windows.back().topmost = true;
     front("devant_epinglee");
+    // Sa page s'est présentée : c'est cette fenêtre-là, et pas une autre que le programme a ouverte depuis, devant elle (format 56 des
+    // VI, format 12 des vues). Une seconde page n'y change rien. Une fois disparue, on cherche de nouveau.
+    fl::ihm::noteWindow();
+    faux::windows.push_front({6, faux::kBrowser});
+    front("devant_notee");
+    fl::ihm::noteWindow();
+    front("devant_notee_une_fois");
+    faux::windows.pop_back();
+    front("devant_disparue");
     // Le dernier recours : arrêter le navigateur lancé. Une fois arrêté, plus rien à arrêter.
     fl::ihm::closeWindow();
     for (int k = 0; k < 2000 && lifetime.load() < 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));

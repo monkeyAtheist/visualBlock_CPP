@@ -148,5 +148,18 @@ inline void aimed_reset(const Aimed& target)
 {
     if (elements_detail::does(target, "reset") && !target.restored.empty()) method_reset(target.restored);
 }
+// Celles d'une fenêtre de l'IHM (format 56).
+inline void aimed_show(const Aimed& target)
+{
+    if (elements_detail::does(target, "show")) method_show(target.slot.c_str());
+}
+inline void aimed_front(const Aimed& target)
+{
+    if (elements_detail::does(target, "front")) method_front(target.slot.c_str());
+}
+inline void aimed_close(const Aimed& target)
+{
+    if (elements_detail::does(target, "close")) method_close(target.slot.c_str());
+}
 
 }  // namespace flrt

@@ -48,6 +48,7 @@ constexpr int kEventCell = fl::panel::kEventCell;
 constexpr int kEventPick = fl::panel::kEventPick;
 constexpr int kEventOpen = fl::panel::kEventOpen;
 constexpr int kEventFold = fl::panel::kEventFold;
+constexpr int kEventShut = fl::panel::kEventShut;
 
 namespace events_detail {
 // Le départ de « Compteur (ms) », qui compte depuis son premier appel : il est fait ici, avant main, pour que l'instant d'un
@@ -141,6 +142,7 @@ public:
             case fl::panel::kEventPick: return "case choisie";
             case fl::panel::kEventOpen: return "branche ouverte";
             case fl::panel::kEventFold: return "branche refermée";
+            case fl::panel::kEventShut: return "fenêtre fermée";   // une fenêtre de l'IHM : « source » en est l'ID
             default: return "délai écoulé";
         }
     }

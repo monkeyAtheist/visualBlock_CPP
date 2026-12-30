@@ -800,11 +800,12 @@ inline void property_put(std::string& json, const T& v)
 template <typename T>
 class Property : public fl::panel::Slot {
 public:
-    Property(const char* id_, const char* name_, T initial) : value_(std::move(initial))
+    // settable : la fenêtre la règle aussi (Popup, plus bas) ; d'ordinaire, elle ne fait que la recevoir.
+    Property(const char* id_, const char* name_, T initial, bool settable = false) : value_(std::move(initial))
     {
         id = id_;
         name = name_;
-        control = false;       // la fenêtre ne la règle pas : elle la reçoit
+        control = settable;
         fl::panel::add(*this);
     }
     Property(const Property&) = delete;
@@ -818,7 +819,7 @@ public:
     }
     // Une écriture : la page l'appliquera à ses éléments. La première part toujours, même égale au réglage de la fiche :
     // plusieurs éléments peuvent montrer la même variable sous des réglages différents, et tous prennent alors celui-ci.
-    void set(const T& v)
+    virtual void set(const T& v)
     {
         const std::lock_guard<std::mutex> lock(mu_);
         if (written_ && property_same(value_, v)) return;
@@ -866,17 +867,28 @@ private:
     std::uint64_t changed_ = 0;
 };
 
+// Les propriétés du programme, d'un type : jamais détruites, comme le registre où elles s'inscrivent.
+template <typename T>
+struct Properties {
+    std::mutex mu;
+    std::map<std::string, Property<T>*> all;
+    static Properties& get()
+    {
+        static Properties* const book = new Properties;
+        return *book;
+    }
+};
+
 // La propriété de cet identifiant : une seule pour tout le programme, que chaque nœud qui la nomme retrouve, dans quelque
-// VI et dans quelque fil que ce soit. Créée par le premier qui s'en sert, avec le réglage de la fiche ; jamais détruite,
-// comme le registre où elle s'inscrit : la page la lit jusqu'à la fin du programme. name : son nom, pour les messages.
+// VI et dans quelque fil que ce soit. Créée par le premier qui s'en sert, avec le réglage de la fiche ; jamais détruite :
+// la page la lit jusqu'à la fin du programme. name : son nom, pour les messages.
 template <typename T>
 inline Property<T>& property(const char* id, const char* name, const T& initial)
 {
-    static std::mutex* const guard = new std::mutex;
-    static std::map<std::string, Property<T>*>* const all = new std::map<std::string, Property<T>*>;
-    const std::lock_guard<std::mutex> lock(*guard);
-    auto found = all->find(id);
-    if (found == all->end()) found = all->emplace(id, new Property<T>(id, name, initial)).first;
+    Properties<T>& book = Properties<T>::get();
+    const std::lock_guard<std::mutex> lock(book.mu);
+    auto found = book.all.find(id);
+    if (found == book.all.end()) found = book.all.emplace(id, new Property<T>(id, name, initial)).first;
     return *found->second;
 }
 
@@ -922,6 +934,66 @@ inline std::string property_color(const std::string& v, std::initializer_list<co
 }
 
 // ----------------------------------------------------------------------------------------
+// Les fenêtres de l'IHM, en plus de celle du programme (format 56 des VI, format 12 des vues)
+// ----------------------------------------------------------------------------------------
+//
+// Comme un panel de LabWindows/CVI, une telle fenêtre s'ouvre et se ferme pendant que le programme tourne. Ouverte ou
+// fermée, c'est une propriété, « #Reglages.shown », que le diagramme lit et écrit comme une autre, à deux différences
+// près : la fenêtre du programme la règle aussi — la croix, un bouton qui l'ouvre — ; et refermer une fenêtre referme
+// celles qui en dépendent. On ne voit une fenêtre que si celle dont elle dépend est ouverte.
+//
+//     flrt::panel_popups({{"#Reglages", "Ouverte de la fenêtre « Reglages »", "", false},
+//                         {"#Avance", "Ouverte de la fenêtre « Avance »", "#Reglages", false}});
+//     flrt::method_show("#Reglages");
+//
+// Le programme les inscrit avant d'ouvrir la sienne.
+struct PopupWindow {
+    const char* id;                  // « #Reglages »
+    const char* name;                // le nom de sa propriété, pour les messages
+    const char* parent;              // celle dont elle dépend, « #… » ; vide : la fenêtre du programme, ou aucune
+    bool shown;                      // ouverte au départ
+};
+
+class Popup : public Property<bool> {
+public:
+    Popup(const PopupWindow& w) : Property<bool>((std::string(w.id) + ".shown").c_str(), w.name, w.shown, true) {}
+    void set(const bool& v) override
+    {
+        Property<bool>::set(v);
+        if (!v)
+            for (Popup* p : with) p->set(false);
+    }
+    // La fenêtre du programme l'ouvre ou la ferme.
+    bool assign(const std::string& json, bool, bool, std::string& error) override
+    {
+        if (json != "true" && json != "false") {
+            error = "un booléen est attendu";
+            return false;
+        }
+        set(json == "true");
+        return true;
+    }
+
+    std::vector<Popup*> with;        // celles qui dépendent d'elle ; fixées avant l'ouverture de la fenêtre du programme
+};
+
+inline void panel_popups(std::initializer_list<PopupWindow> windows)
+{
+    Properties<bool>& book = Properties<bool>::get();
+    const std::lock_guard<std::mutex> lock(book.mu);
+    std::map<std::string, Popup*> made;
+    for (const PopupWindow& w : windows) {
+        Popup* const popup = new Popup(w);
+        book.all[popup->id] = popup;
+        made[w.id] = popup;
+    }
+    for (const PopupWindow& w : windows) {
+        if (const auto parent = made.find(w.parent); parent != made.end()) parent->second->with.push_back(made[w.id]);
+        if (w.shown) made[w.id]->set(true);   // une propriété ne se dit à la page qu'une fois écrite
+    }
+}
+
+// ----------------------------------------------------------------------------------------
 // Les méthodes de l'IHM (format 52 des VI)
 // ----------------------------------------------------------------------------------------
 //
@@ -931,6 +1003,7 @@ inline std::string property_color(const std::string& v, std::initializer_list<co
 //     flrt::method_scroll("#Journal", -1);   // montrer la dernière ligne de l'élément « Journal »
 //     flrt::method_clear("v5", {"v5", "v6"});   // effacer le graphe de v5, où v6 se trace aussi
 //     flrt::method_reset({"v1", "g2"});      // rendre à ces variables leur valeur initiale
+//     flrt::method_show("#Reglages");        // ouvrir une fenêtre de l'IHM, devant les autres ; method_close la referme
 //
 // Rien n'attend que ce soit fait : un ordre part avec le prochain état de la fenêtre.
 
@@ -942,8 +1015,19 @@ inline void method_scroll(const char* id, int32_t line)
 }
 inline void method_clear(const char* id, const std::vector<std::string>& traced) { fl::panel::clearTrails(id, traced); }
 inline void method_reset(const std::vector<std::string>& ids) { fl::panel::resetValues(ids); }
+// La fenêtre du programme.
 inline void method_front() { fl::panel::raiseWindow(); }
 inline void method_close() { fl::panel::closeWindow(); }
+// Une autre fenêtre de l'IHM (format 56) : l'ouvrir, la mettre au premier plan, la fermer. Celle qui s'ouvre passe devant ;
+// l'ordre part après son état, que la page applique d'abord.
+inline Property<bool>& popup_state(const char* id) { return property<bool>((std::string(id) + ".shown").c_str(), "Ouverte", false); }
+inline void method_front(const char* id) { fl::panel::order(id, "front", std::string()); }
+inline void method_show(const char* id)
+{
+    popup_state(id).set(true);
+    method_front(id);
+}
+inline void method_close(const char* id) { popup_state(id).set(false); }
 
 // Le point d'entrée d'un VI exécuté depuis sa face-avant : avant de créer ses commandes ; avant de l'appeler ; après lui.
 inline bool panel_open(int& argc, char** argv)

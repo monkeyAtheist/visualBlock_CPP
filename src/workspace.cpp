@@ -822,7 +822,7 @@ bool Workspace::saveView(const std::string& project, const Json& model, std::str
     conflict = false;
     Project p;
     if (!viewOf(*this, project, p, err)) return false;
-    if (!model.isObject() || model["format"].asInt(1) > kViewFormat) {
+    if (!model.isObject() || model["format"].asInt(1) > kViewFormat || model["format"].asInt(1) == kViewReserved) {
         err = "Le modèle de la vue ne se lit pas.";
         return false;
     }

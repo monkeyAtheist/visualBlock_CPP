@@ -4,7 +4,7 @@
 // Sans eux, un diagramme scrute ses commandes. Avec eux, chaque écriture venue de la fenêtre laisse un événement,
 // « valeur changée », qui porte la valeur d'avant et celle d'après ; la fermeture de la fenêtre en laisse un autre ; et ce
 // qu'on fait d'un élément, un autre encore : un clic, une touche, le clavier qui y vient ou s'en va ; la case d'un tableur
-// qu'on change ou qu'on choisit, la branche d'un arbre qu'on ouvre ou qu'on referme.
+// qu'on change ou qu'on choisit, la branche d'un arbre qu'on ouvre ou qu'on referme ; une fenêtre de l'IHM qu'on ferme.
 // Une structure d'événements a sa file (EventPort) : elle y inscrit, pour tout le temps du programme, les événements que
 // ses cadres traitent, et y attend le suivant. Deux structures qui attendent le même événement en reçoivent chacune un
 // exemplaire ; ce que personne n'attend n'est gardé nulle part.
@@ -57,6 +57,8 @@ constexpr int kEventCell = 8;       // « case changée » : il a donné une aut
 constexpr int kEventPick = 9;       // « case choisie » : la case où il est n'est plus la même ; une ligne, une colonne entières de même
 constexpr int kEventOpen = 10;      // « branche ouverte » : il a ouvert une branche, dont on voit alors les siennes
 constexpr int kEventFold = 11;      // « branche refermée »
+// … et une fenêtre de l'IHM, en plus de celle du programme (format 56 des VI) :
+constexpr int kEventShut = 12;      // « fenêtre fermée » : il l'a fermée par sa croix ; le programme continue
 
 // Ce qu'une file garde au plus : au-delà, le plus ancien événement s'efface (lost() les compte).
 constexpr std::size_t kEventQueue = 4096;
@@ -114,7 +116,7 @@ struct Listened {
     std::string id;
     int kind = kEventClick;
 };
-constexpr bool isGesture(int kind) { return kind >= kEventClick && kind <= kEventFold; }
+constexpr bool isGesture(int kind) { return kind >= kEventClick && kind <= kEventShut; }
 // Le mot de chacun entre le programme et sa page ; kEventNone : aucun ne porte ce mot.
 inline const char* gestureWord(int kind)
 {
@@ -128,12 +130,13 @@ inline const char* gestureWord(int kind)
         case kEventPick: return "pick";
         case kEventOpen: return "open";
         case kEventFold: return "fold";
+        case kEventShut: return "shut";
         default: return "";
     }
 }
 inline int gestureKind(const std::string& word)
 {
-    for (int kind = kEventClick; kind <= kEventFold; ++kind)
+    for (int kind = kEventClick; kind <= kEventShut; ++kind)
         if (word == gestureWord(kind)) return kind;
     return kEventNone;
 }

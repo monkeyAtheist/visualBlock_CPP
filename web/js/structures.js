@@ -165,7 +165,7 @@ const GESTURE_PINS = [
   ['row', 'i32', 'L', 'L : la ligne de la case, à partir de 0 ; −1 : toute la colonne est choisie'],
 ];
 const GIVEN_BY = {
-  what: ['click', 'double', 'key', 'focus', 'blur', 'cell', 'pick', 'open', 'fold'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'],
+  what: ['click', 'double', 'key', 'focus', 'blur', 'cell', 'pick', 'open', 'fold', 'shut'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'],
   name: ['cell', 'pick', 'open', 'fold'], col: ['cell', 'pick'], row: ['cell', 'pick'],
 };
 
@@ -423,6 +423,7 @@ export const GESTURES = [
   ['pick', 'onPick', 'case choisie', false, 'table', 'L\'utilisateur va sur une autre case du tableur, à la souris ou au clavier'],
   ['open', 'onOpen', 'branche ouverte', false, 'tree', 'L\'utilisateur ouvre une branche de l\'arbre, et voit ce qu\'elle porte'],
   ['fold', 'onFold', 'branche refermée', false, 'tree', 'L\'utilisateur referme une branche de l\'arbre'],
+  ['shut', 'onClose', 'fenêtre fermée', false, 'popup', 'L\'utilisateur ferme cette fenêtre, par sa croix ou par un bouton qui la ferme ; le programme continue'],
 ];
 export const isGesture = (event) => GESTURES.some(([kind]) => kind === event.event);
 // Ce qu'on dit d'un événement dans une liste où il se coche.
@@ -430,7 +431,7 @@ export const gestureTip = (event) => GESTURES.find(([kind]) => kind === event.ev
 // La seule forme d'élément qui a l'événement d'une clé (« onCell » : un tableur) ; vide s'ils l'ont tous.
 export const gestureForm = (key) => GESTURES.find(([, k]) => k === key)?.[4] || '';
 
-// Les clés d'un élément qui nomment un VI de rappel (formats 50, 51 et 53) : son changement, puis ses gestes ; et ceux que nomme
+// Les clés d'un élément qui nomment un VI de rappel (formats 50, 51, 53 et 56) : son changement, puis ses gestes ; et ceux que nomme
 // un élément, [{ key, vi }], dans cet ordre.
 export const CALLBACK_KEYS = ['on', ...GESTURES.map(([, key]) => key)];
 export const callbacksOf = (item) => CALLBACK_KEYS.filter((key) => typeof item?.[key] === 'string' && item[key]).map((key) => ({ key, vi: item[key] }));

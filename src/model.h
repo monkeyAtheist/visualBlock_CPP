@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "blocks.h"
@@ -66,14 +67,15 @@ extern const char* const kEventTimeout;    // "timeout" : rien n'est venu dans l
 // l'élément qui montre une variable (« var »), sur un élément de la vue web, par son ID (« element »), sur un décor de la
 // face-avant du VI (« decor », son identifiant) ; sans l'un d'eux, dans la fenêtre. Un élément nomme pour lui un VI de rappel
 // (« onClick »…), comme « on » pour sa valeur. Ce qu'on fait dans un tableur, dans un arbre — une case changée ou choisie, une
-// branche ouverte ou refermée — en est aussi (format 53 des VI, format 10 des vues), et ne se dit que de lui.
+// branche ouverte ou refermée — en est aussi (format 53 des VI, format 10 des vues), et ne se dit que de lui ; de même une
+// fenêtre qu'il ferme (format 56 des VI, format 12 des vues).
 struct IhmGesture {
     const char* event;      // « click » : dans un cadre, et entre le programme et sa page (resources/panel_events.h)
     const char* key;        // « onClick » : la clé de son VI de rappel, sur un élément
     const char* said;       // « clic » : comme on le dit
     const char* constant;   // « kEventClick » : sa sorte, dans la bibliothèque d'exécution
     bool window;            // la fenêtre le reçoit aussi : un clic, une touche ; pas le clavier qui va d'un élément à un autre
-    const char* form;       // la seule forme où il se fait, « table », « tree » (format 53) ; vide : n'importe quel élément
+    const char* form;       // la seule sorte où il se fait : « table », « tree » (format 53), « popup » (56) ; vide : n'importe laquelle
 };
 const std::vector<IhmGesture>& ihmGestures();
 const IhmGesture* ihmGesture(const std::string& event);   // nul : aucun ne porte ce mot
@@ -149,6 +151,26 @@ extern const char* const kIhmCallMethod;   // "method"
 extern const char* const kPanelOn;         // "on"
 extern const char* const kPanelPageVar;    // "pageVar" : la variable qui dit l'onglet montré par des onglets (format 48)
 extern const char* const kPanelMenuVar;    // "menuVar" : celle qui reçoit l'article choisi dans une barre de menus (format 49)
+// Une fenêtre de l'IHM en plus de la sienne (format 56 des VI, format 12 des vues), comme les panels de LabWindows/CVI : un
+// décor d'une face-avant, un élément d'une vue, de sorte « popup », qui en contient d'autres comme un panneau (« in »), et
+// que le programme ouvre et ferme. « parent » dit celle dont elle dépend — une autre fenêtre, par son identifiant, ou la
+// fenêtre principale (kPopupMain) — : elle s'affiche dans elle, et se ferme avec elle. Sans lui, c'est une vraie fenêtre, à
+// part.
+extern const char* const kPopupKind;       // "popup"
+extern const char* const kPopupMain;       // "!main"
+// Ce que fait un bouton ou un article de menu d'une vue (« to ») : « # » suivi du nom d'une fenêtre l'ouvre ; ceci referme
+// celle où il est.
+extern const char* const kPopupClose;      // "!close"
+// Met au propre les réglages des fenêtres d'une IHM, chacune par son identifiant et par ce qui la décrit, dans leur ordre. Un
+// parent qui ne tient pas — inconnu, qui fermerait une boucle, une chaîne de plus de huit fenêtres — est retiré, et rendu :
+// la fenêtre ne dépend alors de rien.
+struct PopupFault {
+    enum class Why { Unknown, Loop, Deep };
+    std::string id;
+    std::string parent;
+    Why why = Why::Unknown;
+};
+std::vector<PopupFault> settlePopups(const std::vector<std::pair<std::string, Json*>>& popups);
 // Les clés d'un élément qui nomment un VI de rappel : « on », puis celle de chaque geste. Et ceux qu'un élément nomme :
 // fn(clé, nom du VI), dans cet ordre.
 const std::vector<std::string>& callbackKeys();
@@ -588,6 +610,7 @@ struct Vi {
     bool hasGestures(bool inside = false) const;
     bool hasIhmMethods() const;     // nœud « Méthode » d'un élément de l'IHM (format 52)
     bool hasWiredTargets() const;   // nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil (format 54)
+    bool hasPopups() const;         // fenêtre de plus sur la face-avant, geste ou nœud qui ne s'adresse qu'à une fenêtre (format 56)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

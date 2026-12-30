@@ -1,9 +1,11 @@
-// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50, 51 et 53 des VI, 7, 9 et 10 des vues).
+// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50, 51, 53 et 56 des VI, 7, 9, 10 et 12 des
+// vues).
 //
 // Un élément nomme des VI du projet, un par événement, sur une face-avant comme dans une vue web dessinée : la clé « on »
 // pour une commande que l'utilisateur règle, « onClick », « onDouble », « onKey », « onFocus » et « onBlur » pour ce qu'il
 // fait de n'importe quel élément, « onCell » et « onPick » pour la case d'un tableur qu'il change ou qu'il choisit,
-// « onOpen » et « onFold » pour la branche d'un arbre qu'il ouvre ou qu'il referme. Le programme appelle ces VI pendant que
+// « onOpen » et « onFold » pour la branche d'un arbre qu'il ouvre ou qu'il referme, « onClose » pour une fenêtre de l'IHM qu'il
+// ferme. Le programme appelle ces VI pendant que
 // le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : ce sont les fonctions de rappel d'un contrôle
 // de LabWindows/CVI. Les fiches d'un élément (face.js, designer.js) ont les mêmes champs, « Au changement », « Au clic »… :
 // le VI, de quoi l'ouvrir, de quoi en créer un.
@@ -51,6 +53,8 @@ const lower = (said) => said.replace(/^./, (c) => c.toLowerCase());
 // Ce que demande un geste de plus que d'être montré : le clavier, que prend une commande, une liste, un graphe, un tableur,
 // un panneau, et qu'un texte ou un voyant ne prennent pas.
 const KEYED = new Set(['onKey', 'onFocus', 'onBlur']);
+// Les formes qui ont des événements à elles, comme on les dit.
+const FORM_OF = { table: 'un tableur', tree: 'un arbre', popup: 'une fenêtre' };
 // Ce que la liste d'un champ rend quand on y choisit « Nouveau VI… » : aucun VI ne porte ce nom-là.
 const NEW = '*';
 let unfolded = false;   // « Autres événements » : les champs que l'élément n'emploie pas se montrent, dans toutes les fiches
@@ -77,7 +81,7 @@ export function callbackFields({ project, root, item, kind, name, id = name, com
     if (key === 'on') return why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.';
     const form = gestureForm(key);
     if (form && form === kind) return 'Un indicateur n\'appelle pas ce VI : l\'utilisateur n\'en change pas les cases.';
-    return form ? `Cet élément n'est pas un ${form === 'table' ? 'tableur' : 'arbre'} : ce VI n'est pas appelé.` : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.';
+    return form ? `Cet élément n'est pas ${FORM_OF[form]} : ce VI n'est pas appelé.` : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.';
   };
   const vis = candidates(project, root);
   const row = (key) => {
@@ -146,6 +150,7 @@ const BORN = {
   onPick: ['À une case choisie de', 'choisit une case de', ['value', 'row', 'col', 'name']],
   onOpen: ['À une branche ouverte de', 'ouvre une branche de', ['branch']],
   onFold: ['À une branche refermée de', 'referme une branche de', ['branch']],
+  onClose: ['À la fermeture de', 'ferme', []],
 };
 
 // Crée le VI de rappel d'un élément pour un événement, le lui donne, et l'ouvre : il reste à écrire ce qu'il fait.

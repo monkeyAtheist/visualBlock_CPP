@@ -47,6 +47,8 @@ body.filaire-vue { display: flex; overflow: auto; background: var(--paper); }
 html.filaire-fit { overflow: hidden; }
 body.filaire-vue.fit { display: block; position: fixed; inset: 0; overflow: clip; }
 body.filaire-vue.fit #filaire-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
+/* La page d'une autre fenêtre de la vue (filaire/js/windows.js) : ce qu'elle montre la remplit, depuis son coin. */
+html.filaire-fenetre:not(.filaire-fit) #filaire-zone { margin: 0; min-width: 100%; min-height: 100vh; }
 #filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 /* Sans la grille de l'éditeur, que seul son canevas montre (la même feuille, « editing »). */
 #filaire-feuille:not(.editing) { background-image: none; }
