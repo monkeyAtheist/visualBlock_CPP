@@ -1126,7 +1126,8 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   const mesure = [{ id: 'f1', name: 'tension', type: 'f64' }, { id: 'f2', name: 'voie', type: 'string' }, { id: 'f3', name: 'relevés', type: 'f64[]' }];
   const essai = [{ id: 'f1', name: 'mesure', type: 'Mesure' }, { id: 'f2', name: 'bon', type: 'bool' }];
   const fieldsOf = (name) => ({ Mesure: mesure, Essai: essai })[name] || null;
-  setNamedTypes(() => ({ enums: new Map([['Feu', [{ id: 0, name: 'Rouge' }, { id: 1, name: 'Vert' }]]]), classes: new Map() }));
+  const types = [{ kind: 'enum', name: 'Feu', values: [{ id: 0, name: 'Rouge' }, { id: 1, name: 'Vert' }] }];
+  setNamedTypes(() => types);
   const dit = (type, v, o) => valueLine(type, v, { fieldsOf, ...o });
   // Une valeur sans parties.
   assert.deepEqual([dit('f64', 12.5), dit('f64', 1 / 3, { digits: 6 }), dit('f64', 3, { digits: 6 }), dit('f64', 'NaN'), dit('f32', '-Infinity'), dit('i64', '9007199254740993')],
@@ -1164,7 +1165,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(lignes('string', 'une\ndeux\ntrois', { limit: 2 }), [['une', 'deux'], 1]);
   assert.deepEqual(lignes('f64', 2), [['2'], 0]);
   assert.deepEqual([hasParts('f64', 1), hasParts('f64[]', []), hasParts('f64[]', [1]), hasParts('string', 'a'), hasParts('string', 'a\nb'), hasParts('Mesure', m)], [false, false, true, false, true, true]);
-  setNamedTypes(() => ({ enums: new Map(), classes: new Map() }));
+  setNamedTypes(() => null);
 }
 
 console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, le tableur, l'arbre, la valeur d'un fil, contrôles`);
