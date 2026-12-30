@@ -54,8 +54,12 @@ bool isHiddenEntry(const fs::path& p);
 double unixTime(fs::file_time_type time);
 // Date et heure locales sous une forme qui convient à un nom de fichier : « 2026-12-08 18.45.12 ».
 std::string fileStamp();
-// Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide.
+// Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide. Un alias (isProgramAlias) ne vaut que
+// si aucun dossier n'a de vrai fichier de ce nom.
 std::string findInPath(const std::string& program);
+// Sous Windows, un programme du Microsoft Store (Python) ne se voit que par un alias, dans un dossier du PATH : un fichier
+// que le système lance, mais que rien ne peut lire ni examiner — la bibliothèque standard le dit absent. Faux ailleurs.
+bool isProgramAlias(const fs::path& p);
 // Le dossier où se trouve l'outil lui-même (filaire.exe) ; vide là où le système ne le dit pas.
 fs::path executableDir();
 const char* platformName();                    // "windows", "linux" ou "macos"

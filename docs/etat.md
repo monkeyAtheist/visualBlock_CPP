@@ -2587,6 +2587,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
 - renommer un projet dont la ligne de commande n'était pas encore dans `project.json` affichait « Projet introuvable » ;
+- un programme du Microsoft Store, Python par exemple, n'aurait pas été trouvé comme programme cible : la documentation de
+  Windows le dit, un vrai Windows ne l'a pas montré ;
 - « Nettoyer » laissait l'ancien programme d'un projet qui avait changé de nom, et le nommait comme un fichier de l'utilisateur, dès
   qu'une compilation avait suivi : la marque de la compilation n'en gardait que le dernier nom ;
 - une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
@@ -2595,7 +2597,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
 
 **Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont les lignes de commande sont écrites et comparées à ce qu'on en attend
 (`tests/banc_sortie_msvc.cpp`), jamais exécutées ; une DLL chargée par un vrai logiciel, un tableur ou un banc de mesure ; un
-programme cible qui a sa propre fenêtre ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
+programme cible qui a sa propre fenêtre, ou qui vient du Microsoft Store (son alias n'a été vu que d'un faux Windows,
+`tests/banc_dossiers_windows.cpp`) ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
 celles qu'elle touche l'ont été.
 
 **Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris

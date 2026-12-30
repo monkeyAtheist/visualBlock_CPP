@@ -1,8 +1,8 @@
 // banc_dossiers_windows.cpp — la branche Windows de ce que l'outil dit du disque au navigateur de fichiers (util.cpp) :
 // les dossiers de l'utilisateur (son Bureau, ses Documents, ses Téléchargements, là où « User Shell Folders » les
 // range — dans OneDrive quand OneDrive les sauvegarde), les lecteurs, et ce que l'explorateur cache (les attributs
-// « caché » et « système »). Exécutée sous Linux contre un faux Windows : son registre, ses variables d'environnement,
-// les attributs de ses fichiers.
+// « caché » et « système ») ; et un programme cherché dans le PATH, où ceux du Microsoft Store ne sont que des alias.
+// Exécutée sous Linux contre un faux Windows : son registre, ses variables d'environnement, les attributs de ses fichiers.
 //
 // Les doublures reproduisent ce que la documentation de Windows dit de ces fonctions : RegGetValueW compte en octets,
 // zéro compris, rend ERROR_MORE_DATA quand le tampon est trop court, refuse RRF_RT_REG_EXPAND_SZ sans RRF_NOEXPAND
@@ -304,5 +304,19 @@ int main(int argc, char** argv)
     for (const char* path : {"C:/Users/jerry/AppData", "C:/Users/jerry/ntuser.dat", "C:/Users/jerry/Bureau/desktop.ini", "C:/Users/jerry/Documents",
                              "C:/Users/jerry/Mesures été/relevé.csv", "C:/Users/jerry/.gitconfig", "C:/$Recycle.Bin", "C:/Users/jerry/inconnu.txt"})
         std::printf("caché|%s|%s\n", path, fl::isHiddenEntry(fl::toPath(path)) ? "oui" : "non");
+
+    // Un programme cherché dans le PATH. Le dossier WindowsApps vient d'abord ; ses fichiers sont des alias : un point
+    // d'analyse, que rien d'autre que ses attributs ne montre (ici, aucun fichier). Un vrai programme passe avant, même d'un
+    // dossier plus loin ; un dossier n'en est pas un, qu'il soit une jonction ou non.
+    faux::reset();
+    faux::env[L"PATH"] = faux::wide(root + "WindowsApps;\"" + root + "mes outils\";;" + root + "absent");
+    fs::create_directories(fs::u8path(root + "mes outils/dossier.exe"));
+    for (const char* name : {"python.exe", "7z.exe"}) std::fclose(std::fopen((root + "mes outils/" + name).c_str(), "w"));
+    const DWORD alias = 0x20 | FILE_ATTRIBUTE_REPARSE_POINT;   // l'attribut « archive » en plus, tel que Windows le rend
+    for (const char* name : {"python.exe", "python3.exe"}) faux::attributes[faux::wide(root + "WindowsApps/" + name)] = alias;
+    faux::attributes[faux::wide(root + "WindowsApps/jonction.exe")] = alias | FILE_ATTRIBUTE_DIRECTORY;
+    faux::attributes[faux::wide(root + "WindowsApps/illisible.exe")] = FILE_ATTRIBUTE_NORMAL;
+    for (const char* name : {"python", "python3", "7z", "dossier", "jonction", "illisible", "absent"})
+        std::printf("dans le PATH|%s|%s\n", name, seen(fl::findInPath(name)).c_str());
     return 0;
 }

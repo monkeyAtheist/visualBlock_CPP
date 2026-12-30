@@ -972,8 +972,9 @@ def test_les_emplacements_du_navigateur_de_fichiers(monkeypatch, tmp_path):
 def test_les_emplacements_sous_windows(tmp_path):
     """La branche Windows de ces emplacements, exécutée contre un faux Windows (tests/banc_dossiers_windows.cpp) : le Bureau
     et les Documents là où « User Shell Folders » les range — dans OneDrive quand il les sauvegarde —, lus tels quels puis
-    développés ; les noms d'usage quand le registre ne dit rien ou se trompe ; les lecteurs ; et ce que l'explorateur
-    cache, par son nom ou par ses attributs. Un vrai Windows ne l'a jamais exécutée."""
+    développés ; les noms d'usage quand le registre ne dit rien ou se trompe ; les lecteurs ; ce que l'explorateur
+    cache, par son nom ou par ses attributs ; et un programme cherché dans le PATH, alias du Microsoft Store compris. Un vrai
+    Windows ne l'a jamais exécutée."""
     banc = str(tmp_path / "banc")
     racine = tmp_path / "racine"
     racine.mkdir()
@@ -1001,6 +1002,9 @@ def test_les_emplacements_sous_windows(tmp_path):
         "caché|C:/Users/jerry/AppData|oui", "caché|C:/Users/jerry/ntuser.dat|oui", "caché|C:/Users/jerry/Bureau/desktop.ini|oui",
         "caché|C:/Users/jerry/Documents|non", "caché|C:/Users/jerry/Mesures été/relevé.csv|non",
         "caché|C:/Users/jerry/.gitconfig|oui", "caché|C:/$Recycle.Bin|oui", "caché|C:/Users/jerry/inconnu.txt|non",
+        # Un programme du Microsoft Store : son alias, à défaut d'un vrai programme de ce nom.
+        "dans le PATH|python|<racine>/mes outils/python.exe", "dans le PATH|python3|<racine>/WindowsApps/python3.exe",
+        "dans le PATH|7z|<racine>/mes outils/7z.exe", "dans le PATH|dossier|", "dans le PATH|jonction|", "dans le PATH|illisible|", "dans le PATH|absent|",
     ]
 
 

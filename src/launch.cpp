@@ -67,10 +67,10 @@ fs::path findProgram(const fs::path& projectDir, const std::string& text, bool& 
     inPath = false;
     std::error_code ec;
     const fs::path named = optionPath(projectDir, text);
-    if (fs::is_regular_file(named, ec)) return named;
+    if (fs::is_regular_file(named, ec) || isProgramAlias(named)) return named;
     fs::path with = named;
     with += exeSuffix();
-    if (fs::is_regular_file(with, ec)) return with;
+    if (fs::is_regular_file(with, ec) || isProgramAlias(with)) return with;
     if (text.find_first_of("/\\") != std::string::npos) return {};
     std::string bare = text;
     if (*exeSuffix() && endsWith(toLowerAscii(bare), exeSuffix())) bare.resize(bare.size() - std::string(exeSuffix()).size());
