@@ -30,7 +30,7 @@ from test_ui_face_conteneurs import choisis as choisis_face
 from test_ui_face_conteneurs import regle as regle_face
 from test_ui_structures import save
 from test_ui_vue_apercu import apercu, journal
-from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, par_le_menu_de, pose, pourquoi, rangs, rangs_du_modele, regle, sur_le_disque,
+from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, ouvre_la_vue, par_le_menu_de, pose, pourquoi, rangs, rangs_du_modele, regle, sur_le_disque,
                                   verifie_le_projet)
 from test_ui_vue_reprise import ECRITE, dialogue
 from test_ui_vue_style import fichier
@@ -989,3 +989,20 @@ def test_les_fenetres_d_un_vi_qui_n_est_pas_l_ihm(app):  # noqa: F811
     assert choix_face(page, "parent") == ["Aucune", "La fenêtre du programme", "« Fenêtre 1 »"]
     save(page)
     assert saved_vi(srv, "Fen", "Main")["format"] == 56 and verifie_le_projet(srv, "Fen") == []
+
+
+def test_l_exemple_dans_l_editeur(app):  # noqa: F811
+    """DemoVueFenetres, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre la planche, où ses six fenêtres sont
+    toutes, chacune avec son onglet et ce qu'on lit dessous ; rien n'y dépasse de rien. Regarder ne marque rien comme modifié, et le
+    projet se vérifie sans une remarque. Son diagramme (F5 le joue) nomme « Alarme » et « Journal » sur ses nœuds."""
+    srv, page = app
+    ouvre_la_vue(page, "DemoVueFenetres")
+    assert bande(page)["fenetres"] == [["Programme", ""], ["Réglages", "reglages"], ["Seuil d'alarme", "seuils"], ["Journal", "journal"], ["Quitter", "sortie"], ["Alarme", "alarme"]]
+    assert legendes(page) == {"reglages": ["Réglages, 300 × 190", "Dans la fenêtre du programme"], "seuils": ["Seuil d'alarme, 180 × 60", "Dans « Réglages »"],
+                              "journal": ["Journal, 340 × 220", "À part"], "sortie": ["Quitter, 230 × 100", "Dans la fenêtre du programme, modale"],
+                              "alarme": ["Alarme, 230 × 70", "Dans la fenêtre du programme"]}
+    assert page.locator("#vue-problems .problem, .vd-problems .problem").count() == 0
+    assert not page.locator(".tab.active .dot-dirty").count() and verifie_le_projet(srv, "DemoVueFenetres") == []
+    open_vi(page, "Main", project="DemoVueFenetres")
+    expect(page.locator('.node[data-id="P"]')).to_contain_text("alarme")
+    expect(page.locator('.node[data-id="c3"]')).to_contain_text("Ouvrir la fenêtre")

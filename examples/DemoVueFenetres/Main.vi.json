@@ -1,0 +1,109 @@
+{
+  "format": 56,
+  "description": "Une étuve simulée, dont l'IHM a plusieurs fenêtres, comme les panels de LabWindows/CVI ; elles se dessinent ensemble dans l'onglet « Vue web » (sous le projet).\n« Réglages », « Quitter » et « Alarme » dépendent de la fenêtre du programme, et s'affichent dedans ; « Seuil d'alarme », dans « Réglages » ; « Journal » est une fenêtre à part. Des boutons et un menu ouvrent les unes ; le diagramme ouvre et ferme « Alarme ». F5 lance le programme : montez la consigne au-dessus du seuil.",
+  "variables": [
+    {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 60},
+    {"id": "v2", "name": "seuil", "type": "f64", "scope": "in", "default": 80},
+    {"id": "v3", "name": "température", "type": "f64", "scope": "out", "default": 20},
+    {"id": "v4", "name": "quitter", "type": "bool", "scope": "in", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : sa fenêtre, et cinq autres."}},
+      {"id": "n1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Leurs boutons et leur menu en ouvrent quatre sans le diagramme. Lui ouvre et ferme « Alarme », et ouvre « Journal » : nœuds « Propriétés » et « Méthode »."}},
+      {"id": "L", "type": "while", "x": 40, "y": 90, "w": 1140, "h": 570, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "d", "type": "const.i32", "x": 30, "y": 60, "props": {"value": 100}},
+            {"id": "E", "type": "event", "x": 120, "y": 40, "w": 960, "h": 480, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+              {
+                "values": [{"event": "timeout"}],
+                "nodes": [
+                  {"id": "a0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Toutes les 100 ms, l'étuve fait vers sa consigne un vingtième du chemin qui reste."}},
+                  {"id": "a1", "type": "var", "x": 70, "y": 60, "props": {"var": "v1", "access": "read"}},
+                  {"id": "a2", "type": "var", "x": 70, "y": 104, "props": {"var": "v3", "access": "read"}},
+                  {"id": "a3", "type": "num.sub", "x": 210, "y": 64},
+                  {"id": "a4", "type": "const.f64", "x": 210, "y": 134, "props": {"value": 0.05}},
+                  {"id": "a5", "type": "num.mul", "x": 300, "y": 74},
+                  {"id": "a6", "type": "num.add", "x": 390, "y": 84},
+                  {"id": "a7", "type": "var", "x": 480, "y": 70, "props": {"var": "v3", "access": "write"}},
+                  {"id": "b0", "type": "comment", "x": 70, "y": 310, "props": {"text": "Trop chaud : la fenêtre « Alarme » s'ouvre. Elle n'a pas de croix :"}},
+                  {"id": "b5", "type": "comment", "x": 70, "y": 330, "props": {"text": "elle se ferme d'elle-même, quand la température est redescendue."}},
+                  {"id": "b1", "type": "var", "x": 70, "y": 240, "props": {"var": "v2", "access": "read"}},
+                  {"id": "b2", "type": "cmp.gt", "x": 210, "y": 220},
+                  {"id": "P", "type": "ihmprop", "x": 300, "y": 226, "props": {"items": ["shown", "=shown"], "element": "alarme"}},
+                  {"id": "b3", "type": "bool.not", "x": 440, "y": 230},
+                  {"id": "b4", "type": "bool.and", "x": 520, "y": 240},
+                  {"id": "C", "type": "case", "x": 620, "y": 210, "w": 290, "h": 210, "props": {"shown": 0}, "tunnels": [{"id": "t2", "kind": "in", "y": 80}], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "c0", "type": "comment", "x": 20, "y": 12, "props": {"text": "Elle vient de s'ouvrir : on le note,"}},
+                        {"id": "c4", "type": "comment", "x": 20, "y": 32, "props": {"text": "et le journal s'ouvre aussi."}},
+                        {"id": "c1", "type": "const.string", "x": 40, "y": 68, "props": {"value": "Trop chaud"}},
+                        {"id": "c2", "type": "subvi", "x": 180, "y": 60, "props": {"vi": "Noter"}},
+                        {"id": "c3", "type": "ihmcall", "x": 40, "y": 150, "props": {"element": "journal", "method": "show"}}
+                      ],
+                      "wires": [
+                        {"id": "w20", "from": ["c1", "out"], "to": ["c2", "v1"]},
+                        {"id": "w21", "from": ["C", "t2"], "to": ["c2", "v2"]}
+                      ]
+                    },
+                    {
+                      "nodes": [],
+                      "wires": []
+                    }
+                  ]}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["a1", "out"], "to": ["a3", "x"]},
+                  {"id": "w2", "from": ["a2", "out"], "to": ["a3", "y"]},
+                  {"id": "w3", "from": ["a3", "out"], "to": ["a5", "x"]},
+                  {"id": "w4", "from": ["a4", "out"], "to": ["a5", "y"]},
+                  {"id": "w5", "from": ["a5", "out"], "to": ["a6", "x"]},
+                  {"id": "w6", "from": ["a2", "out"], "to": ["a6", "y"]},
+                  {"id": "w7", "from": ["a6", "out"], "to": ["a7", "in"]},
+                  {"id": "w8", "from": ["a6", "out"], "to": ["b2", "x"]},
+                  {"id": "w9", "from": ["b1", "out"], "to": ["b2", "y"]},
+                  {"id": "w10", "from": ["b2", "out"], "to": ["P", "=shown"]},
+                  {"id": "w11", "from": ["P", "shown"], "to": ["b3", "x"]},
+                  {"id": "w12", "from": ["b2", "out"], "to": ["b4", "y"]},
+                  {"id": "w13", "from": ["b3", "out"], "to": ["b4", "x"]},
+                  {"id": "w14", "from": ["b4", "out"], "to": ["C", "sel"]},
+                  {"id": "w15", "from": ["a6", "out"], "to": ["C", "t2"]}
+                ]
+              },
+              {
+                "values": [{"event": "shut", "element": "reglages"}],
+                "nodes": [
+                  {"id": "g0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Réglages » vient d'être fermée, par sa croix ou par son bouton : la consigne retenue va au journal."}},
+                  {"id": "g1", "type": "const.string", "x": 70, "y": 80, "props": {"value": "Consigne"}},
+                  {"id": "g2", "type": "var", "x": 70, "y": 120, "props": {"var": "v1", "access": "read"}},
+                  {"id": "g3", "type": "subvi", "x": 230, "y": 80, "props": {"vi": "Noter"}}
+                ],
+                "wires": [
+                  {"id": "w30", "from": ["g1", "out"], "to": ["g3", "v1"]},
+                  {"id": "w31", "from": ["g2", "out"], "to": ["g3", "v2"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v4"}, {"event": "closed"}],
+                "nodes": [
+                  {"id": "q0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Oui », dans la fenêtre « Quitter », ou la fenêtre du programme fermée : la boucle finit."}},
+                  {"id": "q1", "type": "const.bool", "x": 840, "y": 50, "props": {"value": true}}
+                ],
+                "wires": [
+                  {"id": "w40", "from": ["q1", "out"], "to": ["E", "t1"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w50", "from": ["d", "out"], "to": ["E", "timeout"]},
+            {"id": "w51", "from": ["E", "t1"], "to": ["L", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

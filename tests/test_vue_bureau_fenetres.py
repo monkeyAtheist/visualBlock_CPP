@@ -10,16 +10,18 @@ xdotool. Sous Windows : tests/test_windows.py, par Wine.
     python3 -m pytest tests/test_vue_bureau_fenetres.py
 """
 import copy
+import json
+import os
+import shutil
 import types
 
 import pytest
 
-from harness import ROOT  # noqa: F401 (la racine se règle à l'import)
-from test_fenetres_ihm import programme_du_banc
+from test_fenetres_ihm import EXEMPLE, MODELE, programme_du_banc
 from test_vue_bureau import (  # noqa: F401 (ecran, poste : l'écran virtuel et le cache du poste, pris par leur nom)
     Lance, a_l_ecran, avec_xdotool, construit, couleur_css, ecran, joue, melange, palettes_de_l_editeur, poste, proche,
 )
-from test_vue_web import vue_json
+from test_vue_web import lit, verifie, vue_json
 
 
 @pytest.fixture(scope="module")
@@ -661,3 +663,53 @@ def test_ce_qu_elles_dessinent(banc, ecran, tmp_path):  # noqa: F811
     a, pale = p.etat("a"), franche(p.image("j"), papier, 10, 150, 60, 175)
     assert 0.3 * ecart(nette, papier) < ecart(pale, papier) < 0.7 * ecart(nette, papier), (nette, pale, papier)
     assert ouvertes(a)["Reglages"] == (40, 60, 280, 160) and (a["said"]["e_marche"], a["apart"]["Journal"]["said"]["e_mode"]) == ("faux", "faux")
+
+
+@a_l_ecran
+def test_l_exemple_dans_des_fenetres_de_bureau(poste, ecran, tmp_path):  # noqa: F811
+    """DemoVueFenetres, une étuve simulée, dont on règle la fenêtre « de bureau » sans rien y changer d'autre. Le projet se vérifie
+    sans une remarque. « Réglages » s'ouvre dans la fenêtre du programme, et « Seuil d'alarme » dans « Réglages » ; la consigne au
+    plus haut, le diagramme ouvre « Alarme », et « Journal », une vraie fenêtre, à sa place à l'écran ; la consigne au plus bas,
+    « Alarme » se ferme seule. « Réglages » fermée par son bouton, le journal a sa seconde ligne. « Quitter », une modale, retient
+    les autres fenêtres ; « Oui » finit le programme."""
+    d = str(tmp_path / "DemoVueFenetres")
+    shutil.copytree(EXEMPLE, d)
+    modele = json.loads(lit(d, *MODELE.split("/")))
+    modele["window"]["kind"] = "desktop"
+    with open(os.path.join(d, *MODELE.split("/")), "w", encoding="utf-8") as f:
+        json.dump(modele, f, ensure_ascii=False)
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    p = joue(ecran, tmp_path / "joue", exe, """
+        voir:cadran~2
+        clic:ouvre
+        voir:#ouvertes=reglages
+        clic:alarmer
+        voir:#ouvertes=reglages,seuils
+        attendre:150
+        etat:reglages
+        clic:consigne@0.5,0.6
+        touche:Fin
+        voir:#ouvertes=reglages,seuils,journal,alarme
+        attendre:200
+        etat:alarme
+        clic:consigne@0.5,0.6
+        touche:Début
+        voir:#ouvertes=reglages,seuils,journal
+        clic:referme
+        voir:#ouvertes=journal
+        clic:finit
+        voir:#ouvertes=journal,sortie
+        attendre:200
+        etat:sortie
+        clic:ouvre
+        attendre:150
+        etat:retenue
+        clic:oui
+    """)
+    assert p.code == 0, p.erreurs
+    reglages, alarme, sortie, retenue = (p.etat(n) for n in ("reglages", "alarme", "sortie", "retenue"))
+    assert ouvertes(reglages) == {"reglages": (40, 50, 300, 190), "seuils": (100, 50, 180, 60)} and reglages["focus"] == "seuil"
+    assert ouvertes(alarme)["alarme"] == (374, 210, 230, 70) and list(alarme["apart"]) == ["journal"]
+    assert [alarme["apart"]["journal"]["window"][k] for k in "wh"] == [340, 220]
+    assert list(ouvertes(sortie)) == ["journal", "sortie"] == list(ouvertes(retenue)), (ouvertes(sortie), ouvertes(retenue))

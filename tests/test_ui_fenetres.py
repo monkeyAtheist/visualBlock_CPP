@@ -4,6 +4,7 @@
 """
 import os
 import re
+import shutil
 import time
 
 import pytest
@@ -12,7 +13,7 @@ from playwright.sync_api import expect
 
 from test_core import cli
 from test_face_avant import projet
-from test_fenetres_ihm import LUES, ZONE, dessin, programme_du_banc
+from test_fenetres_ihm import EXEMPLE, LUES, ZONE, dessin, programme_du_banc
 from test_fenetres_ihm import banc as le_vi
 from test_ihm_transport import Ihm
 from test_ui import box_of, browser  # noqa: F401
@@ -29,7 +30,7 @@ class Programmes:
 
     def __getitem__(self, nom):
         if nom not in self.faits:
-            d = projet_du_banc(self.racine, nom)
+            d = projet_du_banc(self.racine, nom) if nom != "DemoVueFenetres" else shutil.copytree(EXEMPLE, os.path.join(self.racine, nom))
             code, out = cli("build", d)
             assert code == 0, out[-3000:]
             self.faits[nom] = os.path.join(d, "build", "bin", nom)
@@ -766,3 +767,49 @@ def test_une_page_ecrite_a_la_main(programmes, fenetre):
     assert page.evaluate("dits") == ["Reglages ouverte", "Reglages fermée", "Journal fermée", "Reglages ouverte"]
     i.etat(since=0, page="")
     assert i.valeurs["nom"] == "à la main" and not [k for k in i.valeurs if k.startswith("#")]
+
+
+# --- l'exemple -------------------------------------------------------------------------------------------------------------------
+
+def test_l_exemple(programmes, fenetre):
+    """DemoVueFenetres, tel qu'il est livré : une étuve simulée. Un bouton ouvre « Réglages » dans la fenêtre du programme, un autre
+    « Seuil d'alarme » dans « Réglages ». La consigne au plus haut, la température passe le seuil : le diagramme ouvre « Alarme »,
+    qui n'a pas de croix, et « Journal », une vraie fenêtre, où la ligne est déjà. La consigne au plus bas, « Alarme » se ferme
+    seule. « Réglages », fermée par son bouton, emmène « Seuil d'alarme », et le journal reçoit la consigne. « Quitter » est
+    modale : « Non » la ferme, « Oui » finit le programme, et ferme « Journal » avec lui."""
+    b = Banc(*fenetre(programmes["DemoVueFenetres"], 620, 330), True)
+    page = b.page
+    bouton = lambda nom, dans=page: dans.locator(f"#{nom} button")  # noqa: E731
+    bouton("ouvre").click()
+    expect(b.fen("reglages")).to_be_visible()
+    expect(page.locator("#consigne input")).to_be_focused()
+    bouton("alarmer").click()
+    expect(b.fen("seuils")).to_be_visible()
+    assert b.fen("seuils").evaluate(VUE_DE) == {"place": [100, 50], "taille": [180, 60], "titre": "Seuil d'alarme", "croix": True, "bords": 0, "dans": "reglages"}
+    # Rien ne se recouvre de ce qu'on doit atteindre : la fenêtre du seuil laisse les deux boutons de la sienne.
+    page.locator("#consigne input").focus()
+    page.keyboard.press("End")
+    b.ouvertes("alarme", "journal", "reglages", "seuils")
+    expect(b.fen("alarme")).to_be_visible()
+    assert b.fen("alarme").evaluate(VUE_DE) == {"place": [374, 210], "taille": [230, 70], "titre": "Alarme", "croix": False, "bords": 0, "dans": ""}
+    journal = b.vraie("journal")
+    expect(journal.locator("#lignes")).to_contain_text("Trop chaud")
+    page.locator("#consigne input").focus()
+    page.keyboard.press("Home")
+    b.ouvertes("journal", "reglages", "seuils")
+    expect(b.fen("alarme")).to_be_hidden()
+    bouton("referme").click()
+    b.ouvertes("journal")
+    expect(b.fen("seuils")).to_be_hidden()
+    expect(journal.locator("#lignes")).to_contain_text("Consigne")
+    # Le menu mène aux mêmes fenêtres.
+    page.locator('#menus button[data-menu="etuve"]').click()
+    page.locator('#menus [data-article="quitter"]').click()
+    expect(b.fen("sortie")).to_be_visible()
+    b.ouvertes("journal", "sortie")
+    bouton("non").click()
+    b.ouvertes("journal")
+    bouton("finit").click()
+    bouton("oui").click()
+    b.attend_vraies()
+    assert b.i.sortie() == 0

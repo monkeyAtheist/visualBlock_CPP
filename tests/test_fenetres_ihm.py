@@ -31,6 +31,7 @@ from test_vue_web import lit, verifie, vue, vue_json
 
 VUE = "La vue web « principale »"
 MODELE = "ihm/principale/vue.ihm.json"
+EXEMPLE = os.path.join(ROOT, "examples", "DemoVueFenetres")
 
 # --- le banc des essais à l'écran, le même dans un navigateur (tests/test_ui_fenetres.py) et dans des fenêtres de bureau
 # (tests/test_vue_bureau_fenetres.py) ---
@@ -456,3 +457,53 @@ def test_un_vi_de_rappel_a_la_fermeture(tmp_path, lance):
     avec_ihm(d, {"on": True, "zone": {"x": 0, "y": 0, "w": 500, "h": 300}, "stop": "stop"})
     code, dits = bilan(d)
     assert code == 0 and len(dits) == 1 and "« Fermee »" in dits[0] and "cet élément n'est pas une fenêtre" in dits[0], dits
+
+
+# --- l'exemple -------------------------------------------------------------------------------------------------------------------
+
+def test_l_exemple(tmp_path, lance):
+    """DemoVueFenetres, une étuve simulée dont la vue a six fenêtres, joué ici sans écran. Le projet se vérifie sans une remarque.
+    Aucune fenêtre n'est ouverte au départ, que celle du programme. La consigne passe au-dessus du seuil : la température y monte,
+    « Alarme » s'ouvre d'elle-même, le sous-VI Noter ajoute une ligne au journal, et « Journal » s'ouvre. Fermer « Réglages »
+    note la consigne. La température redescendue, « Alarme » se ferme, et le journal reste. « Oui » finit le programme."""
+    d = str(tmp_path / "DemoVueFenetres")
+    shutil.copytree(EXEMPLE, d)
+    assert verifie(d) == (0, [], [])
+    construit(d)
+    i = lance(programme(d), env=VITE)
+    v = json.loads(i.brut("GET", "/vue.json")[2])
+    fenetres = [x for x in v["items"] if x["kind"] == "popup"]
+    assert [(x["id"], x.get("parent", ""), x.get("modal", False)) for x in fenetres] == [
+        ("reglages", "!main", False), ("seuils", "reglages", False), ("journal", "", False), ("sortie", "!main", True), ("alarme", "!main", False)]
+    i.etat(since=0)
+    assert ouvertes(i) == [] and i.valeurs["g1"] == [] and i.dernier["hears"] == {"#reglages": ["shut"]}
+    assert i.regle("#reglages.shown", True)[1]["ok"] is True and i.regle("v1", 120)[1]["ok"] is True
+    i.attend(lambda _: ouvertes(i) == ["alarme", "journal", "reglages"])
+    assert i.valeurs["v3"] > 80 and [(x["f2"], x["f3"] > 80) for x in i.valeurs["g1"]] == [("Trop chaud", True)], i.valeurs["g1"]
+    assert i.regle("v1", 30)[1]["ok"] is True
+    assert i.regle("#reglages.shown", False)[1]["ok"] is True and annonce(i, "#reglages", "shut") == PRIS                 # par sa croix
+    i.attend(lambda _: ouvertes(i) == ["journal"] and len(i.valeurs["g1"]) == 2)
+    assert i.valeurs["v3"] <= 80 and [(x["f2"], x["f3"]) for x in i.valeurs["g1"]][1] == ("Consigne", 30)
+    assert all(re.fullmatch(r"\d\d:\d\d:\d\d", x["f1"]) for x in i.valeurs["g1"])
+    assert i.regle("v4", True)[1]["ok"] is True
+    i.attend(lambda p: p.fini)
+    assert i.dernier["closing"] is True and i.code == 0
+
+
+def test_l_exemple_tel_que_l_outil_l_ecrit(tmp_path):
+    """L'exemple est tel que l'éditeur l'enregistrerait : ses VI et son modèle, relus puis enregistrés par l'outil, ne changent pas
+    d'un octet. La vue est au format 12, le VI principal au 56, que demande le geste « fenêtre fermée » d'une fenêtre ; Noter, qui
+    n'en vise aucune, reste à un format plus ancien."""
+    ws = tmp_path / "ws"
+    d = str(ws / "DemoVueFenetres")
+    shutil.copytree(EXEMPLE, d)
+    avant = {f: lit(d, *f.split("/")) for f in ("Main.vi.json", "Noter.vi.json", "project.json", "types.json", "globals.json", MODELE)}
+    with Server(workspace=str(ws)) as srv:
+        for vi in ("Main", "Noter"):
+            code, res = srv.post("/api/vi/save", {"project": "DemoVueFenetres", "vi": vi, "data": json.loads(avant[vi + ".vi.json"])})
+            assert code == 200, res
+        code, lue = srv.get("/api/view?project=DemoVueFenetres")
+        assert code == 200 and srv.post("/api/view/save", {"project": "DemoVueFenetres", "model": lue["model"], "digest": lue["digest"]})[1]["digest"] == lue["digest"]
+        assert srv.post("/api/project/ihm", {"project": "DemoVueFenetres", "kind": "web"}) == (200, {"ok": True, "rewritten": False})
+    assert {f: lit(d, *f.split("/")) for f in avant} == avant
+    assert [json.loads(avant[f])["format"] for f in (MODELE, "Main.vi.json")] == [12, 56] and json.loads(avant["Noter.vi.json"])["format"] < 55
