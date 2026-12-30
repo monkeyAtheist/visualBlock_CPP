@@ -192,7 +192,7 @@ def test_chercher_dans_tout_le_projet(feuille):
     expect(page.locator('.dock-tabs button[data-tab="search"]')).to_have_attribute("aria-selected", "true")
     expect(page.locator('[data-key="ps-text"]')).to_have_value("sonde")
     expect(etat).to_have_text("7 résultats dans 4 fichiers")
-    assert [t.rstrip("0123456789") for t in noms.all_inner_texts()] == ["calcul.cpp", "capteurs/sonde.cpp", "capteurs/sonde.h", "main.cpp"]
+    assert noms.evaluate_all("(l) => l.map((e) => e.firstChild.textContent)") == ["calcul.cpp", "capteurs/sonde.cpp", "capteurs/sonde.h", "main.cpp"]
     page.locator('.ps-row[data-file="capteurs/sonde.cpp"][data-line="3"]').click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("sonde.cpp")
     assert choisi(page) == "sonde"
