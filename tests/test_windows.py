@@ -51,6 +51,7 @@ from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_methodes import FENETRE, banc as banc_des_methodes
+from test_processus import BANC as BANC_PROCESSUS, SOURCES as SOURCES_PROCESSUS, attendu as environnement_attendu
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
@@ -1640,6 +1641,16 @@ FILS_DETACHES = {
 }
 
 
+def lance_vers_un_fichier(commande, env, tmp_path):
+    """Un programme de Windows lancé, sa sortie dans un fichier : dans un tube, les services de Wine qui en héritent
+    retarderaient sa fin."""
+    sortie = str(tmp_path / "sortie.txt")
+    with open(sortie, "wb") as f:
+        r = subprocess.run([WINE, *commande], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL, env=env, timeout=120)
+    with open(sortie, "rb") as f:
+        return r.returncode, texte(f.read())
+
+
 def banc_fils(d, nom):
     """Le banc compilé pour Windows : avec l'une des trois fonctions, ou, sans nom connu, avec std::thread(f).detach()."""
     options, sources, libs = FILS_DETACHES.get(nom, ([], [], []))
@@ -1669,6 +1680,25 @@ def test_un_fil_detache_tourne_toujours(tmp_path, prefixe, nom):
         if (r.returncode, out.split()) != (0, ["200", "200"]):
             mauvais.append((k, r.returncode, out.strip()))
     assert not mauvais, (len(mauvais), mauvais[:5])
+
+
+# --- l'environnement d'un programme lancé par l'outil ----------------------------------------------------------------------------
+
+def test_l_environnement_d_un_programme(tmp_path, prefixe):
+    """Ce que l'outil donne à un programme qu'il lance (src/process.cpp), sous Windows : des variables de plus, qui remplacent
+    celles du même nom quelle que soit leur casse, et des dossiers en tête du PATH, que Windows écrit parfois « Path »."""
+    exe = str(tmp_path / "banc_processus.exe")
+    r = subprocess.run([GXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", "-static", "-o", exe, BANC_PROCESSUS, *SOURCES_PROCESSUS],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    env = dict(prefixe, BANC_HERITEE="héritée", LC_ALL="C.UTF-8")   # sans elle, Wine lirait la variable d'ici dans une autre page de codes
+    code, out = lance_vers_un_fichier([exe], env, tmp_path)
+    assert code == 0, out
+    # Le PATH de ce Windows, tel que le programme lancé sans rien de plus le voit.
+    code, chemin = lance_vers_un_fichier([exe, "--dit", "PATH"], env, tmp_path)
+    assert code == 0 and chemin.startswith("PATH=") and chemin.endswith(" (1)\n"), chemin
+    # Le banc récrit ce que l'enfant a écrit : chaque fin de ligne y gagne un « \r » de plus.
+    assert out.replace("\r", "") == environnement_attendu(chemin[len("PATH="):-len(" (1)\n")], ";")
 
 
 # --- la fenêtre --------------------------------------------------------------------------------------------------------------
