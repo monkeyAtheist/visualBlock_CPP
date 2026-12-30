@@ -23,7 +23,8 @@ import { headersFor } from './headers.js';
 import { enclosing, includes } from './outline.js';
 import { headersOf as headersIn, missingHeaders } from './libcall.js';
 import { libraryNames } from './libdata.js';
-import { droppedIn, librariesOf, openNamed, searchLibraries, whenLibraries } from './libraries.js';
+import { droppedIn, librariesOf, openNamed, searchLibraries, showSnippets, whenLibraries } from './libraries.js';
+import { commentKey, hereItems, insertItems } from './aidmenu.js';
 import { askConfirm, askText, showMenu, toast } from './dialogs.js';
 import { helpButton } from './help.js';
 import { extensionOf, lastPart } from './skeletons.js';
@@ -185,6 +186,7 @@ function build(page) {
     },
     onCaret: () => caret(page),
     onDrop: (text, at) => droppedIn(page, text, at),
+    onKey: (e) => isSource(page.file) && commentKey(page, e),
   });
   const find = findBar(code);
   const root = h('div', { class: 'fp' },
@@ -199,6 +201,13 @@ function build(page) {
   // Ctrl+clic sur un nom : sa définition, comme F12.
   code.input.addEventListener('click', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && code.input.selectionStart === code.input.selectionEnd) gotoDefinition(page);
+  });
+  // Le menu du navigateur, qui corrige l'orthographe, reste à Maj + clic droit.
+  code.input.addEventListener('contextmenu', (e) => {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    closeEditorPopups();
+    showMenu(e.clientX, e.clientY, contextMenu(page), { onClose: () => code.input.focus({ preventScroll: true }) });
   });
   index();
   return view;
@@ -332,6 +341,7 @@ const ACTIONS = {
     const name = nameAt(page.view.code.text(), page.view.input.selectionStart);
     if (!name.word || !(await openNamed(page, name))) searchLibraries(name.word);
   },
+  snippets: (page) => isSource(page.file) && showSnippets(),
   uses: (page) => {
     const { code, input } = page.view;
     const text = code.text();
@@ -370,10 +380,31 @@ export function fileKey(e) {
     : mod && key === 'f' ? 'findAll'
       : e.key === 'F3' && !mod ? (e.shiftKey ? 'previous' : 'next')
         : e.key === 'F12' && !mod ? (e.shiftKey ? 'uses' : 'definition')
-          : e.key === 'F1' && e.shiftKey && !mod ? 'library' : null;
+          : e.key === 'F1' && e.shiftKey && !mod ? 'library'
+            : e.ctrlKey && e.altKey && !e.shiftKey && (key === 'i' || e.code === 'KeyI') ? 'snippets' : null;
   if (!name) return e.key === 'Escape' && page.view.find.close();
   fileCommand(name);
   return true;
+}
+
+const item = (name, label, hint, disabled = false) => ({ key: 'm-file-' + name, label, hint, disabled, action: () => fileCommand(name) });
+
+// Le clic droit dans le texte : ce que le curseur désigne, le presse-papiers, ce qu'on peut insérer.
+function contextMenu(page) {
+  const { code, input } = page.view;
+  const chosen = input.selectionStart !== input.selectionEnd;
+  const source = isSource(page.file);
+  const named = !chosen && !!nameAt(code.text(), input.selectionStart).word;
+  return [
+    ...(source ? hereItems(page) : []),
+    ...(source && named ? [item('definition', 'Aller à la définition', 'F12'), item('library', 'Sa fiche de bibliothèque', 'Maj+F1'), item('uses', 'Chercher ses usages', 'Maj+F12')] : []),
+    '-',
+    item('cut', 'Couper', 'Ctrl+X', !chosen), item('copy', 'Copier', 'Ctrl+C', !chosen), item('paste', 'Coller', 'Ctrl+V'),
+    '-',
+    source ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
+    item('comment', 'Commenter, décommenter', 'Ctrl+:', code.plain),
+    chosen ? item('findAll', 'Rechercher dans le projet…', 'Ctrl+Maj+F') : null,
+  ].filter((it, k) => it && !(it === '-' && !k));
 }
 
 // Ce que le menu « Édition » propose quand un fichier est affiché ; null sinon.
@@ -382,7 +413,6 @@ export function fileEditMenu() {
   if (!page) return null;
   const { code, input } = page.view;
   const chosen = input.selectionStart !== input.selectionEnd;
-  const item = (name, label, hint, disabled = false) => ({ key: 'm-file-' + name, label, hint, disabled, action: () => fileCommand(name) });
   return [
     { ...item('undo', 'Annuler', 'Ctrl+Z', !code.canUndo), key: 'm-undo' },
     { ...item('redo', 'Rétablir', 'Ctrl+Y', !code.canRedo), key: 'm-redo' },
@@ -402,6 +432,7 @@ export function fileEditMenu() {
     item('uses', 'Chercher ses usages', 'Maj+F12'),
     item('library', 'Sa fiche de bibliothèque', 'Maj+F1', !isSource(page.file)),
     '-',
+    isSource(page.file) ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
     {
       key: 'm-file-lines', label: 'Lignes',
       items: [

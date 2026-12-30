@@ -2,10 +2,18 @@
 // ses paramètres, et les #include qui manquent au fichier. Pur, sans DOM : essayé sous Node (tests/code.test.mjs).
 //
 // Une fiche (web/bib/*.json, que fait tools/bibliotheques.py) : { name, kind, returns, sig, insert, header, what, more, params }.
+// Un extrait de code (snippets.js) en est une aussi, dont les champs et le texte peuvent dépendre du fichier où l'on est.
 
 import { includes } from './outline.js';
 
-// Les paramètres d'une fiche : { name, type, what, start (la valeur d'office), options, presets, map, when, path }.
+// La fiche telle qu'elle vaut là où l'on est (around, snippets.js).
+export function entryAt(entry, around) {
+  const of = (v) => (typeof v === 'function' ? v(around) : v);
+  return entry.kind === 'snippet' ? { ...entry, around, insert: of(entry.insert), params: (entry.params || []).map(([name, type, what, start, more]) => [name, type, what, of(start), more]) } : entry;
+}
+
+// Les paramètres d'une fiche : { name, type, what, start (la valeur d'office), label, options, presets, map, when, path, pick,
+// lines, keep }.
 export const paramsOf = (entry) => (entry.params || []).map(([name, type, what, start, more]) => ({ name, type, what, start, ...more }));
 
 // Ce qui s'appelle, et rend une valeur que l'on peut garder.
@@ -16,22 +24,30 @@ export const givesValue = (entry) => isCall(entry) && !!entry.returns && !/^(voi
 const valueOf = (p, values) => (Object.hasOwn(values, p.name) ? String(values[p.name]).trim() : p.start);
 export const isUsed = (p, params, values) => !p.when || valueOf(params.find((x) => x.name === p.when[0]) || p, values) === p.when[1];
 
+// Ce que valent ses champs : { nom: texte }.
+const filled = (entry, values) => Object.fromEntries(paramsOf(entry).map((p) => [p.name, valueOf(p, values)]));
+
+// Où sera le curseur dans un extrait, ou ce qui était sélectionné.
+export const HOLE = '{{|}}';
+const withoutHole = (text) => text.replace(/[ \t]*\{\{\|\}\}/g, '');
+
 // L'appel, tel que la fiche l'écrit. Un champ vidé s'en va s'il est le dernier de sa parenthèse (un argument facultatif) ;
-// ailleurs, il reprend sa valeur d'office.
-export function callText(entry, values = {}) {
+// ailleurs, il reprend sa valeur d'office. hole : garde la marque de l'endroit où l'on écrira.
+export function callText(entry, values = {}, hole = false) {
+  if (entry.make) return hole ? entry.make(filled(entry, values), entry.around) : withoutHole(entry.make(filled(entry, values), entry.around));
   const params = paramsOf(entry);
-  const fill = (text, deep) => text.replace(/\{\{(\w+)\}\}/g, (all, name) => {
+  const fill = (text, deep) => text.replace(/\{\{([^{}|]+)\}\}/g, (all, name) => {
     const p = params.find((x) => x.name === name);
     if (!p) return all;
-    const said = valueOf(p, values) || p.start;
+    const said = valueOf(p, values) || (entry.own ? '' : p.start);         // d'un extrait à soi, un champ vidé est vide
     return p.map && Object.hasOwn(p.map, said) && deep < 3 ? fill(p.map[said], deep + 1) : said;
   });
   let text = entry.insert ?? entry.name;
   for (const p of [...params].reverse()) {
     if (p.map || valueOf(p, values)) continue;
-    text = text.replace(new RegExp(`(,\\s*|(?<=\\())\\{\\{${p.name}\\}\\}(?=\\s*\\))`), '');
+    if (/^\w+$/.test(p.name)) text = text.replace(new RegExp(`(,\\s*|(?<=\\())\\{\\{${p.name}\\}\\}(?=\\s*\\))`), '');
   }
-  return fill(text, 0);
+  return hole ? fill(text, 0) : withoutHole(fill(text, 0));
 }
 
 // Comme une instruction : « cible = appel; ».
@@ -147,26 +163,47 @@ export function withIncludes(text, change, headers) {
 
 // Les changements qui insèrent une fiche à la sélection [a, b[. Sur une ligne vide, ou après une instruction, l'appel est une
 // instruction, avec sa cible et son point-virgule ; au milieu d'une expression, il n'est que l'appel. reached : les en-têtes que
-// le fichier a déjà par ceux du projet.
+// le fichier a déjà par ceux du projet. Un extrait peut entourer ce qui est choisi (HOLE), ou avoir sa place à lui (edits) ;
+// null : il ne l'a pas ici.
 export function insertion(text, a, b, entry, values = {}, target = '', reached = []) {
+  if (entry.edits) return entry.edits(text, a, b, filled(entry, values), entry.around);
+  const snippet = entry.kind === 'snippet';
+  let body = snippet ? callText(entry, values, true) : '';
+  let around = '';                                                            // les lignes qu'il entoure
+  if (b > a && body.includes(HOLE)) {
+    if (!text.slice(text.lastIndexOf('\n', a - 1) + 1, a).trim()) a = text.lastIndexOf('\n', a - 1) + 1;
+    if (text[b - 1] === '\n') b--;
+    around = text.slice(a, b);
+  }
   const bol = text.lastIndexOf('\n', a - 1) + 1;
   const eol = text.indexOf('\n', b) < 0 ? text.length : text.indexOf('\n', b);
   const before = text.slice(bol, a);
   const alone = /(^|[;{}])\s*$/.test(before) && !text.slice(b, eol).trim();
-  let body = alone ? statement(entry, values, target) : callText(entry, values);
-  if (!text.trim()) {
-    body = whole(entry, body);
-    return [{ from: 0, to: text.length, text: body, a: body.length, b: body.length }];
-  }
+  if (!snippet) body = alone ? statement(entry, values, target) : callText(entry, values);
+  if (!text.trim()) return [{ from: 0, to: text.length, ...settled(whole(entry, body), 0) }];
   body = body.replace(LEAD, '');
   const bare = alone && !before;                                              // au bord d'une ligne vide
-  const indent = bare ? indentHere(text, bol) : indentOf(text, a) + (/\{\s*$/.test(before) ? '    ' : '');
+  const indent = around && !before ? leadOf(around) : bare ? indentHere(text, bol) : indentOf(text, a) + (/\{\s*$/.test(before) ? '    ' : '');
   // Une instruction après une autre, ou plusieurs lignes après du code : elles prennent leur propre ligne.
   const own = before.trim() && (alone || body.includes('\n'));
-  if (/^[ \t]*(\n|$)/.test(text.slice(b))) body = body.replace(/\n$/, '');       // la fin de sa ligne est déjà là
-  body = (own ? '\n' + indent : bare ? indent : '') + body.replace(/\n(?=[^\n])/g, '\n' + indent);
+  if (/^[ \t]*\n/.test(text.slice(b))) body = body.replace(/\n$/, '');       // la fin de sa ligne est déjà là
+  body = (own ? '\n' + indent : bare ? indent : '') + body.replace(/\n(?=[^\n#])/g, '\n' + indent);      // une directive reste au bord
   const from = own ? a - /[ \t]*$/.exec(before)[0].length : a;
-  return withIncludes(text, { from, to: b, text: body }, missingHeaders(text, headersOf(entry), reached));
+  return withIncludes(text, { from, to: b, ...settled(body, from, around) }, missingHeaders(text, headersOf(entry), reached));
+}
+
+// Le retrait le plus petit de ces lignes.
+const leadOf = (lines) => lines.split('\n').filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)[0]).sort((x, y) => x.length - y.length)[0] || '';
+
+// Le texte d'un extrait, ce qu'il entoure mis à sa place, au retrait de celle-ci ; le curseur y va : { text, a, b }.
+function settled(body, from, around = '') {
+  const at = body.indexOf(HOLE);
+  if (at < 0) return { text: body, a: from + body.length, b: from + body.length };
+  const pad = /[ \t]*$/.exec(body.slice(0, at))[0];
+  const lead = leadOf(around).length;
+  const inner = around.split('\n').map((l, k) => (l.trim() ? (k ? pad : '') + l.slice(Math.min(lead, /^[ \t]*/.exec(l)[0].length)) : '')).join('\n');
+  const caret = from + at + inner.length;
+  return { text: body.slice(0, at) + inner + body.slice(at + HOLE.length), a: caret, b: caret };
 }
 
 // Dans un fichier vide, tout s'écrit : ses #include, puis le code.

@@ -1,6 +1,7 @@
-// libraries.js — l'explorateur de bibliothèques C/C++ : la boîte à outils d'un fichier de code (toolbox.js). L'arbre des fiches
-// (libdata.js), après celles des fonctions du projet, et leur recherche. Un clic ouvre la fiche, à droite (libsheet.js) ; un
-// double-clic insère l'appel au curseur ; on peut aussi le glisser dans le texte.
+// libraries.js — l'explorateur de bibliothèques C/C++ : la boîte à outils d'un fichier de code (toolbox.js). Un arbre : les
+// fonctions du projet, les extraits de code (snippets.js, ownsnippets.js), les convertisseurs (aidsheet.js), puis les fiches des
+// bibliothèques (libdata.js) ; et leur recherche. Un clic ouvre la fiche, à droite (libsheet.js) ; un double-clic insère l'appel
+// au curseur ; on peut aussi le glisser dans le texte.
 
 import { h } from './util.js';
 import { on, activePage } from './store.js';
@@ -9,8 +10,11 @@ import { section, sectionOpen, keepSection } from './sections.js';
 import { setPanel, foldPanel } from './panels.js';
 import { headerFunctions, includeName, isSource, knownStamp, speaksC } from './codeindex.js';
 import { librariesFor, searchEntries, entriesNamed, entryNamed } from './libdata.js';
-import { ownEntry, callText } from './libcall.js';
-import { KINDS, openEntry, shownEntry, insertEntry, dropped } from './libsheet.js';
+import { ownEntry, callText, entryAt } from './libcall.js';
+import { snippetsFor } from './snippets.js';
+import { ownEntries, snippetsError } from './ownsnippets.js';
+import { CONVERTERS } from './aidsheet.js';
+import { KINDS, aroundOf, openEntry, shownEntry, insertEntry, dropped } from './libsheet.js';
 
 const MOST = 200;            // fiches montrées d'une recherche
 const banks = new Map();     // langue (« c », « cpp ») → { libraries, entries }, une fois lues ; ou l'erreur
@@ -70,17 +74,23 @@ function ownGroups(page) {
   return kept.groups;
 }
 
+// Les extraits de code d'un fichier : ceux que l'utilisateur garde, puis ceux de l'outil.
+function snippetGroups(page) {
+  const mine = ownEntries();
+  return [...(mine.length ? [{ name: 'Mes extraits', entries: mine }] : []), ...snippetsFor(speaksC(page))];
+}
+
 // --- Le volet ---------------------------------------------------------------------------------------------
 
 function row(entry, depth, where = '') {
   const [glyph, kind] = KINDS[entry.kind] || ['', ''];
   const el = h('button', {
-    type: 'button', class: 'sym-row bib-row', draggable: 'true', style: { paddingLeft: 12 + depth * 12 + 'px' }, title: [entry.sig || entry.name, entry.what || kind].join('\n'),
+    type: 'button', class: 'sym-row bib-row' + (/snippet|converter/.test(entry.kind) && !/main$/i.test(entry.name) ? ' said' : ''), draggable: String(entry.kind !== 'converter'), style: { paddingLeft: 12 + depth * 12 + 'px' }, title: [entry.sig || entry.name, entry.what || kind].join('\n'),
     onclick: () => openEntry(entry),
     ondblclick: () => insertEntry(entry),
     ondragstart: (e) => {
       dragged = entry;
-      e.dataTransfer.setData('text/plain', callText(entry));
+      e.dataTransfer.setData('text/plain', callText(entryAt(entry, aroundOf(codePage()))));
       e.dataTransfer.effectAllowed = 'copy';
     },
     ondragend: () => {
@@ -123,16 +133,20 @@ const contents = (group, key, depth) => [
 
 function tree(page, bank) {
   const mine = ownGroups(page);
+  const snippets = snippetGroups(page);
+  const all = (groups) => groups.reduce((n, g) => n + g.entries.length, 0);
   const top = (name, key, total, group) => section(key, name, { open: false, detail: count(total), fill: () => contents(group, key, 0) });
   return [
-    mine.length ? top('Ce projet', 'bib-projet', mine.reduce((n, g) => n + g.entries.length, 0), { groups: mine }) : null,
+    mine.length ? top('Ce projet', 'bib-projet', all(mine), { groups: mine }) : null,
+    top('Extraits', 'bib-extraits', all(snippets), { groups: snippets }),
+    top('Convertisseurs', 'bib-convertisseurs', CONVERTERS.length, { entries: CONVERTERS }),
     ...bank.libraries.map((l) => top(l.name, 'bib-' + l.name, l.count, l)),
   ];
 }
 
 function results(page, bank, query) {
-  const mine = ownGroups(page).flatMap((g) => g.entries);
-  const found = searchEntries([...mine, ...bank.entries], query);
+  const mine = [...ownGroups(page), ...snippetGroups(page)].flatMap((g) => g.entries);
+  const found = searchEntries([...mine, ...CONVERTERS, ...bank.entries], query);
   if (!found.length) return [h('div', { class: 'empty-note' }, 'Rien de ce nom.')];
   return [
     ...found.slice(0, MOST).map((e) => row(e, 0, e.path[e.path.length - 1])),
@@ -144,7 +158,7 @@ function draw(root, query) {
   const page = codePage();
   const bank = librariesOf(page);
   ownGroups(page);
-  const key = JSON.stringify([languageOf(page), page.project, page.file, !!bank, query, own.get(page.project).version]);
+  const key = JSON.stringify([languageOf(page), page.project, page.file, !!bank, query, own.get(page.project).version, ownEntries().map((e) => e.name + e.code), snippetsError()]);
   if (drawn.key === key && drawn.root?.parentNode === root) return mark();
   const top = root.scrollTop;
   const same = drawn.query === query && drawn.root?.parentNode === root;
@@ -171,6 +185,15 @@ export function searchLibraries(text) {
   field.select();
 }
 
+// Montre les extraits de code, leur section ouverte et sous la main : les flèches y vont.
+export function showSnippets() {
+  searchLibraries('');
+  const title = document.querySelector('#palette [data-key="sec-bib-extraits"] .sec-title');
+  if (title?.getAttribute('aria-expanded') === 'false') title.click();
+  title?.scrollIntoView({ block: 'nearest' });
+  title?.focus();
+}
+
 // La fiche du nom où est le curseur, ouverte à droite ; vrai si une bibliothèque, ou un en-tête du projet, l'a.
 // Une méthode que plusieurs classes ont (push_back), ou un nom qui n'est que celui d'une méthode : leur liste, à gauche.
 export async function openNamed(page, { word, qualifier = '', member = false }) {
@@ -190,9 +213,9 @@ export function droppedIn(page, text, at) {
 }
 
 export function initLibraries() {
-  addToolbox({ id: 'bibliotheques', title: 'Bibliothèques C/C++', search: 'Rechercher une fonction, un type', when: () => !!codePage(), draw });
+  addToolbox({ id: 'bibliotheques', title: 'Bibliothèques et outils', search: 'Rechercher une fonction…', when: () => !!codePage(), draw });
   on('library-entry', mark);
-  on('file-symbols', () => codePage() && renderToolbox());
+  for (const evt of ['file-symbols', 'snippets']) on(evt, () => codePage() && renderToolbox());
   // Les flèches vont du champ de recherche à la liste, et d'une ligne à l'autre ; Entrée, depuis la recherche, ouvre la première.
   document.getElementById('palette-panel').addEventListener('keydown', (e) => {
     if (!codePage() || e.ctrlKey || e.altKey || e.metaKey) return;

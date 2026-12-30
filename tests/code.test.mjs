@@ -2,7 +2,8 @@
 // deux textes et l'annulation (web/js/edithistory.js), chercher et remplacer (web/js/search.js), ce qu'un texte C ou C++
 // définit et où mène « Aller à la définition » (web/js/outline.js), les branches d'un #if (web/js/cpp.js, macrocheck.js),
 // ce qu'un fichier neuf contient (web/js/skeletons.js), ce qu'écrit une fiche de l'explorateur de bibliothèques et où
-// (web/js/libcall.js), les fiches elles-mêmes (web/bib/*.json) et leur recherche (web/js/libdata.js).
+// (web/js/libcall.js), les fiches elles-mêmes (web/bib/*.json) et leur recherche (web/js/libdata.js), les convertisseurs
+// (web/js/converters.js) et les extraits de code (web/js/snippets.js), que compile aussi tests/test_extraits.py.
 //
 //     node tests/code.test.mjs     (lancé par tests/test_code_textuel.py)
 import assert from 'node:assert/strict';
@@ -18,16 +19,18 @@ const { problems } = await import('../web/js/macrocheck.js');
 const { SKELETONS, skeletonFiles, classOf, identOf } = await import('../web/js/skeletons.js');
 const lib = await import('../web/js/libcall.js');
 const { prepare, searchEntries, entryNamed, libraryNames } = await import('../web/js/libdata.js');
+const conv = await import('../web/js/converters.js');
+const extraits = await import('../web/js/snippets.js');
 
 // Un texte où « | » est le curseur, ou deux « | » les bords de la sélection.
-const lu = (texte) => {
-  const a = texte.indexOf('|');
-  const b = texte.indexOf('|', a + 1);
-  const net = texte.replaceAll('|', '');
+const lu = (texte, bord = '|') => {
+  const a = texte.indexOf(bord);
+  const b = texte.indexOf(bord, a + 1);
+  const net = texte.replaceAll(bord, '');
   return [net, a, b < 0 ? a : b - 1];
 };
 const applique = (texte, c) => texte.slice(0, c.from) + c.text + texte.slice(c.to);
-const ecrit = (texte, a, b) => texte.slice(0, a) + '|' + (b > a ? texte.slice(a, b) + '|' : '') + texte.slice(b);
+const ecrit = (texte, a, b, bord = '|') => texte.slice(0, a) + bord + (b > a ? texte.slice(a, b) + bord : '') + texte.slice(b);
 // Un geste, de l'état d'avant à celui d'après ; null : il ne fait rien.
 const geste = (avant, fait) => {
   const [t, a, b] = lu(avant);
@@ -451,4 +454,126 @@ namespace geo { double aire(const P &, unsigned, long long n); }
   assert.deepEqual([noms({ c: true }).get('fopen').params, noms({ c: true }).has('sort')], [['const char * filename', 'const char * mode'], false]);
 }
 
-console.log('code : gestes, annulation, recherche, symboles, définitions, branches, modèles, bibliothèques');
+// --- Les convertisseurs -------------------------------------------------------------------------------------
+
+{
+  // Une couleur : chaque écriture se relit, dans la même écriture.
+  const { readColor, writeColor, colorAt, COLOR_FORMATS } = conv;
+  const orange = { r: 255, g: 136, b: 0, a: 255 };
+  const ecritures = COLOR_FORMATS.map(([id]) => writeColor(orange, id));
+  assert.deepEqual(ecritures, ['#FF8800', '0xFF8800', '0xFFFF8800', '16746496', 'rgb(255, 136, 0)', 'rgba(255, 136, 0, 1)', '255, 136, 0', '255, 136, 0, 255', '{ 255, 136, 0, 255 }',
+    '1.000f, 0.533f, 0.000f, 1.000f', 'RGB(255, 136, 0)', 'QColor(255, 136, 0)']);
+  COLOR_FORMATS.forEach(([id], k) => assert.deepEqual(readColor(ecritures[k]), { ...orange, format: id }, id));
+  const voile = { ...orange, a: 128 };
+  for (const id of ['#', '0xa', 'rgba', 'list4', 'brace', 'float', 'QColor']) assert.equal(readColor(writeColor(voile, id)).a, 128, id);
+  assert.deepEqual(['#f80', 'RGB(255,136,0)', '(SDL_Color){ 255, 136, 0, 255 }', '1, 0.5333, 0.f'].map((t) => { const c = readColor(t); return [c.r, c.g, c.b]; }), Array(4).fill([255, 136, 0]));
+  assert.deepEqual(['', 'bleu', '#12345', '256, 0, 0', 'RGB(1, 2)', '1.5, 0, 0', '99999999', 'RGB 1, 2, 3'].map(readColor), Array(8).fill(null));
+  const ligne = '  fond = "#FF8800"; bord = 0x336699; n = 0x12345;';
+  assert.deepEqual([4, 12, 18].map((a) => colorAt(ligne, a)?.from), [undefined, 10, undefined]);
+  assert.deepEqual([colorAt(ligne, 13).sure, colorAt(ligne, ligne.indexOf('336')).sure, colorAt(ligne, ligne.indexOf('12345'))], [true, false, null]);
+}
+
+{
+  // Un nombre : ce que vaut un calcul du C, sur tant de bits, et ce qui ne se lit pas.
+  const { readNumber, numberForms, numberAt, bitsShown, bitsFor } = conv;
+  const vaut = (t, bits) => { const { value, error } = readNumber(t, bits); return error === undefined ? Number(value) : error; };
+  const sommes = { '0xF0 | 3': 243, '1 << 5': 32, '~0x0F': -16, "'A' + 1": 66, '41h': 65, '1010b': 10, "1'000'000": 1000000, '017': 15, '(40 + 2) * 10 - 7 / 2': 417, '-5 % 3': -2, '7 & 3 ^ 1': 2, '0xFFu': 255, "'\\n'": 10, 'rol(0x80000001, 1)': 3, 'ror(3, 1)': 2147483649, 'gray(0b1101)': 9 };
+  assert.deepEqual(Object.keys(sommes).map((t) => vaut(t)), Object.values(sommes));
+  assert.equal(vaut('rol(0x81, 4)', 8), 0x18);
+  assert.equal(vaut('3.14'), 0x4048F5C3);
+  assert.equal(readNumber('1,5e3').real, 1500);
+  for (const t of ['1 +', '(1', '1 / 0', '08', '0xZZ', '2 3', '1 << 300', 'abc', '* 2']) assert.equal(typeof vaut(t), 'string', t);
+  assert.equal(readNumber('  ').error, '');
+  const formes = (v, o) => Object.fromEntries(numberForms(v, o).map((f) => [f.id, f.text]));
+  assert.deepEqual(formes(-2n, { bits: 16, signed: true, marks: true }), { dec: '-2', hex: '0xFFFE', bin: "0b1111'1111'1111'1110", oct: '0177776', big: '0xFF, 0xFE', little: '0xFE, 0xFF', gray: "0b1000'0000'0000'0001", mirror: "0b0111'1111'1111'1111" });
+  assert.deepEqual([formes(65n, { bits: 8 }).char, formes(-2n, { bits: 8 }).dec, formes(0x4048F5C3n).real, formes(1n << 63n, { bits: 64, signed: true }).dec], ["'A'", '254', '3.14f', '(-9223372036854775807LL - 1)']);
+  assert.deepEqual([bitsShown('0xFF'), bitsShown('0x12345'), bitsShown('300'), bitsShown('5000000000'), bitsFor(300n), bitsFor(-129n), bitsFor(1n << 64n)], [8, 32, 32, 64, 16, 16, 0]);
+  const ligne = "x1 = 0x1F + 42u; c = 'b'; v2 = 1.5f;";
+  assert.deepEqual(['1F', '42', "'b'", '1.5', 'x1', 'v2'].map((m) => numberAt(ligne, ligne.indexOf(m) + 1)?.text), ['0x1F', '42u', "'b'", '1.5f', undefined, undefined]);
+}
+
+{
+  // Des caractères, dans les deux sens, sous quatre codages.
+  const { valuesOf, textOf, writeValues, readValues, cString, characterTable, searchCharacters, ENCODINGS } = conv;
+  for (const [id] of ENCODINGS) assert.equal(textOf(readValues(writeValues(valuesOf('Été 5 €', id), 'hex', ', '), id), id), 'Été 5 €', id);
+  assert.deepEqual(valuesOf('é€', 'utf8'), [0xC3, 0xA9, 0xE2, 0x82, 0xAC]);
+  assert.deepEqual([valuesOf('é€', 'ansi'), valuesOf('→', 'ansi'), valuesOf('😀', 'utf16'), valuesOf('😀', 'code')], [[0xE9, 0x80], null, [0xD83D, 0xDE00], [0x1F600]]);
+  assert.equal(textOf([0xC3], 'utf8'), null);
+  assert.equal(cString('Été "\\"\n', 'utf8'), '"\\303\\211t\\303\\251 \\"\\\\\\"\\n"');
+  assert.equal(textOf(readValues(cString('Été "5"\t', 'utf8'), 'utf8'), 'utf8'), 'Été "5"\t');
+  assert.equal(cString('é', 'utf16'), 'L"\\u00E9"');
+  assert.deepEqual(readValues("{ 65, 0x42 43h; 'D' 0b1000101 007 U+46 }"), [65, 66, 67, 68, 69, 7, 70]);
+  assert.deepEqual([readValues('65, zz'), readValues('-1'), readValues('')], [null, null, []]);
+  const table = characterTable(true);
+  assert.deepEqual([characterTable(false).length, table.length, table[10].text, table[65].text, table[0xE9].shown, table[39].text], [128, 256, "'\\n'", "'A'", 'é', "'\\''"]);
+  assert.deepEqual(['A', '0x41', '65', 'tabulation', 'é', 'espace', 'zzz'].map((q) => searchCharacters(table, q)[0]?.code), [65, 65, 65, 9, 0xE9, 32, undefined]);
+}
+
+// --- Les extraits de code -----------------------------------------------------------------------------------------
+
+{
+  const { snippetsFor, ownSnippet, fieldsOf, dedent, changeTable, commentSection, bigLetters, functionComment } = extraits;
+  const autour = (o) => ({ file: 'capteurs/ma-sonde.h', project: 'Essai', c: false, text: '', at: 0, date: new Date(2026, 11, 30), kept: { societe: 'Essais & Cie\nLyon', auteur: 'Dupont' }, ...o });
+  const extrait = (nom, c = false) => snippetsFor(c).flatMap((g) => g.entries).find((e) => e.name === nom);
+  // Ce que donne un extrait inséré : le texte, le curseur ou la sélection marqués ; ou pourquoi il n'a pas sa place ici.
+  // Le bord est « ¦ » : ces textes ont des « | ».
+  const insere = (e, avant, valeurs = {}, o = {}) => {
+    const [t, a, b] = lu(avant, '¦');
+    const vif = lib.entryAt(e, autour({ text: t, at: a, ...o }));
+    const suite = lib.insertion(t, a, b, vif, valeurs);
+    if (!suite) return vif.why;
+    const fin = suite[suite.length - 1];
+    return ecrit(suite.reduce(applique, t), fin.a, fin.b, '¦');
+  };
+  const nu = (t) => t.replace('¦', '');
+
+  // L'en-tête d'un fichier : un cadre de 78 colonnes ; une évolution s'y ajoute, d'où que l'on soit, sa version à la suite.
+  const entete = nu(insere(extrait('En-tête de fichier'), '#pragma once¦\n'));
+  const cadre = entete.split('\n').filter((l) => l.startsWith('//'));
+  assert.ok(cadre.length > 10 && cadre.every((l) => [...l].length === 78), entete);
+  assert.ok(entete.includes('   Essais & Cie') && entete.includes('   Lyon') && /30\/12\/26 \| Dupont {5}\|  1\.0\.0  \| Création/.test(entete) && entete.endsWith('\n\n#pragma once\n'));
+  assert.match(insere(extrait('En-tête de fichier'), '¦' + entete), /déjà son en-tête/);
+  assert.match(insere(extrait('Évolution'), 'int a;¦\n'), /pas de tableau/);
+  const long = nu(insere(extrait('Évolution'), entete.replace('once', 'on¦ce'), { description: 'Une correction de la lecture quand la liaison série est coupée' }));
+  assert.deepEqual([changeTable(entete).rows, changeTable(entete).version, changeTable(long).version], [1, '1.0.0', '1.0.1']);
+  assert.ok(long.split('\n').filter((l) => l.startsWith('//')).every((l) => [...l].length === 78) && /Une correction de la lecture quand\s/.test(long) && long.endsWith('#pragma once\n'));
+  assert.ok(insere(extrait('Évolution'), entete.replace('once', 'on¦ce')).includes('on¦ce'));                                    // le curseur ne bouge pas
+  // Celui que CPM écrivait (« Author ») se lit aussi.
+  assert.equal(changeTable(entete.replace('  Auteur  ', '  Author  ')).version, '1.0.0');
+
+  assert.deepEqual([commentSection('Types', 'compact'), commentSection('', 'ligne')], ['/* Types */\n', `//${'='.repeat(78)}\n// Partie\n`]);
+  const [haut, bas] = commentSection('Paramètres', 'encadré').split('\n');
+  assert.ok(haut.length === bas.length && /^\/\*+ Paramètres \*+\/$/.test(haut));
+  const lettres = bigLetters('Té', '#', 'normale', 'lignes').trimEnd().split('\n');
+  assert.deepEqual([lettres.length, lettres.every((l) => /^\/\/ [ #]*$/.test(l)), lettres[0]], [7, true, '// ##### #####']);
+  assert.ok(!bigLetters('AB', '*/', 'petite', 'bloc').slice(2, -3).includes('*/'));                                   // le motif ne referme pas le bloc
+  assert.ok(bigLetters('L', '\\', 'normale', 'lignes').split('\n').every((l) => !l.endsWith('\\')));
+
+  // Le commentaire d'une fonction : d'où que l'on soit dedans, ou au-dessus ; il connaît ses paramètres et ce qu'elle rend.
+  const doc = extrait('Commentaire de fonction');
+  const aire = 'int a;\n\nstatic double aire(double rayon, const char *nom = nullptr)\n{\n    return ra¦yon;\n}\n';
+  assert.equal(insere(doc, aire), 'int a;\n\n/**\n * @brief ¦\n *\n * @param rayon \n * @param nom   \n * @return \n */\nstatic double aire(double rayon, const char *nom = nullptr)\n{\n    return rayon;\n}\n');
+  assert.equal(insere(doc, 'class P {\npublic:\n    ¦\n    void rien();\n};\n'), 'class P {\npublic:\n    \n    /**\n     * @brief ¦\n     */\n    void rien();\n};\n');
+  assert.match(insere(doc, '/** Déjà. */\nint f¦();\n'), /pas encore de commentaire/);
+  assert.match(insere(doc, 'int a¦;\n'), /Placez le curseur/);
+  const [tape, ici] = lu('struct P {\n    /**¦\n    double aire(double r);\n};\n', '¦');
+  const suite = functionComment(tape, ici, [ici - 3, ici]);
+  assert.equal(ecrit(applique(tape, suite), suite.a, suite.b, '¦'), 'struct P {\n    /**\n     * @brief ¦\n     *\n     * @param r \n     * @return \n     */\n    double aire(double r);\n};\n');
+
+  // La garde d'un en-tête prend la place de « #pragma once », sous le commentaire du fichier.
+  assert.equal(insere(extrait('Garde d\'en-tête'), '// Titre\n\n#pragma once\n\nint f¦();\n'), '// Titre\n\n#ifndef MA_SONDE_H\n#define MA_SONDE_H\n\nint f¦();\n\n#endif /* MA_SONDE_H */\n');
+  // Ce qui entoure : la sélection se met à la place du curseur, au retrait de celle-ci.
+  const avec = insere(extrait('Lire un fichier ligne à ligne'), 'int main()\n{\n¦    traite(ligne);¦\n}\n');
+  assert.ok(avec.startsWith('#include <fstream>\n#include <iostream>\n#include <string>\n\nint main()\n{\n    std::ifstream fichier("donnees.txt");\n') && avec.includes('ligne)) {\n        traite(ligne);¦\n    }\n}\n'), avec);
+
+  // Un extrait gardé : ses champs, ceux que l'outil remplit, un champ vidé qui reste vide, ce qui n'en est pas un.
+  const sien = ownSnippet({ name: 'Journal', code: '// {{fichier}} {{Auteur}}\nlog("{{message=départ}}", {{niveau}});\nstd::array<int, 2> a{{1, 2}};\n{{|}}\n#endif // {{garde}} {{message}}\n' });
+  assert.deepEqual(fieldsOf(sien.code), ['fichier', 'Auteur', 'message', 'niveau', 'garde']);
+  const vif = lib.entryAt(sien, autour());
+  assert.deepEqual(lib.paramsOf(vif).map((p) => p.start), ['ma-sonde.h', 'Dupont', 'départ', 'niveau', 'MA_SONDE_H']);
+  assert.equal(insere(sien, '{\n    ¦a();¦\n}\n', { message: '', niveau: '3' }), '{\n    // ma-sonde.h Dupont\n    log("", 3);\n    std::array<int, 2> a{{1, 2}};\n    a();¦\n#endif // MA_SONDE_H \n}\n');
+  assert.equal(dedent('if (a)\n        b();\n    c();\n\n'), 'if (a)\n    b();\nc();\n');
+  assert.equal(dedent('\n    a();\n#if B\n    b();\n#endif'), 'a();\n#if B\nb();\n#endif\n');
+}
+
+console.log('code : gestes, annulation, recherche, symboles, définitions, branches, modèles, bibliothèques, convertisseurs, extraits');

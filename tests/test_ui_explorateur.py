@@ -78,8 +78,8 @@ def sous_mesures(page):
 def test_l_arbre_mene_a_la_fiche(page):
     """Les bibliothèques d'un fichier C++ : le C++, Qt et le C, repliées ; un groupe s'ouvre, un clic montre la fiche."""
     arbre = page.locator(".bib-tree")
-    assert [t.split("\n")[0] for t in arbre.locator(":scope > .sec > .sec-head").all_inner_texts()][:2] == ["Ce projet", "C++"]
-    expect(page.locator("#palette-title")).to_have_text("Bibliothèques C/C++")
+    assert [t.split("\n")[0] for t in arbre.locator(":scope > .sec > .sec-head").all_inner_texts()][:4] == ["Ce projet", "Extraits", "Convertisseurs", "C++"]
+    expect(page.locator("#palette-title")).to_have_text("Bibliothèques et outils")
     assert page.locator(".bib-row").count() == 0
     arbre.locator(".sec-title", has_text=re.compile(r"^C\+\+")).click()
     for nom in ("Algorithmes", "Chercher"):
@@ -151,6 +151,14 @@ def test_les_valeurs_d_un_parametre(page):
     page.locator('[data-key="bib-filename"]').locator("xpath=following-sibling::button").click()
     expect(page.locator(".dialog")).to_contain_text("Choisir un fichier")
     page.keyboard.press("Escape")
+    # La fiche se redessine pendant que le menu est ouvert (une vérification qui arrive) : le choix va au champ qu'elle montre.
+    mode.locator("xpath=following-sibling::button").click()
+    mode.evaluate("(e) => { e.dataset.vieux = 'oui'; }")
+    page.evaluate("() => import('/js/events.js').then((m) => m.emit('file-symbols'))")
+    expect(page.locator('[data-key="bib-mode"][data-vieux]')).to_have_count(0)
+    menu.locator(".menu-item", has_text=re.compile(r'^"wb"')).click()
+    expect(mode).to_have_value('"wb"')
+    expect(page.locator('[data-key="bib-preview"]')).to_have_text('fopen("data.bin", "wb");')
 
 
 def test_glisser_dans_le_texte(page):

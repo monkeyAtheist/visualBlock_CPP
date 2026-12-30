@@ -957,6 +957,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .bib-group, .bib-row { border-radius: 0; padding: 2px 10px 2px 12px; }
 .bib-row { font-size: 12px; cursor: grab; }
 .bib-row > .sym-line { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); }
+.bib-row.said > .sym-name { font: 12.5px var(--font); }
 .bib-group { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 23px; border: 0; background: none; color: var(--ink-2); font-size: 12.5px; text-align: left; }
 .bib-group:hover, .bib-group:focus-visible { background: var(--hover); }
 .bib-group > .sec-fold { margin-right: 3px; }
@@ -970,6 +971,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .insp-facts.bib-facts dd { font-weight: 400; }
 .bib-declared { margin-bottom: 8px; font-size: 12px; }
 .sec-body > .insp-code + .insp-code { margin-top: 6px; }
+.insp-code.lines { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 .insp-facts .bib-code, .bib-value > .field, .field.bib-code { font: 12px var(--mono); }
 .bib-value { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .bib-value > .field { flex: 1 1 auto; width: 100%; min-width: 0; }
@@ -977,6 +979,37 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .bib-list { margin: 0; font-size: 12px; }
 .bib-list dt { font: 11.5px/1.45 var(--mono); overflow-wrap: anywhere; }
 .bib-list dd { margin: 0 0 5px 12px; color: var(--slate); }
+/* La fiche d'un convertisseur (aidsheet.js) : une couleur, un nombre, des caractères. */
+.aid-range { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.aid-range > input { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--ink); }
+.aid-percent { flex: none; width: 44px; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.aid-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 8px 0; }
+.aid-swatches > button { height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 2px; cursor: pointer; }
+.aid-swatches > button:hover, .aid-swatches > button:focus-visible { border-color: var(--ink); }
+.aid-bits { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px 0; margin: 8px 0; }
+.aid-bits > button { height: 20px; padding: 0; border: 1px solid var(--line); border-right-width: 0; background: var(--surface); color: var(--slate); font: 11.5px var(--mono); cursor: pointer; }
+.aid-bits > button.edge { border-right-width: 1px; }
+.aid-bits > button.edge:not(:nth-child(16n)) { margin-right: 4px; }
+.aid-bits > button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.aid-bits > button:hover, .aid-bits > button:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.aid-forms { margin: 4px -6px 0; }
+.aid-form { display: flex; align-items: center; border-radius: 3px; }
+.aid-form:hover, .aid-form:focus-within { background: var(--hover); }
+.aid-value { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; min-width: 0; padding: 3px 6px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.aid-value code { font: 12px var(--mono); overflow-wrap: anywhere; }
+.aid-label { color: var(--slate); font: 11.5px var(--font); }
+.aid-form > .tb { flex: none; width: 24px; height: 22px; padding: 0; visibility: hidden; }
+.aid-form:hover > .tb, .aid-form:focus-within > .tb { visibility: visible; }
+@media (hover: none) { .aid-form > .tb { visibility: visible; } }
+.aid-table { display: grid; grid-template-columns: repeat(12, 1fr); margin-top: 6px; border: solid var(--line-2); border-width: 1px 0 0 1px; }
+.aid-table > button { min-width: 0; height: 21px; padding: 0; border: solid var(--line-2); border-width: 0 1px 1px 0; background: var(--surface); color: var(--ink); font: 12.5px var(--mono); cursor: pointer; }
+.aid-table > button:hover, .aid-table > button:focus-visible { background: var(--hover); }
+.aid-control { color: var(--slate-2); font-size: 9.5px; }
+.aid-table.found { display: block; max-height: 260px; overflow-y: auto; }
+.aid-table > button.wide { display: grid; grid-template-columns: 22px minmax(0, 1fr) 32px 40px; align-items: center; gap: 6px; width: 100%; height: auto; min-height: 24px; padding: 2px 6px; text-align: left; }
+.aid-table > button.wide code { font: 12px var(--mono); }
+.aid-facts { display: flex; gap: 12px; min-height: 18px; margin: 5px 0; color: var(--slate); font-size: 11.5px; }
+.aid-facts code { color: var(--ink); font: 12px var(--mono); }
 .menu.values { max-width: min(460px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow-y: auto; }
 .menu.values .menu-item { align-items: baseline; }
 .menu.values .menu-item > span:first-child { flex: 0 0 auto; min-width: 58px; max-width: 45%; font: 12px var(--mono); overflow-wrap: anywhere; }
@@ -2228,6 +2261,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .dialog-actions .aside { margin-right: auto; }
 .dialog-form .insp-field:first-child { margin-top: 0; }
 .dialog-form .dialog-text { margin-top: 10px; font-size: 12.5px; }
+.dialog-form > .dialog-label + .dialog-label, .dialog-form > .dialog-label + .insp-check { margin-top: 10px; }
 
 /* Fenêtre des instruments (0.30) : la bibliothèque des profils, et la console. Comme une boîte de
    dialogue, en plus grand ; ses champs et ses boutons sont ceux du reste de l'éditeur. */
