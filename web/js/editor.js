@@ -494,6 +494,7 @@ export function attachEditor(input, pre, opts = {}) {
     opts.onInput?.();
   };
   const onKey = (e) => {
+    if (e.isComposing) return;       // les touches d'un accent ou d'un mot qui se compose sont au navigateur
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === ' ' || e.code === 'Space')) {
       e.preventDefault();

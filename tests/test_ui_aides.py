@@ -289,6 +289,22 @@ def test_une_couleur(page):
     expect(fiche(page, "aid-insert")).to_have_text("Insérer")
     fiche(page, "aid-insert").click()
     assert texte(page).startswith("#include <vector>\n#include <QColor>\n") and "    QColor(0, 128, 255, 128)return" in texte(page)
+    # La pipette du navigateur, qui garde l'opacité ; et le presse-papiers.
+    page.locator('.insp-color input[type="color"]').evaluate("(e) => { e.value = '#336699'; e.dispatchEvent(new Event('input')); }")
+    expect(fiche(page, "aid-preview")).to_have_text("QColor(51, 102, 153, 128)")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    fiche(page, "aid-copy").click()
+    expect(page.locator(".toast").last).to_have_text("Copié.")
+    assert page.evaluate("() => navigator.clipboard.readText()") == "QColor(51, 102, 153, 128)"
+
+
+def test_un_convertisseur_depuis_la_recherche(page):
+    """Entrée sur un convertisseur trouvé ouvre sa fiche : il n'a rien à insérer tant qu'on n'y a pas choisi."""
+    avant = texte(page)
+    page.locator("#palette-search").fill("Caractères")
+    page.locator("#palette-search").press("Enter")
+    expect(titre(page)).to_have_text("Caractères")
+    assert texte(page) == avant
 
 
 def test_un_nombre(page):

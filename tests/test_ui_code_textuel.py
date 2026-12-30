@@ -327,7 +327,58 @@ def test_plusieurs_definitions(feuille):
     assert choisi(page) == "lire"
 
 
+def test_la_marge(feuille):
+    """Un clic sur le numéro d'une ligne y mène ; au-dessus de la marge, la molette fait défiler le texte."""
+    page, _ = feuille
+    page.locator(ZONE).fill("".join(f"int v{k};\n" for k in range(1, 200)))
+    page.keyboard.press("Control+Home")
+    page.locator('.fp-line[data-line="7"]').click()
+    ici(page, 7)
+    expect(page.locator(ZONE)).to_be_focused()
+    page.mouse.wheel(0, 1200)                                          # la souris est restée sur la marge
+    expect(page.locator('.fp-line[data-line="7"]')).to_have_count(0)
+    page.locator('.fp-line[data-line="70"]').click()
+    ici(page, 70)
+
+
 # --- écrire -------------------------------------------------------------------------------------------------------------------
+
+def test_un_accent_compose(feuille):
+    """« ^ » puis « e », comme le composent bien des claviers : le mot « être » se défait d'un coup, sans repasser par « ^ » ; une
+    composition abandonnée ne laisse rien à défaire. « Annuler » et « Rétablir » du menu du navigateur sont ceux de la feuille,
+    et « Coller » du menu « Édition » écrit au curseur."""
+    page, _ = feuille
+    zone = page.locator(ZONE)
+    zone.fill("// \nint a;\n")
+    zone.evaluate("(e) => { e.focus(); e.setSelectionRange(3, 3); }")
+    clavier = page.context.new_cdp_session(page)
+
+    def compose(*etapes):
+        for t in etapes:
+            clavier.send("Input.imeSetComposition", {"text": t, "selectionStart": len(t), "selectionEnd": len(t)})
+
+    compose("^", "ê")
+    clavier.send("Input.insertText", {"text": "ê"})
+    page.keyboard.type("tre")
+    expect(zone).to_have_value("// être\nint a;\n")
+    compose("^", "")
+    expect(zone).to_have_value("// être\nint a;\n")
+    page.keyboard.press("Control+z")
+    expect(zone).to_have_value("// \nint a;\n")
+    page.keyboard.press("Control+y")
+    expect(zone).to_have_value("// être\nint a;\n")
+
+    def du_navigateur(sorte):
+        return zone.evaluate("(e, t) => e.dispatchEvent(new InputEvent('beforeinput', { inputType: t, cancelable: true, bubbles: true }))", sorte)
+    assert du_navigateur("historyUndo") is False
+    expect(zone).to_have_value("// \nint a;\n")
+    assert du_navigateur("historyRedo") is False
+    expect(zone).to_have_value("// être\nint a;\n")
+
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.evaluate("() => navigator.clipboard.writeText(' ou\\r\\nne pas être')")
+    menu(page, "edition").locator('[data-key="m-paste"]').click()
+    expect(zone).to_have_value("// être ou\nne pas être\nint a;\n")
 
 def test_les_gestes_du_clavier(feuille):
     """Commenter, monter, descendre, dupliquer, supprimer des lignes, les décaler ; les accolades et les parenthèses se
