@@ -102,7 +102,8 @@ def test_l_ihm_dans_l_editeur(app):
     expect(case).not_to_be_checked()
     expect(page.locator("#face-zone")).to_have_count(0)
     expect(fiche(page, "on")).not_to_be_checked()
-    expect(fiche(page, "hint")).to_have_text("Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.")
+    expect(fiche(page, "hint")).to_have_text("Le programme reste dans la console")
+    expect(fiche(page, "hint")).to_have_attribute("title", "Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.")
     expect(fiche(page, "title")).to_have_count(0)
     case.check()
     expect(page.locator("#face-zone")).to_have_count(1)
@@ -116,7 +117,8 @@ def test_l_ihm_dans_l_editeur(app):
     expect(page.locator("#face-zone .face-zone-tag")).to_have_text(f"Fenêtre du programme, {w} × {h}")
     expect(page.locator("#face-zone .face-zone-grip")).to_have_count(0)                       # « Utiliser » : rien ne se déplace
     expect(fiche(page, "on")).to_be_checked()
-    expect(fiche(page, "hint")).to_contain_text("le programme ouvre cette face-avant dans une fenêtre à lui, sans console, et finit quand on la ferme")
+    expect(fiche(page, "hint")).to_have_text("Dans sa fenêtre, sans console")
+    expect(fiche(page, "hint")).to_have_attribute("title", re.compile("^Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, et finit quand on la ferme"))
     assert (fiche(page, "w").input_value(), fiche(page, "h").input_value(), fiche(page, "x").input_value(), fiche(page, "y").input_value()) == (str(w), str(h), str(x), str(y))
     # Largeur et hauteur côte à côte, gauche et haut dessous : deux lignes, deux colonnes de même largeur (.insp-sides).
     # Lues en une fois : la fiche est redessinée quand l'analyse du VI revient, et un champ lu entre-temps n'y serait plus.

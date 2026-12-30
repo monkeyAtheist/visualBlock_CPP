@@ -18,8 +18,12 @@ import {
 import { codeView } from './codeview.js';
 import { findBar } from './findbar.js';
 import { closeEditorPopups } from './editor.js';
-import { enclosing } from './outline.js';
-import { definitions, headersOf, knownStamp, learnHeaders, namesFor, readTexts } from './codeindex.js';
+import { definitions, headersOf, includeName, isSource, knownStamp, learnHeaders, nameAt, namesFor, reachedHeaders, readTexts, speaksC, textsOf } from './codeindex.js';
+import { headersFor } from './headers.js';
+import { enclosing, includes } from './outline.js';
+import { headersOf as headersIn, missingHeaders } from './libcall.js';
+import { libraryNames } from './libdata.js';
+import { droppedIn, librariesOf, openNamed, searchLibraries, whenLibraries } from './libraries.js';
 import { askConfirm, askText, showMenu, toast } from './dialogs.js';
 import { helpButton } from './help.js';
 import { extensionOf, lastPart } from './skeletons.js';
@@ -90,14 +94,42 @@ async function learn(project, once = false) {
 // Ce que le fichier définit a été relu : la fiche de droite, l'endroit où l'on est, la complétion.
 function symbolsRead(page) {
   namesFor(page);
+  learnLibrary(page);
   caret(page);
   emit('file-symbols', page);
 }
 
+const standardOf = (page) => S.info?.projects.find((p) => p.name === page.project)?.standard;
+
+// Les noms des bibliothèques, pour la complétion : ceux des en-têtes de la norme, et des autres que le fichier inclut.
+function learnLibrary(page) {
+  if (!isSource(page.file)) return;
+  const bank = librariesOf(page);
+  if (!bank) {
+    whenLibraries(page, () => page.view && learnLibrary(page));
+    return;
+  }
+  const c = speaksC(page);
+  const included = [...includes(page.text).map((i) => i.name), ...reachedHeaders(page).names];
+  const key = [c, ...included].join('\n');
+  if (page.library?.key === key) return;
+  page.library = { key, map: libraryNames(bank.entries, { c, included, standard: headersFor({ c, standard: standardOf(page) }).map(([name]) => name) }) };
+}
+
+// Les en-têtes qu'il faut encore inclure pour un nom de la complétion : celui de sa bibliothèque, ou du fichier du projet qui
+// le définit. Un en-tête qui inclut déjà ce fichier-ci ne s'inclut pas en retour.
+function needs(page, n) {
+  const { names, files } = reachedHeaders(page);
+  if (n.entry) return missingHeaders(page.text, headersIn(n.entry), names);
+  if (!n.header || n.header === page.file || files.has(n.header)) return [];
+  if (reachedHeaders({ project: page.project, file: n.header, text: textsOf(page.project).get(n.header) || '' }).files.has(page.file)) return [];
+  return [{ name: includeName(page, n.header), quoted: true }];
+}
+
 // Ce que le texte peut nommer : les VI du projet, les fonctions de ses autres fichiers, ce que celui-ci définit.
 function context(page) {
-  const c = page.context ||= {};
-  const standard = S.info?.projects.find((p) => p.name === page.project)?.standard;
+  const c = page.context ||= { needs: (n) => needs(page, n) };
+  const standard = standardOf(page);
   if (c.info !== S.info) {
     c.info = S.info;
     c.headers = headersOf(page, standard);
@@ -110,7 +142,7 @@ function context(page) {
       }
     }
   }
-  return { vis: c.vis, names: page.names?.map, headers: c.headers, standard, c: extensionOf(page.file) === 'c', file: true };
+  return { vis: c.vis, names: page.names?.map, library: page.library?.map, needs: c.needs, headers: c.headers, standard, c: speaksC(page), file: true };
 }
 
 function splitParams(text) {
@@ -152,6 +184,7 @@ function build(page) {
       index();
     },
     onCaret: () => caret(page),
+    onDrop: (text, at) => droppedIn(page, text, at),
   });
   const find = findBar(code);
   const root = h('div', { class: 'fp' },
@@ -235,14 +268,19 @@ async function gotoLine(page) {
 }
 
 // La définition du nom où est le curseur ; de la définition, sa déclaration ; d'un #include, le fichier. Plusieurs : un menu.
+// Un nom que le projet ne définit pas : sa fiche, si une bibliothèque l'a.
 async function gotoDefinition(page) {
   const { code } = page.view;
   closeEditorPopups();
   try {
-    const { word, include, list } = await definitions(page, code.input.selectionStart);
-    if (include) toast(`<${include}> n'est pas un fichier du projet : c'est un en-tête du système.`);
-    else if (word && !list.length) toast(`« ${word} » n'est pas défini dans les fichiers du projet.`);
-    else if (list.length === 1) jump(page.project, list[0]);
+    const found = await definitions(page, code.input.selectionStart);
+    const { word, include, list } = found;
+    if (include) {
+      searchLibraries(include);
+      toast(`<${include}> est un en-tête du système : ce qu'il apporte est à gauche.`);
+    } else if (word && !list.length) {
+      if (!isSource(page.file) || !(await openNamed(page, found))) toast(`« ${word} » n'est défini ni dans le projet, ni dans les bibliothèques connues.`);
+    } else if (list.length === 1) jump(page.project, list[0]);
     else if (list.length) {
       const box = code.input.getBoundingClientRect();
       const mark = code.root.querySelector('.cf-caret')?.getBoundingClientRect() || box;
@@ -288,6 +326,12 @@ const ACTIONS = {
   previous: (page) => page.view.find.next(true),
   line: gotoLine,
   definition: gotoDefinition,
+  // La fiche du nom où est le curseur ; à défaut, ce que les bibliothèques ont d'approchant.
+  library: async (page) => {
+    if (!isSource(page.file)) return;
+    const name = nameAt(page.view.code.text(), page.view.input.selectionStart);
+    if (!name.word || !(await openNamed(page, name))) searchLibraries(name.word);
+  },
   uses: (page) => {
     const { code, input } = page.view;
     const text = code.text();
@@ -325,7 +369,8 @@ export function fileKey(e) {
   const name = mod && !e.shiftKey ? { f: 'find', h: 'replace', g: 'line' }[key]
     : mod && key === 'f' ? 'findAll'
       : e.key === 'F3' && !mod ? (e.shiftKey ? 'previous' : 'next')
-        : e.key === 'F12' && !mod ? (e.shiftKey ? 'uses' : 'definition') : null;
+        : e.key === 'F12' && !mod ? (e.shiftKey ? 'uses' : 'definition')
+          : e.key === 'F1' && e.shiftKey && !mod ? 'library' : null;
   if (!name) return e.key === 'Escape' && page.view.find.close();
   fileCommand(name);
   return true;
@@ -355,6 +400,7 @@ export function fileEditMenu() {
     item('line', 'Aller à la ligne…', 'Ctrl+G'),
     item('definition', 'Aller à la définition', 'F12'),
     item('uses', 'Chercher ses usages', 'Maj+F12'),
+    item('library', 'Sa fiche de bibliothèque', 'Maj+F1', !isSource(page.file)),
     '-',
     {
       key: 'm-file-lines', label: 'Lignes',

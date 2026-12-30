@@ -12,6 +12,7 @@
 // l'IHM ») : la liste n'écarte que ce qui ne conviendrait à aucun élément, la vérification dit le reste.
 
 import { h } from './util.js';
+import { icon } from './icons.js';
 import { field, select } from './fields.js';
 import { askText, nameError } from './dialogs.js';
 import { proj, projectInfo, openVi, createViWith, viOverloads, reportError } from './store.js';
@@ -97,7 +98,10 @@ export function callbackFields({ project, root, item, kind, name, id = name, com
     });
     return [
       field(event.name, h('div', { class: 'insp-pair' }, list,
-        there ? h('button', { type: 'button', class: 'mini', 'data-key': `${prefix}-${key}-open`, title: `Ouvrir « ${vi} »`, onclick: () => openVi(project, vi).catch(reportError) }, 'Ouvrir') : null), event.hint),
+        there ? h('button', {
+          type: 'button', class: 'mini', 'data-key': `${prefix}-${key}-open`, title: `Ouvrir « ${vi} »`, 'aria-label': `Ouvrir « ${vi} »`,
+          onclick: () => openVi(project, vi).catch(reportError),
+        }, icon('open', 13)) : null), event.hint),
       offered(key) ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, never(key)),
     ];
   };

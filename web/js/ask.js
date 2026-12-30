@@ -6,7 +6,6 @@
 
 import { h } from './util.js';
 import { closeMenu, placeOverlay, installOverlay } from './dialogs.js';
-import { showHelp } from './help.js';
 
 let said = null;   // l'explication que montre la bulle ouverte : un second clic la referme
 
@@ -29,8 +28,11 @@ export function ask(text, { label = '', topic = '', quiet = false } = {}) {
 function open(from, text, topic) {
   const r = from.getBoundingClientRect();
   const bubble = h('div', { class: 'bubble', role: 'note' }, h('p', {}, text),
-    topic ? h('button', { type: 'button', class: 'link', onclick: () => {
+    topic ? h('button', { type: 'button', class: 'link', onclick: async () => {
       closeMenu();
+      // Chargée au clic : l'aide tient au workspace (store.js), et les champs d'une fiche (fields.js), qui se servent de ce
+      // module, s'essaient aussi sans navigateur (tests/editeur.test.mjs).
+      const { showHelp } = await import('./help.js');
       showHelp(topic);
     } }, 'En savoir plus') : null);
   placeOverlay(bubble, r.left - 12, r.bottom + 6);

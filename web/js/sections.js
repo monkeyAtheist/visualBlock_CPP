@@ -21,7 +21,7 @@ try {
 
 export const sectionOpen = (key, open = true) => (kept.has(key) ? kept.get(key) : open);
 
-function keep(key, open) {
+export function keepSection(key, open) {
   kept.set(key, open);
   try {
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
@@ -40,7 +40,7 @@ function head(key, title, body, box, open, right) {
     body.hidden = !now;
     box.classList.toggle('folded', !now);
     button.setAttribute('aria-expanded', String(now));
-    keep(key, now);
+    keepSection(key, now);
   });
   body.hidden = !open;
   box.classList.toggle('folded', !open);
@@ -50,11 +50,16 @@ function head(key, title, body, box, open, right) {
 // Une section : key, sous laquelle on retient si elle est ouverte ; son titre ; ce qu'elle contient.
 //   open    ouverte la première fois (d'office), ou repliée ; ensuite, comme on l'a laissée
 //   detail  en gris à côté du titre, et qui se lit encore quand elle est repliée : un nombre, un état
-//   why     l'explication, derrière un « ? » ; topic : le sujet de l'aide, qu'ouvre un « ? » s'il n'y a pas d'explication
+//   why     l'explication, derrière un « ? » ; topic : le sujet de l'aide, où mène l'explication, ou le « ? » lui-même
 //   tools   des boutons, au bout de la ligne
-export function section(key, title, { open = true, detail = '', why = '', topic = '', tools = [] } = {}, ...children) {
+//   fill    rend ce qu'elle contient, la première fois qu'on l'ouvre : pour une longue liste qui commence repliée
+export function section(key, title, { open = true, detail = '', why = '', topic = '', tools = [], fill = null } = {}, ...children) {
   const box = h('section', { class: 'sec', dataset: { key: 'sec-' + key } });
   const body = h('div', { class: 'sec-body' }, children);
+  if (fill) {
+    if (sectionOpen(key, open)) body.append(...fill());
+    else box.addEventListener('click', () => !body.childNodes.length && !body.hidden && body.append(...fill()));
+  }
   box.append(head(key, [h('span', { class: 'sec-name' }, title), detail ? h('span', { class: 'sec-detail' }, detail) : null], body, box, sectionOpen(key, open),
     [why ? ask(why, { label: title, topic }) : topic ? helpButton(topic, title) : null, tools]), body);
   return box;

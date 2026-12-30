@@ -6,6 +6,7 @@ import { on, activePage, openFile } from './store.js';
 import { pageSymbols, included, textsOf } from './codeindex.js';
 import { includes } from './outline.js';
 import { lastPart, isHeaderName } from './skeletons.js';
+import { renderEntrySheet } from './libsheet.js';
 
 const GLYPH = { function: 'ƒ', class: 'C', struct: 'S', union: 'U', enum: 'E', type: 'T', macro: '#', variable: 'v', field: 'v', value: '=', namespace: '{}' };
 const NAME = {
@@ -42,6 +43,7 @@ function symbolRow(page, s) {
 }
 
 export function renderFileSheet(root, page, titleLine) {
+  if (renderEntrySheet(root, page, titleLine)) return;      // la fiche d'une bibliothèque, ouverte depuis l'explorateur
   root.append(titleLine(lastPart(page.file), 'fichiers', 'Fichiers C/C++'));
   if (!page.loaded) return;
   const all = pageSymbols(page);
