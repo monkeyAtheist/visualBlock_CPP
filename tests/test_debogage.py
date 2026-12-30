@@ -376,6 +376,32 @@ def test_les_reperes(outil):
     assert outil.post("/api/debug/marks", {"project": "Absent", "breaks": [], "probes": []})[0] == 404
 
 
+def test_les_reperes_d_une_classe(outil):
+    """Ceux des membres d'une classe suivent la classe que l'on renomme, et ceux d'une méthode le nom qu'elle prend dans chaque
+    classe qui la redéfinit. Un projet sans repère n'a pas de fichier pour cela."""
+    d = os.path.join(outil.workspace, "DemoHeritage")
+    dbg = Debogueur(outil, "DemoHeritage")
+    with open(os.path.join(d, "types.json"), encoding="utf-8") as f:
+        types = json.load(f)["types"]
+
+    def renomme(ancien, neuf):
+        for t in types:
+            t["name"] = neuf if t["name"] == ancien else t["name"]
+            t["base"] = neuf if t.get("base") == ancien else t.get("base")
+        code, res = outil.post("/api/project/types", {"project": "DemoHeritage", "types": [{k: v for k, v in t.items() if v is not None} for t in types]})
+        assert code == 200, res
+    renomme("Thermocouple", "Sonde")
+    assert not os.path.exists(os.path.join(d, "build", "debug", "reperes.json"))
+    dbg.reperes([{"vi": "Instrument:mesurer", "node": "n1"}, {"vi": "Sonde:mesurer", "node": "n2"}, {"vi": "Main", "node": "n3"}],
+                [{"vi": "Voltmètre:mesurer", "wire": "n1.out"}, {"vi": "Voltmètre:décrire", "wire": "n1.out"}])
+    renomme("Voltmètre", "Multimètre")
+    code, res = outil.post("/api/vi/rename", {"project": "DemoHeritage", "vi": "Instrument:mesurer", "newName": "Instrument:lire"})
+    assert code == 200, res
+    vus = dbg.appelle("GET", "/api/debug/marks?project=DemoHeritage")
+    assert [m["vi"] for m in vus["breaks"]] == ["Instrument:lire", "Sonde:lire", "Main"]
+    assert [m["vi"] for m in vus["probes"]] == ["Multimètre:lire", "Multimètre:décrire"]
+
+
 def test_sans_debogage_rien_a_suivre(outil):
     """Compilé sans « Débogage », le programme n'a pas de quoi s'arrêter : l'outil le dit, et le pas à pas ne fait rien."""
     banc(outil.workspace)
@@ -414,18 +440,20 @@ def test_poser_en_route_arreter(outil):
     assert fin["over"] and fin["vis"]["Main"]["n1w:i"]["v"] >= compte["v"]
 
 
-def test_poser_pendant_la_compilation(outil):
-    """Un point d'arrêt posé pendant que le programme se compile vaut pour ce programme-là ; il s'arrête toujours à son premier
-    bloc si on le lui a demandé."""
+@pytest.mark.parametrize("pause", [False, True])
+def test_poser_pendant_la_compilation(outil, pause):
+    """Un point d'arrêt posé pendant que le programme se compile vaut pour ce programme-là, qui le trouve en partant ; il
+    s'arrête toujours à son premier bloc si on le lui a demandé."""
     d = banc(outil.workspace)
     dossier = os.path.join(d, "build", "debug", "Banc")
     dbg = Debogueur(outil, "Banc")
-    dbg.lance(pause=True)
+    dbg.lance(pause=pause)
     dbg.reperes([{"vi": "Main", "node": "n9"}])
     assert not os.path.exists(os.path.join(dossier, "port")), "le programme est déjà parti : l'essai ne montre rien"
-    st = dbg.attend("paused")
-    assert st["why"] == "pause" and dbg.ou(st) == [("Main", "n2")]      # une constante n'est pas un pas
-    assert dbg.fais("continue")["ok"]
+    if pause:
+        st = dbg.attend("paused")
+        assert st["why"] == "pause" and dbg.ou(st) == [("Main", "n2")]      # une constante n'est pas un pas
+        assert dbg.fais("continue")["ok"]
     assert dbg.ou() == [("Main", "n9")]
 
 
@@ -457,9 +485,13 @@ def test_une_erreur_que_rien_n_attrape(outil):
     assert outil.wait_job()[0]["exitCode"] != 0
 
 
-def test_un_vi_lance_seul(outil):
-    """« Exécuter ce VI », depuis sa face-avant : le même débogage, sur ses diagrammes à lui."""
-    banc(outil.workspace)
+@pytest.mark.parametrize("sorte", ["exe", "dll"])
+def test_un_vi_lance_seul(outil, sorte):
+    """« Exécuter ce VI », depuis sa face-avant : le même débogage, sur ses diagrammes à lui. D'une DLL, dont Filaire ne lance
+    pas le programme qui la charge, c'est ainsi que ses VI se déboguent."""
+    manifeste = os.path.join(banc(outil.workspace), "project.json")
+    with open(manifeste, encoding="utf-8") as f:
+        ecrit(manifeste, {**json.load(f), "type": sorte})
     dbg = Debogueur(outil, "Banc")
     dbg.reperes([{"vi": "Doubler", "node": "n4"}])
     dbg.lance(vi="Doubler", values={"v1": 21})

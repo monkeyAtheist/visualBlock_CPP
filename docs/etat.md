@@ -20,12 +20,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Format des VI | 54 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
 | Exemples | 57 (`examples/`) |
-| Sujets de l'aide | 54 (`web/js/help.js`) |
-| Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 62 fichiers, 55 000 lignes (`resources/`) |
+| Sujets de l'aide | 55 (`web/js/help.js`) |
+| Cœur C++ | 53 fichiers, 41 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 64 fichiers, 57 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 76 fichiers, 45 000 lignes (`web/js/` : 74 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 222 suites pytest, 3 200 essais, 138 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 85 fichiers, 47 000 lignes (`web/js/` : 83 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 227 suites pytest, 3 300 essais, 142 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2380,6 +2380,40 @@ captures du mode d'emploi se font depuis dans une fenêtre plus haute (`FENETRE`
 Trouvé au passage, et corrigé : dans la barre de la face-avant d'un VI qui n'est pas le VI principal, le mot « null »
 s'affichait à la place de la case « IHM du programme » (présent dans la 0.62.0).
 
+## Après la 0.62, pas encore dans une version : déboguer sur le diagramme
+
+Demandé le 30 décembre 2026 (17 h 04 UTC), en tête d'un message que six chantiers se partagent : « il faudrait ajouter la
+possibilité de faire du debug à la façon de labview ou l'on peut poser un breakpoint sur un fil ou une structure pour faire
+du debug, mettre une sonde ou passer la souris sur un fil pour analyser la variable etc... ». `docs/debogage.md` garde ses
+mots, ce qui lui a été annoncé et les décisions. Fait sur une branche à part, sans changer le numéro de version ni aucun
+format :
+- **des points d'arrêt** sur un bloc, une structure ou un fil, au clic droit ou par F9, posés et retirés pendant que le
+  programme se compile, tourne ou attend, sans recompiler ; décoché, l'un d'eux reste à sa place sans arrêter ;
+- **arrêté**, le programme attend, toutes ses tâches avec lui ; le VI s'ouvre sur le bloc où il en est. Continuer (F5 ou F8),
+  bloc suivant (F10), entrer (F11), sortir (Maj+F11) ; la pile des appels, chacun avec ses valeurs ; F8 met en pause ;
+- **les valeurs** : la souris sur un fil dit son nom, son type, la dernière valeur passée et combien de fois, même après la
+  fin du programme ; une sonde la garde affichée, sur la feuille et dans l'onglet « Débogage », en bas ;
+- pour un VI exécuté seul depuis sa face-avant et pour un programme à fenêtre aussi ; une erreur que rien n'attrape montre
+  le bloc d'où elle part.
+
+Le programme compilé avec « Débogage » fait tout cela lui-même (`resources/fl_debug.h`, `debug_transport.cpp`) : ni gdb, ni
+rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'est différente.
+
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
+(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 73 essais) ; les 57 exemples et leurs VI
+exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
+programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. **Sous Wine** : le banc du
+programme débogué, puis l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter » (`tests/test_windows.py`). Par un script à
+part, sur un écran virtuel : un programme à fenêtre de bureau, qui répond pendant l'arrêt.
+**Pas vérifié** : un vrai Windows, Edge, MSVC.
+**Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
+valeur se lit, elle ne se change pas ; le programme qui charge une DLL du projet n'est pas lancé par Filaire. Compilé avec
+« Débogage », un programme est plus lent : trois millions de tours d'une boucle presque vide passent de 0,17 à 2 s
+quand Filaire le suit (`docs/debogage.md`, « Ce que cela coûte »).
+**Choisi sans lui, et modifiable** : les décisions 1 à 17 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
+toutes les tâches ; le premier point d'arrêt coche « Débogage » ; les touches sont celles de Visual Studio ; les points
+d'arrêt restent dans `build`, hors de git.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2405,7 +2439,8 @@ et un PC Intel) — ce qu'il a rapporté :
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
-un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/`.
+un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/` ; depuis le 30, un programme que
+l'on débogue.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
@@ -2464,6 +2499,12 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 ## Ce qui est en suspens avec lui
 
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
+- **Déboguer sur le diagramme** (30 décembre), annoncé le jour même et fait sans autre message de lui. À essayer chez lui,
+  dans Edge, avec `DemoBoucles` : un point d'arrêt au clic droit dans la boucle, F5, F10, la souris sur les fils, une sonde ;
+  F11, que son navigateur prend d'habitude pour le plein écran. Ce qui a été choisi sans lui, à lui dire :
+  `docs/debogage.md`, décisions 1 à 17. À lui demander : s'il veut ensuite la « lampe » de LabVIEW, les points d'arrêt à
+  condition et l'historique d'une sonde, annoncés comme second lot ; et s'il veut le pas à pas dans du C++ écrit à la main —
+  dans un nœud de code, un fichier de `code/` ou un projet textuel —, qui demande gdb, donc un outil de plus chez lui.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
 - **La vue web** (26 décembre) : il a demandé d'étudier, avant de décider, plusieurs vues dans un programme et les variables
@@ -2693,7 +2734,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 94
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 96
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
@@ -2857,6 +2898,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 | `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
 | `docs/feuille-de-route.md` | les lots à venir et leur contenu |
 | `docs/face-avant.md` | la face-avant, la vue web et sa fenêtre de bureau : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `docs/debogage.md` | déboguer sur le diagramme : ce qu'il a demandé, ce qui est décidé, ce qui est vérifié ou non |
 | `tiers/LISEZ-MOI.md` | les bibliothèques tierces de la fenêtre de bureau : d'où elles viennent, leurs versions, comment les refaire |
 | `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |
 | `tools/README.md` | vérifier et empaqueter une version |

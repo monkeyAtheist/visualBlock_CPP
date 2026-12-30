@@ -689,11 +689,11 @@ Votre demande du 26 décembre : « il serait bien également d'améliorer l'inte
 | Édition | annuler et rétablir (Ctrl+Z, Ctrl+Y) ; couper, copier, coller, dupliquer ; tout sélectionner, supprimer la sélection — sur le diagramme, ou sur les éléments de la vue quand l'onglet « Vue web » est affiché : s'y ajoutent alors « Mettre devant », « Mettre derrière », « Aligner », « Répartir », « Même taille », « Ordre de tabulation », « Écrans », « Poser les entrées et les sorties », « Créer une variable… » et « Reprendre la page à la main… ». Sur la face-avant d'un VI en mode « Modifier » : tout sélectionner, supprimer la sélection, « Aligner », « Répartir », « Même taille » |
 | Affichage | le diagramme ou la face-avant (Ctrl+E), ou les sous-onglets de l'onglet « Vue web » quand il est affiché ; tout le diagramme (F), la taille réelle, agrandir, réduire ; numéroter les blocs (O) ; les trois panneaux, et « La feuille seule » ; le thème ; les blocs booléens en portes logiques ; les VI en liste simple dans l'arborescence |
 | Projet | le projet actif, à choisir dans sa liste, puis ce que propose son clic droit dans l'arborescence |
-| Exécution | « Exécuter » (F5), « Compiler sans exécuter » (Ctrl+B), « Tout recompiler » (Ctrl+Maj+B), « Arrêter » ; « Exécuter ce VI seul » (Ctrl+R) ; « Aperçu de la vue web, sans compiler » ; le compilateur ; « Débogage » |
+| Exécution | « Exécuter » (F5), « Compiler sans exécuter » (Ctrl+B), « Tout recompiler » (Ctrl+Maj+B), « Arrêter » ; « Exécuter ce VI seul » (Ctrl+R) ; « Aperçu de la vue web, sans compiler » ; « Mettre en pause » ou « Continuer » (F8), « Bloc suivant » (F10), « Entrer dans le bloc » (F11), « Sortir de la structure ou du VI » (Maj+F11) ; « Point d'arrêt » (F9) et « Sonde », sur ce qui est choisi, et de quoi les retirer tous ; le compilateur ; « Débogage » |
 | Outils | « Instruments… », « Paramètres… » |
 | Aide | l'aide (F1), les raccourcis du clavier, le sujet d'aide de cette fenêtre, « À propos de Filaire » |
 
-**La barre d'outils** garde les commandes de tous les instants, en pictogrammes : enregistrer, annuler, rétablir ; le projet actif, « Exécuter » — le seul bouton à garder son nom —, compiler sans exécuter, arrêter ; le compilateur et la case « Débogage » ; à droite, les instruments, les paramètres (la roue dentée) et l'aide (« ? »). Le nom d'un pictogramme se lit au survol.
+**La barre d'outils** garde les commandes de tous les instants, en pictogrammes : enregistrer, annuler, rétablir ; le projet actif, « Exécuter » — le seul bouton à garder son nom —, compiler sans exécuter, arrêter, et, pendant qu'un programme se débogue, les boutons du pas à pas ; le compilateur et la case « Débogage » ; à droite, les instruments, les paramètres (la roue dentée) et l'aide (« ? »). Le nom d'un pictogramme se lit au survol.
 
 **La barre d'état**, en bas, dit où l'on en est : le workspace (un clic ouvre son dossier) ; le projet actif et son état — « exécutable », « compilable » pour une bibliothèque, ou le nombre de ses erreurs, qu'un clic montre ; le dernier message ; le compilateur et son mode, « Optimisé » ou « Débogage » (un clic en change) ; trois boutons qui replient les panneaux ; le thème, qu'un clic fait passer au suivant ; la version.
 
@@ -2668,7 +2668,7 @@ mesures conformes = 5
 
 ## Déboguer sur le diagramme
 
-*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, l'éditeur joué dans Chromium ; jamais dans Edge ni sous un vrai Windows.*
+*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, l'éditeur joué dans Chromium, et sous Wine pour Windows ; jamais dans Edge ni sous un vrai Windows.*
 
 Votre demande du 30 décembre : « ajouter la possibilité de faire du debug à la façon de labview ou l'on peut poser un breakpoint sur un fil ou une structure pour faire du debug, mettre une sonde ou passer la souris sur un fil pour analyser la variable ». Compilé avec « Débogage », le programme s'arrête, avance bloc par bloc et dit ses valeurs lui-même : il n'y a rien à installer à côté, ni gdb, ni autre chose.
 
@@ -2695,15 +2695,15 @@ Les boutons du pas à pas paraissent dans la barre d'outils pendant qu'un progra
 - **Appels** : le VI où l'on est, puis ceux qui l'ont appelé. Un clic montre le diagramme de l'un d'eux, avec les valeurs qu'il avait à cet instant. Un programme à plusieurs tâches a une liste par tâche.
 - **Points d'arrêt** : décoché, un point d'arrêt reste à sa place sans arrêter le programme ; la corbeille les retire tous.
 
-**Sans recompiler.** Un point d'arrêt, une sonde se posent et se retirent pendant que le programme tourne, ou attend. Le diagramme, lui, peut se modifier pendant un arrêt : le programme continue tel qu'il a été compilé, et vos changements comptent à la prochaine exécution.
+**Sans recompiler.** Un point d'arrêt, une sonde se posent et se retirent pendant que le programme se compile, tourne, ou attend. Le diagramme, lui, peut se modifier pendant un arrêt : le programme continue tel qu'il a été compilé, et vos changements comptent à la prochaine exécution.
 
-**Les valeurs restent quand le programme a fini**, jusqu'à la prochaine exécution : la souris sur un fil dit la dernière qui y est passée. Un fil où rien n'est passé le dit aussi — c'est souvent ce qu'on cherchait. Une valeur **pâle** vient d'un tour de boucle ou d'un appel d'avant : dans celui où l'on est arrêté, le fil n'a encore rien reçu. D'un grand tableau, la bulle dit la taille entière et montre le début ; une sonde dépliée en montre les mille premiers éléments.
+**Les valeurs restent quand le programme a fini**, jusqu'à la prochaine exécution : la souris sur un fil dit la dernière qui y est passée. Arrêté par « Arrêter », ou sa fenêtre fermée pendant une pause, un programme laisse celles de cet instant. Un fil où rien n'est passé le dit aussi — c'est souvent ce qu'on cherchait. Une valeur **pâle** vient d'un tour de boucle ou d'un appel d'avant : dans celui où l'on est arrêté, le fil n'a encore rien reçu. D'un grand tableau, la bulle dit la taille entière et montre le début ; une sonde dépliée en montre les mille premiers éléments.
 
 **Plusieurs tâches.** Un arrêt arrête tout le programme : chaque tâche s'arrête à son prochain bloc. Celle qui est au milieu d'une attente ou d'une lecture la finit d'abord ; l'onglet la dit « dans un bloc ». Le temps, lui, continue : un délai qui courait est dépassé quand on repart.
 
 **Une erreur que rien n'attrape** ouvre le VI sur le bloc d'où elle est partie, cerné de rouge, avec les valeurs de ses fils.
 
-**Un VI seul, une fenêtre, une bibliothèque.** Tout cela vaut aussi pour un VI exécuté seul depuis sa face-avant, pour un programme à face-avant, à vue web ou à fenêtre de bureau. Une DLL produite avec « Débogage » se débogue quand le programme qui la charge est lancé par Filaire.
+**Un VI seul, une fenêtre, une bibliothèque.** Tout cela vaut aussi pour un VI exécuté seul depuis sa face-avant, pour un programme à face-avant, à vue web ou à fenêtre de bureau. Les VI d'une DLL se déboguent de même, chacun depuis sa face-avant ; Filaire ne lance pas encore le programme qui la charge.
 
 **Ce qui ne se débogue pas.** L'intérieur d'un nœud de code C++, d'un bloc écrit en C++, d'une bibliothèque extérieure : ils s'exécutent d'un trait, et leurs sorties se lisent sur leurs fils. D'une référence — un fichier ouvert, une liaison, un objet —, la bulle dit ce qu'elle désigne, pas son contenu. Une valeur se lit ; elle ne se change pas.
 
