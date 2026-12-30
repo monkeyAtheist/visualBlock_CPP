@@ -9,7 +9,7 @@ cible ») et § 9 (« Options du projet »). Ce que voit l'utilisateur : `README
 
 | Lot | Version | Livré |
 | --- | --- | --- |
-| La page « Options du projet », le menu du projet, le programme cible d'une DLL | après la 0.62.0, sans numéro encore | 30 décembre, sur une branche |
+| La page « Options du projet », le menu du projet, le programme cible d'une DLL | après la 0.62.0, sans numéro encore | 30 décembre, pull request 35 |
 
 ## Ce qu'il a écrit
 
