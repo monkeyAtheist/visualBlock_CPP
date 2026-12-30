@@ -256,8 +256,16 @@ def test_clic_droit_dans_l_arborescence(app):
         return labels
 
     assert items(project_row(page, "DemoBoucles")) == [
-        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Types", "Macros", "Ajouter une bibliothèque (DLL)…",
-        "Nouveau fichier C/C++…", "Ajouter des fichiers C/C++…", "Sortie", "Norme du C++", "IHM du programme", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]   # la bibliothèque : 0.49
+        "Définir comme projet actif", "Exécuter", "Compiler", "Tout recompiler", "Nettoyer", "Ajouter", "Variables globales", "Types", "Macros",
+        "Options du projet…", "Sortie", "IHM du programme", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]   # regroupé après la 0.62
+    project_row(page, "DemoBoucles").click(button="right")
+    page.locator(".menu > .menu-item", has_text="Ajouter").click()
+    expect(page.locator(".menu.sub > .menu-item")).to_have_text(["Nouveau VI…", "Nouveau fichier C/C++…", "Fichiers C/C++ existants…", "Bibliothèque (DLL)…"])
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    # Une bibliothèque ne s'exécute pas seule : son menu lui propose un programme cible.
+    assert "Choisir un programme cible…" in items(project_row(page, "DemoBibliotheque"))
     assert items(page.locator('.tree-row.globals[data-project="Demo"]')) == ["Ouvrir", "Ajouter une variable globale"]
     assert items(page.locator('.tree-row.types[data-project="Demo"]')) == ["Ouvrir", "Ajouter un cluster", "Ajouter une énumération", "Ajouter une classe",
                                                                          "Ajouter une interface"]      # 0.38, 0.39, 0.41, 0.44

@@ -695,10 +695,10 @@ function renderTypesPage(root, project) {
 // Page des options d'un projet : ce qu'en dit l'aide.
 function renderOptionsPage(root, project) {
   put(root,
-    titleLine('Options du projet', 'options-projet', 'les options du projet'),
+    titleLine('Options du projet', 'optionsprojet', 'les options du projet'),
     h('p', { class: 'insp-kind' }, `Projet « ${project} »`),
     h('div', { class: 'insp-sub' }, 'Dans l\'aide'),
-    h('div', { class: 'insp-links' }, [['options-projet', 'Options du projet'], ['bibliotheque', 'Produire une bibliothèque'], ['fichiers', 'Fichiers C/C++']]
+    h('div', { class: 'insp-links' }, [['optionsprojet', 'Options du projet'], ['bibliotheque', 'Produire une bibliothèque'], ['fichiers', 'Fichiers C/C++']]
       .map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label))));
 }
 

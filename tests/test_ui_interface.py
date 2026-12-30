@@ -1140,7 +1140,16 @@ def une_bibliotheque(srv, page):
     return '#page input[type=text]'
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque], ids=lambda f: f.__name__)
+def des_options(srv, page):
+    srv.post("/api/project/options", {"project": "Demo", "set": {"build.includes": ["un", "deux", "trois"], "build.defines": ["BANC=1"]}})
+    page.evaluate("import('/js/store.js').then((m) => m.loadState())")
+    page.locator('.tree-row.project[data-project="Demo"]').click(button="right")
+    page.locator(".menu-item", has_text="Options du projet…").click()
+    page.locator('#page [data-key="rub-compilateur"]').click()
+    return '#page [data-key="po-build.includes-new-text"]'
+
+
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, des_options], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne

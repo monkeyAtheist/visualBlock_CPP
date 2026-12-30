@@ -20,6 +20,7 @@ ZONE = '.fp [data-key="fp-text"]'
 
 def new_file(page, project, name):
     page.locator(f'.tree-row.project[data-project="{project}"]').click(button="right")
+    page.locator(".menu-item", has_text="Ajouter").click()
     page.locator(".menu-item", has_text="Nouveau fichier C/C++…").click()
     page.locator(".dialog input").fill(name)
     page.locator(".dialog button[type=submit]").click()
@@ -135,7 +136,7 @@ def test_la_page_garde_son_etat(app):
 
 
 def test_ajouter_renommer_supprimer(app, tmp_path):
-    """« Ajouter des fichiers » en copie plusieurs, et dit lequel ne convient pas ; renommé, l'onglet suit et garde sa
+    """« Fichiers C/C++ existants… » en copie plusieurs, et dit lequel ne convient pas ; renommé, l'onglet suit et garde sa
     modification en cours ; supprimé, le fichier quitte l'arbre et son onglet se ferme."""
     srv, page = app
     new_project(page, "Ajout")
@@ -144,7 +145,8 @@ def test_ajouter_renommer_supprimer(app, tmp_path):
     (tmp_path / "vieux.c").write_bytes("/* été */\n".encode("latin-1"))
     with page.expect_file_chooser() as choix:
         page.locator('.tree-row.project[data-project="Ajout"]').click(button="right")
-        page.locator(".menu-item", has_text="Ajouter des fichiers C/C++…").click()
+        page.locator(".menu-item", has_text="Ajouter").click()
+        page.locator(".menu-item", has_text="Fichiers C/C++ existants…").click()
     choix.value.set_files([str(tmp_path / n) for n in ("calcul.h", "calcul.c", "vieux.c")])
     expect(page.locator(".toast", has_text="vieux.c : ce n'est pas un texte en UTF-8.")).to_be_visible()
     lignes = page.locator('.file-row[data-project="Ajout"]')

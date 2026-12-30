@@ -59,6 +59,15 @@ def lignes(page, cle):
         "(l) => l.map((e) => [...e.querySelectorAll('input, select')].map((x) => x.tagName === 'SELECT' ? x.selectedOptions[0].textContent : x.value))")
 
 
+def montre(page, cle, voulu):
+    """Attend qu'une liste montre ces lignes."""
+    for _ in range(100):
+        if lignes(page, cle) == voulu:
+            return
+        page.wait_for_timeout(30)
+    assert lignes(page, cle) == voulu
+
+
 def neuve(page, cle):
     """Les champs de la ligne vide d'une liste."""
     return reglage(page, cle).locator(".po-new input")
@@ -165,8 +174,7 @@ def test_une_liste(app):
     page.keyboard.type("SIMULE")
     page.keyboard.press("Enter")
     attend(page, srv, "Demo", lambda m: m["build"] == {"defines": ["BANC=3", "SIMULE"]})
-    page.wait_for_function("document.querySelectorAll('[data-option=\"build.defines\"] .po-item').length === 3")
-    assert lignes(page, "build.defines") == [["BANC", "3", "Partout"], ["SIMULE", "", "Partout"]]
+    montre(page, "build.defines", [["BANC", "3", "Partout"], ["SIMULE", "", "Partout"]])
     # Dans un seul mode : la ligne change de liste.
     reglage(page, "build.defines").locator("select").nth(1).select_option(label="Débogage")
     attend(page, srv, "Demo", lambda m: m["build"] == {"defines": ["BANC=3"], "debug": {"defines": ["SIMULE"]}})
@@ -209,6 +217,48 @@ def test_une_liste(app):
     page.wait_for_timeout(200)
     assert manifeste(srv, "Demo")["build"]["includes"] == ["deux"]
     assert manifeste(srv, "Demo")["format"] == 3
+
+
+# Retient ce que la page envoie à project.json, jusqu'à ce qu'on ouvre : window.__ouvre().
+RETIENT = """() => {
+    const send = window.fetch;
+    const porte = new Promise((r) => { window.__ouvre = r; });
+    window.fetch = async (...args) => {
+        if (String(args[0]).includes('/api/project/options') && args[1]?.method === 'POST') await porte;
+        return send(...args);
+    };
+}"""
+
+
+def test_ecrire_plus_vite_que_l_outil(app):
+    """Un dossier lent (un disque de réseau, un nuage) : on n'attend pas qu'un réglage soit écrit pour passer au suivant. Rien de
+    ce qu'on a tapé ne se perd, ni ne revient un instant à son ancienne valeur."""
+    srv, page = app
+    srv.post("/api/project/options", {"project": "Demo", "set": {"build.defines": ["BANC=3", "VIEUX"]}})
+    page.evaluate("import('/js/store.js').then((m) => m.loadState())")
+    options(page, "Demo", "Compilateur")
+    page.evaluate(RETIENT)
+    champs = reglage(page, "build.defines").locator(".po-line:not(.po-new) input")
+    champs.nth(0).fill("BANC_2")
+    champs.nth(1).click()
+    expect(page.locator(".po-state")).to_have_text("Enregistrement…")    # l'écran s'est redessiné, rien n'est encore écrit
+    expect(champs.nth(0)).to_have_value("BANC_2")
+    champs.nth(1).fill("4")
+    nom, valeur = neuve(page, "build.defines").first, neuve(page, "build.defines").last
+    nom.fill("NEUF")
+    nom.press("Enter")
+    page.keyboard.type("AUTRE")
+    valeur.fill("5")
+    ligne = reglage(page, "build.defines").locator(".po-item").nth(1)
+    ligne.hover()
+    ligne.get_by_label("Retirer VIEUX").click()
+    voulu = [["BANC_2", "4", "Partout"], ["NEUF", "", "Partout"], ["AUTRE", "5", "Partout"]]
+    montre(page, "build.defines", voulu)
+    assert manifeste(srv, "Demo")["build"]["defines"] == ["BANC=3", "VIEUX"]
+    page.evaluate("window.__ouvre()")
+    attend(page, srv, "Demo", lambda m: m["build"]["defines"] == ["BANC_2=4", "NEUF", "AUTRE=5"])
+    expect(page.locator(".po-state")).to_have_text("Enregistré")
+    montre(page, "build.defines", voulu)
 
 
 def test_une_ligne_commencee_reste(app):

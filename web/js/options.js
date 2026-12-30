@@ -103,6 +103,7 @@ const modeOf = (page) => page.debug ?? !!S.info.settings.debug;
 // Suit une écriture. at : le réglage touché, sous lequel se dira un refus ; text : ce qu'on y a tapé, qu'un refus y laisse.
 function track(c, at, promise, text = null) {
   saving++;
+  schedule();
   const place = `${c.project}\n${at}`;
   return promise.then(() => refused.delete(place), (err) => {
     if (err.status === 400) refused.set(place, { text, why: err.message });
@@ -227,8 +228,7 @@ function idsOf(project, key, texts) {
   return numbered.get(place).ids;
 }
 
-// Change une entrée, la déplace ou la retire, telle que la liste est au moment d'écrire : make reçoit ses textes, sa place, et
-// de quoi lire une autre option.
+// Change une entrée, la déplace ou la retire : make reçoit les textes de sa liste, sa place, et de quoi lire une autre option.
 const edit = (c, from, id, make) => (get) => {
   const texts = [...from.read(get)];
   const k = idsOf(c.project, from.key, texts).indexOf(id);
@@ -424,7 +424,7 @@ const programs = () => (S.info.platform === 'windows' ? EXE : []);
 
 const isExe = (c) => (c.info.type || 'exe') === 'exe';
 const isLibrary = (c) => !isExe(c);
-const hasC = (c) => (c.info.files || []).some((f) => f.kind === 'c') || c.info.options?.cstandard !== undefined;
+const hasC = (c) => (c.info.files || []).some((f) => f.kind === 'c') || c.get('cstandard') !== undefined;
 const hasCpp = (c) => !c.text || (c.info.files || []).some((f) => f.kind === 'cpp') || !hasC(c);
 
 export const OUTPUTS = [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']];
@@ -589,7 +589,7 @@ function render(root, page) {
   const rubric = current(page);
   root.replaceChildren(
     h('header', { class: 'po-head' }, h('h1', {}, 'Options du projet'), h('span', { class: 'po-project' }, page.project),
-      h('span', { class: 'po-state', role: 'status' }, saving ? 'Enregistrement…' : [icon('check', 13), 'Enregistré']), helpButton('options-projet', 'les options du projet')),
+      h('span', { class: 'po-state', role: 'status' }, saving ? 'Enregistrement…' : [icon('check', 13), 'Enregistré']), helpButton('optionsprojet', 'les options du projet')),
     rubrics({
       label: 'Rubriques des options', groups, current: rubric.id, query: page.query,
       onSelect: (id) => {

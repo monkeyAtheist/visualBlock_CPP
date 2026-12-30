@@ -69,6 +69,12 @@ def choisit(page, ligne, entree):
     page.locator(".menu-item", has_text=entree).click()
 
 
+def ajoute(page, de, entree):
+    """Une entrée du sous-menu « Ajouter » d'un projet."""
+    choisit(page, projet(page, de), "Ajouter")
+    page.locator(".menu.sub > .menu-item", has_text=entree).click()
+
+
 def valide(page):
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".dialog")).to_have_count(0)
@@ -124,12 +130,14 @@ def test_un_projet_neuf(atelier, sorte, source, etiquette):
     assert execute(page) == ["Bonjour !\n"]
     expect(page.locator('.dock-tabs button[data-tab="code"]')).to_be_hidden()
     projet(page, "Neuf").click(button="right")
-    menu = page.locator(".menu")
-    expect(menu).to_contain_text("Nouveau fichier C/C++…")
-    expect(menu).to_contain_text("Nouveau dossier…")
-    for absent in ("Nouveau VI", "Variables globales", "Types du projet", "Nouvelle interface"):
+    menu = page.locator(".menu:not(.sub)")
+    for absent in ("Variables globales", "Types", "Macros", "IHM du programme"):
         expect(menu).not_to_contain_text(absent)
+    page.locator(".menu-item", has_text="Ajouter").click()
+    expect(page.locator(".menu.sub > .menu-item")).to_have_text(["Nouveau fichier C/C++…", "Nouveau dossier…", "Fichiers C/C++ existants…", "Dossier existant…"])
     page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
     assert manifeste(os.path.join(srv.workspace, "Neuf"))["kind"] == "text"
     # Sur un diagramme, l'onglet « Code C++ » revient.
     deplie(page, "Diagramme")
@@ -155,7 +163,7 @@ def test_dossiers_et_modeles(atelier):
     srv, page = atelier
     ouvre(page, "main.cpp")
     assert lignes(page) == ["capteurs/", "capteurs/sonde.cpp", "capteurs/sonde.h", "main.cpp"]
-    choisit(page, projet(page, "Capteur"), "Nouveau dossier…")
+    ajoute(page, "Capteur", "Nouveau dossier…")
     page.locator(".dialog input").fill("calcul")
     valide(page)
     expect(dossier(page, "calcul")).to_be_visible()
@@ -212,7 +220,7 @@ def test_exclure_une_source(atelier):
     revient. Une source de plus qui a son main empêche l'édition de liens : l'exclure suffit."""
     srv, page = atelier
     ouvre(page, "main.cpp")
-    choisit(page, projet(page, "Capteur"), "Nouveau fichier C/C++…")
+    ajoute(page, "Capteur", "Nouveau fichier C/C++…")
     page.locator('[data-key="nf-name"]').fill("essai.cpp")
     page.locator('[data-key="nf-model"]').select_option("main")
     valide(page)
@@ -245,7 +253,7 @@ def test_importer(atelier, tmp_path):
     (d / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0")
     (d / "src" / "accents.c").write_bytes("/* été */\nint accents;\n".encode("cp1252"))
     with page.expect_file_chooser() as choix:
-        choisit(page, projet(page, "Capteur"), "Ajouter un dossier existant…")
+        ajoute(page, "Capteur", "Dossier existant…")
     choix.value.set_files(str(d))
     expect(page.locator(".toast", has_text="4 fichiers ajoutés dans code/. Un était en Windows-1252 : converti en UTF-8.")).to_be_visible()
     expect(dossier(page, "ancien/src")).to_be_visible()

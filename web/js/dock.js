@@ -71,8 +71,11 @@ export function initDock(diagramView) {
     showTabs();
     refreshCodeSoon();            // les variables globales ont pu changer
     renderErrors();               // le projet actif aussi
-    // Ses arguments ne sont pas ceux d'un autre projet ; et ceux du même ont pu changer dans la page de ses options.
-    if (toolsFor !== launchOf(activeProject()) && !document.activeElement?.matches('#dock-tools .args')) renderTools();
+    // Ses arguments ne sont pas ceux d'un autre projet. Ceux du même ont pu changer dans la page de ses options : le champ les
+    // montre, à moins qu'on n'y écrive.
+    const now = launchOf(activeProject());
+    const writing = document.activeElement?.matches('#dock-tools .args') && toolsFor.split('\n')[0] === now.split('\n')[0];
+    if (toolsFor !== now && !writing) renderTools();
   });
   on('active', () => {
     showTabs();

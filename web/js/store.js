@@ -199,7 +199,7 @@ function keptArgs(project) {
   }
 }
 
-export const runArgs = (project) => typedArgs.get(project)?.text ?? projectInfo(project)?.options?.run?.args ?? keptArgs(project);
+export const runArgs = (project) => typedArgs.get(project)?.text ?? optionOf(project, 'run.args') ?? keptArgs(project);
 
 export function setRunArgs(project, text) {
   if (!project) return;
@@ -209,11 +209,11 @@ export function setRunArgs(project, text) {
 
 export async function saveRunArgs(project) {
   const typed = typedArgs.get(project);
-  const text = typed ? typed.text : projectInfo(project)?.options?.run?.args === undefined ? keptArgs(project) : '';
+  const text = typed ? typed.text : optionOf(project, 'run.args') === undefined ? keptArgs(project) : '';
   if (!typed && !text) return;
   clearTimeout(typed?.timer);
   try {
-    if (text.trim() !== (projectInfo(project)?.options?.run?.args ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
+    if (text.trim() !== (optionOf(project, 'run.args') ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
     localStorage.removeItem(argsKey(project));
   } finally {
     if (typedArgs.get(project) === typed) typedArgs.delete(project);
@@ -1573,26 +1573,47 @@ export async function setProjectIhm(project, kind) {
 // « cstandard », « build » et « run » de project.json. Comme les macros : chaque modification s'enregistre aussitôt, une écriture
 // après l'autre.
 
-// Une option par sa clé, « build.debug.defines » : sa valeur, ou undefined si le projet n'en dit rien.
+// Une option par sa clé, « build.debug.defines » : sa valeur, ou undefined si le projet n'en dit rien. Un changement compte dès
+// qu'on l'a fait, avant que l'outil ne l'ait écrit : l'écran ne remontre pas un instant l'ancienne valeur, et le changement
+// suivant part de ce qu'on voit.
+const underWay = new Map();   // projet -> les changements qui partent, dans l'ordre
+
 export function optionOf(project, key) {
-  let at = projectInfo(project)?.options;
-  for (const part of key.split('.')) at = at?.[part];
-  return at;
+  let options = projectInfo(project)?.options;
+  for (const set of underWay.get(project) || []) options = withChange(options, set);
+  return key.split('.').reduce((at, part) => at?.[part], options);
+}
+
+function withChange(options, set) {
+  const out = structuredClone(options || {});
+  for (const [key, value] of Object.entries(set)) {
+    const path = key.split('.');
+    const last = path.pop();
+    const at = path.reduce((obj, part) => (obj[part] ??= {}), out);
+    if (value === null || value === '' || (typeof value === 'object' && !Object.keys(value).length)) delete at[last];
+    else at[last] = value;
+  }
+  return out;
 }
 
 // Le programme qui charge la bibliothèque d'un projet, et que lance « Exécuter » ; '' s'il n'en nomme pas.
 export const targetOf = (project) => ((projectInfo(project)?.type || 'exe') === 'exe' ? '' : optionOf(project, 'run.program') || '');
 
-// change : ce qui change, par clé — { 'build.name': 'pilote', 'run.args': null }, null retirant l'option — ou de quoi le calculer
-// sur l'état laissé par l'écriture précédente, avec une fonction qui lit une option par sa clé.
+// change : ce qui change, par clé — { 'build.name': 'pilote', 'run.args': null }, null retirant l'option — ou de quoi le calculer,
+// avec une fonction qui lit une option par sa clé.
 const optionsQueue = new Map();
 
 export function changeOptions(project, change) {
+  const set = typeof change === 'function' ? change((key) => optionOf(project, key)) : change;
+  if (!set || !Object.keys(set).length) return Promise.resolve();
+  underWay.set(project, [...(underWay.get(project) || []), set]);
   const run = async () => {
-    const set = typeof change === 'function' ? change((key) => optionOf(project, key)) : change;
-    if (!set || !Object.keys(set).length) return;
-    await api.setOptions(project, set);
-    await loadState();
+    try {
+      await api.setOptions(project, set);
+      await loadState();
+    } finally {
+      underWay.set(project, underWay.get(project).filter((s) => s !== set));
+    }
     scheduleCheck(project, 0);
   };
   const next = (optionsQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);

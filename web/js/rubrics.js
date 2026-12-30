@@ -47,7 +47,7 @@ export function rubrics({ label, groups, current, query = '', hint = 'Rechercher
     const shown = !searching && it.id === current;
     return h('button', {
       type: 'button', class: 'rub-item' + (searching && !it.found ? ' none' : ''), 'data-key': 'rub-' + it.id, 'aria-current': shown ? 'true' : null,
-      tabindex: it.id === current ? '0' : '-1', onclick: () => onSelect(it.id),
+      tabindex: it.id === current ? '0' : '-1', title: it.label, onclick: () => onSelect(it.id),
     }, it.icon ? icon(it.icon, 15) : null, h('span', { class: 'rub-name' }, it.label), searching && it.found ? h('span', { class: 'rub-found' }, String(it.found)) : null);
   };
   const list = h('div', { class: 'rub-list' }, groups.filter((g) => g.items.length).map((g) => h('div', { class: 'rub-group', role: 'group', 'aria-label': g.label },
