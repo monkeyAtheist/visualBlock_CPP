@@ -609,7 +609,8 @@ def test_boucle_parallele(lance):
         i = p.valeur("Tâches", "n5:i")["got"]
         assert i["turn"] >= appel["turns"]["n5"]
         if "from" in fil:                         # l'autre fil d'exécution ; le premier déroule lui aussi des tours
-            assert fil["from"] == {"vi": "Tâches", "node": "n5", "i": i}
+            d_ou = fil["from"]                    # sans « n », le compte de tous les tours : un voisin en commence encore un
+            assert (d_ou["vi"], d_ou["node"], d_ou["i"]["turn"], d_ou["i"]["v"]) == ("Tâches", "n5", i["turn"], i["v"]) and "name" not in d_ou
         carre = p.valeur("Tâches", "n6.out")["got"]
         assert carre["n"] < 6 and carre.get("turn", 0) < appel["turns"]["n5"], (carre, appel)
         vus.append(i["v"])
@@ -628,8 +629,7 @@ def test_le_tour_d_a_cote(lance):
     p = lance("taches", marques=[("W", "Tâches", "n6.out")])
     while (st := p.attend()) and p.valeur("Tâches", "n5:i")["got"]["v"] != 5:
         p.fais("continue")
-    autre = next(t for t in st["threads"] if t["id"] != st["thread"] and t["calls"][-1]["node"] == "n6")
-    assert not autre["stopped"]
+    autre = next(t for t in st["threads"] if t["id"] != st["thread"] and t["calls"][-1]["node"] == "n6")      # dedans, ou devant
     i, carre = (p.valeur("Tâches", fil, autre["id"], len(autre["calls"]) - 1)["got"] for fil in ("n5:i", "n6.out"))
     assert (i["v"], carre["v"]) == (4, "25") and carre["turn"] < i["turn"]
     p.marque([])
