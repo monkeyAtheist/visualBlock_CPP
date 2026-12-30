@@ -73,7 +73,7 @@ def test_page_des_macros_et_ses_directives(app):
     expect_macros(srv, "Banc", [
         {"name": "SIMULATION"}, {"directive": "ifdef", "name": "SIMULATION"}, {"name": "NB_VOIES", "value": "4"}, {"directive": "else"},
         {"name": "NB_VOIES", "value": "16"}, {"directive": "endif"}], page)
-    # Lus d'un coup : le retour de la vérification redessine le tableau, et une ligne ôtée de la page n'a plus de style.
+    # En une fois : la page se redessine quand l'enregistrement répond, et une case qui n'y est plus n'a plus de style.
     depth = page.evaluate("() => [...document.querySelectorAll('#page td.m-what')].map((e) => getComputedStyle(e).getPropertyValue('--depth'))")
     assert depth == ["0", "0", "1", "0", "1", "0"]
     expect(page.locator("#page .m-directive")).to_have_text(["#ifdef", "#else", "#endif"])
