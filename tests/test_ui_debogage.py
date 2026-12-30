@@ -157,6 +157,7 @@ def test_pose_juste_avant_ou_pendant_la_compilation(app):  # noqa: F811
     avant = page.evaluate("window.lieux")
     tenus[0].continue_()
     expect(page.locator(LIBELLE)).to_have_text("Compilation…")
+    expect(page.locator("#dbg-pause")).to_be_disabled()
     menu_du_bloc(page, "n9", "Poser un point d'arrêt")
     expect(page.locator(".dbg-break.on-node")).to_have_count(2)
     assert page.locator(LIBELLE).text_content() == "Compilation…", "le programme est déjà parti : l'essai ne montre rien"
@@ -646,7 +647,7 @@ def test_une_pause_pendant_un_bloc_qui_dure(app):  # noqa: F811
     expect(page.locator("#dbg-continue")).to_be_visible()
     expect(page.locator("#dbg-pause")).to_be_hidden()
     expect(page.locator("#dbg-over")).to_be_disabled()
-    page.locator("#dbg-continue").click()
+    page.keyboard.press("F8")
     expect(page.locator("#pane-debug")).to_contain_text("Le programme tourne.")
     expect(page.locator("#dbg-pause")).to_be_visible()
     arrete(page, "F8")

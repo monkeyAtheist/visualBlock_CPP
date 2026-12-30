@@ -131,7 +131,7 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
   lire, plusieurs tâches, quatre fils sous TSan ;
 - le code généré : les 57 exemples et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
   avertissement ; les suites du cœur rejouées avec tous leurs programmes mis en débogage se comportent de même ;
-- l'outil : `tests/test_debogage.py`, 24 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
+- l'outil : `tests/test_debogage.py`, 25 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
   DLL et une bibliothèque statique chargées par un programme en C ;
 - l'éditeur : `tests/test_ui_debogage.py`, 30 essais ; les deux thèmes, regardés ;
 - une fenêtre de bureau (SDL3), sur un écran virtuel, par un script à part : elle répond pendant l'arrêt, et fermée alors, les

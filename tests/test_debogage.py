@@ -404,6 +404,18 @@ def test_un_fil_un_bloc_muet_une_pause(outil):
     dbg.attend("done")
 
 
+def test_une_constante_n_est_pas_un_pas(outil):
+    """Un tableau écrit sur le diagramme a sa ligne de code ; le programme ne s'y arrête pas pour autant, et sa valeur se lit."""
+    projet(outil.workspace, {"Main": ([const("n1", "i32_array", [1, 2, 3], 40, 60), wr("n2", "v1", 240, 60)], [wire(1, ("n1", "out"), ("n2", "in"))],
+                                      [var("v1", "copie", "i32[]")])}, nom="Tableau")
+    dbg = Debogueur(outil, "Tableau")
+    dbg.lance(pause=True)
+    assert dbg.ou() == [("Main", "n2")]
+    assert dbg.valeur("Main", "n1.out")["v"] == [1, 2, 3]
+    assert dbg.fais("continue")["ok"]
+    dbg.attend("done")
+
+
 def test_les_reperes(outil):
     """Gardés d'une ouverture à l'autre dans build/debug/reperes.json, remis en forme ; un VI renommé garde les siens, un VI
     supprimé les emporte ; un projet inconnu est refusé."""
