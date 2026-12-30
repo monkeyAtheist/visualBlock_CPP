@@ -17,7 +17,7 @@ import time
 import pytest
 
 from harness import Server, ecrit
-from test_bibliotheque import banc_msvc
+from test_bibliotheque import EXEMPLE, banc_msvc
 from test_code import code
 from test_core import cli, make_project
 
@@ -80,7 +80,8 @@ def test_ecrire_et_relire(tmp_path):
         assert "warnings" not in lu(d)["build"]
         # Une clé inconnue, une valeur qui ne va pas : rien ne change, et la raison est dite.
         reste = lu(d)
-        for cle, valeur, dit in (("build.optimise", "2", "optimise"), ("build.optimize", "9", "« 9 »"), ("build.version.number", "1.x", "1.2.0"), ("build.name", "a/b", "build.name"),
+        for cle, valeur, dit in (("build.optimise", "2", "optimise"), ("build.optimize", "9", "« 9 »"), ("build.version.number", "1.x", "1.2.0"), ("build.version.number", "1.70000", "1.2.0"),
+                                 ("build.name", "a/b", "build.name"), ("build.name", "banc.EXE", "extension"), ("build.name", "libm.dll", "extension"),
                                  ("run.env", {"A=B": "1"}, "A=B"), ("build.defines", ["9X"], "9X"), ("build.libs", "user32", "liste"), ("run.args", "a\nb", "ligne"),
                                  ("cstandard", "c12", "c12"), ("build", {}, "build")):
             r = pose(400, **{"build.window": True, cle: valeur})
@@ -88,6 +89,30 @@ def test_ecrire_et_relire(tmp_path):
             assert lu(d) == reste, cle
         pose(build__werror=False, build__debug__werror=None, build__debug__optimize="", build__defines=[], build__includes=None, run__args="  ")
         assert lu(d) == avant and options() == {}
+
+
+def test_ce_qui_reste_quand_on_change_une_option(tmp_path):
+    """Une étape peut revenir deux fois, une bibliothèque non. Ce que cette version ne connaît pas, ou ne comprend pas, reste dans
+    project.json quand on y change autre chose. Le C++23 demande lui aussi le format 3 : la 0.62 ne le connaît pas."""
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Reste")
+        format_ = lu(d)["format"]
+
+        def pose(route="options", **corps):
+            st, r = srv.post("/api/project/" + route, {"project": "Reste", **corps})
+            assert st == 200, r
+        pose(set={"build.before": ["echo a", "echo b", "echo a"], "build.libs": ["m", "pthread", "-lm"]})
+        assert lu(d)["build"] == {"libs": ["m", "pthread"], "before": ["echo a", "echo b", "echo a"]}
+        regle(d, build={"warnings": "demain", "futur": [1], "debug": {"nuage": True}}, run="demain")
+        pose(set={"build.werror": True})
+        assert lu(d)["build"] == {"warnings": "demain", "werror": True, "debug": {"nuage": True}, "futur": [1]} and lu(d)["run"] == "demain"
+        manifeste = lu(d)
+        for cle in ("build", "run"):
+            del manifeste[cle]
+        ecrit(os.path.join(d, "project.json"), manifeste)
+        for norme, attendu in (("c++23", 3), ("c++20", format_), ("c++17", format_)):
+            pose("standard", standard=norme)
+            assert lu(d)["format"] == attendu, (norme, lu(d))
 
 
 def test_ce_qui_ne_va_pas_se_dit(tmp_path):
@@ -130,6 +155,27 @@ def test_drapeaux_des_deux_modes(tmp_path):
     if shutil.which("clang++"):
         code_, out = cli("build", d, "--toolchain", "clang")
         assert code_ == 0 and "-Wextra" in out, out
+
+
+def test_a_chaque_fichier_ses_avertissements(tmp_path, monkeypatch):
+    """Les avertissements demandés vont au code du projet, jamais au runtime de Filaire, où l'utilisateur ne peut rien ; -Wconversion,
+    aux seuls fichiers écrits à la main. Rien n'est compilé : un faux g++ prend les lignes de commande."""
+    d = programme(tmp_path, '#include "fl_sound.h"', codes={"aide.cpp": "int aide() { return 1; }\n"},
+                  build={"warnings": "strict", "optimize": "fast", "release": {"werror": True}})
+    faux = str(tmp_path / "outils" / "g++")
+    os.makedirs(os.path.dirname(faux))
+    ecrit(faux, """#!/bin/bash
+case "$1" in --version|-dump*) exec %s "$@";; esac
+for a in "$@"; do case "$avant" in -o) : > "$a"; chmod +x "$a";; -MF) echo "x:" > "$a";; esac; avant="$a"; done
+""" % shutil.which("g++"))
+    os.chmod(faux, 0o755)
+    monkeypatch.setenv("PATH", os.path.dirname(faux) + os.pathsep + os.environ["PATH"])
+    out = lignes(d)[2]
+    drapeaux = {source: {x for x in ligne.split() if x[:2] in ("-O", "-W", "-f")} - {"-fwrapv"}
+                for ligne in out.splitlines() for source in re.findall(r"(\S+\.cpp)", ligne) if ligne.startswith("  ")}
+    tous = {"-O3", "-ffast-math", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Werror"}
+    assert drapeaux["gen/vi_Main.cpp"] == drapeaux["gen/main.cpp"] == tous and drapeaux["../code/aide.cpp"] == tous | {"-Wconversion"}, drapeaux
+    assert drapeaux["gen/sound_codecs.cpp"] == drapeaux["gen/sound_transport.cpp"] == {"-O3", "-ffast-math"}, drapeaux
 
 
 def test_lignes_de_windows(tmp_path):
@@ -218,6 +264,9 @@ def test_une_bibliotheque_d_ailleurs(tmp_path):
     bibliotheque(d, 4, partagee=True)
     regle(d, build={"includes": ["vendor/include"], "libs": ["vendor/lib/libcalcul.so"]})
     joue(85)                                              # son en-tête a été récrit : CALCUL_VERSION vaut 1 de nouveau
+    os.remove(os.path.join(d, "vendor", "lib", "libcalcul.a"))
+    regle(d, build={"includes": ["vendor/include"], "libdirs": ["vendor/lib"], "libs": ["calcul"]})
+    joue(85)                                              # par son nom : c'est le dossier de la liaison qui la fait retrouver
     # Une bibliothèque du système, par son nom ; et ce qui n'existe pas se dit avant l'erreur de l'éditeur de liens.
     regle(d, build={"includes": ["vendor/include", "absent"], "libs": ["m", "vendor/lib/libcalcul.so", "vendor/lib/nulle.a"]})
     code_, out = cli("build", d)
@@ -279,6 +328,12 @@ def test_nom_copie_et_fichiers_a_cote(tmp_path):
     regle(d, build={"files": ["absent.txt"]})
     code_, out = cli("build", d)
     assert code_ == 0 and "À copier à côté du programme, mais introuvable" in out, out
+    # Une bibliothèque statique se livre avec son en-tête : elle ne sert à rien sans lui.
+    d = os.path.join(str(tmp_path), "DemoBibliotheque")
+    shutil.copytree(EXEMPLE, d)
+    regle(d, type="lib", build={"copy": "livre"})
+    code_, out = cli("build", d)
+    assert code_ == 0 and contenu(os.path.join(d, "livre")) == ["DemoBibliotheque.h", "libDemoBibliotheque.a"], out
 
 
 def test_un_dossier_a_copier(tmp_path):
@@ -329,11 +384,17 @@ def test_un_dossier_a_copier(tmp_path):
 def test_nettoyer(tmp_path):
     """« Nettoyer » retire ce que les compilations ont mis dans build/, l'ancien nom compris, et rien d'autre."""
     with Server() as srv:
-        d = programme(srv.workspace, nom="Propre", build={"files": ["cal.txt"]})
+        d = programme(srv.workspace, nom="Propre", build={"name": "premier", "files": ["cal.txt"]})
         ecrit(os.path.join(d, "cal.txt"), "1")
         assert cli("build", d)[0] == 0 and cli("run", d, "--face", "Main")[0] == 0
+        # Il change de nom deux fois, et une compilation échoue entre les deux : les anciens restent connus.
+        regle(d, build={"name": "second", "files": ["cal.txt"]})
+        assert cli("build", d)[0] == 0
+        regle(d, build={"name": "autre", "files": ["cal.txt"], "cxxflags": ["-fpas-une-option"]})
+        assert cli("build", d)[0] == 1
         regle(d, build={"name": "autre", "files": ["cal.txt"]})
         assert cli("build", d, "--debug")[0] == 0
+        assert {"premier", "second", "autre"} <= set(os.listdir(os.path.join(d, "build", "bin")))
         ecrit(os.path.join(d, "build", "bin", "resultats.csv"), "1;2")
         ecrit(os.path.join(d, "build", "notes.txt"), "à moi")
         st, r = srv.post("/api/project/clean", {"project": "Propre"})
@@ -445,14 +506,16 @@ def test_etapes(tmp_path):
 def test_etapes_dans_l_editeur(tmp_path):
     """Les mêmes, par la tâche de l'éditeur : ce qu'elles disent est dans la console, et « Arrêter » les arrête."""
     with Server() as srv:
-        d = programme(srv.workspace, nom="Pas", build={"before": ["echo début"], "after": ["echo fin de $FILAIRE_MODE"]})
+        d = programme(srv.workspace, '#include "valeur.h"\nstd::printf("%d bonjours\\n", valeur());', nom="Pas", build={
+            "before": ["echo début", "mkdir code", "printf '#pragma once\\ninline int valeur() { return 7; }\\n' > code/valeur.h"],
+            "after": ["echo fin de $FILAIRE_MODE"]})
         st, r = srv.post("/api/build", {"project": "Pas", "run": True})
         assert st == 200 and "job" in r, r
         fin, entrees = srv.wait_job()
         dit = "".join(e["t"] + "\n" for e in entrees)
         assert fin["ok"], dit
-        assert [dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "bonjour")] == \
-            sorted(dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "bonjour")), dit
+        assert [dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "7 bonjours")] == \
+            sorted(dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "7 bonjours")), dit
         regle(d, build={"before": ["sleep 30"]})
         debut = time.time()
         srv.post("/api/build", {"project": "Pas", "run": True})
@@ -503,16 +566,28 @@ def test_les_ressources_de_windows(tmp_path):
     ico = open(os.path.join(gen, "icone.ico"), "rb").read()
     assert ico[:6] == b"\0\0\1\0\1\0" and b"\x89PNG" in ico
     assert "ressources.rc" in open(os.path.join(gen, "CMakeLists.txt"), encoding="utf-8").read()
-    ecrit(os.path.join(d, "icone.png"), "pas une image")
-    code_, out = cli("gen", d)
-    assert code_ == 1 and "« icone.png », n'est ni une icône (.ico) ni une image PNG" in out, out
+    for image, dit in ((b"pas une image", "n'est ni une icône (.ico) ni une image PNG"), (png(257), "fait 257 × 257 points : une icône en a 256 de côté au plus")):
+        ecrit(os.path.join(d, "icone.png"), image)
+        code_, out = cli("gen", d)
+        assert code_ == 1 and "« icone.png », " + dit in out, out
     regle(d, build={"icon": "absente.ico"})
     code_, out = cli("gen", d)
     assert code_ == 1 and "L'icône du projet est introuvable" in out, out
-    regle(d, build={"version": {"number": "1"}})
+    # « b » est aussi un chiffre hexadécimal : après « é », il s'écrit de même.
+    regle(d, build={"version": {"number": "1", "product": "Débit \"d'air\" \\ é2"}})
     assert cli("gen", d)[0] == 0 and not os.path.exists(os.path.join(gen, "icone.ico"))
+    assert b'L"D\\x00e9\\x0062it ""d\'air"" \\\\ \\x00e9\\x0032"' in open(os.path.join(gen, "ressources.rc"), "rb").read()
     regle(d, build={})
     assert cli("gen", d)[0] == 0 and not os.path.exists(os.path.join(gen, "ressources.rc"))
+    # Windows distingue une DLL d'un programme ; une bibliothèque statique n'a pas de ressources.
+    assert b"FILETYPE 0x1L" in rc
+    d = os.path.join(str(tmp_path), "DemoBibliotheque")
+    shutil.copytree(EXEMPLE, d)
+    regle(d, build={"version": {"number": "1"}})
+    ressources = os.path.join(d, "build", "gen", "ressources.rc")
+    assert cli("gen", d)[0] == 0 and b"FILETYPE 0x2L" in open(ressources, "rb").read()
+    regle(d, type="lib")
+    assert cli("gen", d)[0] == 0 and not os.path.exists(ressources)
 
 
 def png(cote):

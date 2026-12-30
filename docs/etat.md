@@ -2502,9 +2502,12 @@ a été choisi sans lui. Fait sur une branche à part, sans changer le numéro d
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
 l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont repris :
-- **les essais du lot** : `tests/test_options_projet.py` (18), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
+- **les essais du lot** : `tests/test_options_projet.py` (20), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
   (2), `tests/test_ui_options.py` (18), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
   programme qui la charge, l'icône et la version relues dans le fichier produit, la console cachée, les étapes ;
+- **ces essais, éprouvés** : 91 fautes posées exprès, une à une, 44 dans la page et 47 dans le cœur. 42 étaient vues ; les essais
+  qui manquaient sont écrits, et toutes le sont, sauf une que rien ne peut montrer : les étapes d'après la compilation comptent
+  deux fois dans ce qui est à refaire, par elles-mêmes et par le `CMakeLists.txt` qui les nomme ;
 - **les exemples** : à ressources égales, le code généré et les lignes de commande des 57 que `main` a aussi, dans les deux
   modes, avec g++ et avec clang++, sont ceux de `main` ; un `CMakeLists.txt` met maintenant ses dossiers entre guillemets ;
 - **les 125 suites hors de l'éditeur** : 2 257 essais passent, 5 échouent, 116 sont sautés faute d'outils. Deux des cinq
@@ -2528,6 +2531,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
 - renommer un projet dont la ligne de commande n'était pas encore dans `project.json` affichait « Projet introuvable » ;
+- « Nettoyer » laissait l'ancien programme d'un projet qui avait changé de nom, et le nommait comme un fichier de l'utilisateur, dès
+  qu'une compilation avait suivi : la marque de la compilation n'en gardait que le dernier nom ;
 - une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
   `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre tailles de fenêtre, et le compilateur à chaque pas de 1600
   à 1000 points. La page garde la place de sa barre de défilement.

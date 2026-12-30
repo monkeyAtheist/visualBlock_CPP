@@ -3013,9 +3013,13 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         Json stamp;
         std::string ignored;
         if (parseJsonFile(entry.path(), stamp, ignored)) {
-            std::string known = toLowerAscii(fromPath(toPath(stamp["executable"].asString()).stem()));
-            names.insert(known);
-            if (startsWith(known, "lib")) names.insert(known.substr(3));
+            std::vector<Json> produced = stamp["former"].items();
+            produced.push_back(stamp["executable"]);
+            for (const Json& file : produced) {
+                const std::string known = toLowerAscii(fromPath(toPath(file.asString()).stem()));
+                names.insert(known);
+                if (startsWith(known, "lib")) names.insert(known.substr(3));
+            }
         }
         gone.push_back(entry.path());
     }
