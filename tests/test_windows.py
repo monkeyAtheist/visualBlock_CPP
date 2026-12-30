@@ -43,7 +43,7 @@ import urllib.parse
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_code import code as noeud_de_code
 from test_code import diagnostics
 from test_core import cli, make_project, node, wire
@@ -51,6 +51,9 @@ from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_methodes import FENETRE, banc as banc_des_methodes
+from test_options_projet import png, regle
+from test_processus import BANC as BANC_PROCESSUS, SOURCES as SOURCES_PROCESSUS, attendu as environnement_attendu
+from test_projet_textuel import pose, sortie as sortie_du_programme
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
@@ -300,7 +303,8 @@ def outil(tmp_path_factory, prefixe):
     os.chmod(gxx / "run.sh", 0o755)
     r = subprocess.run([GXX, "-static", "-O1", "-o", str(gxx / "g++.exe"), os.path.join(ROOT, "tests", "wine", "gxx_shim.cpp")], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[:2000]
-    shutil.copy(gxx / "g++.exe", gxx / "ar.exe")   # l'archiveur, à côté du compilateur (run.sh les distingue)
+    for nom in ("ar.exe", "windres.exe"):          # à côté du compilateur (run.sh les distingue)
+        shutil.copy(gxx / "g++.exe", gxx / nom)
     env = {**prefixe, "FILAIRE_GXX": windows(str(gxx / "g++.exe")), "GXX_SHIM_DIR": str(gxx), "FILAIRE_IHM_BROWSER": "aucun"}
     return exe, env
 
@@ -387,6 +391,76 @@ def test_des_fichiers_libres(tmp_path, outil):
     ligne = (tmp_path / "DemoFichiers" / "code" / "mesures.cpp").read_text(encoding="utf-8").count("\n")
     code, out = filaire(outil, "build", "DemoFichiers", cwd=tmp_path)
     assert code == 1 and f"[code/mesures.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
+
+
+def test_un_projet_textuel(tmp_path, outil):
+    """DemoTextuel, un projet sans diagramme, compilé et exécuté par l'outil de Windows : du C++ et du C dans des dossiers, un
+    fichier de données, les arguments de sa ligne de commande, ses accents."""
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoTextuel"), tmp_path / "DemoTextuel")
+    code, out = filaire(outil, "run", "DemoTextuel", "--", "code/donnees/temperatures.csv", "3", cwd=tmp_path)
+    assert code == 0 and "\n24 relevés lus dans code/donnees/temperatures.csv\n\n" in out and "\n  écart type    4.2 °C\n" in out, out[-1500:]
+    assert len(re.findall(r"^ +\d+\.\d à +\d+\.\d \|#+ \d+$", out, re.M)) == 3 and "\r" not in out, out[-600:]
+    assert "-x c -c ../code/affichage/histogramme.c" in out and " -o bin/DemoTextuel.exe " in out and "-static" in out, out[:3000]
+    assert sous_systeme(str(tmp_path / "DemoTextuel" / "build" / "bin" / "DemoTextuel.exe")) == 3       # une console
+    code, out = filaire(outil, "run", "DemoTextuel", "--", "absent.csv", cwd=tmp_path)
+    assert code == 1 and "Déjà compilé" in out and out.endswith("Le fichier « absent.csv » ne s'ouvre pas.\n"), out[-600:]
+
+
+def test_un_projet_textuel_dans_l_editeur(tmp_path, outil):
+    """Créé, compilé et exécuté par l'éditeur que sert l'outil de Windows : un programme qui pose une question, dont le texte
+    arrive avant la réponse, comme ce qu'il écrit avant de planter ; ce que l'éditeur de liens de MinGW-w64 reproche, rendu à
+    sa ligne ; un programme sans console (WinMain) ; une DLL et son DllMain."""
+    with ServeurWindows(outil, str(tmp_path)) as srv:
+        def compile_(projet, run=False, **corps):
+            code, r = srv.post("/api/build", {"project": projet, "run": run, "args": [], **corps})
+            assert code == 200 and "job" in r, r
+            return srv.wait_job(timeout=300)
+
+        assert srv.post("/api/project/create", {"name": "Neuf", "kind": "cpp"})[0] == 200
+        fin, entrees = compile_("Neuf", run=True)
+        assert fin["ok"], dit(entrees)[-6:]
+        pose(str(tmp_path / "Question"), {"main.c": '#include <stdio.h>\n#include <stdlib.h>\nint main(void)\n{\n    int n = 0;\n    printf("Nombre ? ");\n'
+                                                    '    if (scanf("%d", &n) != 1) return 1;\n    printf("double : %d", 2 * n);\n    _Exit(3);\n}\n'})
+        assert srv.post("/api/build", {"project": "Question", "run": True, "args": []})[0] == 200
+        lu, depuis, limite = "", 0, time.time() + 120
+        while "Nombre ? " not in lu and time.time() < limite:
+            j = srv.get(f"/api/job?since={depuis}")[1]
+            lu, depuis = lu + sortie_du_programme(j["entries"]), j["next"]
+            time.sleep(0.02)
+        assert lu == "Nombre ? "
+        assert srv.post("/api/job/input", {"text": "21\n"})[0] == 200
+        fin, entrees = srv.wait_job(timeout=60)
+        assert not fin["ok"] and sortie_du_programme(entrees).endswith("double : 42"), dit(entrees)[-6:]
+
+        pose(str(tmp_path / "Liens"), {
+            "main.cpp": "int fantome(int);\n\nint main()\n{\n    return fantome(1);\n}\n",
+            "un/a.cpp": "\nint jumelle() { return 1; }\n", "deux/b.cpp": "\n\nint jumelle() { return 2; }\n"})
+        for debogage in (False, True):
+            fin, entrees = compile_("Liens", debug=debogage)
+            vu = [(d["file"], d["line"], d["message"]) for d in fin["diagnostics"]]
+            assert any(f == "main.cpp" and n == 5 and "fantome(int)" in m for f, n, m in vu), (vu, dit(entrees)[-12:])
+            assert any(f == "un/a.cpp" and n == 2 and "multiple definition" in m for f, n, m in vu), (vu, dit(entrees)[-12:])
+
+        pose(str(tmp_path / "Fenetre"), {"main.cpp": '#include <windows.h>\n#include <cstdio>\n\nint WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR ligne, int)\n{\n'
+                                                     '    std::printf("[%s]\\n", ligne);\n    return 0;\n}\n'})
+        assert srv.post("/api/check", {"project": "Fenetre"})[1]["diagnostics"] == []
+        code, r = srv.post("/api/build", {"project": "Fenetre", "run": True, "args": ["deux mots", "x"]})
+        assert code == 200, r
+        fin, entrees = srv.wait_job(timeout=300)
+        assert fin["ok"] and sortie_du_programme(entrees) == '["deux mots" x]\r\n', dit(entrees)[-6:]      # sa ligne de commande, telle quelle
+
+        assert srv.post("/api/project/create", {"name": "Ma Mesure", "kind": "cpp", "output": "dll"})[0] == 200
+        ecrit(str(tmp_path / "Ma Mesure" / "code" / "entree.cpp"), '#include <windows.h>\n\nBOOL WINAPI DllMain(HINSTANCE, DWORD, LPVOID) { return TRUE; }\n')
+        fin, entrees = compile_("Ma Mesure")
+        assert fin["ok"], dit(entrees)[-6:]
+        bin_ = tmp_path / "Ma Mesure" / "build" / "bin"
+        noms = subprocess.run(["x86_64-w64-mingw32-objdump", "-p", str(bin_ / "Ma_Mesure.dll")], capture_output=True, text=True, check=True).stdout
+        assert "ma_mesure_additionner" in noms, sorted(os.listdir(bin_))
+        (tmp_path / "appel.cpp").write_text('#include "ma_mesure.h"\nint main() { return ma_mesure_additionner(2, 3) == 5 ? 0 : 1; }\n')
+        r = subprocess.run([GXX, "-static", "-I", str(tmp_path / "Ma Mesure" / "code"), str(tmp_path / "appel.cpp"), str(bin_ / "libMa_Mesure.dll.a"), "-o", str(bin_ / "appel.exe")],
+                           capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, r.stderr[:2000]
+        assert wine(outil[1], str(bin_ / "appel.exe"))[0] == 0
 
 
 def test_une_vue_web(tmp_path, outil, lance):
@@ -599,7 +673,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     # La branche Windows du runtime de la fenêtre, relue par MinGW avec tous les avertissements : aucun.
     tiers = [x for sous in (("imgui",), ("imgui", "backends"), ("sdl3", "include")) for x in ("-isystem", os.path.join(ROOT, "tiers", *sous))]
     for source in ("desktop_transport.cpp", "main.cpp"):
-        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
+        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-DIMGUI_USE_WCHAR32", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
                            capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (source, r.stderr[:3000])
 
@@ -1034,6 +1108,110 @@ int main(void)
     r = subprocess.run([GXX.replace("g++", "gcc"), "-static", str(charge), "-o", str(bin_ / "charge.exe")], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     assert wine(outil[1], str(bin_ / "charge.exe")) == (0, "I = 1.50 V\n", "")
+
+
+HOTE = r"""// Un programme cible : il charge pilote64.dll par son nom, l'appelle, et dit ce que Windows sait d'elle.
+#include <windows.h>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+static std::string utf8(const wchar_t* w)
+{
+    char t[1024];
+    return WideCharToMultiByte(CP_UTF8, 0, w, -1, t, sizeof t, nullptr, nullptr) ? t : "?";
+}
+int main()
+{
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 1; i < argc; ++i) std::printf("[%s]", utf8(argv[i]).c_str());
+    wchar_t text[1024];
+    GetCurrentDirectoryW(1024, text);
+    std::printf("\ndans %s\n", utf8(text).c_str());
+    std::printf("BANC_NOM = %s\n", GetEnvironmentVariableW(L"BANC_NOM", text, 1024) ? utf8(text).c_str() : "-");
+    HMODULE m = LoadLibraryW(L"pilote64.dll");
+    if (!m) return 3;
+    GetModuleFileNameW(m, text, 1024);
+    std::printf("chargée de %s\n", utf8(text).c_str());
+    const auto libelle = reinterpret_cast<int32_t (*)(const char*, double, char**)>(reinterpret_cast<void*>(GetProcAddress(m, "DemoBibliotheque_Libelle")));
+    char* rendu = nullptr;
+    if (!libelle || libelle("I", 1.5, &rendu) != 0) return 4;
+    std::printf("%s\n", rendu);
+    std::printf("icône %s\n", FindResourceW(m, MAKEINTRESOURCEW(1), reinterpret_cast<LPCWSTR>(RT_GROUP_ICON)) ? "oui" : "non");
+    static char infos[8192];
+    void* valeur = nullptr;
+    UINT taille = 0;
+    GetModuleFileNameW(m, text, 1024);
+    if (!GetFileVersionInfoW(text, 0, sizeof infos, infos)) return 5;
+    for (const wchar_t* cle : {L"ProductName", L"CompanyName", L"FileVersion", L"OriginalFilename"})
+        if (VerQueryValueW(infos, (std::wstring(L"\\StringFileInfo\\040c04b0\\") + cle).c_str(), &valeur, &taille)) std::printf("%s = %s\n", utf8(cle).c_str(), utf8(static_cast<wchar_t*>(valeur)).c_str());
+    if (VerQueryValueW(infos, L"\\", &valeur, &taille)) std::printf("%lu.%lu\n", static_cast<VS_FIXEDFILEINFO*>(valeur)->dwFileVersionMS >> 16, static_cast<VS_FIXEDFILEINFO*>(valeur)->dwFileVersionMS & 0xFFFF);
+    return 0;
+}
+"""
+
+
+def test_un_programme_cible_et_des_options(tmp_path, outil):
+    """Un projet DLL avec ses options, sous Windows : le nom du fichier, l'icône (une image PNG) et la version que windres y met,
+    des étapes pour cmd, la copie du résultat. « filaire run » compile la DLL et lance le programme cible, qui la trouve par son
+    nom dans le PATH ; une autre à côté de lui est annoncée ; un programme cible en 32 bits aussi. Puis un programme sans console,
+    à qui il manque une DLL : le code de Windows est expliqué ; la DLL copiée à côté, il tourne."""
+    d = tmp_path / "Été" / "DemoBibliotheque"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoBibliotheque"), d)
+    (d / "banc").mkdir()
+    ecrit(str(tmp_path / "hote.cpp"), HOTE)
+    hote = d / "banc" / "hote.exe"
+    r = subprocess.run([GXX, "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "hote.cpp"), "-o", str(hote), "-lversion"], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+    ecrit(str(d / "logo.png"), png(48))
+    options = {"build": {"name": "pilote64", "icon": "logo.png", "version": {"number": "2.1", "product": "Banc « été »", "company": "Atelier"}, "warnings": "extra", "copy": "livré",
+                         "before": ["echo %FILAIRE_MODE%> avant.txt"], "after": ['copy /y "${FILAIRE_SORTIE}" "copie de la dll.bin" >nul', "g++ --version"]},
+               "run": {"program": "banc\\hote", "args": '--gain 2 "un deux" "C:\\banc\\"', "env": {"BANC_NOM": "été %FILAIRE_MODE%"}}}
+    regle(str(d), format=3, **options)
+    code, out = filaire(outil, "run", windows(str(d)))
+    ici = windows(str(d))
+    assert code == 0 and "windres.exe --include-dir gen -O coff gen/ressources.rc obj/release-dll/ressources.o" in out, out[-3000:]
+    assert out.splitlines()[-11:] == [
+        '[--gain][2][un deux][C:\\banc\\]', f"dans {ici}\\banc", "BANC_NOM = été release", f"chargée de {ici}\\build\\bin\\pilote64.dll", "I = 1.50 V", "icône oui",
+        "ProductName = Banc « été »", "CompanyName = Atelier", "FileVersion = 2.1", "OriginalFilename = pilote64.dll", "2.1"], out[-3000:]
+    assert (d / "avant.txt").read_text().strip() == "release"
+    assert (d / "copie de la dll.bin").read_bytes() == (d / "build" / "bin" / "pilote64.dll").read_bytes() == (d / "livré" / "pilote64.dll").read_bytes()
+    # Une autre DLL du même nom à côté du programme cible : Windows la prendrait. Et un programme cible en 32 bits.
+    (d / "banc" / "pilote64.dll").write_bytes((d / "build" / "bin" / "pilote64.dll").read_bytes() + b"ancienne")
+    code, out = filaire(outil, "run", windows(str(d)))
+    assert code == 0 and "Une autre « pilote64.dll » est à côté du programme cible" in out and f"chargée de {ici}\\banc\\pilote64.dll" in out, out[-3000:]
+    octets = bytearray(hote.read_bytes())
+    pe = int.from_bytes(octets[0x3C:0x40], "little")
+    octets[pe + 4:pe + 6] = b"\x4c\x01"
+    (d / "banc" / "vieux.exe").write_bytes(bytes(octets))
+    regle(str(d), run={"program": "banc/vieux.exe"})
+    code, out = filaire(outil, "run", windows(str(d)))
+    assert code != 0 and "Le programme cible est en 32 bits, et « pilote64.dll » en 64 bits : il ne pourra pas la charger." in out, out[-2000:]
+
+    # Un programme lié à une DLL de vendor/bin.
+    p = str(tmp_path / "Lie")
+    make_project(str(tmp_path), {"Main": ([noeud_de_code("c", 0, 0, '#include "calcul.h"\n#include <cstdio>\nstd::printf("%d\\n", calcul(21));')], [])}, name="Lie")
+    for dossier in ("include", "lib", "bin"):
+        os.makedirs(os.path.join(p, "vendor", dossier))
+    ecrit(os.path.join(p, "vendor", "include", "calcul.h"), 'extern "C" __declspec(dllimport) int calcul(int x);\n')
+    ecrit(str(tmp_path / "calcul.c"), "__declspec(dllexport) int calcul(int x) { return 2 * x; }\n")
+    subprocess.run([GXX.replace("g++", "gcc"), "-shared", str(tmp_path / "calcul.c"), "-o", os.path.join(p, "vendor", "bin", "calcul.dll"),
+                    "-Wl,--out-implib," + os.path.join(p, "vendor", "lib", "libcalcul.dll.a")], check=True, timeout=300)
+    liaison = {"includes": ["vendor\\include"], "libdirs": ["vendor\\lib"], "libs": ["calcul"]}
+    regle(p, format=3, build=liaison)
+    code, out = filaire(outil, "run", windows(p))
+    assert code != 0 and "il lui manque une DLL" in out, out[-2000:]
+    os.makedirs(os.path.join(p, "notices", "fr"))
+    ecrit(os.path.join(p, "notices", "fr", "lisez-moi.txt"), "à lire")
+    regle(p, build={**liaison, "files": ["vendor/bin/*.dll", "notices\\", windows(p), "C:\\"], "window": True, "icon": "../Été/DemoBibliotheque/logo.png"})
+    code, out = filaire(outil, "run", windows(p))
+    assert code == 0 and out.splitlines()[-1] == "42" and " -mwindows" in out and "mais c'est un disque entier : C:\\" in out, out[-2000:]
+    assert sous_systeme(os.path.join(p, "build", "bin", "Lie.exe")) == 2
+    # Les dossiers copiés à côté gardent leur nom ; celui du projet, sans ce que la compilation écrit.
+    assert os.path.exists(os.path.join(p, "build", "bin", "notices", "fr", "lisez-moi.txt"))
+    assert sorted(os.listdir(os.path.join(p, "build", "bin", "Lie"))) == ["Main.vi.json", "notices", "project.json", "vendor"]
+    code, out = filaire(outil, "clean", windows(p))
+    assert code == 0 and "Gardé" not in out and not os.path.exists(os.path.join(p, "build")), out
 
 
 def dit(entrees):
@@ -1640,6 +1818,16 @@ FILS_DETACHES = {
 }
 
 
+def lance_vers_un_fichier(commande, env, tmp_path):
+    """Un programme de Windows lancé, sa sortie dans un fichier : dans un tube, les services de Wine qui en héritent
+    retarderaient sa fin."""
+    sortie = str(tmp_path / "sortie.txt")
+    with open(sortie, "wb") as f:
+        r = subprocess.run([WINE, *commande], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL, env=env, timeout=120)
+    with open(sortie, "rb") as f:
+        return r.returncode, texte(f.read())
+
+
 def banc_fils(d, nom):
     """Le banc compilé pour Windows : avec l'une des trois fonctions, ou, sans nom connu, avec std::thread(f).detach()."""
     options, sources, libs = FILS_DETACHES.get(nom, ([], [], []))
@@ -1669,6 +1857,25 @@ def test_un_fil_detache_tourne_toujours(tmp_path, prefixe, nom):
         if (r.returncode, out.split()) != (0, ["200", "200"]):
             mauvais.append((k, r.returncode, out.strip()))
     assert not mauvais, (len(mauvais), mauvais[:5])
+
+
+# --- l'environnement d'un programme lancé par l'outil ----------------------------------------------------------------------------
+
+def test_l_environnement_d_un_programme(tmp_path, prefixe):
+    """Ce que l'outil donne à un programme qu'il lance (src/process.cpp), sous Windows : des variables de plus, qui remplacent
+    celles du même nom quelle que soit leur casse, et des dossiers en tête du PATH, que Windows écrit parfois « Path »."""
+    exe = str(tmp_path / "banc_processus.exe")
+    r = subprocess.run([GXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", "-static", "-o", exe, BANC_PROCESSUS, *SOURCES_PROCESSUS],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    env = dict(prefixe, BANC_HERITEE="héritée", LC_ALL="C.UTF-8")   # sans elle, Wine lirait la variable d'ici dans une autre page de codes
+    code, out = lance_vers_un_fichier([exe], env, tmp_path)
+    assert code == 0, out
+    # Le PATH de ce Windows, tel que le programme lancé sans rien de plus le voit.
+    code, chemin = lance_vers_un_fichier([exe, "--dit", "PATH"], env, tmp_path)
+    assert code == 0 and chemin.startswith("PATH=") and chemin.endswith(" (1)\n"), chemin
+    # Le banc récrit ce que l'enfant a écrit : chaque fin de ligne y gagne un « \r » de plus.
+    assert out.replace("\r", "") == environnement_attendu(chemin[len("PATH="):-len(" (1)\n")], ";")
 
 
 # --- la fenêtre --------------------------------------------------------------------------------------------------------------

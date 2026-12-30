@@ -27,7 +27,7 @@ def test_etat_initial_et_exemples_installes(srv):
     code, st = srv.get("/api/state")
     assert code == 200
     assert st["version"] and st["platform"] in ("linux", "macos", "windows")
-    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     by_name = {p["name"]: p for p in st["projects"]}
     assert [g["name"] for g in by_name["DemoVariables"]["globals"]] == ["limite basse (V)", "limite haute (V)", "défauts"]
     assert [(g["name"], g.get("const")) for g in by_name["DemoSequence"]["globals"]] == [("tolérance basse (V)", True), ("tolérance haute (V)", True)]
@@ -777,7 +777,7 @@ def test_exemples_et_import(srv):
     import shutil
     ws = srv.workspace
     _, res = srv.get("/api/examples")
-    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert res["examples"][0]["description"].startswith("VI principal de l'exemple")
     assert all(e["description"] for e in res["examples"])
 
@@ -866,8 +866,8 @@ def test_parcourir_les_dossiers(srv):
     srv.post("/api/project/create", {"name": "Jetable"})
     srv.post("/api/project/delete", {"project": "Jetable"})
     _, ls = lister(srv, ws, marks=1)
-    assert ls["isWorkspace"] and ls["projects"] == 57 and not ls["truncated"]
-    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert ls["isWorkspace"] and ls["projects"] == 58 and not ls["truncated"]
+    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert all(d["project"] for d in ls["dirs"])                                      # la corbeille, dossier caché, n'y figure pas
     assert lister(srv, ws)[1]["projects"] == 0                                        # sans « marks », personne n'a regardé dans les dossiers
     _, ls = lister(srv, os.path.join(ws, "Demo") + os.sep)
@@ -972,8 +972,9 @@ def test_les_emplacements_du_navigateur_de_fichiers(monkeypatch, tmp_path):
 def test_les_emplacements_sous_windows(tmp_path):
     """La branche Windows de ces emplacements, exécutée contre un faux Windows (tests/banc_dossiers_windows.cpp) : le Bureau
     et les Documents là où « User Shell Folders » les range — dans OneDrive quand il les sauvegarde —, lus tels quels puis
-    développés ; les noms d'usage quand le registre ne dit rien ou se trompe ; les lecteurs ; et ce que l'explorateur
-    cache, par son nom ou par ses attributs. Un vrai Windows ne l'a jamais exécutée."""
+    développés ; les noms d'usage quand le registre ne dit rien ou se trompe ; les lecteurs ; ce que l'explorateur
+    cache, par son nom ou par ses attributs ; et un programme cherché dans le PATH, alias du Microsoft Store compris. Un vrai
+    Windows ne l'a jamais exécutée."""
     banc = str(tmp_path / "banc")
     racine = tmp_path / "racine"
     racine.mkdir()
@@ -1001,6 +1002,9 @@ def test_les_emplacements_sous_windows(tmp_path):
         "caché|C:/Users/jerry/AppData|oui", "caché|C:/Users/jerry/ntuser.dat|oui", "caché|C:/Users/jerry/Bureau/desktop.ini|oui",
         "caché|C:/Users/jerry/Documents|non", "caché|C:/Users/jerry/Mesures été/relevé.csv|non",
         "caché|C:/Users/jerry/.gitconfig|oui", "caché|C:/$Recycle.Bin|oui", "caché|C:/Users/jerry/inconnu.txt|non",
+        # Un programme du Microsoft Store : son alias, à défaut d'un vrai programme de ce nom.
+        "dans le PATH|python|<racine>/mes outils/python.exe", "dans le PATH|python3|<racine>/WindowsApps/python3.exe",
+        "dans le PATH|7z|<racine>/mes outils/7z.exe", "dans le PATH|dossier|", "dans le PATH|jonction|", "dans le PATH|illisible|", "dans le PATH|absent|",
     ]
 
 
@@ -1059,7 +1063,7 @@ def test_changer_de_workspace(srv):
 
     # Retour au premier : rien n'y a changé.
     code, st = srv.post("/api/workspace/open", {"path": ws})
-    assert code == 200 and len(st["projects"]) == 57 and st["recentWorkspaces"] == [other]
+    assert code == 200 and len(st["projects"]) == 58 and st["recentWorkspaces"] == [other]
     assert read_json(srv.config) == {"workspace": ws, "recent": [other]}
 
     code, res = srv.post("/api/workspace/open", {"path": os.path.join(ws, "Demo")})

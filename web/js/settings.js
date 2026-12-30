@@ -138,7 +138,7 @@ function compilation() {
   const wanted = S.info?.settings?.toolchain;
   const current = chains.find((t) => t.id === wanted) || chains[0] || null;
   return [
-    title('Compilation', 'Avec quoi les projets de ce workspace sont compilés. Ce que produit un projet (programme, DLL, bibliothèque), sa norme du C++ et son IHM se règlent dans son menu.'),
+    title('Compilation', 'Avec quoi les projets de ce workspace sont compilés. Ce qui est propre à l\'un d\'eux — ce qu\'il produit, sa norme du C++, ses bibliothèques — se règle dans ses options.'),
     row('Compilateur', 'Les compilateurs C++ trouvés sur ce poste : g++ (MinGW-w64), clang++, Visual Studio.', 'workspace',
       chains.length
         ? select('toolchain', 'Compilateur', chains.map((t) => [t.id, t.name]), current.id, (value) => run(saveSettings({ toolchain: value })))

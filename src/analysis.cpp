@@ -4,6 +4,7 @@
 #include "formats.h"
 #include "library.h"
 #include "macros.h"
+#include "textproject.h"
 #include "view.h"
 
 #include <algorithm>
@@ -854,11 +855,11 @@ public:
         buildClasses();
         buildGlobals();
         // Les macros du projet, puis celles de chaque VI à leur suite, lues sans puis avec FL_DEBUG (0.28).
-        projectWorlds_ = checkMacros("", project_.macros, predefinedMacros(project_.standard, false), predefinedMacros(project_.standard, true),
-                                     result_.macroLive);
+        projectWorlds_ = checkMacros("", project_.macros, startMacros(project_, false), startMacros(project_, true), result_.macroLive);
+        checkOptionDefines();
         // fl_globals.h, que les VI incluent après fl_macros.h, déclare toutes les globales : aucune ne peut
         // s'écrire comme une macro active du projet, quelle que soit la branche qui la définit.
-        const std::set<std::string> projectNames = macroNames(project_.macros);
+        const std::set<std::string> projectNames = projectMacroNames(project_);
         for (const auto& gk : result_.globals) {
             const std::string bare = gk.second.ident.substr(gk.second.ident.rfind(':') + 1);
             if (projectNames.count(bare))
@@ -2131,6 +2132,17 @@ private:
         }
     }
 
+    // Les macros que définissent les options du projet (options.h, « defines ») : le compilateur les remplace partout, dans le
+    // code généré comme ailleurs. Celui-ci n'emploie pas de nom en capitales ; un autre nom peut l'abîmer.
+    void checkOptionDefines()
+    {
+        for (const std::string& name : optionMacroNames(project_)) {
+            const bool capitals = std::none_of(name.begin(), name.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+            if (capitals && name != "T" && !startsWith(name, "FL_")) continue;
+            report("warning", "", "", "", "", "Options du projet : la macro « " + name + " » peut remplacer un nom du code généré. Écrivez-la en capitales, sans FL_ au début.");
+        }
+    }
+
     // Macros du projet (vi vide) ou d'un VI (0.25) : un nom permis, une valeur d'une ligne. Depuis la 0.28,
     // la liste se lit dans l'ordre, ses directives emboîtées, deux fois : sans FL_DEBUG à partir de plain,
     // avec à partir de debug. Une macro n'est définie qu'une fois sur un même chemin, et une macro d'un VI
@@ -2309,7 +2321,7 @@ private:
     void checkMacroClashes(const Vi& vi)
     {
         // Toutes les branches comptent : la macro que définit l'une ou l'autre remplacerait la variable.
-        const std::set<std::string> projectNames = macroNames(project_.macros);
+        const std::set<std::string> projectNames = projectMacroNames(project_);
         std::set<std::string> macros = macroNames(vi.macros);
         macros.insert(projectNames.begin(), projectNames.end());
         if (macros.empty()) return;
@@ -7261,6 +7273,10 @@ static void checkFaceGlobals(const Project& project, ProjectAnalysis& result)
 ProjectAnalysis analyzeProject(const Project& project)
 {
     ProjectAnalysis result;
+    if (project.text) {   // sans diagramme, rien à analyser : le compilateur lira ses sources
+        checkTextProject(project, result);
+        return result;
+    }
     Analyzer analyzer(project, result);
     analyzer.run();
     checkExports(project, result);

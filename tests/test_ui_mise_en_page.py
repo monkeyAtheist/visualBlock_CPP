@@ -149,6 +149,10 @@ def loaded(browser, tmp_path_factory):  # noqa: F811
                 "diagram": {"nodes": [{"id": "n1", "type": "subvi", "x": 60, "y": 60, "props": {"vi": VI_LONG}}], "wires": []}}
         assert srv.post("/api/vi/save", {"project": PROJECT, "vi": "Main", "data": main})[0] == 200
         assert srv.post("/api/project/active", {"project": PROJECT})[0] == 200
+        options = {"build.includes": ["../../bibliotheques/pilotes du fournisseur/version 4.2.1/include", "vendor/include"], "build.libs": ["../../bibliotheques/pilotes/x64/pilote_alimentation.lib"],
+                   "build.debug.defines": ["SIMULER_LE_CONVERTISSEUR_ANALOGIQUE_NUMERIQUE=1"], "build.flags": ["-march=native"], "build.before": ["python outils/generer_les_tables_de_conversion.py --vers code/tables.h"],
+                   "run.args": "--journal=C:/mesures/campagne-de-decembre/essai-de-longue-duree.csv --duree=86400", "run.env": {"JOURNAL_DU_BANC_D_ESSAI": "C:/mesures/campagne-de-decembre"}}
+        assert srv.post("/api/project/options", {"project": PROJECT, "set": options})[0] == 200
 
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         problems = []
@@ -217,6 +221,21 @@ def test_tout_se_voit_et_se_clique(loaded, size):
         page.wait_for_selector("#page:not([hidden])")
         page.wait_for_timeout(200)
         check(page, size, "la page des variables globales")
+        page.locator(".tab", has_text=VI_LONG).first.click()
+        page.wait_for_selector(".node")
+
+        # Les options du projet : chaque rubrique, et une recherche.
+        page.locator(f'.tree-row.project[data-project="{PROJECT}"]').click(button="right")
+        page.locator(".menu-item", has_text="Options du projet…").click()
+        for rubrique in ("ensemble", "sortie", "execution", "compilateur", "liaison", "etapes", "commandes"):
+            page.locator(f'#page [data-key="rub-{rubrique}"]').click()
+            page.wait_for_function("(id) => document.querySelector(`#page [data-key='rub-${id}']`).getAttribute('aria-current') === 'true'", arg=rubrique)
+            page.wait_for_timeout(200)
+            check(page, size, f"les options du projet, « {rubrique} »")
+        page.locator('#page [data-key="rub-query"]').fill("dossier")
+        page.wait_for_selector(".po-found")
+        check(page, size, "une recherche dans les options du projet")
+        page.locator('#page [data-key="rub-clear"]').click()
         page.locator(".tab", has_text=VI_LONG).first.click()
         page.wait_for_selector(".node")
 

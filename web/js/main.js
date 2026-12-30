@@ -3,21 +3,23 @@
 import { h, s, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, shownProject, projectInfo, projectFiles, isTextProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace, openOptions, targetOf,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
 import { DiagramView } from './diagram.js';
 import { initSidebar, showInTree } from './sidebar.js';
 import { initInspector } from './inspector.js';
-import { initDock, showDockTab } from './dock.js';
+import { initDock, showDockTab, openDockTab } from './dock.js';
 import { initGlobalsPage } from './globals.js';
 import { initMacrosPage } from './macros.js';
 import { initTypesPage } from './typespage.js';
 import { initLibraryPage } from './libpage.js';
-import { initFilePage } from './filepage.js';
+import { initOptionsPage } from './options.js';
+import { initFilePage, shownFile, fileKey, fileCommand } from './filepage.js';
+import { initSearchPane } from './searchpane.js';
 import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
@@ -29,9 +31,11 @@ import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
 import { initToolbox } from './toolbox.js';
+import { initLibraries } from './libraries.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
+import { lastPart } from './skeletons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,9 +48,12 @@ initMacrosPage();
 initTypesPage();
 initLibraryPage();
 initFilePage();
+initOptionsPage();
+initSearchPane(openDockTab);
 initDesigner();
 initFace();
 initTheme();
+initLibraries();
 initToolbox();
 initPanels();
 initStatusbar();
@@ -82,9 +89,11 @@ function renderTabs() {
         tabMenu(d, e.clientX, e.clientY);
       },
     },
-    h('span', { class: 'tab-name' }, shown ? shown.name : d.name, shown?.sig ? h('span', { class: 'tab-sig' }, ' ' + shown.sig) : null),
+    h('span', { class: 'tab-name' }, shown ? shown.name : d.kind === 'file' ? lastPart(d.name) : d.name, shown?.sig ? h('span', { class: 'tab-sig' }, ' ' + shown.sig) : null),
     member !== null ? h('span', { class: 'tab-proj tab-class' }, d.cls) : null,
-    severalProjects || page ? h('span', { class: 'tab-proj' }, d.project) : null,
+    // Un fichier d'un sous-dossier : son nom, et ce dossier en petit.
+    d.kind === 'file' && d.name.includes('/') ? h('span', { class: 'tab-proj tab-folder' }, d.name.slice(0, d.name.lastIndexOf('/'))) : null,
+    severalProjects || (page && !isTextProject(d.project)) ? h('span', { class: 'tab-proj' }, d.project) : null,
     !page && d.face ? h('span', { class: 'tab-face', title: 'Sa face-avant est affichée (Ctrl+E : son diagramme)' }, 'face-avant') : null,
     d.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
     h('button', {
@@ -152,13 +161,20 @@ function drawRunArrow(broken) {
     : s('path', { d: 'M1 5h10V1l8 6-8 6V9H1z' }));
 }
 
+// Annuler, rétablir : dans un VI, dans le dessin de la vue web, dans le texte d'un fichier.
+function updateUndo() {
+  const undoable = activeDoc() || designerPage();
+  const code = shownFile()?.view.code;
+  $('btn-undo').disabled = !(code ? code.canUndo : undoable?.undoStack.length);
+  $('btn-redo').disabled = !(code ? code.canRedo : undoable?.redoStack.length);
+}
+on('file-caret', updateUndo);
+
 function updateToolbar() {
   const doc = activeDoc();
   const running = S.job.running;
   $('btn-save').disabled = !(doc || editedFile() || editedView())?.dirty;
-  const undoable = doc || designerPage();   // un VI, ou le dessin de la vue web dans son éditeur
-  $('btn-undo').disabled = !undoable || !undoable.undoStack.length;
-  $('btn-redo').disabled = !undoable || !undoable.redoStack.length;
+  updateUndo();
   const project = activeProject();
   $('btn-run').disabled = !project || running;
   $('btn-build').disabled = !project || running;
@@ -170,7 +186,8 @@ function updateToolbar() {
   $('btn-run').classList.toggle('broken', errors > 0);
   $('btn-run').title = !project ? 'Ce workspace ne contient aucun projet'
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
-      : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5). Pour essayer un VI : sa face-avant, « Exécuter ce VI »`
+      : targetOf(project) ? `Compiler la bibliothèque du projet actif, « ${project} », puis lancer son programme cible, « ${targetOf(project)} » (F5)`
+      : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5).${isTextProject(project) ? '' : ' Pour essayer un VI : sa face-avant, « Exécuter ce VI »'}`
         : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
     : 'Compiler sans exécuter (Ctrl+B)';
@@ -251,8 +268,8 @@ $('btn-help').addEventListener('click', () => showHelp());
 $('btn-settings').addEventListener('click', () => showSettings());
 $('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
-$('btn-undo').addEventListener('click', () => (designerPage() ? undoView(designerPage()) : activeDoc()?.undo()));
-$('btn-redo').addEventListener('click', () => (designerPage() ? undoView(designerPage(), true) : activeDoc()?.redo()));
+$('btn-undo').addEventListener('click', () => (shownFile() ? fileCommand('undo') : designerPage() ? undoView(designerPage()) : activeDoc()?.undo()));
+$('btn-redo').addEventListener('click', () => (shownFile() ? fileCommand('redo') : designerPage() ? undoView(designerPage(), true) : activeDoc()?.redo()));
 $('btn-run').addEventListener('click', () => build(true));
 $('btn-build').addEventListener('click', (e) => build(false, e.shiftKey));   // Maj : recompiler quand même (0.34.1)
 $('btn-stop').addEventListener('click', () => stopJob());
@@ -386,7 +403,7 @@ document.addEventListener('keydown', (e) => {
     showSettings();
     return;
   }
-  if (e.key === 'F1' && !document.querySelector('.backdrop')) {
+  if (e.key === 'F1' && !(e.shiftKey && shownFile()) && !document.querySelector('.backdrop')) {     // Maj+F1, dans un fichier : filepage.js
     e.preventDefault();
     showHelp();
     return;
@@ -405,7 +422,24 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Un fichier de code : rechercher, aller à une ligne, à une définition. Dans tout le projet, d'où que l'on soit.
+  if (fileKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (mod && e.shiftKey && !e.altKey && key === 'f' && !document.querySelector('.backdrop') && projectFiles(shownProject()).length) {
+    e.preventDefault();
+    emit('project-search', { project: shownProject() });
+    return;
+  }
+
   if (editing || document.querySelector('.backdrop, .menu')) return;
+  // Les options du projet qu'on regarde, comme les propriétés d'un projet sous Windows.
+  if (e.altKey && !mod && !e.shiftKey && e.key === 'Enter' && (shownProject() || activeProject())) {
+    e.preventDefault();
+    openOptions(shownProject() || activeProject());
+    return;
+  }
   // L'éditeur de la vue web a ses raccourcis : annuler, choisir, déplacer, retirer ses éléments.
   if (editedView()) {
     if (designerKey(e)) e.preventDefault();

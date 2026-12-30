@@ -44,6 +44,9 @@ assert.deepEqual(types('#include <vector>'), ['directive:#include', 'string:<vec
 assert.equal(tokenize('"abc').find((t) => t.type === 'string').open, true);
 assert.equal(tokenize('/* x').find((t) => t.type === 'comment').open, true);
 assert.equal(tokenize('"a\\"b"').find((t) => t.type === 'string').text, '"a\\"b"');
+// « \ » au bout d'une ligne prolonge une chaîne, et un commentaire, sur la suivante.
+assert.deepEqual(['f("a\\\nb");', 'f("a\\\r\nb");', '// a \\\nb\nc', '// a\nb', '"a\nb"', '"a\\\\\nb"'].map((t) => tokenize(t).filter((x) => x.type !== 'space' && x.type !== 'punct').map((x) => x.text)),
+  [['f', '"a\\\nb"'], ['f', '"a\\\r\nb"'], ['// a \\\nb', 'c'], ['// a', 'b'], ['"a', 'b', '"'], ['"a\\\\', 'b', '"']]);
 
 const cls = (text, ctx) => {
   const toks = tokenize(text);

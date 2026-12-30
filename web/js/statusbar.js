@@ -3,7 +3,7 @@
 // Chaque élément se clique : il mène à ce qu'il nomme.
 
 import { h } from './util.js';
-import { S, on, proj, activeProject, projectInfo, reveal, reportError, saveSettings } from './store.js';
+import { S, on, proj, activeProject, projectInfo, isTextProject, reveal, reportError, saveSettings } from './store.js';
 import { icon } from './icons.js';
 import { showMenu } from './dialogs.js';
 import { baseName } from './workspace.js';
@@ -12,6 +12,7 @@ import { showInTree } from './sidebar.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs, nextTheme } from './theme.js';
 import { PANELS, panelShown, togglePanel, setPanel } from './panels.js';
+import { shownFile, fileCommand } from './filepage.js';
 
 const $ = (id) => document.getElementById(id);
 const run = (promise) => Promise.resolve(promise).catch(reportError);
@@ -45,13 +46,21 @@ function renderProject() {
     state = errors === 1 ? '1 erreur' : `${errors} erreurs`;
     kind = 'bad';
   } else {
-    state = (library ? 'compilable' : 'exécutable') + (warnings ? (warnings === 1 ? ', 1 avertissement' : `, ${warnings} avertissements`) : '');
+    // D'un projet textuel, seul le compilateur sait dire s'il est exécutable.
+    state = [isTextProject(name) ? '' : library ? 'compilable' : 'exécutable', warnings ? (warnings === 1 ? '1 avertissement' : `${warnings} avertissements`) : ''].filter(Boolean).join(', ');
     kind = 'good';
   }
   el.className = 'sb-item ' + kind;
   el.replaceChildren(icon(kind === 'bad' ? 'error' : kind === 'good' ? 'check' : 'chip', 14),
     h('span', {}, h('b', {}, name), state ? ' — ' : '', state ? h('span', { class: 'sb-state' }, state) : null));
   el.title = errors ? `Projet actif : ${name}. Cliquez pour voir ses erreurs` : `Projet actif : ${name}. Cliquez pour le montrer dans l'arborescence`;
+}
+
+// Dans un fichier de code : la ligne et la colonne du curseur, ou ce qui est choisi.
+function renderCaret(at) {
+  const el = $('sb-caret');
+  el.hidden = !at;
+  if (at) el.textContent = `Ligne ${at.line}, colonne ${at.column}` + (at.chosen ? ` (${at.chosen} choisi${at.chosen > 1 ? 's' : ''})` : '');
 }
 
 function renderToolchain() {
@@ -128,6 +137,9 @@ export function initStatusbar() {
     $('sb-version').textContent = S.info?.version ? `Filaire ${S.info.version}` : '';
   });
   on('analysis', renderProject);
+  on('file-caret', renderCaret);
+  on('active', () => shownFile() || renderCaret(null));
+  $('sb-caret').addEventListener('click', () => fileCommand('line'));
   on('job', renderProject);
   on('prefs', renderTheme);
   on('panels', renderPanels);

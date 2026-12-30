@@ -138,12 +138,18 @@ après la 0.62). Sautée sans écran virtuel (xvfb, openbox) ou sans la SDL3 du 
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
+docs/options-projet.png : la page « Options du projet » de DemoBibliotheque, qui produit une DLL, sur sa rubrique « Exécution » :
+le programme cible, ses arguments, ses variables d'environnement, et la commande qui sera lancée (après la 0.62).
 docs/chemins.png : un diagramme dont les blocs attendent des chemins : le petit dossier à droite de deux constantes et d'une
 entrée du VI, pas à droite du motif ; la fiche de la constante choisie et son bouton « Parcourir… » (après la 0.62).
 docs/chemins-navigateur.png : le navigateur de fichiers ouvert par ce petit dossier, réglé pour « Lire un fichier texte » : le
 fichier écrit dans la constante y est sélectionné, et la case du bas l'écrit depuis le dossier du projet (après la 0.62).
 docs/navigateur.png : le même navigateur pour « Importer un projet » : les emplacements, deux projets et un workspace qui
 portent leur marque, le projet choisi (après la 0.62).
+docs/projet-textuel.png : DemoTextuel, un projet sans diagramme, exécuté : ses fichiers et ses dossiers, une de ses sources, la
+liste de ses fonctions, son histogramme dans la console (après la 0.62).
+docs/explorateur.png : le même fichier, l'explorateur de bibliothèques ouvert sur les algorithmes du C++, la fiche de std::find
+remplie et l'appel tel qu'il s'écrira (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
@@ -313,8 +319,9 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.tree-row.project[data-project="DemoCadence"] .tree-name').click()      # replié : la liste reste courte
     page.locator('.tree-row.project[data-project="DemoCadence"]').click(button="right")
     page.wait_for_timeout(300)
+    menu = page.locator(".menu").bounding_box()          # tout le menu, jusqu'à « Supprimer »
     out = os.path.join(ROOT, "docs", "projets.png")
-    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": 520 + HAUT})
+    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": menu["y"] + menu["height"] + 16})
     print("capture écrite :", out)
 
     # Le menu de pose, sur un projet neuf où quelques blocs viennent d'être posés : ils figurent parmi
@@ -1733,6 +1740,25 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "parametres.png")
     page.screenshot(path=out)
     print("capture écrite :", out)
+    page.keyboard.press("Escape")
+    # Les options d'un projet qui produit une DLL (après la 0.62) : un banc d'essai, à lui, est le programme qui la charge.
+    cible = os.path.join(srv.workspace, "DemoBibliotheque", "banc", "essai")
+    os.makedirs(os.path.dirname(cible), exist_ok=True)
+    shutil.copy2(BINARY, cible)
+    code, res = srv.post("/api/project/options", {"project": "DemoBibliotheque", "set": {
+        "build.name": "statistiques", "build.debug.defines": ["TRACE"], "run.program": "banc/essai", "run.args": '--voies 8 "%FILAIRE_SORTIE%"', "run.env": {"BANC_MODE": "%FILAIRE_MODE%"}}})
+    assert code == 200, res
+    page.reload()
+    page.wait_for_selector(".tab.active")
+    show(page, "DemoBibliotheque")
+    page.locator('.tree-row.project[data-project="DemoBibliotheque"]').click(button="right")
+    page.locator(".menu-item", has_text="Options du projet…").click()
+    page.locator(".rub-item", has_text="Exécution").click()
+    page.locator(".po-pre", has_text="--voies 8").wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "options-projet.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
     # Le navigateur de fichiers (après la 0.62). Un dossier personnel d'essai, pour que ses emplacements s'y voient — le
     # Bureau, les Documents, les Téléchargements —, et un workspace dans ses Documents : l'outil est lancé une seconde
     # fois, sur eux. Les dates des fichiers sont fixées : une capture refaite montre les mêmes.
@@ -1834,4 +1860,39 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         page.keyboard.press("Escape")
     finally:
         srv2.stop()
+
+    # Le code textuel (après la 0.62). DemoTextuel exécuté, son histogramme dans la console ; à gauche, tous ses fichiers.
+    page = browser.new_context(viewport=taille(1440, 900)).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    if page.locator('.tree-row.file-row[data-project="DemoTextuel"]').count() == 0:
+        page.locator('.tree-row.project[data-project="DemoTextuel"] .tree-name').click()
+    page.locator("#sel-project").select_option("DemoTextuel")
+    source = page.locator('.tree-row.file-row[data-project="DemoTextuel"][data-file="mesures/statistiques.cpp"]')
+    source.click()
+    page.locator('.fp [data-key="fp-text"]').wait_for()
+    page.locator("#palette-title").click()                                          # le volet des bibliothèques, replié
+    page.locator('.tree-row.project[data-project="DemoTextuel"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")
+    page.locator(".field.args").fill("code/donnees/temperatures.csv 8")
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.locator(".sym-row", has_text="resumer").first.click()
+    page.wait_for_timeout(400)
+    out = os.path.join(ROOT, "docs", "projet-textuel.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    # L'explorateur de bibliothèques : std::find, sa fiche, un champ par paramètre, et l'appel tel qu'il s'écrira.
+    page.locator("#palette-title").click()
+    page.locator("#tree-panel .panel-title").click()
+    page.locator(".bib-tree .sec-title", has_text="C++").first.click()
+    page.locator(".bib-group", has_text="Algorithmes").first.click()
+    page.locator(".bib-group", has_text="Chercher").first.click()
+    page.locator(".bib-row", has_text="std::find").first.click()
+    for champ, valeur in (("first", "valeurs.begin()"), ("last", "valeurs.end()"), ("value", "0.0")):
+        page.locator(f'[data-key="bib-{champ}"]').fill(valeur)
+    page.locator('[data-key="bib-target"]').fill("const auto zero")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "explorateur.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
     browser.close()
