@@ -12,7 +12,7 @@ import { startPresence } from './presence.js';
 import { DiagramView } from './diagram.js';
 import { initSidebar, showInTree } from './sidebar.js';
 import { initInspector } from './inspector.js';
-import { initDock, showDockTab } from './dock.js';
+import { initDock, showDockTab, openDockTab } from './dock.js';
 import { initGlobalsPage } from './globals.js';
 import { initMacrosPage } from './macros.js';
 import { initTypesPage } from './typespage.js';
@@ -30,6 +30,7 @@ import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
 import { initToolbox } from './toolbox.js';
+import { initLibraries } from './libraries.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
@@ -46,10 +47,11 @@ initMacrosPage();
 initTypesPage();
 initLibraryPage();
 initFilePage();
-initSearchPane(showDockTab);
+initSearchPane(openDockTab);
 initDesigner();
 initFace();
 initTheme();
+initLibraries();
 initToolbox();
 initPanels();
 initStatusbar();
@@ -398,7 +400,7 @@ document.addEventListener('keydown', (e) => {
     showSettings();
     return;
   }
-  if (e.key === 'F1' && !document.querySelector('.backdrop')) {
+  if (e.key === 'F1' && !(e.shiftKey && shownFile()) && !document.querySelector('.backdrop')) {     // Maj+F1, dans un fichier : filepage.js
     e.preventDefault();
     showHelp();
     return;

@@ -15,6 +15,7 @@
 //   onChange(text)     après chaque changement
 //   onCaret()          le curseur a bougé, ou la sélection
 //   onKey(e)           une touche, avant la feuille ; vrai : traitée
+//   onDrop(text, at)   ce qu'on lâche à la place at du texte d'avant : les changements à faire à la place ; null, rien de spécial
 //   onMark(line)       un clic dans la marge, à gauche des numéros ; sans lui, tout clic dans la marge choisit la ligne
 
 import { h, clamp } from './util.js';
@@ -154,14 +155,14 @@ export function codeView(opts) {
 
   // --- Changer le texte ---------------------------------------------------------------------------
 
-  function changed(typing, undoing = false) {
+  function changed(typing, { undoing = false, joined = false } = {}) {
     const text = input.value;
     const d = difference(known, text, before[0]);
     if (!d) return;
     const step = {
       at: d.at, removed: known.slice(d.at, d.at + d.removed), added: text.slice(d.at, d.at + d.added), before, after: [input.selectionStart, input.selectionEnd],
     };
-    if (!undoing) history.push(step, typing);
+    if (!undoing) history.push(step, typing, joined);
     const move = { line: rowOf(starts, d.at) + 1, bol: starts.includes(d.at) && step.added.endsWith('\n'), removed: newlines(step.removed), added: newlines(step.added) };
     if (move.removed || move.added) for (const list of marks.values()) for (const m of list) m.line = movedLine(m.line, move);
     known = text;
@@ -187,10 +188,17 @@ export function codeView(opts) {
     scrolled: () => render(false),
     typed(e) {
       if (composing !== null) return;
+      // Une fiche de bibliothèque lâchée dans le texte (libraries.js) : le navigateur en a posé le nom là où l'on a lâché.
+      const list = e?.inputType === 'insertFromDrop' && opts.onDrop?.(known, input.selectionStart);
+      if (list) {
+        input.value = known;
+        view.edits(list);
+        return;
+      }
       changed(/^(insertText|deleteContent(Backward|Forward))$/.test(e?.inputType || '') && (e.data || '').length < 3);
     },
     // Écrit un changement { from, to, text, a, b } : une étape de l'annulation, puis la sélection [a, b[. typing : une touche.
-    edit(change, { typing = false, undoing = false, keep = false } = {}) {
+    edit(change, { typing = false, undoing = false, joined = false, keep = false } = {}) {
       const { from, to, text, a = from + text.length, b = a } = change;
       const old = known.slice(from, to);
       before = [input.selectionStart, input.selectionEnd];
@@ -207,10 +215,14 @@ export function codeView(opts) {
       }
       input.setSelectionRange(a, b);
       view.busy = false;
-      changed(typing, undoing);
+      changed(typing, { undoing, joined });
       editor.moved();
       if (!keep) view.reveal(b);
       return true;
+    },
+    // Plusieurs changements, l'un après l'autre, qui se défont d'un coup ; chacun est dit dans le texte que laisse le précédent.
+    edits(list) {
+      list.forEach((change, k) => view.edit(change, { joined: k > 0, keep: k + 1 < list.length }));
     },
 
     // --- Ce que la page demande
@@ -263,8 +275,8 @@ export function codeView(opts) {
       const at = Math.min(input.selectionStart, text.length);
       view.edit({ from: d.at, to: d.at + d.removed, text: text.slice(d.at, d.at + d.added), a: at, b: at }, { keep: true });
     },
-    undo: () => replay(history.undo()),
-    redo: () => replay(history.redo()),
+    undo: () => replay(() => history.undo()),
+    redo: () => replay(() => history.redo()),
     get canUndo() { return history.canUndo; },
     get canRedo() { return history.canRedo; },
     seal: () => history.seal(),
@@ -292,8 +304,10 @@ export function codeView(opts) {
     destroy: () => editor.destroy(),
   };
 
-  function replay(change) {
+  function replay(next) {
+    let change = next();
     if (!change) return false;
+    for (; change?.more; change = next()) view.edit(change, { undoing: true, keep: true });
     view.edit(change, { undoing: true });
     return true;
   }

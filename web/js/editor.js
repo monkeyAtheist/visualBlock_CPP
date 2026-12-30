@@ -27,6 +27,7 @@ import { problems } from './macrocheck.js';
 import { STD, WORDS, stdFunction } from './cppnames.js';
 import { webLanguage } from './weblang.js';
 import { difference } from './edithistory.js';
+import { includeLine, withIncludes } from './libcall.js';
 
 const TAB = '    ';
 const RANK = { error: 3, warning: 2, info: 1 };
@@ -48,6 +49,7 @@ export function closeEditorPopups() {
 //   context()   ce que le texte peut nommer : { params, statement, standard, name, macros (Map nom →
 //               { params, variadic, statement, value, description, of }), pins ([{ name, type }]), names (Map nom →
 //               { params, what, label, insert } : ce qu'un projet définit), library (Map, de même : les bibliothèques),
+//               needs(nom de l'une des deux) : les en-têtes à inclure pour s'en servir, [{ name, quoted }],
 //               c (vrai : du C, sans rien de « std:: »), headers ({ system, project } : [nom, ce qu'il apporte], ce qu'un
 //               #include peut nommer) }
 //   sheet       la feuille d'un fichier entier : { draw(état), typed(e), edit(changement), scrolled(), busy }
@@ -218,8 +220,12 @@ export function attachEditor(input, pre, opts = {}) {
       const [own, close] = w.header === '<' ? ['system', '>'] : ['project', '"'];
       return (c.headers?.[own] || []).map(([name, what]) => item(name, name + close, '', 'head', name, what));
     }
+    const library = c.library instanceof Map ? c.library : new Map();
+    const std = (name) => (library.get(name)?.insert === 'std::' + name ? library.get(name) : null);     // la fiche d'un nom de std
     if (w.scoped) {
-      for (const [name, p, what] of STD) out.push(item(name, p ? name + '(' : name, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what));
+      const usual = new Set(STD.map(([name]) => name));
+      for (const [name, p, what] of STD) out.push(item(name, p ? name + '(' : name, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what, std(name)));
+      for (const [name, n] of library) if (std(name) && !usual.has(name)) out.push(item(name, name + (n.params ? '(' : ''), n.params ? ')' : '', 'std', n.label, n.what, n));
       return out;
     }
     if (mode === 'body') {
@@ -236,10 +242,14 @@ export function attachEditor(input, pre, opts = {}) {
     }
     // Ce que définissent le fichier et le projet (0.63), puis les bibliothèques.
     if (c.names instanceof Map) {
-      for (const [name, n] of c.names) out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'name', n.label || (n.params ? `${name}(${n.params.join(', ')})` : name), n.what));
+      for (const [name, n] of c.names) {
+        if (!n.params && !n.what && library.has(name) && !w.member) continue;     // un mot du texte, qu'une bibliothèque connaît mieux
+        out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'name', n.label || (n.params ? `${name}(${n.params.join(', ')})` : name), n.what, n));
+      }
       if (w.member) return out;
     }
-    if (c.library instanceof Map) for (const [name, n] of c.library) out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'lib', n.label || name, n.what));
+    const usual = c.c ? null : new Set(STD.map(([name]) => name));
+    for (const [name, n] of library) if (!usual?.has(name) || !std(name)) out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'lib', n.label || name, n.what, n));
     for (const [name, m] of macros) {
       if (name === c.name && (mode === 'body' || mode === 'value')) continue;
       const fn = Array.isArray(m.params);
@@ -256,7 +266,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (mode === 'condition') out.push(item('defined', 'defined(', ')', 'word', 'defined(MACRO)', 'vrai si la macro est définie'));
     if (mode === 'condition' || mode === 'name') return out;
     for (const [w2, what] of WORDS) if (!c.c || !KEYWORDS_CPP.has(w2)) out.push(item(w2, w2, '', 'word', w2, what));
-    if (!c.c) for (const [name, p, what] of STD) out.push(item(name, `std::${name}${p ? '(' : ''}`, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what));
+    if (!c.c) for (const [name, p, what] of STD) out.push(item(name, `std::${name}${p ? '(' : ''}`, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what, std(name)));
     return out;
   }
 
@@ -311,10 +321,14 @@ export function attachEditor(input, pre, opts = {}) {
     own();
   }
 
+  // Les en-têtes qui manquent au fichier pour un nom proposé.
+  const headersFor = (it) => (sheet && it?.source && ctx().needs?.(it.source)) || [];
+
   function showDetail() {
     const it = complete?.items[complete.k];
-    complete.detail.textContent = it?.what || '';
-    complete.detail.hidden = !it?.what;
+    const add = headersFor(it);
+    complete.detail.textContent = [it?.what, add.length ? `Ajoute ${add.map(includeLine).join(', ')}.` : ''].filter(Boolean).join(' ');
+    complete.detail.hidden = !complete.detail.textContent;
   }
 
   function moveComplete(delta) {
@@ -335,11 +349,13 @@ export function attachEditor(input, pre, opts = {}) {
     if (!it) return;
     const { from } = complete;
     const to = Math.max(input.selectionStart, Math.min(complete.to, input.value.length));
+    const add = headersFor(it);
     closeComplete();
-    insert(it.insert + it.after, from, to);
-    if (it.after) {
-      const at = from + it.insert.length;
-      input.setSelectionRange(at, at);
+    const at = from + it.insert.length;
+    if (add.length) sheet.edits(withIncludes(input.value, { from, to, text: it.insert + it.after, a: at, b: at }, add));
+    else {
+      insert(it.insert + it.after, from, to);
+      if (it.after) input.setSelectionRange(at, at);
     }
     paint();
     updateSignature();
@@ -396,7 +412,9 @@ export function attachEditor(input, pre, opts = {}) {
       const f = call.std ? stdFunction(call.name) : null;
       const c = ctx();
       const vi = !call.scoped && c.vis instanceof Map ? c.vis.get(call.name) : null;   // un VI du projet (0.55)
-      const own = (c.names instanceof Map && c.names.get(call.name)) || (!call.scoped && c.library instanceof Map && c.library.get(call.name)) || null;
+      const named = c.names instanceof Map ? c.names.get(call.name) : null;
+      const known = c.library instanceof Map ? c.library.get(call.name) : null;
+      const own = named?.params ? named : known && (!call.scoped || known.insert === (call.std ? 'std::' : '') + call.name) ? known : null;
       if (m && Array.isArray(m.params)) sig = { name: call.name, params: m.params, what: describe(m) };
       else if (f) sig = { name: 'std::' + call.name, params: f.params, what: f.what };
       else if (vi) sig = { name: call.name, params: vi.params, what: vi.what };
@@ -680,8 +698,9 @@ export function highlighted(text, ctx = {}, options = {}) {
   return frag;
 }
 
-function item(name, insert, after, kind, label, what) {
-  return { name, insert, after, kind, label, what };
+// source : d'où vient ce nom, pour savoir quel en-tête il demande (context().needs).
+function item(name, insert, after, kind, label, what, source = null) {
+  return { name, insert, after, kind, label, what, source };
 }
 
 function describe(m) {

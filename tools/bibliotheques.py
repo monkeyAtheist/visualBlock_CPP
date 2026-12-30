@@ -527,6 +527,15 @@ def template(f):
     return re.sub(r"(?<![\w:.])(?<!->)(" + words + r")(?:\.\.\.)?(?!\w|::|[({])", lambda m: "{{%s}}" % said[m.group(1)], text)
 
 
+LITERAL = re.compile(r'(?<!R)"(?:\\.|[^"\\\n])*"')
+ESCAPE = re.compile(r"""\\(?:["'\\abfnrtv?0-7eE]|x[0-9a-fA-F]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})""")
+
+
+def literals(text):
+    r"""Un chemin de Windows écrit d'un trait, "\\.\COM3" : ses « \ » se doublent, sans quoi la chaîne n'est pas ce chemin."""
+    return LITERAL.sub(lambda m: m.group(0).replace("\\", "\\\\") if "\\" in ESCAPE.sub("", m.group(0)) else m.group(0), text)
+
+
 def headers(text):
     """« <stddef.h>, <stdint.h> » → « stddef.h, stdint.h » ; ce qui n'est pas un en-tête (« language keyword ») s'en va."""
     names = [n.strip().strip('<>"') for n in (text or "").split(",")]
@@ -546,7 +555,7 @@ class Bank:
             o = o if isinstance(o, dict) else {"value": o}
             what = o.get("description") or ""
             label = o.get("label") or o["value"]
-            rows.append([o["value"], (label + " : " + what if label != o["value"] and what else what or (label if label != o["value"] else "")).strip()])
+            rows.append([literals(o["value"]), (label + " : " + what if label != o["value"] and what else what or (label if label != o["value"] else "")).strip()])
         if rows not in self.choices:
             self.choices.append(rows)
         return self.choices.index(rows)
@@ -557,19 +566,19 @@ class Bank:
             more["options"] = self.choice(p["options"])
         for key, to in (("presets", "presets"), ("insertValueMap", "map")):
             if p.get(key):
-                more[to] = p[key]
+                more[to] = {k: literals(v) for k, v in p[key].items()} if key == "insertValueMap" else [literals(v) for v in p[key]]
         if p.get("enabledWhen"):
             more["when"] = [p["enabledWhen"]["parameter"], p["enabledWhen"]["equals"]]
         path = {"pathFile": "file", "pathFolder": "folder"}.get(p.get("editorType"))
         if path:
             more["path"] = path
-        row = [p["name"], p["type"], p["description"], p["defaultValue"]]
+        row = [p["name"], p["type"], p["description"], literals(p["defaultValue"])]
         return row + [more] if more else row
 
     def entry(self, f):
         self.count += 1
         kind = KINDS.get(f["symbolKind"], f["symbolKind"])
-        insert, what = template(f), f["description"].strip()
+        insert, what = literals(template(f)), f["description"].strip()
         out = {"name": f["name"], "kind": kind}
         if kind in ("function", "method", "macro", "operator") and f["returnType"] not in (kind, "", "keyword", "operator", "macro"):
             out["returns"] = f["returnType"]
@@ -589,7 +598,7 @@ class Bank:
         more = re.sub(r"(Examples? previously provided as snippets?|Workflow examples retained from the previous pack):\s*", "", more)
         more = "\n\n".join([more, *(f.get("notes") or []), *(f.get("warnings") or [])]).strip()
         if more:
-            out["more"] = more
+            out["more"] = "```".join(literals(part) if k % 2 else part for k, part in enumerate(more.split("```")))
         if f.get("parameters"):
             out["params"] = [self.param(p) for p in f["parameters"]]
         if f.get("methods"):

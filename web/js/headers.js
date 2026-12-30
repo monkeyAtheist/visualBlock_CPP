@@ -151,3 +151,67 @@ export const WINDOWS_HEADERS = table(`
 export function headersFor({ c = false, standard = 'c++17' } = {}) {
   return [...(c ? C_HEADERS : [...CPP, ...(standard === 'c++17' ? [] : CPP20)]), ...WINDOWS_HEADERS];
 }
+
+// --- Ce qu'un en-tête demande de plus que le compilateur ---------------------------------------------------
+
+const names = (text) => text.trim().split(/\s+/);
+const NEWER = {
+  'C++20': CPP20.map(([name]) => name),
+  'C++23': names('expected flat_map flat_set generator mdspan print spanstream stacktrace stdfloat'),
+  'C++26': names('contracts debugging hazard_pointer hive inplace_vector linalg meta rcu simd text_encoding'),
+  C23: names('stdbit.h stdckdint.h'),
+};
+// Les en-têtes de Linux et de macOS que MinGW-w64 n'a pas ; un « / » final : tout un dossier.
+const NOT_WINDOWS = names(`arpa/ netinet/ linux/ sys/socket.h sys/mman.h sys/ioctl.h sys/wait.h sys/select.h sys/un.h sys/epoll.h sys/eventfd.h sys/signalfd.h
+  sys/timerfd.h sys/inotify.h netdb.h ifaddrs.h termios.h poll.h syslog.h dlfcn.h glob.h regex.h fnmatch.h libudev.h`);
+const ONLY_WINDOWS = [...WINDOWS_HEADERS.map(([name]) => name), 'libloaderapi.h', 'wlanapi.h'];
+const WINDOWS_LIBS = {
+  'winsock2.h': 'ws2_32', 'ws2tcpip.h': 'ws2_32', 'mmsystem.h': 'winmm', 'commctrl.h': 'comctl32', 'psapi.h': 'psapi', 'setupapi.h': 'setupapi', 'wlanapi.h': 'wlanapi', 'shlobj.h': 'ole32',
+};
+// Les autres bibliothèques : le début de leurs en-têtes, leur nom, ce qui se lie (« - » : rien, elles tiennent dans leurs en-têtes).
+const LIBRARIES = table(`
+  curl/         libcurl : curl
+  sqlite3.h     SQLite : sqlite3
+  jansson.h     Jansson : jansson
+  json-c/       json-c : json-c
+  cJSON.h       cJSON : cjson
+  zlib.h        zlib : z
+  lz4.h         LZ4 : lz4
+  archive       libarchive : archive
+  hidapi/       HIDAPI : hidapi
+  libusb        libusb : usb-1.0
+  openssl/      OpenSSL : ssl, crypto
+  expat.h       Expat : expat
+  libxml/       libxml2 : xml2
+  uuid/         libuuid : uuid
+  ini.h         inih : inih
+  boost/        Boost : -
+  nlohmann/     nlohmann/json : -
+  httplib.h     cpp-httplib : -
+  toml++/       toml++ : -
+  gtest/        GoogleTest : gtest
+  catch2/       Catch2 : Catch2Main, Catch2
+`).map(([start, what]) => [start, ...what.split(' : ')]);
+
+const YEAR = (standard) => Number(/\d+$/.exec(standard || '')?.[0] || 17);
+const starts = (list) => (name) => list.some((x) => (x.endsWith('/') ? name.startsWith(x) : name === x));
+
+// [quelques mots, l'explication] ; null : rien de plus, ou un en-tête qu'on ne connaît pas. standard : la norme du projet ;
+// windows : la machine où l'on compile en est une.
+export function headerNote(name, { standard = 'c++17', windows = false } = {}) {
+  for (const [norm, list] of Object.entries(NEWER)) {
+    if (!list.includes(name) || (norm.startsWith('C++') && YEAR(standard) >= YEAR(norm))) continue;
+    return [`Demande le ${norm}`, `<${name}> est arrivé avec le ${norm}.${norm.startsWith('C++') ? ` Ce projet se compile en ${standard.toUpperCase()} : sa norme se choisit dans ses options.` : ''}`];
+  }
+  if (ONLY_WINDOWS.includes(name)) {
+    if (!windows) return ['Sous Windows seulement', `<${name}> est un en-tête de Windows : ce code ne se compile que pour lui.`];
+    return WINDOWS_LIBS[name] ? [`À lier : ${WINDOWS_LIBS[name]}`, `Ce qu'apporte <${name}> est dans la bibliothèque ${WINDOWS_LIBS[name]}, à donner à l'éditeur de liens dans les options du projet.`] : null;
+  }
+  if (starts(NOT_WINDOWS)(name)) return ['Pas sous Windows', `<${name}> est un en-tête de Linux et de macOS : MinGW-w64 ne l'a pas.`];
+  if (/^Q[A-Z]\w*$|^Qt/.test(name)) {
+    return ['Vient avec Qt', `<${name}> vient avec Qt, à installer. Dans les options du projet : ses dossiers d'en-têtes, et ses bibliothèques. Une classe qui porte Q_OBJECT demande aussi l'outil moc, que Filaire ne lance pas.`];
+  }
+  const other = LIBRARIES.find(([start]) => name.startsWith(start));
+  if (!other) return null;
+  return [`Vient avec ${other[1]}`, `<${name}> vient avec ${other[1]}, à installer. Dans les options du projet : son dossier d'en-têtes${other[2] === '-' ? ' ; rien n\'est à lier.' : `, et ${other[2]} parmi les bibliothèques à lier.`}`];
+}

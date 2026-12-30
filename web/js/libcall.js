@@ -28,7 +28,7 @@ export function callText(entry, values = {}) {
   });
   let text = entry.insert ?? entry.name;
   for (const p of [...params].reverse()) {
-    if (p.map || !Object.hasOwn(values, p.name) || String(values[p.name]).trim()) continue;
+    if (p.map || valueOf(p, values)) continue;
     text = text.replace(new RegExp(`(,\\s*|(?<=\\())\\{\\{${p.name}\\}\\}(?=\\s*\\))`), '');
   }
   return fill(text, 0);
@@ -42,7 +42,7 @@ export function statement(entry, values, target = '') {
 
 // --- Les #include -----------------------------------------------------------------------------------
 
-const line = (h) => `#include ${h.quoted ? `"${h.name}"` : `<${h.name}>`}`;
+export const includeLine = (h) => `#include ${h.quoted ? `"${h.name}"` : `<${h.name}>`}`;
 const LEAD = /^(?:[ \t]*#[ \t]*include[ \t]*[<"][^<>"\n]+[>"][^\n]*\n)+\n*/;
 
 // Les en-têtes qu'une fiche demande : [{ name, quoted }] ; ceux de son champ, et ceux que son code écrit en tête.
@@ -55,8 +55,9 @@ export function headersOf(entry) {
 // Un même en-tête, écrit à la façon du C ou du C++ : <math.h> et <cmath>.
 const plain = (name) => (/^c[a-z]+$/.test(name) && !name.endsWith('.h') ? name.slice(1) + '.h' : name);
 
-export function missingHeaders(text, headers) {
-  const has = new Set(includes(text).map((i) => plain(i.name)));
+// Ceux qui manquent au texte ; reached : ceux qu'il a déjà par un en-tête du projet.
+export function missingHeaders(text, headers, reached = []) {
+  const has = new Set([...includes(text).map((i) => i.name), ...reached].map(plain));
   return headers.filter((h) => {
     const key = plain(h.name);
     if (has.has(key)) return false;
@@ -101,8 +102,8 @@ export function includeEdits(text, headers) {
   const edits = [];
   const put = (place, h) => {
     const same = edits.find((e) => e.at === place);
-    if (same) same.lines.push(line(h));
-    else edits.push({ at: place, lines: [line(h)] });
+    if (same) same.lines.push(includeLine(h));
+    else edits.push({ at: place, lines: [includeLine(h)] });
   };
   for (const h of headers) {
     const windows = /^(winsock2|ws2tcpip)\.h$/.test(h.name) ? found.find((f) => /^windows\.h$/i.test(f.name)) : null;    // avant lui, ou rien ne se compile
@@ -122,46 +123,79 @@ export function includeEdits(text, headers) {
 // --- L'insertion ---------------------------------------------------------------------------------------
 
 const indentOf = (text, at) => /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', at - 1) + 1, at))[0];
+// Le retrait d'une ligne vide : celui de la ligne écrite au-dessus, un cran de plus après « { ».
+function indentHere(text, bol) {
+  const above = text.slice(0, bol).trimEnd();
+  return indentOf(text, above.length) + (/[{(]$/.test(above) ? '    ' : '');
+}
 
-// Ce que devient le texte quand on y insère une fiche à la sélection [a, b[ : un changement { from, to, text, a, b } qui
-// emporte les #include manquants, pour qu'un seul Ctrl+Z défasse tout. Sur une ligne vide, l'appel est une instruction, avec
-// son point-virgule ; au milieu d'une expression, il n'est que l'appel.
-export function insertion(text, a, b, entry, values = {}, target = '') {
+// Un changement { from, to, text, a, b }, et les #include qu'il lui faut : la liste des changements à faire dans l'ordre, du bas
+// du fichier vers le haut, pour que la place de chacun reste juste. La sélection [a, b[ du dernier est celle de la fin.
+export function withIncludes(text, change, headers) {
+  let { a = change.from + change.text.length, b = a } = change;
+  const edits = includeEdits(text, headers).reverse();
+  const out = edits.filter((e) => e.at > change.to).map((e) => ({ from: e.at, to: e.at, text: e.text, a: change.from, b: change.to }));
+  out.push({ from: change.from, to: change.to, text: change.text, a, b });
+  for (const e of edits) {
+    if (e.at > change.to) continue;
+    a += e.text.length;
+    b += e.text.length;
+    out.push({ from: e.at, to: e.at, text: e.text, a, b });
+  }
+  return out;
+}
+
+// Les changements qui insèrent une fiche à la sélection [a, b[. Sur une ligne vide, ou après une instruction, l'appel est une
+// instruction, avec sa cible et son point-virgule ; au milieu d'une expression, il n'est que l'appel. reached : les en-têtes que
+// le fichier a déjà par ceux du projet.
+export function insertion(text, a, b, entry, values = {}, target = '', reached = []) {
   const bol = text.lastIndexOf('\n', a - 1) + 1;
   const eol = text.indexOf('\n', b) < 0 ? text.length : text.indexOf('\n', b);
   const before = text.slice(bol, a);
-  const after = text.slice(b, eol);
-  const starts = /(^|[;{}])\s*$/.test(before);
-  let body = starts && !after.trim() ? statement(entry, values, target) : callText(entry, values);
-  if (!text.trim()) return { from: 0, to: text.length, text: whole(entry, body), a: whole(entry, body).length, b: whole(entry, body).length };
+  const alone = /(^|[;{}])\s*$/.test(before) && !text.slice(b, eol).trim();
+  let body = alone ? statement(entry, values, target) : callText(entry, values);
+  if (!text.trim()) {
+    body = whole(entry, body);
+    return [{ from: 0, to: text.length, text: body, a: body.length, b: body.length }];
+  }
   body = body.replace(LEAD, '');
-  const indent = indentOf(text, a) + (/\{\s*$/.test(before) ? '    ' : '');
+  const bare = alone && !before;                                              // au bord d'une ligne vide
+  const indent = bare ? indentHere(text, bol) : indentOf(text, a) + (/\{\s*$/.test(before) ? '    ' : '');
   // Une instruction après une autre, ou plusieurs lignes après du code : elles prennent leur propre ligne.
-  const own = before.trim() && ((starts && !after.trim()) || body.includes('\n'));
-  body = (own ? '\n' + indent : '') + body.replace(/\n(?=[^\n])/g, '\n' + indent);
-  const edits = includeEdits(text, missingHeaders(text, headersOf(entry)));
-  const up = edits.filter((e) => e.at <= bol);      // ceux d'après la place où l'on écrit restent à faire : le fichier a un ordre à lui
-  const down = edits.filter((e) => e.at > bol);
-  const from = up.length ? up[0].at : a;
-  const to = down.length ? down[down.length - 1].at : b;
-  let out = '';
-  let at = from;
-  for (const e of up) {
-    out += text.slice(at, e.at) + e.text;
-    at = e.at;
-  }
-  out += text.slice(at, a) + body;
-  const caret = from + out.length;
-  at = b;
-  for (const e of down) {
-    out += text.slice(at, e.at) + e.text;
-    at = e.at;
-  }
-  return { from, to, text: out, a: caret, b: caret };
+  const own = before.trim() && (alone || body.includes('\n'));
+  if (/^[ \t]*(\n|$)/.test(text.slice(b))) body = body.replace(/\n$/, '');       // la fin de sa ligne est déjà là
+  body = (own ? '\n' + indent : bare ? indent : '') + body.replace(/\n(?=[^\n])/g, '\n' + indent);
+  const from = own ? a - /[ \t]*$/.exec(before)[0].length : a;
+  return withIncludes(text, { from, to: b, text: body }, missingHeaders(text, headersOf(entry), reached));
 }
 
 // Dans un fichier vide, tout s'écrit : ses #include, puis le code.
 function whole(entry, body) {
-  const lead = missingHeaders(body, headersOf(entry)).map(line);
+  const lead = missingHeaders(body, headersOf(entry)).map(includeLine);
   return (lead.length ? lead.join('\n') + '\n' + (LEAD.test(body) ? '' : '\n') : '') + body + (body.endsWith('\n') ? '' : '\n');
+}
+
+// --- Les fonctions du projet -----------------------------------------------------------------------------
+
+const TYPE_WORDS = new Set(['int', 'char', 'bool', 'float', 'double', 'void', 'long', 'short', 'unsigned', 'signed', 'auto', 'const', 'volatile', 'wchar_t', 'size_t']);
+
+// Un paramètre tel qu'une déclaration l'écrit : « const char *nom = nullptr » → [nom, type, '', valeur d'office].
+export function splitParam(text, rank) {
+  const [, decl, start = ''] = /^(.*?)(?:(?<![=!<>])=(?!=)\s*(.*))?$/s.exec(text.trim());
+  const pointer = /\(\s*[*&]+\s*([A-Za-z_]\w*)\s*\)/.exec(decl);        // int (*rappel)(int)
+  const plainName = pointer ? null : /^(.*[\s*&>])([A-Za-z_]\w*)\s*((?:\[[^\]]*\]\s*)*)$/s.exec(decl.trim());
+  const name = pointer ? pointer[1] : plainName && !TYPE_WORDS.has(plainName[2]) ? plainName[2] : '';
+  const type = pointer ? decl.trim() : name ? (plainName[1].trim() + plainName[3].trim()) : decl.trim();
+  return [name || `arg${rank + 1}`, type, '', start.trim() || name || `arg${rank + 1}`];
+}
+
+// La fiche d'une fonction d'un en-tête du projet, d'après ce que la liste du fichier en sait (outline.js).
+export function ownEntry(symbol, header, what = '') {
+  const params = (symbol.params || []).filter((p) => p && p !== 'void')
+    .map((p, k) => (p === '...' ? ['arguments', '...', '', ''] : symbol.kind === 'macro' ? [p, '', '', p] : splitParam(p, k)));
+  const returns = symbol.kind === 'function' ? /^((?:(?!\b(?:static|inline|extern|constexpr)\b)[^(])*?)[\s*&]*[\w:~]+\s*\(/.exec(symbol.text.replace(/\b(?:static|inline|extern|constexpr)\s+/g, ''))?.[1].trim() || '' : '';
+  return {
+    name: symbol.full, kind: symbol.kind, returns, sig: symbol.text, what, header: `"${header}"`, params,
+    insert: `${symbol.full}(${params.map(([name]) => `{{${name}}}`).join(', ')})`,
+  };
 }

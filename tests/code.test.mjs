@@ -1,7 +1,8 @@
 // L'éditeur d'un fichier de code, ses parties sans DOM, sous Node : les gestes du clavier (web/js/editkeys.js), l'écart entre
 // deux textes et l'annulation (web/js/edithistory.js), chercher et remplacer (web/js/search.js), ce qu'un texte C ou C++
 // définit et où mène « Aller à la définition » (web/js/outline.js), les branches d'un #if (web/js/cpp.js, macrocheck.js),
-// ce qu'un fichier neuf contient (web/js/skeletons.js).
+// ce qu'un fichier neuf contient (web/js/skeletons.js), ce qu'écrit une fiche de l'explorateur de bibliothèques et où
+// (web/js/libcall.js), les fiches elles-mêmes (web/bib/*.json) et leur recherche (web/js/libdata.js).
 //
 //     node tests/code.test.mjs     (lancé par tests/test_code_textuel.py)
 import assert from 'node:assert/strict';
@@ -10,11 +11,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 const keys = await import('../web/js/editkeys.js');
 const { difference, movedLine, EditHistory } = await import('../web/js/edithistory.js');
 const { pattern, matches, replaceAll, nearest, matchLines } = await import('../web/js/search.js');
-const { symbols, includes, enclosing, localAt, choose } = await import('../web/js/outline.js');
+const { symbols, includes, enclosing, localAt, choose, commentAbove } = await import('../web/js/outline.js');
 const { tokenize, mainBranch, significant, bracketPairs, textAt } = await import('../web/js/cpp.js');
-const { headersFor } = await import('../web/js/headers.js');
+const { headersFor, headerNote } = await import('../web/js/headers.js');
 const { problems } = await import('../web/js/macrocheck.js');
 const { SKELETONS, skeletonFiles, classOf, identOf } = await import('../web/js/skeletons.js');
+const lib = await import('../web/js/libcall.js');
+const { prepare, searchEntries, entryNamed, libraryNames } = await import('../web/js/libdata.js');
 
 // Un texte où « | » est le curseur, ou deux « | » les bords de la sélection.
 const lu = (texte) => {
@@ -310,6 +313,13 @@ int a() {
   assert.ok(noms().includes('vector') && !noms().includes('stdio.h') && !noms().includes('span') && noms({ standard: 'c++20' }).includes('span'));
   assert.ok(noms({ c: true }).includes('stdio.h') && !noms({ c: true }).includes('vector') && noms({ c: true }).includes('windows.h'));
   assert.ok(headersFor({ standard: 'c++20' }).every(([n, dit]) => /^[a-z0-9_]+(\.h)?$/.test(n) && dit));
+  // Ce qu'un en-tête demande de plus que le compilateur.
+  const dit = (n, o) => headerNote(n, o)?.[0] || '';
+  assert.deepEqual([dit('span'), dit('span', { standard: 'c++20' }), dit('print', { standard: 'c++20' }), dit('print', { standard: 'c++23' }), dit('stdbit.h')], ['Demande le C++20', '', 'Demande le C++23', '', 'Demande le C23']);
+  assert.deepEqual([dit('windows.h'), dit('windows.h', { windows: true }), dit('winsock2.h', { windows: true })], ['Sous Windows seulement', '', 'À lier : ws2_32']);
+  assert.deepEqual(['vector', 'stdio.h', 'unistd.h', 'sys/socket.h', 'QTimer', 'sqlite3.h', 'boost/asio.hpp', 'archive_entry.h', 'inconnu.h'].map((n) => dit(n)),
+    ['', '', '', 'Pas sous Windows', 'Vient avec Qt', 'Vient avec SQLite', 'Vient avec Boost', 'Vient avec libarchive', '']);
+  assert.ok(headerNote('sqlite3.h')[1].includes('sqlite3 parmi les bibliothèques') && headerNote('boost/asio.hpp')[1].includes('rien n\'est à lier'));
 }
 
 // --- Les fichiers neufs --------------------------------------------------------------------------------------
@@ -327,4 +337,118 @@ int a() {
   assert.deepEqual(skeletonFiles('module', 'a/b.c').map((f) => f.name), ['a/b.h', 'a/b.c']);
 }
 
-console.log('code : gestes, annulation, recherche, symboles, définitions, branches, modèles');
+// --- L'explorateur de bibliothèques : un appel et ses #include ------------------------------------------------------
+
+// Les changements faits l'un après l'autre, et le curseur à la fin.
+const faits = (texte, liste) => {
+  let t = texte;
+  for (const c of liste) t = applique(t, c);
+  const { a, b } = liste[liste.length - 1];
+  return ecrit(t, a, b);
+};
+const mis = (avant, ...reste) => {
+  const [t, a, b] = lu(avant);
+  return faits(t, lib.insertion(t, a, b, ...reste));
+};
+{
+  const find = { name: 'std::find', kind: 'function', returns: 'It', insert: 'std::find({{debut}}, {{valeur}})', header: 'algorithm', params: [['debut', 'It', '', 'v.begin()'], ['valeur', 'T', '', '0']] };
+  const bloc = { name: 'Test', kind: 'snippet', insert: '#include <memory>\n#include <algorithm>\n\nif ({{ici}})\n{\n    f();\n}\n', params: [['ici', '', '', 'ok']] };
+  const dans = (corps, tete = '') => `${tete}int f()\n{\n${corps}}\n`;
+  const A = '#include <algorithm>\n\n';
+  // Une instruction sur une ligne vide, avec sa cible ; l'appel seul dans une expression ; sa ligne à lui après une instruction.
+  assert.equal(mis(dans('    |\n'), find, { valeur: '42' }, 'auto it'), dans('    auto it = std::find(v.begin(), 42);|\n', A));
+  assert.equal(mis(dans('|\n'), find), dans('    std::find(v.begin(), 0);|\n', A));                  // au bord d'une ligne vide : le retrait d'au-dessus
+  assert.equal(mis(dans('    a();\n|\n'), find), dans('    a();\n    std::find(v.begin(), 0);|\n', A));
+  assert.equal(mis('int f() { return |; }\n', find, {}, 'x'), A + 'int f() { return std::find(v.begin(), 0)|; }\n');
+  assert.equal(mis(dans('    a();   |\n'), find), dans('    a();\n    std::find(v.begin(), 0);|\n', A));
+  assert.equal(mis('int f()\n{|\n}\n', find), dans('    std::find(v.begin(), 0);|\n', A));
+  assert.equal(mis(dans('    x = |a|;\n'), find), dans('    x = std::find(v.begin(), 0)|;\n', A));        // la sélection est remplacée
+  // Plusieurs lignes prennent le retrait de la place ; leurs #include montent en tête.
+  assert.equal(mis(dans('    a();|\n'), bloc), dans('    a();\n    if (ok)\n    {\n        f();\n    }|\n', '#include <memory>\n' + A));
+  assert.equal(mis('|', bloc), '#include <memory>\n#include <algorithm>\n\nif (ok)\n{\n    f();\n}\n|');
+  assert.equal(mis('  \n|', find), A + 'std::find(v.begin(), 0);\n|');
+
+  // Un argument vidé s'en va s'il est le dernier ; ailleurs, il reprend sa valeur.
+  assert.equal(lib.callText(find, { valeur: ' ' }), 'std::find(v.begin())');
+  assert.equal(lib.callText(find, { debut: '' }), 'std::find(v.begin(), 0)');
+  const choix = { name: 'g', kind: 'function', returns: 'void', insert: 'g({{quoi}})', params: [['quoi', '', '', 'nom', { map: { nom: '"{{n}}"', rang: 'R({{k}})' } }], ['n', '', '', 'f', { when: ['quoi', 'nom'] }], ['k', '', '', '1', { when: ['quoi', 'rang'] }]] };
+  assert.deepEqual([lib.callText(choix), lib.callText(choix, { quoi: 'rang', k: '7' })], ['g("f")', 'g(R(7))']);
+  const p = lib.paramsOf(choix);
+  assert.deepEqual(p.map((x) => lib.isUsed(x, p, { quoi: 'rang' })), [true, false, true]);
+  assert.deepEqual([lib.givesValue(find), lib.givesValue(choix), lib.statement(choix, {}, 'x')], [true, false, 'g("f");']);
+
+  // Où va un #include : après ceux de sa sorte, hors des #if ; sous un commentaire de tête, un « #pragma once », une garde ;
+  // <winsock2.h> avant <windows.h>, sans quoi rien ne se compile.
+  const inclut = (texte, ...noms) => faits(texte, lib.withIncludes(texte, { from: texte.length, to: texte.length, text: '' }, noms.map((n) => ({ name: n.replace(/"/g, ''), quoted: n.startsWith('"') })))).replace('|', '');
+  assert.equal(inclut('#include "a.h"\n#include <vector>\n\nint a;\n', 'map', '"b.h"'), '#include "a.h"\n#include "b.h"\n#include <vector>\n#include <map>\n\nint a;\n');
+  assert.equal(inclut('#include <a>\n#ifdef _WIN32\n#include <windows.h>\n#endif\nint a;\n', 'map'), '#include <a>\n#include <map>\n#ifdef _WIN32\n#include <windows.h>\n#endif\nint a;\n');
+  assert.equal(inclut('// Mon fichier.\n// À moi.\nint a;\n', 'map'), '// Mon fichier.\n// À moi.\n\n#include <map>\n\nint a;\n');
+  assert.equal(inclut('/*\n * Mon fichier.\n */\n#pragma once\n\nint a;\n', 'map'), '/*\n * Mon fichier.\n */\n#pragma once\n\n#include <map>\n\nint a;\n');
+  assert.equal(inclut('#ifndef A_H\n#define A_H\n\nint a;\n#endif\n', 'map'), '#ifndef A_H\n#define A_H\n\n#include <map>\n\nint a;\n#endif\n');
+  assert.equal(inclut('#include <windows.h>\nint a;\n', 'winsock2.h'), '#include <winsock2.h>\n#include <windows.h>\nint a;\n');
+  assert.equal(inclut('#include <a>', 'map'), '#include <a>\n#include <map>\n');
+  const manque = (texte, noms, deja) => lib.missingHeaders(texte, noms.map((name) => ({ name, quoted: false })), deja).map((x) => x.name);
+  assert.deepEqual(manque('#include <math.h>\n', ['cmath', 'map', 'map']), ['map']);
+  assert.deepEqual(manque('', ['cstdio', 'map'], ['stdio.h']), ['map']);
+
+  // Une fonction d'un en-tête du projet, avec son commentaire.
+  const h = `#pragma once
+// Un autre propos.
+
+/** Lit la mesure d'une voie.
+ *
+ *  @param voie la voie
+ */
+double lire(int voie, const char *nom = "a, b", double seuil[4]);
+/* La moyenne
+   d'un tableau. */
+static inline float moyenne(const std::vector<float> &valeurs, int (*rappel)(int, void *), std::function<void(int)> fin = {});
+int deux(void); void journal(const char *format, ...);
+namespace geo { double aire(const P &, unsigned, long long n); }
+#define CARRE(x) ((x) * (x))
+`;
+  const e = symbols(h).filter((s) => ['function', 'macro'].includes(s.kind)).map((s) => lib.ownEntry(s, 'sous/a.h', commentAbove(h, s.at)));
+  assert.deepEqual(e.map((x) => lib.statement(x, {}, 'r')), ['r = lire(voie, "a, b", seuil);', 'r = moyenne(valeurs, rappel, {});', 'r = deux();', 'journal(format);', 'r = geo::aire(arg1, arg2, n);', 'CARRE(x);']);
+  assert.deepEqual(e.map((x) => x.what), ['Lit la mesure d\'une voie.', 'La moyenne d\'un tableau.', '', '', '', '']);
+  assert.deepEqual(e.map((x) => x.returns), ['double', 'float', 'int', 'void', 'double', '']);
+  assert.deepEqual(e[0].params.map((x) => x[1]), ['int', 'const char*', 'double[4]']);
+  assert.equal(mis('#include "a.h"\n|\n', e[2]), '#include "a.h"\n#include "sous/a.h"\ndeux();|\n');
+}
+
+// --- Les fiches, et leur recherche --------------------------------------------------------------------------------
+
+{
+  const banque = (nom) => prepare(JSON.parse(readFileSync(new URL(`../web/bib/${nom}.json`, import.meta.url), 'utf8')));
+  const [c, cpp, qt] = ['c', 'cpp', 'qt'].map(banque);
+  assert.ok(c.entries.length > 1000 && cpp.entries.length > 2000 && qt.entries.length > 100);
+  assert.equal(cpp.libraries.reduce((n, l) => n + l.count, 0), cpp.entries.length);
+  for (const { entries } of [c, cpp, qt]) {
+    for (const e of entries) {
+      const p = lib.paramsOf(e);
+      const vu = lib.callText(e);
+      // Rien d'un modèle ne reste dans ce qu'on insère, chaque paramètre y a sa place, et ses choix sont des listes.
+      assert.ok(vu && !/\{\{\w+\}\}/.test(vu.replace(/\{\{\d/g, '')), e.name);
+      for (const x of p) {
+        const partout = [e.insert || '', ...p.flatMap((y) => Object.values(y.map || {}))].join('\n');
+        assert.ok(partout.includes(`{{${x.name}}}`), `${e.name} : ${x.name}`);
+        assert.ok(!x.options || (Array.isArray(x.options) && x.options.every(([v]) => typeof v === 'string')), `${e.name} : ${x.name}`);
+        assert.ok(!x.when || p.some((y) => y.name === x.when[0]), `${e.name} : ${x.name}`);
+      }
+    }
+  }
+  const tout = [...cpp.entries, ...qt.entries, ...c.entries];
+  const premiers = (q, n = 1) => searchEntries(tout, q).slice(0, n).map((e) => e.name);
+  assert.deepEqual([premiers('fopen'), premiers('std::sort'), premiers('QTimer'), premiers('MÉMOIRE zzz')], [['fopen'], ['std::sort'], ['QTimer'], []]);
+  assert.ok(premiers('trier', 3).includes('std::sort') && premiers('find', 6).includes('std::find'));      // les groupes sont en français
+  const nom = (mot, o) => entryNamed(tout, mot, o)?.name;
+  assert.deepEqual([nom('sort', { qualifier: 'std' }), nom('sort', { qualifier: 'ranges' }), nom('fopen'), nom('vector'), nom('zzz')], ['std::sort', 'std::ranges::sort', 'fopen', 'std::vector<T>', undefined]);
+  assert.ok(nom('push_back', { member: true }).endsWith('.push_back'));
+  assert.equal(nom('push_back'), undefined);
+  // La complétion : la bibliothèque standard toujours, une autre quand son en-tête est inclus ; du C seul dans un fichier C.
+  const standard = ['algorithm', 'vector', 'stdio.h', 'cstdio'];
+  const noms = (o) => libraryNames(o.c ? c.entries : tout, { c: false, included: [], standard, ...o });
+  assert.deepEqual([noms({}).get('sort').insert, noms({}).get('vector').params, noms({}).has('sqlite3_open_v2'), noms({ included: ['sqlite3.h'] }).has('sqlite3_open_v2')], ['std::sort', null, false, true]);
+  assert.deepEqual([noms({ c: true }).get('fopen').params, noms({ c: true }).has('sort')], [['const char * filename', 'const char * mode'], false]);
+}
+
+console.log('code : gestes, annulation, recherche, symboles, définitions, branches, modèles, bibliothèques');

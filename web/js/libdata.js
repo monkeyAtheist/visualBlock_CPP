@@ -68,16 +68,15 @@ export function searchEntries(entries, query) {
 
 // La fiche d'un nom lu dans un texte : « sort » après « std:: », « fopen »… ; qualifier : ce qui précède « :: », member : après
 // « . » ou « -> ». null : aucune.
+const isMethod = (e) => e.kind === 'method' || /[.>]\w+(\(\))?$/.test(e.name);
+export const entriesNamed = (entries, word) => entries.filter((e) => lastName(e.name) === word);
 export function entryNamed(entries, word, { qualifier = '', member = false } = {}) {
-  const list = entries.filter((e) => lastName(e.name) === word);
+  const list = entriesNamed(entries, word).filter((e) => isMethod(e) === member);
   const score = (e) => {
-    const method = e.kind === 'method' || /[.>]\w+(\(\))?$/.test(e.name);
-    if (member !== method) return member ? 9 : 5;
     if (qualifier) return new RegExp(`(^|::)${qualifier}(<[^<>]*>)?::${word}\\b`).test(e.name) ? 0 : 4;
     return e.name === word ? 0 : e.name.startsWith('std::') ? 1 : 2;
   };
-  const best = list.map((e) => [score(e), e]).sort((a, b) => a[0] - b[0])[0];
-  return best && best[0] < 9 ? best[1] : null;
+  return list.map((e) => [score(e), e]).sort((a, b) => a[0] - b[0])[0]?.[1] || null;
 }
 
 // Ce que la complétion propose des bibliothèques : Map(nom → { params, label, what, insert, entry }). Les noms de la

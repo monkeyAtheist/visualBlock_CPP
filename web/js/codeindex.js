@@ -3,7 +3,7 @@
 
 import { S, projectFiles } from './store.js';
 import { api } from './api.js';
-import { symbols, includes, enclosing, localAt, choose } from './outline.js';
+import { symbols, includes, enclosing, localAt, choose, commentAbove } from './outline.js';
 import { headersFor } from './headers.js';
 import { extensionOf, folderOf, isHeaderName, lastPart } from './skeletons.js';
 
@@ -11,6 +11,14 @@ const onDisk = new Map();   // projet → Map(fichier → { text, digest, symbol
 const partial = new Set();  // les projets trop gros pour être lus en entier
 let stamp = 0;              // avance chaque fois que ce qu'on sait change
 export const knownStamp = () => stamp;
+
+// Un fichier parle-t-il C ? Un .c, oui ; un .h aussi dans un projet qui n'a que du C.
+export function speaksC(page) {
+  const extension = extensionOf(page.file);
+  if (extension !== 'h') return extension === 'c';
+  const all = projectFiles(page.project).map((f) => extensionOf(f.name));
+  return all.includes('c') && !all.some((x) => ['cpp', 'cc', 'cxx'].includes(x));
+}
 
 // Relit les textes d'un projet. Rend Map(fichier → texte).
 export async function readTexts(project) {
@@ -40,11 +48,11 @@ export function textsOf(project) {
   return out;
 }
 
-const isCode = (name) => /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl|ipp|tpp|inc)$/i.test(name);
+export const isSource = (name) => /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl|ipp|tpp|inc)$/i.test(name);
 
 // Ce que définit le texte d'un onglet, relu quand il a changé.
 export function pageSymbols(page) {
-  if (!isCode(page.file)) return [];
+  if (!isSource(page.file)) return [];
   if (page.index?.text !== page.text) {
     page.index = { text: page.text, symbols: symbols(page.text) };
     stamp++;
@@ -56,7 +64,7 @@ function symbolsIn(project, name) {
   const page = openPages(project).find((p) => p.file === name);
   if (page) return pageSymbols(page);
   const f = onDisk.get(project)?.get(name);
-  if (!f || !isCode(name)) return [];
+  if (!f || !isSource(name)) return [];
   return (f.symbols ||= symbols(f.text));
 }
 
@@ -102,14 +110,61 @@ export function included(project, from, name) {
 
 // Ce qu'un #include du fichier peut nommer, pour la complétion : { system, project }, des listes de [nom, ce qu'il apporte].
 export function headersOf(page, standard) {
-  const near = folderOf(page.file);
   const project = projectFiles(page.project).map((f) => f.name).filter((n) => isHeaderName(n) && n !== page.file)
-    .map((n) => [folderOf(n) === near ? lastPart(n) : n, 'un fichier du projet']);
-  return { system: headersFor({ c: extensionOf(page.file) === 'c', standard }), project };
+    .map((n) => [includeName(page, n), 'un fichier du projet']);
+  return { system: headersFor({ c: speaksC(page), standard }), project };
+}
+
+// Les en-têtes qu'un fichier a déjà par ceux du projet qu'il inclut, de proche en proche : { names, files } ; names, tels
+// qu'ils sont écrits ; files, ceux du projet.
+export function reachedHeaders(page) {
+  const { project, file } = page;
+  const texts = textsOf(project);
+  const names = new Set();
+  const files = new Set();
+  const read = (name, text) => {
+    for (const i of includes(text)) {
+      if (name !== file) names.add(i.name);
+      const own = included(project, name, i.name);
+      if (!own || own === file || files.has(own)) continue;
+      files.add(own);
+      if (texts.has(own)) read(own, texts.get(own));
+    }
+  };
+  read(file, page.text);
+  return { names: [...names], files };
+}
+
+// Le nom sous lequel un fichier inclut un en-tête du projet : court, s'ils sont dans le même dossier.
+export const includeName = (page, header) => (folderOf(header) === folderOf(page.file) ? lastPart(header) : header);
+
+// Les fonctions et les macros des en-têtes d'un projet, de ceux qu'on a déjà lus : [{ file, list: [{ symbol, what }] }] ; what :
+// le commentaire écrit au-dessus d'elle.
+export function headerFunctions(project) {
+  const out = [];
+  for (const [file, text] of textsOf(project)) {
+    if (!isHeaderName(file) || !(onDisk.get(project)?.get(file)?.symbols || openPages(project).some((p) => p.file === file && p.index))) continue;
+    const list = symbolsIn(project, file).filter((s) => (s.kind === 'function' || (s.kind === 'macro' && s.params)) && !s.member && s.short === s.name);
+    if (list.length) out.push({ file, list: list.map((symbol) => ({ symbol, what: commentAbove(text, symbol.at) })) });
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+// Le nom écrit à une place : { word, from, qualifier (ce qui précède « :: »), member (après « . » ou « -> ») } ; word vide, aucun.
+export function nameAt(text, at) {
+  let from = at;
+  let to = at;
+  while (from > 0 && /\w/.test(text[from - 1])) from--;
+  while (to < text.length && /\w/.test(text[to])) to++;
+  const lead = text.slice(Math.max(0, from - 200), from);
+  return {
+    word: /^\d/.test(text.slice(from, to)) ? '' : text.slice(from, to), from,
+    qualifier: /([A-Za-z_]\w*)\s*(?:<[^<>;{}]*>)?\s*::\s*~?$/.exec(lead)?.[1] || '', member: /(\.|->)\s*$/.test(lead),
+  };
 }
 
 // Où mène « Aller à la définition » depuis une place d'un onglet. Rend { word, include, list: [{ file, line, column, length,
-// text, decl }] } ; include : le nom d'un en-tête du système.
+// text, decl }] } ; include : le nom d'un en-tête du système ; qualifier, ce qui précède « :: », et member, après « . » ou « -> ».
 export async function definitions(page, at) {
   const { project, file, text } = page;
   const inc = includes(text).find((i) => at >= text.lastIndexOf('\n', i.at) && at <= i.end + 1);
@@ -117,15 +172,8 @@ export async function definitions(page, at) {
     const target = included(project, file, inc.name);
     return { word: inc.name, include: target ? '' : inc.name, list: target ? [{ file: target, line: 1, column: 0, length: 0, text: target }] : [] };
   }
-  let from = at;
-  let to = at;
-  while (from > 0 && /\w/.test(text[from - 1])) from--;
-  while (to < text.length && /\w/.test(text[to])) to++;
-  const word = text.slice(from, to);
-  if (!word || /^\d/.test(word)) return { word: '', list: [] };
-  const lead = text.slice(Math.max(0, from - 200), from);
-  const qualifier = /([A-Za-z_]\w*)\s*(?:<[^<>;{}]*>)?\s*::\s*~?$/.exec(lead)?.[1] || '';
-  const member = /(\.|->)\s*$/.test(lead);
+  const { word, from, qualifier, member } = nameAt(text, at);
+  if (!word) return { word: '', list: [] };
   const place = (name, body, start, s) => {
     const line = start === 0 ? 0 : body.lastIndexOf('\n', start - 1) + 1;
     return { file: name, line: s.line, column: start - line + 1, length: word.length, text: s.kind === 'function' ? s.text : s.full, decl: s.decl, kind: s.kind };
@@ -137,27 +185,27 @@ export async function definitions(page, at) {
   await readTexts(project);
   const texts = textsOf(project);
   const list = choose(symbolsNamed(project, word), { file, at: from, qualifier, member, scope: enclosing(pageSymbols(page), at)?.full || '' });
-  return { word, list: list.map((x) => place(x.file, texts.get(x.file), x.symbol.at, x.symbol)) };
+  return { word, qualifier, member, list: list.map((x) => place(x.file, texts.get(x.file), x.symbol.at, x.symbol)) };
 }
 
 const params = (s) => (s.params ? s.params.map((p) => p.replace(/\s*=.*$/, '')) : null);
 
 // Ce que la complétion propose de plus dans un fichier : ce qu'il définit, ce que définissent les en-têtes du projet (ceux que
-// l'on a déjà lus), puis les mots qu'il emploie. Map(nom → { params, label, what }).
+// l'on a déjà lus), puis les mots qu'il emploie. Map(nom → { params, label, what, header }).
 export function namesFor(page) {
   pageSymbols(page);
   if (page.names?.stamp === stamp) return page.names.map;
   const map = new Map();
-  const add = (s, where) => {
+  const add = (s, where, header = '') => {
     if (s.kind === 'namespace' || map.has(s.name) || !/^[A-Za-z_]\w*$/.test(s.name)) return;
-    map.set(s.name, { params: s.kind === 'function' || s.kind === 'macro' ? params(s) : null, label: s.text.length < 90 ? s.text : s.full, what: where });
+    map.set(s.name, { params: s.kind === 'function' || s.kind === 'macro' ? params(s) : null, label: s.text.length < 90 ? s.text : s.full, what: where, header });
   };
   for (const s of pageSymbols(page)) add(s, `ligne ${s.line}`);
   for (const [name, f] of onDisk.get(page.project) || []) {
     if (name === page.file || !isHeaderName(name)) continue;
-    if (f.symbols || openPages(page.project).some((p) => p.file === name)) for (const s of symbolsIn(page.project, name)) add(s, name);
+    if (f.symbols || openPages(page.project).some((p) => p.file === name)) for (const s of symbolsIn(page.project, name)) add(s, name, name);
   }
-  if (isCode(page.file)) for (const m of page.text.matchAll(/[A-Za-z_]\w{2,}/g)) if (!map.has(m[0])) map.set(m[0], { params: null, label: m[0], what: '' });
+  if (isSource(page.file)) for (const m of page.text.matchAll(/[A-Za-z_]\w{2,}/g)) if (!map.has(m[0])) map.set(m[0], { params: null, label: m[0], what: '' });
   page.names = { stamp, map };
   return map;
 }

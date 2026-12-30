@@ -302,10 +302,15 @@ def test_aller_a_la_definition(feuille):
     page.keyboard.up("Control")
     ici(page, 12)
     assert choisi(page) == "moyenne"
-    for mot, dit in (("sqrt", "« sqrt » n'est pas défini dans les fichiers du projet."), ("cmath", "<cmath> n'est pas un fichier du projet")):
-        va(page, mot)
-        page.keyboard.press("F12")
-        expect(page.locator(".toast").last).to_contain_text(dit)
+    # Ce que le projet ne définit pas : sa fiche, si une bibliothèque l'a (tests/test_ui_explorateur.py) ; sinon, on le dit.
+    va(page, "sqrt")
+    page.keyboard.press("F12")
+    expect(page.locator("#inspector .insp-title")).to_have_text("std::sqrt")
+    page.keyboard.press("Control+End")
+    page.keyboard.type("nulle_part")
+    page.keyboard.press("Escape")
+    page.keyboard.press("F12")
+    expect(page.locator(".toast").last).to_have_text("« nulle_part » n'est défini ni dans le projet, ni dans les bibliothèques connues.")
 
 
 def test_plusieurs_definitions(feuille):
