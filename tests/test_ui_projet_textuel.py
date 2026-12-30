@@ -147,6 +147,41 @@ def test_une_dll_textuelle(atelier):
     assert manifeste(os.path.join(srv.workspace, "Biblio"))["type"] == "dll"
 
 
+def test_les_boites_en_quelques_mots(atelier):
+    """« Nouveau projet », « Nouveau fichier », « Nouveau dossier », « Renommer » : un mot par champ, le reste derrière son « ? ».
+    Le nom d'un champ mène au champ ; le « ? » ouvre sa bulle, qu'Échap referme sans fermer la boîte."""
+    srv, page = atelier
+    ouvre(page, "main.cpp")
+    ouvertures = [
+        (lambda: page.locator("#btn-new-project").click(), ["Nom ?", "IHM du programme ?"], "Ce sera aussi le nom de son dossier"),
+        (lambda: choisit(page, projet(page, "Capteur"), "Nouveau fichier C/C++…"), ["Nom ?", "Modèle"], "Avec son dossier s'il en a un"),
+        (lambda: choisit(page, projet(page, "Diagramme"), "Nouveau fichier C/C++…"), ["Nom ?", "Modèle"], "dont les fonctions deviennent des blocs"),
+        (lambda: choisit(page, projet(page, "Capteur"), "Nouveau dossier…"), ["Nom ?"], "Dans le dossier code du projet"),
+        (lambda: choisit(page, fichier(page, "capteurs/sonde.h"), "Renommer…"), ["Nouveau nom ?"], "Avec son dossier s'il en a un"),
+        (lambda: choisit(page, dossier(page, "capteurs"), "Renommer…"), ["Nouveau nom ?"], "Avec les dossiers qui le contiennent"),
+    ]
+    boite, bulle = page.locator(".dialog"), page.locator(".ask-bubble")
+    for ouvrir, champs, explication in ouvertures:
+        ouvrir()
+        noms = boite.locator(".dialog-label > span")
+        assert noms.all_inner_texts() == champs
+        saisie = boite.locator("input[type=text]").first
+        expect(saisie).to_be_focused()
+        assert saisie.get_attribute("aria-label") == champs[0][:-2] and explication in saisie.get_attribute("title")
+        saisie.blur()
+        noms.first.click(position={"x": 5, "y": 8})                 # sur le mot
+        expect(saisie).to_be_focused()
+        expect(bulle).to_have_count(0)
+        noms.first.locator(".ask").click()
+        expect(bulle).to_contain_text(explication)
+        page.keyboard.press("Escape")
+        expect(bulle).to_have_count(0)
+        expect(boite).to_have_count(1)
+        assert ("Les #include qui le citent sont à corriger vous-même." in boite.inner_text()) == champs[0].startswith("Nouveau nom")
+        page.keyboard.press("Escape")
+        expect(boite).to_have_count(0)
+
+
 # --- ses fichiers, ses dossiers -------------------------------------------------------------------------------------------
 
 def test_dossiers_et_modeles(atelier):
