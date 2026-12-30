@@ -588,6 +588,17 @@ def test_la_barre_du_fichier(feuille):
     assert "    // double total = a + b;\n" in texte(page)
     page.keyboard.press("Control+z")
     assert texte(page) == CALCUL
+    # « Relire » demande avant de perdre ce qu'on a écrit.
+    page.keyboard.type("static ")
+    touche("reload").click()
+    expect(page.locator(".dialog")).to_contain_text("Vos modifications non enregistrées de « calcul.cpp » seront perdues.")
+    page.keyboard.press("Escape")
+    expect(page.locator(".dialog")).to_have_count(0)
+    assert "static " in texte(page)
+    touche("reload").click()
+    page.locator(".dialog button[type=submit]").click()
+    expect(page.locator(ZONE)).to_have_value(CALCUL)
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     touche("search").click()
     expect(page.locator(".fp-find")).to_be_visible()
     expect(touche("search")).to_have_attribute("aria-pressed", "true")

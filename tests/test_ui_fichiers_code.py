@@ -49,7 +49,11 @@ def test_ecrire_un_fichier_et_l_appeler(app):
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
     save(page)
     assert on_disk(srv, "Libre", "outils.h") == "#pragma once\n\nint tripler(int n);\n"
-    expect(page.locator('.code-fn-row[data-codefile="outils.h"]')).to_have_text("ƒtripler")
+    fonction = page.locator('.code-fn-row[data-codefile="outils.h"]')
+    expect(fonction).to_have_text("ƒtripler")
+    for combien in (0, 1):                                             # l'en-tête se replie sur ses fonctions, et les remontre
+        page.locator('.tree-row[data-project="Libre"][data-file="outils.h"] .twisty').click()
+        expect(fonction).to_have_count(combien)
 
     new_file(page, "Libre", "outils.cpp")
     page.locator(ZONE).fill('#include "outils.h"\n\nint tripler(int n) {\n    return 3 * n;\n}\n')
