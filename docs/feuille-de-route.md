@@ -544,6 +544,12 @@ valeur d'un fil sous la souris. **Annoncé comme second lot, pas commencé** : l
 valeur se voit passer, au ralenti), les points d'arrêt à condition, l'historique d'une sonde. **À lui demander** : le pas à
 pas dans du C++ écrit à la main — un nœud de code, un projet textuel — demande gdb, à trouver ou à installer sur son poste.
 
+**Fait le 30 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : les
+colonnes et leurs volets qui se replient, la même palette d'éléments à gauche sur la face-avant et dans la vue web, les
+barres en groupes, les fiches d'une ligne par réglage, un « ? » à la place des explications. Il en reste, dans le même
+esprit : les phrases de la page d'une bibliothèque ; le tableau d'une classe, plus large que la page « Types » ; les listes
+« Oui / Non », à mettre en cases à cocher.
+
 **Fait le 26 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : le
 thème sombre, la barre de menus, la barre d'outils à pictogrammes, la barre d'état, les panneaux qui se replient, la fenêtre
 « Paramètres ». **Décidé le 26 décembre, par carte** : cette direction, « Continuer ainsi », contre des pictogrammes avec

@@ -90,11 +90,11 @@ export function foldSheet(root) {
 }
 
 // Un titre de fiche, dans la tête de sa section. Ses boutons (le « ? » de l'aide) passent à côté : un bouton n'en contient
-// pas d'autre. data-open="false" : une section qui commence repliée.
+// pas d'autre.
 function titled(title, body, box) {
   const key = keyOf(title);
   const tools = [...title.querySelectorAll('button')];
   for (const b of tools) b.remove();
   box.dataset.sec = key;
-  return head(key, title, body, box, sectionOpen(key, title.dataset.open !== 'false'), tools);
+  return head(key, title, body, box, sectionOpen(key), tools);
 }

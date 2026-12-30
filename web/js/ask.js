@@ -27,7 +27,7 @@ export function ask(text, { label = '', topic = '', quiet = false } = {}) {
 
 function open(from, text, topic) {
   const r = from.getBoundingClientRect();
-  const bubble = h('div', { class: 'bubble', role: 'note' }, h('p', {}, text),
+  const bubble = h('div', { class: 'ask-bubble', role: 'note' }, h('p', {}, text),
     topic ? h('button', { type: 'button', class: 'link', onclick: async () => {
       closeMenu();
       // Chargée au clic : l'aide tient au workspace (store.js), et les champs d'une fiche (fields.js), qui se servent de ce

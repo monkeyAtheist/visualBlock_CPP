@@ -49,7 +49,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   pages Types, Variables globales, Macros, Bibliothèques ; éditeur de code avec coloration et complétion ; aide.
 - **L'interface de l'éditeur** (après la 0.62.0, pas encore dans une version livrée) : un thème sombre (clair, sombre, ou
   comme le système), une barre de menus, une barre d'outils à pictogrammes, une barre d'état, des panneaux qui se replient,
-  une fenêtre « Paramètres ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+  une fenêtre « Paramètres ». Sur chaque page, la même disposition : une boîte à outils à gauche — les blocs d'un
+  diagramme, les éléments d'une face-avant ou d'une vue web —, une barre d'une ligne au-dessus, à droite une fiche dont les
+  explications sont derrière un « ? ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -2400,7 +2402,7 @@ Le programme compilé avec « Débogage » fait tout cela lui-même (`resources/
 rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'est différente.
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
-(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 73 essais) ; les 57 exemples et leurs VI
+(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 91 essais) ; les 57 exemples et leurs VI
 exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
 programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. **Sous Wine** : le banc du
 programme débogué, puis l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter » (`tests/test_windows.py`). Par un script à
@@ -2413,6 +2415,71 @@ quand Filaire le suit (`docs/debogage.md`, « Ce que cela coûte »).
 **Choisi sans lui, et modifiable** : les décisions 1 à 17 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
 toutes les tâches ; le premier point d'arrêt coche « Débogage » ; les touches sont celles de Visual Studio ; les points
 d'arrêt restent dans `build`, hors de git.
+
+## Après la 0.62, pas encore dans une version : une même disposition sur chaque page
+
+Demandée le 30 décembre 2026 à 17 h 04 (temps universel), dans un long message dont `docs/interface.md` garde la part :
+des bandeaux qu'on replie, une palette à gauche sur la face-avant comme sur la vue web, des fiches moins brouillonnes, des
+boutons qui ne flottent plus sans lien, « quelques mots clés » et un « ? » à la place des textes. Fait sur une branche à
+part, sans changer le numéro de version, ni un format, ni le C++ généré :
+- **les volets** : les colonnes de gauche et de droite se replient par un chevron à leur tête, et laissent au bord une
+  bande de 26 pixels, où le nom de leurs volets les rouvre ; les deux volets de gauche se replient aussi l'un sans
+  l'autre ; la limite d'une colonne se tire. Tout est retenu d'une séance à l'autre, dans le navigateur ;
+- **la boîte à outils** suit la page : les blocs sur un diagramme, les éléments d'une IHM sur une face-avant et dans
+  l'onglet « Vue web », sous les mêmes noms, avec la même recherche. Sur une face-avant, une forme arrive avec la variable
+  qu'elle montre (`docs/face-avant.md`, décisions 550 à 557) ;
+- **les barres** de la vue web et de la face-avant tiennent sur une ligne, en groupes séparés d'un trait, dans le même
+  ordre. « Enregistrer » n'est plus dans celle de la vue web : la barre d'outils l'a déjà ;
+- **les fiches** ont une ligne par réglage et des sections qui se replient. Une explication se lit au survol ou derrière
+  un « ? » ; à l'écran restent l'état des choses (« 3 onglets ; ici, 1 élément ») et ce qui ne va pas.
+
+Tout est dans l'éditeur (`web/`). Du cœur, seuls deux messages de `src/view.cpp` ont changé : ils nomment un réglage par
+son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches », dit comment c'est fait et ce qu'un
+écran de plus doit suivre.
+
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, Chromium) :
+- **les 95 suites de l'éditeur**, deux fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
+  échouer : les uns lisaient l'ancienne disposition ; les autres montraient des défauts du lot, corrigés. Le plus sérieux :
+  un clic sur le nom d'un réglage ouvrait son « ? » au lieu d'aller à sa commande, et un lecteur d'écran n'annonçait plus
+  la commande par son nom. La seconde, après ces corrections, 792 essais : quatre échecs, tous dans l'essai lui-même
+  (l'un lisait une ligne où un « ? » est venu, un autre comptait sur la durée d'un message, deux cliquaient au milieu d'un
+  bloc de code, tombé entre deux lignes depuis que la feuille est moins large de quinze pixels) ; retouchés, ils passent.
+  Les suites de ce qui a changé ensuite, rejouées : vingt et une, 277 essais, aucun échec ;
+- **les suites du cœur** qui lisent la page, les fiches ou leurs messages, et celles des programmes à IHM : vingt-sept,
+  517 essais, aucun échec. 79 essais de la fenêtre de bureau sont sautés, faute de la SDL3 du poste, d'openbox et de
+  xdotool : le programme qu'ils compilent est celui d'avant ;
+- **chaque fiche, mesurée** : 534 fiches, celles de 210 sortes de blocs, de 209 éléments de faces-avant et de 115 éléments
+  de vues web, dans les 57 exemples. Aucune commande écrasée, aucun choix coupé qui pouvait prendre la largeur, rien qui
+  dépasse de la colonne ;
+- **ce qui ne devait pas changer** : les styles calculés de tous les diagrammes des exemples (1 850 sortes d'éléments), des
+  menus, des pages et des boîtes (530) sont ceux d'avant, au centrage du texte d'un bouton et à la hauteur d'une ligne
+  près. C'est ce qui a montré deux défauts qu'aucune suite ne voyait : une classe de la page effaçait le bandeau des blocs
+  de mise en forme, une autre élargissait les menus de la barre ; un essai garde maintenant chacun des deux ;
+- **53 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches et la feuille de style.
+  Neuf n'étaient vus par aucun essai : ils le sont maintenant. Un dixième a montré un critère de recherche qui ne servait
+  à rien, retiré ;
+- `tools/controles.sh` : sans remarque — g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
+  en-têtes, ESLint, les cinq essais node. MinGW-w64 n'est pas sur la machine : l'outil n'a pas été recompilé pour Windows ;
+- les ressources ré-embarquées : `tests/test_embedded.py`, et trois suites de l'éditeur (volets, mise en page, reprise de la
+  page) sur le binaire autonome (`FILAIRE_DEV=0`).
+
+Trouvés en complétant ces essais, et corrigés : la palette des éléments s'ouvrait à mi-hauteur, là où l'on avait fait
+défiler celle des blocs ; et, plus ancien que ce lot, un bloc pris d'un clic dans la palette ne se rendait pas avec Échap,
+le clavier étant resté dans la colonne. Un essai de la fenêtre de bureau échouait sur un poste sans SDL3, au lieu d'être sauté.
+Quatre des autres lots du même jour ont repris cette disposition avant sa fusion, et en ont signalé trois défauts, corrigés :
+la limite d'une colonne recouvrait trois pixels de la page, un module des fiches ne se chargeait plus sans navigateur, et
+les menus élargis.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows, dont la police (Bahnschrift) n'a pas les
+largeurs de celle qui la remplace ici : les fiches et les barres sont à regarder chez lui ; Firefox ; un écran tactile, où
+rien ne se survole ; une passe complète des 223 suites (`tools/verifier.sh`).
+**Limites.** La page d'une bibliothèque garde quelques phrases à l'écran. La description d'un bloc reste écrite dans sa
+fiche, exprès : c'est elle qu'on vient y lire. Les réglages « Oui / Non » sont encore des listes. Dans la page « Types »,
+le tableau d'une classe est plus large que la feuille d'une fenêtre ordinaire, comme avant. Les captures du mode d'emploi
+(`docs/*.png`) montrent encore la disposition d'avant : elles se referont quand les autres lots demandés le même jour, qui
+changent les mêmes écrans, y seront réunis.
+**Choisi sans lui, et modifiable** : les décisions 550 à 557, et ce que `docs/interface.md` range sous « Ce qui a été
+choisi sans lui ».
 
 ## Ce qui a tourné, et où
 
@@ -2638,6 +2705,12 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
   l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses
   emplacements (son Bureau est dans OneDrive), ses lecteurs, un chemin collé depuis l'Explorateur.
+- **Une même disposition sur chaque page** (30 décembre), à sa demande du même jour, faite sans autre message de lui. À
+  essayer chez lui, dans Edge : replier une colonne et la rouvrir, tirer sa limite ; poser un cadran sur une face-avant
+  depuis la colonne de gauche ; la fiche d'un élément et ses « ? ». Ce qui a été choisi sans lui, à lui dire
+  (`docs/interface.md` ; `docs/face-avant.md`, décisions 550 à 557) ; ce qui pèse le plus : une forme posée sur une
+  face-avant crée une variable locale ; « Enregistrer » n'est plus dans la barre de la vue web ; les réglages ont des noms
+  plus courts.
 - **L'interface de l'éditeur** (26 décembre) : il l'a choisie sur des captures prises sous Linux. À constater chez lui, dans
   la fenêtre d'Edge : le thème sombre, « Comme le système », la police technique sur fond sombre. Et une règle prise sans
   lui, à lui dire : la fenêtre d'un programme à IHM reste claire, quel que soit le thème de l'éditeur.

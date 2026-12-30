@@ -13,7 +13,7 @@ import re
 
 from playwright.sync_api import expect
 
-from test_debogage import banc, des_cadres, deux_appels, en_panne, sans_fin, une_attente
+from test_debogage import banc, des_cadres, des_tours, deux_appels, en_panne, sans_fin, une_attente
 from test_ui import app, box_of, browser, open_vi, unfold  # noqa: F401
 from test_ui_face_avant import face
 from test_ui_structures import save
@@ -195,6 +195,15 @@ def test_pas_a_pas_dans_un_sous_vi(app):  # noqa: F811
     arrete(page, "Shift+F11")
     expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
     assert ici(page) == [["now", "n4"]]
+    # Au tour suivant, sorti dès son premier bloc : le reste du sous-VI s'exécute d'un trait.
+    for _ in range(4):
+        if ici(page) != [["now", "n3"]]:
+            arrete(page, "F10")
+    arrete(page, "F11")
+    assert ici(page) == [["now", "n2"]]
+    arrete(page, "Shift+F11")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
+    assert ici(page) == [["now", "n4"]]
     page.keyboard.press("F8")
     fini(page)
 
@@ -300,6 +309,23 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
     assert survole(page, "w6").locator(".dbg-value > *").all_text_contents() == ["tension", "4.5", "voie", '"U1"', "relevés", "[1; 2.5; 4]"]
 
 
+def test_une_valeur_d_avant(app):  # noqa: F811
+    """Une valeur d'un tour précédent se dit aussi pour un fil qui n'est pas posé dans la boucle même : dans une condition de
+    la boucle, dans une boucle de la boucle, finie à ce moment-là."""
+    srv, page = app
+    ouvre(srv, page, des_tours)
+    menu_du_bloc(page, "n9", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    assert [survole(page, fil).locator(".dbg-tip-foot").text_content() for fil in ("w20", "w30")] == ["1 passage", "2 passages"]
+    menu_du_bloc(page, "n3", "Poser un point d'arrêt")
+    arrete(page, "F8")                                              # au tour suivant, avant la condition et la boucle
+    assert ici(page) == [["now", "n3"]]
+    assert [survole(page, fil).locator(".dbg-tip-foot").text_content() for fil in ("w20", "w30")] == [
+        "valeur du tour précédent · 1 passage", "valeur du tour précédent · 2 passages"]
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
 def test_la_bulle_s_efface(app):  # noqa: F811
     """La bulle s'en va au premier geste : un bouton de la souris, la molette, une touche. La valeur d'un fil que la souris a
     quitté, si elle tarde, ne s'affiche pas sur le suivant."""
@@ -319,8 +345,7 @@ def test_la_bulle_s_efface(app):  # noqa: F811
     page.mouse.move(*sur_le_fil(page, "w13"))
     page.wait_for_timeout(500)
     assert len(tenus) == 1
-    page.mouse.move(*sur_le_fil(page, "w14"))
-    expect(bulle.locator("b")).to_have_text("double (Doubler)")
+    expect(survole(page, "w14").locator("b")).to_have_text("double (Doubler)")
     tenus[0].continue_()
     page.wait_for_timeout(300)
     expect(bulle.locator("b")).to_have_text("double (Doubler)")
@@ -496,19 +521,21 @@ def test_les_reperes_suivent_le_vi(app):  # noqa: F811
     # Un VI enregistré ne touche pas aux repères des autres : ce fil de « Doubler » n'a pas son pareil dans « Main ».
     open_vi(page, "Doubler", "Banc")
     menu_du_fil(page, "w3", "Poser un point d'arrêt")
-    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(2)
+    menu_du_bloc(page, "n1", "Poser un point d'arrêt")              # « Main » a aussi un bloc de ce numéro
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(3)
     open_vi(page, "Main", "Banc")
+    assert points(page) == ["on-node"]                              # celui de n9
     page.mouse.click(*sur_le_bloc(page, "n9"))
     page.keyboard.press("Delete")
     save(page)
-    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(1)
-    assert liste(page, "break")[0][1] == "Doubler"
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(2)
+    assert [ligne[1] for ligne in liste(page, "break")] == ["Doubler"] * 2
     # Un VI renommé garde les siens.
     page.locator('.tree-row.vi[data-project="Banc"]', has_text="Doubler").click(button="right")
     page.locator(".menu-item", has_text="Renommer").click()
     page.locator(".dialog input").fill("Deux fois")
     page.locator(".dialog button[type=submit]").click()
-    expect(page.locator("#pane-debug .dbg-row.break small")).to_have_text("Deux fois")
+    expect(page.locator("#pane-debug .dbg-row.break small")).to_have_text(["Deux fois"] * 2)
 
 
 def test_une_relecture_en_retard(app):  # noqa: F811

@@ -93,6 +93,22 @@ def sans_fin(root, nom="SansFin", lent=20):
     return projet(root, {"Main": ([tache("n1", 40, 5), tache("n2", 280, lent)], [], [])}, nom=nom)
 
 
+def des_tours(root, nom="Tours"):
+    """Trois tours d'une boucle : une condition, dont le cadre Vrai n'affiche le numéro du tour qu'au premier, puis une boucle
+    de deux tours, puis un affichage."""
+    selon = struct("n5", "case", 180, 30, 220, 110, tunnels=[("t1", "in", 60)], frames=[
+        ([show("n6", 120, 50)], [wire(20, ("n5", "t1"), ("n6", "x"))]), ([], []),
+    ])
+    dedans = struct("n7", "for", 440, 30, 220, 110, frames=[([show("n8", 120, 50)], [wire(30, ("n7", "i"), ("n8", "x"))])])
+    boucle = struct("n2", "for", 160, 40, 860, 300, frames=[([
+        const("n4", "i32", 1, 40, 80), node("n3", "cmp.lt", 100, 40), selon, const("n10", "i32", 2, 400, 200), dedans, show("n9", 740, 180),
+    ], [
+        wire(10, ("n2", "i"), ("n3", "x")), wire(11, ("n4", "out"), ("n3", "y")), wire(12, ("n3", "out"), ("n5", "sel")),
+        wire(13, ("n2", "i"), ("n5", "t1")), wire(14, ("n10", "out"), ("n7", "n")), wire(15, ("n2", "i"), ("n9", "x")),
+    ])])
+    return projet(root, {"Main": ([const("n1", "i32", 3, 40, 60), boucle], [wire(1, ("n1", "out"), ("n2", "n"))], [])}, nom=nom)
+
+
 def deux_appels(root, nom="DeuxAppels"):
     """Deux tâches appellent le même VI en même temps : « Patienter » attend trois secondes dans l'une, le dixième de ce temps
     dans l'autre, puis affiche combien. « Jamais » n'est appelé par personne."""
@@ -398,6 +414,7 @@ def test_les_reperes(outil):
     assert not os.path.exists(chemin)
     arret, fil, sonde = {"vi": "Main", "node": "n4", "label": "x + y"}, {"vi": "Doubler", "wire": "n2.out", "off": True}, {"vi": "Main", "wire": "n2:i"}
     assert dbg.reperes([{**arret, "label": "x" * 500}], []) == {"breaks": [{"vi": "Main", "node": "n4"}], "probes": []}, "un nom démesuré n'est pas gardé"
+    assert dbg.reperes([{"vi": "Main\tn5", "node": "n4"}, {"vi": "Main", "node": "n4\nB\tMain\tn5"}], []) == {"breaks": [], "probes": []}, "un nom tient sur une ligne"
     assert dbg.reperes([arret, fil, arret, {"vi": "Main"}, "n5"], [sonde, {"vi": "Main", "node": "n4"}]) == {"breaks": [arret, fil], "probes": [sonde]}
     with open(chemin, encoding="utf-8") as f:
         assert json.load(f) == {"breaks": [arret, fil], "probes": [sonde]}

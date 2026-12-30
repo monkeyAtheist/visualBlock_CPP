@@ -337,6 +337,11 @@ def test_la_barre_de_menus_se_deroule_a_la_souris_et_au_clavier(app):  # noqa: F
     # Le menu se déroule sous son titre.
     titre, boite = edition.bounding_box(), deroule.bounding_box()
     assert abs(boite["x"] - titre["x"]) <= 1 and 0 <= boite["y"] - (titre["y"] + titre["height"]) <= 3
+    # Ses lignes et ses traits l'un sous l'autre, d'un bord à l'autre ; et il n'est pas plus large qu'il ne faut.
+    assert page.evaluate("""() => {
+      const menu = document.querySelector('.menu.bar'), lignes = [...menu.children].map((l) => l.getBoundingClientRect());
+      return [getComputedStyle(menu).display, lignes.every((r, i) => !i || r.top >= lignes[i - 1].bottom - 1), menu.offsetWidth < 300];
+    }""") == ["block", True, True]
 
     # Un menu ouvert : survoler un autre titre l'ouvre à sa place.
     affichage.hover()
@@ -930,6 +935,12 @@ def test_le_premier_clic_apres_une_saisie(app):  # noqa: F811
     clic_pose(page, '.tab[title="Demo / Main"]')
     expect(onglet).to_have_text("Main")
     expect(page.locator(description)).to_have_value("trois")
+    # Un bloc de la boîte à outils : le clic le prend, la feuille attend qu'on dise où.
+    tape(page, description, "quatre et demi")
+    clic_pose(page, "#palette .pal-item")
+    expect(page.locator("#canvas.armed")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.locator("#canvas.armed")).to_have_count(0)
     # « Exécuter », sur sa flèche, que chaque vérification retrace.
     tape(page, description, "cinq")
     clic_pose(page, "#run-arrow")

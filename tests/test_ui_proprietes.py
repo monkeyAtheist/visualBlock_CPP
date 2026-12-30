@@ -1656,7 +1656,7 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     expect(inspector(page, "inputs")).to_have_text("3")
     compteur = inspector(page, "inputs").locator("xpath=ancestor::*[contains(@class, 'insp-field')]")
     expect(compteur.locator(".insp-label")).to_have_text("Nombre de réglages")
-    expect(compteur.locator(".insp-hint")).to_have_text("De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
+    expect(compteur.locator(".insp-label")).to_have_attribute("title", "De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
     assert inspector(page, "inputs-less").get_attribute("title") == "Retirer le dernier réglage" and inspector(page, "inputs-more").get_attribute("title") == "Ajouter un réglage"
     inspector(page, "inputs-less").click()
     expect(page.locator('.pin[data-node="P"]')).to_have_count(2)

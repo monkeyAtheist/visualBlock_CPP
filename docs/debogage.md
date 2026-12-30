@@ -127,13 +127,13 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
 
 **Vérifié sous Linux** (g++ 13.3, clang++ 18.1, Chromium), le 30 décembre :
 
-- le programme, au plus près : `tests/test_debogage_transport.py`, 32 essais sur des VI écrits à la main — s'arrêter, avancer,
+- le programme, au plus près : `tests/test_debogage_transport.py`, 37 essais sur des VI écrits à la main — s'arrêter, avancer,
   lire, plusieurs tâches, quatre fils sous TSan ;
 - le code généré : les 57 exemples et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
   avertissement ; les suites du cœur rejouées avec tous leurs programmes mis en débogage se comportent de même ;
-- l'outil : `tests/test_debogage.py`, 21 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
+- l'outil : `tests/test_debogage.py`, 24 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
   DLL et une bibliothèque statique chargées par un programme en C ;
-- l'éditeur : `tests/test_ui_debogage.py`, 20 essais ; les deux thèmes, regardés ;
+- l'éditeur : `tests/test_ui_debogage.py`, 30 essais ; les deux thèmes, regardés ;
 - une fenêtre de bureau (SDL3), sur un écran virtuel, par un script à part : elle répond pendant l'arrêt, et fermée alors, les
   valeurs restent ;
 - les touches, de même, dans une vraie fenêtre de Chromium en mode application : F11 entre dans le bloc, la fenêtre ne passe

@@ -417,6 +417,8 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     # Une couleur qu'on écrit, ou qu'on choisit dans la palette du navigateur ; ce qui n'en est pas une est refusé.
     regle_et_voit(page, "vi-fill", "#", "gain", "fl-fill")
     expect(fiche(page, "vi-fill-hex")).to_have_value("#808080")
+    # Trois commandes sur la ligne : elle prend toute la largeur de la fiche, et chacune se lit.
+    assert min(fiche(page, cle).evaluate("(c) => c.offsetWidth") for cle in ("vi-fill", "vi-fill-hex")) >= 90
     assert fiche_lue(page, "vi-fill", "vi-fill-pick") == ["#", "#808080"]
     regle(page, "vi-fill-hex", "#fc0")
     expect(fiche(page, "vi-fill-pick")).to_have_value("#ffcc00")
