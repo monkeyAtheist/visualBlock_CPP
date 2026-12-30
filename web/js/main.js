@@ -3,9 +3,9 @@
 import { h, s, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isTextProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, shownProject, projectInfo, projectFiles, isTextProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace, openOptions, targetOf, shownProject,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace, openOptions, targetOf,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
@@ -17,8 +17,9 @@ import { initGlobalsPage } from './globals.js';
 import { initMacrosPage } from './macros.js';
 import { initTypesPage } from './typespage.js';
 import { initLibraryPage } from './libpage.js';
-import { initFilePage } from './filepage.js';
 import { initOptionsPage } from './options.js';
+import { initFilePage, shownFile, fileKey, fileCommand } from './filepage.js';
+import { initSearchPane } from './searchpane.js';
 import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
@@ -47,6 +48,7 @@ initTypesPage();
 initLibraryPage();
 initFilePage();
 initOptionsPage();
+initSearchPane(showDockTab);
 initDesigner();
 initFace();
 initTheme();
@@ -157,13 +159,20 @@ function drawRunArrow(broken) {
     : s('path', { d: 'M1 5h10V1l8 6-8 6V9H1z' }));
 }
 
+// Annuler, rétablir : dans un VI, dans le dessin de la vue web, dans le texte d'un fichier.
+function updateUndo() {
+  const undoable = activeDoc() || designerPage();
+  const code = shownFile()?.view.code;
+  $('btn-undo').disabled = !(code ? code.canUndo : undoable?.undoStack.length);
+  $('btn-redo').disabled = !(code ? code.canRedo : undoable?.redoStack.length);
+}
+on('file-caret', updateUndo);
+
 function updateToolbar() {
   const doc = activeDoc();
   const running = S.job.running;
   $('btn-save').disabled = !(doc || editedFile() || editedView())?.dirty;
-  const undoable = doc || designerPage();   // un VI, ou le dessin de la vue web dans son éditeur
-  $('btn-undo').disabled = !undoable || !undoable.undoStack.length;
-  $('btn-redo').disabled = !undoable || !undoable.redoStack.length;
+  updateUndo();
   const project = activeProject();
   $('btn-run').disabled = !project || running;
   $('btn-build').disabled = !project || running;
@@ -257,8 +266,8 @@ $('btn-help').addEventListener('click', () => showHelp());
 $('btn-settings').addEventListener('click', () => showSettings());
 $('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
-$('btn-undo').addEventListener('click', () => (designerPage() ? undoView(designerPage()) : activeDoc()?.undo()));
-$('btn-redo').addEventListener('click', () => (designerPage() ? undoView(designerPage(), true) : activeDoc()?.redo()));
+$('btn-undo').addEventListener('click', () => (shownFile() ? fileCommand('undo') : designerPage() ? undoView(designerPage()) : activeDoc()?.undo()));
+$('btn-redo').addEventListener('click', () => (shownFile() ? fileCommand('redo') : designerPage() ? undoView(designerPage(), true) : activeDoc()?.redo()));
 $('btn-run').addEventListener('click', () => build(true));
 $('btn-build').addEventListener('click', (e) => build(false, e.shiftKey));   // Maj : recompiler quand même (0.34.1)
 $('btn-stop').addEventListener('click', () => stopJob());
@@ -408,6 +417,17 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (editing) t.blur();
     runFace(activeDoc());
+    return;
+  }
+
+  // Un fichier de code : rechercher, aller à une ligne, à une définition. Dans tout le projet, d'où que l'on soit.
+  if (fileKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (mod && e.shiftKey && !e.altKey && key === 'f' && !document.querySelector('.backdrop') && projectFiles(shownProject()).length) {
+    e.preventDefault();
+    emit('project-search', { project: shownProject() });
     return;
   }
 

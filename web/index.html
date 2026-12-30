@@ -136,6 +136,7 @@
         <div class="dock-tabs" role="tablist">
           <button data-tab="console" class="active" role="tab">Console</button>
           <button data-tab="errors" role="tab">Erreurs <span id="err-count" class="count" hidden></span></button>
+          <button data-tab="search" role="tab" hidden>Rechercher</button>
           <button data-tab="code" role="tab">Code C++</button>
         </div>
         <div id="dock-tools"></div>
@@ -144,6 +145,7 @@
       <div class="dock-body">
         <div id="pane-console" class="pane"></div>
         <div id="pane-errors" class="pane" hidden></div>
+        <div id="pane-search" class="pane" hidden></div>
         <div id="pane-code" class="pane" hidden></div>
       </div>
     </section>
@@ -168,6 +170,7 @@
   <button id="sb-workspace" class="sb-item" type="button"></button>
   <button id="sb-project" class="sb-item" type="button"></button>
   <div id="status" role="status" aria-live="polite"></div>
+  <button id="sb-caret" class="sb-item" type="button" title="Aller à la ligne… (Ctrl+G)" hidden></button>
   <button id="sb-toolchain" class="sb-item" type="button"></button>
   <div id="sb-panels" class="sb-group" role="group" aria-label="Panneaux affichés"></div>
   <button id="sb-theme" class="sb-item ic" type="button"></button>

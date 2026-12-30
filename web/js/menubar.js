@@ -20,6 +20,7 @@ import { cleanUp } from './options.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
 import { designerEdit, designerPanes, designerPreview } from './designer.js';
+import { fileEditMenu } from './filepage.js';
 
 let view = null;      // la vue du diagramme
 let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
@@ -63,6 +64,8 @@ const arrangeMenus = (edit, key) => [
 ];
 
 function editMenu() {
+  const file = fileEditMenu();   // un fichier de code est affiché : ses commandes
+  if (file) return file;
   const undoable = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros
   const on = diagramShown();
   // La vue web d'un projet, dans son éditeur : les mêmes entrées, sur ses éléments, par les gestes de son clavier. Une

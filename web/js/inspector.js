@@ -36,6 +36,7 @@ import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { foldSheet } from './sections.js';
 import { standardsFor } from './options.js';
+import { renderFileSheet } from './filesheet.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
@@ -136,7 +137,7 @@ const INITIAL_HINT = {
 
 export function initInspector(diagramView) {
   view = diagramView;
-  for (const evt of ['active', 'selection', 'analysis', 'doc', 'state']) on(evt, schedule);
+  for (const evt of ['active', 'selection', 'analysis', 'doc', 'state', 'file-symbols']) on(evt, schedule);
 }
 
 // Le rendu est différé et regroupé : un champ en cours de saisie garde le focus, son texte et sa
@@ -165,6 +166,7 @@ function render(root) {
     else if (activePage()?.kind === 'types') renderTypesPage(root, activePage().project);
     else if (activePage()?.kind === 'options') renderOptionsPage(root, activePage().project);
     else if (activePage()?.kind === 'view') renderViewInspector(root, activePage(), titleLine);
+    else if (activePage()?.kind === 'file') renderFileSheet(root, activePage(), titleLine);
     else put(root, h('div', { class: 'insp-empty' }, 'Les propriétés du bloc sélectionné s\'affichent ici.'));
     return;
   }

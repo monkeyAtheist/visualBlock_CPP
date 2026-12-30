@@ -195,8 +195,65 @@ export function tokenize(text, { directives = true } = {}) {
   return out;
 }
 
+// L'indice du premier morceau qui finit après une place ; et du premier qui commence à une place, ou après (dichotomie).
+const firstPast = (tokens, still) => {
+  let a = 0;
+  let b = tokens.length;
+  while (a < b) {
+    const m = (a + b) >> 1;
+    if (still(tokens[m])) a = m + 1;
+    else b = m;
+  }
+  return a;
+};
+export const tokenAfter = (tokens, at) => firstPast(tokens, (t) => t.end <= at);
+export const tokenFrom = (tokens, at) => firstPast(tokens, (t) => t.start < at);
+
+// Le commentaire, la chaîne ou le caractère où est la place at ; null : dans du code. Au bout d'un « // », ou d'un texte que rien
+// ne ferme, on y est encore.
+export function textAt(tokens, at) {
+  const k = tokenAfter(tokens, at);
+  const t = tokens[k];
+  const said = (x) => ['comment', 'string', 'char'].includes(x?.type);
+  if (t && t.start < at) return said(t) ? t : null;
+  const before = tokens[k - 1];
+  return before && before.end === at && said(before) && (before.open || before.text.startsWith('//')) ? before : null;
+}
+
 // Les morceaux qui comptent : sans blancs ni commentaires.
 export const significant = (tokens) => tokens.filter((t) => t.type !== 'space' && t.type !== 'comment');
+
+// Une fin de ligne que rien ne prolonge : elle finit une directive.
+export const endsLine = (space) => /(^|[^\\\r])\r?\n/.test(space);
+
+// Les morceaux d'un fichier entier qui se lisent d'un trait : sans les lignes des directives, sans les branches « #else » d'un
+// #if, sans ce qu'écarte « #if 0 ». Leurs parenthèses se répondent, même si chaque système a la sienne.
+export function mainBranch(tokens) {
+  const out = [];
+  const branches = [];    // les #if ouverts : vrai si la branche où l'on est ne compte pas
+  let directive = null;   // celle dont on lit la ligne : [son nom, la suite]
+  const follow = ([word, rest]) => {
+    if (/^if/.test(word)) branches.push(word === 'if' && /^(0|false)$/.test(rest));
+    else if (word === 'endif') branches.pop();
+    else if (/^el/.test(word) && branches.length) branches[branches.length - 1] = branches[branches.length - 1] !== true;
+  };
+  for (const t of tokens) {
+    if (t.type === 'space') {
+      if (directive && endsLine(t.text)) {
+        follow(directive);
+        directive = null;
+      }
+    } else if (t.type === 'directive') {
+      directive = [t.text.replace(/^#\s*/, ''), ''];
+      continue;
+    } else if (directive && !(t.open && t.type === 'comment')) {
+      if (t.type !== 'comment') directive[1] += t.text;
+      continue;
+    }
+    if (!branches.includes(true) || (t.open && t.type === 'comment')) out.push(t);
+  }
+  return out;
+}
 
 // La classe de coloration de chaque morceau. ctx : params (Set des paramètres d'une macro), variadic,
 // pins (Set des noms des broches d'un nœud de code), macros (Set des macros connues), vi (colorer

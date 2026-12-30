@@ -3,7 +3,7 @@
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, projectInfo, isTextProject, runArgs, setRunArgs, saveRunArgs, targetOf, openOptions, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, projectInfo, isTextProject, projectFiles, runArgs, setRunArgs, saveRunArgs, targetOf, openOptions, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -14,6 +14,7 @@ import { highlighted } from './editor.js';
 import { lastPart } from './skeletons.js';
 import { icon } from './icons.js';
 import { setPanel } from './panels.js';
+import { openPane } from './searchpane.js';
 
 let view = null;
 let currentTab = 'console';
@@ -97,13 +98,16 @@ export function showDockTab(name) {
   // doit pas retirer le clavier au champ des arguments, où l'on est peut-être en train d'écrire.
   if (changed) renderTools();
   if (name === 'code') refreshCode();
+  if (name === 'search' && changed) openPane();
 }
 
-// Un projet textuel (0.63) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer.
+// Un projet textuel (0.63) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer. « Rechercher » cherche dans les
+// fichiers de code : il lui en faut.
 function showTabs() {
-  const text = isTextProject(shownProject());
-  document.querySelector('.dock-tabs button[data-tab="code"]').hidden = text;
-  if (text && currentTab === 'code') showDockTab('console');
+  const project = shownProject();
+  const hidden = { code: isTextProject(project), search: !projectFiles(project).length };
+  for (const [name, off] of Object.entries(hidden)) document.querySelector(`.dock-tabs button[data-tab="${name}"]`).hidden = off;
+  if (hidden[currentTab]) showDockTab('console');
 }
 
 // Outils propres à chaque onglet, à droite de la barre d'onglets.
