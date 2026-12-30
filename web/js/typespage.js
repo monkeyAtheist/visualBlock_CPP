@@ -15,7 +15,7 @@
 import { h } from './util.js';
 import {
   on, proj, projectInfo, activePage, openVi, changeTypes, projectTypes, namedChoices, docs, reportError, classMembers, memberKey, createMember, deleteVi,
-  saveDoc, loadState, scheduleCheck, createAccessor, createOverload, memberShown, memberFunction, createOperator,
+  saveDoc, loadState, scheduleCheck, createAccessor, createOverload, memberShown, memberFunction, createOperator, typeIds, typesWritten,
 } from './store.js';
 import { api } from './api.js';
 import {
@@ -33,9 +33,14 @@ let focusKey = null;   // champ à saisir au prochain rendu : le nom d'un type o
 // Les accesseurs créés ou supprimés d'un clic (0.43) que la dernière vérification ne connaît pas encore : la case garde
 // l'état demandé jusqu'à la suivante. Clé : projet/classe/attribut/sorte ; valeur : { name, gone }.
 const pendingAccessors = new Map();
+// Ce que la page vient d'ajouter à un type, champ ou valeur, et que rien n'a encore pu désigner (partId, namePart) ; vrai s'il a
+// retrouvé, sous son nom d'office, l'identifiant d'un disparu. Clé : projet/type/identifiant.
+const fresh = new Map();
+const partKey = (project, tid, id) => `${project}/${tid}/${id}`;
 
 export function initTypesPage() {
   for (const evt of ['active', 'state', 'analysis']) on(evt, schedule);
+  on('active', () => fresh.clear());   // un diagramme, une vue, la page des globales peuvent le désigner
 }
 
 function schedule() {
@@ -57,19 +62,24 @@ function schedule() {
 }
 
 // Une écriture : la liste des types, changée par compute. Un refus du serveur est dit, et la page reprend
-// ce qui est enregistré.
+// ce qui est enregistré. Rend vrai si c'est écrit.
 function write(project, compute) {
-  return changeTypes(project, compute).catch((err) => {
+  return changeTypes(project, compute).then(() => true, (err) => {
     reportError(err);
     schedule();
+    return false;
   });
 }
 
 // Le type d'identifiant id, changé par patch (des champs, ou une fonction du type tel qu'il est alors).
-const patchType = (project, id, patch) => write(project, (types) => types.map((t) => (t.id === id ? { ...t, ...(typeof patch === 'function' ? patch(t) : patch) } : t)));
-// Un de ses champs.
-const patchField = (project, id, fid, patch) => patchType(project, id, (t) => ({
-  fields: t.fields.map((f) => (f.id === fid ? clean({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }) : f)),
+function patchType(project, id, patch) {
+  // La valeur initiale d'un champ peut désigner ce qu'on vient d'ajouter à un autre type, une énumération.
+  for (const key of fresh.keys()) if (!key.startsWith(partKey(project, id, ''))) fresh.delete(key);
+  return write(project, (types) => types.map((t) => (t.id === id ? { ...t, ...(typeof patch === 'function' ? patch(t) : patch) } : t)));
+}
+// Un de ses champs, celui que montre une ligne de la page (row).
+const patchField = (project, id, row, patch) => patchType(project, id, (t) => ({
+  fields: t.fields.map((f) => (f.id === row.id ? clean({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }) : f)),
 }));
 
 // Un champ tel qu'il s'enregistre : sans valeur initiale quand elle est celle de son type, sans description vide.
@@ -84,10 +94,37 @@ function clean(f) {
   return out;
 }
 
-function freeId(taken, prefix) {
-  let k = 1;
-  while (taken.has(prefix + k)) k++;
-  return prefix + k;
+// L'identifiant d'un champ, d'une valeur qui s'ajoute à un type (now) sous ce nom : celui qu'a laissé le dernier de ce nom, sinon
+// un qui n'a pas servi. Un nœud, une constante, une vue, un autre type nomment encore ce qu'on a retiré : son identifiant, donné
+// à un autre, leur ferait montrer celui-ci sans le dire.
+function partId(project, now, name) {
+  const here = idsOf(now);
+  const left = typeIds(project, now).left(name, here);
+  const id = left || typeIds(project, now).next(here);
+  fresh.set(partKey(project, now.id, id), !!left);
+  return id;
+}
+const idsOf = (t) => new Set((t.values || t.fields).map((o) => o.id));
+
+// Le champ, la valeur que montre une ligne de la page (row) prend un nom. Ce qu'on vient d'ajouter reprend l'identifiant qu'a
+// laissé le dernier de ce nom : ce qui désignait celui qu'on avait retiré s'y rétablit. Et s'il en avait retrouvé un sous son
+// nom d'office, il le rend.
+function namePart(project, t, row, name) {
+  const was = row.id;
+  patchType(project, t.id, (now) => {
+    const key = partKey(project, t.id, was);
+    const left = fresh.has(key) ? typeIds(project, now).left(name, idsOf(now)) : null;
+    const id = left || (fresh.get(key) ? typeIds(project, now).next(idsOf(now)) : was);
+    if (!left && fresh.has(key)) fresh.set(partKey(project, t.id, id), false);
+    row.id = id;   // ce qu'on fait sur la ligne avant que la page se redessine porte encore sur lui
+    const list = now.values ? 'values' : 'fields';
+    return { [list]: now[list].map((o) => (o.id === was ? { ...o, id, name } : o)) };
+  }).then((written) => {
+    if (!written) row.id = was;
+    if (row.id === was) return;
+    // La page va se redessiner : le curseur retrouve sa case sous le nouvel identifiant.
+    for (const el of document.querySelectorAll(`#page [data-key$="-${t.id}-${was}"]`)) el.dataset.key = el.dataset.key.slice(0, -was.length) + row.id;
+  });
 }
 
 function freeName(taken, stem) {
@@ -102,7 +139,8 @@ async function addType(project, kind = 'cluster') {
   let created = null;
   await write(project, (types) => {
     const stem = kind === 'class' ? 'Classe' : kind === 'interface' ? 'Interface' : 'Type';
-    const base = { id: freeId(new Set(types.map((t) => t.id)), 't'), kind: kind === 'interface' ? 'class' : kind, name: freeName(new Set(types.map((t) => t.name)), stem) };
+    const id = typeIds(project).next(new Set(types.map((t) => t.id)));
+    const base = { id, kind: kind === 'interface' ? 'class' : kind, name: freeName(new Set(types.map((t) => t.name)), stem) };
     created = kind === 'enum'
       ? { ...base, values: [{ id: 'v1', name: 'valeur 1', value: 0 }, { id: 'v2', name: 'valeur 2', value: 1 }] }
       : kind === 'class' ? { ...base, fields: [] }
@@ -204,8 +242,8 @@ async function removeType(project, t) {
 function addField(project, t) {
   let created = null;
   patchType(project, t.id, (now) => {
-    const stem = t.kind === 'class' ? 'attribut' : 'champ';
-    created = { id: freeId(new Set(now.fields.map((f) => f.id)), 'f'), name: freeName(new Set(now.fields.map((f) => f.name)), stem), type: 'f64' };
+    const name = freeName(new Set(now.fields.map((f) => f.name)), t.kind === 'class' ? 'attribut' : 'champ');
+    created = { id: partId(project, now, name), name, type: 'f64' };
     return { fields: [...now.fields, created] };
   }).then(() => {
     if (!created) return;
@@ -227,7 +265,7 @@ function renameField(project, t, f, text) {
     schedule();
     return;
   }
-  patchField(project, t.id, f.id, { name });
+  namePart(project, t, f, name);
 }
 
 const moveField = (project, t, f, step) => patchType(project, t.id, (now) => {
@@ -267,7 +305,7 @@ function usage(project, t, analysis) {
 }
 
 function fieldRow(project, t, f, k, idents) {
-  const change = (patch) => patchField(project, t.id, f.id, patch);
+  const change = (patch) => patchField(project, t.id, f, patch);
   const { base, rank } = splitType(f.type);
   const key = (what) => `f-${what}-${t.id}-${f.id}`;
   // Comme sur la page des globales : ce qui dépend du type se calcule au moment de l'écriture, sur le champ
@@ -407,6 +445,8 @@ function accessorLine(project, t, f, kind, idents) {
 }
 
 async function addAccessor(project, t, f, kind) {
+  await typesWritten(project);   // l'attribut vient peut-être de changer d'identifiant avec son nom (namePart)
+  fresh.clear();                 // et l'accesseur le désigne
   const k = `${project}/${t.id}/${f.id}/${kind}`;
   pendingAccessors.set(k, { name: accessorName(f.name, kind), gone: false });
   try {
@@ -730,7 +770,7 @@ function classCard(project, t, analysis) {
         h('th', { scope: 'col', title: 'Cochez pour créer le getter ou le setter d\'un attribut, décochez pour le supprimer ; un clic sur son nom l\'ouvre' }, 'Getter et setter'),
         h('th', { scope: 'col' }, 'Description'),
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', {}, t.fields.map((f, k) => fieldRow(project, t, f, k, idents)))) : h('p', { class: 'type-empty' }, 'Aucun attribut.'),
+      h('tbody', {}, t.fields.map((f, k) => fieldRow(project, t, { ...f }, k, idents)))) : h('p', { class: 'type-empty' }, 'Aucun attribut.'),
     heritage?.fields,
     iface ? null : h('div', { class: 'type-foot' },
       h('button', { class: 'btn', 'data-key': 't-add-field-' + t.id, onclick: () => addField(project, t) }, 'Ajouter un attribut')),
@@ -762,10 +802,10 @@ function classCard(project, t, analysis) {
 
 // --- Énumérations (0.39) ---------------------------------------------------------------------------
 
-// Une de ses valeurs, changée par patch. Une description vide ne s'enregistre pas.
-const patchValue = (project, id, vid, patch) => patchType(project, id, (t) => ({
+// Une de ses valeurs, celle que montre une ligne de la page (row), changée par patch. Une description vide ne s'enregistre pas.
+const patchValue = (project, id, row, patch) => patchType(project, id, (t) => ({
   values: t.values.map((v) => {
-    if (v.id !== vid) return v;
+    if (v.id !== row.id) return v;
     const out = { ...v, ...(typeof patch === 'function' ? patch(v) : patch) };
     if (!out.description) delete out.description;
     return out;
@@ -779,7 +819,8 @@ function addValue(project, t) {
     const taken = new Set(now.values.map((v) => v.value));
     let value = now.values.length ? now.values[now.values.length - 1].value + 1 : 0;
     while (taken.has(value)) value++;
-    created = { id: freeId(new Set(now.values.map((v) => v.id)), 'v'), name: freeName(new Set(now.values.map((v) => v.name)), 'valeur'), value };
+    const name = freeName(new Set(now.values.map((v) => v.name)), 'valeur');
+    created = { id: partId(project, now, name), name, value };
     return { values: [...now.values, created] };
   }).then(() => {
     if (!created) return;
@@ -800,7 +841,7 @@ function renameValue(project, t, v, text) {
     schedule();
     return;
   }
-  patchValue(project, t.id, v.id, { name });
+  namePart(project, t, v, name);
 }
 
 // L'entier d'une valeur : un entier de 32 bits, en décimal ou en hexadécimal (0x10), qui n'est celui d'aucune autre.
@@ -818,7 +859,7 @@ function renumberValue(project, t, v, text) {
     schedule();
     return;
   }
-  patchValue(project, t.id, v.id, { value: parsed.value });
+  patchValue(project, t.id, v, { value: parsed.value });
 }
 
 const moveValue = (project, t, v, step) => patchType(project, t.id, (now) => {
@@ -838,7 +879,7 @@ function valueRow(project, t, v, k, idents) {
   number.classList.add('t-vnumber');
   number.inputMode = 'numeric';
   number.setAttribute('aria-label', `Entier que vaut « ${v.name} »`);
-  const description = textInput(key('desc'), v.description || '', (text) => patchValue(project, t.id, v.id, { description: text.trim() }));
+  const description = textInput(key('desc'), v.description || '', (text) => patchValue(project, t.id, v, { description: text.trim() }));
   description.classList.add('g-desc');
   description.placeholder = 'Que veut-elle dire ?';
   description.setAttribute('aria-label', `Description de la valeur « ${v.name} »`);
@@ -886,7 +927,7 @@ function enumCard(project, t, analysis) {
         h('th', { scope: 'col' }, 'Entier'),
         h('th', { scope: 'col' }, 'Description'),
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', {}, (t.values || []).map((v, k) => valueRow(project, t, v, k, idents)))),
+      h('tbody', {}, (t.values || []).map((v, k) => valueRow(project, t, { ...v }, k, idents)))),
     h('footer', { class: 'type-foot' },
       h('button', { class: 'btn', 'data-key': 't-add-value-' + t.id, onclick: () => addValue(project, t) }, 'Ajouter une valeur'),
       h('span', { class: 'g-usage type-usage' }, usage(project, t, analysis))));
@@ -940,7 +981,7 @@ function card(project, t, analysis) {
         h('th', { scope: 'col' }, 'Valeur initiale'),
         h('th', { scope: 'col' }, 'Description'),
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', {}, t.fields.map((f, k) => fieldRow(project, t, f, k, idents)))),
+      h('tbody', {}, t.fields.map((f, k) => fieldRow(project, t, { ...f }, k, idents)))),
     h('footer', { class: 'type-foot' },
       h('button', { class: 'btn', 'data-key': 't-add-field-' + t.id, onclick: () => addField(project, t) }, 'Ajouter un champ'),
       h('span', { class: 'g-usage type-usage' }, usage(project, t, analysis))));

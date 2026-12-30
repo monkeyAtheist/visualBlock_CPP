@@ -2205,9 +2205,8 @@ complète des 222 suites (`tools/verifier.sh`).
 **Limites.** Un élément de la vue web garde l'ancienne variable quand elle en rejoint une autre : l'erreur le dit, et
 c'est à lui de choisir l'autre dans la fiche. Le VI fermé, l'éditeur oublie ce qui en est parti : le dernier identifiant
 peut alors resservir.
-**Ouvert** : le même piège attend les champs d'un cluster et les valeurs d'une énumération. Un champ retiré puis un
-autre ajouté, et le nœud qui montrait le premier montre le second ; de même une constante « Marche » devient « Alarme ».
-L'erreur qui le disait s'en va. Essayé le 30 décembre, pas corrigé.
+Le même piège attendait les champs d'un cluster et les valeurs d'une énumération : corrigé ensuite, le même jour
+(décisions 389 et 390).
 **Choisi sans lui, et modifiable** : tout, les décisions 385 à 388.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
@@ -2406,8 +2405,8 @@ un vrai Windows, ni avant ni après.
   choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 137 à 146) ; ce qui pèse le plus : « Même largeur » et
   « Même hauteur » prennent la plus grande taille ; sur une face-avant, ranger fixe la place de tous les éléments ;
   plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
-- **Les champs d'un cluster, les valeurs d'une énumération** (30 décembre) : retirés, ils cèdent encore leur place au
-  suivant (plus haut, « trois défauts trouvés en relisant l'arbre »). À lui proposer.
+- **Ce qu'on retire d'un type** (30 décembre) : corrigé sans attendre sa réponse. À essayer chez lui, dans Edge : une
+  valeur d'énumération retirée, une autre ajoutée, et la constante qui portait la première.
 - **La structure d'événements** (28 décembre), faite sur son choix par carte, sans autre message de lui. À essayer chez
   lui avec `DemoEvenements`, dans Edge : « Ajouter » pressé vite plusieurs fois, la glissière, la fenêtre fermée par sa
   croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui allait — le nœud « Propriétés »,

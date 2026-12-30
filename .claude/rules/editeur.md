@@ -10,6 +10,10 @@ paths:
   modification passe par `doc.change(() => …)`, qui la rend annulable.
 - Les textes de l'interface sont en français, avec ses guillemets (« ») et ses espaces insécables là où il en faut.
   Chaque nouveauté a sa ligne dans l'aide (`help.js`).
+- **L'identifiant de ce qui part ne se redonne pas** : un autre fichier le nomme peut-être encore, et prendrait le
+  nouveau venu pour le disparu. `GivenIds` (`doc.js`) les retient ; `Doc.ownId` en donne aux variables et aux décors
+  d'un VI, `typeIds` (`store.js`) aux types, à leurs champs, à leurs valeurs. Pas de « premier libre » dans une liste
+  que d'autres fichiers nomment.
 - `sheet.js`, `elements.js`, `table.js`, `tree.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`,
   `util.js` sont aussi **la page d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent
   rien importer du reste de l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur
