@@ -54,7 +54,7 @@ import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import {
-  popupsOf, popupSaid, popupFields, popupLeads, lostLead, popupCaptions, popupTabs, markFront, parentChoices, leavePopups, renamePopup, shiftPopups, eachLead, boardSpot, placePopup,
+  popupsOf, popupSaid, popupFields, popupLeads, leadToFirst, lostLead, popupCaptions, popupTabs, markFront, parentChoices, leavePopups, renamePopup, shiftPopups, eachLead, boardSpot, placePopup,
   saysHeld, contentOf, scrollAtEdges,
 } from './popupedit.js';
 import { isSignal } from './plot.js';
@@ -368,12 +368,11 @@ function addItem(page, spec, at = null, into = null) {
       if (spec.kind === 'tabs') item.pages = [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }];
       if (spec.kind === 'menu') item.menus = firstMenus();
       if (spec.kind === 'goto') {
-        // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ». Un bouton de fenêtre ouvre
-        // la première ; dans une fenêtre, il la ferme.
+        // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ». Un bouton de fenêtre en
+        // ouvre une ; dans une fenêtre, il la ferme.
         const list = screensOf(m);
-        const popups = popupsOf(m.items);
         const within = at ? into && windowOfHolder(m, into.key) : home;
-        if (spec.opens) item.to = within || !popups.length ? POPUP_CLOSE : '#' + popups[0].id;
+        if (spec.opens) item.to = (!within && leadToFirst(m.items)) || POPUP_CLOSE;
         else item.to = list.length > 1 && list[list.length - 1].id === screenOf(page) ? '-1' : '+1';
       }
       probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
@@ -2113,6 +2112,7 @@ function render(force = false) {
     return;
   }
   if (!ui) ui = build();
+  root.hidden = false;   // main.js la montre juste après : ce qu'on dessine se mesure dès à présent
   // Le canevas revient à l'écran, ou change de vue : il reprend où il était défilé.
   const back = shown !== page || !ui.root.isConnected || ui.scroll.hidden;
   if (root.firstChild !== ui.root || root.childNodes.length !== 1) {

@@ -76,6 +76,14 @@ export function popupLeads(items) {
   const popups = popupsOf(items);
   return [...popups.map((x) => ['#' + x.id, `Ouvrir « ${popupSaid(x, popups)} »`]), [POPUP_CLOSE, 'Fermer sa fenêtre']];
 }
+// Ce qu'ouvre un bouton de fenêtre neuf : la première que rien n'ouvre encore, sinon la première ; rien, sans fenêtre.
+export function leadToFirst(items) {
+  const popups = popupsOf(items);
+  const led = new Set();
+  eachLead(items, (lead) => led.add(lead.to));
+  const next = popups.find((x) => !x.shown && !led.has('#' + x.id)) || popups[0];
+  return next ? '#' + next.id : '';
+}
 // Ce qu'une liste dit d'une fenêtre visée que l'IHM n'a pas.
 export const lostLead = (to) => (opensPopup(to) ? `Ouvrir « ${to.slice(1)} » (absente)` : '');
 

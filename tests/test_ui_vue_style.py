@@ -350,8 +350,8 @@ def test_la_liste_propose_ce_que_la_vue_a(atelier):  # noqa: F811
     page.keyboard.press("Enter")
     page.keyboard.type(".")
     assert propose(page) == [["filaire.afficher(nom)", "filaire.appuyer(nom)", "filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)",
-                              "filaire.fenetre", "filaire.fini", "filaire.lire(nom)", "filaire.pret", "filaire.projet", "filaire.relacher(nom)", "filaire.suivre(nom, f, { points })",
-                              "filaire.tenir(nom)", "filaire.variables"], "filaire",
+                              "filaire.fenetre", "filaire.fenetres", "filaire.fermer(nom)", "filaire.fini", "filaire.lire(nom)", "filaire.ouvrir(nom)", "filaire.pret", "filaire.projet",
+                              "filaire.relacher(nom)", "filaire.suivre(nom, f, { points })", "filaire.tenir(nom)", "filaire.variables"], "filaire",
                              "Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu'elle n'a pas, ou quand c'est le diagramme qui choisit l'écran."]
     page.keyboard.type("ec")
     assert propose(page)[0] == ["filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)"]
@@ -728,7 +728,7 @@ def test_la_fenetre_d_une_vue_dessinee_suit_le_systeme(programmes, fenetre):  # 
     expect(graphe).to_have_js_property("isConnected", True)
     page.wait_for_function("([lire, attendu]) => (0, eval)(lire)(document.querySelector('#courbe .fg')) === attendu", arg=[FOND_DU_GRAPHE, "rgb(1, 2, 3)"])
     assert fenetre_lue(page) == ["dark", "rgb(10, 20, 30)", "rgb(230, 234, 239)"]
-    assert page.evaluate("[filaire.fenetre, getComputedStyle(document.documentElement).colorScheme]") == [{"titre": "Suivie", "largeur": 500, "hauteur": 380}, "dark"]
+    assert page.evaluate("[filaire.fenetre, getComputedStyle(document.documentElement).colorScheme]") == [{"nom": "", "titre": "Suivie", "largeur": 500, "hauteur": 380}, "dark"]
     # La machine passe au clair, puis revient au sombre : la fenêtre suit, et son graphe avec elle.
     page.emulate_media(color_scheme="light")
     expect(page.locator(":root")).not_to_have_attribute("data-theme", "dark")

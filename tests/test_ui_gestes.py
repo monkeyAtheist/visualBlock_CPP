@@ -170,7 +170,8 @@ def test_les_gestes_dans_la_fiche_de_la_structure(app):  # noqa: F811
 
     inspector(page, "gesture-add").click()
     menu = page.locator(".menu.event-menu")
-    assert lignes(menu) == [[nom, False, "▸"] for nom in ("Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie", "Branche ouverte", "Branche refermée")]
+    assert lignes(menu) == [[nom, False, "▸"] for nom in ("Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie", "Branche ouverte", "Branche refermée",
+                                                               "Fenêtre fermée")]
     menu.locator('[data-key="gesture-focus"]').hover()
     sous = menu.locator(".menu.sub")
     expect(sous).to_be_visible()

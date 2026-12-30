@@ -525,7 +525,7 @@ def test_ranger_les_elements(app):
     expect(page.locator("#face-align")).to_have_count(0)
     modifier(page)
     expect(page.locator("#face-align")).to_be_disabled()
-    assert edition_active(page) == ["m-select-all"]
+    assert edition_active(page) == ["m-select-all", "m-face-popups"]                         # « Fenêtres » : tests/test_ui_fenetres_editeur.py
 
     # Un cadre sur le fond choisit ce qu'il touche ; avec Maj, en plus de ce qui l'était ; un clic sur le fond, plus rien.
     s = box_of(page.locator(".face-sheet"))
@@ -626,7 +626,7 @@ def test_ranger_les_elements(app):
     assert feuille(page)["choisis"] == ["gain", "produit", "tours"]
 
     # Par le menu « Édition » : aligner, répartir, la même taille ; tout choisir et retirer, comme les touches de la feuille.
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-spread", "m-face-size"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-spread", "m-face-size", "m-face-popups"]
     page.locator('.menu-top[data-menu="edition"]').click()
     page.locator('.menu.bar [data-key="m-face-align"]').focus()
     page.keyboard.press("ArrowRight")
@@ -670,7 +670,7 @@ def test_ranger_les_elements(app):
     expect(page.locator(".face-item.selected")).to_have_count(0)
     choisit(page, "arreter")
     expect(page.locator("#face-align")).to_be_disabled()
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-popups"]
     cadre(page, 700, 500, 701, 501)
     expect(page.locator(".face-item.selected")).to_have_count(0)
     page.locator("#face-ihm").check()
@@ -684,7 +684,7 @@ def test_ranger_les_elements(app):
     assert [ligne[:2] for ligne in lignes(page) if not ligne[2]] == [["fb-align-center", "Centrer en X dans la fenêtre"], ["fb-align-middle", "Centrer en Y dans la fenêtre"]]
     page.locator('.menu [data-key="fb-align-center"]').click()
     expect(item(page, "arreter")).to_have_css("left", f"{(2 * zx + zw - w + 1) // 2}px")
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-popups"]
     par_edition(page, "m-face-align", "m-face-align-middle")
     expect(item(page, "arreter")).to_have_css("top", f"{(2 * zy + zh - h + 1) // 2}px")
     assert autres(feuille(page), "arreter") == autres({"places": vu}, "arreter")
@@ -708,7 +708,7 @@ def test_decors_et_variables_locales(app):
     feuille.click(button="right", position={"x": 620, "y": 60})
     entrees = [t.split("\n")[0] for t in page.locator(".menu .menu-item").all_inner_texts()]      # les graphes (0.60) disent en dessous ce qu'ils tracent
     assert entrees == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets",       # un panneau, des onglets : format 48
-                       "Ajouter une barre de menus",                                                                    # format 49
+                       "Ajouter une barre de menus", "Ajouter une fenêtre",                                             # formats 49 et 56
                        "Ajouter un graphe déroulant", "Ajouter un graphe", "Ajouter un graphe de signal", "Ajouter un graphe XY",
                        "Poser « seuil » en indicateur", "Poser « seuil » en commande", "Poser « mémo » en indicateur", "Poser « mémo » en commande", "Tout remettre en place"], entrees
     page.get_by_role("menuitem", name="Poser « mémo » en indicateur").click()

@@ -275,7 +275,7 @@ def test_un_evenement_n_est_traite_que_par_un_cadre(app):
 def test_choisir_les_evenements_par_un_menu(app):
     """Un double-clic sur le titre de la légende ouvre, sous elle, les événements du cadre affiché : les commandes sous
     « Valeur changée », cochées ou non, avec le cadre qui les traite déjà ; un sous-menu par geste, sous « Geste »
-    (tests/test_ui_gestes.py) ; « Fenêtre fermée » et « Délai écoulé » sous « Fenêtre ». Le clic droit de la structure
+    (tests/test_ui_gestes.py) ; « Fenêtre fermée » et « Délai écoulé » sous « Programme ». Le clic droit de la structure
     offre le même choix (« Événements de ce cadre ») et ses cadres : afficher le suivant, en ajouter un, le dupliquer (la
     copie garde les blocs, pas les événements, qu'un seul cadre traite), le supprimer."""
     srv, page = app
@@ -284,17 +284,17 @@ def test_choisir_les_evenements_par_un_menu(app):
     st = structure(page)
     titre = st.locator(".legend > text.nt-legend").first
     lignes = "(els) => els.map((e) => [e.dataset.key, e.getAttribute('aria-checked'), e.querySelector('.menu-hint')?.textContent ?? ''])"
-    gestes = [["gesture-" + sorte, None, "▸"] for sorte in ("click", "double", "key", "focus", "blur", "cell", "pick", "open", "fold")]
+    gestes = [["gesture-" + sorte, None, "▸"] for sorte in ("click", "double", "key", "focus", "blur", "cell", "pick", "open", "fold", "shut")]
 
     titre.dblclick()
     menu = page.locator(".menu.event-menu")
-    expect(menu.locator(".menu-head")).to_have_text(["Valeur changée", "Geste", "Fenêtre"])
+    expect(menu.locator(".menu-head")).to_have_text(["Valeur changée", "Geste", "Programme"])
     assert menu.locator(".menu-item").evaluate_all(lignes) == [
         ["event-v1", "true", ""], ["event-v2", "false", "cadre 2"], ["event-v3", "false", ""], ["event-v5", "false", ""],
         *gestes, ["event-closed", "true", ""], ["event-timeout", "false", ""]]
     expect(menu.locator(".menu-item > span:not(.menu-mark):not(.menu-hint)")).to_have_text([
         "marche", "consigne", "stop", "gain", "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie",
-        "Branche ouverte", "Branche refermée", "Fenêtre fermée", "Délai écoulé"])
+        "Branche ouverte", "Branche refermée", "Fenêtre fermée", "Fenêtre fermée", "Délai écoulé"])                          # une autre fenêtre (format 56), celle du programme
     menu.locator('[data-key="event-v3"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(nom_du_cadre(page)).to_have_text("marche, stop, fenêtre fermée")

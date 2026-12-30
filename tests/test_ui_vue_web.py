@@ -266,7 +266,7 @@ def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
         return { meme: rendu === filaire && rendu === window.filaire, variables: filaire.variables, projet: filaire.projet, fenetre: filaire.fenetre, titre: document.title,
                  gain: filaire.lire('gain'), parNom: filaire.lire('arrêter'), parIdentifiant: filaire.lire('arreter'), rien: filaire.lire('rien') === undefined };
     }""")
-    assert lu == {"meme": True, "projet": "Compteur", "fenetre": {"titre": "Compteur web", "largeur": 500, "hauteur": 380}, "titre": "Essai", "gain": 3, "parNom": False,
+    assert lu == {"meme": True, "projet": "Compteur", "fenetre": {"nom": "", "titre": "Compteur web", "largeur": 500, "hauteur": 380}, "titre": "Essai", "gain": 3, "parNom": False,
                   "parIdentifiant": False, "rien": True, "variables": [
                       {"nom": "gain", "id": "gain", "role": "commande", "type": "f64"}, {"nom": "arrêter", "id": "arreter", "role": "commande", "type": "bool"},
                       {"nom": "pas", "id": "pas", "role": "commande", "type": "i32"}, {"nom": "total", "id": "total", "role": "commande", "type": "i32"},
@@ -752,7 +752,7 @@ def test_la_fenetre_son_titre_son_icone_sa_taille(programmes, fenetre):
     l'agrandissement. La page de la vue, quel que soit son nom, est servie à « / »."""
     i, page, _ = fenetre(programmes["Nue"], largeur=640, hauteur=400, script=TAILLE)
     assert page.evaluate("filaire.pret.then(() => [document.title, filaire.fenetre, document.body.innerText.trim()])") == [
-        "Fenêtre d'essai", {"titre": "Fenêtre d'essai", "largeur": 500, "hauteur": 380}, "nue"]
+        "Fenêtre d'essai", {"nom": "", "titre": "Fenêtre d'essai", "largeur": 500, "hauteur": 380}, "nue"]
     assert icones(page) == ["favicon.ico"]
     # La fenêtre : ce qu'il lui manque pour que la page ait 500 × 380.
     assert page.evaluate("[window.taille[0] - window.outerWidth, window.taille[1] - window.outerHeight]") == [500 - 640, 380 - 400]
