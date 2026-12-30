@@ -1631,9 +1631,11 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
 
 
 def poignee(page, nid, dy):
-    """Tire la poignée sous un nœud de dy pixels : vingt-deux par ligne."""
-    box = page.locator(f'.node[data-id="{nid}"] .count-grip .hit').bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    """Tire la poignée sous un nœud de dy pixels : vingt-deux par ligne. Sa place se lit d'un coup : le nœud se redessine quand
+    la vérification revient, et bounding_box, qui trouve puis mesure, tombe parfois entre l'ancien et le neuf (None)."""
+    grip = f'.node[data-id="{nid}"] .count-grip .hit'
+    expect(page.locator(grip)).to_have_count(1)
+    x, y = page.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", grip)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x, y + dy / 2, steps=3)

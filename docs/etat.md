@@ -2414,8 +2414,10 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
   la commande par son nom. La seconde, après ces corrections, 792 essais : quatre échecs, tous dans l'essai lui-même
   (l'un lisait une ligne où un « ? » est venu, un autre comptait sur la durée d'un message, deux cliquaient au milieu d'un
   bloc de code, tombé entre deux lignes depuis que la feuille est moins large de quinze pixels) ; retouchés, ils passent.
-  La troisième, sur l'arbre livré, après les tableaux qui se plient et les barres de défilement : 802 essais, deux échecs,
-  dans deux essais qui lisaient un style et une classe là où ils ne sont plus ; retouchés, ils passent ;
+  La troisième, sur l'arbre livré, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
+  Deux essais lisaient un style et une classe là où ils ne sont plus. Le dernier, plus ancien, trouvait puis mesurait la
+  poignée d'un nœud pendant que le retour de la vérification le redessinait : 36 mesures sans réponse sur 2 492, aucune
+  depuis qu'il la lit d'un coup. Retouchés, ils passent ;
 - **les suites du cœur** qui lisent la page, les fiches ou leurs messages, et celles des programmes à IHM : vingt-sept,
   517 essais, aucun échec. 79 essais de la fenêtre de bureau sont sautés, faute de la SDL3 du poste, d'openbox et de
   xdotool : le programme qu'ils compilent est celui d'avant ;
@@ -2425,8 +2427,9 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
   montré ainsi un nom sur trois lignes et une page qui dépassait de six pixels, corrigés ;
 - **ce qui ne devait pas changer** : les styles calculés de tous les diagrammes des exemples (1 850 sortes d'éléments), des
   menus, des pages et des boîtes (530) sont ceux d'avant, au centrage du texte d'un bouton et à la hauteur d'une ligne
-  près. C'est ce qui a montré deux défauts qu'aucune suite ne voyait : une classe de la page effaçait le bandeau des blocs
-  de mise en forme, une autre élargissait les menus de la barre ; un essai garde maintenant chacun des deux ;
+  près ; seul le tableau d'une classe, qui se plie, change de dessin. C'est ce qui a montré deux défauts qu'aucune suite ne
+  voyait : une classe de la page effaçait le bandeau des blocs de mise en forme, une autre élargissait les menus de la
+  barre ; un essai garde maintenant chacun des deux ;
 - **69 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches et la feuille de style.
   Dix n'étaient vus par aucun essai : ils le sont maintenant. Un onzième a montré un critère de recherche qui ne servait
   à rien, retiré ;
