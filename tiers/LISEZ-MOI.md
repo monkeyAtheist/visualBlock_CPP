@@ -21,7 +21,7 @@ SDL3 est compilée à partir de l'archive `SDL3-3.4.22.tar.gz` de <https://githu
 
 À la compilation d'un programme à fenêtre de bureau (`src/tiers.cpp`, `src/compile.cpp`) :
 
-- les six sources de Dear ImGui et `resources/desktop_transport.cpp`, le runtime de la fenêtre, sont compilés **une fois par poste et par compilateur**, puis gardés dans le cache du poste : `%LOCALAPPDATA%\Filaire\Tiers` sous Windows, `~/.cache/filaire/tiers` ailleurs (`FILAIRE_CACHE_TIERS` le déplace). La première compilation prend une quinzaine de secondes de plus sur une machine de quatre cœurs ; les suivantes, rien. Une autre version de Filaire refait d'elle-même ce qui a changé ;
+- les six sources de Dear ImGui et `resources/desktop_transport.cpp`, le runtime de la fenêtre, sont compilés **une fois par poste et par compilateur**, puis gardés dans le cache du poste : `%LOCALAPPDATA%\Filaire\Tiers` sous Windows, `~/.cache/filaire/tiers` ailleurs (`FILAIRE_CACHE_TIERS` le déplace). La première compilation prend une quinzaine de secondes de plus sur une machine de quatre cœurs sous Linux, un peu plus d'une minute sur le PC Intel de l'utilisateur, sous Windows (87 s pour le premier programme, 7 à 10 pour les suivants) ; les suivantes, rien. Une autre version de Filaire refait d'elle-même ce qui a changé ;
 - l'édition de liens prend `sdl3/<cible>/libSDL3.a` : dans ce dossier, sinon dans le cache du poste (`FILAIRE_SDL` nomme une autre bibliothèque) ;
 - `NOTICE.txt` est copiée à côté de l'exécutable.
 

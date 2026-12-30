@@ -56,6 +56,7 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dan
 | Les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou qui s'en va, reçus par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 22 h 46 (temps universel) |
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 | Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
+| La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -629,6 +630,18 @@ seulement, la feuille de calcul et ses formules, l'arbre tout dessiné ou tout d
 demandés. Il n'a rien écrit avec ces deux choix. L'arbre relu à cette occasion a montré un défaut de l'éditeur, plus
 ancien que le lot, et son voisin : les décisions 385 à 387.
 
+**30 décembre, 11 h 00 (temps universel)** — la fenêtre de bureau, essayée sur son PC, par carte. Posée le 29 :
+« Essayer moi-même la fenêtre de bureau sur votre PC Windows ? » Il a choisi **« Oui, lancez l'essai maintenant »**, qui
+disait : « Je compile avec votre MinGW, dans un dossier à part. Des fenêtres s'ouvrent et se ferment seules, le
+presse-papiers peut servir. Vos projets ne changent pas. » Fait de 11 h 06 à 11 h 30, et dit aussitôt : « **La fenêtre
+de bureau marche sur votre PC.** », avec les deux défauts à corriger. À 11 h 46, pendant qu'ils l'étaient :
+
+> juste à titre d'information pour tes essais, j'ai 2 ecrans en mode etendre donc il se peut que tu te retrouve sur l'un
+> ou l'autre des ecrans qui ne font pas les memes dimensions.
+
+C'est en passant de l'un à l'autre que le second de ces défauts était sorti. Le second passage, le même jour, a posé la
+fenêtre de l'un sur l'autre, dans les deux sens (décisions 443 à 449).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -1133,10 +1146,10 @@ Tranché en le faisant, sans lui, et dit à la livraison :
     console.
 112. **Dear ImGui et le runtime de la fenêtre sont compilés une fois par poste et par compilateur**, puis gardés hors des
     projets (`%LOCALAPPDATA%\Filaire\Tiers`) : la première compilation d'un programme à fenêtre de bureau est plus
-    longue — une quinzaine de secondes de plus sur la machine des essais, sans doute davantage sur un PC qui émule son
-    compilateur —, les suivantes non. Le programme tient toujours en un exe, sans DLL à côté de lui ;
-    l'outil pose près de lui la notice des deux licences (`<programme>.licences.txt`), qu'elles demandent de joindre
-    quand on le donne à quelqu'un.
+    longue — une quinzaine de secondes de plus sur la machine des essais, un peu plus d'une minute sur son PC Intel,
+    sans doute davantage sur un PC qui émule son compilateur —, les suivantes non. Le programme tient toujours en un exe,
+    sans DLL à côté de lui ; l'outil pose près de lui la notice des deux licences (`<programme>.licences.txt`), qu'elles
+    demandent de joindre quand on le donne à quelqu'un.
 113. **Une forme que la fenêtre de bureau ne dessine pas encore est montrée par celle qui la remplace** — convenu le
     28 décembre avec le lot qui ajoute des contrôles au designer, pour sa demande de 20 h 26 (décision 97). Ses huit
     premières formes sont arrivées dans `main` le soir même, avant cette fenêtre : elle montre une barre pour un cadran,
@@ -1550,10 +1563,9 @@ part : personne ne renumérote.
     (`tabular-nums`) dans une police qui ne les a pas ainsi d'office. Segoe UI les a ; Inter, sous Linux, non : un grand
     nombre y est un peu plus étroit que dans la page.
 209. **Sous un élément debout, un nombre plus large que lui passe à la ligne avant son unité**, comme dans la page, et
-    la piste lui laisse ses lignes — vu de même, avec un nombre à quinze décimales. Une ligne de ce nombre a 16 px dans
-    la fenêtre : ce que Cascadia Mono, la police à chasse fixe de Windows 11, lui donne dans une page d'après ses
-    mesures publiées — calculé, pas vu sous Windows. Sous Linux, avec DejaVu Sans Mono, Chromium lui en donne 15 : la
-    piste d'un élément debout y est plus longue d'un pixel par ligne que dans la fenêtre.
+    la piste lui laisse ses lignes — vu de même, avec un nombre à quinze décimales. Une ligne de ce nombre a la hauteur
+    normale de sa police : 15 px (décision 444 ; elle en avait 16 jusqu'au 30 décembre, d'après un calcul que son PC a
+    démenti).
 210. **Tirer la fenêtre pendant que le diagramme écrit ne fige plus le programme** — un défaut du premier lot, trouvé en
     vérifiant celui-ci. Sous Wine, l'essai qui tire la fenêtre par sa barre de titre, à la vraie souris, échouait une
     fois sur dix : rejoué en boucle, puis arrêté sur l'échec pour lire les piles des deux fils. Tant qu'on tient une
@@ -1633,9 +1645,8 @@ livraison. Les numéros 220 à 299 sont ceux d'autres lots : la suite de celui-c
     pendant qu'on écrit dans un champ, et dans un champ de texte de plusieurs lignes qu'on règle — la saisie est celle
     de Dear ImGui, qui écrit une police telle qu'est son fichier. Hors de la saisie, la fenêtre écrit elle-même le texte
     d'un champ d'une ligne, à la même place au pixel près : trouvé en relisant le lot, un champ en italique y restait
-    droit. Une police variable — Cascadia Mono, celle des nombres sous Windows 11, d'après ce qu'elle publie — n'a qu'un
-    fichier pour toutes ses graisses : la page en tire le vrai gras, la fenêtre l'épaissit. Calculé, pas vu sous
-    Windows.
+    droit. Une police variable — Cascadia Mono, celle des nombres sous Windows 11 : lu dans son fichier, sur son PC, le
+    30 décembre — n'a qu'un fichier pour toutes ses graisses : la page en tire le vrai gras, la fenêtre l'épaissit.
 219. **Ce qui s'écarte encore de la page, et qui se voit** : la largeur d'un texte, d'un ou deux pour cent — Dear ImGui
     arrondit le corps d'une police au pixel entier, une page non —, et avec elle celle d'un bouton d'écran, qui suit son
     titre ; la liste ouverte d'une liste déroulante, qui garde les couleurs de la fenêtre ; une image aux coins arrondis
@@ -2428,6 +2439,38 @@ raison. Plus ancien qu'elles, et corrigé de même.
      vue web et pour un VI exécuté dans l'éditeur ; la fenêtre de bureau règle dans le programme même, et n'a pas ce
      défaut.
 
+La fenêtre de bureau sur son PC, le 30 décembre : ce que l'essai qu'il a permis à 11 h 00 (temps universel) a montré, et
+ce qui en est corrigé. Son poste : un PC Intel sous Windows 11, g++ 16.1.0, deux écrans, l'un de 2560 × 1600 à 150 %,
+l'autre de 1920 × 1080 à 100 %.
+
+443. **Elle y marche.** Son MinGW compile l'outil, puis les cinq exemples qu'une fenêtre de bureau peut montrer — le
+     premier en une minute et demie, les suivants en moins de dix secondes ; les gestes de leurs essais y passent, sur
+     chacun des deux écrans ; Direct3D 11 la dessine, la première image en moins d'une demi-seconde le plus souvent ;
+     des cases vont vers Excel et en reviennent, virgule comprise ; tenue par sa barre de titre, elle continue de se
+     dessiner, et sa croix la ferme.
+444. **Les lettres se posent comme Windows mesure leur police.** Un fichier de police dit sa hauteur à plusieurs
+     endroits, et Windows, une page d'Edge avec lui, ne lit pas celui que lit Dear ImGui. Segoe UI y dit la même chose
+     partout ; Consolas, non : les nombres se posaient deux pixels trop haut dans leurs cases, et les lignes d'une liste
+     étaient trop serrées. La fenêtre lit désormais ces mesures comme une page les lit sur le même poste — vérifié
+     contre Edge, sur le sien, pour dix-huit polices de Windows. La ligne d'un nombre y a donc 15 px, comme dans la
+     page, et non les 16 calculés (décision 209).
+445. **Les nombres sont écrits dans la police de la page, Cascadia Mono**, quand le poste l'a. C'était voulu dès la
+     décision 101, et la fenêtre ne la trouvait pas : sous Windows 11, elle n'est dans aucun dossier de polices, c'est
+     le Terminal qui l'apporte. La fenêtre demande maintenant à Windows où elle est, comme le fait une page ; de même
+     pour toute police qu'une application apporte et qu'un élément nomme. Sans elle, Consolas.
+446. **D'un écran à l'autre, la fenêtre garde sa taille apparente**, comme ses autres programmes : ses pixels suivent
+     l'échelle de l'écran où elle arrive, et ce qu'elle montre suit. Elle gardait ses pixels : venue de son écran à
+     150 %, elle paraissait moitié plus grande sur l'autre, avec des boîtes de dialogue à la bonne taille devant une vue
+     qui ne l'était pas. Une fenêtre de taille fixe suit aussi. Agrandie ou en plein écran, elle a la taille de son
+     écran ; rendue ensuite à la sienne sur un autre, elle l'a à l'échelle de celui-ci.
+447. **Un pixel ou deux perdus à l'arrondi ne font pas défiler une vue à sa taille** : à 125 %, une fenêtre de 416
+     pixels pour une vue qui en demande 417 montrait deux barres de défilement.
+448. **Les bouts d'un arc sont nets** : celui d'un cadran finissait par un pointillé, celui d'un bouton rotatif par un
+     point, là où deux dessins se touchent.
+449. **Ce qui reste comme il est** : à 150 %, un trait d'un pixel et demi est de deux pixels francs dans la fenêtre,
+     d'un pixel franc et d'un pixel pâle dans la page ; un nombre en gras est épaissi, et non tiré du vrai gras de
+     Cascadia Mono (décision 218).
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -2582,9 +2625,10 @@ raison. Plus ancien qu'elles, et corrigé de même.
   élément sur un écran ou sur tous, jamais sur deux parmi trois (décision 73) ; la barre et les boutons qui ne se
   cliquent pas quand la variable de l'écran est un indicateur (décision 76) ; une valeur sans écran qui ne fait rien,
   plutôt qu'un retour au premier (décision 77) ; l'écran retiré avec ses éléments (décision 79).
-- La fenêtre de bureau (décisions 99 à 114), qui n'a jamais tourné sur un vrai Windows : à lui montrer sur ses deux PC
-  avec `DemoVueBureau` — la première compilation, avec son MinGW ; la fenêtre, son icône, sa police ; un écran à 125 ou
-  150 % ; les quatre réglages de la fiche, « Reste où elle s'ouvre » surtout, que seul Wine a joué. Ce qui lui a été
+- La fenêtre de bureau (décisions 99 à 114 et 443 à 449), essayée sur son PC Intel le 30 décembre, par le pilote : à lui
+  montrer là avec `DemoVueBureau`, sous sa main à lui, et sur son PC ARM64, où rien n'a tourné — la première
+  compilation, son icône dans la barre des tâches, la fenêtre tirée d'un écran à l'autre à la souris ; les quatre
+  réglages de la fiche, « Reste où elle s'ouvre » surtout, que seul Wine a joué. Ce qui lui a été
   annoncé avant d'écrire et qu'il n'a pas commenté : la police du système, MinGW seulement, la feuille de style, le
   script et les blocs de HTML propres au web, le dossier `tiers/` à côté de l'outil (décisions 101 à 104). Ce qui a été
   choisi sans lui et qu'il peut vouloir autrement : la croix qui redevient active quand le diagramme a fini
@@ -2592,9 +2636,8 @@ raison. Plus ancien qu'elles, et corrigé de même.
   navigateur (décision 114). Et ce que le lot laisse : MSVC ; une fenêtre sans barre de titre, sa position à l'écran,
   ses tailles minimale et maximale, que la feuille de route rangeait avec ces réglages et qu'il n'a pas demandées.
 - Les cadrans et les interrupteurs dans la fenêtre de bureau (décisions 200 à 210), à lui montrer sur ses deux PC avec
-  `DemoTableauDeBord`, « Fenêtre » réglée « De bureau » : le bouton rotatif tourné à la souris, la police grasse des
-  grands nombres (Segoe UI Bold), la ligne du nombre sous un réservoir, que seul un calcul donne pour Windows (décision
-  209). Ce qui a été choisi sans lui : pas d'exemple de plus (décision 207).
+  `DemoTableauDeBord`, « Fenêtre » réglée « De bureau » : le bouton rotatif tourné à la souris. Ce qui a été choisi sans
+  lui : pas d'exemple de plus (décision 207).
 - L'état et l'apparence d'un élément dans la fenêtre de bureau (décisions 211 à 219, 300 et 301), à lui montrer sur ses
   deux PC : une vue où des éléments nomment une police de Windows — Georgia, Consolas, une police qu'il a installée pour
   lui —, règlent un italique, un gras, une taille ; un élément grisé, sur le fond de la fenêtre et sur une image ; la
