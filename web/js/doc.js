@@ -191,6 +191,14 @@ export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g
 // l'article choisi ; rien pour un autre élément.
 const tellerOf = (item) => (item.var || item.global ? undefined : { tabs: 'pageVar', menu: 'menuVar' }[item.kind]);
 
+// Ce qu'un graphe, un arbre de la face-avant montre avec sa variable (« more ») : chacune une fois, et jamais la sienne. Quand
+// il n'en reste aucune, la clé s'en va.
+function setMore(item, ids) {
+  const more = [...new Set(ids)].filter((id) => id !== (item.var || item.global));
+  if (more.length) item.more = more;
+  else delete item.more;
+}
+
 // Un nœud qui vise un élément de l'IHM : « Propriétés » (format 47), « Méthode » (format 52).
 export const aimsIhm = (node) => node?.type === 'ihmprop' || node?.type === 'ihmcall';
 
@@ -488,6 +496,12 @@ export class Doc {
     this.macros = (Array.isArray(data?.macros) ? data.macros : []).filter((m) => m && typeof m === 'object').map(normalizeMacro);
     // Sa face-avant (0.59) : les éléments posés ou réglés ; les autres entrées et sorties s'y placent d'office (face.js).
     this.panel = normalizePanel(data?.panel);
+    // Les identifiants que ce VI a portés depuis qu'il est ouvert — « v », ses variables ; « d », les décors de sa face-avant —,
+    // chacun avec le dernier nom de ce qu'il désignait, les plus récents à la fin (ownId) ; et ce que le dernier geste a créé :
+    // « v:v3 », « d:d2 ».
+    this.given = { v: new Map(), d: new Map() };
+    this.fresh = null;
+    this.noteIds();
     // L'élément d'une globale que le projet n'a plus (un VI venu d'un autre projet, un fichier retouché à la main) en est
     // retiré : le VI est alors à enregistrer, comme après la réparation d'un fil.
     const globals = knownGlobalsOf(project);
@@ -498,9 +512,8 @@ export class Doc {
     this.ihm = normalizeIhm(data?.panel?.ihm);
     // Sa commande d'arrêt : une variable du VI, ou une globale posée sur la face-avant.
     if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
-    // De même la variable de l'onglet montré, celle de l'article choisi, que des onglets, une barre de menus de la
-    // face-avant nomment (formats 48 et 49).
-    this.dropStrayTellers((id) => this.variables.some((v) => v.id === id));
+    // De même les variables que ses autres éléments nomment en plus de la leur.
+    this.dropStrays((id) => this.variables.some((v) => v.id === id));
     // Ce que la vue en garde, et qui ne s'enregistre pas : la face montrée (le diagramme, ou la face-avant), le mode
     // (« use » : on s'en sert ; « edit » : on la dispose), les éléments choisis, les valeurs réglées et les valeurs lues.
     this.face = false;
@@ -590,6 +603,7 @@ export class Doc {
 
   // Toute modification passe par begin() ... commit() (ou change()) : c'est ce qui alimente l'annulation.
   begin() {
+    this.fresh = null;
     this.undoStack.push(this.snapshot());
     if (this.undoStack.length > 200) this.undoStack.shift();
     this.redoStack.length = 0;
@@ -958,15 +972,45 @@ export class Doc {
     }
   }
 
+  // Une variable de plus, d'identifiant id s'il est libre (ownId).
   addVariable({ id, name, type, scope, default: def, base }) {
-    const taken = new Set([...this.variables.map((v) => v.id), ...this.globals().map((g) => g.id)]);
-    let fresh = id && !taken.has(id) ? id : null;
-    for (let k = 1; !fresh; k++) {
-      if (!taken.has('v' + k)) fresh = 'v' + k;
-    }
-    const v = normalizeVariable({ id: fresh, name, type, scope, default: def, base });
+    const v = normalizeVariable({ id: this.ownId('v', name, id), name, type, scope, default: def, base });
     this.variables.push(v);
+    this.fresh = 'v:' + v.id;
     return v;
+  }
+
+  // L'identifiant de ce que l'on ajoute au VI sous ce nom : une variable (« v »), un décor de la face-avant (« d ») ; wanted,
+  // s'il est libre. Celui de ce qui a quitté le VI n'est pas redonné à autre chose : la vue web, un VI qui appelle celui-ci, un
+  // nœud le nomment encore, et prendraient la nouvelle venue pour la disparue. Ce qui revient sous le même nom le retrouve.
+  ownId(kind, name, wanted) {
+    const left = this.leftBy(kind, name);
+    if (left) return left;
+    const here = this.idsHere(kind);
+    const given = this.given[kind];
+    if (wanted && !here.has(wanted) && (given.get(wanted) ?? name) === name) return wanted;
+    const rank = (id) => (id?.[0] === kind && /^\d+$/.test(id.slice(1)) ? Number(id.slice(1)) : 0);
+    return kind + (1 + Math.max(0, ...[...here, ...given.keys()].map(rank)));
+  }
+
+  // L'identifiant qu'a laissé la dernière variable, le dernier décor de ce nom à quitter le VI ; rien s'il n'y en a pas.
+  leftBy(kind, name) {
+    const here = this.idsHere(kind);
+    return [...this.given[kind]].filter(([id, said]) => said === name && !here.has(id)).pop()?.[0] || null;
+  }
+
+  idsHere(kind) {
+    return new Set((kind === 'd' ? this.panel : [...this.variables, ...this.globals()]).map((x) => x.id));
+  }
+
+  // Retient les identifiants que le VI porte à présent, avec leur nom.
+  noteIds() {
+    for (const [kind, list] of [['v', this.variables], ['d', this.panel.filter((it) => it.id)]]) {
+      for (const { id, name } of list) {
+        this.given[kind].delete(id);
+        this.given[kind].set(id, name);
+      }
+    }
   }
 
   // Nœuds qui accèdent à une variable, à toutes les profondeurs.
@@ -1087,14 +1131,24 @@ export class Doc {
     return given.filter((c) => !kept.includes(c)).map(({ vi }) => vi);
   }
 
-  // Des onglets, une barre de menus qui réglaient « from » règlent « to » (deux variables n'en font plus qu'une). Une
-  // variable locale, une globale que la face-avant n'avait pas y vient alors sans se montrer.
-  retargetTellers(from, to) {
+  // Ce que la face-avant dit de « from » ailleurs que sur son élément se dit de « to » (deux variables n'en font plus qu'une) :
+  // des onglets, une barre de menus la règlent ; un graphe la trace avec la sienne, un arbre en tient ses branches ; la
+  // fermeture de la fenêtre du programme la met à vrai. Une variable locale, une globale que la face-avant n'avait pas y vient
+  // alors sans se montrer. Rend vrai si la commande d'arrêt se perd, « to » n'étant pas une commande de cette face-avant.
+  retargetNamed(from, to) {
     const tellers = this.panel.filter((it) => it[tellerOf(it)] === from);
-    if (!tellers.length) return;
+    const shows = this.panel.filter((it) => Array.isArray(it.more) && it.more.includes(from));
+    const stops = this.ihm?.stop === from;
+    if (!tellers.length && !shows.length && !stops) return false;
     for (const it of tellers) it[tellerOf(it)] = to;
+    for (const it of shows) setMore(it, it.more.map((id) => (id === from ? to : id)));
     const { key, item, always } = this.onFace(to);
-    if (!item && !always) this.setPanelItem(key, { role: this.onFace(from).control && !this.resolve(to)?.const ? 'control' : null, hidden: true });
+    const control = (tellers.length > 0 || stops) && this.onFace(from).control && !this.resolve(to)?.const;
+    if (!item && !always && (tellers.length || shows.length || control)) this.setPanelItem(key, { role: control ? 'control' : null, hidden: true });
+    if (!stops) return false;
+    if (this.onFace(to).control) this.ihm.stop = to;
+    else delete this.ihm.stop;
+    return !this.ihm.stop;
   }
 
   // Une variable du VI, ou une globale du projet, sur la face-avant : la clé de son élément, l'élément s'il est posé ou
@@ -1323,6 +1377,7 @@ export class Doc {
 
   // Retire les variables du VI dont plus rien ne se sert.
   pruneVariables() {
+    this.noteIds();
     const used = new Set();
     for (const { node } of this.index().nodes.values()) {
       if (node.type === 'var') used.add(node.props.var);
@@ -1341,16 +1396,19 @@ export class Doc {
     if (this.panel.length) this.panel = this.panel.filter(kept);
     // La commande d'arrêt de l'IHM (0.61) aussi.
     if (this.ihm?.stop && !used.has(this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
-    // Et celle de l'onglet montré, celle de l'article choisi (formats 48 et 49).
-    this.dropStrayTellers((id) => used.has(id));
+    // Et celles que ses autres éléments nomment.
+    this.dropStrays((id) => used.has(id));
   }
 
-  // Des onglets, une barre de menus de la face-avant oublient la variable qu'ils nomment quand elle n'est plus là : ni
-  // une du VI (has(identifiant)), ni une globale posée sur la face-avant.
-  dropStrayTellers(has) {
+  // Les éléments de la face-avant oublient les variables qu'ils nomment en plus de la leur quand elles ne sont plus là : ni du
+  // VI (has(identifiant)), ni une globale posée sur la face-avant. Celle de l'onglet montré, celle de l'article choisi
+  // (formats 48 et 49), celles qu'un graphe trace avec la sienne, celle qui donne ses branches à un arbre.
+  dropStrays(has) {
+    const there = (id) => has(id) || this.panel.some((x) => x.global === id);
     for (const it of this.panel) {
       const key = tellerOf(it);
-      if (it[key] && !has(it[key]) && !this.panel.some((x) => x.global === it[key])) delete it[key];
+      if (it[key] && !there(it[key])) delete it[key];
+      if (Array.isArray(it.more)) setMore(it, it.more.filter(there));
     }
   }
 
@@ -1381,14 +1439,11 @@ export class Doc {
   // Un décor de plus : un texte, un cadre, un panneau, des onglets, une barre de menus. « id », que rien ne montre, est ce
   // que visent les nœuds ; « name » est l'ID que l'utilisateur voit, le nom de sa sorte et le premier numéro libre.
   addPanelDecor(kind, patch) {
-    const free = (stem, taken) => {
-      let k = 1;
-      while (taken.includes(stem + k)) k++;
-      return stem + k;
-    };
-    const item = {
-      id: free('d', this.panel.map((it) => it.id)), kind, name: free(DECOR_STEMS[kind] || 'Decor', this.panel.map((it) => it.name)), ...patch,
-    };
+    const stem = DECOR_STEMS[kind] || 'Decor';
+    let k = 1;
+    while (this.panel.some((it) => it.name === stem + k)) k++;
+    const item = { id: this.ownId('d', stem + k), kind, name: stem + k, ...patch };
+    this.fresh = 'd:' + item.id;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
     if (kind === 'panel' || kind === 'tabs') this.panel.unshift(item);
     else this.panel.push(item);
@@ -1396,23 +1451,39 @@ export class Doc {
   }
 
   // Un décor prend un autre ID. Rend ce qui l'empêche, ou ''. Les nœuds qui le visent n'ont pas à suivre : ils le désignent
-  // par son « id ».
+  // par son « id ». Celui qu'on vient d'ajouter reprend, comme une variable, l'« id » qu'a laissé le dernier de cet ID.
   renameDecor(key, name) {
     const item = this.panelItem(key);
     const problem = idProblem(name, this.panel.filter((it) => it !== item).map((it) => it.name));
-    if (!problem && item && item.name !== name) this.change(() => {
+    if (problem || !item || item.name === name) return problem;
+    const back = this.fresh === key ? this.leftBy('d', name) : null;
+    this.change(() => {
       this.followName(item.name, name);
       item.name = name;
+      if (!back) return;
+      item.id = back;
+      if (this.faceSel.delete(key)) this.faceSel.add('d:' + back);
     });
     return problem;
   }
 
-  // Une variable du VI prend un autre nom, qui est l'ID de ce qui la montre.
+  // Une variable du VI prend un autre nom, qui est l'ID de ce qui la montre. Celle qu'on vient de créer, et que l'on nomme,
+  // reprend l'identifiant qu'a laissé la dernière de ce nom (ownId) : rien d'autre que ses accès et la face-avant ne la nomme
+  // encore.
   renameVariable(id, name) {
+    const back = this.fresh === 'v:' + id && this.usesOf(id) === this.accesses(id).length ? this.leftBy('v', name) : null;
     this.change(() => {
       const v = this.variable(id);
       this.followName(v.name, name);
       v.name = name;
+      if (!back) return;
+      for (const n of this.accesses(id)) n.props.var = back;
+      for (const it of this.panel) {
+        if (it.var === id) it.var = back;
+        if (it[tellerOf(it)] === id) it[tellerOf(it)] = back;   // la barre de menus posée avec elle
+      }
+      if (this.faceSel.delete('v:' + id)) this.faceSel.add('v:' + back);
+      v.id = back;
     });
   }
 

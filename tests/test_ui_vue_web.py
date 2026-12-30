@@ -401,6 +401,53 @@ def test_les_valeurs_de_chaque_type(programmes, fenetre):
     assert i.sortie() == 0
 
 
+# Retient en route ce que la page envoie au programme, réglages et gestes annoncés : « retenus » le garde dans l'ordre où il
+# part, avec ce qu'il dit — la valeur du réglage, ou le geste — et de quoi le laisser passer, ou le perdre. « relache » : la
+# suite passe d'elle-même.
+RETIENT = """() => {
+  const envoie = window.fetch;
+  window.retenus = [];
+  window.relache = () => { window.fetch = envoie; };
+  window.fetch = (adresse, options) => {
+    if (!/\\/set\\b/.test(adresse)) return envoie(adresse, options);
+    const { value, event } = JSON.parse(options.body);
+    return new Promise((rendre, rompre) => {
+      const passe = () => { const reponse = envoie(adresse, options); rendre(reponse); return reponse.then(() => true); };
+      window.retenus.push({ dit: event ?? value, passe, perd: () => rompre(new TypeError('Failed to fetch')) });
+    });
+  };
+}"""
+
+
+def partis(page, n):
+    """Ce que la page a envoyé au programme depuis qu'on la retient, une fois qu'elle a fait au moins n envois."""
+    return page.wait_for_function("(n) => retenus.length >= n && retenus.map((r) => r.dit)", arg=n, timeout=10000).json_value()
+
+
+def test_les_reglages_partent_l_un_apres_l_autre(programmes, fenetre):
+    """Une page qui règle une commande plusieurs fois de suite sans attendre, comme une glissière qu'on tire : chaque réglage
+    part quand celui d'avant a sa réponse, et la commande garde le dernier. Chacun a sa liaison, et son fil dans le
+    programme : de deux partis ensemble, le second pouvait être traité le premier. Un réglage qui se perd le dit à qui l'a
+    demandé, et n'arrête pas les suivants."""
+    i, page, _ = fenetre(programmes["Compteur"])
+    page.evaluate("async () => { await filaire.pret; }")
+    page.evaluate(RETIENT)
+    page.evaluate("""() => { window.issues = []; for (const v of [2, 3, 4]) filaire.ecrire('pas', v).then((lu) => issues.push(lu), (e) => issues.push(e.message)); }""")
+    assert partis(page, 1) == [2]
+    page.evaluate("retenus[0].passe()")
+    assert partis(page, 2) == [2, 3]
+    page.evaluate("retenus[1].perd()")
+    assert partis(page, 3) == [2, 3, 4]
+    page.evaluate("retenus[2].passe()")
+    page.wait_for_function("issues.length === 3")
+    # La page montre son dernier réglage dès qu'il est fait : la promesse d'un plus ancien le rend aussi.
+    assert page.evaluate("issues") == [4, "filaire : le programme ne répond plus", 4]
+    i.etat(page="")
+    assert i.valeurs["pas"] == 4 and page.evaluate("filaire.lire('pas')") == 4, i.valeurs
+    ferme(page)
+    assert i.sortie() == 0
+
+
 def test_un_bouton_arme_un_bouton_tenu(programmes, fenetre):
     """« appuyer » : un bouton armé, vrai pour une lecture du diagramme et une seule. « tenir » : vrai tant qu'on le tient,
     faux une fois lu et relâché (« relacher »). « ecrire » : la commande garde ce qu'on lui donne. Le diagramme fini,

@@ -44,7 +44,7 @@ import {
   innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller, pageTeller,
   faceTargets, decorKey, shownOf, obey,
 } from './sheet.js';
-import { listenGestures, pendingPosts } from './gestures.js';
+import { listenGestures, postsInTurn } from './gestures.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
@@ -63,7 +63,8 @@ let watching = null;   // le VI en cours d'exécution depuis sa face-avant
 let scroll = null;     // ce qui fait défiler la feuille
 let box = null;        // la boîte de dialogue montrée : { doc, id, close }
 let gestures = null;   // ce que l'utilisateur fait d'un élément du VI qui tourne : un clic, une touche (gestures.js)
-const posts = pendingPosts();
+const posts = postsInTurn();
+const postToProgram = (message) => posts.post(() => api.faceSet(message));
 
 // ------------------------------------------------------------------------------------------------------------------
 // Types et valeurs
@@ -477,7 +478,7 @@ export function initFace() {
   // face-avant, ni ceux qu'on fait sur une autre.
   gestures = listenGestures({
     zone: () => (watching && watching === shownDoc && watching.faceMode !== 'edit' ? sheet : null), among: true,
-    targetsOf: (key) => faceTargets(key, faceItems(watching)), keyOf: decorKey, settled: posts.settled, send: (message) => api.faceSet(message),
+    targetsOf: (key) => faceTargets(key, faceItems(watching)), keyOf: decorKey, settled: posts.settled, send: postToProgram,
   });
   for (const evt of ['active', 'doc', 'analysis', 'state']) on(evt, () => render());
   on('job', onJob);
@@ -834,7 +835,7 @@ function defaultsMenu(doc, x, y) {
 
 // Ce qui, pour la feuille, dépend de l'éditeur : un réglage part par l'outil, et la feuille n'est montrée que si ce VI l'est.
 const liveOf = (doc) => ({
-  fields: fieldsOf(doc), post: (wire) => posts.track(api.faceSet(wire)), els: () => (shownDoc === doc ? els : null), items: () => faceItems(doc),
+  fields: fieldsOf(doc), post: postToProgram, els: () => (shownDoc === doc ? els : null), items: () => faceItems(doc),
   // Les réglages que le diagramme écrit (le nœud « Propriétés ») : la feuille qu'on dispose garde ceux de la fiche ; un
   // élément rhabillé a pu changer de place ou de taille.
   editing: () => doc.faceMode === 'edit',

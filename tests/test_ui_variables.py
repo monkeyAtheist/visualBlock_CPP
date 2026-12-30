@@ -717,6 +717,103 @@ def test_copier_coller_des_acces(app):
     assert [v["id"] for v in saved_after(page, srv, "Copie", "Autre")["variables"]] == ["v1"]
 
 
+def test_une_variable_partie_ne_cede_pas_sa_place(app):
+    """Le dernier accès d'une variable supprimé, elle quitte le VI ; celle qu'on pose ensuite n'en reprend pas l'identifiant.
+    Le VI qui appelle celui-ci tient encore son fil de la première : il recevait les valeurs de la nouvelle venue, sans un
+    mot, au lieu de dire que la broche n'est plus là. Une variable du même nom, elle, est la même qui revient, qu'on la
+    nomme en la posant ou d'une broche, et le fil de l'appelant la retrouve. De même après Ctrl+Z, dans un VI que l'on
+    renomme, et dans un VI rouvert — sauf pour la dernière venue, dont le fichier ne dit plus rien."""
+    srv, page = app
+    new_project(page, "Partie")
+    new_vi(page, "Partie", "Mesurer")
+    place(page, "Constante numérique", 140, 150)      # n1
+
+    def pose(node, nom, y=150):
+        """Pose une sortie du VI, la nomme dans la liste qui s'ouvre sous elle, et la câble."""
+        place(page, "Sortie du VI", 340, y, nom)
+        expect(name_of(page, node)).to_have_text(nom)
+        wire(page, ("n1", "out"), (node, "in"))
+
+    pose("n2", "couple")                              # v1
+    pose("n3", "vitesse", 240)                        # v2
+    save(page)
+    open_vi(page, "Main", project="Partie")
+    place(page, "Mesurer", 160, 140)                  # n1
+    place(page, "Sortie du VI", 420, 140, "lu")       # n2
+    wire(page, ("n1", "v1"), ("n2", "in"))
+    save(page)
+    expect_no_error(page)
+    erreurs = page.locator("#pane-errors .diag.error .diag-msg")
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    variables = lambda vi="Mesurer": {v["name"]: v["id"] for v in saved_after(page, srv, "Partie", vi)["variables"]}      # noqa: E731
+
+    def retire(node):
+        """Supprime l'accès : sa variable, qui n'en a pas d'autre, quitte le VI. Un clic ailleurs d'abord : deux clics de suite
+        sur le même accès, à moins de 400 ms, ouvriraient la liste des variables."""
+        name_of(page, "n3").click()
+        name_of(page, node).click()
+        page.keyboard.press("Delete")
+        expect(var_node(page, node)).to_have_count(0)
+
+    open_vi(page, "Mesurer", project="Partie")
+    retire("n2")
+    assert variables() == {"vitesse": "v2"}
+    # L'appelant dit que sa broche n'est plus là, et que « lu » n'a plus de type.
+    perdue = ["Fil relié à une sortie qui n'existe pas (ou plus) sur ce bloc.",
+              "Le type de la variable « lu » est indéterminé : câblez une écriture, ou précisez son type dans ses propriétés."]
+    expect(erreurs).to_have_text(perdue)
+    pose("n4", "pression")
+    assert variables() == {"vitesse": "v2", "pression": "v3"}                      # un autre identifiant, que rien ne nomme
+    expect(erreurs).to_have_text(perdue)              # il le dit toujours
+    # Le même nom revient, saisi en posant la variable : l'appelant retrouve son fil.
+    retire("n4")
+    pose("n4", "couple")
+    assert variables() == {"vitesse": "v2", "couple": "v1"}
+    expect(erreurs).to_have_count(0)
+    # Créée d'une broche, puis nommée : de même.
+    retire("n4")
+    expect(erreurs).to_have_text(perdue)
+    pin(page, "n1", "out").click(button="right")
+    choose(page, "Créer une sortie du VI", "couple")  # n4
+    assert variables() == {"vitesse": "v2", "couple": "v1"}
+    expect(erreurs).to_have_count(0)
+    # Annuler la ramène, telle quelle.
+    retire("n4")
+    page.keyboard.press("Control+z")
+    expect(name_of(page, "n4")).to_have_text("couple")
+    assert variables() == {"vitesse": "v2", "couple": "v1"}
+    # Renommer une variable déjà là, qu'on a câblée depuis, ne change pas son identifiant, même du nom d'une autre qui est
+    # partie : elle est à ce qui la nomme.
+    retire("n4")
+    pose("n4", "puissance")                           # v4
+    select(page, "n4")
+    inspector(page, "var-name").fill("couple")
+    inspector(page, "var-name").press("Enter")
+    expect(name_of(page, "n4")).to_have_text("couple")
+    assert variables() == {"vitesse": "v2", "couple": "v4"}
+    expect(erreurs).to_have_text(perdue)
+    page.locator("#btn-undo").click()
+    expect(name_of(page, "n4")).to_have_text("puissance")
+    assert variables() == {"vitesse": "v2", "puissance": "v4"}
+    # Le VI fermé puis rouvert, un trou dans la suite des identifiants reste un trou.
+    retire("n4")
+    assert variables() == {"vitesse": "v2"}
+    page.locator(".tab.active .tab-close").click()
+    open_vi(page, "Mesurer", project="Partie")
+    pose("n4", "pression")
+    assert variables() == {"vitesse": "v2", "pression": "v3"}
+    expect(erreurs).to_have_text(perdue)
+    # Le VI renommé, l'éditeur le relit sans oublier ce qui en est parti.
+    retire("n4")
+    page.locator(".tree-row.vi", has_text="Mesurer").click(button="right")
+    page.locator(".menu-item", has_text="Renommer").click()
+    page.locator(".dialog input").fill("Mesures")
+    page.locator(".dialog button[type=submit]").click()
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Mesures")
+    pose("n4", "débit")
+    assert variables("Mesures") == {"vitesse": "v2", "débit": "v4"}
+
+
 # --- ordre d'exécution ----------------------------------------------------------------------------
 
 def test_ordre_d_execution_des_acces(app):

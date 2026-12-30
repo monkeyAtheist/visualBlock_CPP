@@ -621,6 +621,14 @@ marche. » Et le lot lui est annoncé dans la même minute :
 Il n'a répondu ni aux cartes ni à l'annonce avant que le lot soit fait : ce sont les réponses conseillées, et le reste
 est choisi sans lui (décisions 360 à 384).
 
+**30 décembre, 11 h 00 (temps universel)** — ses réponses à ces deux cartes, à sept secondes l'une de l'autre, le
+lendemain de la fusion du lot. Sur « Choisir ce que montre et règle un tableur », son choix : « Vos tableaux et
+clusters ». Sur « Choisir d'où viennent les branches d'un arbre », son choix : « De la fiche ou d'une variable ».
+C'est ce qui était construit (décisions 360 et 372) : rien ne change au tableur ni à l'arbre. La table à deux dimensions
+seulement, la feuille de calcul et ses formules, l'arbre tout dessiné ou tout donné par le diagramme ne sont donc pas
+demandés. Il n'a rien écrit avec ces deux choix. L'arbre relu à cette occasion a montré un défaut de l'éditeur, plus
+ancien que le lot, et son voisin : les décisions 385 à 387.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -2280,7 +2288,8 @@ livraison.
 
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
-qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
+qu'elles conseillaient, et qu'il a choisi le lendemain, 30 décembre, à 11 h 00. Le reste est tranché en le faisant, sans
+lui, et lui est dit à la livraison.
 
 360. **Un tableur montre une variable du diagramme**, et non une feuille de calcul à lui. C'est une forme de plus
      (`table`, « Tableur »), que l'on choisit dans la fiche comme un cadran ou une liste. Elle convient à un tableau de
@@ -2328,7 +2337,8 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
 373. **Le diagramme reçoit un nom, pas un titre.** Celui d'une branche dessinée suit la règle des autres noms — sans
      accent ni espace, une fois dans l'arbre — ; celui d'une branche donnée est le texte du tableau, tel qu'il l'écrit.
 374. **Ouvrir n'est pas choisir** : le chevron, ou un double-clic, ouvre et referme. Une branche qui en contient d'autres
-     se choisit comme une autre. Le diagramme ne sait pas lesquelles sont ouvertes.
+     se choisit comme une autre. Le diagramme ne sait pas lesquelles sont ouvertes ; depuis le 30 décembre, il peut
+     attendre le geste qui en ouvre ou en referme une (décisions 418 à 431).
 375. **Un indicateur suit le diagramme** : la branche qu'il nomme est marquée, et l'arbre s'ouvre jusqu'à elle, une fois
      par valeur — on peut la refermer ensuite. Un nom qu'aucune branche ne porte n'en marque aucune.
 376. **Au clavier, les flèches choisissent aussitôt**, comme dans une liste déroulante ; une branche grisée se traverse
@@ -2352,8 +2362,9 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
      tarif ; « Ajouter au devis » y met celui qu'on a choisi. Trois tableurs : les lignes du devis et le tarif, qui se
      règlent, et les montants, que le diagramme calcule ; un grand afficheur donne le total.
 384. **Ce que le lot ne fait pas** : ni formule, ni tri, ni filtre ; pas d'annulation dans la fenêtre du programme — une
-     ligne retirée l'est — ; pas de variable qui reçoive la ligne ou la case choisie ; pas de couleur par case ; pas
-     d'image, ni de case à cocher, devant une branche.
+     ligne retirée l'est — ; pas de variable qui reçoive la ligne ou la case choisie — un événement les donne depuis le
+     30 décembre (décisions 420 et 423) — ; pas de couleur par case ; pas d'image, ni de case à cocher, devant une
+     branche.
 
 Le tableur et l'arbre dans la fenêtre de bureau, le 29 décembre — la même demande du 28 décembre à 20 h 26 : « un
 tableurs, des tree […] l'idéal serait que tous cela soit sur les differents types d'IHM ». Ce que le designer a appris à
@@ -2384,6 +2395,38 @@ le faisant, sans lui, et dit à la livraison.
      page** : ses barres de défilement sont plus fines, de quatre pixels, et laissent d'autant plus de place aux
      colonnes ; un texte coupé peut l'être une lettre plus tôt ou plus tard (décision 219) ; au dernier arrêt de la vue,
      Tab revient au premier (décision 313).
+
+Une variable que l'on renomme, une variable qui s'en va, le 30 décembre. Deux défauts de l'éditeur, trouvés en relisant
+l'arbre après ses réponses de 11 h 00, et corrigés sans qu'il les ait signalés. Ce qui suit est tranché en le faisant,
+sans lui, et lui est dit à la livraison.
+
+385. **Une variable à qui l'on donne le nom d'une autre la rejoint partout où elle était nommée** : dans ses accès, ses
+     registres, ses événements, ses nœuds « Propriétés » et ses VI de rappel, comme avant ; et maintenant aussi dans la
+     courbe qu'un graphe trace en plus de la sienne, dans l'arbre dont elle donnait les branches, et comme commande que
+     la fermeture de la fenêtre met à vrai. Tout cela se perdait sans un mot. Si l'autre ne peut pas être cette
+     commande, le message le dit.
+386. **Une variable qui quitte le VI ne cède pas sa place à une autre.** Une variable porte, sous son nom, un
+     identifiant que nomment aussi la vue web et les VI qui appellent celui-ci. Il était redonné à la première variable
+     créée ensuite : un graphe se mettait à la tracer, un élément de la vue web à la montrer, le fil d'un VI appelant à
+     la recevoir, sans que rien ne le dise. Une variable nouvelle prend maintenant un identifiant qui n'a pas servi ;
+     ce qui nommait la disparue reste en erreur, et le dit. De même un texte, un cadre, un panneau, des onglets, une
+     barre de menus de la face-avant : un nœud « Propriétés » qui visait un texte supprimé visait le cadre ajouté
+     ensuite.
+387. **La même variable, elle, retrouve sa place** : supprimée puis reposée sous le même nom, tant que le VI reste
+     ouvert, elle reprend son identifiant, et ce qui la nommait se rétablit de lui-même. De même un texte, un cadre
+     ajouté sous l'ID d'un autre, supprimé. Le VI fermé, l'éditeur ne sait plus ce qui en est parti : seul le dernier
+     identifiant du VI peut alors être redonné.
+
+Un troisième, trouvé le même jour : un essai a échoué pendant qu'on rejouait les suites pour ces corrections, et il avait
+raison. Plus ancien qu'elles, et corrigé de même.
+
+388. **Ce qu'on règle dans la page arrive au programme dans l'ordre où on l'a réglé.** Chaque réglage partait sans
+     attendre, sur sa propre liaison ; de deux faits coup sur coup, le second pouvait être traité le premier. Un bouton
+     rotatif tourné vite laissait alors, quand le processeur était chargé, le programme sur un cran d'avant le dernier.
+     Un réglage part maintenant quand le précédent a sa réponse, et l'annonce d'un clic ou d'une touche de même. Aucun
+     n'est sauté : une glissière fait toujours un événement par pas. Cela vaut pour la fenêtre d'une face-avant, pour une
+     vue web et pour un VI exécuté dans l'éditeur ; la fenêtre de bureau règle dans le programme même, et n'a pas ce
+     défaut.
 
 ## Le principe
 
@@ -2529,12 +2572,10 @@ le faisant, sans lui, et dit à la livraison.
 - Le tableur et l'arbre (décisions 360 à 384), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoVueTableur` — taper dans les cases, ajouter et retirer des lignes, coller des cases venues de son tableur du
   bureau, qui n'a pas pu s'essayer ici —, la fiche des colonnes et celle des branches ; rien de cela n'a été vu ailleurs
-  que dans Chromium. Ses deux questions restent posées, et leurs réponses changeraient le lot : ce que montre un tableur
-  — ses tableaux et ses clusters, un tableau à deux dimensions seulement, un vrai tableur avec des formules —, et d'où
-  viennent les branches d'un arbre. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un tableau de
-  clusters qui commence vide (décision 370) ; le nom d'une branche plutôt que son titre (décision 373) ; les flèches
-  qui choisissent aussitôt (décision 376). Ce que le lot ne fait pas, et qu'il peut demander : trier d'un clic sur un
-  titre, une variable qui reçoive la ligne choisie, annuler dans la fenêtre (décision 384).
+  que dans Chromium. Ses deux questions ont leur réponse depuis le 30 décembre, celle qui était conseillée. Ce qui a
+  été choisi sans lui, et qu'il peut vouloir autrement : un tableau de clusters qui commence vide (décision 370) ; le
+  nom d'une branche plutôt que son titre (décision 373) ; les flèches qui choisissent aussitôt (décision 376). Ce que le
+  lot ne fait pas, et qu'il peut demander : trier d'un clic sur un titre, annuler dans la fenêtre (décision 384).
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

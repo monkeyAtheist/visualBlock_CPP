@@ -1471,6 +1471,71 @@ def test_une_cible_qui_n_existe_plus(app):  # noqa: F811
     expect(page.locator('.node[data-id="P"]')).not_to_have_class(re.compile(r"\bmissing\b"))
 
 
+def test_un_autre_decor_ne_prend_pas_sa_place(app):  # noqa: F811
+    """Le décor qu'un nœud vise est supprimé, puis un autre est ajouté : le nœud ne le prend pas pour lui, et reste marqué. Un
+    texte qui a le même ID, d'office ou parce qu'on le lui donne, est de nouveau sa cible ; annuler ce nom la lui retire."""
+    srv, page = app
+    labo(srv, page, [prop("P", 300, 300, ["text"], {"decor": "d1"})])
+
+    def decor(did):
+        """Choisit un décor de la face-avant."""
+        boite = page.locator(f'.face-item[data-key="d:{did}"]')
+        b = boite.bounding_box()
+        page.mouse.click(b["x"] + 3, b["y"] + 3)
+        expect(boite).to_have_class(re.compile(r"\bselected\b"))
+        return boite
+
+    def supprime(did):
+        boite = decor(did)
+        page.keyboard.press("Delete")
+        expect(boite).to_have_count(0)
+
+    def ajoute(ligne, did, x, y):
+        page.locator(".face-sheet").click(button="right", position={"x": x, "y": y})
+        page.get_by_role("menuitem", name=ligne).click()
+        expect(page.locator(f'.face-item[data-key="d:{did}"]')).to_be_visible()
+
+    def nomme(did, avant, nom):
+        decor(did)
+        expect(inspector(page, "fa-id")).to_have_value(avant)
+        inspector(page, "fa-id").fill(nom)
+        inspector(page, "fa-id").press("Enter")
+
+    def vise(nom):
+        """Ce que le nœud vise, lu sur le diagramme ; puis revient à la face-avant."""
+        page.keyboard.press("Control+e")
+        expect(page.locator("#face")).to_be_hidden()
+        expect(titre(page)).to_have_text(nom or "décor ?")
+        expect(page.locator('.node[data-id="P"].missing')).to_have_count(0 if nom else 1)
+        face(page)
+
+    face(page)
+    modifier(page)
+    supprime("d1")
+    ajoute("Ajouter un cadre", "d3", 40, 300)
+    vise(None)
+    ajoute("Ajouter un texte", "d1", 620, 60)
+    vise("Texte1")
+    # Un ID choisi : le texte suivant ne l'a pas d'office, il faut le lui donner.
+    nomme("d1", "Texte1", "mesure")
+    vise("mesure")
+    supprime("d1")
+    nomme("d2", "Cadre1", "mesure")                        # un décor d'avant reste lui-même : un autre nœud le vise peut-être
+    vise(None)
+    page.keyboard.press("Control+z")
+    ajoute("Ajouter un texte", "d4", 620, 60)
+    vise(None)
+    nomme("d4", "Texte1", "mesure")
+    expect(page.locator('.face-item[data-key="d:d1"]')).to_have_class(re.compile(r"\bselected\b"))       # il est resté choisi
+    vise("mesure")
+    page.keyboard.press("Control+z")
+    expect(page.locator('.face-item[data-key="d:d4"]')).to_be_visible()
+    vise(None)
+    vi, noeuds = enregistre(srv, page)
+    assert noeuds == {"P": {"decor": "d1", "items": ["text"]}}, noeuds
+    assert [(i["id"], i["name"]) for i in vi["panel"]["items"] if "id" in i] == [("d2", "Cadre1"), ("d3", "Cadre2"), ("d4", "Texte1")]
+
+
 def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
     """Un nœud écrit à la main, comme le cœur le lit : de deux cibles, la première vaut ; une ligne qui n'est pas un texte
     est ignorée. Un réglage inconnu et l'écriture de ce qui ne s'écrit pas gardent leur ligne, que la fiche dit telle

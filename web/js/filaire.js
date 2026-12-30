@@ -23,7 +23,8 @@
 //   filaire.lire(nom)                la dernière valeur connue ; undefined avant « pret »
 //   filaire.ecouter(nom, f)          appelle f(valeur, nom) à chaque changement, et d'abord avec la valeur connue ;
 //                                    rend une fonction qui arrête l'écoute
-//   filaire.ecrire(nom, valeur)      règle une commande ; une promesse, rompue si le programme refuse la valeur
+//   filaire.ecrire(nom, valeur)      règle une commande ; une promesse, rompue si le programme refuse la valeur. Des
+//                                    réglages faits coup sur coup, sans attendre, lui arrivent dans l'ordre
 //   filaire.appuyer(nom)             un bouton armé : vrai, puis faux dès que le diagramme l'a lu
 //   filaire.tenir(nom), relacher(nom)   un bouton tenu : vrai tant qu'on le tient, faux une fois lu et relâché
 //                                    (ni l'un ni l'autre sur une variable globale, que plusieurs VI lisent : le premier
@@ -205,6 +206,15 @@
   const miens = new Map();         // identifiant -> la version du programme à partir de laquelle il connaît le réglage
   const tours = new Map();         // identifiant -> le rang du dernier réglage envoyé
   const tardifs = new Map();       // identifiant -> un état arrivé avant la réponse au réglage : { version, fil }
+  // Les réglages, et les gestes qu'on annonce, partent l'un après l'autre. Chaque envoi a sa liaison, et son fil dans le
+  // programme : de deux réglages partis ensemble, le second pouvait être traité le premier, et la commande gardait
+  // l'avant-dernier.
+  let envoi = Promise.resolve();   // tenue quand le dernier parti a sa réponse, quelle qu'elle soit
+  function envoyer(message) {
+    const parti = envoi.then(() => demande('/set', message));
+    envoi = parti.then(() => {}, () => {});
+    return parti;
+  }
   // Les réglages qui attendent que le programme ait déclaré leur commande : repris à chaque état, et quand il n'est plus là.
   const attentes = [];
   let absent = false;              // le programme ne répond plus
@@ -665,7 +675,7 @@
     const dernier = () => tours.get(id) === tour;   // seule la réponse au dernier réglage compte : un plus ancien est déjà recouvert
     let reponse = null;
     try {
-      reponse = await demande('/set', message);
+      reponse = await envoyer(message);
     } catch {
       if (dernier()) miens.delete(id);
       throw new Error('filaire : le programme ne répond plus');
@@ -805,7 +815,7 @@
       ordres(avant, apres) {
         surOrdres = { avant, apres };
       },
-      annoncer: (geste) => demande('/set', geste),
+      annoncer: envoyer,
       // f(rang, [instant, valeur, instant, valeur…]) pour chaque lot d'écritures que le programme a gardées.
       tracer(id, points, f) {
         if (!lots.has(id)) lots.set(id, { points: 1, fonctions: new Set() });

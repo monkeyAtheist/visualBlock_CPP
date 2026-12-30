@@ -243,7 +243,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
-| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau les dessine depuis le même jour |
+| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes, qui est aussi celui qu'il a fait le lendemain ; une fenêtre de bureau les dessine depuis le même jour |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
 une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à
@@ -331,12 +331,12 @@ dessin — : `web/js/table.js`, `web/js/tree.js`. Leur fiche est dans `web/js/el
 donne (`viewLinks`). Trois suites : `tests/test_vue_tableur.py`, `tests/test_ui_vue_tableur.py`,
 `tests/test_ui_vue_arbre.py`.
 
-**À lui demander.** Les deux cartes du 29 décembre à 14 h 59, qui attendent sa réponse : ce que montre et règle un
-tableur — ses tableaux et ses clusters, ce qui est fait ; un tableau à deux dimensions seulement ; un vrai tableur, avec
-des formules —, et d'où viennent les branches d'un arbre — de la fiche ou d'une variable, ce qui est fait ; de l'une des
-deux seulement. Et ce que le lot 5.6 a choisi sans lui (décisions 360 à 384). Les deux cartes du matin ont leur réponse,
-donnée le même jour à 10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une
-variable de texte — ce qui était fait. Et ce que les lots 5.1 et 5.2 ont choisi
+**À lui demander.** Les quatre cartes du 29 décembre ont leur réponse, et c'est ce qui était fait. Le même jour, à
+10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une variable de texte. Le 30, à
+11 h 00 : un tableur montre et règle ses tableaux et ses clusters, les branches d'un arbre viennent de la fiche ou d'une
+variable. Reste ce que chaque lot a choisi sans lui. Pour le lot 5.6 (décisions 360 à 384) : un tableau de clusters qui
+commence vide, les flèches du clavier qui choisissent aussitôt une branche, pas d'annulation dans la fenêtre du
+programme. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
 la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
 lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce

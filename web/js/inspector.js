@@ -1044,17 +1044,19 @@ function renderVariable(root, doc, node) {
     const other = doc.findVariable(name);
     if (other) {
       let lost = [];
+      let unstopped = false;
       doc.change(() => {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
         doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
         doc.retargetProps(v.id, other.id);   // nœuds « Propriétés » qui la visent (format 47)
         doc.followName(v.name, other.name);   // constantes qui sont l'ID de ses éléments (format 54)
-        doc.retargetTellers(v.id, other.id);   // onglets et barres de menus qui la règlent (formats 48 et 49)
+        unstopped = doc.retargetNamed(v.id, other.id);   // ce qu'en dit la face-avant hors de son élément : onglets, menus, courbes, branches, arrêt
         lost = doc.retargetCallbacks(v.id, other.id);   // ses VI de rappel (formats 50 et 51)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe`
-        + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
+        + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '')
+        + (unstopped ? ', et l\'IHM n\'a plus de commande d\'arrêt' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
       return;
     }
     doc.renameVariable(v.id, name);
