@@ -559,9 +559,11 @@ async function start() {
       changed: (id, on) => document.dispatchEvent(new CustomEvent('filaire-fenetre', { detail: { fenetre: id, ouverte: on } })),
       // Dans la page principale.
       apart: drawn && vue.start !== 'fullscreen' && window.parent === window,   // dans l'aperçu de l'éditeur, la page est dans un cadre
+      full: drawn && vue.start === 'maximized',
       address: gate.adresse,
       send: drawn ? gate.annoncer : async () => ({ ok: true, version: 0 }),
       shut: (id) => gestures?.shut(id),
+      lead: gate.devancer,
       dialog: gate.montrerBoite,
       lifted: (box) => wake(box),
       goTo: (to) => screens?.go(to),

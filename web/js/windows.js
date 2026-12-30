@@ -19,7 +19,8 @@
 import { h, clamp } from './util.js';
 import { POPUP_MAIN, POPUP_CLOSE, popupFrame, rootOf, tabStops } from './sheet.js';
 
-// Où la page principale range de quoi les tenir : les pages des autres fenêtres l'y prennent (window.opener).
+// Où la page principale range de quoi les tenir : les pages des autres fenêtres l'y prennent (window.opener), et l'y gardent pour
+// celles qu'elles mettraient devant (pull).
 const BOOK = Symbol.for('filaire.fenetres');
 // Les étages d'une page, du fond vers l'avant : ses fenêtres ; celles qui restent devant ; le voile d'une modale ; la modale.
 const TOP = 100000;
@@ -64,6 +65,12 @@ function soon(f) {
     f();
   };
   line.port2.postMessage(0);
+}
+
+// Met devant les autres une vraie fenêtre du programme, qui prend le clavier. Un navigateur ne l'accorde qu'à la page où
+// l'utilisateur vient d'agir, et, si ce n'est pas elle qui l'a ouverte, par son nom seulement. Chacune en a un.
+function pull(handle) {
+  if (!handle.closed && handle.name) window.open('', handle.name);
 }
 
 // La fenêtre de cette page a le clavier : le système le lui donne, ou on y appuie.
@@ -481,27 +488,29 @@ function newBook(o) {
   }
   function bring(id) {
     if (!id || !seen(id)) return;
-    const r = real.get(pageOf(id));
-    if (!r) {
-      page.front(id);
-      return;
+    const at = pageOf(id);
+    const r = real.get(at);
+    if (!r) page.front(id);
+    else if (r.page) {       // sinon elle s'ouvre : elle est devant
+      lead(at);
+      trying(() => r.page.front(id));
     }
-    trying(() => r.handle.focus());
-    if (r.page) trying(() => r.page.front(id));
   }
   // Ce que l'utilisateur doit refermer d'abord passe devant : une boîte de dialogue du programme, une modale.
   function recall() {
-    if (where === null) bring(now().modal);
-    else if (where) trying(() => real.get(where).handle.focus());
+    const { modal, where: at } = now();
+    if (where === null) bring(modal);
+    if (where !== null || (modal && !at)) lead(where || '');
   }
   // L'utilisateur l'ouvre, ou la ferme (shut : le diagramme l'apprend, par « fenêtre fermée »). Le programme l'apprend après la
-  // page, qui le montre aussitôt. Rend la page où elle est ('' : la principale).
+  // page, qui le montre aussitôt.
   function ask(id, on, shut = false) {
-    if (!parents.has(id)) return null;
+    if (!parents.has(id)) return;
     const changed = put(id, on);
     settle();
     if (on) bring(id);
-    if (!changed) return pageOf(id);
+    if (on && !pageOf(id)) lead('');   // on l'ouvre d'une autre fenêtre : la principale, où elle est, passe devant
+    if (!changed) return;
     const mine = { version: Infinity, late: null };
     asked.set(id, mine);
     o.send({ id: `#${id}.shown`, value: on }).then((res) => {
@@ -510,7 +519,6 @@ function newBook(o) {
       if (mine.late && mine.late.version >= mine.version && put(id, mine.late.on)) settle();
     }).catch(() => { /* le programme n'est plus là */ });
     if (shut) o.shut(id);
-    return pageOf(id);
   }
   // L'utilisateur a fermé une vraie fenêtre.
   function lost(id) {
@@ -523,13 +531,25 @@ function newBook(o) {
     for (const r of real.values()) trying(() => r.handle.close());
   }
 
+  // Une vraie fenêtre passe devant les autres ('' : la principale). La page où l'utilisateur vient d'agir s'en charge ; sans cela, le
+  // navigateur refuse, et c'est le programme qui le fait, là où il le peut (lead). La principale a pour lui sa propre méthode.
+  function lead(name) {
+    const handle = name ? real.get(name)?.handle : window;
+    const at = [[window, pull], ...[...real.values()].filter((r) => r.page).map((r) => [r.handle, r.page.pull])];
+    const clicked = ([w]) => w !== handle && trying(() => w.navigator.userActivation?.isActive);
+    const by = at.find(clicked)?.[1];
+    if (by) trying(() => by(handle));
+    if (by && by !== pull && name) trying(() => pull(handle));   // celle qui la met devant en devient l'ouvreuse : elle est à celle-ci
+    if (!by && name) o.lead(trying(() => handle.document.title));
+  }
+
   const book = {
     ask,
     send: o.send,
     trace: (lengths) => o.trace(lengths),
     seat: (id) => seats.get(id) || null,
-    // La page d'une vraie fenêtre arrive : p dit comment lui parler ({ arrange, state, front, away }). Rend ce qu'elle a manqué
-    // depuis qu'on l'ouvre, et où en sont les fenêtres ; rien : elle n'a pas à être là.
+    // La page d'une vraie fenêtre arrive : p dit comment lui parler ({ arrange, state, front, away, pull }). Rend ce qu'elle a
+    // manqué depuis qu'on l'ouvre, et où en sont les fenêtres ; rien : elle n'a pas à être là.
     join(id, p) {
       const r = real.get(id);
       if (!r || leaving) return null;
@@ -561,6 +581,8 @@ function newBook(o) {
     goTo: (to) => o.goTo?.(to),
   };
   window[BOOK] = book;
+  window.name = window.name || 'filaire';
+  if (o.full && [...parents.values()].includes('')) fillScreen();
   hasKeyboard(() => book.active(''));
   window.addEventListener('pagehide', quit);   // rechargée, elle les rouvrira : le programme sait lesquelles l'étaient
 
@@ -616,21 +638,32 @@ function newBook(o) {
   };
 }
 
+// Agrandie, la fenêtre du programme l'est seule : l'option du navigateur agrandirait toutes celles qu'elle ouvre. Le programme
+// s'en charge sous Windows (noteWindow, ihm_transport.cpp) ; ailleurs, elle prend d'elle-même toute la place. Le système met
+// peut-être sa barre de titre au-dessus d'elle, qu'elle ne compte pas : ce qui passe alors le bas de l'écran se retire.
+function fillScreen() {
+  if (/Windows/.test(navigator.userAgent)) return;
+  const s = window.screen;
+  const top = s.availTop || 0;
+  const fit = () => {
+    const over = window.screenY + window.outerHeight - top - s.availHeight;
+    if (over > 0) trying(() => window.resizeTo(window.outerWidth, window.outerHeight - over));
+  };
+  window.addEventListener('resize', fit);
+  setTimeout(() => window.removeEventListener('resize', fit), 1000);
+  trying(() => window.moveTo(s.availLeft || 0, top));
+  trying(() => window.resizeTo(s.availWidth, s.availHeight));
+}
+
 // ------------------------------------------------------------------------------------------------------------------
 // Dans la page d'une autre fenêtre
 // ------------------------------------------------------------------------------------------------------------------
 
 function joinBook(o) {
   const book = trying(() => window.opener?.[BOOK]) || null;
-  // Celle qu'on ouvre s'affiche dans la principale, ce qu'on doit refermer d'abord y est peut-être : ce clic, ici, permet de la
-  // mettre devant.
-  const ask = (id, on, shut) => {
-    if (book?.ask(id, on, shut) === '' && on) window.opener?.focus();
-  };
-  const page = newArranger(o, ask, () => {
-    window.opener?.focus();
-    book?.recall();
-  });
+  window[BOOK] = book;
+  const ask = (id, on, shut) => book?.ask(id, on, shut);
+  const page = newArranger(o, ask, () => book?.recall());
   const seat = trying(() => book?.seat(o.mine)) || null;
   o.stand(seat);       // au plus tôt : elle s'est peut-être ouverte à la taille de celle du programme
   let early = [];      // les états venus avant que la page ait lu le sien
@@ -651,7 +684,14 @@ function joinBook(o) {
     }
   };
   hasKeyboard(() => book?.active(o.mine));
-  window.addEventListener('pagehide', () => trying(() => window.opener?.[BOOK]?.left(o.mine, { x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight })));
+  // Où elle est quand elle s'en va. Fermée par la page principale, elle ne le sait plus au dernier moment : elle s'est déjà défaite
+  // de sa barre de titre.
+  const place = () => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight });
+  let last = null;
+  window.addEventListener('beforeunload', () => {
+    last = place();
+  });
+  window.addEventListener('pagehide', () => trying(() => window.opener?.[BOOK]?.left(o.mine, last || place())));
   return {
     ...page,
     ask,
@@ -661,7 +701,7 @@ function joinBook(o) {
     // La page est dessinée : elle se fait connaître, lit tout ce que le programme sait (read() : son état complet), et suit. Un
     // ordre donné pendant qu'elle s'ouvrait est exécuté : on efface un graphe avant de lui donner ses écritures, puis le reste.
     async start(read) {
-      const joined = book?.join(o.mine, { arrange, state: take, front: page.front, away: o.away }) || null;
+      const joined = book?.join(o.mine, { arrange, state: take, front: page.front, away: o.away, pull }) || null;
       if (!joined) {
         window.close();
         throw new Error('cette fenêtre s\'ouvre depuis celle du programme');
@@ -691,13 +731,14 @@ function joinBook(o) {
 // o : { mine (la fenêtre que montre cette page ; '' : la principale), parents (parentsOf), zone (ce que la fenêtre montre) et
 // sheet (la feuille qui y est), leave(nœud) (de quoi quitter ce qu'on cache : keepKeyboard), away(ailleurs) (une autre fenêtre du
 // programme a pris le clavier, ou l'a rendu), changed(nom, ouverte) (on voit cette fenêtre, ou on ne la voit plus : facultatif) } ;
-// et, dans la page principale : { apart (de vraies fenêtres sont possibles), address(nom) (celle de la page d'une fenêtre),
-// send(message) (un réglage, dans l'ordre : une promesse de sa réponse), shut(nom) (annoncer que l'utilisateur l'a fermée),
-// dialog(d) (montrer cette boîte de dialogue), lifted(boîte) (une fenêtre s'affiche dans la page, faute de mieux), et, si les pages
-// des autres s'en servent, goTo(écran) et trace({ variable : longueur }) (ce que trace l'une d'elles) } ; dans celle d'une autre
-// fenêtre : { own(réglage, élément) (le diagramme vient de l'écrire à cette fenêtre), stand({ x, y, w, h }) (la mettre où
-// l'utilisateur l'avait laissée ; rien : où disent ses réglages), take(état, montrer ici sa boîte de dialogue),
-// screen({ current, free }) (l'écran que montre la principale ; facultatif) }.
+// et, dans la page principale : { apart (de vraies fenêtres sont possibles), full (elle s'ouvre agrandie), address(nom) (celle de
+// la page d'une fenêtre), send(message) (un réglage, dans l'ordre : une promesse de sa réponse), shut(nom) (annoncer que
+// l'utilisateur l'a fermée), lead(titre) (demander au programme de mettre devant celle qui a ce titre), dialog(d) (montrer cette
+// boîte de dialogue), lifted(boîte) (une fenêtre s'affiche dans la page, faute de mieux), et, si les pages des autres s'en servent,
+// goTo(écran) et trace({ variable : longueur }) (ce que trace l'une d'elles) } ; dans celle d'une autre fenêtre : { own(réglage,
+// élément) (le diagramme vient de l'écrire à cette fenêtre), stand({ x, y, w, h }) (la mettre où l'utilisateur l'avait laissée ;
+// rien : où disent ses réglages), take(état, montrer ici sa boîte de dialogue), screen({ current, free }) (l'écran que montre la
+// principale ; facultatif) }.
 export const startWindows = (o) => (o.mine ? joinBook(o) : newBook(o));
 
 // Un bouton, un article de menu y mène : il ouvre une fenêtre, ou ferme celle où il est. windows : rien, si l'IHM n'a que la
@@ -712,14 +753,24 @@ export function goWindow(windows, to, node, quit) {
   else quit();
 }
 
+// Ce que la vraie fenêtre de cette page a autour de son contenu : sa barre de titre, ses bords. Retaillée, elle dit aussitôt sa
+// taille nouvelle, et celle de son contenu un instant plus tard : mesuré entre les deux, il serait faux. Il vaut donc un moment.
+let rim = null;
+let rimUntil = 0;
 // Met la vraie fenêtre de cette page à la taille (w, h : son contenu) et à la place (x, y) que dit item ; au centre de l'écran,
 // sans place.
 export function standWindow(item, { size = true, place = true } = {}) {
   const frame = popupFrame(item);
+  if (!(window.outerWidth > 0)) return;   // à peine née, elle ne le sait pas encore : sa page le redemandera
   try {
-    const wide = size ? window.outerWidth + frame.w - window.innerWidth : window.outerWidth;
-    const tall = size ? window.outerHeight + frame.h - window.innerHeight : window.outerHeight;
-    if (wide !== window.outerWidth || tall !== window.outerHeight) window.resizeTo(wide, tall);
+    const now = performance.now();
+    if (now > rimUntil) rim = { w: window.outerWidth - window.innerWidth, h: window.outerHeight - window.innerHeight };
+    const wide = size ? frame.w + rim.w : window.outerWidth;
+    const tall = size ? frame.h + rim.h : window.outerHeight;
+    if (wide !== window.outerWidth || tall !== window.outerHeight) {
+      rimUntil = now + 1000;
+      window.resizeTo(wide, tall);
+    }
     if (!place) return;
     const s = window.screen;
     const x = Number.isFinite(item.x) ? item.x : (s.availLeft || 0) + Math.max(0, (s.availWidth - wide) / 2);

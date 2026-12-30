@@ -65,8 +65,8 @@ export const tabTools = (prefix, k, count, act) => listTools(
 
 // La place et la taille d'un élément, au pixel. item : ses réglages ; now : ce que mesure sa boîte, { x, y, w, h } ; where :
 // d'où se compte sa place ; tall : sa hauteur se règle ; low : la plus petite largeur, la plus petite hauteur ; what : ce que
-// mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours dite. Un élément que la feuille range d'elle-même prend place où il est
-// dès qu'on en règle un bord.
+// mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours dite. Un élément que la
+// feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
 export function placeFields(item, now, { set, prefix, again, where, tall = true, low = [10, 10], what = '' }) {
   const placed = Number.isFinite(item?.x);
   const whole = (k, label, hint, shown, min, max, patchOf) => field(label, textInput(`${prefix}-${k}`, shown, (v) => {

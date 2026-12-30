@@ -927,6 +927,16 @@ std::string answerTo(const std::string& body)
     return "{\"ok\":true}";
 }
 
+// La page demande qu'une des vraies fenêtres qu'elle a ouvertes passe devant : un navigateur ne le lui accorde qu'après un clic.
+std::string front(const std::string& body)
+{
+    std::vector<Member> members;
+    const std::string* const raw = splitObject(body, members) ? memberOf(members, "title") : nullptr;
+    std::string title;
+    if (!raw || !stringOf(*raw, title)) return failure("la demande ne dit pas quelle fenêtre mettre devant");
+    return fl::ihm::raiseWindow(title) ? "{\"ok\":true}" : failure("le programme ne peut pas la mettre devant");
+}
+
 // Une boîte de dialogue telle que la page la lit.
 std::string dialogJson(const Dialog& d, std::uint64_t id)
 {
@@ -1053,7 +1063,7 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer";
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1064,12 +1074,12 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // La réponse à une boîte de dialogue : de la fenêtre d'une IHM, ou de l'éditeur pour un VI exécuté depuis sa face-avant.
-        if ((r.ihm && (req.path == "/hello" || req.path == "/bye")) || ((r.ihm || r.dialogs) && req.path == "/answer")) {
+        if ((r.ihm && (req.path == "/hello" || req.path == "/bye" || req.path == "/front")) || ((r.ihm || r.dialogs) && req.path == "/answer")) {
             if (req.method != "POST") {
                 respond(*stream, 405, failure("méthode non permise"));
                 return;
             }
-            respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : answerTo(req.body));
+            respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : req.path == "/front" ? front(req.body) : answerTo(req.body));
             if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
             return;
         }
@@ -1390,6 +1400,7 @@ bool openIhm(const Ihm& ihm)
         window.width = ihm.width > 0 && ihm.height > 0 ? ihm.width + kFrameWidth : 0;
         window.height = ihm.width > 0 && ihm.height > 0 ? ihm.height + kFrameHeight : 0;
         window.start = ihm.start == 2 ? fl::ihm::Start::Fullscreen : ihm.start == 1 ? fl::ihm::Start::Maximized : fl::ihm::Start::Sized;
+        window.others = ihm.others;
         std::string why;
         if (!fl::ihm::openWindow(fl::ihm::findBrowser(), window, browserExited, why) && !fl::ihm::openDefault(url)) {
             fl::ihm::alert(app, "La fenêtre du programme ne s'ouvre pas : " + why + ". Installez Microsoft Edge ou Google Chrome, puis relancez le programme.");

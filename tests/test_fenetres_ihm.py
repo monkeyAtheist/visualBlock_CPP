@@ -345,6 +345,14 @@ def test_le_code_genere(tmp_path):
     main_ = vue(projet(str(tmp_path), {"Main": ([], [], [STOP])}, nom="Main"), {"page": "index.html", "items": [{"id": "Un", "kind": "popup", "x": 0, "y": 0}]}, {"index.html": "<p>Banc</p>"})
     for d in (sans, main_):
         assert cli("gen", d)[0] == 0 and "panel_popups" not in genere(d, "main.cpp"), d
+    # Agrandie, la fenêtre du programme l'est seule : il le dit quand il en a d'autres qui ne dépendent d'aucune.
+    seule = "    ihm.others = true;   // et elle seule : celles qu'elle ouvrira gardent leur taille\n"
+    titre = {"id": "titre", "kind": "label", "x": 0, "y": 0, "text": "T"}
+    dedans = {"id": "Un", "kind": "popup", "x": 0, "y": 340, "w": 200, "h": 100, "parent": "!main", "shown": True}
+    for nom, elements, reglages, dite in (("Apart", [titre, {**dedans, "parent": ""}], {"start": "maximized"}, True), ("Dedans", [titre, dedans], {"start": "maximized"}, False),
+                                          ("ASaTaille", [titre, {**dedans, "parent": ""}], {}, False), ("Pleine", [titre, {**dedans, "parent": ""}], {"start": "fullscreen"}, False)):
+        d = vue_de(str(tmp_path), [{k: v for k, v in x.items() if v != ""} for x in elements], nom, window={"w": 500, "h": 300, **reglages})
+        assert cli("gen", d)[0] == 0 and (seule in genere(d, "main.cpp")) is dite and "panel_popups" in genere(d, "main.cpp"), nom
     d = str(tmp_path / "Face")
     assert cli("gen", d, "--face", "Main")[0] == 0
     assert re.findall(r'^        \{"#(\w+)", "Ouverte du décor « \1 »", "(#?\w*)", (true|false)\},?$', genere(d, "face_Main_main.cpp"), re.M) == declarees, genere(d, "face_Main_main.cpp")

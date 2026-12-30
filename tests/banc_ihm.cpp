@@ -8,6 +8,7 @@
 //   --code=N        son code de sortie
 //   --ferme         la fenêtre se ferme quand le diagramme a fini
 //   --agrandie      la fenêtre s'ouvre agrandie (0.62)
+//   --autres        sa page en ouvre d'autres, qui gardent leur taille
 //   --plein         la fenêtre s'ouvre en plein écran (0.62)
 //   --arret         la fermeture de la fenêtre met « stop » à vrai, et le diagramme finit de lui-même
 //   --menage=MS     ce qu'il lui faut alors pour finir (son « ménage »)
@@ -106,13 +107,14 @@ int main(int argc, char** argv)
     int wanted = 0;
     int cleanup = 0;
     int start = 0;
-    bool closes = false, stops = false, fails = false, dialogs = false, console = false, births = false;
+    bool closes = false, stops = false, fails = false, dialogs = false, console = false, births = false, others = false;
     for (int k = 1; k < argc; ++k) {
         if (std::strncmp(argv[k], "--tours=", 8) == 0) turns = std::atoi(argv[k] + 8);
         if (std::strncmp(argv[k], "--code=", 7) == 0) wanted = std::atoi(argv[k] + 7);
         if (std::strncmp(argv[k], "--menage=", 9) == 0) cleanup = std::atoi(argv[k] + 9);
         if (std::strcmp(argv[k], "--ferme") == 0) closes = true;
         if (std::strcmp(argv[k], "--agrandie") == 0) start = 1;
+        if (std::strcmp(argv[k], "--autres") == 0) others = true;
         if (std::strcmp(argv[k], "--plein") == 0) start = 2;
         if (std::strcmp(argv[k], "--arret") == 0) stops = true;
         if (std::strcmp(argv[k], "--erreur") == 0) fails = true;
@@ -138,6 +140,7 @@ int main(int argc, char** argv)
     ihm.height = 200;
     ihm.closeAtEnd = closes;
     ihm.start = start;
+    ihm.others = others;
     if (stops) ihm.stop = "stop";
     ihm.assets = kAssets;
     ihm.assetCount = sizeof kAssets / sizeof kAssets[0];

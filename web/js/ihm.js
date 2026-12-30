@@ -269,9 +269,11 @@ async function start() {
       away: gestures.away,
       // Dans la page du programme.
       apart: panel.start !== 'fullscreen',
+      full: panel.start === 'maximized',
       address: (id) => withToken('/?w=' + encodeURIComponent(id)),
       send: post,
       shut: (id) => gestures.shut(decorKey(id)),
+      lead: (text) => request('/front', { title: text }).catch(() => { /* le programme n'est plus là */ }),
       dialog: showDialog,
       lifted: (node) => {
         for (const e of drawn.values()) if (node.contains(e.box)) refresh(e);

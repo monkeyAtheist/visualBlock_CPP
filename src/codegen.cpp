@@ -5205,11 +5205,12 @@ struct FaceMain {
     bool images = false;                 // et elle a des images, ou une icône : le programme emporte de quoi les décoder
     // Les fenêtres de l'IHM en plus de celle du programme (format 56), une ligne de flrt::panel_popups (fl_panel.h) chacune.
     std::vector<std::string> popups;
+    bool apart = false;                  // l'une d'elles ne dépend d'aucune : c'est une vraie fenêtre de plus
 };
 
 // Ces lignes : la fenêtre, telle que le runtime la nomme, le nom de sa propriété « Ouverte », celle dont elle dépend, et si
-// elle est ouverte au départ.
-static std::vector<std::string> popupLines(const Project& project, const std::string& root, bool view)
+// elle est ouverte au départ. apart : l'une d'elles ne dépend d'aucune.
+static std::vector<std::string> popupLines(const Project& project, const std::string& root, bool view, bool& apart)
 {
     std::vector<std::string> lines;
     IhmKey shown;
@@ -5217,6 +5218,7 @@ static std::vector<std::string> popupLines(const Project& project, const std::st
     const auto add = [&](const std::string& id, const std::string& of, const Json& data) {
         if (data["kind"].asString() != kPopupKind) return;
         const std::string parent = data["parent"].asString();
+        apart = apart || parent.empty();
         lines.push_back("{" + cppStringLiteral(gestureTarget(id)) + ", " + cppStringLiteral(shown.name + " " + of) + ", " +
                         cppStringLiteral(parent.empty() || parent == kPopupMain ? std::string() : gestureTarget(parent)) + ", " + (data["shown"].asBool(false) ? "true" : "false") + "}");
     };
@@ -5481,6 +5483,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "    " + ihm + ".height = " + std::to_string(face->height) + ";\n";
         if (face->closeAtEnd) s += "    " + ihm + ".closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
         if (face->start == 1) s += "    " + ihm + ".start = 1;   // la fenêtre s'ouvre agrandie\n";
+        if (face->start == 1 && face->apart) s += "    " + ihm + ".others = true;   // et elle seule : celles qu'elle ouvrira gardent leur taille\n";
         if (face->start == 2) s += "    " + ihm + ".start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
         if (!face->stop.empty()) s += "    " + ihm + ".stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
         s += "    " + ihm + ".assets = " + assets + ".data();\n";
@@ -6227,7 +6230,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         else if (found == faceMain.bound.end() && global != shown.bound.end() && global->second && analysis.globals.at(stop).type == Type::Bool) faceMain.stop = stop;
         faceMain.panelJson = ihmPanel(project, analysis, root, shown.bound);
     }
-    if (faced) faceMain.popups = popupLines(project, root, view);
+    if (faced) faceMain.popups = popupLines(project, root, view, faceMain.apart);
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
     if (library && out.ssh) {
         err = "Une bibliothèque ne peut pas se servir de SSH : pour donner un mot de passe à ssh, Filaire relance le programme lui-même, "

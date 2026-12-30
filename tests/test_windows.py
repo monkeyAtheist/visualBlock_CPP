@@ -1886,7 +1886,8 @@ FAUX_NAVIGATEUR_A_FENETRES = r"""
 // Un faux navigateur qui a des fenêtres, comme un vrai : une cachée, celle de la page, et une bulle qui appartient à
 // celle-ci. Il lance un autre programme (lui-même, avec --autre=<son processus>), dont la fenêtre couvre la sienne. Il ajoute
 // au fichier que dit FAUX_NAV_JOURNAL sa ligne de commande, puis ce que devient sa fenêtre, une ligne à la fois : « couverte »
-// par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre : il finit.
+// par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre. Il ouvre enfin « Journal », comme le
+// fait une page, et la met derrière la sienne : « derrière » ; « Journal devant » : il finit.
 //
 // Avec --temoin, il n'est que l'autre programme, et c'est lui qui écrit : « couvre » quand sa fenêtre est devant, « couvert »
 // quand une autre passe devant ; il finit.
@@ -1980,12 +1981,19 @@ int main()
     while (devant(page) || !la_sienne()) vit(10);
     dit(L"couverte");
     while (!devant(page)) vit(10);
-    dit(L"devant");
+    dit(IsZoomed(page) ? L"devant, agrandie" : L"devant");
     ShowWindow(page, SW_MINIMIZE);
     while (!IsIconic(page)) vit(10);
     dit(L"réduite");
     while (!devant(page)) vit(10);
     dit(L"rouverte");
+    const HWND journal = ouvre(L"Journal", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    SetWindowPos(journal, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetForegroundWindow(page);
+    while (!devant(page)) vit(10);
+    dit(L"derrière");
+    while (!devant(journal)) vit(10);
+    dit(L"Journal devant");
     return 0;
 }
 """
@@ -2016,9 +2024,9 @@ def faux_navigateur_a_fenetres(tmp_path):
 def test_la_fenetre_passe_devant(tmp_path, prefixe, lance, ecran):  # noqa: F811
     """« Mettre au premier plan » (le nœud « Méthode »), pour un programme dont la fenêtre est celle d'un navigateur : elle passe
     devant celle d'un autre programme qui la couvrait, prend le clavier et reste une fenêtre ordinaire ; réduite, elle se
-    rouvre. Les autres fenêtres du navigateur — une cachée, une bulle — n'y sont pour rien. Le navigateur est un faux qui a de
-    vraies fenêtres, dans un bureau virtuel de Wine ; Windows, le vrai, peut garder le clavier à la fenêtre où l'on travaille
-    (tests/test_fenetre.py joue ce refus)."""
+    rouvre. Les autres fenêtres du navigateur — une cachée, une bulle — n'y sont pour rien. Celle que la page a ouverte à part passe
+    devant par son titre, quand la page le demande. Le navigateur est un faux qui a de vraies fenêtres, dans un bureau virtuel de
+    Wine ; Windows, le vrai, peut garder le clavier à la fenêtre où l'on travaille (tests/test_fenetre.py joue ce refus)."""
     nav = faux_navigateur_a_fenetres(tmp_path)
     d = avec_ihm(projet(tmp_path, {"Main": banc_des_methodes({"devant": ("front", FENETRE)})}), IHM)
     genere(d)
@@ -2031,10 +2039,28 @@ def test_la_fenetre_passe_devant(tmp_path, prefixe, lance, ecran):  # noqa: F811
     p.attend(lambda q: "devant" in q.valeurs)
     for k, dit in enumerate(("réduite", "rouverte")):
         assert p.demande("POST", "/set", {"id": "devant", "value": k == 0})[1]["ok"] is True
-        assert lit_le_journal(journal, dit, p)[1:] == ["couverte", "devant", "réduite", "rouverte"][:3 + k]
+        assert [x for x in lit_le_journal(journal, dit if k == 0 else "derrière", p)[1:] if x != "derrière"] == ["couverte", "devant", "réduite", "rouverte"][:3 + k]
         assert "calls" not in p.etat()                              # cet ordre-là n'est pas pour la page
+    assert p.demande("POST", "/front", {"title": "Journaux"})[1]["ok"] is False
+    assert p.demande("POST", "/front", {"title": "Journal"}) == (200, OUI)
+    assert lit_le_journal(journal, "Journal devant", p)[-2:] == ["derrière", "Journal devant"]
     assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)  # le navigateur a fini : la fenêtre est fermée
     assert p.sortie() == 0
+
+
+@a_l_ecran
+def test_la_fenetre_du_programme_s_agrandit_seule(tmp_path, prefixe, lance, ecran):  # noqa: F811
+    """La fenêtre du programme s'ouvre agrandie, et il en a une autre à part. Dit au navigateur, cela les agrandirait toutes : il
+    lance donc la sienne à sa taille, et l'agrandit lui-même quand sa page se présente."""
+    nav, journal = faux_navigateur_a_fenetres(tmp_path), str(tmp_path / "journal.txt")
+    d = programme_du_banc(str(tmp_path), "Face", start="maximized")
+    genere(d)
+    p = lance("explorer", "/desktop=essai,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav), FAUX_NAV_JOURNAL=windows(journal))
+    lancee = lit_le_journal(journal, "couverte", p)[0]
+    assert "--start-maximized" not in lancee and re.search(r" --window-size=\d+,\d+$", lancee), lancee
+    p.adresse(re.search(r" --app=(\S+)", lancee).group(1))
+    assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+    assert lit_le_journal(journal, "réduite", p)[1:] == ["couverte", "devant, agrandie", "réduite"]
 
 
 @a_l_ecran

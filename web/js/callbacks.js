@@ -1,14 +1,13 @@
-// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50, 51, 53 et 56 des VI, 7, 9, 10 et 12 des
-// vues).
+// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50, 51, 53 et 56 des VI ; 7, 9, 10 et 12
+// des vues).
 //
 // Un élément nomme des VI du projet, un par événement, sur une face-avant comme dans une vue web dessinée : la clé « on »
 // pour une commande que l'utilisateur règle, « onClick », « onDouble », « onKey », « onFocus » et « onBlur » pour ce qu'il
 // fait de n'importe quel élément, « onCell » et « onPick » pour la case d'un tableur qu'il change ou qu'il choisit,
 // « onOpen » et « onFold » pour la branche d'un arbre qu'il ouvre ou qu'il referme, « onClose » pour une fenêtre de l'IHM qu'il
-// ferme. Le programme appelle ces VI pendant que
-// le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : ce sont les fonctions de rappel d'un contrôle
-// de LabWindows/CVI. Les fiches d'un élément (face.js, designer.js) ont les mêmes champs, « Au changement », « Au clic »… :
-// le VI, de quoi l'ouvrir, de quoi en créer un.
+// ferme. Le programme appelle ces VI pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») :
+// ce sont les fonctions de rappel d'un contrôle de LabWindows/CVI. Les fiches d'un élément (face.js, designer.js) ont les mêmes
+// champs, « Au changement », « Au clic »… : le VI, de quoi l'ouvrir, de quoi en créer un.
 //
 // Ce qu'un VI de rappel reçoit, et ce qu'il ne peut pas être, se dit dans le cœur (src/view.h, « Les VI de rappel de
 // l'IHM ») : la liste n'écarte que ce qui ne conviendrait à aucun élément, la vérification dit le reste.

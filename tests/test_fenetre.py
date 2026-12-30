@@ -71,6 +71,13 @@ ATTENDU_WINDOWS = [
     "devant_epinglee=trouvée : clavier 5",
     "devant_notee=trouvée : clavier 5",
     "devant_notee_une_fois=trouvée : clavier 5",
+    # Une autre fenêtre de la page, par son titre.
+    "autre_la_principale=pas trouvée",
+    "autre_d_un_autre=pas trouvée",
+    "autre_suivie_de_son_nom=trouvée : au-dessus 6, ordinaire 6, clavier 6",
+    "autre_par_son_titre=trouvée : rouverte 7, au-dessus 7, ordinaire 7, clavier 7",
+    "autre_son_debut=pas trouvée",
+    "autre_sans_titre=pas trouvée",
     "devant_disparue=trouvée : au-dessus 6, ordinaire 6, clavier 6",
     "arret_dit=oui",
     "arrets=1",
@@ -90,6 +97,11 @@ ATTENDU_WINDOWS = [
     # Edge se fait dire à sa façon (l'adresse après --kiosk, et son genre de kiosque) et Chrome avec --app.
     "ouverte_agrandie=oui",
     f'ligne_agrandie="{EDGE}" --app={URL} --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES} --start-maximized',
+    "notee_agrandie=rien",
+    # Si sa page en ouvre d'autres, que l'option agrandirait aussi : elle s'ouvre à sa taille, et s'agrandit quand sa page se présente.
+    "ouverte_agrandie_seule=oui",
+    f'ligne_agrandie_seule="{EDGE}" --app={URL} --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES} --window-size=656,519',
+    "notee_agrandie_seule=agrandie 6",
     "ouverte_plein_edge=oui",
     f'ligne_plein_edge="{EDGE}" --kiosk {URL} --edge-kiosk-type=fullscreen --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES}',
     "ouverte_plein_chrome=oui",

@@ -2,6 +2,7 @@
 
     python3 -m pytest tests/test_ui_fenetres.py
 """
+import json
 import os
 import re
 import shutil
@@ -102,11 +103,13 @@ def fenetre(browser):  # noqa: F811
     dit en erreur, dans l'une ou l'autre de ses pages, fait échouer l'essai."""
     ouverts = []
 
-    def ouvrir(exe, largeur=ZONE["w"], hauteur=ZONE["h"], script=""):
+    def ouvrir(exe, largeur=ZONE["w"], hauteur=ZONE["h"], script="", avant=None):
         i = Ihm(exe, bonjour=False, env={"FILAIRE_IHM_GRACE_MS": "400"})
         contexte = browser.new_context(viewport={"width": largeur, "height": hauteur})
         contexte.set_default_timeout(8000)
         contexte.add_init_script(DEMANDES + script)
+        if avant:
+            avant(contexte)
         problemes = []
         contexte.on("console", lambda m: problemes.append(m.text) if m.type == "error" else None)
         contexte.on("weberror", lambda e: problemes.append(str(e.error)))
@@ -575,6 +578,150 @@ def test_la_fin_du_diagramme(banc):
     journal.close(run_before_unload=True)
     page.wait_for_timeout(300)
     assert not page.is_closed() and banc.vraies() == []
+
+
+# Une vraie fenêtre, telle que le navigateur d'un programme en ouvre : à la taille de celle du programme, avec un titre de 56 pixels.
+# Retaillée, elle dit aussitôt sa taille nouvelle, et celle de son contenu un dixième de seconde plus tard. En s'en allant, elle n'a
+# plus de titre : sa place est celle de son contenu.
+COMME_UNE_VRAIE = """
+if (window.opener) {
+  const dit = { innerWidth: 560, innerHeight: 360, outerWidth: 560, outerHeight: 416, screenX: 0, screenY: 0 };
+  for (const nom of Object.keys(dit)) Object.defineProperty(window, nom, { get: () => dit[nom] });
+  window.resizeTo = (w, h) => {
+    demandes.push(['taille', w, h]);
+    Object.assign(dit, { outerWidth: w, outerHeight: h });
+    setTimeout(() => Object.assign(dit, { innerWidth: w, innerHeight: h - 56 }), 100);
+  };
+  window.moveTo = (x, y) => {
+    demandes.push(['place', x, y]);
+    Object.assign(dit, { screenX: x, screenY: y });
+  };
+  addEventListener('pagehide', () => location.search && Object.assign(dit, { screenY: dit.screenY + 56, outerHeight: dit.innerHeight }));
+}"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_la_taille_d_une_vraie_fenetre(programmes, fenetre, nom):
+    """Une vraie fenêtre se met à sa taille, son contenu compté, quoi que le navigateur tarde à lui dire : en s'ouvrant, puis quand le
+    diagramme lui écrit sa place, sa largeur, sa hauteur et son titre, l'un après l'autre. Il la ferme, et la rouvre : elle est où elle
+    était. « Réglages » ne dépend ici d'aucune."""
+    def sans_parente(route):
+        lu = route.fetch()
+        ihm = lu.json()
+        next(x for x in ihm["items"] if "Reglages" in (x.get("id"), x.get("name"))).pop("parent")
+        route.fulfill(response=lu, json=ihm)
+
+    banc = Banc(*fenetre(programmes[nom], script=COMME_UNE_VRAIE, avant=lambda contexte: contexte.route(re.compile(r"/(panel|vue)\.json"), sans_parente)), nom == "Vue")
+    banc.ordonne("montre")
+    reglages = banc.vraie("Reglages")
+    reglages.wait_for_function("innerWidth === 280 && innerHeight === 160")
+    reglages.wait_for_timeout(1100)                                    # ce qu'elle a autour de son contenu se mesure à nouveau
+    reglages.evaluate("demandes.length = 0")
+    banc.ordonne("place")
+    reglages.wait_for_function("innerWidth === 240 && innerHeight === 130")
+    lu = reglages.evaluate("({ titre: document.title, taille: demandes.filter((d) => d[0] === 'taille').pop(), place: demandes.filter((d) => d[0] === 'place').pop() })")
+    assert lu == {"titre": "Réglages du banc", "taille": ["taille", 240, 186], "place": ["place", 120, 30]}, lu
+    reglages.evaluate("moveTo(300, 200)")                              # l'utilisateur la déplace
+    banc.ordonne("replie")
+    banc.attend_vraies("Journal")
+    banc.ordonne("montre")
+    reglages = banc.vraie("Reglages")
+    reglages.wait_for_function("innerWidth === 240 && innerHeight === 130")
+    assert reglages.evaluate("[screenX, screenY]") == [300, 200]
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_la_fenetre_du_programme_s_agrandit_seule(programmes, fenetre, nom):
+    """La fenêtre du programme s'ouvre agrandie : elle seule. Le navigateur agrandirait aussi celles qu'elle ouvre : la page prend donc
+    elle-même toute la place de l'écran, moins la barre de titre que le système lui met. Sous Windows, le programme s'en charge. Et
+    quand toutes ses fenêtres s'affichent dedans, le navigateur l'ouvre agrandie comme avant."""
+    ecran = """
+Object.defineProperty(screen, 'availHeight', { get: () => 700 });
+Object.defineProperty(screen, 'availTop', { get: () => 24 });
+Object.defineProperty(screen, 'availWidth', { get: () => 1200 });
+if (!window.opener) {
+  const dit = { outerWidth: 600, outerHeight: 400, screenY: 90 };
+  for (const nom of Object.keys(dit)) Object.defineProperty(window, nom, { get: () => dit[nom] });
+  window.moveTo = (x, y) => { demandes.push(['place', x, y]); dit.screenY = y + 20; };
+  window.resizeTo = (w, h) => {
+    demandes.push(['taille', w, h]);
+    Object.assign(dit, { outerWidth: w, outerHeight: h });
+    setTimeout(() => dispatchEvent(new Event('resize')), 20);
+  };
+}"""
+    windows = "\nObject.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });"
+
+    def agrandie(contexte, dedans):
+        def change(route):
+            lu = route.fetch()
+            ihm = lu.json()
+            ihm["start"] = "maximized"
+            for x in ihm["items"]:
+                if dedans and x.get("kind") == "popup":
+                    x.setdefault("parent", "!main")
+            route.fulfill(response=lu, json=ihm)
+        contexte.route(re.compile(r"/(panel|vue)\.json"), change)
+
+    toute = [["place", 0, 24], ["taille", 1200, 700], ["taille", 1200, 680]]
+    for script, dedans, attendu in ((ecran, False, toute), (ecran + windows, False, []), (ecran, True, [])):
+        banc = Banc(*fenetre(programmes[nom], script=script, avant=lambda contexte, dedans=dedans: agrandie(contexte, dedans)), nom == "Vue")
+        if dedans:
+            expect(banc.fen("Journal")).to_be_visible()
+        else:
+            banc.vraie("Journal")
+        banc.page.wait_for_timeout(100)
+        assert banc.page.evaluate("demandes") == attendu, (dedans, banc.page.evaluate("demandes"))
+
+
+# Où l'utilisateur vient d'agir (« agit ») : là, et là seulement, un navigateur laisse mettre une fenêtre devant. Celles que la page
+# y met, par leur nom.
+QUI_AGIT = """
+window.agit = false;
+window.tirees = [];
+Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: window.agit }) });
+const ouvre = window.open.bind(window);
+window.open = (adresse, nom, ...reste) => {
+  if (!adresse) tirees.push(nom);
+  return ouvre(adresse, nom, ...reste);
+};"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_mettre_devant_une_vraie_fenetre(programmes, fenetre, nom):
+    """« Mettre au premier plan » une vraie fenêtre. Un navigateur ne l'accorde qu'à la page où l'utilisateur vient d'agir : c'est elle
+    qui le demande, où qu'elle soit, et la fenêtre reste à celle du programme. Sans cela, c'est au programme de le faire : la page lui
+    dit le titre de la fenêtre. Ce qui s'ouvre dans la principale depuis une autre, ou la retient, la met devant de même."""
+    banc = Banc(*fenetre(programmes[nom], script=QUI_AGIT), nom == "Vue")
+    page, journal, demandes = banc.page, banc.vraie("Journal"), []
+    page.on("request", lambda r: demandes.append(json.loads(r.post_data)) if "/front?" in r.url else None)
+    banc.ordonne("equipe")
+    outils = banc.vraie("Outils")
+    tirees = lambda: [p.evaluate("tirees.splice(0)") for p in (page, outils, journal)]   # noqa: E731
+    assert tirees() == [[], [], []] and demandes == []                 # une fenêtre qui s'ouvre est déjà devant
+    banc.ordonne("devant")
+    page.wait_for_timeout(100)
+    assert demandes == [{"title": "Journal"}] and tirees() == [[], [], []]
+    for agit, attendues in ((page, [["filaire-Journal"], [], []]), (outils, [["filaire-Journal"], ["filaire-Journal"], []])):
+        agit.evaluate("window.agit = true")
+        banc.ordonne("devant")
+        page.wait_for_timeout(100)
+        assert tirees() == attendues and journal.evaluate("window.opener.name") == "filaire"
+        agit.evaluate("window.agit = false")
+    # Une modale de la principale, ouverte d'ailleurs ; puis cliquer une fenêtre qu'elle retient.
+    if banc.vue:
+        journal.evaluate("window.agit = true")
+        journal.locator('[data-key="Interroge"] button').click()
+        expect(banc.fen("Question")).to_be_visible()
+        assert tirees() == [[], [], ["filaire"]]
+        journal.evaluate("window.agit = false")
+    else:
+        banc.ordonne("demande")
+        expect(banc.fen("Question")).to_be_visible()
+        assert tirees() == [[], [], []]
+    outils.evaluate("window.agit = true")
+    outils.mouse.click(300, 200)
+    assert tirees() == [[], ["filaire"], []]
+    assert demandes == [{"title": "Journal"}]
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])

@@ -12,6 +12,7 @@
 //   g++ -std=c++17 -pthread -I resources -I tests/winstub tests/banc_fenetre_windows.cpp -o banc && ./banc
 //
 // Chaque ligne écrite dit un fait, que tests/test_fenetre.py compare à ce qui est attendu.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -70,6 +71,7 @@ struct Window {
     bool owned = false;                          // elle appartient à une autre : une boîte de dialogue, une bulle
     bool iconic = false;
     bool topmost = false;                        // on la garde au-dessus des autres
+    std::wstring title = std::wstring();
 };
 std::list<Window> windows;                       // une liste : la fenêtre que le programme a notée garde sa place quand il en vient d'autres
 std::string raised;                              // ce qu'on a fait aux fenêtres, dans l'ordre : « rouverte 4 », « clavier 4 »
@@ -295,12 +297,20 @@ BOOL IsWindow(HWND h)
     return FALSE;
 }
 BOOL IsWindowVisible(HWND h) { return faux::windowOf(h).visible ? TRUE : FALSE; }
+int GetWindowTextW(HWND h, LPWSTR out, int room)
+{
+    if (room <= 0) return 0;
+    const std::wstring text = faux::windowOf(h).title.substr(0, static_cast<std::size_t>(room - 1));
+    std::copy(text.begin(), text.end(), out);
+    out[text.size()] = L'\0';
+    return static_cast<int>(text.size());
+}
 BOOL IsIconic(HWND h) { return faux::windowOf(h).iconic ? TRUE : FALSE; }
 HWND GetWindow(HWND h, UINT which) { return which == GW_OWNER && faux::windowOf(h).owned ? faux::handleOf(faux::windows.front()) : nullptr; }
 
 BOOL ShowWindowAsync(HWND h, int how)
 {
-    faux::did(how == SW_RESTORE ? "rouverte" : "?", h);
+    faux::did(how == SW_RESTORE ? "rouverte" : how == SW_MAXIMIZE ? "agrandie" : "?", h);
     faux::windowOf(h).iconic = false;
     return TRUE;
 }
@@ -479,6 +489,24 @@ int main()
     front("devant_notee");
     fl::ihm::noteWindow();
     front("devant_notee_une_fois");
+    // Une autre de ses fenêtres, par son titre : ni la principale, même si elle a ce titre, ni celle d'un autre programme. Un
+    // navigateur peut faire suivre le titre de son nom : elle se reconnaît, à moins qu'une autre n'ait que lui.
+    const auto other = [](const char* what, const char* title) {
+        faux::raised.clear();
+        const bool found = fl::ihm::raiseWindow(title);
+        say(what, std::string(found ? "trouvée" : "pas trouvée") + (faux::raised.empty() ? "" : " : " + faux::raised));
+    };
+    faux::windows.back().title = wide("Événements");
+    std::next(faux::windows.begin())->title = L"Alarme";   // celle d'un autre programme
+    other("autre_la_principale", "Événements");
+    other("autre_d_un_autre", "Alarme");
+    faux::windows.front().title = wide("Événements - Navigateur");
+    other("autre_suivie_de_son_nom", "Événements");
+    faux::windows.insert(std::prev(faux::windows.end()), {7, faux::kBrowser, true, false, true, false, wide("Événements")});
+    other("autre_par_son_titre", "Événements");
+    other("autre_son_debut", "Événement");
+    other("autre_sans_titre", "");
+    faux::windows.erase(std::prev(faux::windows.end(), 2));
     faux::windows.pop_back();
     front("devant_disparue");
     // Le dernier recours : arrêter le navigateur lancé. Une fois arrêté, plus rien à arrêter.
@@ -539,10 +567,15 @@ int main()
             std::unique_lock<std::mutex> lock(faux::mu);
             faux::cv.wait(lock, [] { return faux::waiting > 0; });
         }
+        faux::raised.clear();
+        for (int k = 0; k < 2; ++k) fl::ihm::noteWindow();   // sa page se présente, puis se recharge
+        if (start == fl::ihm::Start::Maximized) say((std::string("notee_") + key).c_str(), faux::raised.empty() ? "rien" : faux::raised);
         exitBrowser();
         for (int k = 0; k < 2000 && faux::opened() > 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
     opens("agrandie", edge, fl::ihm::Start::Maximized);
+    w.others = true;
+    opens("agrandie_seule", edge, fl::ihm::Start::Maximized);
     opens("plein_edge", edge, fl::ihm::Start::Fullscreen);
     opens("plein_chrome", chrome, fl::ihm::Start::Fullscreen);
     w.start = fl::ihm::Start::Sized;

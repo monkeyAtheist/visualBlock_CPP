@@ -24,11 +24,12 @@
 // L'IHM d'un programme (0.61). Un programme construit avec une IHM montre la face-avant de son VI principal dans une
 // fenêtre à lui : il sert lui-même la page, l'ouvre dans une fenêtre d'application (ihm_transport.h), attend qu'elle s'y
 // présente, exécute son diagramme, et s'arrête quand la fenêtre se ferme. Le jeton est alors tiré au sort par le
-// programme, et donné à la page dans son adresse. Quatre requêtes de plus :
+// programme, et donné à la page dans son adresse. Cinq requêtes de plus :
 //   GET  /<fichier>          un fichier de la page (sans jeton : ce ne sont que des fichiers) ; « / » est index.html
 //   POST /hello?t=jeton      la page se présente : {"page":"<identifiant>","traced":{"v5":1024},"dialogs":true}
 //   POST /bye?t=jeton        la page s'en va : {"page":"<identifiant>"}
 //   POST /answer?t=jeton     la réponse à une boîte de dialogue : {"id":3,"button":0,"text":"…"}
+//   POST /front?t=jeton      une vraie fenêtre que la page a ouverte passe devant les autres : {"title":"…"} (Windows)
 // La page donne son identifiant à chaque demande d'état (&page=…). L'état gagne « dialog » (la boîte de dialogue à
 // montrer), « error » (l'erreur qui a arrêté le diagramme) et « closing » (la fenêtre doit se fermer).
 //
@@ -193,6 +194,7 @@ struct Ihm {
     int height = 0;
     bool closeAtEnd = false;      // la fenêtre se ferme quand le diagramme a fini
     int start = 0;                // la fenêtre au démarrage (0.62) : 0, à la taille donnée ; 1, agrandie ; 2, en plein écran
+    bool others = false;          // agrandie, elle ouvrira d'autres fenêtres, qui gardent leur taille (format 56 des VI, 12 des vues)
     // La commande booléenne que la fermeture de la fenêtre met à vrai (son identifiant) : le diagramme finit alors de
     // lui-même, dix secondes au plus. Vide : fermer la fenêtre arrête le programme sur-le-champ.
     std::string stop;

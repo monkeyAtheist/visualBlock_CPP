@@ -817,12 +817,14 @@
       fenetre,
       adresse: (nom) => avecJeton('/?w=' + encodeURIComponent(nom)),
       quitter: () => fermer(''),
-      // Dans la page principale : partager({ boite, etat, fermer }) ; montrerBoite(d), quand la fenêtre qui la montrait s'est fermée. Dans
-      // celle d'une autre fenêtre : relayer({ envoyer, tracer }) ; etat(), tout ce que le programme sait ; prendre(état, montrer ici sa boîte).
+      // Dans la page principale : partager({ boite, etat, fermer }) ; montrerBoite(d), quand la fenêtre qui la montrait s'est fermée ;
+      // devancer(titre) : le programme met devant celle qui a ce titre. Dans celle d'une autre fenêtre : relayer({ envoyer, tracer }) ;
+      // etat(), tout ce que le programme sait ; prendre(état, montrer ici sa boîte).
       partager(f) {
         partage = f;
       },
       montrerBoite,
+      devancer: (titre) => demande('/front', { title: titre }).catch(() => { /* le programme n'est plus là */ }),
       relayer(f) {
         relais = f;
         salue = true;

@@ -36,6 +36,7 @@ struct WindowSettings {
     int width = 0;        // la taille de la fenêtre, en pixels ; zéro : celle que choisit le navigateur
     int height = 0;
     Start start = Start::Sized;
+    bool others = false;  // agrandie, sa page en ouvrira d'autres, qui gardent leur taille : voir windowArguments
 };
 
 // Ce navigateur est-il Microsoft Edge ? Son plein écran se demande autrement que celui de Chrome.
@@ -48,9 +49,10 @@ std::string profileDir(const std::string& app);
 
 // Les arguments donnés au navigateur ; profile : le dossier de son profil, vide s'il n'en a pas à lui. FILAIRE_IHM_FLAGS
 // en ajoute, séparés par des espaces. edge : le navigateur est Microsoft Edge (voir isEdge). À sa taille : une fenêtre
-// d'application (--app) de la taille donnée. Agrandie : la même, --start-maximized. En plein écran : --kiosk, avec
-// l'adresse à la manière d'Edge (« --kiosk <adresse> --edge-kiosk-type=fullscreen », ce que sa documentation donne) ou de
-// Chrome (--kiosk --app=<adresse>).
+// d'application (--app) de la taille donnée. Agrandie : la même, --start-maximized, sauf si elle en ouvre d'autres, que
+// l'option agrandirait aussi : elle s'ouvre alors à sa taille, et s'agrandit quand sa page se présente (noteWindow). En plein
+// écran : --kiosk, avec l'adresse à la manière d'Edge (« --kiosk <adresse> --edge-kiosk-type=fullscreen », ce que sa
+// documentation donne) ou de Chrome (--kiosk --app=<adresse>).
 std::vector<std::string> windowArguments(const WindowSettings& settings, const std::string& profile, bool edge = false);
 
 // Ouvre la fenêtre. onExit, s'il est donné, est appelé depuis un autre fil quand le navigateur lancé s'arrête, avec sa
@@ -65,9 +67,12 @@ void closeWindow();
 // qu'au programme que l'utilisateur vient de servir ; le bouton de la fenêtre clignote sinon dans la barre des tâches. Rend
 // faux si la fenêtre n'a pas été trouvée. Ailleurs, sans effet : faux.
 bool raiseWindow();
+// De même, une autre des fenêtres de ce navigateur : celle qui porte ce titre.
+bool raiseWindow(const std::string& title);
 
 // La page de la fenêtre du programme se présente : laquelle c'est, parmi celles du navigateur, se retient maintenant. Le programme
-// peut en ouvrir d'autres ensuite, et c'est elle que raiseWindow met au premier plan. Sans effet hors de Windows.
+// peut en ouvrir d'autres ensuite, et c'est elle que raiseWindow met au premier plan. Agrandie sans que le navigateur le sache
+// (windowArguments), elle l'est à cet instant. Sans effet hors de Windows, où sa page s'agrandit elle-même (windows.js).
 void noteWindow();
 
 // Ouvre l'adresse dans le navigateur par défaut du système. Faux s'il n'y a rien pour l'ouvrir.

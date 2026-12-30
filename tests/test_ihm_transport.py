@@ -230,14 +230,14 @@ def verifie_jeton_et_hote(lance):
     # Les fichiers se donnent sans jeton ; le reste, non. Et rien à qui ne parle pas à cette machine par son adresse.
     for chemin in ("/state?since=0", "/state?since=0&t=faux", f"/state?since=0&t={i.jeton}x"):
         assert i.demande("GET", chemin) == (403, {"ok": False, "error": "jeton refusé"}), chemin
-    for chemin in ("/hello", "/bye", "/answer", "/set"):
+    for chemin in ("/hello", "/bye", "/answer", "/front", "/set"):
         assert i.demande("POST", chemin, {"page": "p1"}) == (403, {"ok": False, "error": "jeton refusé"}), chemin
         assert i.demande("POST", chemin + "?t=" + "0" * 32, {"page": "p1"})[0] == 403
     for hote in ("exemple.org", f"exemple.org:{i.port}", "127.0.0.1", f"127.0.0.1:{i.port + 1}", f"[::1]:{i.port}"):
         assert i.demande("GET", "/", hote=hote) == (403, {"ok": False, "error": "hôte refusé"}), hote
         assert i.demande("POST", f"/hello?t={i.jeton}", {"page": "p1"}, hote=hote)[0] == 403
     assert i.brut("GET", "/", hote=f"localhost:{i.port}")[0] == 200
-    for chemin in ("/hello", "/bye", "/answer"):
+    for chemin in ("/hello", "/bye", "/answer", "/front"):
         assert i.demande("GET", f"{chemin}?t={i.jeton}") == (405, {"ok": False, "error": "méthode non permise"}), chemin
     assert i.demande("POST", f"/state?since=0&t={i.jeton}", "x")[0] == 405
     # Rien de tout cela n'a présenté de page : le diagramme attend toujours.
@@ -290,6 +290,16 @@ def test_bonjour_mal_dit(lance):
     assert i.tourne(0.3) and i.sorties == []                    # aucune page ne s'est présentée
     # Une trace mal dite n'empêche pas la page d'entrer.
     assert i.demande("POST", f"/hello?t={i.jeton}", {"page": "p1", "traced": [1, 2], "dialogs": "oui"}) == (200, {"ok": True})
+    i.attend(lambda p: p.valeurs.get("tours", 0) > 2)
+
+
+def test_mettre_devant_une_autre_fenetre(lance):
+    """La page demande au programme de mettre devant une autre fenêtre qu'elle a ouverte, par son titre. Sous Linux, il ne le peut
+    pas, et le dit (tests/test_fenetre.py et tests/test_windows.py le jouent pour Windows). Une demande sans titre ne vaut rien."""
+    i = lance()
+    for corps in ("pas du json", {}, {"title": 3}):
+        assert i.demande("POST", f"/front?t={i.jeton}", corps) == (200, {"ok": False, "error": "la demande ne dit pas quelle fenêtre mettre devant"}), corps
+    assert i.demande("POST", f"/front?t={i.jeton}", {"title": "Journal"}) == (200, {"ok": False, "error": "le programme ne peut pas la mettre devant"})
     i.attend(lambda p: p.valeurs.get("tours", 0) > 2)
 
 
@@ -853,6 +863,22 @@ def test_la_fenetre_s_ouvre_agrandie(lance, tmp_path):
 
 
 @posix
+def verifie_agrandie_seule(lance, d):
+    """Agrandie, et sa page en ouvre d'autres : le navigateur n'en sait rien, il les agrandirait aussi. Il la lance à sa taille."""
+    env = env_navigateur(d, **VITE)
+    i = lance("--tours=100000", "--agrandie", "--autres", env=env, bonjour=False, adresse=False)
+    args = arguments(d)
+    i.adresse(args[0][len("--app="):])
+    assert args[1:-1] == ["--user-data-dir=" + env["FILAIRE_IHM_PROFILE"], *FIXES_NAVIGATEUR] and re.fullmatch(r"--window-size=\d+,\d+", args[-1]), args
+    assert i.bonjour() == (200, {"ok": True})
+
+
+@posix
+def test_la_fenetre_s_ouvre_agrandie_seule(lance, tmp_path):
+    verifie_agrandie_seule(lance, tmp_path)
+
+
+@posix
 def verifie_plein_ecran(lance, d):
     """0.62. La fenêtre s'ouvre en plein écran : le mode kiosque du navigateur, sans taille."""
     env = env_navigateur(d, **VITE)
@@ -1194,6 +1220,7 @@ FAUTES = [
      "window.width = 0;", verifie_navigateur),
     ("la fenêtre agrandie est lancée à sa taille", "ihm.start == 1 ? fl::ihm::Start::Maximized : fl::ihm::Start::Sized;",
      "fl::ihm::Start::Sized;", verifie_fenetre_agrandie),
+    ("les autres fenêtres s'ouvrent agrandies", "        window.others = ihm.others;\n", "", verifie_agrandie_seule),
     ("le plein écran est lancé agrandi", "window.start = ihm.start == 2 ? fl::ihm::Start::Fullscreen :", "window.start = ihm.start == 2 ? fl::ihm::Start::Maximized :",
      verifie_plein_ecran),
     ("en plein écran, la fenêtre n'est pas fermée plus tôt", "if (waited > (r.fullscreen ? 1000 : 3000) && !forced) {", "if (waited > 3000 && !forced) {",
