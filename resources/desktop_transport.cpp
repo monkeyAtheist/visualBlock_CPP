@@ -90,6 +90,10 @@
 #include <dwrite.h>
 #endif
 
+// Dear ImGui et ce fichier se compilent avec les mêmes symboles : ceux que donnent l'outil (src/tiers.cpp) et le CMakeLists.txt
+// d'un projet.
+static_assert(sizeof(ImWchar) == 4, "compilez avec IMGUI_USE_WCHAR32, comme Filaire : un émoji n'entre pas dans seize bits");
+
 namespace fl::panel {
 
 namespace {
@@ -1425,6 +1429,7 @@ struct Face {
 void faceMetrics(const std::string& path, int index, Face& face);
 ImFontConfig shaped(const Face& of, float line, float rise);
 ImFont* addFont(const std::string& path, int index, ImFontConfig config);
+void addUndrawn(const Face& into);
 void complete(const Face& face, const std::vector<std::string>& others);
 
 bool readable(const std::string& path)
@@ -1465,7 +1470,10 @@ Face loadFace(const char* forced, const std::vector<std::string>& candidates, co
     if (wanted && *wanted) paths.push_back(wanted);
     paths.insert(paths.end(), candidates.begin(), candidates.end());
     if (none) paths.clear();
-    if (!faceFrom(paths, extras, face)) face.font = ImGui::GetIO().Fonts->AddFontDefaultVector();
+    if (!faceFrom(paths, extras, face)) {
+        face.font = ImGui::GetIO().Fonts->AddFontDefaultVector();
+        addUndrawn(face);
+    }
     return face;
 }
 
@@ -1829,6 +1837,72 @@ const char* const kFontStandIns[][2] = {
     {"cursive", "comic sans ms"}, {"fantasy", "impact"},
 };
 
+// Ce qu'une page ne montre pas, même dans une police qui le dessine : la liste d'Unicode (Default_Ignorable_Code_Point, sans
+// U+FFA0, que Chromium montre) — une césure facultative, un joint, une marque de sens, le sélecteur qui suit le triangle de
+// « ⚠️ » — et la teinte d'un émoji. Par intervalles, comme Dear ImGui les veut.
+constexpr ImWchar kHidden[] = {0x00AD, 0x00AD, 0x034F, 0x034F, 0x061C, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F,
+                               0x200B, 0x200F, 0x202A, 0x202E, 0x2060, 0x206F, 0x3164, 0x3164, 0xFE00, 0xFE0F, 0xFEFF, 0xFEFF,
+                               0xFFF0, 0xFFF8, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A, 0x1F3FB, 0x1F3FF, 0xE0000, 0xE0FFF, 0};
+
+// La largeur d'une espace que la police n'a pas, comme une page la calcule : une part du corps, ou de l'avance d'un autre signe
+// de cette police (of).
+struct FontSpace {
+    ImWchar c;
+    float part;
+    ImWchar of;
+};
+constexpr FontSpace kFontSpaces[] = {{0x2000, 1.0f / 2, 0}, {0x2001, 1, 0}, {0x2002, 1.0f / 2, 0}, {0x2003, 1, 0}, {0x2004, 1.0f / 3, 0}, {0x2005, 1.0f / 4, 0},
+                                     {0x2006, 1.0f / 6, 0}, {0x2007, 1, '0'}, {0x2008, 1, '.'}, {0x2009, 1.0f / 5, 0}, {0x200A, 1.0f / 16, 0}, {0x2028, 1, ' '},
+                                     {0x2029, 1, ' '}, {0x202F, 1.0f / 2, ' '}, {0x205F, 4.0f / 18, 0}, {0x3000, 1, 0}};
+
+const FontSpace* undrawn(ImWchar c)
+{
+    static constexpr FontSpace hidden{0, 0, 0};
+    for (const ImWchar* range = kHidden; *range != 0; range += 2)
+        if (c >= range[0] && c <= range[1]) return &hidden;
+    for (const FontSpace& space : kFontSpaces)
+        if (space.c == c) return &space;
+    return nullptr;
+}
+
+int undrawnIndex(ImFontAtlas*, ImFontConfig*, ImWchar c)
+{
+    return undrawn(c) ? static_cast<int>(c) : 0;
+}
+
+bool undrawnGlyph(ImFontAtlas*, ImFontConfig* source, ImFontBaked* baked, void*, int index, ImFontGlyph* glyph, float* advance)
+{
+    const FontSpace* as = undrawn(static_cast<ImWchar>(index));
+    if (!as) return false;
+    const float width = as->part * (as->of != 0 ? baked->GetCharAdvance(as->of) : baked->Size * source->ExtraSizeScale);
+    if (advance) *advance = width;
+    if (glyph) {
+        glyph->AdvanceX = width;
+        glyph->Visible = 0;
+    }
+    return true;
+}
+
+// Complète une police par ce qui ne se dessine pas : aucun fichier, une source de Dear ImGui qui n'a que ces caractères-là. Elle
+// passe avant les autres polices : une page ne va pas chercher ailleurs une espace que la sienne n'a pas, elle en calcule la
+// largeur ; et Dear ImGui mettrait « � » à la place d'un caractère invisible qu'aucune n'a.
+void addUndrawn(const Face& into)
+{
+    static const ImFontLoader loader = [] {
+        ImFontLoader l;
+        l.Name = "filaire_blancs";
+        l.FontSrcGetGlyphIndexFromCodepoint = undrawnIndex;
+        l.FontBakedLoadGlyph = undrawnGlyph;
+        return l;
+    }();
+    ImFontConfig config;
+    config.MergeMode = true;
+    config.DstFont = into.font;
+    config.FontLoader = &loader;
+    config.ExtraSizeScale = 1 / into.ratio;
+    ImGui::GetIO().Fonts->AddFont(&config);
+}
+
 // Ajoute à l'atlas la police de ce fichier, lue en entier ; index : sa place dans une collection. Nul si le fichier ne se
 // lit pas, ou n'est pas une police que Dear ImGui sait lire — une police de symboles, par exemple : il le dirait par une
 // erreur, qui arrêterait le programme ; elle est tue le temps de l'essayer.
@@ -1850,6 +1924,7 @@ ImFont* addFont(const std::string& path, int index, ImFontConfig config)
     if (own.empty()) return nullptr;
     config.FontDataOwnedByAtlas = false;
     config.FontNo = static_cast<ImU32>(index);
+    config.GlyphExcludeRanges = kHidden;
     config.Flags |= ImFontFlags_NoLoadError;
     ImGuiIO& io = ImGui::GetIO();
     const bool asserted = io.ConfigErrorRecoveryEnableAssert;
@@ -1963,6 +2038,7 @@ ImFontConfig completing(const std::string& path, const Face& into)
 // Complète une police qu'on vient de charger : un caractère qu'elle n'a pas se prend dans la première de celles-ci qui l'a.
 void complete(const Face& face, const std::vector<std::string>& others)
 {
+    addUndrawn(face);
     for (const std::string& path : others)
         if (!path.empty() && path != face.path) addFont(path, 0, completing(path, face));
 }

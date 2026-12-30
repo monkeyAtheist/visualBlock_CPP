@@ -2457,7 +2457,10 @@ l'autre de 1920 × 1080 à 100 %.
 445. **Les nombres sont écrits dans la police de la page, Cascadia Mono**, quand le poste l'a. C'était voulu dès la
      décision 101, et la fenêtre ne la trouvait pas : sous Windows 11, elle n'est dans aucun dossier de polices, c'est
      le Terminal qui l'apporte. La fenêtre demande maintenant à Windows où elle est, comme le fait une page ; de même
-     pour toute police qu'une application apporte et qu'un élément nomme. Sans elle, Consolas.
+     pour toute police qu'une application apporte et qu'un élément nomme. Sans elle, Consolas. Un signe qu'elle n'a pas —
+     le « ⁻ » de « s⁻¹ » — se prend dans Consolas, puis dans Segoe UI et ses symboles, comme une page le fait : sinon il
+     s'affichait « � ». Une espace fine y a la largeur que la page lui donne ; un caractère qu'une page ne montre pas,
+     comme celui qui suit le triangle de « ⚠️ », ne s'y voit pas non plus.
 446. **D'un écran à l'autre, la fenêtre garde sa taille apparente**, comme ses autres programmes : ses pixels suivent
      l'échelle de l'écran où elle arrive, et ce qu'elle montre suit. Elle gardait ses pixels : venue de son écran à
      150 %, elle paraissait moitié plus grande sur l'autre, avec des boîtes de dialogue à la bonne taille devant une vue

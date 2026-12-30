@@ -13,7 +13,7 @@ Ce dossier doit rester **à côté de l'outil** (`filaire.exe`, ou `out/filaire`
 | `sdl3/mingw-x86_64/libSDL3.a` | SDL3 déjà compilée pour MinGW-w64 (64 bits), en bibliothèque statique : 4,2 Mo | 3.4.22 | zlib |
 | `NOTICE.txt` | les noms, les versions et les licences des deux bibliothèques : l'outil la copie à côté de chaque programme à fenêtre de bureau, sous le nom `<programme>.licences.txt` | | |
 
-Les fichiers de Dear ImGui sont ceux de l'étiquette `v1.93.1` de <https://github.com/ocornut/imgui>, sans retouche (vérifié à l'octet le 28 décembre 2026) ; quinze fichiers sur les deux cents du dépôt : ni exemples, ni autres liaisons. `imconfig.h` est celui d'origine : ce que Filaire retire de Dear ImGui est dit au compilateur (`src/tiers.cpp`, `kDefines`).
+Les fichiers de Dear ImGui sont ceux de l'étiquette `v1.93.1` de <https://github.com/ocornut/imgui>, sans retouche (vérifié à l'octet le 28 décembre 2026) ; quinze fichiers sur les deux cents du dépôt : ni exemples, ni autres liaisons. `imconfig.h` est celui d'origine : ce que Filaire retire de Dear ImGui, et les caractères de 32 bits qu'il lui demande, sont dits au compilateur (`src/tiers.cpp`, `kDefines`).
 
 SDL3 est compilée à partir de l'archive `SDL3-3.4.22.tar.gz` de <https://github.com/libsdl-org/SDL/releases>, réduite à ce qu'une IHM demande : la fenêtre, les événements, le rendu 2D (Direct3D 11, Direct3D 9, logiciel), le presse-papiers. Ni son, ni manettes, ni capteurs, ni caméra, ni GPU. Elle est compilée sans la bibliothèque C (`SDL_LIBC=OFF`) : la même bibliothèque se lie avec un MinGW-w64 qui emploie msvcrt comme avec un autre qui emploie UCRT, avec g++ comme avec clang++. `tools/construire-sdl.sh --mingw` la refait, à l'octet près, et remet ses en-têtes.
 

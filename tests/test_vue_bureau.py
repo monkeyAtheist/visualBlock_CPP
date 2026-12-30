@@ -72,6 +72,8 @@ from test_vue_web import POINT_PNG, compteur, fichiers_de, lit, verifie, vue, vu
 TIERS = os.path.join(ROOT, "tiers")
 # Où le compilateur trouve les en-têtes des deux bibliothèques : en « -isystem », ce sont les nôtres qu'on contrôle.
 TIERS_EN_TETES = [x for sous in (("sdl3", "include"), ("imgui",), ("imgui", "backends")) for x in ("-isystem", os.path.join(TIERS, *sous))]
+# Ce que l'outil demande de Dear ImGui (kDefines, src/tiers.cpp).
+MACROS = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_USE_WCHAR32"
 VUE = "La vue web « principale »"
 
 
@@ -212,7 +214,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     cmake = genere(d, "CMakeLists.txt")
     assert "  desktop_transport.cpp\n  image_codecs.cpp\n)" in cmake and "panel_transport.cpp" not in cmake and "WIN32_EXECUTABLE ON" in cmake
     assert 'set(FILAIRE_TIERS "" CACHE PATH' in cmake and '"${FILAIRE_TIERS}/imgui/backends/imgui_impl_sdlrenderer3.cpp"' in cmake and "find_package(Threads REQUIRED)" in cmake
-    strict(d, *TIERS_EN_TETES, only=("main.cpp", "face_Main.cpp", "fl_ihm_page.cpp", "desktop_transport.cpp"))
+    strict(d, *TIERS_EN_TETES, *MACROS.split(), only=("main.cpp", "face_Main.cpp", "fl_ihm_page.cpp", "desktop_transport.cpp"))
     # Le runtime copié est celui de l'outil.
     for nom in ("desktop_transport.cpp", "desktop_transport.h", "fl_desktop.h"):
         assert lit(d, "build", "gen", nom) == lit(ROOT, "resources", nom), nom
@@ -398,9 +400,8 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
                         "-Wl,--unresolved-symbols=ignore-all", "-o", banc], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     lignes = subprocess.run([banc, TIERS], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
-    macros = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_USE_WCHAR32"
     en_tetes = "-I <tiers>/imgui -I <tiers>/imgui/backends -I <tiers>/sdl3/include"
-    commun = f"-std=c++17 -O2 {macros} {en_tetes}"
+    commun = f"-std=c++17 -O2 {MACROS} {en_tetes}"
     windows = "-lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32"
     cache = "C:/Users/moi/AppData/Local/Filaire/Tiers"
     msvc = ("La fenêtre de bureau ne se compile pas encore avec {} : Filaire livre SDL3 compilée pour MinGW-w64 (g++ ou clang++, 64 bits). Choisissez ce compilateur, ou la "
@@ -434,7 +435,7 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
         "dossier|sources|" + " ".join("<tiers>/imgui/" + x for x in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp",
                                                                       "backends/imgui_impl_sdlrenderer3.cpp")),
         "dossier|en-têtes|<tiers>/imgui <tiers>/imgui/backends <tiers>/sdl3/include",
-        "dossier|macros|" + macros.replace("-D", ""),
+        "dossier|macros|" + MACROS.replace("-D", ""),
         "dossier|cache|/poste/cache",
         "dossier vide|" + sans_tiers,
         "cible|x86_64-w64-mingw32|mingw-x86_64", "cible|x86_64-w64-windows-gnu|mingw-x86_64", "cible|aarch64-w64-mingw32|mingw-aarch64", "cible|x86_64-pc-windows-msvc|", "cible|x64|",
@@ -445,7 +446,7 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
         *plan("un autre g++", dossiers["un autre g++"]),
         *plan("clang++ de MinGW", dossiers["clang++ de MinGW"]),
         "sans cache|projet|-std=c++17 -fwrapv -O2 -I gen -c gen/main.cpp -o obj/release/main.o",
-        f"sans cache|projet|-std=c++17 -fwrapv -O2 -I gen {macros} {en_tetes} -c gen/desktop_transport.cpp -o obj/release/desktop_transport.o",
+        f"sans cache|projet|-std=c++17 -fwrapv -O2 -I gen {MACROS} {en_tetes} -c gen/desktop_transport.cpp -o obj/release/desktop_transport.o",
         f"sans cache|partagé|{commun} -c <tiers>/imgui/imgui.cpp -o obj/tiers/imgui.o",
         f"sans cache|partagé|{commun} -c <tiers>/imgui/imgui_draw.cpp -o obj/tiers/imgui_draw.o",
         f"sans cache|lien|-o bin/Banc.exe obj/release/main.o obj/release/desktop_transport.o obj/tiers/imgui.o obj/tiers/imgui_draw.o <tiers>/sdl3/mingw-x86_64/libSDL3.a -static -mwindows {windows}",
@@ -4704,29 +4705,49 @@ def test_la_taille_d_un_element_suit_ses_lettres(tout, ecran, tmp_path):
 REGULIERES = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/opentype/inter/Inter-Regular.otf"]
 
 
-def police_renommee(source, cible, famille, graisse=None):
-    """Une copie d'un fichier de police sous un autre nom de famille : sa table « name » récrite — la famille (nom 1) et
-    le style « Regular » (nom 2), pour Windows, en UTF-16 —, sa graisse changée dans sa table « OS/2 » si on en dit une ;
-    le reste tel quel. Les sommes de contrôle ne sont pas refaites : ni la fenêtre ni Dear ImGui ne les lisent."""
+def police_refaite(source, cible, autres):
+    """Une copie d'un fichier de police dont certaines tables changent : autres dit, pour chacune, ce que devient son contenu.
+    Les sommes de contrôle ne sont pas refaites : ni la fenêtre ni Dear ImGui ne les lisent."""
     with open(source, "rb") as f:
         d = f.read()
     nombre, = struct.unpack_from(">H", d, 4)
+    entrees, corps, debut = b"", b"", 12 + 16 * nombre
+    for k in range(nombre):
+        nom, somme, ou, longueur = struct.unpack_from(">4sIII", d, 12 + 16 * k)
+        donnees = d[ou:ou + longueur]
+        if nom.decode() in autres:
+            donnees = autres[nom.decode()](donnees)
+        entrees += struct.pack(">4sIII", nom, somme, debut + len(corps), len(donnees))
+        corps += donnees + b"\0" * (-len(donnees) % 4)
+    with open(cible, "wb") as f:
+        f.write(d[:12] + entrees + corps)
+
+
+def police_renommee(source, cible, famille, graisse=None):
+    """Une copie d'un fichier de police sous un autre nom de famille : sa table « name » récrite — la famille (nom 1) et
+    le style « Regular » (nom 2), pour Windows, en UTF-16 —, sa graisse changée dans sa table « OS/2 » si on en dit une."""
     noms = [(1, famille.encode("utf-16-be")), (2, "Regular".encode("utf-16-be"))]
     table, place = struct.pack(">HHH", 0, len(noms), 6 + 12 * len(noms)), 0
     for numero, texte in noms:
         table += struct.pack(">HHHHHH", 3, 1, 0x409, numero, len(texte), place)
         place += len(texte)
     table += b"".join(texte for _, texte in noms)
-    entrees, corps, debut = b"", b"", 12 + 16 * nombre
-    for k in range(nombre):
-        nom, somme, ou, longueur = struct.unpack_from(">4sIII", d, 12 + 16 * k)
-        donnees = table if nom == b"name" else d[ou:ou + longueur]
-        if nom == b"OS/2" and graisse:
-            donnees = donnees[:4] + struct.pack(">H", graisse) + donnees[6:]
-        entrees += struct.pack(">4sIII", nom, somme, debut + len(corps), len(donnees))
-        corps += donnees + b"\0" * (-len(donnees) % 4)
-    with open(cible, "wb") as f:
-        f.write(d[:12] + entrees + corps)
+    autres = {"name": lambda _: table}
+    if graisse:
+        autres["OS/2"] = lambda d: d[:4] + struct.pack(">H", graisse) + d[6:]
+    police_refaite(source, cible, autres)
+
+
+def police_aux_signes(source, cible, signes):
+    """Une copie d'un fichier de police qui n'a que ces caractères. signes : celui dont chacun prend le dessin."""
+    def cmap(d):
+        tables = [struct.unpack_from(">HHI", d, 4 + 8 * k) for k in range(struct.unpack_from(">H", d, 2)[0])]
+        ou = next(o for plateforme, codage, o in tables if (plateforme, codage) == (3, 10))
+        groupes = [struct.unpack_from(">III", d, ou + 16 + 12 * k) for k in range(struct.unpack_from(">I", d, ou + 12)[0])]
+        lignes = b"".join(struct.pack(">III", ord(c), ord(c), next(g + ord(x) - a for a, b, g in groupes if a <= ord(x) <= b)) for c, x in sorted(signes.items()))
+        return struct.pack(">HHHHI", 0, 1, 3, 10, 12) + struct.pack(">HHIII", 12, 0, 16 + len(lignes), 0, len(signes)) + lignes
+
+    police_refaite(source, cible, {"cmap": cmap})
 
 
 def polices_d_essai(dossier):
@@ -5052,6 +5073,73 @@ def test_un_emoji(tout, ecran, tmp_path):
     image, papier = p.image("a"), p.image("a").pixel(4, 300)
     encre = {nom: {(i, j) for i in range(60) for j in range(50) if image.pixel(20 + 100 * k + i, 320 + j) != papier} for k, nom in enumerate(signes)}
     assert len(encre["absent"]) > 40 and encre["inconnu"] == encre["absent"] and encre["present"] != encre["absent"], {n: len(x) for n, x in encre.items()}
+
+
+@a_l_ecran
+def test_ce_qui_ne_se_dessine_pas(tout, ecran, tmp_path):
+    """« ⚠️ », comme le clavier d'émojis de Windows l'écrit, est un triangle suivi d'un caractère invisible ; un texte copié d'une
+    page peut porter un joint, une marque de sens, une césure facultative. Une page n'en montre rien, même dans une police qui les
+    dessine ; la fenêtre mettait « � » à leur place, ou les dessinait — vu sur le PC de l'utilisateur, le 30 décembre. Et une
+    espace que sa police n'a pas ne se prend pas dans une autre, aux lettres plus larges : la fine insécable de « 1 234 » vaut
+    la moitié de l'espace de la police, celle des chiffres leur largeur, les autres la part du corps que dit Unicode. La teinte
+    d'un émoji, qu'une page mêle à l'émoji, ne s'y voit pas non plus : la fenêtre n'a pas ses couleurs.
+
+    Les deux polices d'ici n'ont que l'ASCII et trois de ces caractères, qu'elles dessinent, comme Segoe UI les siens. Un texte
+    qui porte tout cela et le même sans rien font la même image, au point près et à deux tons : libellé, bouton, champ, texte de
+    plusieurs lignes, case de tableur. La valeur, elle, garde ce qu'on y a tapé. Les largeurs sont celles qu'une page de
+    Chromium donne à ces mêmes polices."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai fait ses copies")
+    signes = {**{chr(c): chr(c) for c in range(32, 127)}, "\u200d": "+", "\u200e": "|", "\u00ad": "-"}
+    police_aux_signes(REGULIERES[0], str(tmp_path / "nue.ttf"), signes)
+    police_aux_signes(FIXE, str(tmp_path / "nue_fixe.ttf"), signes)
+    porte = "!\ufe0f a\u200bb\u200dc\u2060d\ufeffe\u00adf\u200eg\U0001f3fdh"
+    # Deux façons de faire la même largeur : deux fines et une espace, cinq cinquièmes et un cadratin… ; en chasse fixe, celle
+    # d'un chiffre ou d'un point.
+    espaces = [("\u202f" * 2, " "), ("\u2009" * 5, "\u2003"), ("\u200a" * 8, "\u2002"), ("\u2006" * 3, "\u2005" * 2), ("\u2004" * 3, "\u3000"), ("\u205f" * 9, "\u2001" * 2),
+               ("\u2007\u2008", "  ")]
+
+    def image(nom, texte, cote):
+        elements = [
+            {"id": "libelle", "kind": "label", "text": texte, "x": 20, "y": 90, "size": 22, "bold": False},
+            {"id": "gras", "kind": "label", "text": texte, "x": 240, "y": 90, "size": 22},
+            {"id": "chiffres", "kind": "label", "text": texte, "x": 460, "y": 90, "size": 22, "font": "mono", "bold": False},
+            {"id": "bouton", "kind": "button", "var": "a_marche", "text": texte, "x": 680, "y": 90, "w": 180},
+            {"id": "mot", "kind": "text", "var": "a_mot", "x": 20, "y": 150, "w": 200},
+            {"id": "notes", "kind": "text", "var": "a_notes", "x": 240, "y": 150, "w": 200, "lines": 3},
+            {"id": "mots", "kind": "table", "var": "a_mots", "x": 460, "y": 150, "w": 200, "h": 170},
+        ] + [{"id": f"espace{k}", "kind": "label", "text": "1" + paire[cote] + "2", "x": 20 + 120 * k, "y": 360, "size": 30, "font": "mono" if k == 6 else "sans", "bold": False} for k, paire in enumerate(espaces)]
+        elements += [{"id": "accoles", "kind": "label", "text": "12", "x": 20, "y": 420, "size": 30, "bold": False}, {"id": "cadratin", "kind": "label", "text": "1\u20032", "x": 160, "y": 420, "size": 30, "bold": False}]
+        p = joue(ecran, tmp_path / nom, tout.exe, f"""
+            attendre:300
+            clic:mot
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Entrée
+            clic:notes
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Tab
+            double:mots/1/0
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Entrée
+            attendre:300
+            etat:a
+            capture:a
+            fermer
+        """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": str(tmp_path / "nue.ttf"), "FILAIRE_BUREAU_POLICE_GRAS": str(tmp_path / "nue.ttf"), "FILAIRE_BUREAU_POLICE_FIXE": str(tmp_path / "nue_fixe.ttf")})
+        assert p.code == 0, p.erreurs
+        return p.etat("a"), p.image("a")
+
+    (etat, avec), (nu, sans) = image("avec", porte, 0), image("sans", "! abcdefgh", 1)
+    assert etat["said"]["mot"] == porte and etat["said"]["notes"] == porte and nu["said"]["mot"] == "! abcdefgh" and etat["faces"]["mono"] == "nue_fixe.ttf", (etat["said"], etat["faces"])
+    points = [(x, y, avec.pixel(x, y), sans.pixel(x, y)) for y in range(avec.h) for x in range(avec.l)]
+    ecarts = [p for p in points if max(abs(a - b) for a, b in zip(p[2], p[3])) > 2]
+    assert ecarts == [], (len(ecarts), ecarts[:6])
+    papier = avec.pixel(4, 410)
+    fin = {x: max(i for i in range(100) if any(avec.pixel(x + i, j) != papier for j in range(420, 460))) for x in (20, 160)}
+    assert abs(fin[160] - fin[20] - 30) <= 1, fin   # un cadratin : le corps, trente points
 
 
 # ----------------------------------------------------------------------------------------------------------------------
