@@ -2403,6 +2403,15 @@ un vrai Windows, ni avant ni après.
   revenait pas en rejouant l'essai ; il est revenu une fois sur vingt-cinq dès que la machine a été chargée, et une copie
   instrumentée du runtime a montré un fil créé qui ne partait jamais : un défaut de la bibliothèque de fils de MinGW-w64.
   « C'est Wine » se prouve comme le reste.
+- **L'ordre des essais compte, sous Wine.** Le bureau de ce Windows prend l'écran de la première commande qui l'a fait
+  démarrer, et le garde tant que des programmes s'y suivent : démarré par une commande sans écran, il n'ouvre la fenêtre
+  de personne (« Couldn't create window »). `tests/test_windows.py` passait dans son ordre ordinaire ; partagée en trois
+  pour aller plus vite, la suite a échoué une fois, puis à chaque fois dans cet ordre-là. Un programme à qui un essai
+  donne un écran part maintenant dans un Windows neuf (`windows_neuf`).
+- **Un essai écrit un fichier de projet d'un coup.** Les aides des essais vidaient puis récrivaient un fichier de projet
+  pendant que l'éditeur, ouvert sur lui, le vérifiait. Mesuré : 489 vérifications sur 1 623 lisaient un fichier vide, et
+  une erreur « JSON invalide » s'est montrée à la fin d'un essai qui n'y était pour rien. Elles passent maintenant par
+  `ecrit()` (`tests/harness.py`), qui écrit à côté puis remplace : aucune sur 1 203 ensuite.
 - **Une touche qui recharge une page se tient jusqu'à son retour.** `press("F5")` dans la page de l'aperçu d'une vue
   n'a pas rendu la main, une fois, dans une passe du lot « ranger » : trente secondes, et l'essai échouait. Rejoué
   seul, il passait douze fois sur douze, et sa suite six fois sur six ; soixante fois de suite dans un même navigateur,
@@ -2441,7 +2450,7 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Dix-sept suites écrivent un VI « au format à venir » (53 aujourd'hui) :
+  pas reste lisible par la version d'avant. Dix-huit suites écrivent un VI « au format à venir » (54 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
@@ -2451,7 +2460,8 @@ un vrai Windows, ni avant ni après.
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
-  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté (700 px).
+  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px).
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -2462,9 +2472,9 @@ un vrai Windows, ni avant ni après.
   47 : une fois réunis, il en faut 48, et git laisse 47 sans signaler de conflit. Au report des lots 3 à 5 sur `main`,
   des comptes d'exemples étaient faux ainsi dans deux essais et dans ce document. Après une réunion, chercher aussi les
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
-  seize essais qui écrivent le format à venir.
+  essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (53
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (54
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au

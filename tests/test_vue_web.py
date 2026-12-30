@@ -19,7 +19,7 @@ import time
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_arrays import strict
 from test_core import cli, program_output
 from test_face_avant import ECHOS, TYPES, boucle, echo, genere, projet
@@ -41,8 +41,7 @@ def choisit(d, vue="principale", kind="web", fmt=2):
         manifeste = json.load(f)
     manifeste["format"] = fmt
     manifeste["ihm"] = {"kind": kind, "view": vue}
-    with open(chemin, "w", encoding="utf-8") as f:
-        json.dump(manifeste, f, ensure_ascii=False)
+    ecrit(chemin, manifeste)
     return d
 
 
@@ -52,13 +51,11 @@ def vue(d, modele=MODELE, fichiers=None, nom="principale", choisie=True):
     dossier = os.path.join(d, "ihm", nom)
     os.makedirs(dossier, exist_ok=True)
     if modele is not None:
-        with open(os.path.join(dossier, "vue.ihm.json"), "w", encoding="utf-8") as f:
-            f.write(modele if isinstance(modele, str) else json.dumps(modele, ensure_ascii=False))
+        ecrit(os.path.join(dossier, "vue.ihm.json"), modele)
     for chemin, contenu in ({"index.html": PAGE} if fichiers is None else fichiers).items():
         cible = os.path.join(dossier, *chemin.split("/"))
         os.makedirs(os.path.dirname(cible), exist_ok=True)
-        with open(cible, "wb") as f:
-            f.write(contenu.encode("utf-8") if isinstance(contenu, str) else contenu)
+        ecrit(cible, contenu)
     return choisit(d, nom) if choisie else d
 
 

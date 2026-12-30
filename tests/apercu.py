@@ -1377,16 +1377,16 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         print("capture sautée : docs/vue-bureau-tableur.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
     else:
         dossier = "/tmp/filaire/devis-bureau"
-        projet = os.path.join(dossier, "DemoVueTableur")
-        if os.path.isdir(projet):
-            shutil.rmtree(projet)
-        shutil.copytree(os.path.join(ROOT, "examples", "DemoVueTableur"), projet)
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+        copie = os.path.join(dossier, "DemoVueTableur")
+        if os.path.isdir(copie):
+            shutil.rmtree(copie)
+        shutil.copytree(os.path.join(ROOT, "examples", "DemoVueTableur"), copie)
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
             modele = json.load(f)
         modele["window"]["kind"] = "desktop"
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
             json.dump(modele, f, ensure_ascii=False, indent=2)
-        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, projet], capture_output=True, text=True, timeout=900)
+        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, copie], capture_output=True, text=True, timeout=900)
         assert compile_.returncode == 0, compile_.stdout + compile_.stderr
         with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join([
@@ -1395,7 +1395,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
                 "capture:" + os.path.join(dossier, "fenetre.bmp"),
                 "touche:Échap", "clic:arreter"]) + "\n")                                                  # la boucle finit, et la fenêtre se ferme
         joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
-                               os.path.join(projet, "build", "bin", "DemoVueTableur")], capture_output=True, text=True, timeout=180,
+                               os.path.join(copie, "build", "bin", "DemoVueTableur")], capture_output=True, text=True, timeout=180,
                               env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
         assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
         out = os.path.join(ROOT, "docs", "vue-bureau-tableur.png")

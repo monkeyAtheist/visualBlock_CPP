@@ -13,7 +13,7 @@ import json
 import os
 import shutil
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_arrays import strict
 from test_bibliotheque import manifeste
 from test_code import code
@@ -48,8 +48,7 @@ SOURCES = ("face_Main_main.cpp", "face_Main.cpp", "vi_Mesurer.cpp", "fl_globals.
 
 def globales(d, variables=None):
     """Donne au projet ses variables globales (globals.json)."""
-    with open(os.path.join(d, "globals.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 1, "variables": GLOBALES if variables is None else variables}, f, ensure_ascii=False)
+    ecrit(os.path.join(d, "globals.json"), {"format": 1, "variables": GLOBALES if variables is None else variables})
     return d
 
 

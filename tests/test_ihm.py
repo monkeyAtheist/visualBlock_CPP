@@ -19,7 +19,7 @@ import time
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_core import cli, node, program_output, wire
 from test_arrays import strict
 from test_face_avant import attend_etat, boucle, genere, projet
@@ -45,8 +45,7 @@ def avec_ihm(d, ihm, vi="Main"):
     with open(chemin, encoding="utf-8") as f:
         data = json.load(f)
     data.setdefault("panel", {})["ihm"] = ihm
-    with open(chemin, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
+    ecrit(chemin, data)
     return d
 
 

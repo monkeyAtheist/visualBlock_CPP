@@ -23,6 +23,17 @@ def chromium_des_essais():
     return os.environ.get("FILAIRE_CHROMIUM") or None
 
 
+def ecrit(chemin, contenu):
+    """Écrit un fichier d'un projet d'essai — un texte, des octets, ou ce qui s'enregistre en JSON — d'un seul coup, comme le
+    fait l'outil (writeFile, src/util.cpp). L'éditeur resté ouvert sur ce projet le relit quand il veut : il ne doit pas le
+    trouver à moitié écrit."""
+    if not isinstance(contenu, (str, bytes)):
+        contenu = json.dumps(contenu, ensure_ascii=False)
+    with open(chemin + ".tmp", "wb") as f:
+        f.write(contenu.encode("utf-8") if isinstance(contenu, str) else contenu)
+    os.replace(chemin + ".tmp", chemin)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

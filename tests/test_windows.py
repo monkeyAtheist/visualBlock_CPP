@@ -150,8 +150,19 @@ def texte(octets):
     return octets.decode("utf-8").replace("\r\n", "\n")
 
 
+def windows_neuf(env):
+    """Arrête ce Windows ; le programme suivant le fait repartir. Son bureau (explorer.exe) garde l'écran de qui l'a fait
+    démarrer tant que des programmes s'y suivent : démarré par une commande sans écran, il n'ouvrirait la fenêtre de personne
+    (« Couldn't create window », selon l'ordre où les essais se jouent)."""
+    if SERVEUR:
+        subprocess.run([SERVEUR, "-k"], env=env, timeout=60, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def wine(env, exe, *args, cwd=None, entree=None, delai=60, **plus):
-    """Exécute un programme de Windows jusqu'à sa fin : (code, sortie, erreurs)."""
+    """Exécute un programme de Windows jusqu'à sa fin : (code, sortie, erreurs). Un programme à qui on donne un écran
+    (DISPLAY) part dans un Windows neuf, qui prend cet écran."""
+    if "DISPLAY" in plus:
+        windows_neuf(env)
     r = subprocess.run([WINE, exe, *args], cwd=cwd, input=entree.encode("utf-8") if entree is not None else None, stdin=None if entree is not None else subprocess.DEVNULL,
                        capture_output=True, timeout=delai, env={**env, **plus})
     return r.returncode, texte(r.stdout), texte(r.stderr)
