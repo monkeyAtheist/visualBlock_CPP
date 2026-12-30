@@ -1822,9 +1822,11 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   gap: 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  padding: 0 8px 0 4px;
+  padding: 0 46px 0 4px;   /* le bouton qui replie, à droite, ne change pas de place */
   min-height: 30px;
+  position: relative;
 }
+#fold-dock { position: absolute; top: 1px; right: 8px; }
 .dock-tabs { display: flex; }
 .dock-tabs button {
   border: 0;
@@ -1848,11 +1850,13 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   border-radius: 2px;
 }
 
-.dock-tabs, #fold-dock { flex: none; }
-/* Un volet étroit serre ses onglets : la place reste aux outils de celui qu'on regarde. */
-.dock-head { container-type: inline-size; }
-@container (max-width: 540px) { .dock-tabs button { padding: 6px 6px 4px; font-size: 11.5px; } }
-#dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+.dock-tabs { flex: none; }
+/* Un volet étroit serre ses onglets : la place reste aux outils de celui qu'on regarde. Trop étroit encore, ils passent dessous. */
+.dock-head { container-type: inline-size; flex-wrap: wrap; row-gap: 0; }
+@container (max-width: 660px) { .dock-tabs button { padding: 6px 6px 4px; font-size: 11.5px; } }
+#dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; min-height: 29px; }
+#dock-tools:empty { min-height: 0; }
+#dock-tools:has(.args, .file-tabs) { flex-basis: 180px; }   /* ce champ et cette liste se serrent jusque-là */
 #dock-tools > button { flex: none; }
 .tool-field { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--slate); font-size: 12px; white-space: nowrap; }
 .tool-field > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

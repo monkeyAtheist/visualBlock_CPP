@@ -2484,6 +2484,8 @@ depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la 
 programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL dans son programme cible
 (`tests/test_windows.py`). Par un script à
 part, sur un écran virtuel : un programme à fenêtre de bureau, qui répond pendant l'arrêt.
+Trouvé par un de ces essais, machine chargée, et corrigé : F5 pressé aussitôt après un changement du projet — la ligne de
+commande, une option, une variable globale, un type, une macro — pouvait partir avec ce qu'il y avait avant.
 **Pas vérifié** : un vrai Windows, Edge, MSVC.
 **Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
 valeur se lit, elle ne se change pas ; un projet C/C++ sans diagramme ne se débogue pas. Compilé avec

@@ -283,6 +283,11 @@ def test_banc_en_direct(app):
     expect(page.locator("#face-state")).to_have_text("Arrêté")
     expect(page.locator("#face-run")).to_be_enabled()
     assert int(lu(page, "v10")) >= 1
+    # Ctrl+R pressé deux fois de suite ne le lance qu'une fois, et ses commandes agissent.
+    page.evaluate("for (let k = 0; k < 2; k++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }))")
+    expect(page.locator("#face-state")).to_have_text("En cours…", timeout=60000)
+    item(page, "v5").locator(".fe-key").click()
+    expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
 def test_sous_vi_de_l_exemple_et_en_continu(app):

@@ -34,7 +34,13 @@ def ouvre(srv, page, faire=banc, vi="Main"):
     expect(page.locator(".tree-row.project.current")).to_have_attribute("data-project", nom)
     open_vi(page, vi, nom)
     # Combien de fois l'éditeur a montré un lieu : à chaque arrêt, une fois le bon VI affiché et la feuille au bon endroit.
-    page.evaluate("import('/js/events.js').then(({ on }) => { window.lieux = 0; on('debug-place', () => { window.lieux++; }); })")
+    # Et combien de programmes il a lancés.
+    page.evaluate("""Promise.all([import('/js/events.js'), import('/js/store.js')]).then(([{ on }, { S }]) => {
+        let tache = null;
+        window.lieux = window.lances = 0;
+        on('debug-place', () => { window.lieux++; });
+        on('job', () => { if (S.job.running && S.job !== tache) { tache = S.job; window.lances++; } });
+    })""")
     return d
 
 
@@ -89,7 +95,10 @@ def arrete(page, geste):
 
 
 def fini(page):
+    """Le programme a fini. Juste après F5, « Exécuter » se lit encore : il faut d'abord qu'il soit parti."""
+    page.wait_for_function("(window.lances ?? 1) > (window.finis ?? 0)", timeout=60000)      # une page rechargée n'en a vu partir aucun
     expect(page.locator(LIBELLE)).to_have_text("Exécuter", timeout=60000)
+    page.evaluate("window.finis = window.lances ?? 1")
 
 
 def ici(page):
@@ -173,11 +182,15 @@ def test_pose_juste_avant_ou_pendant_la_compilation(app):  # noqa: F811
 
 
 def test_pas_a_pas_dans_un_sous_vi(app):  # noqa: F811
-    """F10 sans programme en cours le lance et l'arrête à son premier bloc. F11 entre dans le sous-VI, dont le diagramme
-    s'ouvre ; la pile des appels mène à l'appelant, où le bloc qui appelle est marqué ; Maj+F11 en sort."""
+    """F10 sans programme en cours le lance et l'arrête à son premier bloc ; pressé trois fois de suite, il ne le lance qu'une
+    fois. F11 entre dans le sous-VI, dont le diagramme s'ouvre ; la pile des appels mène à l'appelant, où le bloc qui appelle est
+    marqué ; Maj+F11 en sort."""
     srv, page = app
     ouvre(srv, page)
-    arrete(page, "F10")
+    lances = []
+    page.on("request", lambda r: lances.append(r.url) if r.url.endswith("/api/build") else None)
+    arrete(page, lambda: [page.keyboard.press("F10") for _ in range(3)])
+    assert len(lances) == 1
     expect(page.locator("#chk-debug")).to_be_checked()
     vus = [ici(page)]
     while vus[-1] != [["now", "n3"]]:

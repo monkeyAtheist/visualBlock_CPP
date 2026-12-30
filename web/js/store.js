@@ -1171,14 +1171,20 @@ async function readyToRun(project) {
   await Promise.all(waits);
 }
 
+// Un programme se compile ou tourne, ou va partir : d'un lancement demandé à la réponse de l'outil, un second ne compte pas (F10
+// pressé deux fois de suite).
+let asking = false;
+export const launching = () => S.job.running || asking;
+
 // force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation. project : le projet actif, ou celui dont
 // on regarde les options. pause : le programme, compilé avec « Débogage », s'arrête à son premier bloc.
 export async function build(run, force = false, project = activeProject(), pause = false) {
-  if (S.job.running) return;
+  if (launching()) return;
   if (!project) {
     toast('Ce workspace ne contient aucun projet à compiler.', 'error');
     return;
   }
+  asking = true;
   try {
     if (run) await saveRunArgs(project);
     await readyToRun(project);
@@ -1204,6 +1210,8 @@ export async function build(run, force = false, project = activeProject(), pause
   } catch (err) {
     emit('console', { k: 'err', t: err.message });
     reportError(err);
+  } finally {
+    asking = false;
   }
 }
 
@@ -1211,8 +1219,9 @@ export async function build(run, force = false, project = activeProject(), pause
 // de ses commandes (values, par identifiant de variable ; latched : les boutons armés ; traced : les indicateurs dont il
 // garde chaque écriture, pour un graphe déroulant, et combien). Rend vrai s'il est parti.
 export async function buildFace(doc, values, latched, traced = {}, force = false) {
-  if (S.job.running) return false;
+  if (launching()) return false;
   const project = doc.project;
+  asking = true;
   try {
     await readyToRun(project);
     emit('console-clear');
@@ -1242,6 +1251,8 @@ export async function buildFace(doc, values, latched, traced = {}, force = false
     emit('console', { k: 'err', t: err.message });
     reportError(err);
     return false;
+  } finally {
+    asking = false;
   }
 }
 
