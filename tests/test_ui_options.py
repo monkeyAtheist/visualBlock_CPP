@@ -320,18 +320,20 @@ def test_lancer_pendant_que_ca_s_ecrit(app):
     lu = {nom: json.load(open(os.path.join(srv.workspace, "Demo", nom + ".json"), encoding="utf-8")) for nom in ("project", "globals", "types", "macros")}
     assert lu["project"]["run"] == {"args": "--x=3"} and lu["project"]["build"] == {"defines": ["NEUF=1"]}
     assert "neuve" in str(lu["globals"]) and "Neuf" in str(lu["types"]) and "NEUVE" in str(lu["macros"])
-    # Une copie, un changement de nom attendent de même : la ligne de commande, une option.
+    # Une copie, un changement de nom attendent de même : une option, la ligne de commande qu'on vient de taper, les deux.
     page.evaluate("""async () => {
         const store = await import('/js/store.js');
-        for (const [geste, nom] of [['duplicateProject', 'Copie'], ['renameProject', 'Banc']]) {
-            store.setRunArgs('Demo', '--' + nom);
-            store.saveRunArgs('Demo');
-            store.changeOptions('Demo', { 'build.name': nom.toLowerCase() });
-            await store[geste]('Demo', nom);
-        }
+        store.changeOptions('Demo', { 'build.name': 'neuf' });
+        await store.duplicateProject('Demo', 'Copie');
+        store.setRunArgs('Demo', '--x=4');
+        await store.duplicateProject('Demo', 'Autre');
+        store.setRunArgs('Demo', '--x=5');
+        store.saveRunArgs('Demo');
+        store.changeOptions('Demo', { 'build.name': 'banc' });
+        await store.renameProject('Demo', 'Banc');
     }""")
-    for nom in ("Copie", "Banc"):
-        assert manifeste(srv, nom)["run"] == {"args": "--" + nom} and manifeste(srv, nom)["build"]["name"] == nom.lower()
+    lu = {nom: manifeste(srv, nom) for nom in ("Copie", "Autre", "Banc")}
+    assert [(m["build"]["name"], m["run"]["args"]) for m in lu.values()] == [("neuf", "--x=3"), ("neuf", "--x=4"), ("banc", "--x=5")]
 
 
 def test_f5_prend_ce_qu_on_tape(app):

@@ -2513,12 +2513,12 @@ rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'e
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
 (`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 124 essais) ; les 57 exemples et leurs VI
 exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
-programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. Environ cent
-quatre-vingts fautes posées exprès dans le code neuf, une à la fois : les essais les voient toutes, dont une quarantaine
-depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la vitesse, la mémoire ou rien. **Sous Wine** : le banc du
-programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL dans son programme cible
-(`tests/test_windows.py`). Par un script à
-part, sur un écran virtuel : un programme à fenêtre de bureau, qui répond pendant l'arrêt.
+programmes mis en débogage, même comportement ; les 101 suites de l'éditeur, 917 essais, sur une copie figée où les chantiers
+du jour étaient réunis. Environ deux cent vingt fautes posées exprès dans le code neuf, une à la fois : les essais les voient
+toutes, dont une quarantaine depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la vitesse, la mémoire
+ou rien. **Sous Wine** : le banc du programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL
+dans son programme cible (`tests/test_windows.py`). Par un script à part, sur un écran virtuel : un programme à fenêtre de
+bureau, qui répond pendant l'arrêt.
 Trouvé par un de ces essais, machine chargée, et corrigé : F5 pressé aussitôt après un changement du projet — la ligne de
 commande, une option, une variable globale, un type, une macro — pouvait partir avec ce qu'il y avait avant.
 **Pas vérifié** : un vrai Windows, Edge, MSVC.
