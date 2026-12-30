@@ -2366,7 +2366,8 @@ ni le format des VI ; `project.json` d'un projet textuel est au format 3.
 - **les 99 suites de l'éditeur**, deux fois en entier, sur des copies figées. La première passe, 884 essais avec les suites
   du cœur que le lot touche, en a vu six échouer, compris et corrigés. La seconde, sur l'arbre réuni avec la nouvelle
   disposition des pages : 106 suites, 939 essais, un échec, dans un essai qui lisait un tableau pendant qu'il se redessinait,
-  réparé ; les quinze suites que les derniers changements touchent ont été rejouées ;
+  réparé. Les changements d'après, dont la dernière reprise de cette disposition, ont fait rejouer une trentaine de suites :
+  aucun échec ;
 - **les suites du cœur** qui compilent, lancent ou lisent un projet : une cinquantaine, 600 essais ; un échec, un essai qui
   écrivait un projet « au format à venir » au numéro devenu le nôtre ;
 - **sous Wine** : `tests/test_windows.py`, 32 essais, un échec, venu de `main` (ci-dessous), réparé et rejoué ;
@@ -2401,7 +2402,8 @@ sa ligne, dans un projet textuel comme dans un projet à diagrammes ; l'environn
 fois la même variable (`tests/test_processus.py`). Dans `main` : l'essai de la fenêtre de bureau sous Wine compilait sans une
 macro que la fenêtre demande depuis la PR 30. Dans le lot : un dossier laissé hors du programme lui donnait encore ses
 en-têtes ; F12 sur une variable d'une déclaration à plusieurs noms, ou d'un `for`, n'y menait pas ; les gestes faits au tout
-début d'un fichier dont la première ligne est vide portaient sur la deuxième.
+début d'un fichier dont la première ligne est vide portaient sur la deuxième ; dans « Garder un extrait », Échap fermait la
+boîte, et perdait le code, quand il ne devait fermer que la complétion.
 
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows et le g++ 16.1 de l'utilisateur ; MSVC, dont les
 lignes de commande et les messages ne sont lus qu'à travers un faux ; Firefox ; un écran tactile ; les fiches de Qt, et celles
