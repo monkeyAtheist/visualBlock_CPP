@@ -109,6 +109,10 @@ def test_chercher_dans_le_fichier(feuille):
     reviennent au début. La casse, le mot entier, une expression régulière et sa faute. Échap laisse la place trouvée choisie."""
     page, _ = feuille
     compte = page.locator('[data-key="find-count"]')
+    page.keyboard.press("F3")                                          # rien n'a encore été cherché : la barre s'ouvre
+    expect(page.locator('[data-key="find-text"]')).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator('[data-key="find-text"]')).to_be_hidden()
     page.keyboard.press("Control+f")
     expect(page.locator('[data-key="find-text"]')).to_be_focused()
     page.keyboard.type("point")
@@ -218,6 +222,11 @@ def test_chercher_dans_tout_le_projet(feuille):
     assert {nom: lu(dossier, nom) for nom in avant} == avant
     assert texte(page) == CALCUL
     expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    # Un autre programme a changé un fichier fermé : Entrée relit le projet.
+    with open(os.path.join(dossier, "capteurs", "sonde.h"), "a", encoding="utf-8") as f:
+        f.write("int sonde(double v);\n")
+    page.locator('[data-key="ps-text"]').press("Enter")
+    expect(etat).to_have_text("5 résultats dans 4 fichiers")
 
 
 def test_defaire_laisse_un_fichier_change_depuis(feuille):

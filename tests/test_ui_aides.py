@@ -353,6 +353,8 @@ def test_des_caracteres(page):
     expect(fiche(page, "aid-values")).to_have_value("0xC3, 0x89, 0x74, 0xC3, 0xA9")
     fiche(page, "aid-encoding").select_option("ansi")
     expect(fiche(page, "aid-values")).to_have_value("0xC9, 0x74, 0xE9")
+    fiche(page, "aid-separator").select_option("; ")
+    expect(fiche(page, "aid-values")).to_have_value("0xC9; 0x74; 0xE9")
     fiche(page, "aid-values").fill("72, 'i' 0x21")
     expect(fiche(page, "aid-text")).to_have_value("Hi!")
     fiche(page, "aid-values").fill("72, zz")
@@ -375,6 +377,11 @@ def test_des_caracteres(page):
     va(page, "FF8800")
     page.locator(".aid-table > button").first.click()
     assert '"#\\tFF8800"' in texte(page)
+    # Au-delà des 128 premiers, ceux de Windows-1252.
+    fiche(page, "aid-find").fill("")
+    expect(page.locator(".aid-table > button")).to_have_count(128)
+    fiche(page, "aid-more").check()
+    expect(page.locator(".aid-table > button")).to_have_count(256)
 
 
 # --- les gestes ------------------------------------------------------------------------------------------------------------------
