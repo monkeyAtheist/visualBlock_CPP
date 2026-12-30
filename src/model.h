@@ -702,6 +702,7 @@ struct View {
     Json window;
     std::vector<ViewVar> vars;           // « vars » : les variables locales liées, et leur rôle
     std::vector<ViewFile> files;         // les fichiers que le programme servira, triés ; le modèle n'en est pas
+    std::string digest;                  // l'empreinte du texte d'où vient ce modèle (contentDigest) ; vide : il ne vient pas du disque
     std::vector<std::string> problems;   // ce qui empêche de s'en servir : le dossier manque, le modèle ne se lit pas…
     std::vector<std::string> remarks;    // ce qui y a été écarté, sans l'empêcher
 };

@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,6 +23,7 @@ import urllib.request
 import pytest
 
 from harness import ROOT, Server
+from harness import ecrit as pose   # « ecrit » nomme ici, dans plusieurs essais, ce que l'outil a écrit
 from test_arrays import strict
 from test_core import cli
 from test_face_avant import TYPES, boucle, genere, projet
@@ -590,6 +592,38 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
         assert srv.post("/api/view/page", {"project": "Sans"}) == (400, {"error": sans}) and not os.path.exists(os.path.join(str(ws), "Sans", "ihm"))
         assert srv.get("/api/view?project=Absent")[0] == 404 and srv.get("/api/view?project=../Compteur")[0] == 404
         assert srv.request("GET", "/api/view?project=Compteur", token=False)[0] == 403
+
+
+def test_le_modele_et_son_empreinte_vont_ensemble(tmp_path):
+    """Un autre programme enregistre la vue pendant que l'éditeur la relit : la réponse porte l'ancien modèle avec son
+    empreinte, ou le nouveau avec la sienne. Jamais l'ancien avec l'empreinte du nouveau : l'éditeur le croirait à jour,
+    garderait l'ancien, et l'écrirait par-dessus le nouveau à l'enregistrement suivant."""
+    ws = tmp_path / "ws"
+    d = compteur(ws, MODELE, FICHIERS)
+    chemin = os.path.join(d, "ihm", "principale", "vue.ihm.json")
+    versions = [{**MODELE, "window": {**MODELE["window"], "title": titre}} for titre in ("Avant", "Après")]
+    with Server(workspace=str(ws)) as srv:
+        def lue():
+            res = srv.get("/api/view?project=Compteur")[1]
+            return res["model"]["window"]["title"], res["digest"]
+        attendu = []
+        for version in versions:
+            pose(chemin, version)
+            attendu.append(lue())
+        assert [titre for titre, _ in attendu] == ["Avant", "Après"] and attendu[0][1] != attendu[1][1]
+        fini = threading.Event()
+        def ailleurs():
+            while not fini.is_set():
+                for version in versions:
+                    pose(chemin, version)
+        autre = threading.Thread(target=ailleurs)
+        autre.start()
+        try:
+            vus = [lue() for _ in range(150)]
+        finally:
+            fini.set()
+            autre.join()
+    assert set(vus) == set(attendu), set(vus) - set(attendu)
 
 
 def test_la_page_de_depart_a_la_demande(tmp_path):

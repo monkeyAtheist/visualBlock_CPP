@@ -811,8 +811,9 @@ bool Workspace::readView(const std::string& project, Json& out, std::string& err
     out.set("files", files);
     // Sa page écrite à la main garde les éléments de l'outil : l'éditeur montre alors les réglages qui valent pour eux.
     out.set("kit", Json(viewKeepsElements(view)));
-    std::string raw;
-    out.set("digest", Json(readFile(view.dir / kViewFile, raw) ? contentDigest(raw) : std::string()));
+    // L'empreinte est celle du texte d'où vient ce modèle, et non du fichier lu une seconde fois : un autre programme a pu
+    // l'écrire entre les deux, et l'éditeur garderait l'ancien modèle en croyant avoir le nouveau.
+    out.set("digest", Json(view.digest));
     return true;
 }
 

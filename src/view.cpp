@@ -1167,6 +1167,7 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
             view.problems.push_back(label(view) + " : son modèle, " + model + ", n'existe pas ou ne se lit pas.");
             return view;
         }
+        view.digest = contentDigest(text);
         try {
             j = Json::parse(text);
         } catch (const JsonError& e) {
