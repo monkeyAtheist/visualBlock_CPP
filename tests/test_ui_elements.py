@@ -2,10 +2,11 @@
 cadran — son aiguille, ses graduations, ses zones de couleur, son repère —, une barre graduée, une barre debout, un
 réservoir, un thermomètre, un grand afficheur, une glissière debout ; tous suivent le programme ; le bouton rotatif se
 tourne au clavier et à la souris, et sa valeur est prise à chaque pas ou au relâchement ; l'interrupteur à bascule,
-l'interrupteur à levier, le bouton lumineux, le voyant carré et sa couleur ; l'exemple DemoTableauDeBord. Dans l'éditeur :
-la palette de l'onglet « Vue web » et la fiche d'un élément gradué — couleur, graduations, repère, zones de couleur, sens,
-taille des lettres —, le format du modèle qui en résulte ; les mêmes formes et la même fiche sur la face-avant d'un VI,
-qui s'exécute avec elles ; l'aide.
+l'interrupteur à levier, le bouton lumineux, le voyant carré et sa couleur ; l'exemple DemoTableauDeBord ; la hauteur
+réglée, qui est celle du dessin ; ce que les zones peignent sur ce qui est rempli ; le couvercle d'un réservoir. Dans
+l'éditeur : la palette de l'onglet « Vue web » et la fiche d'un élément gradué — couleur, graduations, repère, zones de
+couleur et jeux tout faits, remplissage, couvercle, sens, taille des lettres —, le format du modèle qui en résulte ; les
+mêmes formes et la même fiche sur la face-avant d'un VI, qui s'exécute avec elles, la place et la taille au pixel ; l'aide.
 
 Ce que la table des éléments dit, ce que le cœur en lit et le format 4 de vue.ihm.json sont dans tests/test_elements.py ;
 le calcul d'une échelle (web/js/scale.js), dans tests/editeur.test.mjs.
@@ -17,16 +18,17 @@ import re
 import shutil
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 
 from test_core import cli, node, wire
 from test_elements import EXEMPLE
 from test_face_avant import projet
-from test_ui import app, browser, saved_vi  # noqa: F401
+from test_ui import app, box_of, browser, saved_vi  # noqa: F401
 from test_ui_face_avant import choisit as choisit_sur_la_face
 from test_ui_face_avant import ecrit, execute, face, item, modifier, utiliser
 from test_ui_structures import save
-from test_ui_vue_dessinee import ARBRE, canevas, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, pose, regle, sur_le_disque
+from test_ui_vue_dessinee import ARBRE, canevas, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, glisse, pose, regle, sur_le_disque
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_variables import rd, var, wr
 from test_vue_web import vue
@@ -74,7 +76,30 @@ INTERRUPTEURS = {"format": 4, "window": {"w": 560, "h": 320, "stop": "arreter"},
     {"id": "rond", "kind": "led", "var": "alarme", "x": 380, "y": 120, "color": "blue"},
     {"id": "arret", "kind": "button", "var": "arreter", "x": 380, "y": 240, "text": "Arrêter"},
 ]}
-VUES = {"Cadrans": CADRANS, "Interrupteurs": INTERRUPTEURS}
+# Des hauteurs réglées, à côté de ce qui n'en a pas ; des zones peintes à leur place ou fondues ; un couvercle.
+JEU = [{"from": 0, "color": "green"}, {"from": 30, "color": "amber"}, {"from": 40, "color": "red"}]
+TAILLES = {"format": 4, "window": {"w": 1000, "h": 640, "stop": "arreter"}, "items": [
+    {"id": "mince", "kind": "bar", "var": "regime", "x": 20, "y": 20, "max": 50, "scale": True},
+    {"id": "epaisse", "kind": "bar", "var": "regime", "x": 240, "y": 20, "h": 90, "max": 50, "scale": True, "zones": JEU, "paint": "zones"},
+    {"id": "nue", "kind": "bar", "var": "regime", "x": 460, "y": 20, "h": 60, "max": 50, "hideLabel": True, "zones": JEU[1:], "paint": "blend"},
+    {"id": "etroite", "kind": "bar", "var": "regime", "x": 680, "y": 20, "dir": "v", "max": 50},
+    {"id": "large", "kind": "bar", "var": "regime", "x": 780, "y": 20, "w": 140, "h": 180, "dir": "v", "max": 50, "zones": JEU, "paint": "blend"},
+    {"id": "ouverte", "kind": "tank", "var": "niveau", "x": 20, "y": 220, "max": 10},
+    {"id": "plate", "kind": "tank", "var": "niveau", "x": 140, "y": 220, "max": 10, "lid": "flat"},
+    {"id": "dome", "kind": "tank", "var": "niveau", "x": 260, "y": 220, "max": 10, "lid": "dome"},
+    {"id": "fin", "kind": "thermo", "var": "niveau", "x": 380, "y": 220, "max": 10},
+    {"id": "gros", "kind": "thermo", "var": "niveau", "x": 480, "y": 220, "w": 114, "h": 270, "max": 10},
+    {"id": "voyant", "kind": "led", "var": "alarme", "x": 620, "y": 220, "h": 90},
+    {"id": "muet", "kind": "led", "var": "alarme", "x": 780, "y": 220, "w": 150, "h": 90, "hideText": True},
+    {"id": "bascule", "kind": "rocker", "var": "marche", "x": 620, "y": 320, "h": 80},
+    {"id": "case", "kind": "check", "var": "marche", "x": 780, "y": 320, "w": 60, "h": 100},
+    {"id": "lumineux", "kind": "lit", "var": "marche", "x": 620, "y": 420, "h": 70},
+    {"id": "champ", "kind": "field", "var": "consigne", "x": 780, "y": 430, "h": 80},
+    {"id": "glissiere", "kind": "slider", "var": "consigne", "x": 20, "y": 430, "h": 90, "max": 50},
+    {"id": "grand", "kind": "big", "var": "regime", "x": 240, "y": 510, "w": 300, "h": 110, "digits": 1},
+    {"id": "arret", "kind": "button", "var": "arreter", "x": 620, "y": 530, "w": 200, "h": 80, "text": "Arrêter"},
+]}
+VUES = {"Cadrans": CADRANS, "Interrupteurs": INTERRUPTEURS, "Tailles": TAILLES}
 
 
 class Programmes:
@@ -330,6 +355,122 @@ def test_les_interrupteurs_et_le_bouton_lumineux(programmes, fenetre):
     expect(element(page, "voyant").locator(".fe")).not_to_have_class(re.compile(r"\bon\b"))
 
 
+def dessins(page):
+    """La taille de chaque élément de la vue « Tailles », et celle de ce qu'il dessine, au pixel : {nom: [largeur, hauteur,
+    largeur du dessin, hauteur du dessin, ce qui reste sous le dessin dans la boîte]}."""
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.vue-item')].map((b) => {
+        const d = b.querySelector('.fe-bar, .fe-key, .fe-led, .fe-check, .fe-rocker, .fe-range, .fe-big, .fe-box');
+        const [r, q] = [b, d].map((e) => e.getBoundingClientRect());
+        return [b.id, [r.width, r.height, q.width, q.height, r.bottom - q.bottom].map((n) => Math.round(n * 10) / 10)]; }))""")
+
+
+def test_la_hauteur_reglee_est_celle_du_dessin(programmes, fenetre):
+    """La hauteur qu'on règle à un élément est celle de ce qu'il dessine. Couchée, une barre s'épaissit : la hauteur moins
+    son nom et son échelle ; debout, son épaisseur vient de sa largeur. Un bouton, un bouton lumineux remplissent la leur,
+    ombre comprise ; la case d'un champ aussi. Un voyant, une case, un interrupteur grandissent en gardant leurs
+    proportions, tant que la largeur le permet, et laissent sa place au texte qui dit leur état — « hideText » la leur
+    rend. Un thermomètre grossit, sa boule avec lui ; un grand afficheur a des chiffres plus hauts. Une glissière couchée
+    garde son dessin. Sans hauteur réglée, rien ne change : 14 px pour une barre, 32 pour un bouton."""
+    i, page, _ = fenetre(programmes["Tailles"], largeur=1000, hauteur=640)
+    expect(element(page, "grand").locator(".fe-big-value")).to_have_text("12.5")
+    expect(element(page, "ouverte").locator(".fe-readout")).to_have_text("3")
+    vu = dessins(page)
+    nom, echelle = 19.8, 17                                                       # ce que prennent le nom d'un élément et l'échelle sous une barre
+    assert vu["mince"][3] == 14 and vu["etroite"][2] == 14
+    assert vu["epaisse"][:2] == [200, 90] and vu["epaisse"][3] == pytest.approx(90 - nom - echelle, abs=0.3), vu["epaisse"]
+    assert vu["nue"][3:] == [60, 0], vu["nue"]
+    assert vu["large"][:3] == [140, 180, 140 - 66], vu["large"]
+    # Le bouton et le bouton lumineux : toute la boîte, sauf les 3 px de leur ombre. Le champ : tout ce que son nom laisse.
+    assert vu["lumineux"] == [150, 70, 150, 67, 3], vu["lumineux"]
+    assert vu["arret"] == [200, 80, 200, 77, 3], vu["arret"]
+    assert vu["champ"][3:] == [pytest.approx(80 - nom, abs=0.3), 0], vu["champ"]
+    # Un voyant rond le reste : 70,2 px, ce que la hauteur laisse, quand la largeur le permet ; avec « faux » à côté, aussi.
+    assert vu["muet"][2] == vu["muet"][3] == pytest.approx(90 - nom, abs=0.3) and vu["voyant"][2:4] == vu["muet"][2:4], (vu["muet"], vu["voyant"])
+    assert element(page, "muet").locator(".fe-state").count() == 0 and element(page, "voyant").locator(".fe-state").inner_text() == "faux"
+    # La bascule garde sa forme, 58 sur 28, et le texte tient à côté ; la case, ici, est bornée par sa largeur : la moitié en
+    # reste au texte.
+    assert vu["bascule"][2] / vu["bascule"][3] == pytest.approx(58 / 28, abs=0.02) and vu["bascule"][3] > 40, vu["bascule"]
+    assert page.evaluate("""() => { const [d, t, b] = ['.fe-rocker', '.fe-state', '.fe-body'].map((s) => document.querySelector('#bascule ' + s).getBoundingClientRect());
+        return t.left >= d.right && t.right <= b.right + 0.5; }""")
+    assert vu["case"][2] == vu["case"][3] == pytest.approx(30, abs=0.3), vu["case"]
+    # Le thermomètre : deux fois plus large de ce qu'on lui ajoute, sa boule aussi.
+    boules = page.evaluate("() => ['fin', 'gros'].map((id) => Math.round(document.querySelector(`#${id} .fe-bulb`).getBoundingClientRect().width * 10) / 10)")
+    assert boules == [24, 48] and vu["gros"][2] == 2 * vu["fin"][2], (boules, vu["fin"], vu["gros"])
+    # Le grand afficheur : 40 px d'office ; ici sept chiffres tiennent dans 300 px.
+    lettres = page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('#grand .fe-big')).fontSize)")
+    assert lettres == pytest.approx(300 / 4.25, abs=0.5), lettres
+    assert vu["glissiere"][:2] == [200, 90] and vu["glissiere"][3] == 28, vu["glissiere"]
+    # Ils se règlent comme avant : la bascule, puis la case, le bouton d'arrêt.
+    element(page, "bascule").locator(".fe-rocker").click()
+    expect(element(page, "muet").locator(".fe")).to_have_class(re.compile(r"\bon\b"))
+    element(page, "case").locator(".fe-check").click()
+    expect(element(page, "muet").locator(".fe")).not_to_have_class(re.compile(r"\bon\b"))
+    element(page, "arret").locator(".fe-key").click()
+    expect(etat_de(page)).to_have_text("Programme terminé")
+
+
+def peint(page, nom):
+    """Ce qui est rempli d'une barre, d'un réservoir : son arrêt au bout, et le dégradé qui le peint, tel qu'il est écrit."""
+    return page.evaluate("""(nom) => { const f = document.querySelector(`#${nom} .fe-fill`); return [f.classList.contains('fe-painted'), f.style.getPropertyValue('--part'),
+        f.style.getPropertyValue('--paint'), f.style.background]; }""", nom)
+
+
+def points(page, nom, parts, debout=False):
+    """La couleur que l'écran montre d'une barre, à ces parts de sa longueur : [(rouge, vert, bleu)], lue dans une image."""
+    import io
+    import struct
+    import zlib
+    b = page.locator(f"#{nom} .fe-bar").bounding_box()
+    vus = []
+    for part in parts:
+        x, y = (b["x"] + b["width"] / 2, b["y"] + b["height"] * (1 - part)) if debout else (b["x"] + b["width"] * part, b["y"] + b["height"] / 2)
+        png = page.screenshot(clip={"x": int(x), "y": int(y), "width": 1, "height": 1})
+        morceaux, k = b"", 8
+        while k < len(png):
+            n, sorte = struct.unpack(">I4s", png[k:k + 8])
+            morceaux += png[k + 8:k + 8 + n] if sorte == b"IDAT" else b""
+            k += 12 + n
+        vus.append(tuple(io.BytesIO(zlib.decompress(morceaux)).read()[1:4]))
+    return vus
+
+
+def test_ce_que_les_zones_peignent_et_le_couvercle(programmes, fenetre):
+    """« Remplissage » : sans lui, ce qui est rempli prend la couleur de la zone où est la valeur. « Chaque zone la
+    sienne » : la barre montre le vert, l'orange et le rouge à leur place, jusqu'où la valeur va ; « En dégradé » : ils se
+    fondent l'un dans l'autre, et sous la première zone reste la couleur de l'élément. Le couvercle d'un réservoir, plat ou
+    en dôme, se pose au-dessus de sa cuve, dont l'échelle commence dessous."""
+    i, page, _ = fenetre(programmes["Tailles"], largeur=1000, hauteur=640)
+    page.evaluate("filaire.ecrire('consigne', 45)")
+    expect(element(page, "grand").locator(".fe-big-value")).to_have_text("45.0")
+    assert peint(page, "epaisse") == [True, "0.9", "linear-gradient(to right, var(--t-bool) 0.00%, var(--t-bool) 60.00%, var(--led-amber) 60.00%, var(--led-amber) 80.00%, "
+                                                   "var(--err) 80.00%, var(--err) 100.00%)", ""]
+    assert peint(page, "nue")[2] == "linear-gradient(to right, var(--tc) 0.00%, var(--led-amber) 60.00%, var(--err) 80.00%, var(--err) 100.00%)"
+    assert peint(page, "large")[2] == "linear-gradient(to top, var(--t-bool) 0.00%, var(--led-amber) 60.00%, var(--err) 80.00%, var(--err) 100.00%)"
+    couleurs = page.evaluate("""() => ['--t-bool', '--led-amber', '--err', '--surface', '--t-f64'].map((v) => { const e = document.createElement('i'); e.style.color = `var(${v})`;
+        document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c.match(/\\d+/g).map(Number); })""")
+    vert, orange, rouge, fond, type_ = (tuple(c) for c in couleurs)
+    assert points(page, "epaisse", (0.1, 0.5, 0.7, 0.85, 0.95)) == [vert, vert, orange, rouge, fond]
+    # Fondues : au premier arrêt la couleur de l'élément, au deuxième l'orange, au troisième le rouge ; entre deux, un mélange.
+    debut, milieu, passage, bout, apres = points(page, "nue", (0.01, 0.3, 0.6, 0.85, 0.95))
+    proche = lambda a, b, ecart=6: all(abs(x - y) <= ecart for x, y in zip(a, b))
+    assert proche(debut, type_) and proche(passage, orange) and bout == rouge and apres == fond, (debut, passage, bout, apres)
+    assert proche(milieu, tuple((x + y) / 2 for x, y in zip(type_, orange))), milieu
+    assert proche(points(page, "large", (0.6,), debout=True)[0], orange)
+    # Moins haut, le dégradé garde sa place : il ne se tasse pas dans ce qui est rempli.
+    page.evaluate("filaire.ecrire('consigne', 20)")
+    expect(element(page, "grand").locator(".fe-big-value")).to_have_text("20.0")
+    assert peint(page, "epaisse")[1] == "0.4" and points(page, "epaisse", (0.3, 0.5, 0.9)) == [vert, fond, fond]
+    assert proche(points(page, "nue", (0.3,))[0], milieu, 2)
+    # Le couvercle : au ras du haut de la cuve, qui est plus basse d'autant ; l'échelle suit la cuve.
+    vu = page.evaluate("""() => Object.fromEntries(['ouverte', 'plate', 'dome'].map((id) => { const b = document.getElementById(id).getBoundingClientRect();
+        const r = (s) => document.querySelector(`#${id} ${s}`)?.getBoundingClientRect(); const [c, l, e] = [r('.fe-bar'), r('.fe-lid'), r('.fe-scale')];
+        return [id, { cuve: Math.round((c.top - b.top) * 10) / 10, bas: Math.round((b.bottom - c.bottom) * 10) / 10, haut: l ? Math.round(l.height) : 0,
+                      jointif: !l || Math.abs(l.bottom - c.top) < 0.6, echelle: Math.abs(e.top - c.top) < 0.6 && Math.abs(e.bottom - c.bottom) < 0.6 }]; }))""")
+    assert (vu["ouverte"]["haut"], vu["plate"]["haut"], vu["dome"]["haut"]) == (0, 10, 16) and all(v["jointif"] and v["echelle"] for v in vu.values()), vu
+    assert vu["plate"]["cuve"] - vu["ouverte"]["cuve"] == pytest.approx(10, abs=0.2) and vu["dome"]["cuve"] - vu["ouverte"]["cuve"] == pytest.approx(16, abs=0.2), vu
+    assert vu["ouverte"]["bas"] == vu["plate"]["bas"] == vu["dome"]["bas"], vu
+
+
 def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     """DemoTableauDeBord dans sa fenêtre, au thème sombre : le cadran du régime rejoint la consigne, les grands afficheurs
     suivent ; la consigne poussée à fond par le bouton rotatif, la température passe le repère de sa barre, qui change de
@@ -402,7 +543,8 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
     assert cles(page) == ["vi-id", "vi-var", "vi-kind", "vi-label", "vi-hideLabel", "vi-min", "vi-max", "vi-unit", "vi-digits", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark",
-                          "vi-zones", "vi-zone-add", "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
+                          "vi-zones", "vi-zone-set", "vi-zone-set-none", "vi-zone-set-rise", "vi-zone-set-fall", "vi-zone-set-cold", "vi-zone-set-band", "vi-zone-add",
+                          "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
                           "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
                           "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
     assert fiche_lue(page, "vi-kind", "vi-min", "vi-max", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark") == ["gauge", "", "", "", "1", "1", "", ""]
@@ -501,6 +643,149 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
     assert cli("check", d)[0] == 0
 
 
+def zones_de(page):
+    """Les lignes de « Zones de couleur » de la fiche : [(à partir de, couleur)]."""
+    return page.evaluate("""() => [...document.querySelectorAll('#inspector [data-key^="vi-zone-from-"]')].map((e, k) =>
+        [Number(e.value), document.querySelector(`#inspector [data-key="vi-zone-color-${k}"]`).value])""")
+
+
+def coche(page, cle, coches, arret=None):
+    """Un choix par images montre choisis ces boutons-là, par leur nom, et c'est au dernier que Tab s'arrête — à arret, s'il
+    est dit. La fiche se redessine peu après le geste : on l'attend, puis on dit ce qu'elle montre."""
+    lu = """(cle) => { const l = [...document.querySelectorAll(`#inspector [data-key="${cle}"] [role=radio]`)];
+        return [l.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.title), l.filter((b) => b.tabIndex === 0).map((b) => b.title)]; }"""
+    voulu = [coches, [arret or coches[-1]]]
+    try:
+        page.wait_for_function(f"([cle, voulu]) => JSON.stringify(({lu})(cle)) === JSON.stringify(voulu)", arg=[cle, voulu], timeout=5000)
+    except PlaywrightTimeout:
+        assert page.evaluate(lu, cle) == voulu, cle
+    return True
+
+
+def test_une_barre_couchee_ou_debout_ses_couleurs_son_remplissage(atelier):
+    """La palette propose une barre et une glissière dans chaque sens ; une barre en vient graduée. « Zones de couleur »
+    offre des jeux tout faits, en images : d'un clic, à l'échelle de la barre ; changer « Minimum » ou « Maximum » les
+    répartit de nouveau, tant qu'on n'y a pas touché. « Remplissage » dit ce qu'ils peignent : la couleur de la valeur,
+    chaque zone à sa place, ou leur dégradé. Au clavier, les flèches passent d'une image à l'autre. « Sens » garde la
+    longueur et l'épaisseur qu'on a réglées. La vue reste au format 2, et le modèle ne garde rien de ce qui est d'office."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page)
+    assert page.locator('.vd-pal[data-kind="bar"]').inner_text().strip() == "Barre horizontale" and page.locator('.vd-pal[data-kind="bar-v"]').inner_text().strip() == "Barre verticale"
+    assert page.locator('.vd-pal[data-kind="slider"], .vd-pal[data-kind="slider-v"]').all_inner_texts() == ["Glissière horizontale", "Glissière verticale"]
+    page.locator('.vd-pal[data-kind="bar-v"]').click()
+    expect(fiche(page, "vi-id")).to_have_value("barre1")
+    assert canevas(page)["places"]["barre1"] == [20, 20, 80, 180] and dessine(page, "barre1")["debout"] and dessine(page, "barre1")["echelle"] == ["0", "20", "40", "60", "80", "100"]
+    assert fiche_lue(page, "vi-dir", "vi-scale") == ["v", "1"] and choix_de(page, "vi-dir") == ["Horizontal", "Vertical"]
+    regle(page, "vi-var", "produit")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
+    # Sans zone, « Remplissage » n'a rien à peindre. Un jeu : ses zones, à l'échelle de la barre.
+    assert coche(page, "vi-zone-set", ["Une seule couleur"]) and fiche(page, "vi-paint").count() == 0
+    assert [b["title"] for b in page.locator('#inspector [data-key="vi-zone-set"] button').evaluate_all("(l) => l.map((b) => ({ title: b.title }))")] == [
+        "Une seule couleur", "Vert, orange, rouge", "Rouge, orange, vert", "Bleu, vert, rouge", "Rouge, vert, rouge"]
+    fiche(page, "vi-zone-set-rise").click()
+    expect(fiche(page, "vi-zone-from-2")).to_be_visible()
+    depart = zones_de(page)
+    assert [c for _, c in depart] == ["green", "amber", "red"] and depart[0][0] == 0 and 0 < depart[1][0] < depart[2][0] < 100, depart
+    assert coche(page, "vi-zone-set", ["Vert, orange, rouge"]) and coche(page, "vi-paint", ["La couleur de la valeur"])
+    # Une zone de plus : ses trois premières sont celles du jeu, ce n'est plus lui.
+    fiche(page, "vi-zone-add").click()
+    expect(fiche(page, "vi-zone-from-3")).to_be_visible()
+    assert coche(page, "vi-zone-set", [], "Une seule couleur")
+    page.keyboard.press("Control+z")
+    expect(fiche(page, "vi-zone-from-3")).to_have_count(0)
+    # « Maximum » : le jeu suit l'échelle ; une zone retouchée est à l'utilisateur, et ne bouge plus.
+    regle(page, "vi-max", 50)
+    expect(fiche(page, "vi-zone-from-1")).to_have_value(str(depart[1][0] / 2).replace(".0", ""))
+    assert zones_de(page) == [[de / 2, c] for de, c in depart] and coche(page, "vi-zone-set", ["Vert, orange, rouge"])
+    page.keyboard.press("Control+z")
+    expect(fiche(page, "vi-zone-from-1")).to_have_value(str(depart[1][0]).replace(".0", ""))      # un seul geste : une annulation rend l'échelle et ses zones
+    assert fiche_lue(page, "vi-max") == [""]
+    page.keyboard.press("Control+y")
+    expect(fiche(page, "vi-max")).to_have_value("50")
+    regle(page, "vi-zone-from-1", 20)
+    assert coche(page, "vi-zone-set", [], "Une seule couleur")
+    regle(page, "vi-max", 100)
+    assert [de for de, _ in zones_de(page)] == [0, 20, depart[2][0] / 2]
+    # Le remplissage, au clavier : la flèche de droite va à « Chaque zone la sienne », puis à « En dégradé ».
+    remplie = pose(page, "barre1").locator(".fe-fill")
+    assert "fe-painted" not in remplie.get_attribute("class")
+    fiche(page, "vi-paint-value").focus()
+    for nom, valeur in (("Chaque zone la sienne", "zones"), ("En dégradé", "blend")):
+        page.keyboard.press("ArrowRight")
+        expect(fiche(page, "vi-paint-" + valeur)).to_be_focused()
+        assert coche(page, "vi-paint", [nom])
+    expect(remplie).to_have_class(re.compile(r"\bfe-painted\b"))
+    # Couchée : sa longueur et son épaisseur la suivent.
+    regle(page, "vi-w", 126)                                                       # 60 px d'épaisseur : la largeur moins 66
+    regle(page, "vi-h", 260)
+    assert pose(page, "barre1").locator(".fe-bar").evaluate("(e) => e.getBoundingClientRect().width") == 60
+    regle(page, "vi-dir", "h")
+    expect(fiche(page, "vi-w")).to_have_value("260")
+    couchee = canevas(page)["places"]["barre1"]
+    epaisseur = pose(page, "barre1").locator(".fe-bar").evaluate("(e) => e.getBoundingClientRect().height")
+    assert couchee[2:] == [260, 97] and epaisseur == pytest.approx(60, abs=0.5), (couchee, epaisseur)
+    regle(page, "vi-dir", "v")
+    expect(fiche(page, "vi-w")).to_have_value("126")
+    assert canevas(page)["places"]["barre1"][2:] == [126, 260]
+    enregistre(page)
+    ecrit_ = sur_le_disque(d)
+    assert ecrit_ == {"format": 2, "window": {"w": 640, "h": 480}, "items": [
+        {"id": "barre1", "kind": "bar", "var": "produit", "x": 20, "y": 20, "w": 126, "h": 260, "dir": "v", "scale": True, "max": 100, "zones": ecrit_["items"][0]["zones"], "paint": "blend"}]}
+    # « Une seule couleur » retire les zones ; « Remplissage » s'en va avec elles.
+    fiche(page, "vi-zone-set-none").click()
+    expect(fiche(page, "vi-paint")).to_have_count(0)
+    assert zones_de(page) == []
+    # Une glissière debout ; couchée, elle n'a pas de hauteur à régler.
+    page.locator('.vd-pal[data-kind="slider-v"]').click()
+    expect(fiche(page, "vi-id")).to_have_value("glissiere1")
+    assert canevas(page)["places"]["glissiere1"][2:] == [80, 180]
+    page.locator('.vd-pal[data-kind="bar"]').click()
+    expect(fiche(page, "vi-id")).to_have_value("barre2")
+    assert canevas(page)["places"]["barre2"][2] == 200 and fiche_lue(page, "vi-dir", "vi-scale") == ["h", "1"]
+    enregistre(page)
+    neuves = [{k: v for k, v in x.items() if k not in ("x", "y")} for x in sur_le_disque(d)["items"][1:]]
+    assert neuves == [{"id": "glissiere1", "kind": "slider", "role": "control", "dir": "v"}, {"id": "barre2", "kind": "bar", "role": "indicator", "scale": True}], neuves
+
+
+def test_le_couvercle_et_le_texte_d_etat(atelier):
+    """« Couvercle » ferme un réservoir, à plat ou en dôme : un choix en images, « Ouvert » d'office. « Texte d'état : Non »
+    ne laisse d'un voyant, d'une case, d'un interrupteur que son dessin, et retire de la fiche les deux textes ; ceux qu'on
+    avait écrits reviennent avec lui. Aucun ne change le format de la vue."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page)
+    page.locator('.vd-pal[data-kind="tank"]').click()
+    expect(fiche(page, "vi-id")).to_have_value("reservoir1")
+    assert coche(page, "vi-lid", ["Ouvert"]) and pose(page, "reservoir1").locator(".fe-lid").count() == 0
+    for cle, nom, haut in (("flat", "Plat", 10), ("dome", "En dôme", 16)):
+        fiche(page, "vi-lid-" + cle).click()
+        expect(pose(page, "reservoir1").locator(f".lid-{cle} .fe-lid")).to_be_visible()
+        assert coche(page, "vi-lid", [nom]) and pose(page, "reservoir1").locator(".fe-lid").evaluate("(e) => e.getBoundingClientRect().height") == haut
+    # Rouvert, le modèle n'en dit plus rien. Le nom du réglage n'est pas un de ses boutons : un clic dessus ne choisit rien.
+    fiche(page, "vi-lid-open").click()
+    expect(pose(page, "reservoir1").locator(".fe-lid")).to_have_count(0)
+    enregistre(page)
+    assert "lid" not in sur_le_disque(d)["items"][0]
+    fiche(page, "vi-lid-dome").click()
+    expect(pose(page, "reservoir1").locator(".fe-lid")).to_be_visible()
+    page.locator("#inspector .insp-label", has_text="Couvercle").click()
+    page.locator('.vd-pal[data-kind="led"]').click()
+    expect(fiche(page, "vi-id")).to_have_value("voyant1")
+    regle(page, "vi-var", "arreter")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — booléen")
+    regle(page, "vi-kind", "check")
+    regle(page, "vi-onText", "en marche")
+    expect(pose(page, "voyant1").locator(".fe-state")).to_have_count(1)
+    regle(page, "vi-hideText", "1")
+    expect(pose(page, "voyant1").locator(".fe-state")).to_have_count(0)
+    expect(fiche(page, "vi-onText")).to_have_count(0)
+    enregistre(page)
+    assert [{k: v for k, v in x.items() if k not in ("x", "y")} for x in sur_le_disque(d)["items"]] == [
+        {"id": "reservoir1", "kind": "tank", "role": "indicator", "lid": "dome"}, {"id": "voyant1", "kind": "check", "var": "arreter", "onText": "en marche", "hideText": True}]
+    regle(page, "vi-hideText", "")
+    expect(fiche(page, "vi-onText")).to_have_value("en marche")
+    expect(pose(page, "voyant1").locator(".fe-state")).to_have_count(1)
+
+
 # --- dans l'éditeur : la face-avant ----------------------------------------------------------------------------------------------
 
 def regle_la_face(page, cle, valeur):
@@ -576,6 +861,76 @@ def test_les_formes_nouvelles_sur_la_face_avant(app):
     expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
+def test_la_place_et_la_taille_au_pixel_sur_la_face_avant(app):
+    """La fiche d'un élément de la face-avant finit par sa place et sa taille, au pixel, comme dans une vue web. « Gauche »
+    et « Haut » sont où il est, même quand la feuille le range d'office ; en écrire une fixe la place de tous, sans qu'aucun
+    ne bouge. « Largeur » et « Hauteur » vides, il a sa taille d'office ; une glissière couchée n'a pas de hauteur à
+    régler. Une barre dressée échange sa longueur ; son couvercle, ses couleurs se choisissent comme dans la vue."""
+    srv, page = app
+    ecrit(srv, page, "Places", {"Main": recopie()})
+    face(page)
+    modifier(page)
+    champ = lambda cle: page.locator(f'#inspector [data-key="fa-{cle}"]')
+    places_ = lambda: page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.face-item')].map((e) => [e.dataset.key.slice(2),
+        [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]]))""")
+    depart = places_()
+    assert page.locator(".face-item.auto").count() == len(depart) == 7
+    choisit_sur_la_face(page, "regime")
+    regle_la_face(page, "style", "bar")
+    regle_la_face(page, "scale", "1")
+    x, y = depart["regime"][:2]
+    assert [champ(k).input_value() for k in "xywh"] == [str(x), str(y), "", ""]
+    # Le coin, tiré en travers, ne règle que sa largeur.
+    coin = box_of(item(page, "regime").locator('.face-grip[data-grip="se"]'))
+    glisse(page, coin["x"] + coin["width"] / 2, coin["y"] + coin["height"] / 2, 60, 0)
+    expect(champ("w")).to_have_value("260")
+    assert champ("h").input_value() == ""
+    page.keyboard.press("Control+z")
+    expect(champ("w")).to_have_value("")
+    # Sa hauteur : la barre s'épaissit ; les autres ne bougent pas, et leur place est écrite.
+    regle_la_face(page, "h", 90)
+    assert places_()["regime"][2:] == [200, 90] and {k: v[:2] for k, v in places_().items()} == {k: v[:2] for k, v in depart.items()}
+    assert page.locator(".face-item.auto").count() == 0
+    assert item(page, "regime").locator(".fe-bar").evaluate("(e) => e.getBoundingClientRect().height") == pytest.approx(90 - 19.8 - 17, abs=0.5)
+    regle_la_face(page, "x", x + 7)
+    regle_la_face(page, "w", 260)
+    assert places_()["regime"] == [x + 7, y, 260, 90]
+    # Ce qui n'est pas un nombre est refusé ; hors de ses bornes, il y est ramené.
+    champ("y").fill("en bas")
+    champ("y").press("Enter")
+    expect(champ("y")).to_have_value(str(y))
+    champ("w").fill("2")
+    champ("w").press("Enter")
+    expect(champ("w")).to_have_value("10")
+    page.keyboard.press("Control+z")
+    expect(champ("w")).to_have_value("260")
+    # Dressée : 260 de long ; ses 53 px d'épaisseur la suivent.
+    regle_la_face(page, "dir", "v")
+    assert places_()["regime"][2:] == [119, 260] and [champ(k).input_value() for k in "wh"] == ["119", "260"]
+    champ("zone-set-cold").click()
+    expect(champ("zone-from-2")).to_be_visible()
+    champ("paint-zones").click()
+    expect(item(page, "regime").locator(".fe-fill")).to_have_class(re.compile(r"\bfe-painted\b"))
+    # Une glissière couchée : pas de hauteur ; debout, si.
+    choisit_sur_la_face(page, "pas")
+    regle_la_face(page, "style", "slider")
+    expect(champ("w")).to_have_count(1)
+    assert champ("h").count() == 0
+    regle_la_face(page, "dir", "v")
+    expect(champ("h")).to_have_count(1)
+    choisit_sur_la_face(page, "niveau")
+    regle_la_face(page, "style", "tank")
+    champ("lid-flat").click()
+    expect(item(page, "niveau").locator(".fe-lid")).to_be_visible()
+    save(page)
+    vi = saved_vi(srv, "Places", "Main")
+    regles = {x["var"]: {k: v for k, v in x.items() if k != "var"} for x in vi["panel"]["items"]}
+    assert set(regles) == set(depart) and {k: [v["x"], v["y"]] for k, v in regles.items() if k != "regime"} == {k: v[:2] for k, v in depart.items() if k != "regime"}
+    zones = regles["regime"].pop("zones")
+    assert [z["color"] for z in zones] == ["blue", "green", "red"] and regles["regime"] == {"x": x + 7, "y": y, "style": "bar", "scale": True, "h": 260, "w": 119, "dir": "v", "paint": "zones"}
+    assert regles["niveau"]["lid"] == "flat" and vi["format"] < 43
+
+
 def test_l_aide_dit_les_formes_nouvelles(app):
     """Le sujet « Face-avant » de l'aide dit les formes à échelle et leurs réglages, les zones de couleur, le sens d'une
     barre, le bouton rotatif et ses touches, la couleur, le grand afficheur ; le sujet « Vue web » y renvoie, et nomme
@@ -587,7 +942,7 @@ def test_l_aide_dit_les_formes_nouvelles(app):
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
     for texte in ("un bouton lumineux, un interrupteur, à bascule ou à levier", "Un cadran, un bouton rotatif, une barre, un réservoir, un thermomètre",
-                  "Une barre n'est graduée que si on le demande", "« Zones de couleur »", "« + Zone » en ajoute une", "« Sens »", "Tourner un bouton rotatif",
+                  "Une barre n'est graduée que si on le demande", "« Zones de couleur »", "« + Zone » ajoute une zone", "quatre jeux tout faits", "« Sens »", "Tourner un bouton rotatif",
                   "Page précédente et Page suivante de dix", "« Autre… », qui s'écrit #c00000", "Un grand afficheur"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()

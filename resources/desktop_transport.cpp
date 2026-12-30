@@ -5169,6 +5169,7 @@ struct Spec {
     bool control = false;
     bool global = false;
     bool compact = false;             // un champ d'un groupe : son nom à gauche de son corps
+    bool sized = false;               // sa hauteur est réglée : son dessin la remplit (style.css, « La hauteur réglée »)
     int tab = 0;
     const Item* item = nullptr;       // l'élément de la vue, pour un graphe : ce qu'il trace avec sa variable
 };
@@ -5277,7 +5278,8 @@ void take(State& st, Part& p, const Sink& sink, const std::string& cur, const st
 void readout(const Ctx& g, State& st, const Spec& s, float x, float y, float w, float h, ImU32 tc, const std::string& shown, bool dashed = false)
 {
     const Face face = lettered(g, g.mono);
-    const BoxLook b = boxLook(g, 1, BoxSort::Output, face);
+    BoxLook b = boxLook(g, 1, BoxSort::Output, face);
+    if (s.sized) b.h = (std::max)(1.0f, h);
     const float top = midTop(y, h, b.h);
     if (dashed) {
         box(g, x, top, w, b.h, g.c->surface, 0, 0, roundOf(g));
@@ -5287,7 +5289,7 @@ void readout(const Ctx& g, State& st, const Spec& s, float x, float y, float w, 
     for (char& ch : line)
         if (ch == '\n') ch = ' ';
     const float pad = b.bw + 7;
-    text(g, face, b.css, b.line, x + pad, top + b.bw + 3, g.written().ink, fitted(g, face, b.css, line, w - 2 * pad));
+    text(g, face, b.css, b.line, x + pad, top + (b.h - b.line) / 2, g.written().ink, fitted(g, face, b.css, line, w - 2 * pad));
     st.said[s.key] = shown;
 }
 
@@ -5296,18 +5298,44 @@ void readout(const Ctx& g, State& st, const Spec& s, float x, float y, float w, 
 // Le levier d'un interrupteur à levier, d'une seule pièce : son axe (un disque de 10 px), sa tige (6 px de large) et, 14 px
 // plus loin, sa boule (14 px) — vers le bas, ou vers le haut. Le contour est suivi dans le sens des aiguilles d'une montre :
 // le tour de l'axe d'un bord de la tige à l'autre, puis celui de la boule.
-void lever(const Ctx& g, float cx, float cy, bool up, ImU32 color)
+// u : ce qu'y vaut un pixel de ces mesures, plus d'un quand on l'a agrandi (grown).
+void lever(const Ctx& g, float cx, float cy, bool up, ImU32 color, float u)
 {
     const float a = std::atan2(4.0f, 3.0f);                // où la tige quitte l'axe : à 3 px du milieu, sur un cercle de 5
     const float b = std::atan2(std::sqrt(40.0f), 3.0f);    // où elle rejoint la boule : à 3 px du milieu, sur un cercle de 7
     if (up) {
-        g.dl->PathArcTo(spot(g, cx, cy), 5 * g.k, -a, IM_PI + a, 18);
-        g.dl->PathArcTo(spot(g, cx, cy - 14), 7 * g.k, IM_PI - b, 2 * IM_PI + b, 24);
+        g.dl->PathArcTo(spot(g, cx, cy), 5 * u * g.k, -a, IM_PI + a, 18);
+        g.dl->PathArcTo(spot(g, cx, cy - 14 * u), 7 * u * g.k, IM_PI - b, 2 * IM_PI + b, 24);
     } else {
-        g.dl->PathArcTo(spot(g, cx, cy), 5 * g.k, IM_PI - a, 2 * IM_PI + a, 18);
-        g.dl->PathArcTo(spot(g, cx, cy + 14), 7 * g.k, -b, IM_PI + b, 24);
+        g.dl->PathArcTo(spot(g, cx, cy), 5 * u * g.k, IM_PI - a, 2 * IM_PI + a, 18);
+        g.dl->PathArcTo(spot(g, cx, cy + 14 * u), 7 * u * g.k, -b, IM_PI + b, 24);
     }
     g.dl->PathFillConcave(col(color));
+}
+
+// Le nombre de signes d'un texte, ses blancs de bord ôtés.
+int signs(const std::string& s)
+{
+    const std::size_t from = s.find_first_not_of(" \t\r\n");
+    if (from == std::string::npos) return 0;
+    const std::size_t to = s.find_last_not_of(" \t\r\n");
+    int n = 0;
+    for (std::size_t k = from; k <= to; k += charBytes(s, k)) ++n;
+    return n;
+}
+
+// Ce que vaut un pixel des mesures d'un voyant, d'une case, d'un interrupteur (wide × tall, d'office) quand sa hauteur est
+// réglée : son dessin grandit en gardant ses proportions, tant que le corps le permet. Le texte qui dit son état garde sa
+// place à côté — six pixels et demi par signe —, jusqu'à la moitié de la largeur (style.css, « La hauteur réglée », --u).
+float grown(const Ctx& g, const Spec& s, float w, float h, float wide, float tall)
+{
+    if (!s.sized) return 1;
+    float room = 0;
+    if (!flagOf(*s.props, "hideText", false)) {
+        const int letters = (std::max)(signs(textOf(*s.props, "onText", "vrai")), signs(textOf(*s.props, "offText", "faux")));
+        if (letters) room = (std::min)(w / 2, static_cast<float>(letters) * 6.5f * sizedOr(g, 12.5f) / 12.5f + 6);
+    }
+    return (std::max)(0.05f, (std::max)((std::min)(1.0f, (std::min)(h / tall, w / wide)), (std::min)(h / tall, (w - room) / wide)));
 }
 
 // L'action mécanique d'un booléen : celle qu'on a réglée, sinon celle de sa forme — un bouton s'arme au relâchement, les
@@ -5365,17 +5393,17 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         // Le bouton porte son nom ; enfoncé, il descend de ses 3 px d'ombre et prend la couleur de son type. Un bouton
         // lumineux porte en plus une lampe, qui dit sa valeur : vrai, il reste enfoncé, mais clair, sa lampe allumée de la
         // couleur qu'il se donne (« color »), celle de son type sinon. Rien ne garde sa place à l'ombre d'un bouton
-        // lumineux : elle dépasse sous lui, comme dans la page.
+        // lumineux dont la hauteur n'est pas réglée : elle dépasse sous lui, comme dans la page.
         // Ce qu'on lui règle : son fond relâché, sa bordure — et son ombre, qui en a la couleur et les coins —, ses lettres,
-        // et sa hauteur avec elles (keyTall). Enfoncé, il garde la couleur de son type, et son nom la couleur qui s'écrit sur
-        // les couleurs : ni le fond réglé ni l'encre qui s'y lit ne le suivent là. Un nom trop long, coupé, part de la
-        // gauche.
+        // et sa hauteur avec elles (keyTall) — ou sa hauteur même. Enfoncé, il garde la couleur de son type, et son nom la
+        // couleur qui s'écrit sur les couleurs : ni le fond réglé ni l'encre qui s'y lit ne le suivent là. Un nom trop long,
+        // coupé, part de la gauche.
         const bool lamp = s.style == "lit";
         const Face face = lettered(g, g.bold);
         const float css = sizedOr(g, 13);
         const float bw = edgeWidth(g, 2);
-        const float tall = keyTall(g);
-        const float top = midTop(y, h, tall + (lamp ? 0.0f : 3.0f));
+        const float tall = s.sized ? (std::max)(1.0f, h - 3) : keyTall(g);
+        const float top = midTop(y, h, tall + (lamp && !s.sized ? 0.0f : 3.0f));
         const Touch t = behave(x, top, w, tall + 3);
         const bool sunk = p.on || (p.down && (p.byKey || t.hovered));
         const bool full = sunk && !(lamp && p.on);   // plein de sa couleur : enfoncé — sauf le bouton lumineux allumé
@@ -5420,73 +5448,76 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     const float stateCss = sizedOr(g, 12.5f);
     const ImU32 edge = edgeOf(g, tc);
     const float round = roundOf(g);
-    float stateX = x;
+    // Leurs mesures d'office, et ce qu'un de leurs pixels vaut dans la hauteur qu'on règle (grown).
+    static const struct { const char* style; float w; float h; } kDrawn[] = {{"switch", 46, 22}, {"rocker", 58, 28}, {"toggle", 26, 46}, {"check", 22, 22}};
+    float wide = 20;
+    float tall = 20;
+    for (const auto& d : kDrawn) {
+        if (s.style != d.style) continue;
+        wide = d.w;
+        tall = d.h;
+    }
+    const float u = grown(g, s, w, h, wide, tall);
+    wide *= u;
+    tall *= u;
+    // Un trait agrandi : un nombre entier de pixels, sans arrondir au-dessus, comme une page.
+    const auto stroke = [&](float t) { return u == 1 ? t : (std::max)(1.0f, std::floor(t * u * g.k)) / g.k; };
+    const float top = y + (std::max)(0.0f, (h - tall) / 2);
+    const Touch t = s.style == "led" ? Touch() : behave(x, top, wide, tall);
     if (s.style == "switch") {
-        const float top = y + (std::max)(0.0f, (h - 22) / 2);
-        const Touch t = behave(x, top, 46, 22);
-        box(g, x, top, 46, 22, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, edge, 2, round);
-        box(g, x + (p.on ? 28 : 4), top + 4, 14, 14, p.on ? tc : g.c->slate2, 0, 0, roundOf(g, 4));
-        if (t.ring) focusRing(g, x, top, 46, 22, 2);
-        stateX += 46 + 6;
-        text(g, stateFace, stateCss, 22, stateX, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - 52));
+        box(g, x, top, wide, tall, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, edge, stroke(2), round);
+        box(g, x + (p.on ? 28 : 4) * u, top + 4 * u, 14 * u, 14 * u, p.on ? tc : g.c->slate2, 0, 0, roundOf(g, 4));
     } else if (s.style == "rocker") {
         // Un interrupteur à bascule : deux moitiés de 26 px, « O » et « I », qu'un trait sépare ; celle de son état est
         // pleine — grise pour « O », de la couleur de son type pour « I ».
         // Sur un fond réglé, la moitié « O » se teinte de l'encre qui s'y lit, et ses deux lettres la prennent. Ses moitiés
         // suivent, en dedans du trait, l'arrondi de ses coins.
-        const float top = y + (std::max)(0.0f, (h - 28) / 2);
-        const Touch t = behave(x, top, 58, 28);
         const Palette& on = g.written();
-        const float inner = roundOf(g, 2);
-        box(g, x, top, 58, 28, g.c->surface, edge, 2, round);
-        if (p.on) slab(g, x + 28, top + 2, 28, 24, tc, inner, ImDrawFlags_RoundRight);
-        else slab(g, x + 2, top + 2, 26, 24, g.look.filled ? mix(on.ink, g.c->surface, 0.14f) : g.c->panel2, inner, ImDrawFlags_RoundLeft);
-        box(g, x + 28, top + 2, 2, 24, edge, 0, 0);
-        text(g, g.bold, 12, 24, x + 2, top + 2, p.on ? on.slate : on.ink, "O", 1, 26);
-        text(g, g.bold, 12, 24, x + 30, top + 2, p.on ? g.c->onColor : g.look.onFill ? on.ink : g.c->slate, "I", 1, 26);
-        if (t.ring) focusRing(g, x, top, 58, 28, 2);
-        stateX += 58 + 6;
-        text(g, stateFace, stateCss, 28, stateX, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - 64));
+        const float bw = stroke(2);
+        const float inner = roundOf(g, bw);
+        const float half = x + bw + (wide - 3 * bw) / 2;   // le trait qui les sépare
+        box(g, x, top, wide, tall, g.c->surface, edge, bw, round);
+        if (p.on) slab(g, half, top + bw, x + wide - bw - half, tall - 2 * bw, tc, inner, ImDrawFlags_RoundRight);
+        else slab(g, x + bw, top + bw, half - x - bw, tall - 2 * bw, g.look.filled ? mix(on.ink, g.c->surface, 0.14f) : g.c->panel2, inner, ImDrawFlags_RoundLeft);
+        box(g, half, top + bw, bw, tall - 2 * bw, edge, 0, 0);
+        text(g, g.bold, 12 * u, 24 * u, x + 2 * u, top + 2 * u, p.on ? on.slate : on.ink, "O", 1, 26 * u);
+        text(g, g.bold, 12 * u, 24 * u, x + 30 * u, top + 2 * u, p.on ? g.c->onColor : g.look.onFill ? on.ink : g.c->slate, "I", 1, 26 * u);
     } else if (s.style == "toggle") {
         // Un interrupteur à levier : le levier pointe vers le bas, et vers le haut quand la valeur est vraie ; il prend alors
         // la couleur de son type, et son boîtier s'en teinte.
-        const float top = y + (std::max)(0.0f, (h - 46) / 2);
-        const Touch t = behave(x, top, 26, 46);
-        box(g, x, top, 26, 46, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, edge, 2, round);
-        lever(g, x + 13, top + 23, p.on, p.on ? tc : g.c->slate2);
-        if (t.ring) focusRing(g, x, top, 26, 46, 2);
-        stateX += 26 + 6;
-        text(g, stateFace, stateCss, 46, stateX, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - 32));
+        box(g, x, top, wide, tall, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, edge, stroke(2), round);
+        lever(g, x + 13 * u, top + 23 * u, p.on, p.on ? tc : g.c->slate2, u);
     } else if (s.style == "check") {
-        const float top = y + (std::max)(0.0f, (h - 22) / 2);
-        const Touch t = behave(x, top, 22, 22);
-        box(g, x, top, 22, 22, g.c->surface, edge, s.control ? 2 : 1, round);
+        box(g, x, top, wide, tall, g.c->surface, edge, stroke(s.control ? 2.0f : 1.0f), round);
         if (p.on) {
-            const ImVec2 points[3] = {{g.o.x + (x + 5) * g.k, g.o.y + (top + 11) * g.k}, {g.o.x + (x + 9.5f) * g.k, g.o.y + (top + 15.5f) * g.k}, {g.o.x + (x + 17) * g.k, g.o.y + (top + 5) * g.k}};
-            g.dl->AddPolyline(points, 3, col(tc), 3 * g.k);
+            // Sa coche : deux côtés d'un rectangle de 9 px sur 15, tourné d'un huitième de tour (.fe-check::after).
+            const float in = s.control ? 2.0f : 1.0f;
+            const float cx = x + (in + 9.5f) * u;
+            const float cy = top + (in + 7.5f) * u;
+            const ImVec2 points[3] = {spot(g, cx - 7.42f * u, cy + 1.06f * u), spot(g, cx - 2.12f * u, cy + 6.36f * u), spot(g, cx + 7.42f * u, cy - 3.18f * u)};
+            g.dl->AddPolyline(points, 3, col(tc), 3 * u * g.k);
         }
-        if (t.ring) focusRing(g, x, top, 22, 22, 2);
-        stateX += 22 + 6;
-        text(g, stateFace, stateCss, 22, stateX, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - 28));
     } else {
         // Un voyant : un disque de 20 px — un carré, s'il le dit (« shape ») —, cerclé d'encre, puis d'un anneau de 3 px de
         // la couleur du fond. Allumé, il prend la couleur qu'il se donne (« color »), le vert des booléens sinon.
-        const float top = y + (std::max)(0.0f, (h - 20) / 2);
         ImU32 lit = g.c->tBool;
         saidColor(*g.c, textOf(*s.props, "color"), lit);
         const ImU32 light = p.on ? lit : g.c->ledOff;
         if (textOf(*s.props, "shape") == "square") {
-            box(g, x, top, 20, 20, g.c->surface, g.c->ink, 1);
-            box(g, x + 4, top + 4, 12, 12, light, 0, 0);
+            const float in = stroke(1) + 3 * u;
+            box(g, x, top, wide, tall, g.c->surface, g.c->ink, stroke(1));
+            box(g, x + in, top + in, wide - 2 * in, tall - 2 * in, light, 0, 0);
         } else {
-            const ImVec2 centre{g.o.x + (x + 10) * g.k, g.o.y + (top + 10) * g.k};
-            g.dl->AddCircleFilled(centre, 10 * g.k, col(g.c->ink), 40);
-            g.dl->AddCircleFilled(centre, 10 * g.k - g.T(1), col(g.c->surface), 40);
-            g.dl->AddCircleFilled(centre, 6 * g.k, col(light), 32);
+            const ImVec2 centre = spot(g, x + 10 * u, top + 10 * u);
+            const int sides = (std::max)(40, static_cast<int>(25 * u * g.k));
+            const float ring = 10 * u * g.k - g.T(stroke(1));
+            g.dl->AddCircleFilled(centre, 10 * u * g.k, col(g.c->ink), sides);
+            g.dl->AddCircleFilled(centre, ring, col(g.c->surface), sides);
+            g.dl->AddCircleFilled(centre, ring - 3 * u * g.k, col(light), sides);
         }
-        stateX += 20 + 6;
-        text(g, stateFace, stateCss, 20, stateX, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - 26));
     }
+    if (t.ring) focusRing(g, x, top, wide, tall, 2);
+    if (!flagOf(*s.props, "hideText", false)) text(g, stateFace, stateCss, tall, x + wide + 6, top, g.c->ink2, fitted(g, stateFace, stateCss, state, w - wide - 6));
     st.said[s.key] = state;
 }
 
@@ -5559,6 +5590,144 @@ void roundedTop(const Ctx& g, float left, float top, float right, float bottom, 
     g.dl->PathFillConvex(col(color));
 }
 
+// Un arrêt de ce qui peint une barre d'un bout à l'autre de son échelle : sa part de l'échelle, de 0 à 1, et sa couleur.
+struct Tint {
+    float at = 0;
+    ImU32 color = 0;
+};
+
+// Ce qui est rempli prend la couleur de la zone où tombe la valeur ; ou bien (« paint ») chaque zone y garde la sienne, à sa
+// place (« zones »), ou elles s'y fondent l'une dans l'autre (« blend »). Rend alors les arrêts d'un dégradé tout le long de
+// l'échelle, du bas vers le haut — own : la couleur de l'élément, sous la première zone. Rien : une seule couleur (scale.js,
+// stopsOf).
+std::vector<Tint> stopsOf(const JsonValue& props, const std::vector<Zone>& zones, const Range& range, ImU32 own)
+{
+    std::vector<Tint> stops;
+    const std::string paint = textOf(props, "paint");
+    if (zones.empty() || (paint != "zones" && paint != "blend")) return stops;
+    if (partOf(range, zones.front().from) > 0) stops.push_back({0, own});
+    for (const Zone& z : zones) {
+        const float at = static_cast<float>(partOf(range, z.from));
+        if (paint == "zones" && !stops.empty()) stops.push_back({at, stops.back().color});
+        stops.push_back({at, z.color});
+    }
+    stops.push_back({1, stops.back().color});
+    return stops;
+}
+
+// Une boîte de la fenêtre dont certains coins sont arrondis : en haut à gauche, puis dans le sens des aiguilles d'une montre.
+void cornered(const Ctx& g, ImVec2 a, ImVec2 b, float r, bool tl, bool tr, bool br, bool bl, ImU32 color)
+{
+    const auto corner = [&](bool round, float x, float y, float sx, float sy, float from) {
+        if (round && r > 0) g.dl->PathArcTo({x + sx * r, y + sy * r}, r, from, from + IM_PI / 2, 8);
+        else g.dl->PathLineTo({x, y});
+    };
+    corner(tl, a.x, a.y, 1, 1, IM_PI);
+    corner(tr, b.x, a.y, -1, 1, IM_PI * 1.5f);
+    corner(br, b.x, b.y, -1, -1, 0);
+    corner(bl, a.x, b.y, 1, -1, IM_PI / 2);
+    g.dl->PathFillConvex(color);
+}
+
+// Peint de ces arrêts ce qui est rempli d'une barre : la boîte [a, b], en pixels de la fenêtre, dont l'échelle va du pixel
+// « zero » au pixel « whole » — vers la droite, ou vers le haut (up). r0, r1 : l'arrondi de ses coins là où elle commence, et
+// là où elle finit. Chaque arrêt tombe sur un pixel entier ; entre deux, la couleur passe de l'une à l'autre.
+void paintAlong(const Ctx& g, const std::vector<Tint>& stops, ImVec2 a, ImVec2 b, float zero, float whole, bool up, float r0, float r1)
+{
+    const float from = up ? b.y : a.x;
+    const float to = up ? a.y : b.x;
+    const float way = up ? -1.0f : 1.0f;
+    const float length = (to - from) * way;
+    if (stops.empty() || length <= 0 || (up ? b.x - a.x : b.y - a.y) <= 0 || zero == whole) return;
+    // Ses bouts arrondis se dessinent à part, sur ces longueurs-ci.
+    const float cap0 = (std::min)(length, std::ceil(r0));
+    const float cap1 = (std::min)(length - cap0, std::ceil(r1));
+    const auto slice = [&](float p, float q) { return up ? ImVec4(a.x, q, b.x, p) : ImVec4(p, a.y, q, b.y); };
+    for (std::size_t k = 1; k < stops.size(); ++k) {
+        const Tint& s0 = stops[k - 1];
+        const Tint& s1 = stops[k];
+        const auto pixel = [&](float at) {
+            const float p = std::floor(zero + (whole - zero) * at + 0.5f);
+            return way > 0 ? (std::max)(from, (std::min)(to, p)) : (std::min)(from, (std::max)(to, p));
+        };
+        // La couleur de ce pas du dégradé à ce pixel.
+        const auto shade = [&](float p) {
+            const float at = (p - zero) / (whole - zero);
+            const float part = s1.at > s0.at ? (std::max)(0.0f, (std::min)(1.0f, (at - s0.at) / (s1.at - s0.at))) : 1.0f;
+            return col(mix(s1.color, s0.color, part));
+        };
+        const float p = pixel(s0.at);
+        const float q = pixel(s1.at);
+        // Ce qui en tombe entre les deux bouts : un rectangle, d'une couleur à l'autre.
+        const float m0 = way * (std::max)(way * p, way * (from + way * cap0));
+        const float m1 = way * (std::min)(way * q, way * (to - way * cap1));
+        if ((m1 - m0) * way > 0) {
+            const ImVec4 r = slice(m0, m1);
+            const ImU32 c0 = shade(m0);
+            const ImU32 c1 = shade(m1);
+            if (up) g.dl->AddRectFilledMultiColor({r.x, r.y}, {r.z, r.w}, c1, c1, c0, c0);
+            else g.dl->AddRectFilledMultiColor({r.x, r.y}, {r.z, r.w}, c0, c1, c1, c0);
+        }
+        // Ce qui en tombe dans un bout arrondi : ce bout, vu à travers ce pas seulement, chacun de ses points à sa couleur.
+        for (int end = 0; end < 2; ++end) {
+            const float c0 = end ? to - way * cap1 : from;
+            const float c1 = end ? to : from + way * cap0;
+            const float e0 = way * (std::max)(way * p, way * c0);
+            const float e1 = way * (std::min)(way * q, way * c1);
+            if ((e1 - e0) * way <= 0) continue;
+            const ImVec4 seen = slice(e0, e1);
+            // Un pixel de plus du côté droit de ce bout : ce qu'il a de fondu à son bord tombe hors de ce qu'on voit.
+            const ImVec4 r = slice(end ? c0 - way : c0, end ? c1 : c1 + way);
+            g.dl->PushClipRect({seen.x, seen.y}, {seen.z, seen.w}, true);
+            const int first = g.dl->VtxBuffer.Size;
+            const float round = (std::min)(end ? r1 : r0, (std::min)((c1 - c0) * way, (up ? b.x - a.x : b.y - a.y) / 2));
+            if (up) cornered(g, {r.x, r.y}, {r.z, r.w}, round, end == 1, end == 1, end == 0, end == 0, shade(e0));
+            else cornered(g, {r.x, r.y}, {r.z, r.w}, round, end == 0, end == 1, end == 1, end == 0, shade(e0));
+            for (ImDrawVert* v = g.dl->VtxBuffer.Data + first; v < g.dl->VtxBuffer.Data + g.dl->VtxBuffer.Size; ++v)
+                v->col = (v->col & IM_COL32_A_MASK) | (shade(up ? v->pos.y : v->pos.x) & ~IM_COL32_A_MASK);
+            g.dl->PopClipRect();
+        }
+    }
+}
+
+// Le couvercle d'un réservoir (« lid »), au-dessus de sa cuve, dont le haut est à « top » : une plaque et sa poignée (« flat »,
+// 10 px), ou un dôme posé sur un filet (« dome », 16 px). lidTall : sa hauteur ; nulle, le réservoir est ouvert.
+float lidTall(const JsonValue& props)
+{
+    const std::string lid = textOf(props, "lid");
+    return lid == "flat" ? 10.0f : lid == "dome" ? 16.0f : 0.0f;
+}
+void drawLid(const Ctx& g, bool dome, float x, float top, float w, ImU32 rim, ImU32 inside)
+{
+    if (!dome) {
+        box(g, x, top - 5, w, 5, rim, 0, 0);
+        const float at = x + w / 2 - 11;
+        box(g, at, top - 10, 22, 2, rim, 0, 0);
+        box(g, at, top - 8, 2, 4, rim, 0, 0);
+        box(g, at + 20, top - 8, 2, 4, rim, 0, 0);
+        return;
+    }
+    const float left = g.X(x);
+    const float right = g.X(x + w);
+    const float base = g.Y(top);
+    const float rx = (right - left) / 2;
+    const float ry = base - g.Y(top - 16);
+    const float t = g.T(2);
+    if (rx <= t || ry <= t) return;
+    // Deux demi-ellipses de même centre : son trait, puis ce qu'il entoure ; et le filet d'un pixel sur lequel il pose.
+    const auto half = [&](float ax, float ay, ImU32 color) {
+        constexpr int kSteps = 48;
+        for (int k = 0; k <= kSteps; ++k) {
+            const float a = IM_PI + IM_PI * static_cast<float>(k) / kSteps;
+            g.dl->PathLineTo({left + rx + ax * std::cos(a), base + ay * std::sin(a)});
+        }
+        g.dl->PathFillConvex(col(color));
+    };
+    half(rx, ry, rim);
+    half(rx - t, ry - t, inside);
+    g.dl->AddRectFilled({left, base - g.T(1)}, {right, base}, col(rim));
+}
+
 // Une barre, un réservoir, un thermomètre : une valeur le long d'une échelle (elements.js, levelElement). Couchée et sans
 // graduation, une barre reste ce qu'elle a toujours été : la barre, puis sa valeur. Graduée, son échelle est dessous.
 // Le nombre d'un élément debout, écrit dessous, au milieu : ses lignes. Comme dans la page, plus large que l'élément il passe
@@ -5587,8 +5756,10 @@ std::vector<std::string> readLines(const Ctx& g, const Face& face, float css, co
     return lines;
 }
 
-// Debout, la valeur est dessous, les graduations à gauche ; un réservoir est large et ouvert en haut, un thermomètre a un
-// tube et sa boule. Ce qui est rempli prend la couleur de la zone où tombe la valeur.
+// Debout, la valeur est dessous, les graduations à gauche ; un réservoir est large, ouvert en haut ou sous son couvercle, un
+// thermomètre a un tube et sa boule. Ce qui est rempli prend la couleur de la zone où tombe la valeur, ou celles de ses zones
+// (stopsOf). La hauteur qu'on règle à une barre couchée est la sienne, ses graduations comprises ; debout, elle prend, comme le
+// tube d'un thermomètre, ce qu'on ajoute à sa largeur d'office (style.css, « La hauteur réglée »).
 void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h, ImU32 tc)
 {
     const JsonValue& props = *s.props;
@@ -5600,6 +5771,7 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
     const float filled = static_cast<float>(part);
     ImU32 fill = tc;
     zoneAt(zones, now, fill);
+    const std::vector<Tint> stops = stopsOf(props, zones, range, tc);
     const bool digits = flagOf(props, "readout", true);
     const std::string shown = shownText(st.vue.types, s.type, value, &props, s.base) + unitSuffix(props);
     const bool scaled = scaleShown(s.style, props) && !range.flat;
@@ -5628,9 +5800,9 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
 
     if (!upright) {
         marks.minor.clear();                         // couchée, une échelle n'a que ses grands traits
-        const float barH = (std::max)(14.0f, 2 * bw);
+        const float barH = s.sized ? (std::max)(4.0f, h - (scaled ? 17.0f : 0.0f)) : (std::max)(14.0f, 2 * bw);
         const float block = scaled ? barH + 17 : barH;                 // la barre, et son échelle dessous
-        const float rowH = (std::max)(block, digits ? line : kBarH);   // … ou la ligne de son nombre, plus haute
+        const float rowH = s.sized ? (std::max)(block, h) : (std::max)(block, digits ? line : kBarH);   // … ou la ligne de son nombre, plus haute
         const float top = y + (std::max)(0.0f, (h - rowH) / 2);
         const float readW = digits ? (std::max)(textWidth(g, face, css, "000000"), textWidth(g, face, css, shown)) : 0.0f;
         const float trackW = digits ? (std::max)(20.0f, w - 6 - readW) : w;
@@ -5639,7 +5811,9 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
         {
             const ImVec2 a{g.X(x) + inset, g.Y(barTop) + inset};
             const ImVec2 b{g.X(x + bw + (trackW - 2 * bw) * filled), g.Y(barTop + barH) - inset};
-            if (b.x > a.x && b.y > a.y) g.dl->AddRectFilled(a, b, col(fill), (std::min)(roundOf(g, 1) * g.k, (std::min)(b.x - a.x, b.y - a.y) / 2));
+            const float corners = (std::min)(roundOf(g, 1) * g.k, (std::min)(b.x - a.x, b.y - a.y) / 2);
+            if (!stops.empty()) paintAlong(g, stops, a, b, a.x, g.X(x + trackW) - inset, false, corners, corners);
+            else if (b.x > a.x && b.y > a.y) g.dl->AddRectFilled(a, b, col(fill), corners);
         }
         // Le repère : un trait en travers de la barre, qui la dépasse de 2 px.
         if (marked) box(g, x + bw - 1 + (trackW - 2 * bw) * markAt, barTop - 2, 2, barH + 4, g.c->err, 0, 0);
@@ -5675,8 +5849,9 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
     const float readH = static_cast<float>(lines.size()) * line;
     const float trackH = (std::max)(1.0f, h - (digits ? readH + 4 : 0.0f));
     const float pad = scaled ? 6.0f : 0.0f;
-    const float top = y + pad;
-    const float tall = (std::max)(1.0f, trackH - 2 * pad);
+    const float lid = tank ? lidTall(props) : 0.0f;   // le couvercle est au-dessus de l'échelle
+    const float top = y + pad + lid;
+    const float tall = (std::max)(1.0f, trackH - 2 * pad - lid);
     float scaleW = 0;
     if (scaled) {
         std::size_t longest = 1;
@@ -5684,11 +5859,14 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
         scaleW = (static_cast<float>(longest) + 1.5f) * textWidth(g, g.mono, 10.5f, "0");
     }
     const float side = scaled ? scaleW + 3 : 0.0f;
-    const float columnW = tank ? (std::max)(0.0f, w - side) : thermo ? 24.0f : 14.0f;
+    // Ce que vaut un pixel des mesures d'un thermomètre, qui grossit avec sa largeur tant que sa hauteur le permet.
+    const float u = thermo && s.sized ? (std::max)(1.0f, (std::min)((w - 66) / 24, h / 110)) : 1.0f;
+    const float barW = s.sized ? (std::max)(14.0f, (std::min)(w - 66, w - side)) : 14.0f;
+    const float columnW = tank ? (std::max)(0.0f, w - side) : thermo ? 24 * u : barW;
     const float start = x + (w - side - columnW) / 2;
     const float columnX = start + side;
     // La hauteur le long de laquelle la valeur monte : celle du tube, pour un thermomètre, que sa boule raccourcit de 20 px.
-    const float span = thermo ? (std::max)(1.0f, tall - 20) : tall;
+    const float span = thermo ? (std::max)(1.0f, tall - 20 * u) : tall;
     if (scaled) {
         const auto level = [&](double v) { return top + span - span * static_cast<float>(partOf(range, v)); };
         const float edge = start + scaleW;
@@ -5708,19 +5886,21 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
     }
     if (thermo) {
         // Un tube de 10 px, arrondi en haut, ouvert en bas sur sa boule de 24 px, qui le recouvre de 4 px.
-        const float tubeX = columnX + 7;
+        const float tubeX = columnX + 7 * u;
         const float left = g.X(tubeX);
-        const float right = g.X(tubeX + 10);
+        const float right = g.X(tubeX + 10 * u);
         const float head = g.Y(top);
         const float foot = g.Y(top + span);
+        const float level = foot - std::floor((foot - head - one) * filled + 0.5f);
         roundedTop(g, left, head, right, foot, rim);
         roundedTop(g, left + one, head + one, right - one, foot, g.c->surface);
-        roundedTop(g, left + one, foot - std::floor((foot - head - one) * filled + 0.5f), right - one, foot, fill);
-        if (marked) box(g, tubeX - 2, top + span - (span - 1) * markAt - 1, 14, 2, g.c->err, 0, 0);
-        disc(g, columnX + 12, top + tall - 12, 12, fill);
+        if (!stops.empty()) paintAlong(g, stops, {left + one, level}, {right - one, foot}, foot, head + one, true, 0, (right - left) / 2 - one);
+        else roundedTop(g, left + one, level, right - one, foot, fill);
+        if (marked) box(g, tubeX - 2, top + span - (span - 1) * markAt - 1, 10 * u + 4, 2, g.c->err, 0, 0);
+        disc(g, columnX + 12 * u, top + tall - 12 * u, 12 * u, stops.empty() ? fill : stops.front().color);
     } else {
-        // Une barre : 14 px, un trait d'un pixel si on ne lui en règle pas d'autre. Un réservoir : toute la largeur, un trait
-        // de 2 px, ouvert en haut.
+        // Une barre : 14 px au moins, un trait d'un pixel si on ne lui en règle pas d'autre. Un réservoir : toute la largeur,
+        // un trait de 2 px, ouvert en haut, ou sous son couvercle.
         const float wide = tank ? 2.0f : bw;
         const float left = g.X(columnX);
         const float right = g.X(columnX + columnW);
@@ -5730,15 +5910,21 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
         const float roof = tank ? 0.0f : t;
         if (tank) {
             g.dl->AddRectFilled({left, head}, {right, foot}, col(g.c->surface));
-            g.dl->AddRectFilled({left + t, foot - t - std::floor((foot - head - t - roof) * filled + 0.5f)}, {right - t, foot - t}, col(fill));
+            const ImVec2 a{left + t, foot - t - std::floor((foot - head - t - roof) * filled + 0.5f)};
+            const ImVec2 b{right - t, foot - t};
+            if (!stops.empty()) paintAlong(g, stops, a, b, b.y, head, true, 0, 0);
+            else g.dl->AddRectFilled(a, b, col(fill));
             g.dl->AddRectFilled({left, head}, {left + t, foot}, col(rim));
             g.dl->AddRectFilled({right - t, head}, {right, foot}, col(rim));
             g.dl->AddRectFilled({left + t, foot - t}, {right - t, foot}, col(rim));
+            if (lid > 0) drawLid(g, textOf(props, "lid") == "dome", columnX, top, columnW, rim, g.c->surface);
         } else {
             box(g, columnX, top, columnW, tall, g.c->surface, rim, bw, round);
             const ImVec2 a{left + t, foot - t - std::floor((std::max)(0.0f, foot - head - 2 * t) * filled + 0.5f)};
             const ImVec2 b{right - t, foot - t};
-            if (b.x > a.x && b.y > a.y) g.dl->AddRectFilled(a, b, col(fill), (std::min)(roundOf(g, 1) * g.k, (std::min)(b.x - a.x, b.y - a.y) / 2));
+            const float corners = (std::min)(roundOf(g, 1) * g.k, (std::min)(b.x - a.x, b.y - a.y) / 2);
+            if (!stops.empty()) paintAlong(g, stops, a, b, b.y, head + t, true, corners, corners);
+            else if (b.x > a.x && b.y > a.y) g.dl->AddRectFilled(a, b, col(fill), corners);
         }
         // Le repère dépasse de 3 px, de chaque côté, ce que le trait entoure.
         if (marked) box(g, columnX + wide - 3, top + tall - wide - (tall - wide - (tank ? 0.0f : wide)) * markAt - 1, columnW - 2 * wide + 6, 2, g.c->err, 0, 0);
@@ -5946,14 +6132,27 @@ struct BigLook {
     float bw = 0;
     float h = 44;
 };
-BigLook bigLook(const Ctx& g, const JsonValue& props)
+// w, h : la place de l'élément quand sa hauteur est réglée ; sa boîte la remplit, et ses chiffres y grandissent si on ne règle
+// pas leur taille : tant que sept chiffres et son unité tiennent dans sa largeur, et jamais à moins des 40 px d'office que ne
+// l'exige sa hauteur (style.css, « La hauteur réglée »).
+BigLook bigLook(const Ctx& g, const JsonValue& props, float w = 0, float h = 0)
 {
     BigLook b;
-    b.size = bigSize(props);
     const bool edged = g.look.edged || g.look.edgeW >= 0;
     b.boxed = g.look.filled || edged;
     b.pad = b.boxed ? 2.0f : 0.0f;
     b.bw = !edged ? 0.0f : g.look.edgeW >= 0 ? g.look.edgeW : 1.0f;
+    b.size = bigSize(props);
+    if (h > 0) {
+        double said = 0;
+        const bool lettered = saidNumber(member(props, "size"), said) && jsRound(said) >= 6 && jsRound(said) <= 400;
+        const std::string unit = textOf(props, "unit");
+        const float wide = 4.25f + (unit.empty() ? 0.0f : 0.18f + 0.22f * static_cast<float>(signs(unit)));
+        const float room = w - 2 * b.bw - 8 * b.pad;
+        if (!lettered) b.size = (std::max)(1.0f, (std::min)((h - 2 * b.pad - 2 * b.bw) / 1.1f, (std::max)(40.0f, room / wide)));
+        b.h = h;
+        return b;
+    }
     b.h = b.size * 1.1f + 2 * b.pad + 2 * b.bw;
     return b;
 }
@@ -5998,7 +6197,7 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
         // Ce qu'on lui règle : un fond, une bordure — il n'en a que si on lui en règle —, l'arrondi de ses coins ; il garde
         // alors 2 px dessus et dessous, 8 px de chaque côté. Ses chiffres sont gras d'office ; son unité prend l'encre qui
         // se lit sur son fond.
-        const BigLook big = bigLook(g, props);
+        const BigLook big = s.sized ? bigLook(g, props, w, h) : bigLook(g, props);
         const float size = big.size;
         const float line = size * 1.1f;
         const float bigTop = midTop(y, h, big.h);
@@ -6012,7 +6211,7 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
         const std::string digits = fitted(g, face, size, shownText(types, s.type, value, &props, s.base), (std::max)(1.0f, room - unitW));
         const float digitsW = textWidth(g, face, size, digits);
         const float start = x + side + (room - digitsW - unitW) / 2;
-        const float baseline = baselineIn(g, face, size, bigTop + big.bw + big.pad, line);
+        const float baseline = baselineIn(g, face, size, bigTop + (big.h - line) / 2, line);
         textOn(g, face, size, start, baseline, tc, digits);
         if (!unit.empty()) textOn(g, unitFace, 0.4f * size, start + digitsW + 0.18f * size, baseline, g.written().slate, unit);
         st.said[s.key] = shownOf(value);
@@ -6117,10 +6316,12 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
     }
 
     // Un champ : sa boîte, ses deux pas, son unité. La boîte prend ce qu'on règle de la bordure, du fond et des lettres ;
-    // ses pas gardent leurs 28 px, à mi-hauteur d'une boîte plus haute, et ne prennent que la couleur du trait.
+    // ses pas gardent leurs 28 px, à mi-hauteur d'une boîte plus haute, et ne prennent que la couleur du trait. Une hauteur
+    // réglée à l'élément est celle de la boîte, et ses pas la partagent.
     const Face face = lettered(g, g.mono);
     const Face unitFace = lettered(g, g.regular);
-    const BoxLook b = boxLook(g, 2, BoxSort::Input, face);
+    BoxLook b = boxLook(g, 2, BoxSort::Input, face);
+    if (s.sized) b.h = (std::max)(1.0f, h);
     const float boxTop = midTop(y, h, b.h);
     const float unitCss = sizedOr(g, 12);
     const std::string unit = textOf(props, "unit");
@@ -6189,16 +6390,17 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
     // Les pas : un clic ajoute ou retire le pas, dans les bornes.
     int nudge = 0;
     const float sx = x + inputW;
-    const float stepsTop = boxTop + (b.h - kBoxH) / 2;
+    const float stepH = (s.sized ? b.h : kBoxH) / 2;
+    const float stepsTop = boxTop + (b.h - 2 * stepH) / 2;
     const ImU32 stepInk = g.written().ink;
     for (int half = 0; half < 2; ++half) {
-        const float sy = stepsTop + 14 * static_cast<float>(half);
-        box(g, sx, sy - (half ? 1 : 0), 18, half ? 15 : 14, g.c->surface, edgeOf(g, tc, refused), 1);
-        const Touch t = hotZone(g, st, s.key + (half ? "/moins" : "/plus"), sx, sy, 18, 14, 0, false);   // pas un arrêt de la touche Tab, comme dans la page
+        const float sy = stepsTop + stepH * static_cast<float>(half);
+        box(g, sx, sy - (half ? 1 : 0), 18, half ? stepH + 1 : stepH, g.c->surface, edgeOf(g, tc, refused), 1);
+        const Touch t = hotZone(g, st, s.key + (half ? "/moins" : "/plus"), sx, sy, 18, stepH, 0, false);   // pas un arrêt de la touche Tab, comme dans la page
         if (t.clicked) nudge = half ? -1 : 1;
-        if (t.hovered) g.dl->AddRectFilled({g.X(sx) + g.T(1), g.Y(sy) + g.T(1)}, {g.X(sx + 18) - g.T(1), g.Y(sy + 14) - g.T(1)}, col(g.c->panel2));
+        if (t.hovered) g.dl->AddRectFilled({g.X(sx) + g.T(1), g.Y(sy) + g.T(1)}, {g.X(sx + 18) - g.T(1), g.Y(sy + stepH) - g.T(1)}, col(g.c->panel2));
         const float cx = g.o.x + (sx + 9) * g.k;
-        const float cy = g.o.y + (sy + 7) * g.k;
+        const float cy = g.o.y + (sy + stepH / 2) * g.k;
         const float d = 3 * g.k;
         if (half) g.dl->AddTriangleFilled({cx - d, cy - d * 0.7f}, {cx + d, cy - d * 0.7f}, {cx, cy + d * 0.8f}, col(stepInk));
         else g.dl->AddTriangleFilled({cx - d, cy + d * 0.7f}, {cx + d, cy + d * 0.7f}, {cx, cy - d * 0.8f}, col(stepInk));
@@ -6448,7 +6650,8 @@ void bodyEnum(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     }
     // Sa boîte prend ce qu'on règle de la bordure, du fond et des lettres ; sa flèche a l'encre de son nom.
     const Face face = lettered(g, g.mono);
-    const BoxLook b = boxLook(g, 2, BoxSort::Select, face);
+    BoxLook b = boxLook(g, 2, BoxSort::Select, face);
+    if (s.sized) b.h = (std::max)(1.0f, h);
     const float top = midTop(y, h, b.h);
     const ImU32 ink = g.written().ink;
     Part& p = st.parts[s.key];
@@ -6820,8 +7023,9 @@ void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     const auto written = [&](const JsonValue* v) { return s.type == "string" ? (v && v->kind == JsonKind::String ? v->text : std::string()) : valueText(types, s.type, v, s.base); };
     follow(p, s.key, cur, written(value));
     const BoxLook b = boxLook(g, 2, BoxSort::Input, face);
-    const float by = tall ? y : midTop(y, h, b.h);
-    const float bh = tall ? h : b.h;
+    const bool filling = tall || s.sized;   // sa boîte a la hauteur de l'élément
+    const float by = filling ? y : midTop(y, h, b.h);
+    const float bh = filling ? (std::max)(1.0f, h) : b.h;
     const bool refused = !p.refusal.empty();
     const ImU32 ink = p.invalid ? g.c->ink : g.written().ink;
     box(g, x, by, w, bh, p.invalid ? g.c->invalid : fillOf(g, mix(tc, g.c->surface, 0.09f)), p.invalid || refused ? g.c->err : edgeOf(g, tc), b.bw, roundOf(g));
@@ -11627,6 +11831,7 @@ void drawForm(const Ctx& g0, State& st, const Item& it, const Look& look)
     s.base = orElse(textOf(it.props, "base"), it.v->base);
     s.control = it.v->control;
     s.global = it.v->global;
+    s.sized = it.h > 0;
     s.tab = it.tab;
     s.item = &it;
     Sink sink;

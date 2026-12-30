@@ -547,7 +547,7 @@ def test_plusieurs_elements_choisis_se_reglent_ensemble(atelier):
                                            "vw-radius"]
     choisit_aussi(page, "titre")
     lus = cles(page)
-    assert [c for c in lus if c in RANGER] == RANGER[:9] and lus[lus.index("vw-state"):] == [
+    assert [c for c in lus if c in RANGER] == RANGER and lus[lus.index("vw-state"):] == [
         "vw-state", "vw-dimmed", "vw-invisible", "vw-look", "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-fill", "vw-border", "vw-borderWidth", "vw-radius"]
     # Ce qu'ils ont en commun se lit ; le reste dit « (différents) ».
     assert fiche_lue(page, *("vw-" + c for c in ("dimmed", "invisible", "font", "size", "bold", "italic", "fill", "border", "borderWidth", "radius"))) == ["", "0", "~", "", "", "0", "", "~", "", ""]
@@ -626,7 +626,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     modifier(page)
     choisit_sur_la_face(page, "gain")
     lus = cles(page)
-    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in APPARENCE]
+    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in APPARENCE + ["x", "y", "w", "h"]]
     assert fiche_lue(page, "fa-state", "fa-look") == ["État", "Apparence"]
     regle_la_face(page, "fill", "amber")
     regle_la_face(page, "labelInk", "blue")
@@ -636,7 +636,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     # Un texte : ses lettres, puis son état et le reste de son apparence.
     choisit_le_decor(page, "t1", "Texte")
     assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
-                          "fa-borderWidth", "fa-radius"]
+                          "fa-borderWidth", "fa-radius", "fa-x", "fa-y", "fa-w"]
     assert fiche_lue(page, "fa-size", "fa-bold", "fa-align", "fa-color") == ["", "", "", ""]
     assert [choix_de(page, "fa-" + c) for c in ("bold", "align", "color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"], ["Celle de la fenêtre"] + NOMMEES]
     regle_la_face(page, "size", 22)
@@ -650,7 +650,8 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
         "22px", "400", "center", "var(--err)", SERIF, "italic"]
     # Un cadre.
     choisit_le_decor(page, "c1", "Cadre")
-    assert cles(page) == ["fa-id", "fa-text", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius"]
+    assert cles(page) == ["fa-id", "fa-text", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius",
+                          "fa-x", "fa-y", "fa-w", "fa-h"]
     assert fiche_lue(page, "fa-bold") == ["1"]
     regle_la_face(page, "fill", "#")
     regle_la_face(page, "fill-hex", "#fff3b0")

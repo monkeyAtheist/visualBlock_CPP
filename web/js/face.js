@@ -33,7 +33,7 @@ import { programBox } from './dialogbox.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -1104,6 +1104,8 @@ function onSheetDown(e) {
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
+  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change.
+  let tall = grip === 'se' && box.classList.contains('sized');
   let aim = null;   // le conteneur visé, pendant qu'on déplace
   const aimAt = (to) => {
     if (aim?.key === to?.key) return;
@@ -1118,8 +1120,9 @@ function onSheetDown(e) {
     if (grip) {
       changed = true;
       box.style.width = Math.max(60, own.w + dx) + 'px';
-      if (grip === 'se') {
-        box.style.height = Math.max(40, own.h + dy) + 'px';
+      if (grip === 'se' && (tall || dy)) {
+        tall = true;
+        box.style.height = Math.max(20, own.h + dy) + 'px';
         box.classList.add('sized');
       }
       return;
@@ -1155,7 +1158,7 @@ function onSheetDown(e) {
         const r = rectOf(box);   // comptée d'où il est posé : la feuille, ou l'intérieur de son conteneur
         // Celui que la feuille rangeait d'office prend la place où il est ; les autres gardent la leur, au pixel.
         const place = box.classList.contains('auto') ? { x: snap(r.x, GRID), y: snap(r.y, GRID) } : {};
-        doc.setPanelItem(key, { ...place, w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+        doc.setPanelItem(key, { ...place, w: snap(r.w, GRID), ...(tall ? { h: snap(r.h, GRID) } : {}) });
       });
       return;
     }
@@ -1258,7 +1261,7 @@ function bandSelect(doc, e, within = null) {
 // comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la feuille —, et
 // s'écrivent comptées du coin de ce qui le contient.
 
-// La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : un graphe, un cadran, un cadre.
+// La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : tous, sauf une glissière couchée et un texte.
 const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
 const chosenEls = (doc) => outermostOf(insideOf(doc), [...doc.faceSel]).map((k) => els.get(k)).filter((e) => e && !unseen(e));
 // La fenêtre où un élément seul se centre : la zone que montre la fenêtre du programme, si cette face-avant est son IHM.
@@ -1696,6 +1699,29 @@ function holderFields(doc, it) {
   ];
 }
 
+// La place et la taille d'un élément de la feuille, au pixel, comme sur une vue web. Les écrire fixe la place de ceux que la
+// feuille rangeait d'office (arrange) : aucun ne bouge.
+function placeFields(doc, it, set) {
+  const e = els.get(it.key);
+  if (!e) return [];
+  const r = rectOf(e.box);
+  const whole = (k, label, hint, low, shown) => field(label, textInput('fa-' + k, shown, (v) => {
+    const n = Number(String(v).replace(',', '.'));
+    if (v.trim() === '' && (k === 'w' || k === 'h')) set({ [k]: null });
+    else if (v.trim() !== '' && Number.isFinite(n)) arrange(doc, [[it.key, clamp(Math.round(n), low, 10000)]], (value) => ({ [k]: value }));
+    else emit('selection');
+  }), hint);
+  const own = (k) => (it.item?.[k] > 0 ? String(it.item[k]) : '');
+  return [
+    h('div', { class: 'insp-sides' },
+      whole('x', 'Gauche', 'Son bord gauche, en pixels, compté de la feuille, ou de l\'intérieur du panneau ou des onglets qui le contiennent.', 0, String(r.x)),
+      whole('y', 'Haut', 'Son bord haut.', 0, String(r.y))),
+    h('div', { class: 'insp-sides' },
+      whole('w', 'Largeur', `Vide : sa largeur d'office (${r.w} à présent).`, 10, own('w')),
+      takesHeight(e) ? whole('h', 'Hauteur', `Vide : celle de son contenu (${r.h} à présent).`, 10, own('h')) : null),
+  ];
+}
+
 // Des onglets, dans leur fiche : celui qu'on voit sur la feuille — son titre, son nom, sa place dans la liste —, de quoi
 // en ajouter et en retirer ; où est leur barre ; et la variable qui dit l'onglet montré, par laquelle le diagramme le
 // sait ou le choisit.
@@ -1803,7 +1829,7 @@ function menuFields(doc, it) {
 
 function elementSheet(rootEl, doc, it, titleLine) {
   const key = it.key;
-  const set = (patch) => changeFace(doc, () => doc.setPanelItem(key, patch));
+  const set = (patch) => changeFace(doc, () => doc.setPanelItem(key, withZones(it.props, patch)));
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
@@ -1854,6 +1880,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       }),
       holderFields(doc, it),
       look(it.decor === 'text' ? ['size', 'bold'] : []),
+      placeFields(doc, it, set),
       h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
   }
@@ -1892,10 +1919,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
         + (!isLatch(action) ? '' : callbackOf(doc.project, it.props) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
-  if (it.type === 'bool' && !isKey(it.style)) {
-    put(rootEl, text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
-      text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».'));
-  }
+  if (it.type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'fa', text }));
   if (number0) {
     // Les bornes d'une échelle (une barre, un cadran, un bouton rotatif…), ou celles de ce qu'un champ accepte.
     const scaled = hasScale(it.style) || it.style === 'slider';
@@ -1916,7 +1940,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     }));
   }
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
-  if (it.type === 'string' && formHas(it.style, 'lines')) put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+  if (it.type === 'string' && formHas(it.style, 'lines')) put(rootEl, field('Lignes', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une seule'], ['3', 'Plusieurs']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   if (it.control && formHas(it.style, 'when') && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
     put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
@@ -1933,7 +1957,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
   }
   put(rootEl, holderFields(doc, it));
-  put(rootEl, look());
+  put(rootEl, look(), placeFields(doc, it, set));
   put(rootEl, h('div', { class: 'insp-actions' },
     shownOnDiagram(doc, it) ? h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme') : null,
     global ? h('button', { type: 'button', 'data-key': 'fa-globals', onclick: () => openGlobals(doc.project) }, 'Variables globales') : null,

@@ -41,7 +41,7 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
@@ -71,10 +71,12 @@ const urls = new Map();     // … -> cette adresse, une fois l'image lue
 
 const DRAG = 'application/x-filaire-vue';
 const ZOOMS = [['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']];
-// Ce que la palette propose : [forme, rôle] ; un élément posé d'ici n'est lié à rien, et se lie ensuite.
+// Ce que la palette propose : [forme, rôle, les réglages qu'il a en arrivant] ; un élément posé d'ici n'est lié à rien, et se
+// lie ensuite. Une forme qui se couche et qui se dresse y a deux lignes.
 const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
-  ['slider', 'control'], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
-const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
+  ['slider', 'control', { dir: 'h' }], ['slider', 'control', { dir: 'v' }], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
+const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }], ['bar', 'indicator', { dir: 'v', scale: true }],
+  ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
   ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Le début du nom d'un élément neuf : « bouton1 », « graphe2 »… C'est aussi son identifiant dans la page (« #bouton1 »).
 // Des onglets sont un « classeur » : « onglets » est déjà le nom d'une barre d'écrans.
@@ -362,6 +364,10 @@ function addItem(page, spec, at = null, into = null) {
       const control = spec.role === 'control';
       item = { id: freeName(m, spec.kind, control), kind: spec.kind };
       if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
+      // Les réglages de sa ligne de la palette : une barre debout, avec ses graduations. Couchée, c'est d'office : rien à écrire.
+      for (const [k, v] of Object.entries(spec.set || {})) {
+        if (!(k === 'dir' && v === 'h')) item[k] = v;
+      }
       if (spec.kind === 'tree') item.nodes = firstBranches();
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
@@ -620,8 +626,8 @@ function reorder(page, keys, front) {
 
 // Ranger les éléments choisis (viewgeom.js, que la face-avant d'un VI partage) : chaque geste écrit dans le modèle ce que
 // le calcul rend, et rien quand il n'y a rien à bouger — pas de pas de plus dans « Annuler ».
-// La hauteur d'un élément se règle quand il a sa poignée de coin (viewsheet.js) : un graphe, un cadran, un décor ; pas un
-// champ ni un bouton, que « Même hauteur » laisse comme ils sont.
+// La hauteur d'un élément se règle quand il a sa poignée de coin (viewsheet.js) : tous, sauf une glissière couchée, que
+// « Même hauteur » laisse comme elle est.
 // Ce qu'on range est ce qui est choisi, hors ce qu'un conteneur choisi contient déjà : cela le suit. Les places se
 // comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la fenêtre —, et
 // s'écrivent comptées du coin de ce qui le contient.
@@ -2070,7 +2076,7 @@ const tabMenu = (page) => [
 function palRow(spec, sym, name, title, cls = '', badge = null) {
   const row = h('div', {
     class: 'pal-item vd-pal ' + cls, tabindex: '0', role: 'button', draggable: 'true', title,
-    dataset: spec.var ? { var: spec.var } : { kind: spec.kind, role: spec.role || '' },
+    dataset: spec.var ? { var: spec.var } : { kind: spec.kind + (spec.set?.dir === 'v' ? '-v' : ''), role: spec.role || '' },
     onclick: () => shown && addItem(shown, spec),
     onkeydown: (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -2098,8 +2104,11 @@ function renderPalette() {
   const signature = JSON.stringify([page.project, hand, vars, [...uses]]);
   if (signature === listed) return;
   listed = signature;
-  const kindRow = ([kind, role]) => palRow({ kind, role }, h('span', { class: 'pal-sym vd-sym vs-' + kind + (role === 'control' ? ' vd-control' : '') }), nameOf(kind, role === 'control'),
-    `${nameOf(kind, role === 'control')} : cliquez pour le poser, ou glissez-le sur la fenêtre ; il se lie ensuite à une variable.`);
+  const kindRow = ([kind, role, set]) => {
+    const name = nameOf(kind, role === 'control') + (set?.dir ? (set.dir === 'v' ? ' verticale' : ' horizontale') : '');
+    return palRow({ kind, role, set }, h('span', { class: 'pal-sym vd-sym vs-' + kind + (set?.dir === 'v' ? ' vs-v' : '') + (role === 'control' ? ' vd-control' : '') }), name,
+      `${name} : cliquez pour le poser, ou glissez-le sur la fenêtre ; il se lie ensuite à une variable.`);
+  };
   const decorRow = (kind) => palRow({ kind }, h('span', { class: 'pal-sym vd-sym vs-' + kind }), DECORS[kind], {
     label: 'Un texte : un titre, une légende.', frame: 'Un cadre, qui réunit des éléments sous un titre.',
     image: 'Une image du dossier de la vue.', html: 'Un bloc de HTML, écrit à la main, à sa place dans la fenêtre.',
@@ -2357,6 +2366,8 @@ function onDown(e) {
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
+  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change.
+  let tall = grip === 'se' && box.classList.contains('sized');
   let aim = null;   // le conteneur visé, pendant qu'on déplace
   const aimAt = (inner2) => {
     if (aim?.key === inner2?.key) return;
@@ -2371,7 +2382,8 @@ function onDown(e) {
     if (grip) {
       changed = true;
       box.style.width = Math.max(2 * GRID, own.w + dx) + 'px';
-      if (grip === 'se') {
+      if (grip === 'se' && (tall || dy)) {
+        tall = true;
         box.style.height = Math.max(2 * GRID, own.h + dy) + 'px';
         box.classList.add('sized');
       }
@@ -2406,7 +2418,7 @@ function onDown(e) {
     if (grip) {
       changeView(page, (m) => {
         const r = rectOf(box);
-        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w: snap(r.w, GRID), ...(tall ? { h: snap(r.h, GRID) } : {}) });
       });
     } else {
       // Où l'on lâche : sur un panneau, sur des onglets — ce qu'on tient y entre —, ou sur la fenêtre — il en sort. Tout
@@ -3174,7 +3186,7 @@ function placeFields(page, it, set) {
 function itemSheet(rootEl, page, it, vars, titleLine) {
   const key = it.key;
   const fields = fieldsOf(page);
-  const set = (patch) => patchItem(page, key, patch);
+  const set = (patch) => patchItem(page, key, withZones(it.props, patch));
   const text = (k, label, hint, multi = false) => field(label, textInput('vi-' + k, it.props[k] ?? '', (v) => set({ [k]: multi ? v.replace(/\s+$/, '') : v.trim() }), multi), hint);
   const number = (k, label, hint) => field(label, textInput('vi-' + k, it.props[k] ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -3289,7 +3301,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
       'La variable qu\'il montre, du VI principal ou parmi les globales du projet : une entrée se règle, une sortie se lit ; une variable locale et une globale ont le rôle choisi plus bas.'));
   // Sa forme : celles qui conviennent à sa variable ; sans variable, celles de la palette.
-  const forms = it.loose ? (control ? CONTROLS : INDICATORS).map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
+  const forms = it.loose ? (control ? CONTROLS : INDICATORS).filter(([, , set]) => set?.dir !== 'v').map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
   const formNow = it.loose ? it.item.kind : it.style;
   if (forms.length > 1 || it.unfit) {
     put(rootEl, field('Forme', select('vi-kind', formNow, forms.some(([id]) => id === formNow) ? forms : [...forms, [formNow, FORMS[formNow]]], (v) => set({ kind: v, w: null, h: null, ...formStart(v, it.props) })),
@@ -3332,10 +3344,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         + (!isLatch(action) ? '' : callbackOf(page.project, it.item) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
-  if (type === 'bool' && !isKey(it.style)) {
-    put(rootEl, text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
-      text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».'));
-  }
+  if (type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'vi', text }));
   if (number0) {
     // Les bornes d'une échelle (une barre, un cadran, un bouton rotatif…), ou celles de ce qu'un champ accepte.
     const scaled = hasScale(it.style) || it.style === 'slider';
@@ -3356,7 +3365,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   }
   if (plot && !it.loose) graphSheet(rootEl, page, it, vars, { set, text, number });
   if (type === 'string' && formHas(it.style, 'lines')) {
-    put(rootEl, field('Hauteur', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+    put(rootEl, field('Lignes', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une seule'], ['3', 'Plusieurs']],
       (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   }
   if (control && type && formHas(it.style, 'when') && type !== 'bool' && !(isEnum(type) && rank === 0) && !(isCluster(type) && rank === 0 && !isDict(type))) {

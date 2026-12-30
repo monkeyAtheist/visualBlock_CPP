@@ -76,8 +76,10 @@ export function rebuild(root, render) {
 // qui manque (« en ce moment… », « aucune macro… »), reste visible sous la commande, comme un texte qui n'en est pas un.
 export function field(label, control, hint, shown = false) {
   const tip = hint && !shown && typeof hint === 'string' ? hint : null;
-  if (tip && control && control.nodeType === 1 && !control.title) control.title = tip;
-  return h('label', { class: 'insp-field' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), control,
+  // Un choix par images est fait de plusieurs boutons, chacun son nom au survol : le libellé n'en est celui d'aucun.
+  const many = !!control?.classList?.contains('insp-gallery');
+  if (tip && control && control.nodeType === 1 && !control.title && !many) control.title = tip;
+  return h(many ? 'div' : 'label', { class: 'insp-field' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), control,
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
 }
 
@@ -123,6 +125,32 @@ export function select(key, value, options, onCommit) {
   el.value = value;
   el.addEventListener('change', () => onCommit(el.value));
   return el;
+}
+
+// Un choix par images : un bouton par valeur, son dessin dessus, son nom au survol et pour un lecteur d'écran. choices :
+// [[valeur, nom, dessin (un nœud)]] ; value : celle du moment, ou rien de ce qui est proposé. Au clavier, comme des boutons
+// d'option : Tab s'arrête sur un seul, les flèches passent de l'un à l'autre. Chaque bouton a sa clé, « clé-valeur ».
+export function gallery(key, value, choices, onCommit) {
+  const known = choices.some(([v]) => v === value);
+  const root = h('div', { class: 'insp-gallery', role: 'radiogroup', 'data-key': key });
+  choices.forEach(([v, name, drawing], k) => {
+    root.append(h('button', {
+      type: 'button', role: 'radio', class: v === value ? 'on' : '', 'data-key': `${key}-${v || 'none'}`, title: name, 'aria-label': name,
+      'aria-checked': String(v === value), tabindex: v === value || (!known && k === 0) ? '0' : '-1',
+      onclick: () => {
+        if (v !== value) onCommit(v);
+      },
+      onkeydown: (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const next = root.children[(k + step + choices.length) % choices.length];
+        next.focus();   // la fiche redessinée rend le clavier au bouton qui l'avait : celui qu'on vient de choisir
+        next.click();
+      },
+    }, drawing));
+  });
+  return root;
 }
 
 // Champ adapté au type d'une valeur (constante, valeur initiale d'une variable, paramètre).

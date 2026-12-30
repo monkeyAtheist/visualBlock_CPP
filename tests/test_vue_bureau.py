@@ -4152,6 +4152,139 @@ def test_les_interrupteurs_et_le_bouton_lumineux(tout, ecran, tmp_path):
     assert compte(apres, (440, 100, 150, 35), c["led-off"]) == 0 and allume["said"]["lumineux"] == "Pompe (allumé)"
 
 
+# Un jeu de couleurs, réparti sur une échelle de 0 à 100 où la valeur — 40 — passe deux de ses seuils.
+JEU = [{"from": 0, "color": "green"}, {"from": 20, "color": "amber"}, {"from": 30, "color": "red"}]
+
+
+@a_l_ecran
+def test_la_hauteur_reglee_est_celle_du_dessin(tout, ecran, tmp_path):
+    """La hauteur qu'on règle à un élément est celle de ce qu'il dessine, aux mesures de la page (web/style.css, « La
+    hauteur réglée »). Couchée, une barre s'épaissit : 90 px, moins son nom et les 17 px de son échelle ; debout, son
+    épaisseur est ce que sa largeur a de plus que 66 px. Un bouton remplit la sienne, moins les 3 px de son ombre, et se
+    clique partout ; la case d'un champ aussi, ses deux pas se la partagent. Un voyant, une case, un interrupteur
+    grandissent en gardant leur forme ; la place du texte qui dit leur état borne leur largeur. Un thermomètre grossit, sa
+    boule avec lui. Un grand afficheur a des chiffres plus hauts. Une glissière couchée garde son dessin."""
+    elements = [
+        {"id": "epaisse", "kind": "bar", "var": "s_pct", "x": 20, "y": 100, "w": 200, "h": 90, "scale": True, "readout": False},
+        {"id": "nue", "kind": "bar", "var": "s_pct", "x": 240, "y": 100, "w": 200, "h": 60, "hideLabel": True, "readout": False},
+        {"id": "debout", "kind": "bar", "var": "s_pct", "x": 460, "y": 100, "w": 140, "h": 180, "dir": "v", "readout": False, "hideLabel": True},
+        {"id": "fin", "kind": "thermo", "var": "s_pct", "x": 620, "y": 100, "w": 90, "h": 200, "scale": False, "readout": False, "hideLabel": True},
+        {"id": "gros", "kind": "thermo", "var": "s_pct", "x": 720, "y": 100, "w": 114, "h": 220, "scale": False, "readout": False, "hideLabel": True},
+        {"id": "bouton", "kind": "button", "var": "a_top", "x": 20, "y": 320, "w": 150, "h": 70, "text": "Top"},
+        {"id": "carre", "kind": "led", "var": "s_option", "x": 190, "y": 320, "w": 150, "h": 90, "shape": "square", "hideText": True},
+        {"id": "bascule", "kind": "rocker", "var": "a_marche", "x": 360, "y": 320, "w": 150, "h": 80},
+        {"id": "case", "kind": "check", "var": "a_option", "x": 530, "y": 320, "w": 60, "h": 100},
+        {"id": "champ", "kind": "field", "var": "a_reel", "x": 610, "y": 320, "w": 150, "h": 80},
+        {"id": "chiffres", "kind": "big", "var": "s_entier", "x": 20, "y": 430, "w": 300, "h": 110},
+        {"id": "glissiere", "kind": "slider", "var": "a_pct", "x": 340, "y": 430, "w": 200, "h": 90},
+        {"id": "sienne", "kind": "slider", "var": "a_pct", "x": 560, "y": 430, "w": 200},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:case=vrai
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:bouton@0.5,0.9
+        attendre:100
+        clic:case@0.9,0.9
+        voir:case=faux
+        clic:champ/plus@0.5,0.05
+        voir:champ=3.5
+        clic:champ/moins@0.5,0.95
+        voir:champ=2.5
+        fermer
+    """, vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    assert p.reglages[:4] == ["impulsion = true (armé)", "option = false", "réel = 3.5", "réel = 2.5"], p.reglages
+    etat, image, c = p.etat("depart"), p.image("depart"), themes_de_l_editeur()[0]
+    assert {e["id"]: etat["items"][e["id"]]["rect"][2:] for e in elements if "h" in e} == {e["id"]: [e["w"], e["h"]] for e in elements if "h" in e}
+    # Les barres : l'épaisse, 53,2 px ; la nue, 60 ; debout, 74, au milieu de ses 140.
+    assert bandes(image, 118, 180, x=30) == [(c["paper"], 2), (c["t-f64"], 53), (c["paper"], 7)]
+    assert bandes(image, 95, 165, x=250) == [(c["paper"], 5), (c["t-f64"], 60), (c["paper"], 5)]
+    assert bandes(image, 460, 600, y=250) == [(c["paper"], 33), (c["t-f64"], 74), (c["paper"], 33)]
+    # Les thermomètres : la boule du gros a 48 px, celle de l'autre 24.
+    boules = [max(n for couleur, n in bandes(image, x, x + 114, y=y) if couleur == c["t-f64"]) for x, y in ((610, 288), (720, 296))]
+    assert 22 <= boules[0] <= 24 and 46 <= boules[1] <= 48, boules
+    # Le bouton : 67 px, puis son ombre, qui se clique aussi ; le voyant carré, 70 px de côté.
+    assert etat["zones"]["bouton"] == [20, 320, 170, 390], etat["zones"]["bouton"]
+    assert [image.pixel(24, y) for y in (386, 389, 390)] == [c["t-bool"], c["t-bool"], c["paper"]]
+    carre = [n for couleur, n in bandes(image, 185, 345, y=375) if couleur == c["paper"]]
+    assert carre == [5, 85], bandes(image, 185, 345, y=375)
+    # La bascule : 58 sur 28, à l'échelle que « vrai » et « faux » lui laissent, 32 px sur 150 ; la case : la moitié de 60.
+    x0, y0, x1, y1 = etat["zones"]["bascule"]
+    assert x1 - x0 == 118 and (y1 - y0) in (56, 57) and etat["zones"]["case"][2] - etat["zones"]["case"][0] == 30, etat["zones"]
+    assert etat["zones"]["champ/plus"][1] <= 341 and etat["zones"]["champ/moins"][3] >= 399, etat["zones"]
+    # Le grand afficheur : 7, haut de 70 px de corps au lieu de 40 — sept dixièmes en sont le chiffre.
+    lignes = [y for y in range(450, 540) if any(proche(image.pixel(x, y), c["t-i32"], 40) for x in range(100, 240))]
+    assert 46 <= len(lignes) <= 56, len(lignes)
+    # Les deux glissières : le même dessin, au milieu de ce que la hauteur réglée lui laisse, 21 px plus bas, comme dans la
+    # page. Sauf le bord du curseur, un rond lissé qui ne tombe pas au même endroit d'un pixel.
+    assert all(image.pixel(340 + x, y + 21) == image.pixel(560 + x, y) for x in [*range(0, 50), *range(70, 200)] for y in range(450, 480))
+    # Les autres : un bouton lumineux, son ombre comprise ; un levier, sa boule agrandie avec lui ; une case, sa coche aussi ;
+    # la boîte d'un afficheur, d'une liste, d'un texte.
+    autres = [
+        {"id": "lumineux", "kind": "lit", "var": "a_marche", "x": 20, "y": 100, "w": 150, "h": 70},
+        {"id": "levier", "kind": "toggle", "var": "a_option", "x": 190, "y": 100, "w": 90, "h": 110, "hideText": True},
+        {"id": "coche", "kind": "check", "var": "a_option", "x": 300, "y": 100, "w": 90, "h": 90, "hideText": True},
+        {"id": "montre", "kind": "field", "var": "s_entier", "x": 410, "y": 100, "w": 150, "h": 80},
+        {"id": "liste", "kind": "select", "var": "a_couleur", "x": 580, "y": 100, "w": 150, "h": 80},
+        {"id": "ecrit", "kind": "text", "var": "a_mot", "x": 750, "y": 100, "w": 140, "h": 80},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, "voir:coche=vrai\nattendre:150\netat:vu\ncapture:vu\nfermer", vue=vue_de(tout, autres))
+    assert p.code == 0, p.erreurs
+    etat, image = p.etat("vu"), p.image("vu")
+    zones = {k: [round(n) for n in etat["zones"][k]] for k in ("lumineux", "levier", "coche", "liste", "ecrit")}
+    assert zones == {"lumineux": [20, 100, 170, 170], "levier": [190, 120, 241, 210], "coche": [300, 120, 370, 190], "liste": [580, 120, 730, 180], "ecrit": [750, 120, 890, 180]}, zones
+    assert image.pixel(215, 127) == c["t-bool"] and image.pixel(330, 168) == c["t-bool"]
+    assert compte(image, (410, 176, 150, 5), c["t-i32"]) > 40
+
+
+@a_l_ecran
+def test_ce_que_les_zones_peignent_et_le_couvercle(tout, ecran, tmp_path):
+    """« Remplissage », dans les deux thèmes : la couleur de la zone où est la valeur, d'un bout à l'autre ; chaque zone à
+    sa place ; ou leur dégradé, couché comme debout, et la couleur de l'élément sous la première. Un bout arrondi reste
+    arrondi. La boule d'un thermomètre a la couleur du bas de son échelle. Le couvercle d'un réservoir, plat ou en dôme,
+    se pose au-dessus de sa cuve, 10 et 16 px plus bas que celle d'un réservoir ouvert."""
+    commun = {"var": "s_pct", "readout": False, "hideLabel": True}
+    elements = [
+        {"id": "valeur", "kind": "bar", "x": 20, "y": 100, "w": 202, "h": 30, "zones": JEU, **commun},
+        {"id": "zones", "kind": "bar", "x": 240, "y": 100, "w": 202, "h": 30, "zones": JEU, "paint": "zones", **commun},
+        {"id": "degrade", "kind": "bar", "x": 460, "y": 100, "w": 202, "h": 30, "zones": JEU[1:], "paint": "blend", **commun},
+        {"id": "rond", "kind": "bar", "x": 680, "y": 100, "w": 202, "h": 30, "zones": JEU, "paint": "zones", "radius": 15, **commun},
+        {"id": "debout", "kind": "bar", "x": 20, "y": 150, "w": 120, "h": 202, "dir": "v", "zones": JEU, "paint": "zones", **commun},
+        {"id": "monte", "kind": "bar", "x": 160, "y": 150, "w": 120, "h": 202, "dir": "v", "zones": JEU, "paint": "blend", **commun},
+        {"id": "thermo", "kind": "thermo", "x": 300, "y": 150, "w": 90, "h": 200, "scale": False, "zones": JEU, "paint": "zones", **commun},
+        {"id": "ouverte", "kind": "tank", "x": 420, "y": 150, "w": 100, "h": 200, "scale": False, **commun},
+        {"id": "plate", "kind": "tank", "x": 540, "y": 150, "w": 100, "h": 200, "scale": False, "lid": "flat", **commun},
+        {"id": "dome", "kind": "tank", "x": 660, "y": 150, "w": 100, "h": 200, "scale": False, "lid": "dome", **commun},
+    ]
+    for nom, c, env in zip(("clair", "sombre"), themes_de_l_editeur(), ({}, {"FILAIRE_BUREAU_THEME": "dark"})):
+        p = joue(ecran, tmp_path / nom, tout.exe, "voir:v_taux=40\nattendre:150\netat:vu\ncapture:vu\nfermer", env=env, vue=vue_de(tout, elements + [
+            {"id": "v_taux", "kind": "field", "var": "s_pct", "x": 780, "y": 300, "w": 100}]))
+        assert p.code == 0, p.erreurs
+        image, bord, vide = p.image("vu"), (c["t-f64"], 1), c["surface"]
+        # Couchées, 200 px d'échelle entre leurs traits : la valeur en remplit 80.
+        assert bandes(image, 20, 222, y=115) == [bord, (c["err"], 80), (vide, 120), bord]
+        assert bandes(image, 240, 442, y=115) == [bord, (c["t-bool"], 40), (c["led-amber"], 20), (c["err"], 20), (vide, 120), bord]
+        # Fondue : à un quart, la moitié du chemin de la couleur de l'élément à l'orange ; puis de l'orange au rouge, qui dure.
+        assert proche(image.pixel(461 + 20, 115), melange(c["t-f64"], c["led-amber"], 0.5), 4) and proche(image.pixel(461 + 50, 115), melange(c["led-amber"], c["err"], 0.5), 6)
+        assert image.pixel(461 + 70, 115) == c["err"] and bandes(image, 461 + 80, 662, y=115) == [(vide, 120), bord]
+        # Arrondie : son coin est au papier, ses zones sont à la même place que sans arrondi.
+        assert image.pixel(681, 101) == c["paper"] and [image.pixel(681 + x, 115) for x in (6, 30, 50, 70, 90)] == [c["t-bool"], c["t-bool"], c["led-amber"], c["err"], vide]
+        # Debout : la même échelle, du bas vers le haut.
+        assert bandes(image, 150, 352, x=80) == [bord, (vide, 120), (c["err"], 20), (c["led-amber"], 20), (c["t-bool"], 40), bord]
+        assert proche(image.pixel(220, 351 - 20), melange(c["t-bool"], c["led-amber"], 0.5), 4) and image.pixel(220, 351 - 75) == c["err"]
+        assert image.pixel(345, 338) == c["t-bool"], image.pixel(345, 338)                                    # la boule : le vert du bas
+        # Les cuves : le bas ne bouge pas, le haut descend sous le couvercle, que rien ne remplit.
+        plein = c["t-f64"]
+        for x, haut in ((420, 0), (540, 10), (660, 16)):
+            colonne = bandes(image, 150 + haut, 350, x=x + 20)
+            niveau = round((200 - haut - 2) * 0.4)
+            assert colonne[0][0] == vide and colonne[-1] == (plein, colonne[-1][1]) and abs(colonne[-1][1] - 2 - niveau) <= 1 and len(colonne) == 2, (x, colonne)
+        assert bandes(image, 150, 160, x=560) == [(c["paper"], 5), (plein, 5)] and bandes(image, 150, 160, x=590) == [(plein, 2), (c["paper"], 3), (plein, 5)]
+        assert image.pixel(710, 150) == plein and [image.pixel(710, y) for y in (154, 160, 165)] == [vide, vide, plein] and image.pixel(662, 152) == c["paper"]
+
+
 @a_l_ecran
 def test_un_programme_a_cadrans(poste, ecran, tmp_path):
     """Un programme que l'outil compile, et dont la vue de bureau a les formes du 28 décembre et les réglages qu'une barre
@@ -4953,7 +5086,9 @@ def test_une_police_nommee_aux_mesures_de_windows(tout, ecran, tmp_path):
             {"id": "serie", "kind": "list", "var": "s_serie", "x": 530, "y": 150, "w": 150, "h": 150, "digits": 2},
             {"id": "points", "kind": "table", "var": "s_pts", "x": 20, "y": 330, "w": 320, "h": 150},
         )]
-        p = joue(ecran, tmp_path / nom, tout.exe, "voir:v_entier=7\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer", vue=vue_de(tout, elements),
+        # Le pointeur du scénario, dans un coin : celui de l'écran, laissé où un autre essai l'a mis, éclairerait un des boutons
+        # de pas dans une image et pas dans l'autre.
+        p = joue(ecran, tmp_path / nom, tout.exe, "voir:v_entier=7\nsurvol:#fenetre@0.99,0.99\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer", vue=vue_de(tout, elements),
                  env={"FILAIRE_BUREAU_POLICES": str(dossier), "FILAIRE_BUREAU_POLICE": REGULIERES[0], "FILAIRE_BUREAU_MESURES": "windows"})
         assert p.code == 0, p.erreurs
         etat = p.etat("un")

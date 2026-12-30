@@ -2372,6 +2372,14 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .insp-zone { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 24px; gap: 6px; align-items: center; margin-top: 4px; }
 .insp-zone-head { color: var(--slate); font-size: 11.5px; }
 .insp-zone > .mini { min-width: 0; padding: 0; }
+/* Un choix par images : un dessin par valeur, son nom au survol ; celle du moment est cerclée. */
+.insp-gallery { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.insp-gallery > button { display: grid; flex: none; place-items: center; box-sizing: border-box; min-width: 34px; height: 28px; padding: 3px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.insp-gallery > button:hover { border-color: var(--slate); }
+.insp-gallery > button.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.insp-gallery > button:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+.insp-gallery svg { display: block; fill: none; stroke: currentColor; }
+.insp-strip { display: block; width: 34px; height: 14px; border: 1px solid var(--slate); background: var(--strip, var(--surface)); }
 
 /* Un élément : son nom, puis son corps. */
 .fe { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -2422,6 +2430,10 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-readout { flex: none; min-width: 6ch; font: 13px var(--mono); text-align: right; }
 .fe-bar { position: relative; flex: 1 1 auto; box-sizing: border-box; height: 14px; border: 1px solid var(--tc); background: var(--surface); }
 .fe-fill { display: block; width: 0; height: 100%; background: var(--tc); }
+/* Ce qui est rempli, quand il n'est pas d'une seule couleur (« paint ») : --paint, un dégradé tout le long de la barre,
+   dont la part remplie (--part, de 0 à 1) découvre le début ; --paint-0, sa première couleur, dessous. */
+.fe-painted { background: var(--paint-0) var(--paint) 0 0 / calc(100% / var(--part, 1)) 100% no-repeat; }
+.fe-upright .fe-painted { background: var(--paint-0) var(--paint) 0 100% / 100% calc(100% / var(--part, 1)) no-repeat; }
 
 /* L'échelle d'une barre : son repère (un seuil, une consigne), ses graduations dessous. Tout s'y place en pourcentage
    de la barre, que l'élément (elements.js) écrit : l'échelle suit la taille qu'on lui donne. */
@@ -2438,8 +2450,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-upright > .fe-body { flex-direction: column; align-items: center; gap: 4px; }
 .fe-upright .fe-track { box-sizing: border-box; flex-direction: row; align-items: stretch; justify-content: center; width: 100%; }
 .fe-upright .fe-track.scaled { padding: 6px 0; }
-.fe-column { display: flex; flex: none; flex-direction: column; align-items: center; min-height: 0; }
-.fe-upright .fe-bar { flex: 1 1 auto; width: 14px; height: auto; min-height: 0; }
+.fe-column { display: flex; flex: none; flex-direction: column; align-items: center; min-width: 14px; min-height: 0; }
+.fe-upright .fe-bar { flex: 1 1 auto; width: 100%; height: auto; min-height: 0; }
 .fe-upright .fe-fill { position: absolute; bottom: 0; left: 0; width: 100%; height: 0; }
 .fe-upright .fe-mark { top: auto; right: -3px; left: -3px; width: auto; height: 2px; margin: 0 0 -1px; }
 .fe-upright .fe-scale { height: auto; margin-right: 3px; }
@@ -2448,13 +2460,22 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-upright .fe-tick-text, .fe-upright .fe-tick-text.first, .fe-upright .fe-tick-text.last { top: auto; right: 8px; transform: translateY(50%); }
 .fe-upright .fe-readout { min-width: 0; text-align: center; }
 .fe-upright .fe-range { flex: 1 1 auto; width: 28px; height: auto; min-height: 0; writing-mode: vertical-lr; direction: rtl; }
-/* Un réservoir : large, ouvert en haut. Un thermomètre : un tube et sa boule. */
+/* Un réservoir : large, ouvert en haut. Un thermomètre : un tube, et sa boule qui en recouvre le pied. */
 .fs-tank .fe-column { flex: 1 1 auto; align-items: stretch; }
 .fs-tank .fe-bar { width: auto; border-width: 0 2px 2px; }
-.fs-thermo .fe-bar { width: 10px; border-bottom: 0; border-radius: 5px 5px 0 0; }
-.fs-thermo .fe-fill { border-radius: 4px 4px 0 0; }
-.fs-thermo .fe-bulb { flex: none; width: 24px; height: 24px; margin-top: -4px; border-radius: 50%; background: var(--tc); }
-.fs-thermo .fe-scale { margin-bottom: 20px; }
+.fs-thermo .fe-bar { width: calc(10 * var(--u, 1px)); border-bottom: 0; border-radius: calc(5 * var(--u, 1px)) calc(5 * var(--u, 1px)) 0 0; }
+.fs-thermo .fe-fill { border-radius: calc(5 * var(--u, 1px) - 1px) calc(5 * var(--u, 1px) - 1px) 0 0; }
+.fs-thermo .fe-bulb { position: relative; flex: none; width: calc(24 * var(--u, 1px)); height: calc(24 * var(--u, 1px)); margin-top: calc(-4 * var(--u, 1px)); border-radius: 50%; background: var(--tc); }
+.fs-thermo .fe-scale { margin-bottom: calc(20 * var(--u, 1px)); }
+/* Le couvercle d'un réservoir (« lid ») : au-dessus de la cuve, dont le haut reste celui de l'échelle. Une plaque et sa
+   poignée ; ou un dôme, posé sur un filet. --lid : sa hauteur. */
+.lid-flat { --lid: 10px; }
+.lid-dome { --lid: 16px; }
+.fe-track > .fe-column > .fe-lid { position: relative; flex: none; height: var(--lid); }
+.fe-track:is(.lid-flat, .lid-dome) > .fe-scale { margin-top: var(--lid); }
+.lid-flat > .fe-column > .fe-lid::before { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 5px; background: var(--tc); }
+.lid-flat > .fe-column > .fe-lid::after { content: ''; position: absolute; top: 0; left: 50%; box-sizing: border-box; width: 22px; height: 6px; margin-left: -11px; border-width: 2px 2px 0; border-style: solid; border-color: var(--tc); }
+.lid-dome > .fe-column > .fe-lid { box-sizing: border-box; border-width: 2px 2px 1px; border-style: solid; border-color: var(--tc); border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: var(--surface); }
 /* Un grand afficheur : la valeur en grands chiffres, de la couleur de l'élément, son unité à côté. */
 .fe-big { display: flex; align-items: baseline; justify-content: center; gap: 0.18em; width: 100%; min-width: 0; font-size: 40px; line-height: 1.1; }
 .fe-big-value { min-width: 0; overflow: hidden; color: var(--tc); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
@@ -2489,7 +2510,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe.stale .fe-gauge, .fe.stale .fe-bulb { opacity: 0.5; }
 .fe.stale .fe-big-value { color: var(--slate-2); }
 
-/* Un booléen : un bouton, un interrupteur, une case, un voyant. */
+/* Un booléen : un bouton, un interrupteur, une case, un voyant. Les mesures d'un voyant, d'une case, d'un interrupteur sont
+   celles de leur dessin, comptées en --u : un pixel d'office ; plus quand leur hauteur est réglée (« La hauteur réglée »). */
 .fe-key {
   box-sizing: border-box;
   width: 100%;
@@ -2508,36 +2530,36 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 }
 .fe.on .fe-key, .fe.down .fe-key { transform: translateY(3px); background: var(--tc); box-shadow: none; color: var(--on-color); }
 .fs-button { padding-bottom: 3px; }
-.fe-switch { position: relative; flex: none; width: 46px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
-.fe-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: var(--slate-2); }
+.fe-switch { position: relative; flex: none; width: calc(46 * var(--u, 1px)); height: calc(22 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-knob { position: absolute; top: calc(2 * var(--u, 1px)); left: calc(2 * var(--u, 1px)); width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); background: var(--slate-2); }
 .fe.on .fe-switch { background: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
-.fe.on .fe-knob { left: 26px; background: var(--tc); }
-.fe-check { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
-.fe-indicator .fe-check { border-width: 1px; }
-.fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: 5px; width: 6px; height: 12px; border-style: solid; border-color: var(--tc); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.fe.on .fe-knob { left: calc(26 * var(--u, 1px)); background: var(--tc); }
+.fe-check { position: relative; flex: none; width: calc(22 * var(--u, 1px)); height: calc(22 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-indicator .fe-check { border-width: calc(1 * var(--u, 1px)); }
+.fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: calc(5 * var(--u, 1px)); width: calc(6 * var(--u, 1px)); height: calc(12 * var(--u, 1px)); border-style: solid; border-color: var(--tc); border-width: 0 calc(3 * var(--u, 1px)) calc(3 * var(--u, 1px)) 0; transform: rotate(45deg); }
 .fe-key:focus-visible, .fe-switch:focus-visible, .fe-check:focus-visible, .fe-range:focus-visible, .fe-list:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
-.fe-led { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 3px var(--surface); }
+.fe-led { flex: none; box-sizing: border-box; width: calc(20 * var(--u, 1px)); height: calc(20 * var(--u, 1px)); border: calc(1 * var(--u, 1px)) solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 calc(3 * var(--u, 1px)) var(--surface); }
 .fe-led.led-square { border-radius: 0; }
 .fe.on .fe-led { background: var(--led, var(--t-bool)); }
 .fe.on .fe-led.led-red, .fe.on .fe-lamp.led-red { background: var(--err); }
 .fe.on .fe-led.led-amber, .fe.on .fe-lamp.led-amber { background: var(--led-amber); }
 .fe.on .fe-led.led-blue, .fe.on .fe-lamp.led-blue { background: var(--t-i32); }
 /* Un interrupteur à bascule : deux moitiés, « O » et « I » ; celle de son état est pleine. */
-.fe-rocker { display: flex; flex: none; width: 58px; height: 28px; padding: 0; overflow: hidden; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); color: var(--slate); font: 600 12px var(--font); }
-.fe-rock { flex: 1 1 0; line-height: 24px; text-align: center; }
-.fe-rock-on { border-left: 2px solid var(--tc); }
+.fe-rocker { display: flex; flex: none; width: calc(58 * var(--u, 1px)); height: calc(28 * var(--u, 1px)); padding: 0; overflow: hidden; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); color: var(--slate); font: 600 calc(12 * var(--u, 1px)) var(--font); }
+.fe-rock { flex: 1 1 0; line-height: calc(24 * var(--u, 1px)); text-align: center; }
+.fe-rock-on { border-left: calc(2 * var(--u, 1px)) solid var(--tc); }
 .fe-rock-off { background: var(--panel-2); color: var(--ink); }
 .fe.on .fe-rock-off { background: none; color: var(--slate); }
 .fe.on .fe-rock-on { background: var(--tc); color: var(--on-color); }
 /* Un interrupteur à levier : le levier pointe vers le bas, et vers le haut quand la valeur est vraie. */
-.fe-toggle { position: relative; flex: none; width: 26px; height: 46px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
-.fe-toggle::before { content: ''; position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--slate-2); }
-.fe-lever { position: absolute; top: 50%; left: 50%; width: 6px; height: 17px; margin-left: -3px; background: var(--slate-2); }
-.fe-lever::after { content: ''; position: absolute; bottom: -4px; left: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--slate-2); }
+.fe-toggle { position: relative; flex: none; width: calc(26 * var(--u, 1px)); height: calc(46 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-toggle::before { content: ''; position: absolute; top: 50%; left: 50%; width: calc(10 * var(--u, 1px)); height: calc(10 * var(--u, 1px)); margin: calc(-5 * var(--u, 1px)) 0 0 calc(-5 * var(--u, 1px)); border-radius: 50%; background: var(--slate-2); }
+.fe-lever { position: absolute; top: 50%; left: 50%; width: calc(6 * var(--u, 1px)); height: calc(17 * var(--u, 1px)); margin-left: calc(-3 * var(--u, 1px)); background: var(--slate-2); }
+.fe-lever::after { content: ''; position: absolute; bottom: calc(-4 * var(--u, 1px)); left: calc(-4 * var(--u, 1px)); width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); border-radius: 50%; background: var(--slate-2); }
 .fe.on .fe-toggle { background: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
 .fe.on .fe-toggle::before, .fe.on .fe-lever, .fe.on .fe-lever::after { background: var(--tc); }
 .fe.on .fe-lever { top: auto; bottom: 50%; }
-.fe.on .fe-lever::after { top: -4px; bottom: auto; }
+.fe.on .fe-lever::after { top: calc(-4 * var(--u, 1px)); bottom: auto; }
 /* Un bouton lumineux : il porte son nom, comme un bouton, et sa lampe dit son état. */
 .fe-lit { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .fe-key-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -2866,6 +2888,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-edge > .fd-frame, .fl-edge > .fd-goto:not(:disabled), .fl-edge > .fd-nav > .fd-nav-tab:not(:disabled) { border-color: var(--fl-edge); }
 .fl-edge > .fe:not(.on):not(.down) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
 .fl-edge > .fe > .fe-body .fe-rotary-body { stroke: var(--fl-edge); }
+.fl-edge > .fe > .fe-body .fe-lid { --tc: var(--fl-edge); }
 .fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-edge-w > .fe.fs-group > .fe-body, .fl-edge-w > .fe.fs-chart > .fe-body, .fl-edge-w > .fe.fs-graph > .fe-body, .fl-edge-w > .fe.fs-xy > .fe-body,
 .fl-edge-w > .fd-frame, .fl-edge-w > .fd-goto, .fl-edge-w > .fd-nav > .fd-nav-tab { border-width: var(--fl-edge-w); }
@@ -2913,6 +2936,46 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-edge-w > .fd-menu.at-right { border-left-width: var(--fl-edge-w); }
 .fl-round > .fd-menu, .fl-round > .fd-menu > .fd-menu-list { border-radius: var(--fl-round); }
 .fl-fill > .fe > .fe-body > .fe-big, .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 8px; }
+
+/* ----------------------------------------------------------------------------------------------
+   La hauteur réglée (après la 0.62). La hauteur qu'on règle à un élément est celle de ce qu'il dessine, et non d'un
+   cadre qu'on ne voit pas : la barre s'épaissit, le bouton et la case d'un champ la remplissent ; un voyant, une case, un
+   interrupteur, un grand afficheur y grandissent en gardant leurs proportions, tant que la largeur le permet. Le corps
+   de l'élément est alors un conteneur, dont le dessin lit la taille (cqh, cqw) : --u y tient lieu d'un pixel. Le texte
+   qui dit l'état garde sa place à côté (--room, elements.js), jusqu'à la moitié de la largeur.
+   Debout, une barre et un thermomètre prennent de même ce qu'on ajoute à leur largeur d'office.
+   Une glissière reste celle du navigateur. La fenêtre de bureau compte pareil (resources/desktop_transport.cpp, « sized »).
+   ---------------------------------------------------------------------------------------------- */
+
+.face-item.sized > .fs-lit { padding-bottom: 3px; }   /* son ombre comprise, comme un bouton */
+.face-item.sized > :is(.fs-button, .fs-lit) > .fe-body > .fe-key { align-self: stretch; height: auto; min-height: 0; }
+.face-item.sized > :is(.fs-field, .fs-select, .fs-text) > .fe-body > .fe-box:not(.fe-area) { align-self: stretch; align-content: center; height: auto; min-height: 0; }
+.face-item.sized > :is(.fs-field, .fs-text) > .fe-body > :is(.fe-steps, .fe-browse) { align-self: stretch; height: auto; }
+.face-item.sized > .fs-field > .fe-body > .fe-steps > .fe-step { flex: 1 1 0; height: auto; min-height: 0; }
+.face-item.sized > .fs-bar:not(.fe-upright) > .fe-body > :is(.fe-bar, .fe-track) { align-self: stretch; height: auto; min-height: 4px; }
+.face-item.sized > .fs-bar:not(.fe-upright) > .fe-body > .fe-track > .fe-bar { flex: 1 1 auto; height: auto; min-height: 4px; }
+.face-item.sized > .fe > .fe-body > .fe-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@supports (width: 1cqh) {
+  .face-item.sized > :is(.fs-led, .fs-check, .fs-switch, .fs-rocker, .fs-toggle, .fs-big, .fs-thermo, .fs-bar.fe-upright) > .fe-body { container-type: size; }
+  .face-item.sized > :is(.fs-led, .fs-check, .fs-switch, .fs-rocker, .fs-toggle) > .fe-body {
+    --free: calc(100cqw - min(var(--room, 0px), 50cqw));
+  }
+  .face-item.sized > .fs-led > .fe-body > .fe-led { --u: max(min(1px, 100cqh / 20, 100cqw / 20), min(100cqh / 20, var(--free) / 20)); }
+  .face-item.sized > .fs-check > .fe-body > .fe-check { --u: max(min(1px, 100cqh / 22, 100cqw / 22), min(100cqh / 22, var(--free) / 22)); }
+  .face-item.sized > .fs-switch > .fe-body > .fe-switch { --u: max(min(1px, 100cqh / 22, 100cqw / 46), min(100cqh / 22, var(--free) / 46)); }
+  .face-item.sized > .fs-rocker > .fe-body > .fe-rocker { --u: max(min(1px, 100cqh / 28, 100cqw / 58), min(100cqh / 28, var(--free) / 58)); }
+  .face-item.sized > .fs-toggle > .fe-body > .fe-toggle { --u: max(min(1px, 100cqh / 46, 100cqw / 26), min(100cqh / 46, var(--free) / 26)); }
+  .face-item.sized > .fs-thermo > .fe-body > .fe-track { --u: max(1px, min((100cqw - 66px) / 24, 100cqh / 110)); }
+  .face-item.sized > .fs-bar.fe-upright > .fe-body > .fe-track > .fe-column { flex: 0 1 max(14px, 100cqw - 66px); }
+  /* Un grand afficheur dont on ne règle pas les lettres : sa hauteur les grandit, tant que sept chiffres et son unité
+     (--wide) tiennent dans sa largeur. */
+  .face-item.sized > .fs-big > .fe-body > .fe-big {
+    display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, auto); align-content: center; justify-content: center; align-self: stretch;
+    font-size: min((100cqh - var(--trim, 0px)) / 1.1, max(40px, (100cqw - var(--sides, 0px)) / var(--wide, 4.25)));
+  }
+  .fl-fill > .fe > .fe-body > .fe-big { --trim: 4px; --sides: 16px; }
+  .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { --trim: calc(4px + 2 * var(--fl-edge-w, 1px)); --sides: calc(16px + 2 * var(--fl-edge-w, 1px)); }
+}
 
 /* ----------------------------------------------------------------------------------------------
    La barre de menus et la barre d'état (après la 0.62). La première range toutes les commandes de l'éditeur, avec leur

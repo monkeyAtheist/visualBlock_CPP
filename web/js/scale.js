@@ -143,6 +143,22 @@ export function zoneAt(zones, value) {
   return color;
 }
 
+// Ce qui est rempli prend la couleur de la zone où tombe la valeur ; ou bien (« paint ») chaque zone y garde la sienne, à
+// sa place sur l'échelle (« zones »), ou elles s'y fondent l'une dans l'autre (« blend »). Rend alors les arrêts d'un dégradé
+// tout le long de l'échelle, du bas vers le haut : [{ at : la part de l'échelle, de 0 à 1, color }] — sous la première
+// zone, une couleur vide, celle de l'élément. Rien : une seule couleur.
+export function stopsOf(props, zones, range) {
+  if (!zones.length || !['zones', 'blend'].includes(props?.paint)) return [];
+  const stops = partOf(range, zones[0].from) > 0 ? [{ at: 0, color: '' }] : [];
+  for (const z of zones) {
+    const at = partOf(range, z.from);
+    if (props.paint === 'zones' && stops.length) stops.push({ at, color: stops[stops.length - 1].color });
+    stops.push({ at, color: z.color });
+  }
+  stops.push({ at: 1, color: stops[stops.length - 1].color });
+  return stops;
+}
+
 // --- Un cadran ------------------------------------------------------------------------------------------------------
 
 // L'arc d'un cadran s'ouvre vers le bas : il tourne de 240°, de -120° à +120° autour du haut, dans le sens des aiguilles
