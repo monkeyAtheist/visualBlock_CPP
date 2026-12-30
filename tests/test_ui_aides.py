@@ -248,6 +248,7 @@ def test_un_extrait_sert_de_modele(page):
     page.locator('[data-key="sn-code"]').fill("// {{garde}}\nvoid journal();\n")
     page.locator(".dialog .btn.primary").click()
     page.locator(".tree-row.project", has_text="Aides").click(button="right")
+    page.locator(".menu-item", has_text="Ajouter").click()
     page.locator(".menu-item", has_text="Nouveau fichier C/C++").click()
     page.locator('[data-key="nf-name"]').fill("journal.h")
     page.locator('[data-key="nf-model"]').select_option(label="Journal")

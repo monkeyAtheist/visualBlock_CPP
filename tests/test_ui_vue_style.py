@@ -665,7 +665,7 @@ def test_le_canevas_ne_charge_rien_d_ailleurs_et_rien_n_en_sort(atelier):  # noq
         const milieu = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return lieu(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
         const geant = %s.querySelector('#geant').getBoundingClientRect();
         return [milieu('.vd-bar [data-key="vd-tab-order"]'), milieu('#inspector'), milieu('#tabs'), milieu('.vd-scroll'), geant.width > 6000 && geant.height > 6000]; }""" % ARBRE)
-    assert dessus == ["bar vd-bar", "inspector", "tabs", "vd-page", True]
+    assert dessus == ["page-bar vd-bar", "inspector", "tabs", "vd-page", True]
     assert [u for u in demandes if "ailleurs" in u] == []
 
 
