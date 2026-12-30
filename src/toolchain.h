@@ -57,7 +57,7 @@ struct BuildRequest {
     bool system = false;                    // il se sert du système (0.48) : -luser32 -ladvapi32 sous Windows
     bool image = false;                     // il se sert d'images (0.50) : -lgdi32 -luser32 -lshell32 sous Windows
     bool sound = false;                     // il se sert d'un son (0.52) : -ldl hors de Windows (ALSA)
-    bool dll = false;                       // il appelle des bibliothèques (0.49) : -ldl hors de Windows
+    bool dll = false;                       // il appelle des bibliothèques (0.49), ou se débogue sur ses diagrammes : -ldl hors de Windows
     bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
     DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3

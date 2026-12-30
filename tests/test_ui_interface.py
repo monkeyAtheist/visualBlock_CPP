@@ -27,6 +27,7 @@ from playwright.sync_api import expect
 
 from harness import ROOT, Server
 from test_core import node
+from test_debogage import banc
 from test_ui import app, browser, new_project, open_vi, place, run, unfold, wire  # noqa: F401
 from test_ui_extraction import prepared
 from test_ui_fichiers_code import ZONE, new_file
@@ -1140,7 +1141,25 @@ def une_bibliotheque(srv, page):
     return '#page input[type=text]'
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque], ids=lambda f: f.__name__)
+def un_debogage(srv, page):
+    """L'onglet « Débogage » garni : un programme a fini, ses points d'arrêt et les valeurs de ses sondes restent."""
+    banc(srv.workspace)
+    srv.post("/api/debug/marks", {"project": "Banc", "breaks": [{"vi": "Main", "node": "n4", "off": True}], "probes": [{"vi": "Main", "wire": "n4.out"}, {"vi": "Main", "wire": "n14.out"}]})
+    page.reload()
+    page.wait_for_selector(".node")
+    count_requests(page)
+    page.locator("#sel-project").select_option("Banc")
+    open_vi(page, "Main", project="Banc")
+    page.locator("#chk-debug").check()
+    page.keyboard.press("F5")
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    expect(page.locator("#pane-debug button.dbg-got")).to_have_count(1, timeout=60000)
+    expect(page.locator("#run-label")).to_have_text("Exécuter", timeout=60000)
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    return '#inspector [data-key="desc"]'
+
+
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, un_debogage], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne

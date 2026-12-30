@@ -16,12 +16,14 @@ import time
 
 import pytest
 
-from harness import BINARY, DEV_ARGS, ROOT, Server, ecrit
+from harness import ROOT, Server, ecrit
 from test_arrays import strict
+from test_bibliotheque import bibliotheque, construit
+from test_code import code as code_cpp
 from test_core import cli, node, program_output, wire
+from test_debogage_transport import Programme
 from test_face_avant import projet
 from test_structures import struct
-from test_code import code as code_cpp
 from test_time_errors import attempt, boom, frame, say
 from test_variables import const, rd, show, var, wr
 
@@ -234,6 +236,62 @@ def test_lance_a_la_main(tmp_path):
     assert not os.path.exists(os.path.join(d, "build", "debug"))
     assert cli("run", d)[0] == 0
     assert "fl_debug.h" not in os.listdir(os.path.join(d, "build", "gen"))
+
+
+def test_cmake(tmp_path):
+    """Le CMakeLists.txt généré avec « Débogage » donne le même programme, sans Filaire."""
+    if not shutil.which("cmake"):
+        pytest.skip("cmake absent")
+    d = banc(tmp_path)
+    assert cli("gen", d, "--debug")[0] == 0
+    fait = str(tmp_path / "fait")
+    for commande in (["cmake", "-S", os.path.join(d, "build", "gen"), "-B", fait], ["cmake", "--build", fait, "-j2"]):
+        r = subprocess.run(commande, capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, r.stdout + r.stderr
+    assert subprocess.run([os.path.join(fait, "Banc")], capture_output=True, text=True, timeout=30).stdout.split() == SORTIE
+
+
+APPEL = """
+#include <stdio.h>
+#include "Lib.h"
+int main(void)
+{
+    int32_t y = 0;
+    for (int k = 1; k <= 3; ++k) {
+        if (Lib_Doubler(k, &y) != 0) return 1;
+        printf("%d\\n", (int)y);
+        fflush(stdout);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize("sortie", ["dll", "lib"])
+def test_dans_une_bibliotheque(tmp_path, sortie):
+    """Une bibliothèque compilée avec « Débogage », appelée par un programme en C : à la main, elle répond comme avant ; le
+    programme lancé comme l'outil lance le sien, il s'arrête dans le VI, dont on lit les fils."""
+    d = bibliotheque(tmp_path, {"Doubler": doubler()}, ["Doubler"], sortie=sortie)
+    construit(d, "--debug")
+    bin_ = os.path.join(d, "build", "bin")
+    ecrit(str(tmp_path / "appel.c"), APPEL)
+    lien = ["-L", bin_, "-lLib", "-Wl,-rpath," + bin_] if sortie == "dll" else [os.path.join(bin_, "libLib.a"), "-pthread", "-ldl", "-lstdc++", "-lm"]
+    exe = str(tmp_path / "appel")
+    r = subprocess.run(["gcc", str(tmp_path / "appel.c"), "-I", bin_, *lien, "-o", exe], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert subprocess.run([exe], capture_output=True, text=True, timeout=30).stdout.split() == ["2", "4", "6"]
+    p = Programme(exe, tmp_path / "suivi", marques=[("B", "Doubler", "n4")])
+    try:
+        assert p.ou() == [("Doubler", "n4")]
+        assert p.fais("continue") == {"ok": True}
+        assert p.ou() == [("Doubler", "n4")]
+        assert p.valeur("Doubler", "n2.out")["got"]["v"] == 4
+        p.marque([])
+        assert p.fais("continue") == {"ok": True}
+        code, fin = p.fin()
+        assert code == 0 and p.dit() == ["2", "4", "6"] and fin["vis"]["Doubler"]["n2.out"]["v"] == 6
+    finally:
+        p.ferme()
 
 
 # --- s'arrêter, avancer, lire ------------------------------------------------------------------------------------------------------

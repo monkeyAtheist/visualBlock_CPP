@@ -4764,17 +4764,19 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
     const bool desktop = !gen.desktop.empty();
-    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || desktop) {
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || gen.debug || desktop) {
         // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
         // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
         // les boîtes de dialogue (0.61), celui du serveur de la fenêtre ; une fenêtre de bureau garde le premier fil, et le
-        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre.
+        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre. Le
+        // débogage a un serveur local, lui aussi.
         s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
              : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
              : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
              : desktop          ? "# La fenêtre de bureau garde le premier fil : le diagramme s'exécute dans le sien.\n"
              : gen.panel        ? "# La fenêtre du programme est servie par un fil à elle.\n"
-                                : "# Les structures d'événements attendent sous un verrou.\n";
+             : gen.events       ? "# Les structures d'événements attendent sous un verrou.\n"
+                                : "# Le débogage sur les diagrammes : un serveur local, dans un fil à lui.\n";
         s += "find_package(Threads REQUIRED)\n";
         s += "target_link_libraries(" + gen.exeName + " PRIVATE Threads::Threads)\n";
     }
@@ -4864,6 +4866,11 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         // Le son (0.52) : WASAPI, par COM, que sound_transport.cpp charge lui-même sous Windows ; ailleurs, ALSA chargée à
         // la demande (dlopen).
         s += "# Le son : WASAPI sous Windows, ALSA chargée à la demande ailleurs.\n";
+        s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+    }
+    if (gen.debug) {
+        // Le débogage (debug_transport.cpp) reste en mémoire jusqu'à la fin du programme : dladdr et dlopen (libdl).
+        s += "# Le débogage sur les diagrammes : une bibliothèque qui le porte reste chargée.\n";
         s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
     }
     if (gen.dll) {

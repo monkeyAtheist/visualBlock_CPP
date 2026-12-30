@@ -522,7 +522,8 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     }
 #else
     // Les instruments (0.30) : VISA se charge à la demande (dlopen ; dans la libc depuis la glibc 2.34). Les
-    // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49) ; le son (0.52) : ALSA.
+    // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49), et le débogage sur les diagrammes ; le son
+    // (0.52) : ALSA.
     if (request.instruments || request.web || request.dll || request.sound) plan.link.args.push_back("-ldl");
 #endif
     if (desktop.wanted) {

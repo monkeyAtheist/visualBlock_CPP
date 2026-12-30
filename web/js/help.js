@@ -789,6 +789,26 @@ const TOPICS = [
     ],
   },
   {
+    id: 'debogage', group: 'Prise en main', title: 'Débogage',
+    intro: [
+      'Compilé avec « Débogage », un programme se suit sur ses diagrammes : il s\'arrête où vous le demandez, avance bloc par bloc, et chaque fil dit la dernière valeur qui y est passée. Un VI exécuté seul, depuis sa face-avant, de même.',
+    ],
+    rows: [
+      ['F9, ou clic droit sur un bloc, une structure, un fil', 'y pose un point d\'arrêt, ou le retire ; aussi pendant que le programme tourne, sans le recompiler. Le programme s\'arrête avant d\'exécuter le bloc ; pour un fil, dès qu\'une valeur y passe'],
+      ['La souris sur un fil', 'dit son type et sa dernière valeur, même quand le programme a fini'],
+      ['Clic droit sur un fil, « Poser une sonde »', 'garde cette valeur affichée, sur le diagramme et dans l\'onglet « Débogage »'],
+      ['F8', 'met en pause, ou continue ; F5 continue aussi'],
+      ['F10', 'exécute un bloc et s\'arrête au suivant ; rien ne tourne : lance le programme, arrêté à son premier bloc'],
+      ['F11, Maj+F11', 'entre dans le sous-VI ou la structure ; en sort'],
+      ['Le bloc entouré, avec une flèche', 'celui où le programme attend. En pointillé : un bloc d\'un VI appelant, ou d\'une autre tâche. En rouge : celui d\'où part une erreur que rien n\'attrape'],
+      ['Une valeur pâle', 'celle d\'un tour de boucle ou d\'un appel précédent : le fil n\'a encore rien reçu dans celui-ci'],
+      ['Onglet « Débogage »', 'les sondes, dont un clic déplie un cluster ou un tableau ; les appels en cours, tâche par tâche : un clic montre le diagramme de chacun ; les points d\'arrêt : décoché, l\'un d\'eux reste sans arrêter le programme'],
+      ['Un grand tableau, un long texte', 'dit sa taille et montre son début'],
+      ['Un nœud de code C++', 's\'exécute d\'un bloc ; ses sorties se lisent sur leurs fils'],
+      ['La version à donner', 'se compile sans « Débogage » : plus rapide, elle n\'a rien de tout cela'],
+    ],
+  },
+  {
     id: 'deplacer', group: 'Prise en main', title: 'Se déplacer',
     rows: [
       ['Molette', 'zoom autour du pointeur'],
@@ -802,6 +822,7 @@ const TOPICS = [
     rows: [
       ['F5', 'exécuter le projet actif ; il n\'est recompilé que si quelque chose a changé'],
       ['Ctrl+B', 'compiler sans exécuter ; avec Maj, recompiler même si rien n\'a changé'],
+      ['F9 ; F8 ; F10, F11, Maj+F11', 'poser un point d\'arrêt ; mettre en pause, continuer ; avancer d\'un bloc, y entrer, en sortir'],
       ['Ctrl+E', 'passer du diagramme d\'un VI à sa face-avant, et retour'],
       ['Ctrl+R', 'exécuter le VI affiché seul, depuis sa face-avant'],
       ['Ctrl+S', 'enregistrer le VI'],
@@ -821,7 +842,7 @@ const TOPICS = [
     ],
     rows: [
       ['Barre de menus', 'Fichier (le workspace, enregistrer, les onglets), Édition, Affichage, Projet (le projet actif), Exécution, Outils, Aide. Les flèches de côté passent d\'un menu au suivant, Échap referme ; ce qui ne peut pas se faire à cet instant est grisé'],
-      ['Barre d\'outils', 'enregistrer, annuler, rétablir ; le projet actif, « Exécuter », compiler, arrêter ; le compilateur et le débogage ; à droite, les instruments, les paramètres, l\'aide. Le nom d\'un pictogramme se lit au survol'],
+      ['Barre d\'outils', 'enregistrer, annuler, rétablir ; le projet actif, « Exécuter », compiler, arrêter ; la pause et le pas à pas, pendant qu\'un programme se débogue ; le compilateur et le débogage ; à droite, les instruments, les paramètres, l\'aide. Le nom d\'un pictogramme se lit au survol'],
       ['Barre d\'état', 'le workspace (un clic ouvre son dossier) ; le projet actif et son état — exécutable, compilable, ou ses erreurs : un clic les montre ; le dernier message ; le compilateur (un clic en change) ; les trois panneaux ; le thème'],
       ['Ctrl+, ; la roue dentée ; « Outils › Paramètres… »', 'ouvre les paramètres : Apparence, Éditeur, Compilation, À propos. Un réglage s\'applique dès qu\'on le change, et dit où il est retenu : pour vous, pour ce workspace, ou sur ce poste'],
       ['Thème', 'clair, sombre, ou comme le système : l\'éditeur suit alors le réglage de Windows quand il change. Le bouton de la barre d\'état passe de l\'un à l\'autre'],
@@ -1108,7 +1129,7 @@ const TOPICS = [
     id: 'programme', group: 'Projet', title: 'Le programme',
     intro: [
       'L\'exécutable lance le VI principal du projet. Chaque entrée de ce VI devient une option de la ligne de commande, `--nom=valeur` (`--nom=1,2,3` pour un tableau) ; chaque sortie est affichée à la fin. « Définir comme VI principal », dans les propriétés d\'un autre VI, en change.',
-      'F5 exécute le projet actif, en gras dans l\'arborescence ; il n\'est recompilé que si quelque chose a changé. « Débogage » compile avec FL_DEBUG, ce que suivent les désactivations « selon Débogage ».',
+      'F5 exécute le projet actif, en gras dans l\'arborescence ; il n\'est recompilé que si quelque chose a changé. « Débogage » le laisse se suivre sur ses diagrammes, et le compile avec FL_DEBUG, ce que suivent les désactivations « selon Débogage ».',
     ],
     rows: [
     ],

@@ -2562,7 +2562,7 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     out.request.gui = out.generated.window;                // l'IHM (0.61) : pas de console sous Windows
     out.request.panel = out.generated.panel;               // la face-avant, les boîtes de dialogue : leur serveur sait ouvrir une fenêtre
     out.request.sound = out.generated.sound;               // le son (0.52)
-    out.request.dll = out.generated.dll;                   // les bibliothèques (0.49)
+    out.request.dll = out.generated.dll || out.generated.debug;   // les bibliothèques (0.49) ; le débogage, qui se retient en mémoire (dladdr)
     out.request.includeDirs.push_back("gen");
     if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
     for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
