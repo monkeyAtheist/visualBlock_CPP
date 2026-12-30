@@ -1036,7 +1036,7 @@ function addAll(page) {
   const screen = screenOf(page);
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
-    const seen = new Set(m.items.filter((it) => !isDecor(it.kind)).map((it) => variableOf(vars, it.var)?.id).filter(Boolean));
+    const seen = new Set(m.items.flatMap((it) => variablesIn(vars, it).map((v) => v.id)));
     const bottom = (control) => Math.max(0, ...[...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box))
       .filter((r) => (r.x < win.w / 2) === control).map((r) => r.y + r.h));
     const next = { true: snap(bottom(true) + 2 * GRID, GRID), false: snap(bottom(false) + 2 * GRID, GRID) };
@@ -2023,14 +2023,16 @@ const tabMenu = (page) => [
   { key: 'm-view-tab-none', label: 'Comme le dessin (aucun rang)', disabled: !ranked(page), action: () => setRanks(page, new Map(), 'clear') },
 ];
 
-// La boîte à outils de la vue : les variables qu'elle peut montrer, et combien d'éléments les montrent, puis les éléments.
+// Les variables dont un élément se sert : la sienne — des onglets et une barre de menus en lient une aussi —, et celles
+// qu'il montre avec elle : ce qu'un graphe trace en plus, les branches d'un arbre.
+const variablesIn = (vars, it) => [...new Set((isDecor(it.kind) && !decorBinds(it.kind) ? [] : [it.var, ...(Array.isArray(it.more) ? it.more : [])])
+  .map((said) => variableOf(vars, said)).filter(Boolean))];
+
+// La boîte à outils de la vue : les variables qu'elle peut montrer, et combien d'éléments s'en servent, puis les éléments.
 function paletteFamilies(page) {
   const vars = variablesOf(page);
   const uses = new Map();
-  for (const it of itemsOf(page)) {
-    const v = isDecor(it.kind) ? null : variableOf(vars, it.var);
-    if (v) uses.set(v.id, (uses.get(v.id) || 0) + 1);
-  }
+  for (const it of itemsOf(page)) for (const v of variablesIn(vars, it)) uses.set(v.id, (uses.get(v.id) || 0) + 1);
   const row = (v) => variableRow(v, {
     role: v.role === 'control' ? 'une commande' : 'un indicateur', does: 'Cliquez pour la montrer, ou glissez-la sur la fenêtre', used: uses.has(v.id), count: uses.get(v.id) || 0,
   });

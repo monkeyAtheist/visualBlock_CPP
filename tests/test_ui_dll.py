@@ -67,7 +67,11 @@ def test_creer_une_bibliotheque_et_l_appeler(app, so):
     expect(card(page, "add").locator(".lib-status.ok")).to_have_text("bloc")
     card(page, "get_text").locator('[data-key="lp-fn-get_text"]').check()
     expect(page.locator(".lib-count")).to_have_text(f"{total} dans l'en-tête, 2 cochées")
-    expect(page.locator(".lib-found.ok")).to_contain_text("libmesure.so")
+    expect(page.locator(".lib-found.ok")).to_have_text("Trouvée : libmesure.so")
+    page.get_by_role("button", name="Explication : Trouvée : libmesure.so").click()
+    expect(page.locator(".ask-bubble")).to_have_text("Elle est copiée à côté du programme à chaque compilation.")
+    page.keyboard.press("Escape")
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     page.locator('[data-key="lp-fold-get_text"]').click()
     taille = page.locator('[data-key="lp-size-get_text-buf"]')
     expect(taille).to_have_value("bufferSize")                 # le paramètre qui suit, d'après son nom

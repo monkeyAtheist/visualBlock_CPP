@@ -36,6 +36,7 @@
   --sym: #f6f8fa;                     /* le fond d'un symbole de la palette */
   --op: #f5f7f9;                      /* le corps d'un opérateur, d'une porte logique */
   --dot: #bcc5cf;                     /* les points de la grille */
+  --scroll: #7d8895;                  /* une barre de défilement de l'éditeur */
   --member: #fdfaea;                  /* un nœud de propriétés ou de méthode, et son en-tête */
   --member-head: #efe3a8;
   --strip: #fbf7ec;                   /* la bande du format, celle de la légende */
@@ -173,6 +174,7 @@
   --sym: #2c343d;
   --op: #353e49;
   --dot: #38414a;
+  --scroll: #6b7683;
   --member: #3b3520;
   --member-head: #645826;
   --strip: #322e22;
@@ -233,6 +235,12 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+
+/* Les barres de défilement de l'éditeur : fines, sur le fond de ce qu'elles font défiler. Ce que montre un programme garde celles
+   du système : dans sa fenêtre, sur une face-avant, dans le canevas d'une vue. */
+:root[data-font] { scrollbar-color: var(--scroll) transparent; }
+:where(:root[data-font] *:not(.face-sheet, .face-sheet *)) { scrollbar-width: thin; }
+.face-sheet, .vd-page { scrollbar-color: auto; }
 
 html, body { height: 100%; }
 
@@ -751,7 +759,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 
 /* position: relative : un élément en position absolue de la page (un libellé réservé aux lecteurs
    d'écran, .sr-only) défile avec elle au lieu d'élargir tout le document. */
-#page { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--paper); padding: 22px 28px 28px; }
+#page { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--paper); padding: 22px 28px 28px; container: page / inline-size; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
 .page-head h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.15; }
 .page-sub { margin: 2px 0 0; color: var(--slate); }
@@ -760,7 +768,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 .page-note { max-width: 78ch; margin: 16px 0 0; color: var(--slate); font-size: 12px; }
 #page code { font: 12px var(--mono); }
 
-table.globals { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; }
+table.globals { width: 100%; min-width: 800px; border-collapse: collapse; table-layout: fixed; }
 table.globals .c-type { width: 138px; }
 table.globals .c-shape { width: 142px; }
 table.globals .c-value { width: 14%; }
@@ -799,7 +807,7 @@ table.globals .g-items .field { flex: 1 1 0; }
 /* Un dictionnaire (0.56) : sa clé, puis le type de ses valeurs et leur forme, l'un sous l'autre. */
 .g-dict { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 5px; }
 .g-dict .field { width: 100%; min-width: 0; }
-table.globals th:nth-child(5) { text-align: center; }
+table.globals th.g-const { text-align: center; }
 .g-const input { margin-top: 5px; }
 table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .g-usage .muted { color: var(--slate-2); }
@@ -828,7 +836,7 @@ table.macros td.m-active { text-align: center; }
 table.macros .field.mono { font-family: var(--mono); font-size: 12.5px; }
 table.macros textarea.field.mono { display: block; resize: vertical; line-height: 1.45; white-space: pre; overflow-x: auto; }
 table.macros tr.off .field.mono { color: var(--slate-2); text-decoration: line-through; }
-table.macros td.m-what {
+table.macros :is(td.m-what, td.m-desc) {
   padding-left: calc(8px + 18px * var(--depth, 0));
   background-image: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 18px);
   background-size: calc(18px * var(--depth, 0)) 100%;
@@ -844,6 +852,7 @@ tr.m-dir .m-directive[title] { cursor: help; }
 .m-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--ink-2); font-size: 12px; }
 .m-option { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .m-option select.field { width: auto; padding-top: 1px; padding-bottom: 1px; font-size: 12px; }
+table.macros td.m-desc { --depth: 0; }   /* à côté du nom, la description n'a pas de cran ; dessous (plus bas), elle a celui de sa ligne */
 table.macros td.m-live { color: var(--slate); font-size: 12px; white-space: nowrap; }
 table.macros tr.dead td { color: var(--slate-2); }
 table.macros tr.dead .field, table.macros tr.dead .m-directive { opacity: .6; }
@@ -851,6 +860,31 @@ table.macros tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--err); }
 table.macros tr.flash { background: var(--flash); transition: background .3s; }
 table.macros td.m-actions { text-align: right; white-space: nowrap; }
 table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-right: 4px; }
+/* Une page plus étroite que ce tableau : ce à quoi sert une macro passe sous son nom — sous sa seule signature quand son
+   corps prend de la hauteur —, et la tête du tableau suit. */
+@container page (max-width: 979px) {
+  table.macros { min-width: 760px; }
+  table.macros, table.macros > :is(thead, tbody) { display: block; }
+  table.macros > colgroup { display: none; }
+  table.macros tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.35fr) 96px 118px; align-items: start; }
+  table.macros thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.macros th { padding: 0 8px; border-bottom: 0; }
+  table.macros td { padding: 6px 8px 3px; }
+  table.macros td.m-desc { --depth: inherit; padding-top: 3px; padding-bottom: 6px; }
+  table.macros :is(.m-active, .m-what) { align-self: stretch; }
+  table.macros tr > :nth-child(1) { grid-row: 1 / span 2; }
+  table.macros tr > :nth-child(4) { grid-area: 2 / 2 / auto / span 2; }
+  table.macros tr > :nth-child(5) { grid-area: 1 / 4; }
+  table.macros tr > :nth-child(6) { grid-area: 1 / 5; }
+  table.macros tr.m-fn { grid-template-rows: auto 1fr; }
+  table.macros tr.m-fn > :nth-child(3) { grid-row: 1 / span 2; }
+  table.macros tr.m-fn > :nth-child(4) { grid-column: 2; }
+  /* Ce qui n'est pas un champ se met à la hauteur de ceux de la première ligne. */
+  table.macros td.m-active input { margin: 8px 0 0; }
+  table.macros :is(.m-live, .m-explain) { line-height: 28px; }
+  table.macros .m-directive { margin-top: 4px; }
+  table.macros .m-actions .mini { margin-top: 3px; }
+}
 .page-faults { max-width: 78ch; margin: 14px 0 0; padding-left: 18px; color: var(--err); }
 .page-faults li.warning { color: var(--warn); }
 .insp-macros { display: grid; gap: 4px; margin: 4px 0 2px; }
@@ -891,13 +925,16 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .lib-section h2 { margin: 0; font-size: 14px; font-weight: 700; }
 .lib-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .lib-head h2 { margin-right: auto; }
+.lib-head > h2:has(+ .ask) { margin-right: -4px; }
+.lib-head > h2 + .ask { margin-right: auto; }
+.lib-found + .ask { margin-left: -6px; }
 .lib-count { color: var(--slate); }
 .lib-filter { width: 180px; }
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; margin: 8px 0; }
 .lib-field { display: grid; gap: 3px; }
 .lib-field > span, .lib-set > span { color: var(--slate); font-size: 12px; }
 .lib-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-.lib-found { margin: 4px 0 0; color: var(--slate); font-size: 12px; }
+.lib-found { margin: 0; color: var(--slate); font-size: 12px; }
 .lib-found.ok { color: var(--ok); }
 .lib-header textarea, .lib-header pre { min-height: 220px; }
 .lib-diags { margin: 6px 0 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }
@@ -935,12 +972,13 @@ table.lib-params tr.lib-result td { border-top: 1px solid var(--line); }
 
 /* Page des types du projet (0.38) : une carte par cluster, ses champs dans un tableau. */
 .type-cards { display: grid; gap: 20px; }
-.type-card { min-width: 860px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
+.type-card { min-width: 760px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
 /* Une énumération (0.39) : sa couleur sur le filet, une ligne par valeur, l'entier dans une colonne étroite. */
 .type-card.enum-card { border-left-color: var(--t-enum); }
 /* Une classe (0.41) : ses attributs, avec une colonne « Public », puis ses membres. Ses largeurs passent devant
-   celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. */
-.type-card.class-card { min-width: 1150px; border-left-color: var(--t-object); }   /* 0.43 : la colonne des accesseurs en plus ; 0.44 : la portée ; 0.47 : la sorte ; au besoin, la page défile */
+   celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. Neuf colonnes tiennent sur
+   une ligne à partir de 1150 pixels ; une page plus étroite en fait deux lignes (fin de cette partie). */
+.type-card.class-card { min-width: 700px; border-left-color: var(--t-object); }
 /* La portée d'un attribut (0.44) : public, protégé ou privé, dans une liste étroite. */
 table.type-fields.class-fields .c-scope { width: 100px; }
 /* La sorte d'un attribut (0.47) : de l'objet, de classe, constante. Pour lui faire place sans retirer la sienne à la
@@ -997,7 +1035,8 @@ table.type-fields tr.t-field:hover { background: var(--row-hover); }
 .t-fdesc-line { display: flex; align-items: baseline; gap: 10px; }
 .t-factions { text-align: right; white-space: nowrap; }
 .t-factions .mini { min-width: 24px; padding-left: 5px; padding-right: 5px; margin-left: 3px; }
-.type-foot { display: flex; align-items: center; gap: 16px; padding: 8px 10px 9px 12px; }
+.type-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 10px 9px 12px; }
+.type-foot > .type-usage { flex: 1 1 260px; }
 .type-foot .btn + .btn { margin-left: -8px; }
 /* L'héritage d'une classe (0.44) : sa base et ses interfaces sous l'en-tête ; ce qu'elle hérite, en une ligne grise sous
    ses attributs et sous ses membres ; « interface », « abstraite » en étiquette dans l'en-tête. */
@@ -1015,7 +1054,32 @@ table.type-fields tr.t-field:hover { background: var(--row-hover); }
 .type-inherited { margin: 0; padding: 5px 12px 6px; color: var(--ink-2); font-size: 12.5px; border-top: 1px solid var(--line-2); }
 .type-inherited .inherit-label { margin-right: 8px; }
 .type-tag { flex: none; padding: 1px 6px; border: 1px solid var(--t-object); border-radius: 2px; color: var(--t-object); font-size: 11.5px; }
-.type-card.interface-card { min-width: 860px; border-left-style: dashed; }
+.type-card.interface-card { border-left-style: dashed; }
+/* Une page trop étroite pour les neuf colonnes d'une classe : deux lignes par attribut — le nom, le type, la forme, la valeur ;
+   dessous, la description, la sorte, la portée, les accesseurs —, et la description d'un membre sous son nom. La tête du
+   tableau suit. */
+@container page (max-width: 1149px) {
+  table.class-fields, table.class-fields > thead, table.class-fields > tbody,
+  .class-card:not(.interface-card) > table.class-members, .class-card:not(.interface-card) > table.class-members > :is(thead, tbody) { display: block; }
+  table.class-fields > colgroup, .class-card:not(.interface-card) > table.class-members > colgroup { display: none; }
+  table.class-fields tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 138px 142px minmax(0, 1fr) 96px; align-items: center; }
+  .class-card:not(.interface-card) > table.class-members tr { display: grid; grid-template-columns: minmax(0, 1fr) 170px 120px 150px 76px; align-items: center; }
+  table.class-fields thead > tr, .class-card:not(.interface-card) > table.class-members thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.class-fields th, .class-card:not(.interface-card) > table.class-members th { padding: 0 8px; border-bottom: 0; }
+  table.class-fields td, .class-card:not(.interface-card) > table.class-members td { padding: 3px 8px; }
+  table.class-fields tr.t-field, .class-card:not(.interface-card) > table.class-members tr.t-member { padding: 3px 0; }
+  table.class-fields tr > :nth-child(5) { grid-area: 2 / 2; }
+  table.class-fields tr > :nth-child(6) { grid-area: 2 / 3; }
+  table.class-fields tr > :nth-child(7) { grid-area: 2 / 4 / auto / span 2; }
+  table.class-fields tr > :nth-child(8) { grid-area: 2 / 1; }
+  table.class-fields tr > :nth-child(9) { grid-area: 1 / 5; }
+  table.class-fields td.t-fdesc { padding-left: 25px; }   /* sous le nom, et non sous la pastille */
+  table.class-fields td.t-faccess { display: flex; gap: 14px; }
+  .t-accessor-line + .t-accessor-line { margin-top: 0; }
+  .class-card:not(.interface-card) > table.class-members tr > :nth-child(5) { grid-area: 2 / 1 / auto / span 5; }
+  .class-card:not(.interface-card) > table.class-members tr > :nth-child(6) { grid-area: 1 / 5; }
+  .class-card:not(.interface-card) > table.class-members td.t-mdesc { padding: 0 8px 4px 29px; color: var(--ink-2); }
+}
 /* Le titre d'une page et son bouton « ? » (0.44). */
 .page-title-line { display: flex; align-items: center; gap: 8px; }
 .type-usage { color: var(--ink-2); font-size: 12.5px; }
@@ -1726,7 +1790,7 @@ ul.cf-problems.cf-float {
 .insp-empty { color: var(--slate); padding-top: 4px; }
 /* Un réglage : son nom à gauche, sa commande à droite. Le « ? » de son nom ne se montre qu'à l'approche : une colonne de
    « ? » se lirait avant les réglages. Ce qui demande de la place prend la largeur, son nom au-dessus (broad). */
-.insp-field { display: grid; grid-template-columns: minmax(0, 37%) minmax(0, 1fr); gap: 3px 8px; align-items: center; margin-top: 4px; margin-bottom: 4px; }
+.insp-field { display: grid; grid-template-columns: minmax(95px, 37%) minmax(0, 1fr); gap: 3px 8px; align-items: center; margin-top: 4px; margin-bottom: 4px; }
 .insp-field.broad { grid-template-columns: minmax(0, 1fr); }
 .insp-name { position: relative; min-width: 0; }
 .insp-label { min-width: 0; font-size: 12px; line-height: 1.25; color: var(--ink-2); overflow-wrap: break-word; }

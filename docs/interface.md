@@ -145,6 +145,12 @@ et la barre de menus comme la barre d'état sont des modules à part.
     « D'où elles viennent » : « Origine »), et « D'office » dit partout ce qu'on a sans rien choisir. Un réglage a son nom à
     gauche ; une liste aux choix longs (« Armement au relâchement ») prend toute la largeur, son nom au-dessus. La colonne
     de droite a dix pixels de plus. Chaque fiche des exemples a été mesurée : rien n'y est écrasé, rien n'en dépasse.
+  - *Les pages du projet.* Le tableau d'une classe et celui des macros étaient plus larges que leur page dans une fenêtre
+    de 1440 pixels : les boutons de chaque ligne se cachaient à droite. Ils se plient maintenant, une entrée sur deux
+    lignes. Les phrases de la page d'une bibliothèque sont passées derrière un « ? ».
+  - *Les barres de défilement* de l'éditeur sont fines et de la couleur du thème ; ce que montre un programme garde celles
+    de Windows. Les essais, eux, se jouent sans barres : les fiches et les pages y sont mesurées avec la place qu'elles
+    prennent.
   - *Un défaut trouvé en chemin* : une forme posée d'un clic de la palette ne répondait plus aux flèches ni à Suppr, la
     palette ayant quitté la page pour la colonne de gauche. Corrigé avant d'être livré, avec son essai.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
@@ -174,9 +180,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 ## Ouvert
 
 - **La disposition du 30 décembre**, à lui montrer sous son Windows et dans Edge : elle n'a été vue que dans Chromium, ici.
-  Ce qui viendrait ensuite, s'il le veut : des cases à cocher à la place des listes « Oui / Non » ; la page d'une
-  bibliothèque allégée de la même façon ; le tableau d'une classe, plus large que la page « Types » ; des groupes de
-  couleur plutôt que des listes.
+  Ce qui viendrait ensuite, s'il le veut : des cases à cocher à la place des listes « Oui / Non » ; des groupes de couleur
+  plutôt que des listes.
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut. Fait pour une vue web le 27 décembre,

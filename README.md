@@ -709,6 +709,7 @@ Votre demande du 26 décembre : « il serait bien également d'améliorer l'inte
 | La barre d'une page | À gauche, ce que la page montre — « Dessin », « Style », « Script », « Aperçu » pour une vue ; « Utiliser », « Modifier » pour une face-avant — ; puis ce qu'on y fait, en groupes séparés d'un trait ; à droite, l'échelle, le dossier, l'aide. Enregistrer, annuler et exécuter sont dans la barre d'outils, la même pour toutes les pages |
 | Les propriétés | Une ligne par réglage : son nom à gauche, sa valeur à droite. Les sections se replient d'un clic sur leur titre, et le restent d'un élément à l'autre |
 | Le « ? » | L'écran montre des noms et des valeurs ; ce qui les explique tient derrière un « ? », qui paraît quand on s'approche du nom d'un réglage. Un clic ouvre l'explication dans une bulle ; Échap, ou un clic ailleurs, la referme |
+| Les pages d'un projet | Les types, les macros, les variables globales, une bibliothèque : quand la page est trop étroite pour un tableau, chaque entrée passe sur deux lignes, et ses boutons restent en vue |
 
 Sur une face-avant, **poser une forme crée la variable qu'elle montre** : une glissière cliquée dans la palette arrive avec sa variable locale, son accès sur le diagramme et son élément, et un seul Ctrl+Z retire le tout. Une variable du VI qui n'y est pas encore s'y pose de même ; une variable qui y est déjà se choisit d'un clic, et vient où on la glisse. Ce qu'on vient de poser prend le clavier : les flèches le déplacent, Suppr le retire.
 
