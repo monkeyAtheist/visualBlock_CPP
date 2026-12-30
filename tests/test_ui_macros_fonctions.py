@@ -311,15 +311,13 @@ def test_norme_du_cpp(app):
         page.wait_for_timeout(100)
     with open(os.path.join(srv.workspace, "Norme", "project.json"), encoding="utf-8") as f:
         assert json.load(f)["standard"] == "c++20"
-    # Le menu du projet la coche ; il en choisit une autre.
-    for _ in range(30):
-        page.locator('.tree-row.project[data-project="Norme"]').click(button="right")
-        menu_item(page, "Norme du C++").click()
-        if menu_item(page, "✓ C++20").count():
-            break
-        page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(100)
-    expect(menu_item(page, "✓ C++20")).to_have_count(1)
-    menu_item(page, "C++17").click()
+    # La page des options du projet la montre ; elle en choisit une autre.
+    page.locator('.tree-row.project[data-project="Norme"]').click(button="right")
+    menu_item(page, "Options du projet…").click()
+    page.locator(".rub-item", has_text="Compilateur").click()
+    norme = page.locator('[data-key="po-standard"]')
+    expect(norme).to_have_value("c++20")
+    assert norme.locator("option").all_inner_texts() == ["C++17", "C++20", "C++23"]
+    norme.select_option("c++17")
+    page.locator('.tree-row.macros[data-project="Norme"]').click()
     expect(panel.locator('[data-key="cpp-standard"]')).to_have_value("c++17")

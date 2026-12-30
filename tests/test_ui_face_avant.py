@@ -1166,7 +1166,7 @@ def test_refus_sans_element_et_aide(app):
                   "le VI la reçoit non créée", "Un indicateur estompé", "poser une variable locale en indicateur ou en commande"):
         expect(page.locator(".help-window")).to_contain_text(texte)
     sujets = page.locator(".help-topic").evaluate_all("(els) => els.map((e) => e.dataset.topic)")
-    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and len(sujets) == 54
+    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and len(sujets) == 58
     page.locator('.help-topic[data-topic="clavier"]').click()
     expect(page.locator(".help-window")).to_contain_text("Ctrl+E")
     expect(page.locator(".help-window")).to_contain_text("Ctrl+R")

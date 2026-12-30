@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fl {
@@ -13,7 +14,8 @@ struct Command {
     std::string exe;                  // programme : chemin, ou nom cherché dans le PATH
     std::vector<std::string> args;
     std::string cwd;                  // dossier de travail (UTF-8) ; vide = dossier courant
-    std::string pathPrepend;          // dossier ajouté en tête du PATH de l'enfant
+    std::string pathPrepend;          // dossier ajouté en tête du PATH de l'enfant (plusieurs : séparés comme le PATH)
+    std::vector<std::pair<std::string, std::string>> env;   // variables de plus pour l'enfant : elles remplacent celles du même nom
     std::string shellLine;            // si non vide : ligne passée au shell (cmd.exe /c ou /bin/sh -c)
 
     // Entrée standard de l'enfant. Empty : vide, il ne reste jamais bloqué en attente d'une saisie

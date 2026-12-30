@@ -153,7 +153,9 @@ std::string faceName(const ProjectAnalysis& analysis, const std::string& viName)
 // compilateur le nomme : seul compte le nom, sans les dossiers.
 SourcePlace locate(const GeneratedProject& generated, const std::string& file, int line, int column);
 
-// Nom d'exécutable dérivé du nom du projet.
+// Le nom du projet, tel qu'il s'écrit en C++ : le début du nom des fonctions d'une bibliothèque (library.h).
+std::string projectIdent(const Project& project);
+// Le nom de ce que le projet produit, sans extension : celui que disent ses options, sinon le même.
 std::string executableName(const Project& project);
 
 }  // namespace fl

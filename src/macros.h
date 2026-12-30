@@ -45,7 +45,7 @@ std::string macroValueError(const std::string& value);
 
 // Fautes d'une entrée d'une liste de macros, quel que soit le chemin de compilation : son nom, la valeur
 // d'une macro, les paramètres et le corps d'une macro-fonction (# et ## à leur place, __VA_ARGS__ dans
-// une macro variadique, __VA_OPT__ en C++20), le texte d'une directive. standard : « c++17 » ou « c++20 ».
+// une macro variadique, __VA_OPT__ en C++20), le texte d'une directive. standard : « c++17 », « c++20 » ou « c++23 ».
 std::vector<std::string> macroEntryErrors(const Macro& m, const std::string& standard);
 
 // Fautes de l'emboîtement des directives d'une liste : un #else sans #if, un #elif après #else, un #if
@@ -66,9 +66,15 @@ MacroRun runMacros(const std::vector<Macro>& list, const MacroSet& start, bool p
 // Ce que le compilateur et le build définissent avant la première ligne : __cplusplus selon la norme,
 // _WIN32, __linux__ ou __APPLE__ selon le système, FL_DEBUG en mode Débogage.
 MacroSet predefinedMacros(const std::string& standard, bool debug);
+// Les mêmes pour un projet, avec celles que ses options définissent dans ce mode (« NOM » vaut 1, « NOM=valeur ») : ses
+// listes de macros et ses diagrammes les voient, puisque le compilateur les voit.
+MacroSet startMacros(const Project& project, bool debug);
 
 // Les noms que définissent les #define actifs d'une liste, toutes branches comprises.
 std::set<std::string> macroNames(const std::vector<Macro>& list);
+// Ceux que définissent les options du projet, dans l'un ou l'autre mode ; et tous ceux du projet, sa liste comprise.
+std::set<std::string> optionMacroNames(const Project& project);
+std::set<std::string> projectMacroNames(const Project& project);
 
 // Évalue une condition comme le fait #if : defined(X) et defined X, !, &&, ||, == != < <= > >=,
 // + - * / %, parenthèses, entiers (décimaux, 0x…, 0b…). Un identifiant vaut la valeur entière de sa

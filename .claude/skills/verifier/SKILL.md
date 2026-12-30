@@ -14,7 +14,7 @@ session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine
 
 1. `tools/construire.sh` : l'outil dans `out/filaire`. Une erreur de compilation s'arrête là.
 2. Si `web/js` a changé : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` (rien attendu),
-   et `node tests/<types|editeur|instruments|graphes|chemins>.test.mjs` pour le module touché.
+   et `node tests/<types|editeur|instruments|graphes|chemins|code>.test.mjs` pour le module touché.
 3. Les suites de ce qui a changé (`git status`, `git diff --stat` pour le savoir), une par une :
    `python3 -m pytest tests/test_xxx.py -q -p no:cacheprovider`.
 4. Si `src/` ou `resources/` ont changé : `tools/controles.sh` (avertissements, branches Windows, en-têtes ; quelques minutes).

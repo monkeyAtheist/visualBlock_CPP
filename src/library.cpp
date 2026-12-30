@@ -180,7 +180,7 @@ std::string banner(const std::string& what)
 
 std::string exportPrefix(const Project& project)
 {
-    const std::string name = executableName(project);
+    const std::string name = projectIdent(project);
     return name[0] >= '0' && name[0] <= '9' ? "bib" + name : name;
 }
 
@@ -215,7 +215,7 @@ std::string exportRefusal(const Project& project, const ProjectAnalysis& analysi
 
 std::string libraryFile(const Project& project)
 {
-    return "bib_" + executableName(project);
+    return "bib_" + projectIdent(project);
 }
 
 GeneratedFile libraryHeader(const Project& project, const ProjectAnalysis& analysis, const std::string& windowsLibs, const std::string& otherLibs)

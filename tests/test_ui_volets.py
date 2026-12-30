@@ -718,7 +718,8 @@ CE_QUI_NE_VA_PAS = """(ou) => {
     const r = c.getBoundingClientRect();
     if (r.width && (r.width < 48 || r.right > droite)) dit.push(`${ou} : ${c.dataset.key} fait ${Math.round(r.width)} px`);
   }
-  for (const nom of fiche.querySelectorAll('.insp-label')) if (nom.getClientRects().length > 2) dit.push(`${ou} : « ${nom.textContent} » sur trois lignes`);
+  const lignes = (el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size;
+  for (const nom of fiche.querySelectorAll('.insp-label')) if (lignes(nom) > 2) dit.push(`${ou} : « ${nom.textContent} » sur trois lignes`);
   for (const ligne of fiche.querySelectorAll('label.insp-field')) {
     const nom = ligne.querySelector('.insp-label').textContent, liste = ligne.querySelector('select');
     if (ligne.control?.matches('.ask') && ligne.querySelector('input, select, textarea')) dit.push(`${ou} : « ${nom} » désigne son « ? »`);

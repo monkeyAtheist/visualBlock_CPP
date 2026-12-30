@@ -1151,7 +1151,48 @@ def une_bibliotheque(srv, page):
     return '#page input[type=text]'
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque], ids=lambda f: f.__name__)
+def des_options(srv, page):
+    srv.post("/api/project/options", {"project": "Demo", "set": {"build.includes": ["un", "deux", "trois"], "build.defines": ["BANC=1"]}})
+    page.evaluate("import('/js/store.js').then((m) => m.loadState())")
+    page.locator('.tree-row.project[data-project="Demo"]').click(button="right")
+    page.locator(".menu-item", has_text="Options du projet…").click()
+    page.locator('#page [data-key="rub-compilateur"]').click()
+    return '#page [data-key="po-build.includes-new-text"]'
+
+
+def un_fichier(srv, page):
+    unfold(page, "DemoTextuel")
+    page.locator('.tree-row.file-row[data-project="DemoTextuel"][data-file="main.cpp"]').click()
+    expect(page.locator("#inspector .sym-row").first).to_be_visible()
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    return ZONE
+
+
+def une_fiche_de_bibliotheque(srv, page):
+    un_fichier(srv, page)
+    page.locator("#palette-search").fill("snprintf")
+    page.locator("#palette .bib-row", has_text="snprintf").first.click()
+    return '#inspector [data-key="bib-target"]'
+
+
+def une_recherche(srv, page):
+    un_fichier(srv, page)
+    page.locator(".dock-tabs button", has_text="Rechercher").click()
+    page.locator('#dock [data-key="ps-text"]').fill("int")
+    expect(page.locator("#dock .ps-row").first).to_be_visible()
+    return '#dock [data-key="ps-text"]'
+
+
+# Les écrans qui se redessinent d'eux-mêmes, sans rien demander au serveur, quand la main s'arrête : ce qu'on y tape la n-ième
+# fois, de quoi changer ce qu'ils montrent, et le temps qu'ils y mettent.
+APRES_LA_FRAPPE = {
+    un_fichier: (lambda n: f"int essai{n}(int x);\nint double_{n}(int x) {{ return 2 * essai{n}(x); }}\n", 450),
+    une_fiche_de_bibliotheque: (lambda n: f"essai{n}", 450),
+    une_recherche: (lambda n: ("int", "return")[n % 2], 450),
+}
+
+
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne
@@ -1159,7 +1200,11 @@ def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     srv, page = app
     count_requests(page)
     case = ecran(srv, page)
+    texte, pause = APRES_LA_FRAPPE.get(ecran, (lambda n: f"essai {n}", 0))
     expect(page.locator(case).first).to_be_visible()
+    if pause:                       # ce que montre l'écran une fois ce texte tapé : c'est là que se cherche ce qui se clique
+        tape(page, case, texte(0))
+        page.wait_for_timeout(pause)
     idle(page)
     page.evaluate("""() => {
         window.addEventListener('pointerdown', (e) => { window.tenu = e.target; }, true);
@@ -1170,9 +1215,11 @@ def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     assert {"toolbar", "tree-panel", "tabs", "dock", "statusbar"} <= parties and (ecran is not des_globales or {"page", "inspector"} <= parties), parties
     remplacees = []
     for n, (x, y, partie, nom) in enumerate(choses):
-        tape(page, case, f"essai {n}")
+        tape(page, case, texte(n + 1 if pause else n))
         page.mouse.move(x, y)
         page.mouse.down()
+        if pause:
+            page.wait_for_timeout(pause)
         idle(page)
         if not page.evaluate("window.tenu.isConnected"):
             remplacees.append((partie, nom))
