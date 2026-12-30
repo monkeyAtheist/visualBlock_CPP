@@ -148,6 +148,13 @@ et la barre de menus comme la barre d'état sont des modules à part.
   - *Les pages du projet.* Le tableau d'une classe et celui des macros étaient plus larges que leur page dans une fenêtre
     de 1440 pixels : les boutons de chaque ligne se cachaient à droite. Ils se plient maintenant, une entrée sur deux
     lignes. Les phrases de la page d'une bibliothèque sont passées derrière un « ? ».
+  - *Les fenêtres posées par-dessus.* « Paramètres » a une ligne par réglage : ce qu'il fait est derrière son « ? ».
+    « Instruments » : les huit boutons d'un profil, sur deux rangées, sont devenus une barre en groupes, et les réglages
+    de la console tiennent sur trois lignes au lieu de cinq. « Ajouter un exemple » écrivait cinquante-sept descriptions
+    l'une sous l'autre : les noms sont à gauche, avec une recherche, et la description de celui qu'on choisit à droite.
+  - *L'onglet « Vue web »* : au-dessus d'une feuille de style ou d'un script, la phrase d'explication est derrière un « ? » ;
+    il ne reste que ce qui compte tout de suite (« Pas encore créé », « Sans effet dans une fenêtre de bureau »). De même
+    pour l'aperçu et pour une page écrite à la main.
   - *Les barres de défilement* de l'éditeur sont fines et de la couleur du thème ; ce que montre un programme garde celles
     de Windows. Les essais, eux, se jouent sans barres : les fiches et les pages y sont mesurées avec la place qu'elles
     prennent.

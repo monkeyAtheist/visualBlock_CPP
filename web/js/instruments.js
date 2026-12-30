@@ -6,10 +6,15 @@
 // le bloc qui l'envoie (« Interroger l'instrument »…), une constante, ou un « Formater » dont les
 // entrées sont ses paramètres. Les profils intégrés ne se modifient pas ; on les duplique pour en faire
 // un profil personnel, rangé dans le workspace (.instruments.json).
+//
+// Sa barre est celle d'une page (bar.js) : le profil, ce qu'on en fait, son fichier, et au bout ce qu'on en tire pour le VI.
+// Ce qui touche à une commande est près d'elle : dans la barre de la liste, ou à côté de son nom.
 
 import { api } from './api.js';
 import { h, put } from './util.js';
-import { toast, askConfirm } from './dialogs.js';
+import { toast, askConfirm, overlayOpen } from './dialogs.js';
+import { viewBar, barGroup, barButton, barGap } from './bar.js';
+import { ask } from './ask.js';
 import { activeDoc } from './store.js';
 import { consolePanel } from './instrument-console.js';
 import {
@@ -88,8 +93,9 @@ export async function openInstruments(view, { tab } = {}) {
     document.removeEventListener('keydown', onKey, true);
   };
   const onKey = (e) => {
-    // Échap ferme la fenêtre, ou l'éditeur ouvert ; pas quand une autre boîte (une confirmation) est au-dessus.
-    if (e.key !== 'Escape' || !win.contains(document.activeElement)) return;
+    // Échap ferme la fenêtre, ou l'éditeur ouvert ; pas quand une autre boîte (une confirmation) ou la bulle d'un « ? » est
+    // au-dessus.
+    if (e.key !== 'Escape' || overlayOpen() || !win.contains(document.activeElement)) return;
     e.stopPropagation();
     if (editing) {
       editing = null;
@@ -163,7 +169,8 @@ export async function openInstruments(view, { tab } = {}) {
   function drawLibrary() {
     error.textContent = '';
     const p = profile();
-    const picker = h('select', { id: 'iw-profile', 'aria-label': 'Profil' },
+    const link = linkOf(p);
+    const picker = h('select', { id: 'iw-profile', class: 'field', title: 'Le profil : un instrument, ses commandes, comment le joindre', 'aria-label': 'Profil' },
       h('optgroup', { label: 'Profils intégrés' }, catalog.builtin.map((x) => h('option', { value: x.id }, `${x.name} (${x.commands.length})`))),
       catalog.custom.length ? h('optgroup', { label: 'Profils personnels' }, catalog.custom.map((x) => h('option', { value: x.id }, `${x.name} (${x.commands.length})`))) : null);
     picker.value = p?.id || '';
@@ -175,72 +182,79 @@ export async function openInstruments(view, { tab } = {}) {
       drawLibrary();
     });
     const mine = personal(p);
-    const actions = h('div', { class: 'iw-bar' }, labelled('Profil', picker),
-      button('Nouveau', () => editProfile(newProfile(), false)),
-      button('Dupliquer', () => {
-        const copyOf = clone(p);
-        copyOf.id = (p.id + '.copie').slice(0, 128);
-        copyOf.name = p.name + ' (copie)';
-        copyOf.revision = 1;
-        editProfile(copyOf, false);
-      }, { disabled: !p }),
-      button('Modifier', () => editProfile(clone(p), true), { disabled: !mine, title: mine ? '' : 'Un profil intégré ne se modifie pas : dupliquez-le.' }),
-      button('Supprimer', async () => {
-        if (!await askConfirm({ title: 'Supprimer le profil', message: `Supprimer le profil « ${p.name} » et ses ${p.commands.length} commandes ?`, okLabel: 'Supprimer', danger: true })) return;
-        try {
-          catalog = await api.deleteInstrument(catalog.workspace, p.id);
-          memory.profile = 'scpi.generic';
-          drawLibrary();
-        } catch (e) {
-          fail(e);
-        }
-      }, { disabled: !mine }),
-      button('Importer', async () => {
-        try {
-          const data = await pickJson();
-          if (data) editProfile(data, false);
-        } catch (e) {
-          fail(e);
-        }
-      }),
-      button('Exporter', () => download(p.id + '.json', pretty(p) + '\n'), { disabled: !p }));
+    const readOnly = 'un profil intégré ne se modifie pas, dupliquez-le';
+    const unknown = 'ce profil ne dit pas comment joindre l\'instrument';
+    const bar = viewBar('Le profil',
+      barGroup('Profil', picker),
+      barGroup('Ce qu\'on en fait',
+        barButton('iw-new', 'Nouveau', { icon: 'add', title: 'un profil à remplir', onclick: () => editProfile(newProfile(), false) }),
+        barButton('iw-copy', 'Dupliquer', { icon: 'copy', title: 'en faire un profil à vous, que vous modifiez', off: !p, onclick: () => {
+          const copyOf = clone(p);
+          copyOf.id = (p.id + '.copie').slice(0, 128);
+          copyOf.name = p.name + ' (copie)';
+          copyOf.revision = 1;
+          editProfile(copyOf, false);
+        } }),
+        barButton('iw-edit', 'Modifier', { icon: 'edit', title: mine ? '' : readOnly, off: !mine, onclick: () => editProfile(clone(p), true) }),
+        barButton('iw-delete', 'Supprimer', { icon: 'trash', title: mine ? '' : readOnly, off: !mine, onclick: async () => {
+          if (!await askConfirm({ title: 'Supprimer le profil', message: `Supprimer le profil « ${p.name} » et ses ${p.commands.length} commandes ?`, okLabel: 'Supprimer', danger: true })) return;
+          try {
+            catalog = await api.deleteInstrument(catalog.workspace, p.id);
+            memory.profile = 'scpi.generic';
+            drawLibrary();
+          } catch (e) {
+            fail(e);
+          }
+        } })),
+      barGroup('Fichier',
+        barButton('iw-import', 'Importer', { icon: 'import', title: 'un profil écrit dans un fichier JSON', onclick: async () => {
+          try {
+            const data = await pickJson();
+            if (data) editProfile(data, false);
+          } catch (e) {
+            fail(e);
+          }
+        } }),
+        barButton('iw-export', 'Exporter', { icon: 'export', title: 'ce profil, dans un fichier JSON', off: !p, onclick: () => download(p.id + '.json', pretty(p) + '\n') })),
+      barGap(),
+      barGroup('S\'en servir',
+        barButton('iw-open', 'Poser « Ouvrir l\'instrument »', { icon: 'diagram', text: true, title: link ? 'un bloc réglé d\'après ce profil ; sa ressource reste à saisir' : unknown, off: !link,
+          onclick: () => place({ type: 'instrument.open', props: openProps(p) }, '« Ouvrir l\'instrument » posé : saisissez sa ressource dans ses propriétés.') }),
+        barButton('iw-console', 'Régler la console', { icon: 'instruments', text: true, title: link ? 'la liaison de la console, d\'après ce profil' : unknown, off: !link, onclick: () => {
+          consoleBox.useProfile(p);
+          showTab('console');
+        } })));
     if (!p) {
-      body.replaceChildren(actions, h('p', {}, 'Aucun profil.'));
+      body.replaceChildren(bar, h('p', {}, 'Aucun profil.'));
       return;
     }
 
-    const link = linkOf(p);
-    const about = h('div', { class: 'iw-about' },
-      h('p', {}, [p.manufacturer, p.model].filter(Boolean).join(' ') || p.name, ' · ', p.protocol, ' · ',
-        link ? LINK_NAMES[link] : 'transport non précisé', ' · ', p.hardwareTested ? 'essayé sur l\'instrument' : 'pas encore essayé sur l\'instrument',
-        ' · ', mine ? 'profil personnel' : 'profil intégré, en lecture seule'),
-      (p.notes || []).length ? h('details', {}, h('summary', {}, 'Notes du profil'), h('ul', {}, p.notes.map((n) => h('li', {}, n)))) : null,
-      h('div', { class: 'iw-bar' },
-        button('Poser « Ouvrir l\'instrument »', () => place({ type: 'instrument.open', props: openProps(p) }, '« Ouvrir l\'instrument » posé : saisissez sa ressource dans ses propriétés.'),
-          { disabled: !link, title: link ? 'Un bloc réglé d\'après ce profil ; sa ressource reste à saisir.' : 'Ce profil ne dit pas comment joindre l\'instrument.' }),
-        button('Régler la console', () => {
-          consoleBox.useProfile(p);
-          showTab('console');
-        }, { disabled: !link })));
+    // Ce qu'est le profil, d'une ligne ; ses notes s'ouvrent dessous.
+    const facts = [[p.manufacturer, p.model].filter(Boolean).join(' ') || p.name, p.protocol, link ? LINK_NAMES[link] : 'transport non précisé',
+      p.hardwareTested ? 'essayé sur l\'instrument' : 'pas encore essayé sur l\'instrument', mine ? 'profil personnel' : 'profil intégré, en lecture seule'].join(' · ');
+    const about = (p.notes || []).length
+      ? h('details', { class: 'iw-about' }, h('summary', {}, facts, ' ', h('span', { class: 'iw-more' }, 'Notes')), h('ul', {}, p.notes.map((n) => h('li', {}, n))))
+      : h('p', { class: 'iw-about' }, facts);
 
     // Recherche et filtres.
     const search = h('input', { id: 'iw-search', type: 'search', placeholder: 'Chercher une commande…', value: query.query, 'aria-label': 'Chercher une commande' });
-    const category = h('select', { 'aria-label': 'Catégorie' }, h('option', { value: '' }, 'Toutes les catégories'),
+    const category = h('select', { title: 'Catégorie', 'aria-label': 'Catégorie' }, h('option', { value: '' }, 'Toutes les catégories'),
       [...new Set(p.commands.map((c) => c.category))].sort().map((c) => h('option', { value: c }, c)));
     category.value = query.category;
-    const verification = h('select', { 'aria-label': 'Vérification' }, h('option', { value: '' }, 'Toutes'),
+    const verification = h('select', { title: 'Ce qu\'on sait de la commande', 'aria-label': 'Vérification' }, h('option', { value: '' }, 'Vérifiées ou non'),
       Object.entries(VERIFICATION).map(([k, v]) => h('option', { value: k }, v)));
     verification.value = query.verification;
     const filters = h('div', { class: 'iw-bar' }, search, category, verification,
-      mine ? button('Nouvelle commande', () => editCommand(newCommand(), null)) : null,
-      mine ? button('Importer une commande', async () => {
-        try {
-          const data = await pickJson();
-          if (data) editCommand(data, null);
-        } catch (e) {
-          fail(e);
-        }
-      }) : null);
+      mine ? barGroup('Commandes',
+        barButton('iw-cmd-new', 'Nouvelle commande', { icon: 'add', onclick: () => editCommand(newCommand(), null) }),
+        barButton('iw-cmd-import', 'Importer une commande', { icon: 'import', title: 'écrite dans un fichier JSON', onclick: async () => {
+          try {
+            const data = await pickJson();
+            if (data) editCommand(data, null);
+          } catch (e) {
+            fail(e);
+          }
+        } })) : null);
 
     const list = h('div', { class: 'iw-list', role: 'listbox', id: 'iw-results', 'aria-label': 'Commandes' });
     const detail = h('section', { class: 'iw-detail' });
@@ -269,7 +283,7 @@ export async function openInstruments(view, { tab } = {}) {
       query.verification = verification.value;
       refresh();
     });
-    body.replaceChildren(actions, about, filters, h('div', { class: 'iw-grid' }, list, detail));
+    body.replaceChildren(bar, about, filters, h('div', { class: 'iw-grid' }, list, detail));
     refresh();
   }
 
@@ -330,31 +344,32 @@ export async function openInstruments(view, { tab } = {}) {
     terminate.addEventListener('change', update);
     const mine = personal(p);
     put(detail,
-      h('h4', {}, c.label),
-      h('code', { class: 'iw-template' }, c.template),
-      h('p', { class: 'iw-meta' }, h('span', { class: 'iw-badge ' + c.verification }, VERIFICATION[c.verification]), ' ',
-        c.operation === 'query' ? 'question' : 'écriture', ' · réponse : ',
-        { none: 'aucune', ack: 'un acquittement', data: 'des données' }[c.response.mode], c.response.type ? ` (${c.response.type})` : '',
-        ' · ', c.effect === 'state_change' ? 'change l\'état de l\'instrument' : 'ne change rien'),
-      executable ? null : h('p', { class: 'iw-warn' }, 'Commande générique ou à vérifier : elle peut ne pas exister sur votre instrument, ou y faire autre chose. Essayez-la d\'abord dans la console.'),
-      c.notes ? h('p', { class: 'iw-notes' }, c.notes) : null,
-      h('p', { class: 'iw-source' }, 'Source : ', p.sources?.[c.source] ? h('a', { href: p.sources[c.source], target: '_blank', rel: 'noopener' }, c.source) : c.source),
-      fields.length ? h('div', { class: 'iw-params' }, fields) : null,
-      h('div', { class: 'iw-preview' }, preview, h('label', { class: 'iw-check' }, terminate, 'terminaison')),
-      problem,
-      h('div', { class: 'iw-bar' }, tryIt, copyText, copyCpp),
-      h('div', { class: 'iw-bar' }, h('span', { class: 'iw-label' }, 'Poser dans le VI :'), placeBlock, placeConst, placeFormat),
-      mine ? h('div', { class: 'iw-bar iw-own' },
-        button('Modifier la commande', () => editCommand(clone(c), c)),
-        button('Exporter la commande', () => download(c.id + '.json', pretty(c) + '\n')),
-        button('Supprimer la commande', async () => {
+      h('div', { class: 'iw-title' }, h('h4', {}, c.label), mine ? barGroup('Cette commande',
+        barButton('iw-cmd-edit', 'Modifier la commande', { icon: 'edit', onclick: () => editCommand(clone(c), c) }),
+        barButton('iw-cmd-export', 'Exporter la commande', { icon: 'export', title: 'dans un fichier JSON', onclick: () => download(c.id + '.json', pretty(c) + '\n') }),
+        barButton('iw-cmd-delete', 'Supprimer la commande', { icon: 'trash', onclick: async () => {
           if (!await askConfirm({ title: 'Supprimer la commande', message: `Supprimer « ${c.label} » du profil « ${p.name} » ?`, okLabel: 'Supprimer', danger: true })) return;
           const next = clone(p);
           next.commands = next.commands.filter((x) => x.id !== c.id);
           next.revision += 1;
           next.hardwareTested = false;
           await save(next, true);
-        })) : null);
+        } })) : null),
+      h('code', { class: 'iw-template' }, c.template),
+      h('p', { class: 'iw-meta' }, h('span', { class: 'iw-badge ' + c.verification }, VERIFICATION[c.verification]), ' ',
+        c.operation === 'query' ? 'question' : 'écriture', ' · réponse : ',
+        { none: 'aucune', ack: 'un acquittement', data: 'des données' }[c.response.mode], c.response.type ? ` (${c.response.type})` : '',
+        ' · ', c.effect === 'state_change' ? 'change l\'état de l\'instrument' : 'ne change rien'),
+      executable ? null : h('p', { class: 'iw-warn' }, 'Essayez-la d\'abord dans la console. ',
+        ask('Commande générique ou à vérifier : elle peut ne pas exister sur votre instrument, ou y faire autre chose.', { label: 'Commande à vérifier' })),
+      c.notes ? h('p', { class: 'iw-notes' }, c.notes) : null,
+      h('p', { class: 'iw-source' }, 'Source : ', p.sources?.[c.source] ? h('a', { href: p.sources[c.source], target: '_blank', rel: 'noopener' }, c.source) : c.source),
+      fields.length ? h('div', { class: 'iw-params' }, fields) : null,
+      h('div', { class: 'iw-preview' }, preview, h('label', { class: 'iw-check' }, terminate, 'terminaison')),
+      problem,
+      h('div', { class: 'iw-acts' },
+        h('span', { class: 'iw-label' }, 'S\'en servir'), h('div', { class: 'iw-bar' }, tryIt, copyText, copyCpp),
+        h('span', { class: 'iw-label' }, 'Poser dans le VI'), h('div', { class: 'iw-bar' }, placeBlock, placeConst, placeFormat)));
     update();
   }
 

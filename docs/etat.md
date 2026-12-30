@@ -2468,6 +2468,10 @@ part, sans changer le numéro de version, ni un format, ni le C++ généré :
   un « ? » ; à l'écran restent l'état des choses (« 3 onglets ; ici, 1 élément ») et ce qui ne va pas ;
 - **les pages d'un projet** tiennent dans leur feuille : le tableau d'une classe et celui des macros, dont les boutons se
   cachaient à droite dans une fenêtre de 1440 pixels, se plient sur deux lignes par entrée quand la place manque ;
+- **les fenêtres posées par-dessus** suivent les mêmes règles : « Paramètres » a une ligne par réglage, « Instruments » une
+  barre en groupes et une console sur trois lignes ; « Ajouter un exemple », les noms à gauche sous une recherche qui lit
+  aussi les descriptions, et à droite celle de l'exemple choisi. Dans l'onglet « Vue web », « Style », « Script »,
+  « Aperçu » et la note d'une page écrite à la main n'ont plus que quelques mots et un « ? » ;
 - **les barres de défilement** de l'éditeur sont fines, à la couleur du thème ; ce que montre un programme garde celles du
   système.
 
@@ -2476,16 +2480,21 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
 écran de plus doit suivre.
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, Chromium) :
-- **les 95 suites de l'éditeur**, trois fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
+- **les 95 suites de l'éditeur**, quatre fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
   échouer : les uns lisaient l'ancienne disposition ; les autres montraient des défauts du lot, corrigés. Le plus sérieux :
   un clic sur le nom d'un réglage ouvrait son « ? » au lieu d'aller à sa commande, et un lecteur d'écran n'annonçait plus
   la commande par son nom. La seconde, après ces corrections, 792 essais : quatre échecs, tous dans l'essai lui-même
   (l'un lisait une ligne où un « ? » est venu, un autre comptait sur la durée d'un message, deux cliquaient au milieu d'un
   bloc de code, tombé entre deux lignes depuis que la feuille est moins large de quinze pixels) ; retouchés, ils passent.
-  La troisième, sur l'arbre livré, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
+  La troisième, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
   Deux essais lisaient un style et une classe là où ils ne sont plus. Le dernier, plus ancien, trouvait puis mesurait la
   poignée d'un nœud pendant que le retour de la vérification le redessinait : 36 mesures sans réponse sur 2 492, aucune
-  depuis qu'il la lit d'un coup. Retouchés, ils passent ;
+  depuis qu'il la lit d'un coup. Retouchés, ils passent. La quatrième, après les fenêtres posées par-dessus : 805 essais,
+  neuf échecs, de trois causes. Le même essai, à sept tailles de fenêtre : dans « Ajouter un exemple », le bouton de choix
+  d'une ligne n'était plus qu'un pixel sous son nom ; il tient maintenant toute la ligne, sans dessin. Un essai lisait
+  l'ancienne phrase d'une vue vide. Le dernier lisait en deux temps, lui aussi, le retrait d'une ligne de macros : 30
+  lectures vides sur 4 265, aucune d'un coup. Les suites qui lisent ce qui a changé depuis, rejouées : 102 essais, aucun
+  échec ;
 - **les suites du cœur** qui lisent la page, les fiches ou leurs messages, et celles des programmes à IHM : vingt-sept,
   517 essais, aucun échec. 79 essais de la fenêtre de bureau sont sautés, faute de la SDL3 du poste, d'openbox et de
   xdotool : le programme qu'ils compilent est celui d'avant ;
@@ -2498,9 +2507,9 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
   près ; seul le tableau d'une classe, qui se plie, change de dessin. C'est ce qui a montré deux défauts qu'aucune suite ne
   voyait : une classe de la page effaçait le bandeau des blocs de mise en forme, une autre élargissait les menus de la
   barre ; un essai garde maintenant chacun des deux ;
-- **69 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches et la feuille de style.
-  Dix n'étaient vus par aucun essai : ils le sont maintenant. Un onzième a montré un critère de recherche qui ne servait
-  à rien, retiré ;
+- **93 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches, les fenêtres et la
+  feuille de style. Douze n'étaient vus par aucun essai : ils le sont maintenant. Un treizième a montré un critère de
+  recherche qui ne servait à rien, retiré ;
 - `tools/controles.sh` : sans remarque — g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
   en-têtes, ESLint, les cinq essais node. MinGW-w64 n'est pas sur la machine : l'outil n'a pas été recompilé pour Windows ;
 - les ressources ré-embarquées : `tests/test_embedded.py`, et trois suites de l'éditeur (volets, mise en page, reprise de la

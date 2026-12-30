@@ -135,9 +135,10 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     assert "window.execute" not in ecrite and ecrite.count("<script") == 2                           # le script du bloc de HTML n'est pas repris
     # L'onglet : une vue écrite à la main, qui garde les éléments de Filaire.
     montre(page, "Vue")
-    note = [ligne_ for ligne_ in page.locator(".vd-hand").inner_text().split("\n") if ligne_]
-    assert note[0] == "La page de cette vue est écrite à la main." and note[3] == (
-        "Elle garde les éléments de Filaire : chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par filaire/js/vue.js, que le programme fournit, "
+    expect(page.locator(".vd-hand strong")).to_have_text("Page écrite à la main")
+    expect(page.locator('.vd-hand [data-key="vd-kit"]')).to_have_text("Garde les éléments de Filaire")
+    assert page.locator('.vd-hand [data-key="vd-kit"]').get_attribute("title") == (
+        "Chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par filaire/js/vue.js, que le programme fournit, "
         "et vit comme dans une vue dessinée.")
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
         "vw-mode", "vw-kind", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-icon", "vw-kit",
