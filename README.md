@@ -5272,7 +5272,7 @@ L'onglet d'un fichier C ou C++, avec ou sans diagramme dans le projet : colorati
 - **Un champ par paramètre** ; quand il n'admet que certaines valeurs, elles sont dans une liste, avec leur sens. « Affecter à » nomme la variable qui reçoit le résultat.
 - **« Insérer »** écrit l'appel au curseur et ajoute l'`#include` qui manque ; Ctrl+Z défait les deux. Un double-clic insère sans passer par la fiche, et une ligne se glisse dans le texte.
 - **« Ce projet »** : les fonctions de vos en-têtes, avec le commentaire écrit au-dessus d'elles.
-- Les fiches sont rédigées en anglais, telles que vous les avez écrites ; leur rangement est en français.
+- Les fiches sont rédigées en anglais, telles que vous les avez écrites ; leur rangement est en français. Une adresse qu'elles citent s'ouvre dans votre navigateur.
 
 ### Extraits, en-têtes et convertisseurs
 

@@ -982,6 +982,8 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .insp-facts.bib-facts dt { padding-top: 0; }
 .insp-facts.bib-facts dd { font-weight: 400; }
 .bib-declared { margin-bottom: 8px; font-size: 12px; }
+.bib-prose { white-space: pre-line; overflow-wrap: anywhere; }
+.bib-prose a { color: inherit; text-underline-offset: 2px; }
 .sec-body > .insp-code + .insp-code { margin-top: 6px; }
 .insp-code.lines { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 .insp-facts .bib-code, .bib-value > .field, .field.bib-code { font: 12px var(--mono); }
