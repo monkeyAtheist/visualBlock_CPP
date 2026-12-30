@@ -1513,7 +1513,7 @@ void vi_Main()
 | Appel | Où | Effet |
 | --- | --- | --- |
 | `unit(nom, blocs, fils)` | en tête de la fonction | ce que le VI a de blocs et de fils, une fois pour tout le programme ; un bloc et un fil sont ensuite des rangs dans ces listes |
-| `Frame` | à la suite ; dans le corps d'une tâche, d'un tour d'une boucle parallèle, avec celui qui les lance | un appel du VI, dans un fil d'exécution |
+| `Frame` | à la suite ; dans le corps d'une tâche, d'un tour d'une boucle parallèle, avec celui qui les lance, et le nom de la tâche si elle en a un | un appel du VI, dans un fil d'exécution |
 | `Turn`, `Scope` | en tête d'un tour de boucle ; d'un autre cadre | où l'on est, pour le pas à pas et pour savoir de quel tour date une valeur |
 | `at(bloc)` | devant un bloc | le programme s'y arrête si on le lui demande |
 | `pass(bloc)` | devant la lecture d'une variable, « Cet objet », un argument du VI | seul un point d'arrêt y arrête : le pas à pas passe dessus |

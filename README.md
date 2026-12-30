@@ -2704,7 +2704,7 @@ Les boutons du pas à pas paraissent dans la barre d'outils pendant qu'un progra
 **L'onglet « Débogage »**, en bas, s'ouvre au premier arrêt :
 
 - **Sondes** : une ligne par sonde, dans l'ordre de leurs numéros. Un clic sur la valeur déplie un cluster, un tableau, un dictionnaire ; un clic sur le nom montre le fil sur son diagramme.
-- **Appels** : le VI où l'on est, puis ceux qui l'ont appelé. Un clic montre le diagramme de l'un d'eux, avec les valeurs qu'il avait à cet instant. Un programme à plusieurs tâches a une liste par tâche ; une boucle parallèle, une par tour en cours, nommée par son « i ».
+- **Appels** : le VI où l'on est, puis ceux qui l'ont appelé. Un clic montre le diagramme de l'un d'eux, avec les valeurs qu'il avait à cet instant. Un programme à plusieurs tâches a une liste par tâche, à son nom ; une boucle parallèle, une par tour en cours, nommée par son « i ».
 - **Points d'arrêt** : décoché, un point d'arrêt reste à sa place sans arrêter le programme ; la corbeille les retire tous.
 
 **Sans recompiler.** Un point d'arrêt, une sonde se posent et se retirent pendant que le programme se compile, tourne, ou attend. Le diagramme, lui, peut se modifier pendant un arrêt : le programme continue tel qu'il a été compilé, et vos changements comptent à la prochaine exécution.
