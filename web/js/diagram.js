@@ -255,7 +255,13 @@ export class DiagramView {
   // Document et contexte
   // ------------------------------------------------------------------------------------------
 
+  // Le même document annoncé de nouveau — une bibliothèque vient d'être enregistrée, un autre onglet fermé — se redessine, et
+  // ce qu'on y fait continue : la valeur qu'on tape, le bloc qu'on tire, celui qu'on va poser.
   setDoc(doc) {
+    if (doc && doc === this.doc) {
+      this.render();
+      return;
+    }
     this.closeEditor(false);
     this.cancelDrag();
     this.disarm();
