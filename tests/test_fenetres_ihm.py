@@ -327,8 +327,9 @@ def test_fermer_une_fenetre_dans_un_cadre(tmp_path):
 def test_le_code_genere(tmp_path):
     """Le programme déclare ses fenêtres avant d'ouvrir la sienne : chacune, le nom de sa propriété « Ouverte », celle dont elle
     dépend, et si elle est ouverte au départ. Les nœuds les ouvrent, les mettent devant et les ferment par leur nom ; « Fermer la
-    fenêtre » du programme reste ce qu'elle était. Un programme sans autre fenêtre n'en dit rien, ni celui dont la page est
-    écrite à la main, ni un VI exécuté depuis sa face-avant. Tout se compile sans un avertissement."""
+    fenêtre » du programme reste ce qu'elle était. Un VI exécuté depuis sa face-avant les déclare aussi : la feuille de l'éditeur
+    montre lesquelles il ouvre. Un programme sans autre fenêtre n'en dit rien, ni celui dont la page est écrite à la main. Tout se
+    compile sans un avertissement."""
     declarees = [("Reglages", "", "false"), ("Detail", "#Reglages", "false"), ("Question", "", "false"), ("Journal", "", "true"), ("Outils", "", "false"), ("Loupe", "#Outils", "false")]
     for nom, dite in (("Face", "du décor"), ("Vue", "de l'élément")):
         d = programme_du_banc(str(tmp_path), nom)
@@ -343,7 +344,9 @@ def test_le_code_genere(tmp_path):
     main_ = vue(projet(str(tmp_path), {"Main": ([], [], [STOP])}, nom="Main"), {"page": "index.html", "items": [{"id": "Un", "kind": "popup", "x": 0, "y": 0}]}, {"index.html": "<p>Banc</p>"})
     for d in (sans, main_):
         assert cli("gen", d)[0] == 0 and "panel_popups" not in genere(d, "main.cpp"), d
-    assert cli("gen", str(tmp_path / "Face"), "--face", "Main")[0] == 0 and "panel_popups" not in genere(str(tmp_path / "Face"), "face_Main.cpp")
+    d = str(tmp_path / "Face")
+    assert cli("gen", d, "--face", "Main")[0] == 0
+    assert re.findall(r'^        \{"#(\w+)", "Ouverte du décor « \1 »", "(#?\w*)", (true|false)\},?$', genere(d, "face_Main_main.cpp"), re.M) == declarees, genere(d, "face_Main_main.cpp")
 
 
 # --- le programme qui tourne ---------------------------------------------------------------------------------------------------
