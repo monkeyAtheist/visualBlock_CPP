@@ -210,7 +210,8 @@ def test_revenir_au_dessin_et_reprendre_encore(atelier):  # noqa: F811
     assert titre == "Reprendre la page à la main ?" and lignes == ANNONCE[:2] + [
         "index.html existe déjà dans le dossier de la vue : il est remplacé, avec ce que vous y avez écrit sans l'enregistrer."] + ANNONCE[2:]
     assert boutons == [["Annuler", "btn"], ["Remplacer la page", "btn primary danger"]]
-    expect(page.locator(".toast", has_text=ECRITE)).to_have_count(0, timeout=10_000)                # celui de la première fois reste huit secondes
+    # Le message de la première fois dure huit secondes : on l'ôte, pour ne pas le prendre pour celui de la seconde.
+    page.evaluate("document.querySelectorAll('.toast').forEach((t) => t.remove())")
     page.locator(".dialog .btn.danger").click()
     expect(page.locator(".toast", has_text=ECRITE)).to_be_visible()
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Page")

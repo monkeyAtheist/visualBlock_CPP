@@ -265,7 +265,7 @@ def test_la_boite_a_outils_suit_la_page(app):
     expect(cherche).to_have_value("")
     assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs"]
     cherche.fill("GLISSIERE")
-    expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière"])
+    expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière horizontale", "Glissière verticale"])
     cherche.fill("conteneurs")                                                  # une famille se cherche aussi par son nom
     expect(page.locator(".vd-pal .pal-name")).to_have_text(["Panneau", "Onglets"])
     cherche.fill("zzz")
@@ -510,18 +510,18 @@ def test_toutes_les_formes_posees_se_compilent(app):
     simple(srv, page, nom="Tout")
     formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
     noms = formes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role])")
-    assert len(noms) == 26
+    assert len(noms) == 28
     for n, (forme, role) in enumerate(noms, 1):
         pal(page, forme, role).click()
         expect(page.locator(".face-item")).to_have_count(3 + n)
         expect(page.locator("#inspector .insp-kind")).to_contain_text("Commande" if role == "control" else "Indicateur")
-        assert page.locator(f".face-item.selected .fs-{forme}").count() == 1, (forme, role)
+        assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v')}").count() == 1, (forme, role)
     save(page)
     d = os.path.join(srv.workspace, "Tout")
     code, sortie = cli("check", d)
     assert code == 0, sortie
     vi = saved_vi(srv, "Tout", "Main")
-    assert len(vi["variables"]) == 5 + 26 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    assert len(vi["variables"]) == 5 + 28 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
     page.locator("#face-use").click()
     execute(page)
 

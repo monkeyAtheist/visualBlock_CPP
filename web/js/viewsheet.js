@@ -34,7 +34,7 @@
 // Ce module la dessine ; c'est la page qui la fait vivre (vue.js, wireMenu).
 
 import { h } from './util.js';
-import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
+import { createElement, onPanel, stylesFor, styleOf, defaultSize, takesHeight, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
 import {
@@ -309,8 +309,8 @@ function bodyOf(it, o) {
 // Ce qu'un élément dessiné suit : un graphe, un arbre, sa variable et celles qu'il montre avec elle.
 const sourcesOf = (it, handle, o) => (handle?.follows && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
-// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend. Celle
-// d'une fenêtre a son bord et sa barre de titre en plus.
+// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office. Celle d'une fenêtre a
+// son bord et sa barre de titre en plus.
 function placeBox(box, it) {
   const size = sizeOf(it);
   const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
@@ -321,7 +321,6 @@ function placeBox(box, it) {
   box.classList.toggle('sized', !!tall);
   box.style.left = (Number(it.item.x) || 0) + 'px';
   box.style.top = (Number(it.item.y) || 0) + 'px';
-  return size;
 }
 
 // Rhabille un élément déjà dessiné (drawView), d'après d'autres réglages — ceux que le diagramme vient de lui écrire
@@ -383,11 +382,11 @@ export function drawView(sheet, list, o) {
     boxes.add(box);
     if (o.ids) box.id = it.key;
     if (it.item.screen && !inside.has(it.key)) box.dataset.ecran = String(it.item.screen);
-    const size = placeBox(box, it);
+    placeBox(box, it);
     applyLook(box, it.item, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
-      if (size.h || it.decor) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
+      if (it.decor || (it.type && takesHeight(it.style, it.props))) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
     made.push([it, box]);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });

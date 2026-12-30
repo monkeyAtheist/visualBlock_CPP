@@ -2310,6 +2310,41 @@ navigateur sans `:open` (Edge et Chrome d'avant la version 133) ne dit pas qu'un
 comme avant. L'aperçu d'une vue web repart après une saisie même si la souris y tient quelque chose.
 **Choisi sans lui, et modifiable** : les décisions 389 et 390, et qu'un panneau attende la souris.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, premier lot
+
+Le 30 décembre au soir, l'utilisateur a demandé de compléter les éléments de l'UI designer (`docs/face-avant.md`, 17 h
+04, temps universel). Cinq lots lui ont été annoncés ; celui-ci est le premier : la barre, le réservoir, et la vraie
+hauteur de chaque élément. Il vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Aucun
+format ne monte.
+
+- **La hauteur réglée est celle du dessin.** Sa capture montrait une barre mince au milieu d'un grand cadre jaune : la
+  hauteur n'était que celle du cadre. Une barre s'épaissit, un bouton et la case d'un champ remplissent la leur, un
+  voyant, une case, un interrupteur, un grand afficheur, un thermomètre grandissent. Une glissière couchée, que le
+  navigateur dessine, n'a plus de hauteur à régler.
+- **Une barre et une glissière dans chaque sens**, dès la palette d'une vue ; la barre en vient graduée.
+- **Des jeux de couleurs tout faits**, en images, dans « Zones de couleur » ; **« Remplissage »**, ce que ces zones
+  peignent : la couleur de la valeur, chaque zone à sa place, un dégradé.
+- **Le couvercle d'un réservoir**, plat ou en dôme ; **le texte d'état** d'un voyant, d'un interrupteur, qu'on cache.
+- **Sur la face-avant, la place et la taille au pixel**, au bas de la fiche.
+
+**Vérifié**, sous Linux. Sept essais neufs : trois dans l'éditeur, deux dans la fenêtre d'un programme compilé —
+Chromium —, deux dans la fenêtre de bureau, dessinée sans carte graphique. 55 fautes posées une à une, 33 dans la page,
+la fiche et les deux éditeurs, 22 dans le dessin de la fenêtre de bureau : toutes vues, dont quatre après avoir complété
+trois essais. Sur des copies figées de l'arbre : 36 suites, celles qui montrent un élément d'une IHM, 488 essais ; dix y
+ont échoué, qui disaient la palette, la fiche ou les poignées d'avant, corrigés et rejoués. Puis les deux suites de la
+fenêtre de bureau, 127 essais : un essai d'avant y a échoué une fois, la souris de l'écran virtuel éclairait un bouton
+d'une des deux fenêtres qu'il compare ; il l'écarte maintenant. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
+complète des 222 suites (`tools/verifier.sh`). Les hauteurs réglées se servent des mesures de conteneur de CSS (`cqh`),
+que les navigateurs ont depuis 2022 ou 2023 : un navigateur plus ancien garde les dessins à leur taille d'avant.
+
+**Limites.** Une glissière couchée et un bouton rotatif gardent leur dessin. Un voyant, une case, un interrupteur ne se
+déforment pas : ils grandissent tant que la plus petite de leurs deux dimensions le permet. Les quatre jeux de couleurs
+sont donnés, on n'en enregistre pas d'autre. Un cadran n'a pas de « Remplissage ».
+
+**Choisi sans lui, et modifiable** : les décisions 391 à 399 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies

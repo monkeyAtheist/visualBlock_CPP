@@ -18,6 +18,8 @@ les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent. 
 le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitôt, et ses retours en ont changé l'aspect,
 dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dans `main` à 20 h 52 ; les gestes sur un
 élément — clic, double clic, touche, focus — les suivent, le soir même.
+Le 30 décembre au soir, il a demandé une suite aux éléments d'une IHM, en cinq lots : le premier — la barre, le réservoir,
+la vraie hauteur de chaque élément — est fait ce soir-là.
 
 ## Où on en est
 
@@ -57,6 +59,7 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dan
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 | Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
@@ -643,6 +646,53 @@ de bureau marche sur votre PC.** », avec les deux défauts à corriger. À 11 h
 C'est en passant de l'un à l'autre que le second de ces défauts était sorti. Le second passage, le même jour, a posé la
 fenêtre de l'un sur l'autre, dans les deux sens (décisions 443 à 449).
 
+**30 décembre, 17 h 04 (temps universel)** — le soir, une longue demande, avec neuf captures. Ce qu'elle dit des éléments
+d'une IHM — le reste, qui touche le débogage, les projets tout en texte, l'interface de l'éditeur, plusieurs fenêtres et
+les options d'un projet, se lit avec ce qui en est fait :
+
+> […] Il faudrait également essayer de compléter la liste des items de notre ui designer, par exemple la bar devrait
+> pouvoir être poser horizontal ou vertical (comme le réservoir), mettre une graduation, choisir un jeu de couleur en
+> fonction du remplissage, faire un couvercle fermer au reservoir, pouvoir changer la hauteur d'une barre (actuellement
+> ça ne change que son carré invisible), pouvoir poser un file browser et/ou ajouter à une barre de texte en paramètre
+> (petit icone folder ou autre sur le coté), avoir un indicateur pour les images etc... avoir un indicateur horloge,
+> 7segment, Il faudrait égaleme,nt avoir des décorations que l'on puisse poser (avec differents styles) pour travailler
+> notre design , Il faudrait également avoir plusieurs familles de design pour les boutons / voyants etc... (que l'on
+> choisie en paramètres de l'item). […] Je me disait qu'il serait bien également d'avoir la possiblité de créer nos
+> propres items et de les sauvegarder pour les ajouter à la liste des items dans une section dédiées (il faudrait du coup
+> un designer d'item) cela peut être un peu lourd donc on pourrait voir à la fin sauf si tu estimes que l'on doit le faire
+> en priorités. […]
+
+Une de ses captures montre une barre choisie, son cadre jaune bien plus haut qu'elle ; une autre, la même barre posée sur
+un tableur, mince au milieu de son cadre. L'annonce, à 17 h 08 :
+
+> Je prends les éléments de l'UI designer. Je les livre en cinq fois, chaque fois sur la vue web, la face-avant et la
+> fenêtre de bureau :
+>
+> 1. **Barre et réservoir** : la hauteur réglée change vraiment la barre, couleurs toutes faites selon le remplissage,
+>    couvercle fermé. Le sens et les graduations existent déjà dans la fiche (« Sens », « Graduations »), mais on ne les
+>    voit pas : la palette proposera une barre couchée et une barre debout.
+> 2. **Indicateurs** : horloge, 7 segments, image.
+> 3. **Fichiers** : le petit dossier au bout d'un champ de texte, qui ouvrira la boîte « Ouvrir » de Windows, et un
+>    explorateur à poser sur la vue.
+> 4. **Décorations** : traits, formes, cadres en relief.
+> 5. **Familles de design** des boutons, voyants, interrupteurs et cadrans. Je vous montrerai des dessins avant de les
+>    construire.
+>
+> Je commence par la barre. Si vous préférez un autre ordre, dites-le-moi.
+
+Les dessins lui sont montrés à 17 h 13 : cinq familles — « Encre », celle d'aujourd'hui, et quatre brouillons, « Moderne »,
+« Relief », « Pupitre », « Néon » —, chacune sur un bouton, un bouton lumineux, un interrupteur, des voyants, une
+glissière, une barre, un réservoir, un cadran, un bouton rotatif, un champ. Avec eux, une carte, « Choisir la famille de
+design d'un élément neuf, d'après l'image jointe » :
+
+- « Moderne », conseillée : « Un élément neuf naît en Moderne. Vos vues et faces-avant déjà faites gardent leur dessin. »
+- « Encre, comme aujourd'hui » : « Rien ne change d'office. Les autres familles se choisissent dans les paramètres. »
+- « Relief » : « Un élément neuf naît en Relief, métal clair et volumes. Ce qui est déjà fait garde son dessin. »
+
+Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
+ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
+avant (décisions 391 à 399).
+
 **30 décembre, 17 h 04 (temps universel)** — dans un long message du chat de son projet Claude, dont `docs/interface.md`
 garde ce qui touche au reste de l'éditeur :
 
@@ -736,6 +786,9 @@ C'est fait, sans autre question (décisions 550 à 557).
   changé », sur la face-avant et dans une vue web dessinée, sa fenêtre de bureau comprise. Dans `main` le 29 décembre à
   20 h 52. Puis, pour les deux façons, les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y
   vient ou s'en va (29 décembre).
+- La suite des éléments d'une IHM, premier lot (30 décembre, sa demande de 17 h 04) : une barre et une glissière « horizontal
+  ou vertical » dès la palette, la barre déjà graduée ; « choisir un jeu de couleur en fonction du remplissage » ; « un
+  couvercle fermer au reservoir » ; « changer la hauteur d'une barre », et de tout élément, pour de bon.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -748,6 +801,11 @@ C'est fait, sans autre question (décisions 550 à 557).
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
+- De sa demande du 30 décembre, 17 h 04 : une horloge, un afficheur à 7 segments, une image donnée par le diagramme
+  (deuxième lot) ; le petit dossier au bout d'un champ de texte, un explorateur de fichiers à poser (troisième) ; des
+  décorations de plusieurs styles (quatrième) ; les familles de design, un élément neuf naissant en « Moderne »
+  (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu estimes que l'on doit le
+  faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -1275,7 +1333,8 @@ les événements) :
 139. **« Même hauteur » ne touche que les éléments dont la hauteur se règle** — ceux qui ont une poignée de coin : un
      graphe, un cadran, un bouton rotatif, un réservoir, une liste, un cadre ; dans une vue, tout décor. Un champ, un
      bouton, une glissière couchée gardent la hauteur que leur donne leur dessin. La ligne est grisée quand moins de
-     deux des éléments choisis en ont une.
+     deux des éléments choisis en ont une. Depuis le 30 décembre, tous en ont une, sauf la glissière couchée (décision
+     393).
 140. **Un seul élément se centre dans la fenêtre** : « Centrer en X dans la fenêtre », « Centrer en Y dans la fenêtre ».
      Dans une vue web, c'est la fenêtre de la vue ; sur une face-avant, la zone que montre la fenêtre du programme, quand
      cette face-avant est son IHM — sans cela la feuille n'a pas de bord, et un élément seul n'a rien à ranger. Il ne
@@ -2497,6 +2556,44 @@ l'autre de 1920 × 1080 à 100 %.
 449. **Ce qui reste comme il est** : à 150 %, un trait d'un pixel et demi est de deux pixels francs dans la fenêtre,
      d'un pixel franc et d'un pixel pâle dans la page ; un nombre en gras est épaissi, et non tiré du vrai gras de
      Cascadia Mono (décision 218).
+
+La suite des éléments d'une IHM, premier lot, le 30 décembre au soir : la barre, le réservoir, et la vraie hauteur de chacun.
+Ce qui suit est choisi sans lui, hors ce que son message dit. Tout vaut dans une vue web, sur la face-avant d'un VI et
+dans la fenêtre de bureau, et rien ne monte un format : une vue, un VI déjà faits s'ouvrent et se dessinent comme avant, à
+ceci près que ce qui avait une hauteur réglée la prend enfin.
+
+391. **La hauteur qu'on règle est celle du dessin.** Elle n'était, pour la plupart des éléments, que celle d'un cadre
+     invisible, où le dessin restait petit : c'est ce que montrait sa capture. Une barre s'épaissit ; un bouton, un bouton
+     lumineux, la case d'un champ, d'une liste déroulante la remplissent. Un voyant, une case à cocher, un interrupteur
+     grandissent en gardant leurs proportions, tant que la largeur le permet : un voyant ovale n'aurait plus l'air d'un
+     voyant. Un grand afficheur a des chiffres plus hauts, tant que sept chiffres et l'unité tiennent dans sa largeur ;
+     dès qu'on règle « Taille du texte », c'est elle qui compte. Debout, une barre et un thermomètre prennent leur
+     épaisseur de ce qu'on ajoute à leur largeur d'office.
+392. **Une glissière couchée garde son dessin** : c'est le navigateur qui la dessine, et l'étirer la déformerait. Elle n'a
+     donc plus de hauteur à régler, ni de poignée de coin — un cadre invisible de moins. Le cinquième lot, qui la
+     dessinera lui-même, y reviendra.
+393. **La poignée du coin est offerte à tout ce qui a une hauteur.** Tirée en travers seulement, elle ne règle que la
+     largeur : un champ garde alors la hauteur de son contenu. « Même hauteur » vaut de même pour tous.
+394. **Une barre et une glissière ont une ligne par sens dans la palette**, et la barre en vient graduée. Les deux
+     réglages existaient, mais il fallait les trouver dans la fiche. Dans celle-ci, « Sens » dit « Horizontal »,
+     « Vertical », ses mots, et non plus « Couchée », « Debout » ; dressée, une barre garde la longueur et l'épaisseur
+     qu'on lui avait données. Une barre déjà posée ne change pas.
+395. **Un jeu de couleurs est un raccourci, pas un réglage de plus** : d'un clic, il écrit des zones de couleur, à
+     l'échelle de l'élément, que l'on retouche ensuite une à une. Quatre jeux : « Vert, orange, rouge » pour ce qui monte
+     trop, « Rouge, orange, vert » pour ce qui se vide, « Bleu, vert, rouge » pour une température, « Rouge, vert, rouge »
+     pour ce qui doit rester au milieu. Changer « Minimum » ou « Maximum » les répartit de nouveau, tant qu'on n'en a
+     retouché aucune.
+396. **« Remplissage » dit ce que les zones peignent** : la couleur de la zone où est la valeur, d'un bout à l'autre, comme
+     avant ; chaque zone à sa place, comme un vumètre ; ou un dégradé de l'une à l'autre. Pour une barre, un réservoir, un
+     thermomètre — un cadran montre déjà ses zones sur son arc.
+397. **Le couvercle d'un réservoir** est plat, avec sa poignée, ou en dôme. Il se pose au-dessus de la cuve, dont l'échelle
+     commence dessous : la valeur la plus haute reste le haut de ce qui se remplit. Un réservoir naît ouvert.
+398. **« Texte d'état : Non »** ne laisse d'un voyant, d'une case, d'un interrupteur que son dessin. Un voyant qu'on agrandit
+     n'a souvent que faire de son « vrai » ; les deux textes écrits reviennent avec lui.
+399. **Sur la face-avant, la fiche finit par la place et la taille au pixel**, comme dans une vue web : la hauteur ne s'y
+     réglait qu'à la souris, et pour quelques formes. Écrire l'une fixe la place de ce que la feuille rangeait d'office,
+     sans rien bouger. Dans les deux fiches, le réglage d'un champ de texte qui s'appelait aussi « Hauteur » — une ligne
+     ou plusieurs — s'appelle « Lignes ».
 
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.

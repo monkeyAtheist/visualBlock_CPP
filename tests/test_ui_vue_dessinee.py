@@ -482,10 +482,10 @@ QUATRE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
     {"id": "courbe", "kind": "chart", "var": "tours", "x": 300, "y": 120, "w": 300, "h": 200},
 ]}
 PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"], ["switch", "control", "Interrupteur"], ["rocker", "control", "Interrupteur à bascule"],
-           ["toggle", "control", "Interrupteur à levier"], ["check", "control", "Case à cocher"], ["field", "control", "Champ"], ["slider", "control", "Glissière"],
-           ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
-           ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"],
-           ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"],
+           ["toggle", "control", "Interrupteur à levier"], ["check", "control", "Case à cocher"], ["field", "control", "Champ"],
+           ["slider", "control", "Glissière horizontale"], ["slider-v", "control", "Glissière verticale"], ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
+           ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"],
+           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
            ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
@@ -740,7 +740,7 @@ def test_poser_et_lier_des_elements(atelier):
 
 def test_deplacer_redimensionner_choisir(atelier):
     """Un élément se déplace à la souris, au pas de la grille, et se redimensionne par ses poignées : sa largeur, et sa
-    hauteur quand il en a une. Ctrl+Z annule, Ctrl+Y rétablit, et l'onglet n'est plus modifié quand on est revenu au
+    hauteur, que seule une glissière couchée ne règle pas. Ctrl+Z annule, Ctrl+Y rétablit, et l'onglet n'est plus modifié quand on est revenu au
     modèle enregistré. Un cadre tiré sur le fond choisit ce qu'il touche, Maj+clic ajoute ou retire ; les flèches
     déplacent ce qui est choisi d'un pas de grille, d'un pixel avec Maj. Ctrl+A, Échap, Ctrl+D, Ctrl+C et Ctrl+V, Suppr.
     « Aligner », « Devant », « Derrière » ; le menu d'un élément et celui du fond."""
@@ -756,11 +756,21 @@ def test_deplacer_redimensionner_choisir(atelier):
     page.keyboard.press("Control+y")
     assert canevas(page)["places"]["gain"][:2] == [100, 80] and canevas(page)["modifie"]
     page.keyboard.press("Control+z")
-    # Les poignées : la largeur pour tous, la taille pour ce qui a une hauteur.
+    # Les poignées : la largeur pour tous, la taille — le coin — pour tous, sauf une glissière couchée.
     assert {nom: pose(page, nom).locator(".face-grip").evaluate_all("(l) => l.map((g) => g.dataset.grip)") for nom in ("gain", "pas", "tours", "courbe")} == {
-        "gain": ["e"], "pas": ["e"], "tours": ["e"], "courbe": ["e", "se"]}
+        "gain": ["e", "se"], "pas": ["e"], "tours": ["e", "se"], "courbe": ["e", "se"]}
     g = box_of(pose(page, "gain").locator('.face-grip[data-grip="e"]'))
     glisse(page, g["x"] + g["width"] / 2, g["y"] + g["height"] / 2, -40, 0)
+    assert canevas(page)["places"]["gain"] == [40, 40, 110, 48]
+    # Le coin d'un champ : tiré en travers, il ne règle que sa largeur ; tiré vers le bas, sa hauteur aussi.
+    for dx, dy, taille, haut in ((30, 0, [140, 48], ""), (0, 32, [140, 80], "80")):
+        g = box_of(pose(page, "gain").locator('.face-grip[data-grip="se"]'))
+        glisse(page, g["x"] + g["width"] / 2, g["y"] + g["height"] / 2, dx, dy)
+        assert canevas(page)["places"]["gain"] == [40, 40, *taille]
+        expect(fiche(page, "vi-h")).to_have_value(haut)
+    assert box_of(pose(page, "gain").locator(".fe-box"))["height"] == pytest.approx(80 - 19.8, abs=0.5)      # sa case la remplit
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")
     assert canevas(page)["places"]["gain"] == [40, 40, 110, 48]
     choisit(page, "courbe")
     g = box_of(pose(page, "courbe").locator('.face-grip[data-grip="se"]'))
@@ -1329,7 +1339,7 @@ def test_repartir_les_elements(atelier):
     assert fiche(page, "vw-spread-v").count() == 0
     page.locator('.vd-bar [data-key="vd-align"]').click()
     assert page.locator(".menu .menu-item").evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.textContent.trim())") == [
-        "Répartir en largeur", "Répartir en hauteur", "Même hauteur"]      # ni un champ ni une glissière n'ont une hauteur qui se règle
+        "Répartir en largeur", "Répartir en hauteur", "Même hauteur"]      # une glissière couchée n'a pas de hauteur qui se règle : il n'en reste qu'un
     page.keyboard.press("Escape")
     page.locator('.menu-top[data-menu="edition"]').click()
     assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
@@ -1397,7 +1407,7 @@ def test_repartir_les_elements(atelier):
 def test_centrer_et_donner_la_meme_taille(atelier):
     """« Centrer en X », « Centrer en Y » : les éléments choisis se rangent l'un sous l'autre, ou côte à côte, leurs centres
     sur l'axe de ce qui les entoure. « Même largeur », « Même hauteur » : ils prennent la plus grande des leurs — la
-    hauteur, ceux-là seuls dont elle se règle : un cadre, un bloc, pas un champ. Un seul élément choisi se centre dans la
+    hauteur, ceux-là seuls dont elle se règle : tous, sauf une glissière couchée. Un seul élément choisi se centre dans la
     fenêtre, et ne s'aligne sur aucun de ses bords. Les gestes sont dans le menu « Aligner… » de la barre, dans la fiche
     de plusieurs éléments choisis, au menu « Édition » et dans le menu d'un élément ; chacun s'annule d'un coup, et ne
     change rien — pas même l'onglet — quand tout est déjà rangé."""
@@ -1441,11 +1451,12 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     assert canevas(page)["places"] == depart
 
-    # Trois éléments, par la fiche : six repères, répartir, la même largeur ; pas la même hauteur, aucun n'en a une à régler.
+    # Trois éléments, par la fiche : six repères, répartir, la même largeur, la même hauteur.
     choisit_aussi(page, "total", "tours")
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["vw-align-left", "À gauche"], ["vw-align-center", "Centrer en X"], ["vw-align-right", "À droite"], ["vw-align-top", "En haut"], ["vw-align-middle", "Centrer en Y"],
-        ["vw-align-bottom", "En bas"], ["vw-spread-h", "Répartir en largeur"], ["vw-spread-v", "Répartir en hauteur"], ["vw-size-w", "Même largeur"], ["vw-remove", "Supprimer"]]
+        ["vw-align-bottom", "En bas"], ["vw-spread-h", "Répartir en largeur"], ["vw-spread-v", "Répartir en hauteur"], ["vw-size-w", "Même largeur"], ["vw-size-h", "Même hauteur"],
+        ["vw-remove", "Supprimer"]]
     # Centrer en X : le plus large ne bouge pas, le bouton vient sous lui, centre sur centre.
     assert [depart[nom][2] for nom in ("total", "tours", "arret")] == [150, 150, 120]
     fiche(page, "vw-align-center").click()
@@ -1479,7 +1490,7 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     haut, bas = depart["total"][1], depart["arret"][1] + depart["arret"][3]
     pose(page, "tours").click(button="right", position={"x": 4, "y": 4})
     page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
-    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == ["vc-size-h"]
+    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == []
     page.locator('.menu.sub [data-key="vc-align-middle"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     for nom in ("total", "tours", "arret"):
@@ -1495,16 +1506,17 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
     assert not canevas(page)["modifie"]
 
-    # Même hauteur : un grand cadre, un petit, et un champ. Le petit cadre prend la hauteur du grand ; le champ garde la sienne.
+    # Même hauteur : un grand cadre, un petit, et une glissière couchée. Le petit cadre prend la hauteur du grand ; la
+    # glissière garde la sienne.
     choisit(page, "gauche")
-    choisit_aussi(page, "c1", "gain")
+    choisit_aussi(page, "c1", "pas")
     expect(fiche(page, "vw-size-h")).to_have_attribute("aria-label", "Même hauteur")
     page.locator('.vd-bar [data-key="vd-align"]').click()
     assert [ligne[0] for ligne in lignes(page) if ligne[2]] == []
     page.locator('.menu [data-key="vd-size-h"]').click()
     expect(pose(page, "c1")).to_have_css("height", "300px")
     vu = canevas(page)["places"]
-    assert vu["c1"] == [40, 420, 60, 300] and vu["gain"] == depart["gain"] and vu["gauche"] == depart["gauche"]
+    assert vu["c1"] == [40, 420, 60, 300] and vu["pas"] == depart["pas"] and vu["gauche"] == depart["gauche"]
     # Au menu « Édition » : « Même taille ».
     page.locator('.menu-top[data-menu="edition"]').click()
     page.locator('.menu.bar [data-key="m-view-size"]').focus()
@@ -1512,11 +1524,11 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == RANGER[8:]
     page.locator('.menu.bar .menu.sub [data-key="m-view-size-w"]').click()
     expect(page.locator(".menu")).to_have_count(0)
-    for nom in ("c1", "gain"):
+    for nom in ("c1", "pas"):
         expect(pose(page, nom)).to_have_css("width", "280px")
     enregistre(page)
-    assert {e["id"]: [e.get(k) for k in ("x", "y", "w", "h")] for e in sur_le_disque(d)["items"] if e["id"] in ("gauche", "c1", "gain")} == {
-        "gauche": [20, 20, 280, 300], "c1": [40, 420, 280, 300], "gain": [40, 50, 280, None]}
+    assert {e["id"]: [e.get(k) for k in ("x", "y", "w", "h")] for e in sur_le_disque(d)["items"] if e["id"] in ("gauche", "c1", "pas")} == {
+        "gauche": [20, 20, 280, 300], "c1": [40, 420, 280, 300], "pas": [40, 110, 280, None]}
 
 
 def rangs(page):

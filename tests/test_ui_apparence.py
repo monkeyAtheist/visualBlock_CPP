@@ -552,7 +552,7 @@ def test_plusieurs_elements_choisis_se_reglent_ensemble(atelier):
                                            "vw-radius", "vw-remove"]
     choisit_aussi(page, "titre")
     lus = cles(page)
-    assert [c for c in lus if c in RANGER] == RANGER[:9] and lus[lus.index("vw-state"):] == [
+    assert [c for c in lus if c in RANGER] == RANGER and lus[lus.index("vw-state"):] == [
         "vw-state", "vw-dimmed", "vw-invisible", "vw-look", "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-fill", "vw-border", "vw-borderWidth", "vw-radius", "vw-remove"]
     # Ce qu'ils ont en commun se lit ; le reste dit « (différents) ».
     assert fiche_lue(page, *("vw-" + c for c in ("dimmed", "invisible", "font", "size", "bold", "italic", "fill", "border", "borderWidth", "radius"))) == ["", "0", "~", "", "", "0", "", "~", "", ""]
@@ -632,7 +632,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     choisit_sur_la_face(page, "gain")
     lus = cles(page)
     assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in APPARENCE] + [
-        "fa-place", "fa-x", "fa-y", "fa-w", "fa-office", "fa-show", "fa-del"]
+        "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-office", "fa-show", "fa-del"]
     assert fiche_lue(page, "fa-state", "fa-look") == ["État", "Apparence"]
     regle_la_face(page, "fill", "amber")
     regle_la_face(page, "labelInk", "blue")

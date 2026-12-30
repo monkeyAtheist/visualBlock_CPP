@@ -4,8 +4,8 @@
 // C'est la boîte à outils de ces deux pages (toolbox.js), la même des deux côtés : les variables qu'on peut montrer, puis,
 // par familles qui se replient, les commandes, les indicateurs, les décors, les conteneurs et, dans une vue, ce qui mène
 // d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il arrive où on le lâche. Ce module la dessine
-// et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role }, une forme ; { kind }, un décor) ; chaque
-// page le pose à sa façon.
+// et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role, set }, une forme et ses réglages ; { kind }, un
+// décor) ; chaque page le pose à sa façon.
 //
 // Ce que les deux pages font aussi l'une comme l'autre est ici : trouver une place libre, demander une variable de plus,
 // et poser son accès sur le diagramme.
@@ -24,10 +24,12 @@ import { isConcrete, typeLabel, typeClass } from './types.js';
 
 export const DRAG = 'application/x-filaire-vue';
 
-// Les formes, dans l'ordre de la palette : [forme, rôle].
+// Les formes, dans l'ordre de la palette : [forme, rôle, les réglages qu'elle a en arrivant]. Une forme qui se couche et qui
+// se dresse y a deux lignes.
 export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
-  ['slider', 'control'], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
-export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
+  ['slider', 'control', { dir: 'h' }], ['slider', 'control', { dir: 'v' }], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
+export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
+  ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
   ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Ce qu'est un décor, au survol de sa ligne.
 const DECOR_HINTS = {
@@ -54,14 +56,21 @@ export const variableRow = (v, { role, does, used = false, count = 0 }) => ({
   sym: () => h('span', { class: 'pal-sym vd-var ' + typeClass(v.type) }, signOf(v)),
 });
 
-const formRow = ([kind, role]) => ({
-  spec: { kind, role }, name: nameOf(kind, role === 'control'), title: `${nameOf(kind, role === 'control')} : cliquez pour le poser, ou glissez-le`,
-  sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${role === 'control' ? ' vd-control' : ''}` }),
-});
+const formRow = ([kind, role, set]) => {
+  const name = nameOf(kind, role === 'control') + (set?.dir ? (set.dir === 'v' ? ' verticale' : ' horizontale') : '');
+  return {
+    spec: { kind, role, set }, name, title: `${name} : cliquez pour le poser, ou glissez-le`,
+    sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${set?.dir === 'v' ? ' vs-v' : ''}${role === 'control' ? ' vd-control' : ''}` }),
+  };
+};
 const decorRow = (kind) => ({
   spec: { kind }, name: DECORS[kind], title: `${DECORS[kind]} : ${DECOR_HINTS[kind] || 'cliquez pour le poser, ou glissez-le'}`,
   sym: () => h('span', { class: 'pal-sym vd-sym vs-' + kind }),
 });
+
+// Les réglages qu'une forme prise dans la palette a en arrivant, tels qu'un modèle les garde : couchée, une barre l'est
+// d'office, et rien ne s'en écrit.
+export const comesWith = (spec) => Object.fromEntries(Object.entries(spec.set || {}).filter(([k, v]) => !(k === 'dir' && v === 'h')));
 
 // Les familles d'éléments qu'une page propose après ses variables. decors : les décors qu'elle sait poser.
 export function elementFamilies(decors = Object.keys(DECORS)) {
@@ -85,7 +94,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
   drawn = signature;
   const line = (r) => h('div', {
     class: 'pal-item vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
-    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.spec.kind, role: r.spec.role || '' },
+    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.spec.kind + (r.spec.set?.dir === 'v' ? '-v' : ''), role: r.spec.role || '' },
     onclick: () => pose(r.spec),
     onkeydown: (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;

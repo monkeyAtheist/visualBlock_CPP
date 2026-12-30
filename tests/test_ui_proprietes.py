@@ -1128,9 +1128,9 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
     assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor", RECU]
     assert choix(page, "ihmprop-target") == ["consigne", "jauge", "marche (pas sur l'IHM)", "stop"]
-    # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » de la barre.
+    # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » et « Remplissage » de la barre.
     assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres",
-                                         "Graduations", "Divisions", "Repère", "Taille des lettres", "Gras", "Italique", "Police", "Couleur des lettres"] + BOITE + PARTOUT
+                                         "Graduations", "Divisions", "Remplissage", "Repère", "Taille des lettres", "Gras", "Italique", "Police", "Couleur des lettres"] + BOITE + PARTOUT
     # Un élément de la vue, par son ID : le premier d'abord, et son premier réglage.
     inspector(page, "ihmprop-sort").select_option("element")
     expect(titre(page)).to_have_text("titre")

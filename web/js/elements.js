@@ -17,7 +17,7 @@
 import { h, s, put } from './util.js';
 import { createGraph } from './graph.js';
 import { plotStyles, seriesOf } from './plot.js';
-import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, angleOf, pointAt, arcPath, partAt, lookOf, LOOK_CLASSES, LOOK_VARS } from './scale.js';
+import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, stopsOf, angleOf, pointAt, arcPath, partAt, lookOf, LOOK_CLASSES, LOOK_VARS } from './scale.js';
 import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
   parseValue, defaultValue, intText, typeClass, valueHint, makeType, complexText, onPanel, clusterDefault,
@@ -101,6 +101,10 @@ export const hasScale = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob'].in
 export const scaleShown = (style, props) => hasScale(style) && (typeof props?.scale === 'boolean' ? props.scale : style !== 'bar');
 // Les formes qui prennent la couleur qu'on leur règle (« color ») à la place de celle de leur type.
 export const isTinted = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob', 'big'].includes(style);
+// La hauteur qu'on règle à un élément est celle de ce qu'il dessine : la barre s'épaissit, le bouton, la case d'un champ, le
+// voyant grandissent (style.css, « La hauteur réglée »). Une glissière couchée est la seule à garder la sienne : c'est le
+// navigateur qui la dessine.
+export const takesHeight = (style, props) => style !== 'slider' || isUpright(style, props);
 
 // La taille d'office du corps d'un élément, en pixels : sa largeur, et sa hauteur quand elle se règle (sinon 0 : celle de
 // son contenu).
@@ -327,18 +331,20 @@ function boolElement(spec, env, body, root) {
           : style === 'toggle' ? h('button', { class: 'fe-toggle', type: 'button', role: 'switch' }, h('span', { class: 'fe-lever' }))
             : style === 'check' ? h('button', { class: 'fe-check', type: 'button', role: 'checkbox' })
               : lamp('fe-led');
-  const state = isKey(style) || style === 'led' ? null : h('span', { class: 'fe-state' });
-  body.append(face);
-  if (state) body.append(state);
+  // Son état en toutes lettres, à côté : « vrai », « faux », ou les textes qu'on lui donne — sauf si on le cache (« hideText »).
+  const state = isKey(style) || props.hideText ? null : h('span', { class: 'fe-state' });
+  put(body, face, state);
   if (isKey(style)) root.querySelector('.fe-label')?.remove();   // le bouton porte son nom
-  if (style === 'led') body.append(h('span', { class: 'fe-state' }));
+  // La place de ce texte, d'après son nombre de lettres : le dessin qu'on agrandit la lui laisse (style.css, « La hauteur réglée »).
+  const letters = !state ? 0 : Math.max(...[props.onText || 'vrai', props.offText || 'faux'].map((t) => [...String(t).trim()].length));
+  const size = Math.round(Number(props.size));
+  if (letters) body.style.setProperty('--room', `${letters * 6.5 * (size >= 6 && size <= 400 ? size / 12.5 : 1) + 6}px`);
   const paint = () => {
     root.classList.toggle('on', value);
     root.classList.toggle('down', down && inside);
     face.setAttribute('aria-pressed', String(value));
     if (face.getAttribute('role')) face.setAttribute('aria-checked', String(value));
-    const text = body.querySelector('.fe-state');
-    if (text) text.textContent = value ? (props.onText || 'vrai') : (props.offText || 'faux');
+    if (state) state.textContent = value ? (props.onText || 'vrai') : (props.offText || 'faux');
   };
   const say = (message) => env.onInput?.(message);
   const press = () => {
@@ -658,22 +664,40 @@ function levelElement(spec, body) {
     bar.append(h('span', { class: 'fe-mark', style: upright ? { bottom: at } : { left: at }, title: 'Repère : ' + shownText(type, mark, props) + unitSuffix(props) }));
   }
   const bulb = style === 'thermo' ? h('span', { class: 'fe-bulb' }) : null;
+  // Le couvercle d'un réservoir (« lid ») : une plaque et sa poignée, ou un dôme. Il se pose au-dessus de la cuve, dont le
+  // haut reste celui de l'échelle.
+  const lid = style === 'tank' && ['flat', 'dome'].includes(props.lid) ? props.lid : '';
   const readout = props.readout === false ? null : h('span', { class: 'fe-readout' });
   const scale = scaleShown(style, props) && !range.flat ? levelScale(range, props, !isFloatBase(splitType(type).base), upright) : null;
+  // Ce qui est rempli, quand il n'est pas d'une seule couleur (« paint ») : un dégradé tout le long de la barre, dont la part
+  // remplie découvre le début (style.css, « .fe-painted »).
+  const stops = stopsOf(props, zones, range);
+  if (stops.length) {
+    fill.classList.add('fe-painted');
+    fill.style.setProperty('--paint-0', stops[0].color || 'var(--tc)');
+    fill.style.setProperty('--paint', `linear-gradient(to ${upright ? 'top' : 'right'}, ${stops.map((x) => `${x.color || 'var(--tc)'} ${(x.at * 100).toFixed(2)}%`).join(', ')})`);
+    if (bulb) bulb.style.background = stops[0].color;
+  }
   // Une barre couchée sans graduation reste ce qu'elle a toujours été : la barre, puis sa valeur. Sinon la barre et son
   // échelle vont ensemble, dans une piste.
   if (!upright && !scale) put(body, bar, readout);
-  else put(body, h('div', { class: 'fe-track' + (scale ? ' scaled' : '') }, upright ? [scale, h('div', { class: 'fe-column' }, bar, bulb)] : [bar, scale]), readout);
+  else {
+    put(body, h('div', { class: 'fe-track' + (scale ? ' scaled' : '') + (lid ? ' lid-' + lid : '') },
+      upright ? [scale, h('div', { class: 'fe-column' }, lid ? h('span', { class: 'fe-lid' }) : null, bar, bulb)] : [bar, scale]), readout);
+  }
   return {
     set(v) {
       value = v;
       const part = (partOf(range, v) * 100).toFixed(2) + '%';
       if (upright) fill.style.height = part;
       else fill.style.width = part;
-      // Dans une zone de couleur, ce qui est rempli prend la sienne.
-      const tint = zoneAt(zones, v);
-      fill.style.background = tint;
-      if (bulb) bulb.style.background = tint;
+      if (stops.length) fill.style.setProperty('--part', String(Math.max(0.0001, partOf(range, v))));
+      else {
+        // Dans une zone de couleur, ce qui est rempli prend la sienne.
+        const tint = zoneAt(zones, v);
+        fill.style.background = tint;
+        if (bulb) bulb.style.background = tint;
+      }
       if (readout) readout.textContent = shownText(type, v, props) + unitSuffix(props);
     },
     get: () => value,
@@ -687,6 +711,8 @@ function bigElement(spec, body) {
   let value = 0;
   const digits = h('span', { class: 'fe-big-value' });
   const out = h('output', { class: 'fe-big' }, digits, props.unit ? h('span', { class: 'fe-big-unit' }, props.unit) : null);
+  // Sept chiffres et son unité, comptés en hauteurs de lettre : ce qui doit tenir dans la largeur qu'on lui donne.
+  if (props.unit) out.style.setProperty('--wide', String(4.25 + 0.18 + 0.22 * [...String(props.unit).trim()].length));
   const size = Math.round(Number(props.size));
   if (size >= 6 && size <= 400) out.style.fontSize = size + 'px';
   body.append(out);

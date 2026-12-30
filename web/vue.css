@@ -123,6 +123,9 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-slider::before { left: 3px; right: 3px; top: 7px; height: 2px; background: var(--slate); }
 .vs-slider::after { left: 14px; top: 3px; width: 4px; height: 10px; background: var(--ink); }
 .vs-bar::before { left: 3px; top: 5px; width: 14px; height: 8px; background: var(--t-f64); }
+.vs-bar.vs-v::before { left: 50%; top: auto; bottom: 2px; width: 8px; height: 9px; margin-left: -4px; }
+.vs-slider.vs-v::before { left: 50%; right: auto; top: 2px; width: 2px; height: 12px; margin-left: -1px; }
+.vs-slider.vs-v::after { left: 50%; top: 6px; width: 10px; height: 4px; margin-left: -5px; }
 .vs-lit { box-shadow: 0 2px 0 var(--ink); }
 .vs-lit::before { left: 4px; top: 3px; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; background: var(--t-bool); }
 .vs-rocker::before { left: 2px; top: 2px; bottom: 2px; width: 50%; margin-left: -1px; border-right: 2px solid var(--ink); }

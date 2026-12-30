@@ -34,11 +34,11 @@ import { field, fieldGroup, textInput, select, remark, arrangeButtons } from './
 import { viewBar, fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
 import { helpButton } from './help.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
-import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
+import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, comesWith, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor } from './elements.js';
-import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
+import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -1116,6 +1116,8 @@ function onSheetDown(e) {
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
+  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change.
+  let tall = grip === 'se' && box.classList.contains('sized');
   let aim = null;   // le conteneur visé, pendant qu'on déplace
   const aimAt = (to) => {
     if (aim?.key === to?.key) return;
@@ -1130,8 +1132,9 @@ function onSheetDown(e) {
     if (grip) {
       changed = true;
       box.style.width = Math.max(60, own.w + dx) + 'px';
-      if (grip === 'se') {
-        box.style.height = Math.max(40, own.h + dy) + 'px';
+      if (grip === 'se' && (tall || dy)) {
+        tall = true;
+        box.style.height = Math.max(20, own.h + dy) + 'px';
         box.classList.add('sized');
       }
       return;
@@ -1167,7 +1170,7 @@ function onSheetDown(e) {
         const r = rectOf(box);   // comptée d'où il est posé : la feuille, ou l'intérieur de son conteneur
         // Celui que la feuille rangeait d'office prend la place où il est ; les autres gardent la leur, au pixel.
         const place = box.classList.contains('auto') ? { x: snap(r.x, GRID), y: snap(r.y, GRID) } : {};
-        doc.setPanelItem(key, { ...place, w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+        doc.setPanelItem(key, { ...place, w: snap(r.w, GRID), ...(tall ? { h: snap(r.h, GRID) } : {}) });
       });
       return;
     }
@@ -1270,7 +1273,7 @@ function bandSelect(doc, e, within = null) {
 // comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la feuille —, et
 // s'écrivent comptées du coin de ce qui le contient.
 
-// La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : un graphe, un cadran, un cadre.
+// La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : tous, sauf une glissière couchée et un texte.
 const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
 const chosenEls = (doc) => outermostOf(insideOf(doc), [...doc.faceSel]).map((k) => els.get(k)).filter((e) => e && !unseen(e));
 // La fenêtre où un élément seul se centre : la zone que montre la fenêtre du programme, si cette face-avant est son IHM.
@@ -1584,9 +1587,9 @@ function pose(doc, spec, at = null, into = null) {
   if (!type) return;
   const name = nameOf(spec.kind, control);
   poseNew(doc, {
-    name: doc.uniqueVariableName(name[0].toLowerCase() + name.slice(1)), type, control, more: formStart(spec.kind, {}),
+    name: doc.uniqueVariableName(name[0].toLowerCase() + name.slice(1)), type, control, more: { ...formStart(spec.kind, {}), ...comesWith(spec) },
     style: stylesFor(type, control, fieldsOf(doc))[0][0] === spec.kind ? null : spec.kind,
-  }, landing(doc, defaultSize(type, control, spec.kind), at, into));
+  }, landing(doc, defaultSize(type, control, spec.kind, spec.set || {}), at, into));
 }
 
 // Une variable de plus, demandée d'ici : son nom, son type, son rôle.
@@ -1952,14 +1955,15 @@ function menuFields(doc, it) {
   ];
 }
 
-// La place et la taille d'un élément. Rangé d'office par la feuille, il y revient d'un bouton dès qu'on l'a déplacé.
+// La place et la taille d'un élément. Les écrire fixe la place de ceux que la feuille rangeait d'office (arrange) : aucun ne
+// bouge. L'élément y revient d'un bouton.
 function whereFields(doc, it, set) {
   const el = els.get(it.key);
   if (!el) return [];
   const holder = insideOf(doc).get(it.key);
   return [
     placeFields(it.item, rectOf(el.box), {
-      set, prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), low: [60, 40], where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
+      set: (patch) => arrange(doc, [[it.key, patch]], (p) => p), prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
     }),
     !it.decor && Number.isFinite(it.item?.x) ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'fa-office', onclick: () => set(OFFICE) }, 'Remettre à sa place')) : null,
   ];
@@ -1974,7 +1978,7 @@ function panelRemark(doc, key) {
 
 function elementSheet(rootEl, doc, it, titleLine) {
   const key = it.key;
-  const set = (patch) => changeFace(doc, () => doc.setPanelItem(key, patch));
+  const set = (patch) => changeFace(doc, () => doc.setPanelItem(key, withZones(it.props, patch)));
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
@@ -2066,10 +2070,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
         + (!isLatch(action) ? '' : callbackOf(doc.project, it.props) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
-  if (it.type === 'bool' && !isKey(it.style)) {
-    put(rootEl, text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
-      text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».'));
-  }
+  if (it.type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'fa', text }));
   if (number0) {
     // Les bornes d'une échelle (une barre, un cadran, un bouton rotatif…), ou celles de ce qu'un champ accepte.
     const scaled = hasScale(it.style) || it.style === 'slider';
