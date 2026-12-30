@@ -3,6 +3,7 @@
 
 import { h } from './util.js';
 import { ask } from './ask.js';
+import { barButton, barGroup } from './bar.js';
 import { closeEditorPopups } from './editor.js';
 import {
   isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, isUnarrayable, INT_BASES,
@@ -89,11 +90,12 @@ export function field(label, control, hint, shown = false) {
 
 // Les boutons d'une fiche qui rangent plusieurs éléments choisis, d'après les groupes d'un menu (viewgeom.js,
 // arrangeGroups) : les mêmes gestes, sous les mêmes noms, une rangée par groupe — les trois repères en X, les trois en Y,
-// répartir, même taille. Un geste qui n'aurait rien à faire n'a pas de bouton.
+// répartir, même taille. Des pictogrammes : le nom de chacun se lit au survol. Un geste qui n'aurait rien à faire n'a pas
+// de bouton.
 export function arrangeButtons(groups) {
   const row = (lines) => {
     const live = lines.filter((line) => !line.disabled);
-    return live.length ? h('div', { class: 'insp-actions' }, live.map((line) => h('button', { type: 'button', 'data-key': line.key, onclick: line.action }, line.label))) : null;
+    return live.length ? barGroup('', live.map((line) => barButton(line.key, line.label, { icon: line.icon, onclick: line.action }))) : null;
   };
   return [h('div', { class: 'insp-sub' }, 'Ranger'),
     h('div', { class: 'insp-arrange' }, [row(groups.sides.slice(0, 3)), row(groups.sides.slice(3)), row(groups.spreads), row(groups.sizes)])];

@@ -361,6 +361,7 @@ button:disabled { cursor: default; }
 .tb.primary, .btn.primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   background: var(--ink);
   border-color: var(--ink);
@@ -1742,8 +1743,7 @@ ul.cf-problems.cf-float {
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
 .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; margin-bottom: 8px; }
 /* Ranger plusieurs éléments choisis : une rangée de boutons par groupe de gestes, serrées. */
-.insp-arrange { display: grid; gap: 6px; margin: 6px 0 12px; }
-.insp-arrange > .insp-actions { margin: 0; }
+.insp-arrange { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 4px 0 2px; }
 .insp-sub { font-weight: 700; font-size: 12px; }
 .insp-pin { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 12.5px; }
 .pin-chip { color: var(--tc); font-size: 11px; flex: none; }
@@ -1823,6 +1823,25 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .sec-body > :last-child { margin-bottom: 0; }
 #inspector > .insp-end { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 #inspector > .insp-end + .insp-end { padding-top: 6px; border-top: 0; }
+
+/* La barre d'une vue ou d'une page : une ligne, des groupes séparés d'un trait. Un pictogramme n'a de cadre que sous la souris ;
+   ce qui dure (une case, un mode) reste enfoncé. */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 36px; box-sizing: border-box; padding: 3px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar-group { display: flex; flex: none; align-items: center; gap: 2px; }
+.bar > * + .bar-group, .insp-arrange > * + .bar-group { margin-left: 7px; padding-left: 7px; border-left: 1px solid var(--line); }
+.bar > .bar-gap + .bar-group { margin-left: 0; padding-left: 0; border-left: 0; }
+.bar-gap { flex: 1 1 8px; }
+.bar-group > .tb, .bar > .seg > .tb { height: 28px; box-sizing: border-box; }
+.bar-group > .tb:not(.ic) { display: inline-flex; align-items: center; gap: 6px; }
+.bar-group > .tb.has-menu { display: inline-flex; align-items: center; gap: 3px; width: auto; padding: 0 5px; }
+.bar-group > .tb.has-menu .ico-caret { opacity: 0.7; }
+.bar-group > .tb.on, .bar-check:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.bar-group > .tb.on:hover:not(:disabled), .bar-check:has(:checked):hover { background: var(--ink-2); color: var(--on-ink); }
+.bar-group > .field { width: auto; height: 26px; padding: 0 4px; }
+.bar-check { position: relative; }
+.bar-check > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.bar-check:has(:focus-visible) { outline: 2px solid var(--hi); outline-offset: 1px; }
+.bar-check:has(:disabled) { color: var(--slate-2); opacity: 0.55; }
 
 /* Le « ? » : rond, discret ; celui d'un réglage attend qu'on s'approche de sa ligne. */
 .ask {
@@ -2422,8 +2441,6 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 
 #face { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
 #face[hidden] { display: none; }
-.face-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.face-fill { flex: 1 1 0; }
 .face-state { margin-left: 8px; font-size: 12.5px; color: var(--slate); }
 .face-state.done { color: var(--ok); }
 .face-state.bad, .face-state.refused { color: var(--err); }

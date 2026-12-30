@@ -947,11 +947,11 @@ def test_le_premier_clic_apres_une_saisie(app):  # noqa: F811
     clic_pose(page, '#page [data-key="m-add"]')
     expect(page.locator("#page tr.m-row")).to_have_count(2)
 
-    # La vue web : « Enregistrer », dans la barre de l'onglet, que la saisie vient d'allumer.
+    # La vue web : « Enregistrer », que la saisie vient d'allumer.
     tape(page, une_vue(srv, page), "Four")
-    clic_pose(page, '.vd-bar [data-key="vd-save"]')
+    clic_pose(page, "#btn-save")
     idle(page)
-    expect(page.locator('.vd-bar [data-key="vd-save"]')).to_be_disabled()
+    expect(page.locator("#btn-save")).to_be_disabled()
     with open(os.path.join(srv.workspace, "DemoVueEcrans", "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
         assert "Four" in [it.get("text") for it in json.load(f)["items"]]
 

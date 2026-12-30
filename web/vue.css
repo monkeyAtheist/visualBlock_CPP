@@ -59,15 +59,9 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 
 #page.view { padding: 0; overflow: hidden; }
 .vd { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
-.vd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.vd-sep { width: 1px; height: 18px; background: var(--line); }
-.vd-grow { flex: 1 1 auto; }
-.vd-bar .tb-field select { height: 24px; }
-/* Un mode de la barre qui dure (« Tabulation ») : son bouton reste enfoncé. */
-.vd-bar > .tb.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 600; }
 /* Les sous-onglets : le dessin, puis les textes de la vue ; un point dit ce qui n'est pas enregistré. */
-.vd-tabs .dot-dirty { display: inline-block; margin-left: 6px; vertical-align: 1px; }
-.vd-tabs .tb.on .dot-dirty { background: var(--on-ink); }
+.vd-bar .dot-dirty { display: inline-block; margin-left: 6px; vertical-align: 1px; }
+.vd-bar .tb.on .dot-dirty { background: var(--on-ink); }
 
 /* Un texte de la vue — sa feuille de style, son script, sa page — dans l'éditeur de code, sur toute la place. */
 .vd-code { min-height: 0; overflow: hidden; background: var(--sheet); }

@@ -22,7 +22,7 @@ export function fillBar(bar, ...groups) {
 // Des boutons qui vont ensemble, sous un nom que dit un lecteur d'écran.
 export function barGroup(label, ...tools) {
   const kept = tools.flat(Infinity).filter(Boolean);
-  return kept.length ? h('div', { class: 'bar-group', role: 'group', 'aria-label': label }, kept) : null;
+  return kept.length ? h('div', { class: 'bar-group', role: 'group', 'aria-label': label || null }, kept) : null;
 }
 
 // Un bouton. key : sa clé (data-key), par où un essai le trouve ; id s'il en faut un.
@@ -40,9 +40,18 @@ export function barButton(key, label, { id = null, icon: name = '', text = false
   }, name ? icon(name) : null, written ? h('span', {}, written) : null, menu ? icon('caret', 10) : null);
 }
 
+// Un état qui dure, à cocher : une vraie case, sous l'apparence d'un bouton qui reste enfoncé. Mêmes réglages qu'un bouton ;
+// change(vrai ou faux) : ce qu'elle fait.
+export function barCheck(key, label, checked, { id = null, icon: name = '', text = false, title = '', off = false, change } = {}) {
+  const written = text === true || !name ? label : text;
+  return h('label', { class: 'tb bar-check' + (name && !written ? ' ic' : ''), title: title ? `${label} : ${title}` : label },
+    h('input', { type: 'checkbox', id, 'data-key': key, 'aria-label': label, checked: checked ? true : null, disabled: off ? true : null, onchange: (e) => change(e.target.checked) }),
+    name ? icon(name) : null, written ? h('span', {}, written) : null);
+}
+
 // Ce que la page montre, un mode à la fois. list : [clé, nom, explication, marque] ; marque : un élément de plus après le nom
-// (le point d'un texte pas encore enregistré).
-export const barModes = (key, label, list, current, pick) => h('div', { class: 'seg', role: 'tablist', 'aria-label': label },
+// (le point d'un texte pas encore enregistré). cls : une classe de plus, pour qui les cherche.
+export const barModes = (key, label, list, current, pick, cls = '') => h('div', { class: ('seg ' + cls).trim(), role: 'tablist', 'aria-label': label },
   list.map(([id, name, title, mark]) => h('button', {
     type: 'button', class: 'tb' + (id === current ? ' on' : ''), role: 'tab', 'aria-selected': String(id === current), title: title || null, 'data-key': key, 'data-pane': id,
     onclick: () => pick(id),

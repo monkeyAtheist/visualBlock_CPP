@@ -566,7 +566,7 @@ def test_ranger_les_elements(app):
 
     # Par la fiche de plusieurs éléments choisis : les mêmes gestes, sans celui qui n'aurait rien à faire.
     expect(compte).to_have_text(choisis(3))
-    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.textContent])") == [
+    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
         ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"]]
     page.locator('#inspector [data-key="fa-align-center"]').click()

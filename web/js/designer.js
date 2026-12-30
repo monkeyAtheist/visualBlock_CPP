@@ -30,13 +30,13 @@
 import { h, put, snap, clamp, clone } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, saveView, closeTabs,
+  S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, closeTabs,
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi,
 } from './store.js';
 import { api } from './api.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
-import { barButton } from './bar.js';
+import { fillBar, barModes, barGroup, barButton, barGap } from './bar.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, CONTROLS, INDICATORS, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
@@ -1827,7 +1827,7 @@ function renderText(page, key) {
 }
 
 function build() {
-  const bar = h('div', { class: 'vd-bar' });
+  const bar = h('div', { class: 'bar vd-bar', role: 'toolbar', 'aria-label': 'La vue web' });
   // La fenêtre du programme, dans son arbre à part : la page de vue.html, et sa feuille, où les éléments se posent.
   const sheet = h('div', { class: 'face-sheet editing vd-sheet', id: 'filaire-feuille', tabindex: '0' });
   const top = h('html', { class: TREE_ROOT.slice(1), lang: 'fr', translate: 'no' }, h('body', { class: 'filaire-vue' }, h('div', { id: 'filaire-zone' }, sheet)));
@@ -1967,43 +1967,41 @@ function renderBar() {
     return key === 'draw' ? page.unsaved : !!entry?.loaded && entry.text !== entry.saved;
   };
   // Elle n'est refaite que si ce qu'elle montre a changé : une frappe dans un texte ne la touche pas.
-  const signature = JSON.stringify([page.project, hand, pane, panes, panes.map(([key]) => unsaved(key)), page.dirty, count, zoomOf(page), page.dir, !!page.tabbing]);
+  const signature = JSON.stringify([page.project, hand, pane, panes, panes.map(([key]) => unsaved(key)), count, zoomOf(page), page.dir, !!page.tabbing]);
   if (signature === barred) return;
   barred = signature;
-  const button = (key, label, title, action, off = false) => h('button', { type: 'button', class: 'tb', dataset: { key }, title, disabled: off ? true : null, onclick: action }, label);
-  const tabs = h('div', { class: 'seg vd-tabs', role: 'tablist', 'aria-label': 'Ce que l\'onglet montre de la vue' }, panes.map(([key, label, title]) => h('button', {
-    type: 'button', class: 'tb' + (key === pane ? ' on' : ''), role: 'tab', 'aria-selected': key === pane ? 'true' : 'false', title, dataset: { key: 'vd-tab', pane: key },
-    onclick: () => showPane(page, key),
-  }, label, unsaved(key) ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null)));
-  // Les sous-onglets d'abord : ils disent ce que tout le reste de l'onglet montre.
-  ui.bar.replaceChildren(
-    tabs,
-    button('vd-save', 'Enregistrer', 'Enregistrer la vue (Ctrl+S) : son modèle, sa feuille de style, son script ; elle l\'est aussi avant chaque compilation',
-      () => saveView(page).catch(reportError), !page.dirty),
-    ...(pane !== 'draw' ? [h('span', { class: 'vd-grow' })] : [
-      h('span', { class: 'vd-sep' }),
-      button('vd-all', 'Poser les E/S', 'Poser les entrées et les sorties : un élément pour chaque entrée et chaque sortie du VI principal que la vue ne montre pas encore',
-        () => addAll(page), hand),
-      button('vd-front', 'Devant', 'Mettre les éléments choisis devant les autres', () => reorder(page, [...page.sel], true), hand || !count),
-      button('vd-back', 'Derrière', 'Mettre les éléments choisis derrière les autres', () => reorder(page, [...page.sel], false), hand || !count),
-      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans la fenêtre, ou dans ce qui le contient',
-        (e) => alignMenu(page, e.currentTarget), hand || !count),
-      h('button', {
-        type: 'button', class: 'tb' + (page.tabbing ? ' on' : ''), dataset: { key: 'vd-tab-order' }, 'aria-pressed': page.tabbing ? 'true' : 'false', disabled: hand ? true : null,
-        title: 'L\'ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir dans la fenêtre ; Échap, ou ce bouton, pour finir',
-        onclick: () => toggleTabbing(page),
-      }, 'Tabulation'),
-      h('span', { class: 'vd-grow' }),
-      h('label', { class: 'tb-field', title: 'L\'échelle du canevas ; celle de la fenêtre du programme n\'en dépend pas' },
-        h('span', {}, 'Zoom'),
-        select('vd-zoom', String(zoomOf(page)), ZOOMS, (v) => {
-          page.zoom = Number(v);
-          render(true);
-        })),
-    ]),
-    button('vd-folder', 'Dossier', `Ouvrir le dossier de la vue, ${page.dir} : ses images, sa feuille de style (perso.css), son script (perso.js)`,
-      () => reveal('view', page.project).catch(reportError)),
-    helpButton('vueweb', 'la vue web et son éditeur'));
+  const drawn = pane === 'draw' && !hand;   // une page écrite à la main n'a rien à ranger ici
+  // Les sous-onglets d'abord : ils disent ce que tout le reste de l'onglet montre. Enregistrer, annuler, exécuter sont dans la
+  // barre de l'éditeur ; poser, dans la palette.
+  fillBar(ui.bar,
+    barModes('vd-tab', 'Ce que l\'onglet montre de la vue',
+      panes.map(([key, label, title]) => [key, label, title, unsaved(key) ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null]), pane, (key) => showPane(page, key), 'vd-tabs'),
+    drawn ? barGroup('Ranger',
+      barButton('vd-align', 'Aligner', {
+        icon: 'align-left', menu: true, off: !count, onclick: (e) => alignMenu(page, e.currentTarget),
+        title: 'les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans la fenêtre, ou dans ce qui le contient',
+      }),
+      barButton('vd-front', 'Devant', { icon: 'front', off: !count, title: 'mettre les éléments choisis devant les autres', onclick: () => reorder(page, [...page.sel], true) }),
+      barButton('vd-back', 'Derrière', { icon: 'back', off: !count, title: 'mettre les éléments choisis derrière les autres', onclick: () => reorder(page, [...page.sel], false) })) : null,
+    drawn ? barGroup('Clavier', barButton('vd-tab-order', 'Ordre de tabulation', {
+      icon: 'tab-order', on: !!page.tabbing, onclick: () => toggleTabbing(page),
+      title: 'cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir dans la fenêtre ; Échap, ou ce bouton, pour finir',
+    })) : null,
+    barGap(),
+    drawn ? barGroup('Affichage', zoomSelect(page)) : null,
+    barGroup('La vue',
+      barButton('vd-folder', 'Dossier de la vue', { icon: 'folder', title: `${page.dir} : ses images, sa feuille de style (perso.css), son script (perso.js)`, onclick: () => reveal('view', page.project).catch(reportError) }),
+      helpButton('vueweb', 'la vue web et son éditeur')));
+}
+
+function zoomSelect(page) {
+  const list = select('vd-zoom', String(zoomOf(page)), ZOOMS, (v) => {
+    page.zoom = Number(v);
+    render(true);
+  });
+  list.title = 'L\'échelle du canevas ; celle de la fenêtre du programme n\'en dépend pas';
+  list.setAttribute('aria-label', 'Échelle du canevas');
+  return list;
 }
 
 function alignMenu(page, anchor) {
@@ -2031,9 +2029,12 @@ function paletteFamilies(page) {
   });
   return [
     {
-      key: 'vars', title: 'Variables du VI principal', rows: vars.filter((v) => !isGlobal(v)).map(row),
+      key: 'vars', title: 'Variables du VI', rows: vars.filter((v) => !isGlobal(v)).map(row),
       why: 'Les entrées, les sorties et les variables locales du VI principal : une entrée se règle dans la fenêtre, une sortie s\'y lit. Cliquée, une variable arrive dans un élément qui lui convient ; lâchée sur un élément sans variable, elle s\'y lie.',
-      tools: () => [barButton('vd-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI principal, et posée sur la vue', onclick: () => shown && newVariable(shown) })],
+      tools: () => [
+        barButton('vd-all', 'Poser les entrées et les sorties', { icon: 'pose-all', title: 'un élément pour chacune de celles du VI principal que la vue ne montre pas encore', onclick: () => shown && addAll(shown) }),
+        barButton('vd-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI principal, et posée sur la vue', onclick: () => shown && newVariable(shown) }),
+      ],
     },
     // Les globales du projet : un sous-VI montre une valeur, ou lit un réglage, sans passer par le VI principal.
     {

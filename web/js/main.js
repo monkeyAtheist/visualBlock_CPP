@@ -184,15 +184,15 @@ function updateToolbar() {
 const RUN_LABELS = ['Exécuter', 'Compilation…', 'Exécution…'];
 
 function settleRunLabel() {
-  const label = $('run-label');
-  label.style.minWidth = '';   // une mesure d'avant (une autre police) ne doit pas fausser celle-ci
+  const button = $('btn-run');
+  button.style.minWidth = '';   // une mesure d'avant (une autre police) ne doit pas fausser celle-ci
   let widest = 0;
   for (const text of RUN_LABELS) {
-    label.textContent = text;
-    widest = Math.max(widest, label.getBoundingClientRect().width);
+    $('run-label').textContent = text;
+    widest = Math.max(widest, button.getBoundingClientRect().width);
   }
-  label.textContent = RUN_LABELS[0];
-  label.style.minWidth = Math.ceil(widest) + 'px';
+  $('run-label').textContent = RUN_LABELS[0];
+  button.style.minWidth = Math.ceil(widest) + 'px';
 }
 
 // Le projet actif se choisit aussi dans la barre d'outils, à côté du bouton qui le lance.

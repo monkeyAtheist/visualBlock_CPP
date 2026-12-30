@@ -31,7 +31,8 @@ import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
-import { barButton } from './bar.js';
+import { fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
+import { helpButton } from './help.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { sampleType, nameOf } from './viewsheet.js';
@@ -466,7 +467,7 @@ function newTeller(doc, key) {
 
 export function initFace() {
   root = document.getElementById('face');
-  bar = h('div', { class: 'face-bar' });
+  bar = h('div', { class: 'bar face-bar', role: 'toolbar', 'aria-label': 'La face-avant' });
   sheet = h('div', { class: 'face-sheet', tabindex: '0' });
   scroll = h('div', { class: 'face-scroll' }, sheet);
   root.append(bar, scroll);
@@ -749,59 +750,50 @@ function renderBar() {
   const running = S.job.running;
   const own = watching === doc && running;
   const refusal = faceRefusal(doc);
-  const button = (attrs, ...children) => h('button', { type: 'button', class: 'tb', ...attrs }, ...children);
-  bar.replaceChildren(
-    button({
-      id: 'face-run', class: 'tb primary', disabled: running || !!refusal ? true : null,
-      title: refusal || `Compile s'il le faut, puis exécute « ${doc.name} » seul, avec les valeurs de ses commandes (Ctrl+R)`,
-      onclick: () => runFace(doc),
-    }, '▶ Exécuter ce VI'),
-    h('label', { class: 'tb-check', title: 'Relance le VI dès qu\'il a fini, tant que la case est cochée : ses sorties suivent ses commandes' },
-      h('input', {
-        type: 'checkbox', id: 'face-loop', checked: doc.faceLoop ? true : null, disabled: refusal ? true : null,
-        onchange: (e) => {
-          doc.faceLoop = e.target.checked;
+  const under = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [r.left, r.bottom + 2];
+  };
+  const mode = (id, key, label, title, off) => h('button', {
+    type: 'button', id, class: 'tb' + (doc.faceMode === key ? ' on' : ''), 'aria-pressed': String(doc.faceMode === key), title, disabled: off ? true : null, onclick: () => setMode(doc, key),
+  }, label);
+  fillBar(bar,
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de la face-avant' },
+      mode('face-use', 'use', 'Utiliser', 'Régler les commandes, exécuter le VI', false),
+      mode('face-edit', 'edit', 'Modifier', 'Déplacer, redimensionner et régler les éléments', own)),
+    barGroup('Exécuter',
+      barButton('face-run', 'Exécuter ce VI', {
+        id: 'face-run', icon: 'run', text: true, primary: true, hint: 'Ctrl+R', off: running || !!refusal, onclick: () => runFace(doc),
+        title: refusal || `compile s'il le faut, puis exécute « ${doc.name} » seul, avec les valeurs de ses commandes`,
+      }),
+      barCheck('face-loop', 'En continu', doc.faceLoop, {
+        id: 'face-loop', icon: 'loop', off: !!refusal, title: 'relance le VI dès qu\'il a fini, tant que c\'est coché : ses sorties suivent ses commandes',
+        change: (on) => {
+          doc.faceLoop = on;
           // Cochée : le VI part dès que rien d'autre ne tourne (la tâche d'avant finit à peine après son dernier état).
           if (doc.faceLoop) again(doc);
           renderBar();
         },
-      }), ' En continu'),
-    button({ id: 'face-stop', disabled: own || doc.faceLoop ? null : true, title: 'Arrête le programme', onclick: () => stopFace(doc) }, '■ Arrêter'),
+      }),
+      barButton('face-stop', 'Arrêter', { id: 'face-stop', icon: 'stop', off: !own && !doc.faceLoop, title: 'le programme', onclick: () => stopFace(doc) })),
     h('span', { id: 'face-state', class: 'face-state ' + doc.faceRun.state + (doc.faceRun.state === 'done' && doc.faceRun.code !== 0 ? ' bad' : ''), role: 'status' },
       stateText(doc.faceRun, doc.faceLoop)),
-    h('span', { class: 'face-fill' }),
-    // Un sous-VI n'a pas cette case. Rien à sa place : replaceChildren écrirait « null » dans la barre.
-    ...(isMain(doc) ? [h('label', {
-      class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
-    }, h('input', { type: 'checkbox', id: 'face-ihm', checked: ihmOn(doc) ? true : null, disabled: own ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
-    ' IHM du programme')] : []),
+    barGap(),
     // Ranger les éléments choisis : en « Modifier » seulement, où ils se choisissent.
-    ...(doc.faceMode === 'edit' ? [button({
-      id: 'face-align', disabled: arrangeable(doc) ? null : true,
-      title: 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans le panneau, les onglets où il est posé'
+    doc.faceMode === 'edit' ? barGroup('Ranger', barButton('face-align', 'Aligner', {
+      id: 'face-align', icon: 'align-left', menu: true, off: !arrangeable(doc), onclick: (e) => showMenu(...under(e), arrangeItems(chosenCount(doc), arranging(doc), 'fb')),
+      title: 'les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans le panneau, les onglets où il est posé'
         + (frameOf(doc) ? ', ou dans la fenêtre du programme' : ''),
-      onclick: (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(doc), arranging(doc), 'fb'));
-      },
-    }, 'Aligner…')] : []),
-    button({
-      id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,
-      onclick: (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        defaultsMenu(doc, r.left, r.bottom + 2);
-      },
-    }, 'Valeurs ▾'),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de la face-avant' },
-      button({
-        id: 'face-use', class: 'tb' + (doc.faceMode === 'use' ? ' on' : ''), title: 'Régler les commandes, exécuter le VI',
-        onclick: () => setMode(doc, 'use'),
-      }, 'Utiliser'),
-      button({
-        id: 'face-edit', class: 'tb' + (doc.faceMode === 'edit' ? ' on' : ''), disabled: own ? true : null,
-        title: 'Déplacer, redimensionner et régler les éléments',
-        onclick: () => setMode(doc, 'edit'),
-      }, 'Modifier')));
+    })) : null,
+    barGroup('Valeurs', barButton('face-defaults', 'Valeurs initiales', {
+      id: 'face-defaults', icon: 'values', menu: true, off: own, title: 'celles que ses commandes ont au départ', onclick: (e) => defaultsMenu(doc, ...under(e)),
+    })),
+    // Un sous-VI n'a pas cette case : c'est l'affaire du VI principal.
+    isMain(doc) ? barGroup('Programme', barCheck('face-ihm', 'IHM du programme', ihmOn(doc), {
+      id: 'face-ihm', icon: 'window', text: true, off: own, change: (on) => checkIhm(doc, on),
+      title: 'la face-avant de ce VI, le VI principal du projet, s\'ouvre dans une fenêtre à elle, à la place de la console',
+    })) : null,
+    barGroup('Aide', helpButton('faceavant', 'la face-avant')));
   renderToolbox();   // rien ne se pose tant que le VI tourne
 }
 
