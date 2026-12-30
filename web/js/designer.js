@@ -36,7 +36,7 @@ import {
 import { api } from './api.js';
 import { field, fieldGroup, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
-import { fillBar, barModes, barGroup, barButton, barGap } from './bar.js';
+import { viewBar, fillBar, barModes, barGroup, barButton, barGap } from './bar.js';
 import { ask } from './ask.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, CONTROLS, INDICATORS, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
@@ -1833,7 +1833,8 @@ function renderText(page, key) {
 }
 
 function build() {
-  const bar = h('div', { class: 'bar vd-bar', role: 'toolbar', 'aria-label': 'La vue web' });
+  const bar = viewBar('La vue web');
+  bar.classList.add('vd-bar');
   // La fenêtre du programme, dans son arbre à part : la page de vue.html, et sa feuille, où les éléments se posent.
   const sheet = h('div', { class: 'face-sheet editing vd-sheet', id: 'filaire-feuille', tabindex: '0' });
   const top = h('html', { class: TREE_ROOT.slice(1), lang: 'fr', translate: 'no' }, h('body', { class: 'filaire-vue' }, h('div', { id: 'filaire-zone' }, sheet)));

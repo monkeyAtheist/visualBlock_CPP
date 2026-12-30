@@ -31,7 +31,7 @@ import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
 import { field, fieldGroup, textInput, select, remark, arrangeButtons } from './fields.js';
-import { fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
+import { viewBar, fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
 import { helpButton } from './help.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
@@ -467,7 +467,8 @@ function newTeller(doc, key) {
 
 export function initFace() {
   root = document.getElementById('face');
-  bar = h('div', { class: 'bar face-bar', role: 'toolbar', 'aria-label': 'La face-avant' });
+  bar = viewBar('La face-avant');
+  bar.classList.add('face-bar');
   sheet = h('div', { class: 'face-sheet', tabindex: '0' });
   scroll = h('div', { class: 'face-scroll' }, sheet);
   root.append(bar, scroll);

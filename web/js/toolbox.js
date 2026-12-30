@@ -33,7 +33,8 @@ export function renderToolbox() {
   if (heldIn($('palette-panel'), renderToolbox)) return;
   const box = boxes.find((b) => b.when()) || null;
   const search = $('palette-search');
-  if (box !== shown) {
+  const turned = box !== shown;
+  if (turned) {
     if (shown) scrolls.set(shown.id, root.scrollTop);
     shown = box;
     root.replaceChildren();
@@ -48,10 +49,7 @@ export function renderToolbox() {
   if (!box) return;
   $('palette-tools').replaceChildren(...(box.tools?.() || []).filter(Boolean));
   box.draw(root, plain(search.value.trim()));
-  if (scrolls.has(box.id)) {
-    root.scrollTop = scrolls.get(box.id);
-    scrolls.delete(box.id);
-  }
+  if (turned) root.scrollTop = scrolls.get(box.id) || 0;   // où on l'avait laissée, et non où en était l'autre
 }
 
 export function initToolbox() {

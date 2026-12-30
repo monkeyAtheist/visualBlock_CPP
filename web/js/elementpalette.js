@@ -49,7 +49,7 @@ const signOf = (v) => (v.scope === 'local' ? s('svg', { class: 'glyph', viewBox:
 // La ligne d'une variable { id, name, type, scope, const }. role : ce qu'elle sera (« une commande ») ; used : elle se montre
 // déjà ; count : combien de fois, pour une page où elle le peut plusieurs fois.
 export const variableRow = (v, { role, does, used = false, count = 0 }) => ({
-  spec: { var: v.id }, name: v.name, used, count, words: v.scope === 'global' ? 'globale' : '',
+  spec: { var: v.id }, name: v.name, used, count,
   title: `« ${v.name} », ${v.const ? 'constante du projet' : SCOPES[v.scope]} (${typeLabel(v.type)}) : ${role}. ${does}`,
   sym: () => h('span', { class: 'pal-sym vd-var ' + typeClass(v.type) }, signOf(v)),
 });
@@ -97,7 +97,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
       e.dataTransfer.effectAllowed = 'copy';
     },
   }, r.sym(), h('span', { class: 'pal-name' }, r.name), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(r.count)) : null);
-  const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title} ${r.words || ''}`).includes(query))) : [];
+  const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title}`).includes(query))) : [];
   root.replaceChildren(h('div', { class: 'vd-side' + (off ? ' off' : '') },
     query ? (found.length ? found.map(line) : h('div', { class: 'empty-note' }, 'Aucun élément ne correspond à cette recherche.'))
       : shown.map((f) => section('pal-' + f.key, f.title, { why: f.why, topic: f.topic, tools: f.tools?.() },
