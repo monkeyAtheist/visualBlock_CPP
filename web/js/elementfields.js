@@ -9,13 +9,13 @@
 // (designer.js). Ce qu'une forme règle, le nom d'un réglage, ce qu'il dit et ce qu'il vaut d'office viennent de la table
 // des éléments (resources/ihm.elements.json, que l'outil sert à /api/elements) : elle est lue une fois, au démarrage.
 
-import { h, clamp } from './util.js';
+import { h, s, clamp } from './util.js';
 import { api } from './api.js';
-import { field, fieldGroup, select, textInput, remark, listTools } from './fields.js';
+import { field, fieldGroup, gallery, select, textInput, remark, listTools } from './fields.js';
 import { barGroup, barButton } from './bar.js';
 import { toast } from './dialogs.js';
-import { rangeOf, numberOf, colorOf, fontOf, FONTS, FAMILIES } from './scale.js';
-import { scaleShown } from './elements.js';
+import { rangeOf, partOf, numberOf, colorOf, zonesOf, fontOf, FONTS, FAMILIES } from './scale.js';
+import { scaleShown, isUpright } from './elements.js';
 import { tableKind, columnsOf, columnSettings, gridWidth } from './table.js';
 import { SEPARATOR } from './tree.js';
 import { branchFields } from './treeedit.js';
@@ -45,7 +45,7 @@ export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[st
 const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.keys[key]?.default;
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
-const EXTRA = ['dir', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
+const EXTRA = ['dir', 'lid', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
   'nodes', 'unfolded'];
 
 // Un élément qui montre ou règle une variable globale du projet : ce que cela change, dans sa fiche.
@@ -126,7 +126,53 @@ function numberControl(key, now, onPick, again, whole = null) {
   });
 }
 
-// Les zones de couleur d'une échelle : une ligne par zone — où elle commence, sa couleur — et de quoi en ajouter une.
+// Un jeu de couleurs tout fait de la table (« sets » : [[nom, titre, [[part de l'échelle, couleur], …]], …]), à l'échelle
+// d'un élément : les zones qu'il lui donne.
+const zonesFrom = (parts, range) => parts.map(([at, color]) => ({ from: Number((range.from + at * (range.to - range.from)).toPrecision(6)), color }));
+// Celui dont viennent les zones d'un élément, ou rien : elles sont à lui.
+function setOf(props) {
+  const range = rangeOf(props);
+  const zones = Array.isArray(props?.zones) ? props.zones : [];
+  if (range.flat || !zones.length) return '';
+  return (table?.keys.zones.sets || []).find(([, , parts]) => {
+    const own = zonesFrom(parts, range);
+    return own.length === zones.length && own.every((z, k) => z.color === zones[k]?.color && z.from === numberOf(zones[k]?.from));
+  })?.[0] || '';
+}
+// Une retouche qui change les bornes d'un élément emporte son jeu de couleurs : il reste réparti sur l'échelle nouvelle. Des
+// zones que l'utilisateur a réglées lui-même gardent leurs valeurs.
+export function withZones(props, patch) {
+  if (!('min' in patch || 'max' in patch) || 'zones' in patch) return patch;
+  const set = setOf(props);
+  const range = rangeOf({ ...props, ...patch });
+  return set && !range.flat ? { ...patch, zones: zonesFrom(table.keys.zones.sets.find(([id]) => id === set)[2], range) } : patch;
+}
+
+// Une bande de couleurs, pour un choix par images : [[part, couleur], …], côte à côte ou fondues ; rien : une bande vide.
+const strip = (parts, blend = false) => {
+  const node = h('span', { class: 'insp-strip' });
+  const stops = parts.map(([at, color], k) => `${color} ${at * 100}%` + (blend ? '' : ` ${(parts[k + 1]?.[0] ?? 1) * 100}%`));
+  if (stops.length) node.style.setProperty('--strip', `linear-gradient(to right, ${stops.join(', ')}${stops.length > 1 ? '' : ', ' + parts[0][1]})`);
+  return node;
+};
+// Un élément qu'on dresse, qu'on couche : sa longueur le suit, si on l'a réglée, et l'épaisseur d'une barre aussi — couchée,
+// sa hauteur sans son libellé ni ses graduations ; debout, ce que sa largeur a de plus que ce qui l'entoure (style.css, « La
+// hauteur réglée »).
+function turned(it) {
+  const { w = null, h: tall = null } = it.item || {};
+  const around = (it.props.hideLabel ? 0 : 20) + (scaleShown(it.style, it.props) ? 17 : 0);
+  const thick = (n, by) => (it.style === 'bar' && n > 0 ? Math.max(20, n + by) : null);
+  return isUpright(it.style, it.props) ? { w: tall > 0 ? tall : null, h: thick(w, around - 66) } : { w: thick(tall, 66 - around), h: w > 0 ? w : null };
+}
+// Les petits dessins des autres choix par images : le couvercle d'un réservoir.
+const LIDS = {
+  open: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('path', { d: 'M4 5V17.5H18V5' })),
+  flat: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('path', { d: 'M4 6V17.5H18V6M2.5 6H19.5M8.5 5V2.8H13.5V5' })),
+  dome: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('path', { d: 'M4 8V17.5H18V8ZM4 8C4 1.6 18 1.6 18 8' })),
+};
+
+// Les zones de couleur d'une échelle : un jeu tout fait, d'un clic ; une ligne par zone — où elle commence, sa couleur — et
+// de quoi en ajouter une.
 function zonesField(it, prefix, set, again) {
   const info = table.keys.zones;
   const range = rangeOf(it.props);
@@ -147,7 +193,13 @@ function zonesField(it, prefix, set, again) {
     const from = top === null ? range.from + 0.8 * (range.to - range.from) : (Math.min(top, range.to) + range.to) / 2;
     write([...zones, { from: Number(from.toPrecision(6)), color: 'red' }]);
   };
+  const now = setOf(it.props);
+  const sets = range.flat ? null : gallery(`${prefix}-zone-set`, now || (zones.length ? '?' : ''),
+    [['', 'Une seule couleur', strip([])], ...info.sets.map(([id, name, parts]) => [id, name, strip(parts.map(([at, c]) => [at, colorOf(c)]))])],
+    (id) => set({ zones: id ? zonesFrom(info.sets.find((x) => x[0] === id)[2], range) : null }));
+  sets?.setAttribute('aria-label', 'Jeux de couleurs');
   return fieldGroup(prefix + '-zones', info.name, info.hint,
+    sets,
     rows.length ? h('div', { class: 'insp-zone insp-zone-head' }, h('span', {}, info.of.from.name), h('span', {}, info.of.color.name), h('span', {})) : null,
     rows,
     listTools(barGroup('Ajouter', barButton(prefix + '-zone-add', 'Zone', { icon: 'add', text: true, title: 'en ajouter une, au-dessus de la dernière', onclick: add }))));
@@ -276,13 +328,28 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
   const props = it.props || {};
   const yesNo = (k, now) => select(`${prefix}-${k}`, now ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => set({ [k]: (v === '1') === (defaultOf(it.style, k) === true) ? null : v === '1' }));
   const build = {
-    dir: () => select(`${prefix}-dir`, props.dir === 'v' ? 'v' : 'h', table.keys.dir.values, (v) => set({ dir: v === 'v' ? 'v' : null, w: null, h: null })),
+    // Dressée ou couchée, une barre garde sa longueur et son épaisseur, si on les a réglées.
+    dir: () => select(`${prefix}-dir`, props.dir === 'v' ? 'v' : 'h', table.keys.dir.values, (v) => {
+      if (v !== (props.dir === 'v' ? 'v' : 'h')) set({ dir: v === 'v' ? 'v' : null, ...turned(it) });
+    }),
+    lid: () => gallery(`${prefix}-lid`, Object.keys(LIDS).includes(props.lid) ? props.lid : 'open', table.keys.lid.values.map(([v, name]) => [v, name, LIDS[v]()]),
+      (v) => set({ lid: v === 'open' ? null : v })),
     color: () => (it.style === 'led' || it.style === 'lit'
       ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Vert', (c) => set({ color: c || null }), again, 'green')
       : colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'D\'office', (c) => set({ color: c || null }), again)),
     shape: () => select(`${prefix}-shape`, props.shape === 'square' ? 'square' : 'round', table.keys.shape.values, (v) => set({ shape: v === 'square' ? 'square' : null })),
     readout: () => yesNo('readout', props.readout !== false),
     scale: () => yesNo('scale', scaleShown(it.style, props)),
+    // Ce que les zones peignent sur ce qui est rempli : sans zone, il n'y a rien à choisir.
+    paint: () => {
+      const range = rangeOf(props);
+      const zones = zonesOf(props, range).map((z) => [partOf(range, z.from), z.color]);
+      if (!zones.length) return null;
+      const parts = zones[0][0] > 0 ? [[0, colorOf(props.color) || 'var(--slate-2)'], ...zones] : zones;
+      const drawings = { value: strip([[0, parts[parts.length - 1][1]], [0.7, 'transparent']]), zones: strip(parts), blend: strip(parts, true) };
+      return gallery(`${prefix}-paint`, ['zones', 'blend'].includes(props.paint) ? props.paint : 'value', table.keys.paint.values.map(([v, name]) => [v, name, drawings[v]]),
+        (v) => set({ paint: v === 'value' ? null : v }));
+    },
     ticks: () => (scaleShown(it.style, props) ? numberControl(`${prefix}-ticks`, props.ticks, (n) => set({ ticks: n || null }), again, [table.keys.ticks.min, table.keys.ticks.max]) : null),
     mark: () => numberControl(`${prefix}-mark`, props.mark, (n) => set({ mark: n }), again),
     head: () => yesNo('head', props.head !== false),
@@ -301,6 +368,14 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
     return [control ? field(table.keys[k].name, control, table.keys[k].hint) : null];
   });
 }
+
+// Le texte qui dit l'état d'un voyant, d'une case, d'un interrupteur : montré ou non, et ses deux textes. text : le champ de
+// texte de la fiche qui appelle.
+export const stateFields = (it, { set, prefix, text }) => [
+  table?.keys?.hideText ? field('Texte d\'état', select(`${prefix}-hideText`, it.props.hideText ? '1' : '', [['', 'Oui'], ['1', 'Non']], (v) => set({ hideText: v === '1' ? true : null })), table.keys.hideText.hint) : null,
+  ...(it.props.hideText ? [] : [text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
+    text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».')]),
+];
 
 // ------------------------------------------------------------------------------------------------------------------
 // L'état et l'apparence : ce que tous les éléments règlent, un élément à la fois ou plusieurs ensemble

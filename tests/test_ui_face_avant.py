@@ -389,7 +389,7 @@ def test_modifier_la_face_avant(app):
     regle(page, "style", "bar")
     regle(page, "max", "500")
     avant = box_of(item(page, "tours"))
-    poignee = box_of(item(page, "tours").locator(".face-grip"))
+    poignee = box_of(item(page, "tours").locator('.face-grip[data-grip="e"]'))
     page.mouse.move(poignee["x"] + 3, poignee["y"] + 3)
     page.mouse.down()
     page.mouse.move(poignee["x"] + 3 + 80, poignee["y"] + 3, steps=5)
@@ -550,11 +550,11 @@ def test_ranger_les_elements(app):
     expect(page.locator(".face-item.selected")).to_have_count(0)
     assert feuille(page) == depart                                     # choisir ne déplace rien, et ne fixe aucune place
 
-    # Par « Aligner… », à la barre. Aucun de ces trois-là n'a une hauteur qui se règle.
+    # Par « Aligner… », à la barre. Ces trois-là ont une hauteur qui se règle : rien n'y est éteint.
     cadre(page, 10, 10, 200, 200)
     expect(page.locator("#face-align")).to_be_enabled()
     page.locator("#face-align").click()
-    assert [ligne[1] for ligne in lignes(page)] == RANGER and [ligne[0] for ligne in lignes(page) if ligne[2]] == ["fb-size-h"]
+    assert [ligne[1] for ligne in lignes(page)] == RANGER and [ligne[0] for ligne in lignes(page) if ligne[2]] == []
     page.locator('.menu [data-key="fb-align-right"]').click()
     expect(item(page, "arreter")).to_have_css("left", "70px")           # son bord droit rejoint celui des deux autres : 40 + 150 - 120
     vu = feuille(page)
@@ -574,7 +574,8 @@ def test_ranger_les_elements(app):
     expect(compte).to_have_text(choisis(3))
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
-        ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"]]
+        ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"],
+        ["fa-size-h", "Même hauteur"]]
     page.locator('#inspector [data-key="fa-align-center"]').click()
     expect(item(page, "arreter")).to_have_css("left", "55px")           # les centres sur une même verticale : 40 + (150 - 120) / 2
     assert autres(feuille(page), "arreter") == autres(depart, "arreter")
@@ -623,7 +624,7 @@ def test_ranger_les_elements(app):
     b = box_of(item(page, "tours"))
     page.mouse.click(b["x"] + 4, b["y"] + 4, button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
-    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == ["fc-size-h"]
+    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == []
     page.locator('.menu.sub [data-key="fc-spread-h"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(item(page, "produit")).to_have_css("left", "190px")          # entre « gain » (40 à 190) et « tours » (340) : le même vide des deux côtés
@@ -640,8 +641,8 @@ def test_ranger_les_elements(app):
     expect(item(page, "tours")).to_have_css("top", "30px")
     assert {nom: p[:2] for nom, p in feuille(page)["places"].items() if nom in ("gain", "produit", "tours")} == {"gain": [40, 30], "produit": [190, 30], "tours": [340, 30]}
 
-    # La même taille. Trois formes dont la hauteur se règle — un bouton rotatif, un cadran, un réservoir —, trois qui n'en ont pas.
-    for nom, forme in (("gain", "knob"), ("produit", "gauge"), ("tours", "tank")):
+    # La même taille : tous ont une hauteur qui se règle, sauf une glissière couchée.
+    for nom, forme in (("gain", "knob"), ("produit", "gauge"), ("tours", "tank"), ("pas", "slider")):
         cadre(page, 700, 500, 701, 501)                                 # un clic sur un élément déjà choisi garde les autres : d'abord, plus rien
         expect(page.locator(".face-item.selected")).to_have_count(0)
         choisit(page, nom)
@@ -649,9 +650,9 @@ def test_ranger_les_elements(app):
     par_edition(page, "m-select-all")
     expect(compte).to_have_text(choisis(6))
     avant = feuille(page)["places"]
-    hautes = ("gain", "produit", "tours")
+    hautes = [nom for nom in avant if nom != "pas"]
     haut, large = max(avant[nom][3] for nom in hautes), max(p[2] for p in avant.values())
-    assert len({avant[nom][3] for nom in hautes}) == 3 and haut > 150 and large == 200, avant
+    assert len(hautes) == 5 and len({avant[nom][3] for nom in hautes}) >= 4 and haut > 150 and large == 200, avant
     page.locator('#inspector [data-key="fa-size-h"]').click()
     for nom in hautes:
         expect(item(page, nom)).to_have_css("height", f"{haut}px")
