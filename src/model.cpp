@@ -5,7 +5,10 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
+#include <utility>
 
 #include "dll.h"
 #include "resources.h"
@@ -2270,6 +2273,43 @@ bool readViFile(const fs::path& file, Vi& out, std::string& err)
     }
 }
 
+namespace {
+
+// Les blocs de base, les mêmes pour tous les projets : leur catalogue ne se lit qu'une fois, et de nouveau quand son texte
+// a changé (--dev le prend sur le disque). Le relire pour chaque projet prenait presque tout le temps de l'état du
+// workspace, que l'éditeur demande après chaque enregistrement : une demi-seconde avec une cinquantaine de projets.
+struct BaseBlocks {
+    std::string text;
+    std::shared_ptr<const BlockLibrary> blocks;
+    std::vector<std::string> warnings;
+};
+
+std::shared_ptr<const BaseBlocks> baseBlocks(std::string& err)
+{
+    static const char* const kCatalog = "core.blocks.json";
+    auto fresh = std::make_shared<BaseBlocks>();
+    if (!loadResource(std::string("resources/") + kCatalog, fresh->text)) {
+        err = std::string("ressource interne manquante : ") + kCatalog;
+        return nullptr;
+    }
+    static std::mutex door;
+    static std::shared_ptr<const BaseBlocks> kept;
+    const std::lock_guard<std::mutex> lock(door);
+    if (kept && kept->text == fresh->text) return kept;
+    auto blocks = std::make_shared<BlockLibrary>();
+    try {
+        blocks->addFromJson(Json::parse(fresh->text), kCatalog, fresh->warnings);
+    } catch (const JsonError& e) {
+        err = std::string(kCatalog) + " : " + e.what();
+        return nullptr;
+    }
+    fresh->blocks = std::move(blocks);
+    kept = std::move(fresh);
+    return kept;
+}
+
+}  // namespace
+
 bool loadProject(const fs::path& dir, Project& out, std::string& err)
 {
     out = Project();
@@ -2360,17 +2400,10 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     }
 
     // Blocs de base, puis blocs du projet.
-    std::string coreText;
-    if (!loadResource("resources/core.blocks.json", coreText)) {
-        err = "ressource interne manquante : core.blocks.json";
-        return false;
-    }
-    try {
-        out.blocks.addFromJson(Json::parse(coreText), "core.blocks.json", out.warnings);
-    } catch (const JsonError& e) {
-        err = std::string("core.blocks.json : ") + e.what();
-        return false;
-    }
+    const std::shared_ptr<const BaseBlocks> base = baseBlocks(err);
+    if (!base) return false;
+    out.blocks = BlockLibrary(base->blocks);
+    out.warnings.insert(out.warnings.end(), base->warnings.begin(), base->warnings.end());
 
     const fs::path blocsDir = dir / "blocs";
     if (fs::is_directory(blocsDir, ec)) {

@@ -1337,6 +1337,8 @@ const MemberDef* ClassDef::method(const std::string& id) const
     return nullptr;
 }
 
+BlockLibrary::BlockLibrary(std::shared_ptr<const BlockLibrary> base) : base_(std::move(base)), categories_(base_->categories_) {}
+
 void BlockLibrary::addFromJson(const Json& doc, const std::string& origin, std::vector<std::string>& errors)
 {
     if (!doc.isObject() || !doc["blocks"].isArray()) {
@@ -1357,7 +1359,7 @@ void BlockLibrary::addFromJson(const Json& doc, const std::string& origin, std::
             errors.push_back(origin + " : bloc « " + j["id"].asString("?") + " » ignoré — " + err);
             continue;
         }
-        if (index_.count(b.id)) {
+        if (find(b.id)) {
             errors.push_back(origin + " : bloc « " + b.id + " » ignoré — identifiant déjà utilisé");
             continue;
         }
@@ -1385,13 +1387,14 @@ const ClassDef* BlockLibrary::findClass(Type t) const
 {
     for (const ClassDef& c : classes_)
         if (c.type == t) return &c;
-    return nullptr;
+    return base_ ? base_->findClass(t) : nullptr;
 }
 
 const BlockDef* BlockLibrary::find(const std::string& id) const
 {
     const auto it = index_.find(id);
-    return it == index_.end() ? nullptr : &blocks_[it->second];
+    if (it != index_.end()) return &blocks_[it->second];
+    return base_ ? base_->find(id) : nullptr;
 }
 
 Json BlockLibrary::toJson() const
@@ -1399,9 +1402,12 @@ Json BlockLibrary::toJson() const
     Json cats = Json::array();
     for (const std::string& c : categories_) cats.push(c);
     Json arr = Json::array();
-    for (const BlockDef& b : blocks_) arr.push(b.raw);
     Json classes = Json::array();
-    for (const ClassDef& c : classes_) classes.push(c.raw);
+    for (const BlockLibrary* lib : {base_.get(), this}) {   // les blocs de base d'abord
+        if (!lib) continue;
+        for (const BlockDef& b : lib->blocks_) arr.push(b.raw);
+        for (const ClassDef& c : lib->classes_) classes.push(c.raw);
+    }
     Json out = Json::object();
     out.set("categories", cats);
     out.set("blocks", arr);
