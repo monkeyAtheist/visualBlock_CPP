@@ -28,6 +28,7 @@ import { setElementTable } from './ihmprops.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
+import { initToolbox } from './toolbox.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
@@ -46,6 +47,7 @@ initFilePage();
 initDesigner();
 initFace();
 initTheme();
+initToolbox();
 initPanels();
 initStatusbar();
 
@@ -236,7 +238,8 @@ async function saveTab(tab) {
 
 // Les pictogrammes de la barre d'outils : le nom de chaque bouton est dans son infobulle et son aria-label.
 for (const [id, name] of [['btn-save', 'save'], ['btn-undo', 'undo'], ['btn-redo', 'redo'], ['btn-build', 'build'], ['btn-stop', 'stop'],
-  ['btn-instruments', 'instruments'], ['btn-settings', 'settings'], ['btn-help', 'help']]) $(id).replaceChildren(icon(name));
+  ['btn-instruments', 'instruments'], ['btn-settings', 'settings'], ['btn-help', 'help'], ['btn-new-project', 'add-project'], ['btn-workspace-menu', 'more'],
+  ['fold-left', 'fold-left'], ['fold-right', 'fold-right'], ['fold-dock', 'fold-down']]) $(id).replaceChildren(icon(name));
 
 async function saveAll() {
   for (const tab of S.tabs.filter((d) => d.dirty)) await saveTab(tab);

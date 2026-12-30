@@ -58,8 +58,8 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
    ------------------------------------------------------------------------------------------------------------------ */
 
 #page.view { padding: 0; overflow: hidden; }
-.vd { display: grid; grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr); height: 100%; }
-.vd-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.vd { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
+.vd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .vd-sep { width: 1px; height: 18px; background: var(--line); }
 .vd-grow { flex: 1 1 auto; }
 .vd-bar .tb-field select { height: 24px; }
@@ -70,7 +70,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-tabs .tb.on .dot-dirty { background: var(--on-ink); }
 
 /* Un texte de la vue — sa feuille de style, son script, sa page — dans l'éditeur de code, sur toute la place. */
-.vd-code { grid-column: 1 / -1; min-height: 0; overflow: hidden; background: var(--sheet); }
+.vd-code { min-height: 0; overflow: hidden; background: var(--sheet); }
 .vd-text { grid-template-columns: minmax(0, 1fr); }   /* rien de ce qu'il contient ne l'élargit : une ligne trop longue se coupe */
 .vd-text .fp-head { background: var(--panel); }
 .vd-text .fp-head h1 { flex: none; }
@@ -78,7 +78,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-problems { margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); }
 
 /* L'aperçu (preview.js) : à gauche le programme simulé, à droite la page de la vue, dans un cadre à la taille de sa fenêtre. */
-.vd-preview { grid-column: 1 / -1; display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+.vd-preview { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
 .vd-preview[hidden] { display: none; }
 .vp-side { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--line); background: var(--panel); }
 /* Les variables défilent ; le journal garde le bas du volet, un quart de sa hauteur. */
@@ -87,6 +87,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px 4px; }
 .vp-head h2 { flex: 1 1 100%; margin: 0; font-size: 13px; font-weight: 600; }
 .vp-hint { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
+.vd-note { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
 .vp-rows { display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 8px; }
 .vp-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .vp-row > .fe { flex: 1 1 0; min-width: 0; }
@@ -106,14 +107,11 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vp-grip.se { right: -6px; bottom: -6px; z-index: 3; }
 .vp-tag { margin-top: 10px; color: var(--slate); font-size: 11.5px; }
 
-/* La palette : les variables du VI principal, puis ce qu'on peut poser. */
-.vd-side { overflow: auto; padding-bottom: 10px; border-right: 1px solid var(--line); background: var(--panel); }
+/* La palette, dans la boîte à outils de l'éditeur : les variables, puis ce qu'on peut poser (elementpalette.js). */
 .vd-side.off { opacity: 0.45; pointer-events: none; }
 .vd-pal { cursor: grab; }
 .vd-pal:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .vd-pal.vd-used .pal-name { color: var(--slate); }
-.vd-note { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
-.vd-new { margin: 4px 12px 6px; }
 .vd-var { color: var(--tc, var(--ink)); border-color: var(--tc, var(--ink)); background: var(--surface); }
 .vd-var .glyph { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .view-icon .glyph { fill: none; stroke: currentColor; stroke-width: 1.3; }

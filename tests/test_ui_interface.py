@@ -35,6 +35,7 @@ from test_ui_structures import save
 from test_ui_variables import count_requests, globals_of, idle, open_globals
 
 BLANC = "rgb(255, 255, 255)"
+BANDE = 26        # la largeur de la bande que laisse une colonne repliée
 
 # Le contraste de deux couleurs de la feuille de style (WCAG), calculé par la page : elle seule sait ce que vaut une variable.
 CONTRASTES = r"""
@@ -643,7 +644,7 @@ def test_la_barre_d_etat_dit_ou_l_on_est(app):  # noqa: F811
     expect(projet).to_have_text("Types — 1 erreur")
     expect(projet).to_have_class("sb-item bad")
     page.locator('#sb-panels [data-panel="dock"]').click()
-    expect(page.locator("#dock")).to_be_hidden()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
     projet.click()
     expect(page.locator("#pane-errors")).to_be_visible()
     expect(page.locator("#pane-errors .diag.error .diag-msg")).to_contain_text("Types incompatibles")
@@ -653,8 +654,9 @@ def test_la_barre_d_etat_dit_ou_l_on_est(app):  # noqa: F811
 
 
 def test_les_panneaux_se_replient_et_la_feuille_prend_la_place(app):  # noqa: F811
-    """Les trois panneaux se replient un à un ou tous ensemble ; le navigateur le retient ; la console revient quand
-    une compilation part."""
+    """Les trois panneaux se replient un à un ou tous ensemble, et la feuille prend la place ; une colonne repliée laisse une
+    bande à son bord, le panneau du bas la rangée de ses onglets. Le navigateur le retient ; la console revient quand une
+    compilation part. Ce que font les bandes et les volets un à un : tests/test_ui_volets.py."""
     srv, page = app
     open_vi(page, "Main")
     feuille_ = page.locator("#canvas-wrap")
@@ -669,9 +671,9 @@ def test_les_panneaux_se_replient_et_la_feuille_prend_la_place(app):  # noqa: F8
     page.locator('#sb-panels [data-panel="right"]').click()
     expect(page.locator("#right")).to_be_hidden()
     page.locator('#sb-panels [data-panel="dock"]').click()
-    expect(page.locator("#dock")).to_be_hidden()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
     seule = feuille_.bounding_box()
-    assert seule["width"] == page.viewport_size["width"] and seule["x"] == 0
+    assert seule["width"] == page.viewport_size["width"] - 2 * BANDE and seule["x"] == BANDE
     assert seule["width"] > large["width"] + 400 and seule["height"] > large["height"] + 100
     # Le menu Affichage dit la même chose, et ramène tout d'un geste.
     deroule = menu(page, "affichage")
@@ -685,16 +687,16 @@ def test_les_panneaux_se_replient_et_la_feuille_prend_la_place(app):  # noqa: F8
     page.wait_for_selector(".node")
     expect(page.locator("#left")).to_be_hidden()
     expect(page.locator("#right")).to_be_hidden()
-    expect(page.locator("#dock")).to_be_hidden()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
     # Une compilation part : la console revient d'elle-même, les deux autres panneaux restent repliés.
     page.keyboard.press("F5")
-    expect(page.locator("#dock")).to_be_visible()
+    expect(page.locator("#dock .dock-body")).to_be_visible()
     expect(page.locator("#console-out")).to_contain_text("Programme terminé (code 0)", timeout=60000)
     expect(page.locator("#left")).to_be_hidden()
     entree(page, "affichage", "m-panels").click()       # il en reste de repliés : « La feuille seule » replie d'abord tout
-    expect(page.locator("#dock")).to_be_hidden()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
     entree(page, "affichage", "m-panels").click()
-    for ident in ("#left", "#right", "#dock"):
+    for ident in ("#left", "#right", "#dock .dock-body"):
         expect(page.locator(ident)).to_be_visible()
     assert feuille_.bounding_box() == large
     expect(entree(page, "affichage", "m-panels")).to_have_text("La feuille seule")
@@ -1068,7 +1070,7 @@ def test_ce_que_l_on_glisse_reste_en_place(app):  # noqa: F811
 # [x, y, partie, ce que c'est].
 CLIQUABLES = """
 () => {
-  const parties = '#menubar, #toolbar, #tree, #palette, #tabs, #page, #inspector, #dock, #statusbar, .vd-bar, .vd-side, .vd-screens, #face, #canvas-wrap';
+  const parties = '#menubar, #toolbar, #left-strip, #tree-panel, #palette-panel, #tabs, #page, #inspector, #right, #dock, #right-strip, #statusbar, .vd-bar, .vd-screens, #face, #canvas-wrap';
   const vus = new Map();
   for (const el of document.querySelectorAll('button, input[type=checkbox], [role=tab], [role=button], .tree-row, .pal-item, .diag, summary')) {
     if (el.disabled || el.closest('.vd-sheet, .face-sheet, .menu')) continue;
@@ -1153,7 +1155,7 @@ def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     }""")
     choses = page.evaluate(CLIQUABLES)
     parties = {partie for _, _, partie, _ in choses}
-    assert {"toolbar", "tree", "tabs", "dock", "statusbar"} <= parties and (ecran is not des_globales or {"page", "inspector"} <= parties), parties
+    assert {"toolbar", "tree-panel", "tabs", "dock", "statusbar"} <= parties and (ecran is not des_globales or {"page", "inspector"} <= parties), parties
     remplacees = []
     for n, (x, y, partie, nom) in enumerate(choses):
         tape(page, case, f"essai {n}")

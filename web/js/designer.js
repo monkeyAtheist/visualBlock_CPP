@@ -1,8 +1,8 @@
-// designer.js — l'éditeur de la vue web d'un projet (« UI designer ») : sa palette, son canevas, et la fiche de ce qu'on y
-// choisit.
+// designer.js — l'éditeur de la vue web d'un projet (« UI designer ») : son canevas, et la fiche de ce qu'on y choisit.
 //
-// L'onglet « Vue web » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : à gauche, les variables du VI principal,
-// les variables globales du projet et les éléments qu'on peut poser ; au milieu, la fenêtre du programme, où ils se posent, se déplacent et se
+// L'onglet « Vue web » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : dans la boîte à outils de l'éditeur, à gauche
+// (toolbox.js, elementpalette.js), les variables du VI principal, les variables globales du projet et les éléments qu'on
+// peut poser ; au milieu, la fenêtre du programme, où ils se posent, se déplacent et se
 // redimensionnent ; à droite (inspector.js), la fiche de la fenêtre ou de l'élément choisi. Le canevas est dessiné par le
 // code qui dessine la vue dans le programme (viewsheet.js) : ce qu'on voit ici est ce que la fenêtre montrera, aux valeurs
 // près. Comme un VI, le modèle se modifie, s'annule (Ctrl+Z) et s'enregistre (Ctrl+S, et avant chaque compilation) ;
@@ -27,15 +27,18 @@
 // son zoom, le sous-onglet montré, l'écran dessiné, l'onglet montré de chacun de ses éléments « onglets », l'entrée
 // réglée de chacune de ses barres de menus, ses textes.
 
-import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
+import { h, put, snap, clamp, clone } from './util.js';
 import { heldIn } from './held.js';
 import {
   S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, saveView, closeTabs,
-  viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, typeNatures,
+  viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi,
 } from './store.js';
 import { api } from './api.js';
-import { field, textInput, select, typeFields, arrangeButtons } from './fields.js';
+import { field, textInput, select, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
+import { barButton } from './bar.js';
+import { addToolbox, renderToolbox } from './toolbox.js';
+import { DRAG, CONTROLS, INDICATORS, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
 import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
@@ -47,7 +50,7 @@ import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal } from './plot.js';
-import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
+import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel, typeAbbr, defaultValue } from './types.js';
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
   screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
@@ -58,24 +61,17 @@ import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, readingOrder, arrangeGroups, arrangeItems } from './viewgeom.js';
 
 let root = null;        // #page
-let ui = null;          // ce qui est construit une fois : la barre, la palette, le canevas
+let ui = null;          // ce qui est construit une fois : la barre, le canevas
 let shown = null;       // la page montrée
 let els = new Map();    // nom de l'élément -> { it, box, handle }
 let drawn = '';         // ce qui était dessiné : rien n'est refait si rien n'a changé
-let listed = '';        // de même pour la palette
 let clip = [];          // ce que Ctrl+C a copié
 let barred = '';        // ce que la barre montrait
 let styled = '';        // ce que la feuille de style du canevas contenait
 const images = new Map();   // « projet, fichier, taille » -> la promesse de l'adresse de l'image, lue par l'API
 const urls = new Map();     // … -> cette adresse, une fois l'image lue
 
-const DRAG = 'application/x-filaire-vue';
 const ZOOMS = [['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']];
-// Ce que la palette propose : [forme, rôle] ; un élément posé d'ici n'est lié à rien, et se lie ensuite.
-const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
-  ['slider', 'control'], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
-const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
-  ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Le début du nom d'un élément neuf : « bouton1 », « graphe2 »… C'est aussi son identifiant dans la page (« #bouton1 »).
 // Des onglets sont un « classeur » : « onglets » est déjà le nom d'une barre d'écrans.
 const NAMES = {
@@ -243,14 +239,8 @@ function variablesOf(page) {
 const isGlobal = (v) => v.scope === 'global';
 // Le projet a des variables globales : ce que l'éditeur dit d'une variable introuvable parle alors d'elles aussi.
 const hasGlobals = (page) => (projectInfo(page.project)?.globals || []).length > 0;
-const SCOPES = { in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', local: 'variable locale', global: 'variable globale du projet' };
 // Ce qu'est une variable, en un mot, dans la liste d'une fiche.
 const scopeWord = (v) => (isGlobal(v) ? (v.const ? 'constante du projet' : 'globale') : v.scope === 'local' ? 'locale' : v.scope === 'out' ? 'sortie' : 'entrée');
-// Le signe de sa portée, comme dans l'arbre et sur le diagramme ; une variable locale, qui n'en a pas, a un point.
-const scopeSign = (scope) => (scope === 'local' ? s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M5.5 3a2.5 2.5 0 1 0 0.01 0z' }))
-  : scopeGlyph(scope, 11));
-// Celui d'une variable : une constante du projet a le sien.
-const signOf = (v) => scopeSign(isGlobal(v) && v.const ? 'const' : v.scope);
 
 // ------------------------------------------------------------------------------------------------------------------
 // Modifier le modèle
@@ -319,21 +309,9 @@ function visiblePart(page) {
 // ce que le canevas en montre, pour que l'élément posé se voie ; à défaut ailleurs ; à défaut, en cascade.
 function freePlace(page, size) {
   const win = windowOf(page);
-  const w = size.w || 150;
-  const tall = size.h || 52;
   const taken = [...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box));
-  const free = (x, y) => !taken.some((r) => x < r.x + r.w + GRID && x + w + GRID > r.x && y < r.y + r.h + GRID && y + tall + GRID > r.y);
-  const search = (zone) => {
-    const up = (v) => Math.max(2 * GRID, Math.ceil(v / GRID) * GRID);
-    for (let x = up(zone.x); x + w <= zone.x + zone.w - GRID; x += 2 * GRID) {
-      for (let y = up(zone.y); y + tall <= zone.y + zone.h - GRID; y += GRID) {
-        if (free(x, y)) return { x, y };
-      }
-    }
-    return null;
-  };
   const k = itemsOf(page).length % 12;
-  return search(visiblePart(page)) || search({ x: 0, y: 0, w: win.w, h: win.h }) || { x: 2 * GRID + k * GRID, y: 2 * GRID + k * GRID };
+  return freeSpot(size, taken, [visiblePart(page), { x: 0, y: 0, w: win.w, h: win.h }]) || { x: 2 * GRID + k * GRID, y: 2 * GRID + k * GRID };
 }
 
 // Pose un élément : une forme de la palette ({ kind, role }), ou une variable ({ var }), qui arrive sous la forme qui lui
@@ -383,8 +361,7 @@ function addItem(page, spec, at = null, into = null) {
       if (into.page) item.page = into.page;
     } else if (screen && !onEveryScreen(item.kind)) item.screen = screen;
     const size = probe ? sizeOf(probe) : { w: 150, h: 0 };
-    const base = into && at ? into : { x: 0, y: 0 };
-    const place = at ? { x: Math.max(0, snap(at.x - base.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - base.y - 20, GRID)) } : freePlace(page, size);
+    const place = at ? dropSpot(at, size, into || undefined) : freePlace(page, size);
     item.x = place.x;
     item.y = place.y;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
@@ -1032,46 +1009,13 @@ async function newVariable(page) {
     await openVi(page.project, main, false);
     const doc = docs().find((x) => x.project === page.project && !x.cls && x.name === main);
     if (!doc) return;
-    const state = { name: doc.uniqueVariableName('variable'), type: 'f64', role: 'indicator' };
-    const message = h('div', { class: 'field-error', role: 'alert' });
-    const made = await askForm({
-      title: 'Créer une variable',
-      okLabel: 'Créer et poser',
-      build: (refresh) => [
-        h('p', { class: 'dialog-text' }, `Une variable locale du VI principal, « ${main} », montrée par un élément de la vue. Son accès est posé sur le diagramme du VI, sous le reste : `
-          + 'une écriture pour un indicateur, une lecture pour une commande.'),
-        field('Nom', textInput('nv-name', state.name, (value) => {
-          state.name = value.trim();
-        })),
-        typeFields(state.type, typeNatures(page.project, state.type).natures, (type) => {
-          state.type = type;
-          refresh();
-        }, typeNatures(page.project, state.type).items),
-        field('Rôle dans la vue', select('nv-role', state.role, [['indicator', 'Indicateur'], ['control', 'Commande']], (value) => {
-          state.role = value;
-        }), 'Un indicateur : le diagramme l\'écrit, la fenêtre la montre. Une commande : la fenêtre la règle, le diagramme la lit.'),
-        message,
-      ],
-      submit: () => {
-        const name = (document.querySelector('.dialog [data-key="nv-name"]')?.value ?? state.name).trim();
-        const problem = !name ? 'Saisissez un nom.'
-          : doc.findVariable(name) ? `« ${name} » est déjà une variable du VI principal${doc.findVariable(name).scope === 'global' ? ', ou du projet' : ''} : elle est dans la palette.`
-            : !isConcrete(state.type) || !onPanel(state.type) ? `Ce type (${typeLabel(state.type)}) ne se montre pas sur une IHM.` : '';
-        if (problem) {
-          message.textContent = problem;
-          return undefined;
-        }
-        return { ...state, name };
-      },
-    });
+    const made = await askVariable(doc, `du VI principal, « ${main} ».`);
     if (!made || !S.tabs.includes(doc) || !S.tabs.includes(page) || handWritten(page)) return;
     const control = made.role === 'control';
     let created = null;
     doc.change(() => {
       created = doc.addVariable({ name: made.name, type: made.type, scope: 'local', default: defaultValue(made.type) });
-      const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
-      const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
-      doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: created.id, access: control ? 'read' : 'write' });
+      placeAccess(doc, created, control ? 'read' : 'write');
     });
     addItem(page, { var: created.id, role: made.role });
     toast(`« ${made.name} » est créée dans le VI principal, « ${main} », qui reste à enregistrer. ${control ? 'Sa lecture' : 'Son écriture'} est posée sur son diagramme, sous le reste : `
@@ -1620,6 +1564,20 @@ function blockHtml(page, node, text) {
 
 export function initDesigner() {
   root = document.getElementById('page');
+  // Tant que la vue se lit, le volet a sa place et reste vide. Une vue écrite à la main, ses textes, son aperçu n'ont rien à
+  // y prendre.
+  addToolbox({
+    id: 'vue', title: 'Éléments', search: 'Rechercher un élément',
+    when: () => {
+      const page = activePage();
+      return page?.kind === 'view' && !page.error && (!page.loaded || (!handWritten(page) && paneOf(page) === 'draw'));
+    },
+    draw: (el, query) => {
+      const page = mine();
+      if (page) drawPalette(el, query, paletteFamilies(page), { page: page.project, pose: (spec) => shown && addItem(shown, spec) });
+      else el.replaceChildren();
+    },
+  });
   for (const evt of ['active', 'analysis', 'state', 'doc']) on(evt, () => render());
   on('view', (page) => {
     if (page !== activePage()) return;
@@ -1870,7 +1828,6 @@ function renderText(page, key) {
 
 function build() {
   const bar = h('div', { class: 'vd-bar' });
-  const side = h('div', { class: 'vd-side scroll' });
   // La fenêtre du programme, dans son arbre à part : la page de vue.html, et sa feuille, où les éléments se posent.
   const sheet = h('div', { class: 'face-sheet editing vd-sheet', id: 'filaire-feuille', tabindex: '0' });
   const top = h('html', { class: TREE_ROOT.slice(1), lang: 'fr', translate: 'no' }, h('body', { class: 'filaire-vue' }, h('div', { id: 'filaire-zone' }, sheet)));
@@ -1900,7 +1857,7 @@ function build() {
   });
   scroll.addEventListener('drop', onDrop);
   grip.addEventListener('pointerdown', dragWindow);
-  return { root: h('div', { class: 'vd' }, bar, side, scroll, code, preview), bar, side, scroll, stage, win, sheet, tag, note, code, preview, top, own, screens };
+  return { root: h('div', { class: 'vd' }, bar, scroll, code, preview), bar, scroll, stage, win, sheet, tag, note, code, preview, top, own, screens };
 }
 
 // Entre quoi varie un nombre que la vue montre, pour l'aperçu : les bornes du premier élément qui le montre et qui en a
@@ -1932,7 +1889,6 @@ function render(force = false) {
   if (!here) {
     shown = null;
     drawn = '';
-    listed = '';
     barred = '';
     if (ui) hidePreview();
     return;
@@ -1948,20 +1904,17 @@ function render(force = false) {
   if (root.firstChild !== ui.root || root.childNodes.length !== 1) {
     root.replaceChildren(ui.root);
     drawn = '';
-    listed = '';
     barred = '';
   }
   if (shown !== page) {
     drawn = '';
-    listed = '';
     barred = '';
   }
   shown = page;
   // La feuille de style d'une vue dessinée : lue avec elle, pour que le canevas l'applique.
   if (!handWritten(page)) viewText(page, OWN_STYLE);
   const pane = paneOf(page);
-  ui.root.classList.toggle('texted', pane !== 'draw');
-  ui.side.hidden = pane !== 'draw';
+  renderToolbox();
   ui.scroll.hidden = pane !== 'draw';
   ui.code.hidden = pane === 'draw' || pane === PREVIEW;
   ui.preview.hidden = pane !== PREVIEW;
@@ -1995,7 +1948,6 @@ function render(force = false) {
   const seen = new Set(shownItems(page).map((it) => it.id));
   if ([...page.sel].some((key) => !seen.has(key))) page.sel = new Set([...page.sel].filter((key) => seen.has(key)));
   renderBar();
-  renderPalette();
   renderCanvas(force);
   if (target) {
     els.get(target)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -2066,78 +2018,30 @@ const tabMenu = (page) => [
   { key: 'm-view-tab-none', label: 'Comme le dessin (aucun rang)', disabled: !ranked(page), action: () => setRanks(page, new Map(), 'clear') },
 ];
 
-// Une ligne de la palette : un clic pose l'élément à une place libre, le glisser le pose où on le lâche.
-function palRow(spec, sym, name, title, cls = '', badge = null) {
-  const row = h('div', {
-    class: 'pal-item vd-pal ' + cls, tabindex: '0', role: 'button', draggable: 'true', title,
-    dataset: spec.var ? { var: spec.var } : { kind: spec.kind, role: spec.role || '' },
-    onclick: () => shown && addItem(shown, spec),
-    onkeydown: (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
-      if (shown) addItem(shown, spec);
-    },
-    ondragstart: (e) => {
-      e.dataTransfer.setData(DRAG, JSON.stringify(spec));
-      e.dataTransfer.effectAllowed = 'copy';
-    },
-  }, sym, h('span', { class: 'pal-name' }, name), badge);
-  return row;
-}
-
-function renderPalette() {
-  const page = shown;
-  if (!page || heldIn(ui.side, renderPalette)) return;
-  const hand = handWritten(page);
+// La boîte à outils de la vue : les variables qu'elle peut montrer, et combien d'éléments les montrent, puis les éléments.
+function paletteFamilies(page) {
   const vars = variablesOf(page);
   const uses = new Map();
   for (const it of itemsOf(page)) {
     const v = isDecor(it.kind) ? null : variableOf(vars, it.var);
     if (v) uses.set(v.id, (uses.get(v.id) || 0) + 1);
   }
-  const signature = JSON.stringify([page.project, hand, vars, [...uses]]);
-  if (signature === listed) return;
-  listed = signature;
-  const kindRow = ([kind, role]) => palRow({ kind, role }, h('span', { class: 'pal-sym vd-sym vs-' + kind + (role === 'control' ? ' vd-control' : '') }), nameOf(kind, role === 'control'),
-    `${nameOf(kind, role === 'control')} : cliquez pour le poser, ou glissez-le sur la fenêtre ; il se lie ensuite à une variable.`);
-  const decorRow = (kind) => palRow({ kind }, h('span', { class: 'pal-sym vd-sym vs-' + kind }), DECORS[kind], {
-    label: 'Un texte : un titre, une légende.', frame: 'Un cadre, qui réunit des éléments sous un titre.',
-    image: 'Une image du dossier de la vue.', html: 'Un bloc de HTML, écrit à la main, à sa place dans la fenêtre.',
-    nav: 'Une barre d\'écrans : un onglet par écran de la vue, qui y mène d\'un clic. Elle est d\'office sur tous les écrans.',
-    goto: 'Un bouton d\'écran : il mène à un écran de la vue, au suivant ou au précédent.',
-    panel: 'Un panneau : une zone qui a son titre et son cadre, où l\'on dépose des éléments ; ils se déplacent, se grisent et se cachent avec lui.',
-    tabs: 'Des onglets : chacun a ses éléments, qu\'on y dépose ; la fenêtre montre le contenu d\'un onglet à la fois.',
-    menu: 'Une barre de menus : ses menus se déroulent, et le nom de l\'article choisi va à une variable de texte. Elle se colle à un bord : en haut, en bas, à gauche ou à droite.',
-  }[kind]);
-  ui.side.classList.toggle('off', hand);
-  ui.side.replaceChildren();
-  const own = vars.filter((v) => !isGlobal(v));
-  const globals = vars.filter(isGlobal);
-  const varRow = (v) => palRow({ var: v.id },
-    h('span', { class: 'pal-sym vd-var ' + typeClass(v.type), title: typeLabel(v.type) }, signOf(v)),
-    v.name,
-    `« ${v.name} », ${v.const ? 'constante du projet' : SCOPES[v.scope]} (${typeLabel(v.type)}) : ${v.role === 'control' ? 'une commande' : 'un indicateur'}. Cliquez pour la montrer, ou glissez-la sur la fenêtre — sur un élément sans variable, elle s'y lie.`
-    + (isGlobal(v) && !v.const ? ' Tous les VI du projet la lisent et l\'écrivent : la fenêtre la règle ou la montre, selon le rôle choisi dans la fiche.' : ''),
-    uses.has(v.id) ? 'vd-used' : '', uses.has(v.id) ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(uses.get(v.id))) : null);
-  put(ui.side,
-    h('div', { class: 'pal-sub' }, 'Variables du VI principal'),
-    own.length ? own.map(varRow)
-      : h('p', { class: 'vd-note' }, 'Le VI principal n\'a ni entrée, ni sortie, ni variable locale à montrer : créez-en une ici, ou donnez-lui des variables sur son diagramme.'),
-    h('button', {
-      type: 'button', class: 'mini vd-new', dataset: { key: 'vd-new-var' }, onclick: () => shown && newVariable(shown),
-      title: 'Créer une variable locale dans le VI principal, et la poser sur la vue : son nom, son type, son rôle',
-    }, '+ Créer une variable…'),
+  const row = (v) => variableRow(v, {
+    role: v.role === 'control' ? 'une commande' : 'un indicateur', does: 'Cliquez pour la montrer, ou glissez-la sur la fenêtre', used: uses.has(v.id), count: uses.get(v.id) || 0,
+  });
+  return [
+    {
+      key: 'vars', title: 'Variables du VI principal', rows: vars.filter((v) => !isGlobal(v)).map(row),
+      why: 'Les entrées, les sorties et les variables locales du VI principal : une entrée se règle dans la fenêtre, une sortie s\'y lit. Cliquée, une variable arrive dans un élément qui lui convient ; lâchée sur un élément sans variable, elle s\'y lie.',
+      tools: () => [barButton('vd-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI principal, et posée sur la vue', onclick: () => shown && newVariable(shown) })],
+    },
     // Les globales du projet : un sous-VI montre une valeur, ou lit un réglage, sans passer par le VI principal.
-    h('div', { class: 'pal-sub', dataset: { key: 'vd-globals' } }, 'Variables globales'),
-    globals.length ? globals.map(varRow)
-      : h('p', { class: 'vd-note', dataset: { key: 'vd-no-globals' } }, 'Le projet n\'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales ».'),
-    h('div', { class: 'pal-sub' }, 'Commandes'), CONTROLS.map(kindRow),
-    h('div', { class: 'pal-sub' }, 'Indicateurs'), INDICATORS.map(kindRow),
-    h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).filter((kind) => !movesScreen(kind) && !holds(kind)).map(decorRow),
-    // Ce qui contient d'autres éléments.
-    h('div', { class: 'pal-sub', dataset: { key: 'vd-pal-holders' } }, 'Conteneurs'), Object.keys(DECORS).filter(holds).map(decorRow),
-    // Ce qui mène d'un écran à l'autre, dans la fenêtre du programme.
-    h('div', { class: 'pal-sub', dataset: { key: 'vd-pal-screens' } }, 'Écrans'), Object.keys(DECORS).filter(movesScreen).map(decorRow));
+    {
+      key: 'globals', title: 'Variables globales', rows: vars.filter(isGlobal).map(row),
+      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.',
+    },
+    ...elementFamilies(),
+  ];
 }
 
 function renderCanvas(force) {
@@ -2213,10 +2117,8 @@ function renderCanvas(force) {
     const some = vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
       h('p', {}, screen ? 'Cet écran est vide.' : 'La vue est vide.'),
-      h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici. Un élément se lie à une variable du VI principal : une entrée se règle, une sortie se lit.'
-        + (hasGlobals(page) ? ' Ou à une variable globale du projet, que tous ses VI lisent et écrivent : son rôle se choisit dans sa fiche.' : '')),
-      some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal'))
-        : h('p', {}, 'Le VI principal n\'a encore ni entrée ni sortie : donnez-lui des variables sur son diagramme.')));
+      h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici.'),
+      some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal')) : null));
   }
   loadImages(page);
   paintSelection();
@@ -2522,13 +2424,7 @@ function dragWindow(e) {
 
 function onDrop(e) {
   const page = shown;
-  const raw = e.dataTransfer.getData(DRAG);
-  if (!page || !raw || handWritten(page)) return;
-  e.preventDefault();
-  let spec = null;
-  try {
-    spec = JSON.parse(raw);
-  } catch { /* rien à poser */ }
+  const spec = page && !handWritten(page) ? droppedOn(e) : null;
   if (!spec) return;
   // Une variable lâchée sur un élément qui n'en a pas s'y lie ; ailleurs, elle arrive avec le sien — un élément déjà
   // lié ne change pas de variable sur un geste qui a pu le viser sans le vouloir : sa fiche le fait.
@@ -2764,11 +2660,11 @@ export function renderViewInspector(rootEl, page, titleLine) {
   if (chosen.length > 1) {
     put(rootEl,
       h('p', { class: 'insp-hint', 'data-key': 'vw-count' }, `${chosen.length} éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.`),
-      ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
-      h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', 'data-key': 'vw-remove', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')),
       screenField(page, chosen.map((it) => it.item), 'vw-screen-of'),
+      ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
       // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
-      lookFields(chosen, { write: (patches) => patchItems(page, patches), prefix: 'vw', again: () => emit('selection') }));
+      lookFields(chosen, { write: (patches) => patchItems(page, patches), prefix: 'vw', again: () => emit('selection') }),
+      h('div', { class: 'insp-actions insp-end' }, h('button', { type: 'button', class: 'danger', 'data-key': 'vw-remove', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')));
     return;
   }
   const hand = handWritten(page);
@@ -3184,7 +3080,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   }), hint);
   const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)),
     `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
-  const actions = h('div', { class: 'insp-actions' },
+  const actions = h('div', { class: 'insp-actions insp-end' },
     h('button', { type: 'button', 'data-key': 'vi-dup', onclick: () => pasteItems(page, chosenItems(page)) }, 'Dupliquer'),
     h('button', { type: 'button', 'data-key': 'vi-front', onclick: () => reorder(page, [key], true) }, 'Devant'),
     h('button', { type: 'button', 'data-key': 'vi-back', onclick: () => reorder(page, [key], false) }, 'Derrière'),

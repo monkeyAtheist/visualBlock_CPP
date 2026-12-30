@@ -24,7 +24,7 @@ from test_ui import activate, app, box_of, browser, open_vi, saved_vi  # noqa: F
 from test_ui_face_avant import face, modifier, regle
 from test_ui_structures import save
 from test_ui_ihm import voit
-from test_ui_vue_dessinee import canevas, choix_de, fiche, fiche_lue, ouvre_la_vue, pose, regle as regle_la_vue
+from test_ui_vue_dessinee import canevas, choix_de, familles, fiche, fiche_lue, ouvre_la_vue, pose, regle as regle_la_vue
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_vue_web import vue
 
@@ -100,8 +100,8 @@ def test_poser_une_globale_sur_la_face_avant(app):
     srv, page = app
     ouvre(srv, page, banc())
     face(page)
-    expect(page.locator('.face-empty [data-key="face-globals"]')).to_have_text(
-        "Ou posez ici une variable globale du projet, en commande ou en indicateur : un clic droit sur la feuille.")
+    expect(page.locator(".face-empty p").first).to_have_text("La face-avant est vide.")
+    expect(page.locator(".vd-pal[data-var] .pal-name")).to_have_text([g["name"] for g in GLOBALES])          # la palette les propose aussi (test_ui_volets.py)
     entrees, sous = menu_de_la_feuille(page)
     assert entrees == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets",       # un panneau, des onglets : format 48
                        "Ajouter une barre de menus",                                                                    # format 49
@@ -293,12 +293,11 @@ def test_la_vue_web_lie_des_globales(atelier):
     globale. Le modèle enregistré nomme chaque globale par son identifiant."""
     srv, page, _ = atelier
     d = dessine_le_banc(srv, page)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
+    assert familles(page) == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
     lignes = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.title.split(' : ')[0]])")
     assert lignes == [["g1", "consigne", "« consigne », variable globale du projet (flottant (DBL))"], ["g2", "mesure", "« mesure », variable globale du projet (flottant (DBL))"],
                       ["g3", "arrêt", "« arrêt », variable globale du projet (booléen)"], ["g4", "limite", "« limite », constante du projet (flottant (DBL))"],
                       ["g5", "tours", "« tours », variable globale du projet (entier (I32))"], ["g6", "titre", "« titre », variable globale du projet (chaîne)"]]
-    assert page.locator(".vd-empty p").all_inner_texts()[1].endswith("Ou à une variable globale du projet, que tous ses VI lisent et écrivent : son rôle se choisit dans sa fiche.")
 
     # D'un clic : un indicateur, que sa fiche change en commande.
     page.locator('.vd-pal[data-var="g1"]').click()
@@ -576,7 +575,7 @@ def test_l_exemple_dans_l_editeur(atelier):
     vu = canevas(page)
     assert {nom: place[:2] for nom, place in vu["places"].items()} == {e["id"]: [e["x"], e["y"]] for e in modele["items"]} and not vu["modifie"]
     assert page.locator(".vd-sheet .vue-item.loose, .vd-sheet .vue-item.missing, .vd-sheet .vue-item.unfit").count() == 0
-    assert page.locator(".vd-side .vd-note").all_inner_texts() == ["Le VI principal n'a ni entrée, ni sortie, ni variable locale à montrer : créez-en une ici, ou donnez-lui des variables sur son diagramme."]
+    assert page.locator(".vd-side .vd-note").all_inner_texts() == ["Aucune à montrer."]
     palette = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert palette == [["g1", "consigne", "2"], ["g2", "tolérance", "1"], ["g3", "tension", "2"], ["g4", "dans la tolérance", "1"], ["g5", "mesures", "1"], ["g6", "arrêter", "1"]]
     assert fiche_lue(page, "vw-title", "vw-stop") == ["Banc de mesure", "g6"]

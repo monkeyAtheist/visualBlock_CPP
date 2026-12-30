@@ -29,7 +29,7 @@ from test_core import cli
 from test_ui import box_of, browser  # noqa: F401
 from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal, ligne, lignes
-from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choisit_aussi, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, fiche_refaite, ordre_de_tab,
+from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choisit_aussi, choix_de, dessine_dans, element, enregistre, familles, fiche, fiche_lue, fiche_refaite, ordre_de_tab,
                                   par_le_menu, par_le_menu_de, places, pose, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
 from test_ui_vue_ecrans import QUI_DIT_L_ECRAN, aide_de, dessine_l_ecran, ecrans_du_modele, menu_d_ecran_de, menu_de_l_onglet, onglets_d_ecrans, ouvre_la_vue
 from test_ui_vue_reprise import ECRITE, dialogue
@@ -504,7 +504,7 @@ def test_le_canevas_montre_les_conteneurs(atelier):
     et, dans des onglets, son onglet. Un élément qu'une erreur nomme est amené sur le canevas, où qu'il soit."""
     srv, page, _ = atelier
     d = ouvre(srv, page, modele("écran", elements=ELEMENTS + [{"id": "perdu", "kind": "field", "var": "nulle", "in": "dedans", "x": 10, "y": 60}]))
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
+    assert familles(page) == ["Variables du VI principal", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
     lignes = page.locator('.vd-pal[data-kind="panel"], .vd-pal[data-kind="tabs"]')
     assert lignes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.querySelector('.pal-name').textContent, e.title.split(' : ')[0]])") == [
         ["panel", "Panneau", "Un panneau"], ["tabs", "Onglets", "Des onglets"]]

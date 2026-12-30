@@ -112,7 +112,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     assert volet(page) == {"chemin": "ihm/principale/perso.css", "lignes": 4, "vus": [], "colore": True,
                            "note": "La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite."}
     expect(page.locator(".vd-code .cf-hl .tk-macro").first).to_have_text("#titre")
-    assert page.locator(".vd-side").is_hidden() and page.locator(".vd-scroll").is_hidden()
+    assert page.locator("#palette-panel").is_hidden() and page.locator(".vd-scroll").is_hidden()
     assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == ["vd-tab", "vd-tab", "vd-tab", "vd-tab", "vd-save", "vd-folder"]
     # Écrire : le sous-onglet et l'onglet le disent ; rien n'est encore sur le disque.
     plus = STYLE + "#gain { outline: 3px solid rgb(255, 0, 0); }\n"
@@ -431,7 +431,7 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     expect(zone(page)).to_be_focused()
     assert volet(page) == {"chemin": "ihm/principale/index.html", "note": "La page que le programme ouvre dans sa fenêtre.", "lignes": 6, "vus": [], "colore": True}
     assert page.locator(".vd-code .cf-hl .tk-keyword").evaluate_all("(l) => l.slice(0, 4).map((e) => e.textContent)") == ["html", "head", "meta", "title"]
-    assert page.locator(".vd-hand").is_hidden() and page.locator(".vd-side").is_hidden()
+    assert page.locator(".vd-hand").is_hidden() and page.locator("#palette-panel").is_hidden()
     # Une balise qui ne se ferme pas se dit ; corrigée, plus rien.
     fautive = PAGE.replace('<p id="p">vue</p>', '<p id="p">vue</p><p id="q"')
     ecrit(page, fautive)

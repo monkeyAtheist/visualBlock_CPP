@@ -1029,7 +1029,7 @@ def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     # Dans la palette de gauche, la famille « IHM » suit la console, d'un seul tenant.
-    familles = page.locator(".pal-group > span:nth-child(2)").all_inner_texts()
+    familles = page.locator("#palette .sec-name").all_inner_texts()
     rang = familles.index("Console")
     assert familles[rang:rang + 3] == ["Console", "IHM", "Système"] and familles.count("IHM") == 1, familles
     trois = ["Exécuter l'IHM", "Traiter les événements", "Quitter l'IHM"]

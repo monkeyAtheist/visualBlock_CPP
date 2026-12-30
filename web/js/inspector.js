@@ -925,7 +925,7 @@ function renderVi(root, doc) {
   }
 
   if (!isMain && !doc.cls) {   // un membre de classe n'est pas un VI principal
-    put(root, h('div', { class: 'insp-actions' },
+    put(root, h('div', { class: 'insp-actions insp-end' },
       h('button', { class: 'btn', onclick: () => setMain(doc.project, doc.name).catch(reportError) }, 'Définir comme VI principal')));
   }
 }
