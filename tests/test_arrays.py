@@ -49,7 +49,7 @@ def strict(d, *defines, only=None):
     comme dans un projet dont un bloc C++ l'inclut avant le runtime. Les en-têtes standard sont lus
     d'abord : c'est notre code qui doit résister à ces macros, pas la bibliothèque de g++."""
     gen = os.path.join(d, "build", "gen")
-    windows_only = {"<windows.h>", "<winsock2.h>", "<ws2tcpip.h>", "<shellapi.h>", "<winhttp.h>"}   # sous #if defined(_WIN32) (0.30, 0.36)
+    windows_only = {"<windows.h>", "<winsock2.h>", "<ws2tcpip.h>", "<shellapi.h>", "<winhttp.h>", "<dwrite.h>"}   # sous #if defined(_WIN32) (0.30, 0.36 ; la fenêtre de bureau, après la 0.62)
     macos_only = {"<sys/sysctl.h>", "<mach-o/dyld.h>"}   # sous #if defined(__APPLE__) (la famille Système, 0.48 ; les bibliothèques, 0.49)
     std = "-std=" + project_standard(d)   # la norme du projet (0.28)
     flags = [std, "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", *defines, "-I", gen, "-c", "-o", os.devnull]

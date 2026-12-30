@@ -25,10 +25,11 @@ const char* const kImguiSources[] = {
 };
 const char* const kIncludeDirs[] = {"imgui", "imgui/backends", "sdl3/include"};
 // Ce que le programme laisse de Dear ImGui : sa fenêtre de démonstration, ses outils de mise au point, ses anciens noms,
-// et ses appels directs à Windows (le presse-papiers et la saisie passent par SDL). Les mêmes pour chaque source qui
-// inclut imgui.h : ils en changent les structures.
+// et ses appels directs à Windows (le presse-papiers et la saisie passent par SDL) ; et ce qu'il y gagne : des caractères
+// de 32 bits, sans quoi un émoji ne se dessine pas, et se perd quand on le tape ou qu'on le colle dans un champ. Les mêmes
+// pour chaque source qui inclut imgui.h : ils en changent les structures.
 const char* const kDefines[] = {"IMGUI_DISABLE_DEMO_WINDOWS", "IMGUI_DISABLE_DEBUG_TOOLS", "IMGUI_DISABLE_OBSOLETE_FUNCTIONS",
-                                "IMGUI_DISABLE_WIN32_FUNCTIONS"};
+                                "IMGUI_DISABLE_WIN32_FUNCTIONS", "IMGUI_USE_WCHAR32"};
 const char* const kLibrary = "libSDL3.a";
 const char* const kNotice = "NOTICE.txt";
 

@@ -71,8 +71,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   variables ; quatre réglages de fenêtre de plus (croix inactive, taille fixe, fenêtre qui reste où elle s'ouvre, premier
   plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer — les panneaux, les
   onglets, la barre de menus, le tableur et l'arbre compris — et l'état et l'apparence qu'on leur règle ; pas un bloc de
-  HTML. Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée sous Linux, sur un écran virtuel, et sous
-  Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est refusé.
+  HTML. Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée sous Linux, sur un écran virtuel, sous Wine,
+  et, le 30 décembre, sur le PC Intel de l'utilisateur, avec son MinGW ; pas sur son PC ARM64 ; MSVC est refusé.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -962,8 +962,8 @@ réveiller la fenêtre (`SDL_PushEvent`). Le réveil ajoute désormais son évé
 (`test_la_fenetre_redessinee_pendant_que_le_diagramme_ecrit` : un diagramme qui écrit sans attendre, la fenêtre
 redessinée quarante fois hors de sa boucle) : il échoue sur le runtime du premier jet, et passe sur le corrigé. Sous
 Wine, le programme corrigé, tiré deux secondes, vingt fois de suite : jamais figé. L'exécutable d'essai donné le
-29 décembre à 2 h 06 (temps universel) avait le défaut : refait. Sous un vrai Windows, rien n'a été vu, ni le défaut ni
-sa correction.
+29 décembre à 2 h 06 (temps universel) avait le défaut : refait. Sur le PC de l'utilisateur, le 30 décembre, une fenêtre
+tenue par sa barre de titre continue de se dessiner.
 
 Vérifié le 29 décembre, sur cet arbre : `tests/test_vue_bureau.py` en entier (48 essais passent) ;
 `tests/test_ui_vue_bureau.py` et `tests/test_fenetre.py` (16 essais passent) ; `tests/test_elements.py`,
@@ -1083,19 +1083,85 @@ est celui de `main`, à l'octet près (1 070 fichiers) : seul change le runtime 
 lancée. Après la fusion, sur l'arbre de `main`, les 78 essais de `tests/test_vue_bureau.py` et les 30 de
 `tests/test_vue_bureau_tableur.py` passent.
 
-**Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
-que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
-logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
-qu'avec Inter et DejaVu, et sous Wine, qui n'a aucune des polices qu'elle cherche, avec celle de Dear ImGui ; un clavier
-à méthode de saisie ; Edge, pour le côté de l'éditeur. La chaîne complète (`tools/verifier.sh` : ASan, la passe
-« autonome ») n'a pas été lancée.
+**Le 30 décembre, sur son PC.** Trois lots avaient fait cette fenêtre sans qu'un vrai Windows la voie. Une carte lui
+demandait le droit de l'y essayer ; sa réponse, à 11 h 00 (temps universel) : « Oui, lancez l'essai maintenant ». Tout
+s'est passé dans un dossier à part de son dossier temporaire, sans toucher à ses projets ni à ses réglages : le dépôt
+cloné, l'outil compilé par `build.bat`, les cinq exemples qu'une fenêtre de bureau peut montrer — `DemoVueBureau`,
+`DemoTableauDeBord`, `DemoVueOnglets`, `DemoVueMenus`, `DemoVueTableur` — compilés, puis joués par le pilote avec les
+scénarios de leurs essais ; des cases échangées avec Excel ; la fenêtre tenue par sa barre de titre, agrandie, réduite,
+fermée. Son poste : Windows 11, un Intel à 24 fils, g++ 16.1.0 (UCRT, fils posix), deux écrans, l'un de 2560 × 1600 à
+150 %, l'autre de 1920 × 1080 à 100 %. Tous les gestes y passent, comme sous Linux. Mesuré : l'outil en 286 s ; le
+premier programme en 87 s, les suivants en 7 à 10 ; la première image en 390 à 515 ms, par Direct3D 11.
+
+Ce qui y clochait, corrigé le jour même (`docs/face-avant.md`, décisions 443 à 449 ; `docs/architecture.md` § 8) :
+- **les nombres posés deux pixels trop haut dans leurs cases** : Dear ImGui et Windows ne lisent pas au même endroit
+  d'un fichier la hauteur de sa police, et Consolas n'y dit pas deux fois la même chose. La fenêtre la lit comme une
+  page la lit sur le même poste ;
+- **les nombres écrits en Consolas**, quand la page, sur ce PC, les écrit en Cascadia Mono : sous Windows 11, cette
+  police n'est dans aucun dossier, c'est le Terminal qui l'apporte. La fenêtre demande à Windows où elle est ;
+- **la fenêtre qui gardait ses pixels d'un écran à l'autre** : venue de l'écran à 150 %, elle paraissait moitié plus
+  grande sur l'autre, et ses boîtes de dialogue, elles, prenaient la bonne taille. Elle garde maintenant sa taille
+  apparente, dans les deux sens ;
+- un pointillé ou un point au bout de l'arc d'un cadran et d'un bouton rotatif ; deux barres de défilement pour un pixel
+  perdu à l'arrondi, trouvées en vérifiant ce qui précède ;
+- `build.bat` annonçait une à deux minutes : il dit cinq ; et g++ 16.1 montrait un avertissement dans
+  `src/analysis.cpp` — à tort, le code était juste —, que l'écriture nouvelle ne provoque plus.
+
+Un second passage, de 13 h 16 à 13 h 22 à son heure, sur le code corrigé des deux premiers défauts : les chiffres sont
+au milieu de leurs cases, à un demi-pixel près, à 150 % comme à 100 % ; la fenêtre posée d'un écran sur l'autre y a la
+taille exacte de sa vue — 1500 × 780 pixels sur le premier, 1000 × 520 sur le second —, qu'on l'étire ou non, et la
+retrouve au pixel près après six allers et retours ; les cinq exemples jouent leurs gestes sur le second écran aussi ;
+Edge mesure dix-huit polices de Windows comme la fenêtre les lit. `src/analysis.cpp` s'y compile sans avertissement.
+
+Un troisième passage, à 14 h 06, sur les corrections suivantes, pendant une minute et demie où il ne se servait pas de
+son PC. Agrandie, passée sur l'autre écran, puis rendue à sa taille, la fenêtre a celle de cet écran, dans les deux
+sens ; le programme d'avant y était moitié trop grand. Windows + Maj + flèche l'envoie d'un écran à l'autre à la bonne
+taille. Les nombres sont en Cascadia Mono, au milieu de leurs cases à un pixel près. Ce passage, et ce qu'on a essayé
+ensuite sur ce PC sans y ouvrir de fenêtre, ont montré trois défauts de plus, corrigés aussi :
+- **une vue dont un élément nomme Calibri, Candara, Consolas, Constantia ou Corbel s'arrêtait à l'ouverture** : la
+  correction du matin descend leurs lettres dans leur ligne, et avec elles la police qui leur prête les caractères
+  qu'elles n'ont pas, sans dire à Dear ImGui pour quelle taille. Ce défaut n'a jamais été dans `main` ;
+- **« s⁻¹ », « ⅓ » ou une espace fine s'affichaient « � » dans les nombres et les champs** : Cascadia Mono n'a pas ces
+  signes, que Consolas avait. La fenêtre prend désormais dans une autre police ce qui manque à la sienne, partout où
+  elle écrit, comme une page ;
+- la fenêtre tournait à vide jusqu'à un millième de seconde entre deux images, treize mille tours par seconde : SDL y
+  compte ses attentes par millièmes entiers. Elle attend, maintenant.
+
+Et un quatrième, trouvé en relisant, qui date de la première fenêtre de bureau : **un émoji tapé ou collé dans un champ
+y devenait « � »**, dans la valeur même que reçoit le diagramme, et un libellé ne le dessinait pas : Dear ImGui tient
+d'office un caractère sur seize bits, où un émoji n'entre pas. Il arrive entier, et se dessine d'un trait, sans ses
+couleurs, si une police du poste l'a. Dear ImGui se recompile donc une fois, au premier programme. Derrière le triangle
+de « ⚠️ » restait encore un « � », pour un caractère invisible qu'aucune de ces polices n'a, et d'autres — un joint, une
+césure facultative — y étaient dessinés : la fenêtre suit maintenant la règle de la page, qui ne les montre pas.
+
+Les dix-huit polices que propose la fiche y marchent, en gras et penchées aussi. Lire les dossiers de polices de ce PC
+prend 75 ms, une fois, quand une vue en nomme une ; chacune en ajoute une dizaine.
+
+Un dernier passage, à 15 h 39, une minute, avec le programme d'avant les émojis. Menée au clavier d'un écran à l'autre,
+touche après touche, la fenêtre hésite entre deux tailles à la frontière — neuf changements à l'aller, un au retour — et
+finit juste : **c'est Windows**, une fenêtre nue, sans SDL ni Filaire, y hésite aussi. À son premier passage sur l'autre
+écran, elle reste immobile un quart de seconde ; pas au retour ; la cause n'a pas été cherchée. La boucle fait 142 tours
+en dix secondes, au lieu de treize mille par seconde ; au repos, le programme prend un demi pour cent d'un cœur. La
+première image vient en 180 ms, en 223 avec cinq polices nommées ; les photos sont nettes sur les deux écrans.
+
+**Vérifié** ici, sur des copies figées : les 125 essais de la fenêtre de bureau (93 et 32), sous Linux ; ceux de
+`tests/test_windows.py`, sous Wine, dont deux de plus ; `tests/test_operateurs.py`, pour la ligne récrite de
+`src/analysis.cpp` ; les contrôles, sans remarque ; et, l'arbre réuni avec la PR 31, les suites de l'éditeur qu'elle a
+changées, celle de cette fenêtre dans le designer, et les ressources embarquées. Sur son PC, le code final n'a tourné
+que sans ouvrir de fenêtre : ni « � », ni trait, ni trou pour un caractère que la page ne montre pas ; un émoji tapé,
+puis collé, qui arrive entier ; des espaces larges comme celles d'Edge, à un pixel près ; les dix-huit polices ; et rien
+à dire du compilateur.
+
+**Pas vérifié** : son PC ARM64, où MinGW tourne par émulation ; la fenêtre sous sa main à lui, à la vraie souris et au
+vrai clavier de Windows ; MSVC, que l'outil refuse pour cette fenêtre ; un écran tactile ; un clavier à méthode de
+saisie ; Edge, pour le côté de l'éditeur, et à côté de cette fenêtre. La chaîne complète (`tools/verifier.sh` : ASan,
+la passe « autonome ») n'a pas été lancée.
 **Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
 construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et
 le script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Les cadrans et les
-interrupteurs du 28 décembre y sont dessinés, pas au pixel de la page : leurs arcs sont lissés par Dear ImGui ; la ligne
-du nombre écrit sous un élément debout a 16 px, ce que Cascadia Mono lui donne dans une page d'après ses mesures
-publiées, et 15 dans Chromium sous Linux ; les chiffres d'un grand nombre n'ont la même largeur que si la police les a
-ainsi ; une échelle couchée très serrée peut ne pas effacer les mêmes graduations que la page. Ni le menu d'un graphe,
+interrupteurs du 28 décembre y sont dessinés, pas au pixel de la page : leurs arcs sont lissés par Dear ImGui ; les
+chiffres d'un grand nombre n'ont la même largeur que si la police les a ainsi ; une échelle couchée très serrée peut ne
+pas effacer les mêmes graduations que la page. Ni le menu d'un graphe,
 ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherche, elle prend celle de Dear ImGui, qui
 n'a pas le caractère « … » : un texte coupé y finit par trois points, et un grand nombre y est vite trop large. Ce n'est
 pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous Windows. L'icône n'est pas
@@ -1109,10 +1175,10 @@ partie ; la liste d'un menu ne déborde pas de la fenêtre du programme. Du tabl
 défilement plus fines de quatre pixels, qui laissent d'autant plus de place aux colonnes ; un texte coupé une lettre
 plus tôt ou plus tard. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
-annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
-seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
-l'outil ; une croix inactive seulement tant que le diagramme tourne ; l'icône hors du fichier de l'exécutable ; Dear ImGui
-compilé sur son poste à la première compilation.
+annoncées avant d'écrire, sans réponse —, et 444 à 449, du 30 décembre. Ce qui pèse le plus : la police du poste plutôt
+qu'une police emportée ; MinGW seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le
+dossier `tiers/` à côté de l'outil ; une croix inactive seulement tant que le diagramme tourne ; l'icône hors du fichier
+de l'exécutable ; Dear ImGui compilé sur son poste à la première compilation.
 
 ## Après la 0.62, pas encore dans une version : le nœud « Propriétés »
 
@@ -1869,7 +1935,8 @@ charge, 7 fois sur 60, et la valeur arrive toujours, en moins d'un dixième de s
 51 exemples d'avant, 1 007 fichiers, par l'outil de `main` et par celui-ci : le même, à la page embarquée près. La
 fenêtre de l'exemple, le canevas et la fiche regardés dans les deux thèmes.
 
-**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile ; copier et coller avec Excel.
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile ; copier et coller avec Excel
+— fait depuis, le 30 décembre, sur son PC, depuis la fenêtre de bureau ; pas depuis la page.
 Avec LibreOffice Calc 24.2 en français, sous Linux, cela a été essayé après la livraison, dans les deux sens et par le
 vrai presse-papiers : les textes, les nombres à virgule, les milliers s'y retrouvent ; Calc remplace lui-même un saut de
 ligne par une espace. Les 83 autres suites, celles du cœur et du runtime que le lot ne touche pas, n'ont pas été
@@ -2331,7 +2398,10 @@ et un PC Intel) — ce qu'il a rapporté :
 - la 0.62.0 : rien encore ;
 - après la 0.62 : sa capture du 28 décembre montre l'onglet « Vue web » de `DemoVueEcrans` dans un éditeur clair, avec une
   police que la machine des essais n'a pas — très probablement son Windows, et ce serait alors la première fois que
-  l'onglet et les écrans d'une vue y sont vus. Il ne l'a pas écrit : rien n'est tenu pour constaté là-dessus.
+  l'onglet et les écrans d'une vue y sont vus. Il ne l'a pas écrit : rien n'est tenu pour constaté là-dessus ;
+- le 30 décembre, avec son accord, essayé pour lui sur son PC Intel : l'outil compilé par `build.bat`, cinq exemples
+  réglés « De bureau » compilés et joués, la fenêtre de bureau menée d'un de ses écrans à l'autre (« La fenêtre de
+  bureau d'une vue », plus haut).
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
@@ -2339,15 +2409,15 @@ un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèque
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
-quand on tirait sa fenêtre pendant que le diagramme écrivait (plus haut) : corrigé, rejoué sous Wine, et jamais vu sous
-un vrai Windows, ni avant ni après.
+quand on tirait sa fenêtre pendant que le diagramme écrivait (plus haut) : corrigé, rejoué sous Wine, puis, le 30
+décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dessiner.
 
 **Jamais** :
 - MSVC, ni pour l'outil (`build_msvc.bat`) ni pour le C++ généré ;
 - Edge pour de bon ailleurs que chez l'utilisateur — et le plein écran de la 0.62 pas même là ;
 - un vrai matériel : instrument, port série, caméra, carte son, réseau Wi-Fi, appareil Bluetooth ou BLE,
   serveur SSH — tout est joué par des faux (`tests/faux_*.py`, `tests/banc_*.cpp`) ;
-- la fenêtre de bureau d'une vue sous un vrai Windows : ni Direct3D 11, ni ses polices, ni un écran à 125 ou 150 % ;
+- la fenêtre de bureau d'une vue sur un PC ARM64 ;
 - les suites pytest sous Windows natif.
 
 `docs/architecture.md`, à la fin du § 10 (« Reste à constater sous Windows »), tient la liste de ce qui attend son œil.
@@ -2450,14 +2520,13 @@ un vrai Windows, ni avant ni après.
   gestes de l'utilisateur font un événement, pas ce que le diagramme écrit ; un bouton armé retombe à la fin de son
   cadre ; la valeur d'un événement ne se lit que dans un cadre dont les commandes ont toutes le même type ; une commande
   écoutée que le programme ne montre sur aucune IHM ne fait pas d'événement, et rien ne le signale encore.
-- **La fenêtre de bureau** (28 et 29 décembre) : à essayer chez lui avec `DemoVueBureau`, et avec `DemoTableauDeBord` en
-  réglant « Fenêtre » sur « De bureau », sur ses deux PC — la première compilation avec son MinGW et le dossier
-  `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un écran à 125 ou 150 % ; la croix
-  inactive, la taille fixe, « Reste où elle s'ouvre » ; le bouton rotatif tourné à la souris, les grands nombres en
-  gras ; la fenêtre tirée et agrandie pendant que le programme tourne ; `DemoVueOnglets` et `DemoVueMenus` réglés de
-  même — un menu laissé pour une autre fenêtre, une barre à gauche ou en bas, au doigt s'il a un écran tactile — ;
-  `DemoVueTableur` réglé de même — taper dans les cases, copier des cases vers son tableur du bureau et en rapporter,
-  avec la virgule de son Windows — ; une police de Windows qu'un élément nomme, un italique, un gras, un élément grisé.
+- **La fenêtre de bureau** (28 au 30 décembre) : essayée pour lui sur son PC Intel, le 30, par le pilote (plus haut) ;
+  reste ce que lui seul peut dire — ce qu'il en pense, avec `DemoVueBureau`, et avec `DemoTableauDeBord`,
+  `DemoVueOnglets`, `DemoVueMenus`, `DemoVueTableur` en réglant « Fenêtre » sur « De bureau » — et ce que le pilote ne
+  fait pas : la fenêtre tirée à la souris d'un de ses écrans à l'autre ; la croix inactive, la taille fixe, « Reste où
+  elle s'ouvre » ; son icône dans la barre des tâches ; le bouton rotatif tourné à la souris ; un menu laissé pour une
+  autre fenêtre ; le doigt, s'il a un écran tactile ; un italique, un élément grisé. Et son PC ARM64, où rien n'a
+  tourné : la première compilation y sera longue.
   Quatre choix annoncés le 28 décembre à 18 h 06, restés sans réponse : la police du poste, MinGW seulement,
   `perso.css`, `perso.js` et les blocs de HTML propres à la fenêtre du navigateur, le dossier `tiers/` à côté de
   l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`, décisions 105 à 114, 200 à 210 pour les cadrans, 211 à
@@ -2534,10 +2603,12 @@ un vrai Windows, ni avant ni après.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
-- **Le défaut des fils de MinGW-w64** (0.62), vu sous Wine seulement : savoir si son MinGW l'a (`g++ -v` : « Thread
-  model: posix », et une date d'avant octobre 2026), et si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
+- **Le défaut des fils de MinGW-w64** (0.62), vu sous Wine seulement. Son MinGW est de ceux qui l'ont, lu sur son PC
+  Intel le 30 décembre : fils posix, et une bibliothèque de fils du 15 juin 2026, d'avant le correctif d'octobre.
+  Filaire ne s'y expose plus. Reste à savoir si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
 - Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
-  compilé, ce qui peut retarder un premier lancement. Rien à corriger dans Filaire ; à savoir si un lancement tarde.
+  compilé, ce qui peut retarder un premier lancement. Mesuré sur son PC Intel, le 30 décembre : 2,8 s au premier
+  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Rien à corriger dans Filaire.
 
 ## Ce que le travail a appris
 

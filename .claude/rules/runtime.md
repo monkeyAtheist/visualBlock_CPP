@@ -34,7 +34,10 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   prend de l'apparence d'un élément (`font`, `fill`, `border`…) se dit aussi dans `kLookKeys`, d'après ses `keys` de la
   table ; elle dessine par `fillOf`, `edgeOf`, `edgeWidth`, `roundOf`, `sizedOr` et `lettered`, passe chaque couleur par
   `col` — c'est `col` qui grise un élément et tait un élément invisible — et écrit par `text` ou `write`, jamais par
-  `AddText` : `write` penche ou épaissit une police faute d'italique ou de gras. Un décor qui contient d'autres éléments
+  `AddText` : `write` penche ou épaissit une police faute d'italique ou de gras. Une ligne a la hauteur que donne
+  `normalLine`, et une lettre se pose par `footing`, jamais par l'ascendante de Dear ImGui : Windows et elle ne lisent pas
+  au même endroit la hauteur d'une police (`faceMetrics`). L'échelle de l'écran est `site().scale`, à lire chaque fois :
+  elle change quand la fenêtre change d'écran. Un décor qui contient d'autres éléments
   se dit dans `holdsItems`, un décor que la souris ne traverse pas dans `coversItems`. Les gestes d'une barre de menus
   sont ceux de `wireMenu` (`web/js/sheet.js`), ceux des onglets ceux des écrans, ceux d'un tableur et d'un arbre ceux de
   `table.js` et de `tree.js`, dont les calculs sont ici sous les mêmes noms : qui change l'un change l'autre, et le

@@ -13,7 +13,9 @@ sorte d'élément et de valeur, les écrans, le clavier, les boîtes de dialogue
 de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas ; la
 fenêtre redessinée hors de sa boucle pendant que le diagramme écrit. Les cadrans, les barres et les interrupteurs du
 28 décembre : leurs échelles, comparées à celles que web/js/scale.js calcule sous Node, leur dessin là où un pixel est sûr,
-leurs gestes, leurs polices. Enfin l'exemple DemoTableauDeBord réglé « de bureau », et l'exemple DemoVueBureau.
+leurs gestes, leurs polices. Ce qu'un vrai Windows a montré le 30 décembre : la hauteur d'une police telle qu'il la lit, la
+fenêtre qui passe sur un écran d'une autre échelle. Enfin l'exemple DemoTableauDeBord réglé « de bureau », et l'exemple
+DemoVueBureau.
 
 Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de fenêtres ; sans eux, les essais qui compilent
 ou lancent un programme sont sautés :
@@ -70,6 +72,8 @@ from test_vue_web import POINT_PNG, compteur, fichiers_de, lit, verifie, vue, vu
 TIERS = os.path.join(ROOT, "tiers")
 # Où le compilateur trouve les en-têtes des deux bibliothèques : en « -isystem », ce sont les nôtres qu'on contrôle.
 TIERS_EN_TETES = [x for sous in (("sdl3", "include"), ("imgui",), ("imgui", "backends")) for x in ("-isystem", os.path.join(TIERS, *sous))]
+# Ce que l'outil demande de Dear ImGui (kDefines, src/tiers.cpp).
+MACROS = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_USE_WCHAR32"
 VUE = "La vue web « principale »"
 
 
@@ -210,7 +214,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     cmake = genere(d, "CMakeLists.txt")
     assert "  desktop_transport.cpp\n  image_codecs.cpp\n)" in cmake and "panel_transport.cpp" not in cmake and "WIN32_EXECUTABLE ON" in cmake
     assert 'set(FILAIRE_TIERS "" CACHE PATH' in cmake and '"${FILAIRE_TIERS}/imgui/backends/imgui_impl_sdlrenderer3.cpp"' in cmake and "find_package(Threads REQUIRED)" in cmake
-    strict(d, *TIERS_EN_TETES, only=("main.cpp", "face_Main.cpp", "fl_ihm_page.cpp", "desktop_transport.cpp"))
+    strict(d, *TIERS_EN_TETES, *MACROS.split(), only=("main.cpp", "face_Main.cpp", "fl_ihm_page.cpp", "desktop_transport.cpp"))
     # Le runtime copié est celui de l'outil.
     for nom in ("desktop_transport.cpp", "desktop_transport.h", "fl_desktop.h"):
         assert lit(d, "build", "gen", nom) == lit(ROOT, "resources", nom), nom
@@ -396,9 +400,8 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
                         "-Wl,--unresolved-symbols=ignore-all", "-o", banc], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     lignes = subprocess.run([banc, TIERS], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
-    macros = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS"
     en_tetes = "-I <tiers>/imgui -I <tiers>/imgui/backends -I <tiers>/sdl3/include"
-    commun = f"-std=c++17 -O2 {macros} {en_tetes}"
+    commun = f"-std=c++17 -O2 {MACROS} {en_tetes}"
     windows = "-lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32"
     cache = "C:/Users/moi/AppData/Local/Filaire/Tiers"
     msvc = ("La fenêtre de bureau ne se compile pas encore avec {} : Filaire livre SDL3 compilée pour MinGW-w64 (g++ ou clang++, 64 bits). Choisissez ce compilateur, ou la "
@@ -432,7 +435,7 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
         "dossier|sources|" + " ".join("<tiers>/imgui/" + x for x in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp",
                                                                       "backends/imgui_impl_sdlrenderer3.cpp")),
         "dossier|en-têtes|<tiers>/imgui <tiers>/imgui/backends <tiers>/sdl3/include",
-        "dossier|macros|" + macros.replace("-D", ""),
+        "dossier|macros|" + MACROS.replace("-D", ""),
         "dossier|cache|/poste/cache",
         "dossier vide|" + sans_tiers,
         "cible|x86_64-w64-mingw32|mingw-x86_64", "cible|x86_64-w64-windows-gnu|mingw-x86_64", "cible|aarch64-w64-mingw32|mingw-aarch64", "cible|x86_64-pc-windows-msvc|", "cible|x64|",
@@ -443,7 +446,7 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
         *plan("un autre g++", dossiers["un autre g++"]),
         *plan("clang++ de MinGW", dossiers["clang++ de MinGW"]),
         "sans cache|projet|-std=c++17 -fwrapv -O2 -I gen -c gen/main.cpp -o obj/release/main.o",
-        f"sans cache|projet|-std=c++17 -fwrapv -O2 -I gen {macros} {en_tetes} -c gen/desktop_transport.cpp -o obj/release/desktop_transport.o",
+        f"sans cache|projet|-std=c++17 -fwrapv -O2 -I gen {MACROS} {en_tetes} -c gen/desktop_transport.cpp -o obj/release/desktop_transport.o",
         f"sans cache|partagé|{commun} -c <tiers>/imgui/imgui.cpp -o obj/tiers/imgui.o",
         f"sans cache|partagé|{commun} -c <tiers>/imgui/imgui_draw.cpp -o obj/tiers/imgui_draw.o",
         f"sans cache|lien|-o bin/Banc.exe obj/release/main.o obj/release/desktop_transport.o obj/tiers/imgui.o obj/tiers/imgui_draw.o <tiers>/sdl3/mingw-x86_64/libSDL3.a -static -mwindows {windows}",
@@ -3170,6 +3173,63 @@ def test_le_theme_et_l_echelle_de_l_ecran(tout, ecran, tmp_path):
     assert etat["items"]["arreter"]["rect"] == [760, 556, 120, 35] and etat["zones"]["arreter"] == pytest.approx([760 * k, 556 * k, 880 * k, 591 * k], abs=1)
 
 
+@a_l_ecran
+def test_la_fenetre_passe_sur_un_ecran_d_une_autre_echelle(tout, ecran, tmp_path):
+    """D'un écran à 150 % à un autre à 100 %, la fenêtre garde sa taille apparente : ses pixels suivent l'échelle, et avec
+    eux ce qu'elle montre — une vue à l'échelle de sa fenêtre, une vue à sa taille, la ligne d'état. Une fenêtre de taille
+    fixe aussi ; agrandie, elle garde la taille de l'écran. Aller et revenir rend la fenêtre du départ. « ecran » joue ce
+    passage : sous Windows par les messages de Windows (tests/test_windows.py), ici en changeant l'échelle que la fenêtre
+    connaît. Vu le 30 décembre sur le PC de l'utilisateur, dont les deux écrans n'ont pas la même échelle : la fenêtre
+    gardait ses pixels, et seules les boîtes de dialogue prenaient l'échelle du second."""
+    def passe(nom, scenario, echelle=None, **reglages):
+        return joue(ecran, tmp_path / nom, tout.exe, scenario, vue=dict(tout.vue, **reglages), env={"FILAIRE_BUREAU_ECHELLE": echelle} if echelle else None)
+
+    def taille(etat):
+        return etat["window"]["w"], etat["window"]["h"], etat["scale"], etat["screenScale"], etat["origin"]
+
+    aller_retour = "voir:v_entier=7\nattendre:200\netat:a\necran:0.75\nattendre:200\netat:b\nclic:marche\nvoir:v_marche=en marche\necran:1.25\nattendre:200\netat:c\necran:1\nattendre:200\netat:d\nfermer"
+    for nom, reglages in (("echelle", {}), ("taille", {"fit": "fixed"}), ("fixe", {"resizable": False}), ("fixe_taille", {"resizable": False, "fit": "fixed"})):
+        p = passe(nom, aller_retour, **reglages)
+        assert p.reglages == ["marche = true", "arrêter = true"], p.erreurs
+        a, b, c, d = (p.etat(x) for x in "abcd")
+        assert [taille(x) for x in (a, b, c, d)] == [(900, 600, 1, 1, [0, 0]), (675, 450, 0.75, 0.75, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (900, 600, 1, 1, [0, 0])], nom
+        for etat in (b, c, d):
+            k = etat["scale"]
+            assert etat["items"] == a["items"] and etat["zones"]["arreter"] == pytest.approx([760 * k, 556 * k, 880 * k, 591 * k], abs=1), nom
+
+    # La fenêtre étirée par l'utilisateur garde la forme qu'il lui a donnée. La ligne d'état suit l'échelle de l'écran, et
+    # non celle de la vue ; agrandie, la fenêtre reste agrandie.
+    p = passe("etiree", "voir:v_entier=7\ntaille:600x600\nvoir:#taille=600x600\nclic:arreter\nvoir:#fin=1\nattendre:200\netat:a\necran:1.25\nattendre:200\netat:b\nfermer")
+    a, b = p.etat("a"), p.etat("b")
+    assert taille(a) == (600, 600, 0.67, 1, [0, 100]) and taille(b) == (750, 750, 0.83, 1.25, [0, 125])
+    hauteurs = [z[3] - z[1] for z in (a["zones"]["etat"], b["zones"]["etat"])]
+    assert hauteurs[1] == pytest.approx(hauteurs[0] * 1.25, abs=1.5) and hauteurs[0] > 15, hauteurs
+    p = passe("agrandie", "voir:v_entier=7\nattendre:200\netat:a\necran:1.25\nattendre:200\netat:b\nfermer", start="maximized")
+    a, b = p.etat("a"), p.etat("b")
+    assert a["window"]["maximized"] is True and b["window"] == a["window"] and (b["scale"], b["screenScale"]) == (a["scale"], 1.25)
+
+    # Agrandie, envoyée sur l'autre écran, puis rendue à sa taille : celle qu'elle avait, à l'échelle de l'écran où elle est.
+    p = passe("rendue", "voir:v_entier=7\nattendre:300\netat:a\nagrandir\nattendre:300\netat:b\necran:1.25\nattendre:200\netat:c\nrendre\nattendre:900\netat:d\nagrandir\nattendre:300\nrendre\nattendre:900\netat:e\necran:1\nattendre:200\netat:f\nfermer")
+    a, b, c, d, e, f_ = (p.etat(x) for x in "abcdef")
+    assert b["window"]["maximized"] is True and b["window"]["w"] > 1000 and c["window"] == b["window"] and c["screenScale"] == 1.25
+    assert [taille(x) for x in (a, d, e, f_)] == [(900, 600, 1, 1, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (900, 600, 1, 1, [0, 0])]
+
+    # Ouverte agrandie, elle n'a encore jamais eu sa taille : c'est celle de la vue. Tirée ensuite par son bord, elle garde celle
+    # qu'on lui donne.
+    p = passe("ouverte", "voir:v_entier=7\nattendre:300\necran:1.25\nattendre:200\netat:a\nrendre\nattendre:900\netat:b\ntaille:900x600\nattendre:900\netat:c\nfermer", start="maximized")
+    a, b, c = (p.etat(x) for x in "abc")
+    assert a["window"]["maximized"] is True and taille(b) == (1125, 750, 1.25, 1.25, [0, 0]) and (c["window"]["w"], c["window"]["h"]) == (900, 600)
+
+    # Une vue à sa taille, dont l'échelle ne fait pas un compte rond de pixels : la fenêtre l'a à un pixel près, et ne
+    # défile pas pour si peu.
+    for echelle in ("1.25", "1.5", "1.75"):
+        p = passe("rond" + echelle, "attendre:500\netat:a\necran:1\nattendre:200\netat:b\necran:" + echelle + "\nattendre:200\netat:c\necran:1.25\nattendre:200\netat:d\nfermer", echelle, fit="fixed", w=333, h=221)
+        for nom, k in (("a", float(echelle)), ("b", 1), ("c", float(echelle)), ("d", 1.25)):
+            etat = p.etat(nom)
+            assert (etat["window"]["w"], etat["window"]["h"]) == pytest.approx((333 * k, 221 * k), abs=1) and etat["scale"] == etat["screenScale"] == k and etat["origin"] == [0, 0], (echelle, nom, etat["window"])
+            assert etat["bars"] == [False, False], (echelle, nom, etat["window"])
+
+
 # --- l'icône de la fenêtre -------------------------------------------------------------------------------------------------
 
 def quartiers(cote):
@@ -3481,18 +3541,18 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     etat = p.etat("depart")
     assert etat["said"]["molette"] == "7" and etat["said"]["libre"] == "? Régime" and etat["said"]["menus"] == "? menubar" and etat["said"]["lampe"] == "faux"
     assert etat["items"]["libre"]["rect"] == [40, 280, 120, 80] and etat["items"]["menus"]["rect"] == [240, 280, 300, 80]
-    # Les formes prises, reconnues à leur hauteur : un champ et ses deux pas, un afficheur, une barre (16 px sous son
-    # libellé), un afficheur encore (une liste de choix ne convient pas à un nombre), un interrupteur (22 px), un bouton.
+    # Les formes prises, reconnues à leur hauteur : un champ et ses deux pas, un afficheur, une barre (15 px sous son
+    # libellé, la ligne de son nombre), un afficheur encore (une liste de choix ne convient pas à un nombre), un interrupteur (22 px), un bouton.
     assert "molette/moins" in etat["zones"] and "molette/plus" in etat["zones"]
     hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse")}
-    assert hauteurs == {"molette": 47.8, "aiguille": 47.8, "citerne": 35.8, "sonde": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
+    assert hauteurs == {"molette": 47.8, "aiguille": 47.8, "citerne": 34.8, "sonde": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
     formes = {nom: etat["items"][nom]["form"] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse", "lampe", "tachy", "libre", "menus")}
     assert formes == {"molette": "field", "aiguille": "field", "citerne": "bar", "sonde": "field", "levier": "switch", "pousse": "button", "lampe": "led", "tachy": "gauge",
                       "libre": "compteur", "menus": "menubar"}, formes
     # Une forme que la fenêtre a apprise depuis peut en remplacer une autre : un cadran, à sa taille d'office, gradué.
     assert etat["items"]["tachy"]["rect"] == [640, 200, 200, 172] and etat["scales"]["tachy"]["texts"] == ["0", "5", "10", "15", "20"]
     # Liée à rien, la forme inconnue qui nomme sa remplaçante en prend le dessin : une barre, à zéro, de sa taille d'office.
-    assert etat["items"]["cuve"] == {"rect": [640, 400, 200, 35.8], "form": "bar"} and etat["said"]["cuve"] == "0"
+    assert etat["items"]["cuve"] == {"rect": [640, 400, 200, 34.8], "form": "bar"} and etat["said"]["cuve"] == "0"
 
 
 # --- les cadrans, les niveaux, les interrupteurs ------------------------------------------------------------------------------
@@ -3773,9 +3833,9 @@ def test_les_cadrans_et_les_niveaux(tout, ecran, tmp_path):
         # Ses chiffres, en gras, à l'encre ; son unité, petite, de la couleur de son type.
         assert compte(image, (90, 230, 60, 24), c["ink"]) > 30 and compte(image, (105, 256, 30, 14), c["t-f64"], 80) > 6 and compte(image, (105, 256, 30, 14), c["ink"], 60) == 0
 
-        # Le réservoir : 6 px de marge, 102 px vides, 34 remplis (le quart de ses 136 px), son fond de 2 px, 6 px de marge ;
+        # Le réservoir : 6 px de marge, 103 px vides, 34 remplis (le quart de ses 137 px), son fond de 2 px, 6 px de marge ;
         # son bord droit, 2 px.
-        assert bandes(image, 120, 270, x=330) == [(c["paper"], 6), (c["surface"], 102), (c["t-f64"], 36), (c["paper"], 6)]
+        assert bandes(image, 120, 271, x=330) == [(c["paper"], 6), (c["surface"], 103), (c["t-f64"], 36), (c["paper"], 6)]
         assert [image.pixel(x, 200) for x in (347, 348, 349, 350)] == [c["surface"], c["t-f64"], c["t-f64"], c["paper"]]
         assert image.pixel(330, 126) == c["surface"]                                    # ouvert en haut : pas de trait
 
@@ -3966,7 +4026,7 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
         voir:v_pct=100
         clic:debout@0.5,0.25
         voir:v_pct=80
-        clic:debout@0.5,0.9
+        clic:debout@0.5,0.93
         voir:v_pct=0
         appuyer:debout@0.5,0.75
         voir:v_pct=20
@@ -3998,7 +4058,7 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
     assert p.code == 0, p.erreurs
     assert p.reglages == ["taux = 50", "taux = 100", "taux = 80", "taux = 0", "taux = 20", "taux = 60", "taux = 100", "taux = 90", "taux = 80", "taux = 90", "taux = 100", "taux = 90", "taux = 0", "taux = 10", "taux = 100", "arrêter = true"], p.reglages
     etat, image = p.etat("depart"), p.image("depart")
-    assert etat["items"]["debout"] == {"rect": [40, 100, 80, 180], "form": "slider"} and etat["zones"]["debout"] == [66, 120, 94, 260]
+    assert etat["items"]["debout"] == {"rect": [40, 100, 80, 180], "form": "slider"} and etat["zones"]["debout"] == [66, 120, 94, 261]
     assert etat["said"]["debout"] == "40" and "debout" in etat["stops"]
     # À 40, son bouton est à 202 px : la piste, 8 px de large, est pleine dessous et vide au-dessus ; le bouton, 16 px, la
     # dépasse. Le reste de la piste est sombre sous une couleur claire, comme dans un navigateur.
@@ -4008,9 +4068,9 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
     assert [image.pixel(86, y) for y in (150, 202, 240)] == [c["paper"], c["t-f64"], c["paper"]]
     # Sa valeur, dessous : de l'encre, au milieu de l'élément — des chiffres fins, dont aucun point n'est tout à fait noir.
     assert compte(image, (60, 264, 40, 16), c["ink"], 60) > 6 and compte(image, (40, 120, 26, 140), c["ink"], 60) == 0
-    # L'étroite, 44 px : « 2.50 volts » n'y tient pas sur une ligne. Son unité est dessous, et sa piste finit 16 px plus haut.
-    assert etat["said"]["etroite"] == "2.50 volts" and etat["zones"]["etroite"] == [308, 120, 336, 244], (etat["said"]["etroite"], etat["zones"]["etroite"])
-    assert compte(image, (300, 248, 44, 16), c["ink"], 60) > 6 and compte(image, (300, 264, 44, 16), c["ink"], 60) > 6
+    # L'étroite, 44 px : « 2.50 volts » n'y tient pas sur une ligne. Son unité est dessous, et sa piste finit 15 px plus haut.
+    assert etat["said"]["etroite"] == "2.50 volts" and etat["zones"]["etroite"] == [308, 120, 336, 246], (etat["said"]["etroite"], etat["zones"]["etroite"])
+    assert compte(image, (300, 250, 44, 15), c["ink"], 60) > 6 and compte(image, (300, 265, 44, 15), c["ink"], 60) > 6
 
 
 @a_l_ecran
@@ -4645,29 +4705,49 @@ def test_la_taille_d_un_element_suit_ses_lettres(tout, ecran, tmp_path):
 REGULIERES = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/opentype/inter/Inter-Regular.otf"]
 
 
-def police_renommee(source, cible, famille, graisse=None):
-    """Une copie d'un fichier de police sous un autre nom de famille : sa table « name » récrite — la famille (nom 1) et
-    le style « Regular » (nom 2), pour Windows, en UTF-16 —, sa graisse changée dans sa table « OS/2 » si on en dit une ;
-    le reste tel quel. Les sommes de contrôle ne sont pas refaites : ni la fenêtre ni Dear ImGui ne les lisent."""
+def police_refaite(source, cible, autres):
+    """Une copie d'un fichier de police dont certaines tables changent : autres dit, pour chacune, ce que devient son contenu.
+    Les sommes de contrôle ne sont pas refaites : ni la fenêtre ni Dear ImGui ne les lisent."""
     with open(source, "rb") as f:
         d = f.read()
     nombre, = struct.unpack_from(">H", d, 4)
+    entrees, corps, debut = b"", b"", 12 + 16 * nombre
+    for k in range(nombre):
+        nom, somme, ou, longueur = struct.unpack_from(">4sIII", d, 12 + 16 * k)
+        donnees = d[ou:ou + longueur]
+        if nom.decode() in autres:
+            donnees = autres[nom.decode()](donnees)
+        entrees += struct.pack(">4sIII", nom, somme, debut + len(corps), len(donnees))
+        corps += donnees + b"\0" * (-len(donnees) % 4)
+    with open(cible, "wb") as f:
+        f.write(d[:12] + entrees + corps)
+
+
+def police_renommee(source, cible, famille, graisse=None):
+    """Une copie d'un fichier de police sous un autre nom de famille : sa table « name » récrite — la famille (nom 1) et
+    le style « Regular » (nom 2), pour Windows, en UTF-16 —, sa graisse changée dans sa table « OS/2 » si on en dit une."""
     noms = [(1, famille.encode("utf-16-be")), (2, "Regular".encode("utf-16-be"))]
     table, place = struct.pack(">HHH", 0, len(noms), 6 + 12 * len(noms)), 0
     for numero, texte in noms:
         table += struct.pack(">HHHHHH", 3, 1, 0x409, numero, len(texte), place)
         place += len(texte)
     table += b"".join(texte for _, texte in noms)
-    entrees, corps, debut = b"", b"", 12 + 16 * nombre
-    for k in range(nombre):
-        nom, somme, ou, longueur = struct.unpack_from(">4sIII", d, 12 + 16 * k)
-        donnees = table if nom == b"name" else d[ou:ou + longueur]
-        if nom == b"OS/2" and graisse:
-            donnees = donnees[:4] + struct.pack(">H", graisse) + donnees[6:]
-        entrees += struct.pack(">4sIII", nom, somme, debut + len(corps), len(donnees))
-        corps += donnees + b"\0" * (-len(donnees) % 4)
-    with open(cible, "wb") as f:
-        f.write(d[:12] + entrees + corps)
+    autres = {"name": lambda _: table}
+    if graisse:
+        autres["OS/2"] = lambda d: d[:4] + struct.pack(">H", graisse) + d[6:]
+    police_refaite(source, cible, autres)
+
+
+def police_aux_signes(source, cible, signes):
+    """Une copie d'un fichier de police qui n'a que ces caractères. signes : celui dont chacun prend le dessin."""
+    def cmap(d):
+        tables = [struct.unpack_from(">HHI", d, 4 + 8 * k) for k in range(struct.unpack_from(">H", d, 2)[0])]
+        ou = next(o for plateforme, codage, o in tables if (plateforme, codage) == (3, 10))
+        groupes = [struct.unpack_from(">III", d, ou + 16 + 12 * k) for k in range(struct.unpack_from(">I", d, ou + 12)[0])]
+        lignes = b"".join(struct.pack(">III", ord(c), ord(c), next(g + ord(x) - a for a, b, g in groupes if a <= ord(x) <= b)) for c, x in sorted(signes.items()))
+        return struct.pack(">HHHHI", 0, 1, 3, 10, 12) + struct.pack(">HHIII", 12, 0, 16 + len(lignes), 0, len(signes)) + lignes
+
+    police_refaite(source, cible, {"cmap": cmap})
 
 
 def polices_d_essai(dossier):
@@ -4766,6 +4846,300 @@ def test_la_police_qu_un_element_nomme(tout, ecran, tmp_path):
     droit, penche, gras = chiffre("saisie"), chiffre("saisie_penchee"), chiffre("saisie_grasse")
     assert len(droit) > 40 and droit != penche and 0.8 * len(droit) < len(penche) < 1.25 * len(droit) and len(gras) > 1.1 * len(droit), (len(droit), len(penche), len(gras))
     assert polices_de("saisie_penchee")[1] == "seule.ttf (penchée)" and polices_de("saisie_grasse")[1] == "seule.ttf (épaissie)"
+
+
+def police_mesuree(source, cible, hhea, windows, typographiques=None):
+    """Une copie d'un fichier de police, aux mêmes lettres, qui annonce d'autres mesures, en unités de son cadratin :
+    l'ascendante, la descendante et l'interligne de sa table « hhea » ; dans sa table « OS/2 », l'ascendante et la descendante
+    de Windows (usWinAscent, usWinDescent), et, si on en dit, les mesures typographiques, qu'elle demande alors de prendre."""
+    with open(source, "rb") as f:
+        d = bytearray(f.read())
+    nombre, = struct.unpack_from(">H", d, 4)
+    tables = {d[12 + 16 * k:16 + 16 * k].decode(): struct.unpack_from(">I", d, 20 + 16 * k)[0] for k in range(nombre)}
+    struct.pack_into(">hhh", d, tables["hhea"] + 4, *hhea)
+    demande, = struct.unpack_from(">H", d, tables["OS/2"] + 62)
+    struct.pack_into(">H", d, tables["OS/2"] + 62, demande | 0x80 if typographiques else demande & ~0x80)
+    if typographiques:
+        struct.pack_into(">hhh", d, tables["OS/2"] + 68, *typographiques)
+    struct.pack_into(">HH", d, tables["OS/2"] + 74, *windows)
+    with open(cible, "wb") as f:
+        f.write(d)
+
+
+@a_l_ecran
+def test_les_mesures_d_une_police_sous_windows(tout, ecran, tmp_path):
+    """Une police annonce la hauteur de ses lignes à deux endroits. Dear ImGui lit la table « hhea » ; une page, sous Windows,
+    la table « OS/2 ». Segoe UI y dit deux fois la même chose, Consolas non — 1 fois son corps d'un côté, 1,17 de l'autre — :
+    vus sur un vrai Windows (30 décembre), les nombres étaient deux pixels trop haut dans leurs cases, et les lignes d'une
+    liste trop serrées. Ici, trois copies d'une police du poste aux mêmes lettres : l'étalon, qui dit partout les mesures de
+    Windows ; une qui les dit comme Consolas ; une qui les donne pour ses mesures typographiques et demande qu'on les prenne,
+    comme toute page le fait, où qu'elle soit. La fenêtre en dessine la même image, au point près, à deux échelles : champs,
+    glissière, barre, liste, textes de plusieurs lignes, tableur. Lue comme sous Linux, la deuxième les pose plus haut."""
+    if not os.path.exists(FIXE):
+        pytest.skip("ce poste n'a pas DejaVu Sans Mono, dont l'essai fait ses copies")
+    os.makedirs(tmp_path, exist_ok=True)
+    polices = {nom: str(tmp_path / f"{nom}.ttf") for nom in ("etalon", "consolas", "typographique")}
+    police_mesuree(FIXE, polices["etalon"], (1884, -514, 0), (1884, 514))
+    police_mesuree(FIXE, polices["consolas"], (1521, -527, 350), (1884, 514))
+    police_mesuree(FIXE, polices["typographique"], (1521, -527, 350), (2100, 700), (1884, -514, 0))
+    elements = [
+        {"id": "entier", "kind": "field", "var": "a_entier", "x": 20, "y": 90, "w": 150},
+        {"id": "v_entier", "kind": "field", "var": "s_entier", "x": 190, "y": 90, "w": 150},
+        {"id": "grand", "kind": "field", "var": "a_entier", "x": 360, "y": 90, "w": 150, "size": 22},
+        {"id": "reel", "kind": "slider", "var": "a_reel", "x": 530, "y": 90, "w": 150, "max": 10},
+        {"id": "v_reel", "kind": "bar", "var": "s_reel", "x": 700, "y": 90, "w": 180, "max": 10, "scale": True},
+        {"id": "debout", "kind": "tank", "var": "s_reel", "x": 770, "y": 160, "w": 110, "h": 180, "max": 10},
+        {"id": "notes", "kind": "text", "var": "a_notes", "x": 20, "y": 160, "w": 150, "lines": 3},
+        {"id": "v_notes", "kind": "text", "var": "s_notes", "x": 190, "y": 160, "w": 150, "lines": 3},
+        {"id": "serie", "kind": "list", "var": "s_serie", "x": 360, "y": 160, "w": 150, "h": 150, "digits": 2},
+        {"id": "points", "kind": "table", "var": "s_pts", "x": 530, "y": 160, "w": 220, "h": 150},
+        {"id": "couleur", "kind": "select", "var": "a_couleur", "x": 20, "y": 330, "w": 150, "size": 18},
+        {"id": "dico", "kind": "table", "var": "a_dico", "x": 190, "y": 330, "w": 320, "h": 150},
+        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 530, "y": 350, "w": 200, "h": 172},
+    ]
+    vue_ = vue_de(tout, elements)
+    scenario = "voir:v_entier=7\nvoir:v_reel~2.5\nvoir:cadran~40\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer"
+
+    def images(nom, police, env=None):
+        p = joue(ecran, tmp_path / nom, tout.exe, scenario, vue=vue_, env={"FILAIRE_BUREAU_POLICE_FIXE": polices[police], **(env or {})})
+        assert p.code == 0 and p.etat("un")["faces"]["mono"] == police + ".ttf", p.erreurs
+        return p.etat("un"), p.image("un"), p.image("deux")
+
+    etat, un, deux = images("etalon", "etalon")
+    for nom, police, env in (("consolas", "consolas", {"FILAIRE_BUREAU_MESURES": "windows"}), ("typographique", "typographique", None)):
+        autre, *vues = images(nom, police, env)
+        assert autre["items"] == etat["items"], nom
+        for attendue, vue__ in zip((un, deux), vues):
+            ecarts = [(k % un.l, k // un.l) for k in range(attendue.l * attendue.h) if attendue.pixel(k % attendue.l, k // attendue.l) != vue__.pixel(k % attendue.l, k // attendue.l)]
+            assert ecarts == [], (nom, len(ecarts), ecarts[:6])
+    # Lue comme sous Linux, celle de Consolas pose son « 7 » plus haut, dans la même case.
+    _, haut, _ = images("comme_linux", "consolas", {"FILAIRE_BUREAU_MESURES": "hhea"})
+
+    def lignes_d_encre(image):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"]["v_entier"]["rect"])
+        fond = image.pixel(x + largeur // 2, y + 24)
+        return [j for j in range(y + 22, y + hauteur - 3) if any(image.pixel(i, j) != fond for i in range(x + 4, x + 40))]
+
+    assert lignes_d_encre(un)[0] - lignes_d_encre(haut)[0] in (1, 2), (lignes_d_encre(un), lignes_d_encre(haut))
+
+
+@a_l_ecran
+def test_une_police_nommee_aux_mesures_de_windows(tout, ecran, tmp_path):
+    """Un élément qui nommait Calibri, Candara, Consolas, Constantia ou Corbel arrêtait la fenêtre à son ouverture, sous Windows
+    — vu le 30 décembre, sur le PC de l'utilisateur. Leurs lettres se décalent dans leur ligne (test précédent), et la police de
+    la fenêtre, qui leur prête les caractères qu'elles n'ont pas, se décale avec elles : Dear ImGui veut savoir pour quelle
+    taille ce décalage est dit, et arrête le programme quand on ne le dit pas. Ici, deux copies d'une police du poste, sous un
+    autre nom : l'étalon, qui dit partout les mêmes mesures, et une qui les dit comme Consolas. Elles font la même image, au
+    point près, à deux échelles : textes droits, penchés, épaissis, champ, lignes, liste, tableur, et un signe — « ※ » — que
+    seule la police de la fenêtre a."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai fait ses copies")
+    dossier = tmp_path / "polices"
+    os.makedirs(dossier, exist_ok=True)
+    for nom, hhea in (("etalon", (1884, -514, 0)), ("consolas", (1521, -527, 350))):
+        police_mesuree(FIXE, str(tmp_path / "mesuree.ttf"), hhea, (1884, 514))
+        police_renommee(str(tmp_path / "mesuree.ttf"), str(dossier / f"{nom}.ttf"), "Essai " + nom.capitalize())
+
+    def images(nom):
+        elements = [dict(e, font="Essai " + nom.capitalize()) for e in (
+            {"id": "droit", "kind": "label", "text": "※ Relevé 7", "x": 20, "y": 90, "size": 24, "bold": False},
+            {"id": "penche", "kind": "label", "text": "※ Relevé 7", "x": 240, "y": 90, "size": 24, "bold": False, "italic": True},
+            {"id": "epaissi", "kind": "label", "text": "※ Relevé 7", "x": 460, "y": 90, "size": 24},
+            {"id": "signe", "kind": "label", "text": "※", "x": 700, "y": 90, "size": 24, "bold": False},
+            {"id": "inconnu", "kind": "label", "text": "?", "x": 760, "y": 90, "size": 24, "bold": False},
+            {"id": "v_entier", "kind": "field", "var": "s_entier", "x": 20, "y": 150, "w": 150, "size": 22},
+            {"id": "a_entier", "kind": "field", "var": "a_entier", "x": 190, "y": 150, "w": 150},
+            {"id": "notes", "kind": "text", "var": "s_notes", "x": 360, "y": 150, "w": 150, "lines": 3},
+            {"id": "serie", "kind": "list", "var": "s_serie", "x": 530, "y": 150, "w": 150, "h": 150, "digits": 2},
+            {"id": "points", "kind": "table", "var": "s_pts", "x": 20, "y": 330, "w": 320, "h": 150},
+        )]
+        p = joue(ecran, tmp_path / nom, tout.exe, "voir:v_entier=7\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer", vue=vue_de(tout, elements),
+                 env={"FILAIRE_BUREAU_POLICES": str(dossier), "FILAIRE_BUREAU_POLICE": REGULIERES[0], "FILAIRE_BUREAU_MESURES": "windows"})
+        assert p.code == 0, p.erreurs
+        etat = p.etat("un")
+        assert {etat["looks"][e["id"]]["sans"].split(" ")[0] for e in elements} == {nom + ".ttf"}, etat["looks"]
+        return etat, p.image("un"), p.image("deux")
+
+    etat, *attendues = images("etalon")
+    autre, *vues = images("consolas")
+    assert autre["items"] == etat["items"]
+    for attendue, vue in zip(attendues, vues):
+        ecarts = [(k % vue.l, k // vue.l) for k in range(vue.l * vue.h) if attendue.pixel(k % vue.l, k // vue.l) != vue.pixel(k % vue.l, k // vue.l)]
+        assert ecarts == [], (len(ecarts), ecarts[:6])
+
+    # Le signe vient bien de l'autre police, et n'est pas celui qui tient la place d'un caractère inconnu.
+    def encre(nom):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"][nom]["rect"])
+        papier = vues[0].pixel(x + 40, y + hauteur + 4)
+        return {(i, j) for i in range(24) for j in range(hauteur) if vues[0].pixel(x + i, y + j) != papier}
+
+    assert len(encre("signe")) > 30 and encre("signe") != encre("inconnu"), (len(encre("signe")), len(encre("inconnu")))
+
+
+@a_l_ecran
+def test_un_signe_que_la_police_des_nombres_n_a_pas(tout, ecran, tmp_path):
+    """« ℓ/min », une unité : la police à chasse fixe de ce poste, DejaVu Sans Mono, n'a pas « ℓ », et celle de la fenêtre l'a.
+    Sous Windows, Cascadia Mono n'a ni le « ⁻ » de « s⁻¹ », ni l'espace fine insécable de « 1 234 » : sur le PC de l'utilisateur,
+    le 30 décembre, ils s'affichaient « � ». Une page prend un tel signe dans une autre police ; la fenêtre aussi, partout où elle
+    écrit dans celle-là : le nombre d'un réservoir et celui d'un bouton rotatif, un champ d'une ligne, un texte de plusieurs lignes,
+    une case de tableur qu'on écrit, un élément qui la demande (« mono », droit et penché) ou qui la nomme. L'étalon est un signe
+    qu'aucune des deux n'a : là où « ℓ » manquerait, l'image serait la même."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+
+    def image(nom, signe):
+        elements = [
+            {"id": "cuve", "kind": "tank", "var": "s_entier", "x": 20, "y": 90, "w": 120, "h": 200, "unit": signe + "/min"},
+            {"id": "bouton", "kind": "knob", "var": "a_pct", "x": 160, "y": 90, "w": 150, "h": 170, "min": 0, "max": 100, "unit": signe},
+            {"id": "mot", "kind": "text", "var": "a_mot", "x": 340, "y": 90, "w": 160},
+            {"id": "notes", "kind": "text", "var": "a_notes", "x": 340, "y": 160, "w": 160, "lines": 3},
+            {"id": "mots", "kind": "table", "var": "a_mots", "x": 530, "y": 90, "w": 200, "h": 170},
+            {"id": "droit", "kind": "label", "text": signe + " droit", "x": 20, "y": 320, "size": 22, "font": "mono", "bold": False},
+            {"id": "penche", "kind": "label", "text": signe + " penché", "x": 200, "y": 320, "size": 22, "font": "mono", "bold": False, "italic": True},
+            {"id": "nomme", "kind": "text", "var": "s_mot", "x": 340, "y": 300, "w": 160, "lines": 3, "font": "DejaVu Sans Mono"},
+            {"id": "libelle", "kind": "label", "text": signe, "x": 560, "y": 320, "size": 22, "bold": False},
+        ]
+        p = joue(ecran, tmp_path / nom, tout.exe, f"""
+            voir:nomme=été
+            clic:mot
+            touche:Ctrl+A
+            taper:{signe}
+            touche:Entrée
+            clic:notes
+            touche:Ctrl+A
+            taper:{signe}
+            touche:Tab
+            double:mots/1/0
+            touche:Ctrl+A
+            taper:{signe}
+            attendre:300
+            etat:a
+            capture:a
+            fermer
+        """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": REGULIERES[0]})
+        assert p.code == 0, p.erreurs
+        return p.etat("a"), p.image("a"), [e["id"] for e in elements]
+
+    (etat, avec, noms), (etalon, sans, _) = image("signe", "ℓ"), image("etalon", "漢")
+    assert etat["said"]["nomme"] == "ℓ" and etalon["said"]["nomme"] == "漢" and etat["faces"]["mono"] == "DejaVuSansMono.ttf", (etat["said"], etat["faces"])
+
+    def pareils(nom):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"][nom]["rect"])
+        return all(avec.pixel(i, j) == sans.pixel(i, j) for j in range(y, y + hauteur) for i in range(x, x + largeur))
+
+    assert [nom for nom in noms if pareils(nom)] == []
+
+
+@a_l_ecran
+def test_un_emoji(tout, ecran, tmp_path):
+    """« 😀 » ne tient pas sur seize bits, la taille d'office d'un caractère de Dear ImGui : tapé ou collé dans un champ, il y
+    devenait « � », dans la valeur même que reçoit le diagramme, et un libellé ne le dessinait pas, dans une police qui l'a. Tapé
+    dans un champ, copié de là dans un texte de plusieurs lignes, tapé dans une case de tableur : il arrive entier. Dessiné si la
+    police du poste l'a — DejaVu Sans a « 😀 », pas « 🌡 », qui a l'aspect d'un signe absent et garde sa valeur."""
+    if not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+    signes = {"present": "😀", "inconnu": "🌡", "absent": "漢"}
+    elements = [
+        {"id": "mot", "kind": "text", "var": "a_mot", "x": 20, "y": 90, "w": 200},
+        {"id": "lu", "kind": "text", "var": "s_mot", "x": 240, "y": 90, "w": 200},
+        {"id": "notes", "kind": "text", "var": "a_notes", "x": 20, "y": 160, "w": 200, "lines": 3},
+        {"id": "lues", "kind": "text", "var": "s_notes", "x": 240, "y": 160, "w": 200, "lines": 3},
+        {"id": "mots", "kind": "table", "var": "a_mots", "x": 460, "y": 90, "w": 200, "h": 170},
+    ] + [{"id": nom, "kind": "label", "text": signe, "x": 20 + 100 * k, "y": 320, "size": 30, "bold": False} for k, (nom, signe) in enumerate(signes.items())]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:lu=été
+        clic:mot
+        touche:Ctrl+A
+        taper:été 😀 🌡
+        touche:Entrée
+        voir:lu=été 😀 🌡
+        touche:Ctrl+A
+        touche:Ctrl+C
+        clic:notes
+        touche:Ctrl+A
+        touche:Ctrl+V
+        touche:Tab
+        voir:lues=été 😀 🌡
+        double:mots/1/0
+        touche:Ctrl+A
+        taper:😀
+        touche:Entrée
+        attendre:300
+        etat:a
+        capture:a
+        fermer
+    """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": REGULIERES[0]})
+    assert p.code == 0 and 'mots = ["un","😀","trois"]' in p.erreurs, p.erreurs
+    image, papier = p.image("a"), p.image("a").pixel(4, 300)
+    encre = {nom: {(i, j) for i in range(60) for j in range(50) if image.pixel(20 + 100 * k + i, 320 + j) != papier} for k, nom in enumerate(signes)}
+    assert len(encre["absent"]) > 40 and encre["inconnu"] == encre["absent"] and encre["present"] != encre["absent"], {n: len(x) for n, x in encre.items()}
+
+
+@a_l_ecran
+def test_ce_qui_ne_se_dessine_pas(tout, ecran, tmp_path):
+    """« ⚠️ », comme le clavier d'émojis de Windows l'écrit, est un triangle suivi d'un caractère invisible ; un texte copié d'une
+    page peut porter un joint, une marque de sens, une césure facultative. Une page n'en montre rien, même dans une police qui les
+    dessine ; la fenêtre mettait « � » à leur place, ou les dessinait — vu sur le PC de l'utilisateur, le 30 décembre. Et une
+    espace que sa police n'a pas ne se prend pas dans une autre, aux lettres plus larges : la fine insécable de « 1 234 » vaut
+    la moitié de l'espace de la police, celle des chiffres leur largeur, les autres la part du corps que dit Unicode. La teinte
+    d'un émoji, qu'une page mêle à l'émoji, ne s'y voit pas non plus : la fenêtre n'a pas ses couleurs.
+
+    Les deux polices d'ici n'ont que l'ASCII et trois de ces caractères, qu'elles dessinent, comme Segoe UI les siens. Un texte
+    qui porte tout cela et le même sans rien font la même image, au point près et à deux tons : libellé, bouton, champ, texte de
+    plusieurs lignes, case de tableur. La valeur, elle, garde ce qu'on y a tapé. Les largeurs sont celles qu'une page de
+    Chromium donne à ces mêmes polices."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai fait ses copies")
+    signes = {**{chr(c): chr(c) for c in range(32, 127)}, "\u200d": "+", "\u200e": "|", "\u00ad": "-"}
+    police_aux_signes(REGULIERES[0], str(tmp_path / "nue.ttf"), signes)
+    police_aux_signes(FIXE, str(tmp_path / "nue_fixe.ttf"), signes)
+    porte = "!\ufe0f a\u200bb\u200dc\u2060d\ufeffe\u00adf\u200eg\U0001f3fdh"
+    # Deux façons de faire la même largeur : deux fines et une espace, cinq cinquièmes et un cadratin… ; en chasse fixe, celle
+    # d'un chiffre ou d'un point.
+    espaces = [("\u202f" * 2, " "), ("\u2009" * 5, "\u2003"), ("\u200a" * 8, "\u2002"), ("\u2006" * 3, "\u2005" * 2), ("\u2004" * 3, "\u3000"), ("\u205f" * 9, "\u2001" * 2),
+               ("\u2007\u2008", "  ")]
+
+    def image(nom, texte, cote):
+        elements = [
+            {"id": "libelle", "kind": "label", "text": texte, "x": 20, "y": 90, "size": 22, "bold": False},
+            {"id": "gras", "kind": "label", "text": texte, "x": 240, "y": 90, "size": 22},
+            {"id": "chiffres", "kind": "label", "text": texte, "x": 460, "y": 90, "size": 22, "font": "mono", "bold": False},
+            {"id": "bouton", "kind": "button", "var": "a_marche", "text": texte, "x": 680, "y": 90, "w": 180},
+            {"id": "mot", "kind": "text", "var": "a_mot", "x": 20, "y": 150, "w": 200},
+            {"id": "notes", "kind": "text", "var": "a_notes", "x": 240, "y": 150, "w": 200, "lines": 3},
+            {"id": "mots", "kind": "table", "var": "a_mots", "x": 460, "y": 150, "w": 200, "h": 170},
+        ] + [{"id": f"espace{k}", "kind": "label", "text": "1" + paire[cote] + "2", "x": 20 + 120 * k, "y": 360, "size": 30, "font": "mono" if k == 6 else "sans", "bold": False} for k, paire in enumerate(espaces)]
+        elements += [{"id": "accoles", "kind": "label", "text": "12", "x": 20, "y": 420, "size": 30, "bold": False}, {"id": "cadratin", "kind": "label", "text": "1\u20032", "x": 160, "y": 420, "size": 30, "bold": False}]
+        p = joue(ecran, tmp_path / nom, tout.exe, f"""
+            attendre:300
+            clic:mot
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Entrée
+            clic:notes
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Tab
+            double:mots/1/0
+            touche:Ctrl+A
+            taper:{texte}
+            touche:Entrée
+            attendre:300
+            etat:a
+            capture:a
+            fermer
+        """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": str(tmp_path / "nue.ttf"), "FILAIRE_BUREAU_POLICE_GRAS": str(tmp_path / "nue.ttf"), "FILAIRE_BUREAU_POLICE_FIXE": str(tmp_path / "nue_fixe.ttf")})
+        assert p.code == 0, p.erreurs
+        return p.etat("a"), p.image("a")
+
+    (etat, avec), (nu, sans) = image("avec", porte, 0), image("sans", "! abcdefgh", 1)
+    assert etat["said"]["mot"] == porte and etat["said"]["notes"] == porte and nu["said"]["mot"] == "! abcdefgh" and etat["faces"]["mono"] == "nue_fixe.ttf", (etat["said"], etat["faces"])
+    points = [(x, y, avec.pixel(x, y), sans.pixel(x, y)) for y in range(avec.h) for x in range(avec.l)]
+    ecarts = [p for p in points if max(abs(a - b) for a, b in zip(p[2], p[3])) > 2]
+    assert ecarts == [], (len(ecarts), ecarts[:6])
+    papier = avec.pixel(4, 410)
+    fin = {x: max(i for i in range(100) if any(avec.pixel(x + i, j) != papier for j in range(420, 460))) for x in (20, 160)}
+    assert abs(fin[160] - fin[20] - 30) <= 1, fin   # un cadratin : le corps, trente points
 
 
 # ----------------------------------------------------------------------------------------------------------------------

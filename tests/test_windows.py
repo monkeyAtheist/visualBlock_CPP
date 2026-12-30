@@ -54,7 +54,7 @@ from test_methodes import FENETRE, banc as banc_des_methodes
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
-from test_vue_bureau import (OBJETS, REGULIERES, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+from test_vue_bureau import (OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
@@ -576,7 +576,10 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
 
     Les polices : un élément qui nomme la sienne (« font ») la reçoit des dossiers de polices de Windows — celui du
     système, %WINDIR%\\Fonts, et celui que l'utilisateur garnit, %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts — et du dossier
-    que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine.
+    que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine. Et une police qui n'est
+    dans aucun, que Windows montre pourtant aux programmes — sous Windows 11, Cascadia Mono, que le Terminal garde chez lui ;
+    ici, une de celles de la machine, que Wine montre aux siens — est trouvée par DirectWrite. De même celle des nombres, dans
+    l'ordre de la page : Cascadia Mono, Cascadia Code, puis Consolas.
 
     Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
     titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
@@ -661,6 +664,24 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     assert (b["window"]["x"], b["window"]["y"], b["ended"]) == (a["window"]["x"], a["window"]["y"], False)
     assert (fin["ended"], fin["window"]["win32"]["closeGreyed"], fin["window"]["win32"]["moveInMenu"]) == (True, False, False)
 
+    # La fenêtre passe sur un écran d'une autre échelle (tests/test_vue_bureau.py) : le pilote lui envoie les deux messages que
+    # Windows lui enverrait. Wine, qui ne connaît qu'une échelle, ne les envoie pas ; et le cadre qu'il dessine n'en change pas :
+    # la taille n'est juste qu'à ce cadre près. Une fenêtre de taille fixe l'a au pixel près ; agrandie, elle le reste.
+    for nom, marge, options in (("echelle", 12, {}), ("echelle_fixe", 0, {"resizable": False, "movable": False})):
+        code, sortie, _, erreurs, dossier = joue(nom, "voir:gain=3\nattendre:200\netat:a.json\necran:1.25\nattendre:200\netat:b.json\necran:1\nattendre:200\netat:c.json\nfermer", **options)
+        assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+        a, b, c = (releve(dossier, x) for x in "abc")
+        assert [(e["window"]["w"], e["window"]["h"], e["screenScale"], e["scale"]) for e in (a, c)] == [(500, 380, 1, 1)] * 2, (nom, a["window"], c["window"])
+        assert (b["window"]["w"], b["window"]["h"]) == pytest.approx((625, 475), abs=marge) and b["screenScale"] == 1.25 and b["scale"] == pytest.approx(1.25, abs=0.03), (nom, b["window"])
+    code, sortie, _, erreurs, dossier = joue("echelle_agrandie", "voir:gain=3\nattendre:200\netat:a.json\necran:1.5\nattendre:200\netat:b.json\nfermer", start="maximized")
+    a, b = releve(dossier, "a"), releve(dossier, "b")
+    assert code == 0 and a["window"]["maximized"] is True and b["window"] == a["window"] and (a["screenScale"], b["screenScale"]) == (1, 1.5), (a["window"], b["window"])
+    # Rendue ensuite à sa taille : celle qu'elle avait sur l'autre écran, à l'échelle de celui-ci.
+    code, sortie, _, erreurs, dossier = joue("echelle_rendue", "voir:gain=3\nattendre:200\nagrandir\nattendre:300\necran:1.25\nattendre:200\netat:a.json\nrendre\nattendre:900\netat:b.json\nfermer")
+    a, b = releve(dossier, "a"), releve(dossier, "b")
+    assert code == 0 and "scénario" not in erreurs and (a["window"]["maximized"], b["window"]["maximized"]) == (True, False), (a["window"], b["window"], erreurs)
+    assert (b["window"]["w"], b["window"]["h"]) == pytest.approx((625, 475), abs=12) and b["screenScale"] == 1.25, b["window"]
+
     # Une autre vue pour le même programme : un panneau, des onglets, une barre de menus (tests/test_vue_bureau.py en joue le
     # reste). L'intérieur du panneau, un onglet changé d'un clic, un menu déroulé dont un article mène à l'autre écran.
     de = {e["id"]: e for e in decrite["items"]}
@@ -715,7 +736,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         police_renommee(source, os.path.join(systeme, "essai-systeme.ttf"), "Essai Système")
         police_renommee(source, os.path.join(perso, "essai-perso.ttf"), "Essai Perso")
         police_renommee(source, str(ajoute / ajoutee), "Essai Ajoutée")
-        nommees = {"titre": {"font": "Essai Système", "italic": True}, "produit": {"font": "essai perso"}, "seuil": {"font": "Inconnue de tous, 'Essai Ajoutée'"}}
+        nommees = {"titre": {"font": "Essai Système", "italic": True}, "produit": {"font": "essai perso"}, "seuil": {"font": "Inconnue de tous, 'Essai Ajoutée'"}, "gain": {"font": "dejavu serif"}}
         code, sortie, reglages, erreurs, dossier = joue("polices", "voir:gain=3\nattendre:200\netat:a.json\nfermer",
                                                        milieu={"FILAIRE_BUREAU_POLICES": windows(str(ajoute)), **({"LC_ALL": "C.UTF-8"} if accent else {})},
                                                        items=[dict(e, **nommees.get(e["id"], {})) for e in decrite["items"]])
@@ -723,6 +744,29 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         vues = {nom: releve(dossier, "a")["looks"][nom] for nom in nommees}
         # Le titre, gras d'office et penché : la seule face de sa famille, épaissie et penchée faute de mieux.
         assert vues["titre"]["title"] == "essai-systeme.ttf (penchée) (épaissie)" and vues["produit"]["sans"] == "essai-perso.ttf" and vues["seuil"]["sans"] == ajoutee, vues
+        # Celle que Wine tient de la machine : dans aucun de ces dossiers, DirectWrite dit où elle est.
+        if os.path.exists("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"):
+            assert not any("serif" in f.lower() for d in (systeme, perso, str(ajoute)) for f in os.listdir(d))
+            assert vues["gain"]["sans"] == "DejaVuSerif.ttf" and vues["gain"]["title"].startswith("DejaVuSerif"), vues["gain"]
+        # Les nombres : Consolas, du dossier du système ; Cascadia Code, puis Cascadia Mono, inscrites au registre sous un
+        # chemin d'ailleurs, passent chacune devant ce qui la précède ici.
+        inscrites = "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"
+        ailleurs = tmp_path / "terminal"
+        ailleurs.mkdir()
+        police_renommee(source, os.path.join(systeme, "consola.ttf"), "Consolas")
+        chasse_fixe = []
+        for famille, fichier in ((None, "consola.ttf"), ("Cascadia Code", "code.ttf"), ("Cascadia Mono", "mono.ttf")):
+            if famille:
+                police_renommee(source, str(ailleurs / fichier), famille)
+                code, _, erreurs = wine(env, "reg", "add", inscrites, "/v", famille + " (TrueType)", "/t", "REG_SZ", "/d", windows(str(ailleurs / fichier)), "/f")
+                assert code == 0, erreurs
+            code, sortie, _, erreurs, dossier = joue("nombres_" + fichier[:-4], "voir:gain=3\nattendre:200\netat:a.json\nfermer")
+            assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+            chasse_fixe.append(releve(dossier, "a")["faces"]["mono"])
+        assert chasse_fixe == ["consola.ttf", "code.ttf", "mono.ttf"]
+        for famille in ("Cascadia Code", "Cascadia Mono"):
+            wine(env, "reg", "delete", inscrites, "/v", famille + " (TrueType)", "/f")
+        os.remove(os.path.join(systeme, "consola.ttf"))
 
     # Un geste appelle le VI de rappel de sa commande (tests/test_vue_bureau.py, test_les_vi_de_rappel : le même projet), et
     # « Quitter l'IHM », dans l'un d'eux, finit « Exécuter l'IHM » : le programme se termine avec sa fenêtre.
@@ -815,8 +859,19 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
             p.kill()
 
 
+@pytest.fixture(scope="module")
+def tableurs(tmp_path_factory, outil):
+    """Le projet de tests/test_vue_bureau_tableur.py dans sa fenêtre de bureau, compilé une fois : l'environnement où il
+    s'exécute, son dossier, son exécutable."""
+    racine = tmp_path_factory.mktemp("tableurs")
+    vue(projet(racine, {"Main": diagramme()}, types=TYPES, nom="Tableurs"), {"format": 8, "window": {"title": "Relevé", "w": 760, "h": 520, "stop": "arrêter", "kind": "desktop"}, "items": TABLEURS + [FAIT] + AUTRES}, {})
+    code, out = filaire(outil, "build", "Tableurs", cwd=racine, delai=1200)
+    assert code == 0, out[-3000:]
+    return outil[1], str(racine / "Tableurs"), str(racine / "Tableurs" / "build" / "bin" / "Tableurs.exe")
+
+
 @a_l_ecran
-def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
+def test_un_tableur_et_un_arbre_de_bureau(tmp_path, tableurs, ecran):
     """Un tableur et un arbre dans une fenêtre de bureau, sous Windows : le programme et les gestes de
     tests/test_vue_bureau_tableur.py, qui en joue le reste. On y règle une case, un choix dans sa liste ; on copie des cases
     et on les colle ailleurs, par le presse-papiers de Windows ; on choisit une branche.
@@ -824,15 +879,11 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
     Deux réglages de Windows, lus dans son registre : la virgule décimale — les nombres copiés la prennent, et se
     recollent — et le temps que laisse un double-clic. Deux clics à 0,7 s l'un de l'autre n'ouvrent pas de saisie quand
     Windows laisse 0,5 s ; ils en ouvrent une quand l'utilisateur a réglé 1,2 s."""
-    _, env = outil
-    vue(projet(tmp_path, {"Main": diagramme()}, types=TYPES, nom="Tableurs"), {"format": 8, "window": {"title": "Relevé", "w": 760, "h": 520, "stop": "arrêter", "kind": "desktop"}, "items": TABLEURS + [FAIT] + AUTRES}, {})
-    code, out = filaire(outil, "build", "Tableurs", cwd=tmp_path, delai=1200)
-    assert code == 0, out[-3000:]
-    exe = str(tmp_path / "Tableurs" / "build" / "bin" / "Tableurs.exe")
+    env, projet_, exe = tableurs
     texte_ = {"id": "texte", "kind": "text", "var": "texte", "x": 260, "y": 330, "w": 220, "h": 100, "lines": 3}
     plan = {"id": "plan", "kind": "tree", "var": "choix", "x": 500, "y": 10, "w": 240, "h": 180, "nodes": ARBRE}
     nom = {"id": "nom", "kind": "field", "var": "luchoix", "x": 260, "y": 460, "w": 200}
-    decrite = {**vue_json(str(tmp_path / "Tableurs")), "items": [*[e for e in TABLEURS if e["id"] in ("voies", "lues", "grille", "chemins")], texte_, plan, nom, FAIT]}
+    decrite = {**vue_json(projet_), "items": [*[e for e in TABLEURS if e["id"] in ("voies", "lues", "grille", "chemins")], texte_, plan, nom, FAIT]}
     scenario = """
         voir:fait=0
         etat:depart.json
@@ -888,6 +939,52 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
         assert lignes(ecrit, "chemins") == [["un"], ["deux"]] and (saisie(lent, "voies") is not None) == (delai == "1200"), (delai, lent["tables"]["voies"])
     for cle, valeur in (("International", "sDecimal"), ("Mouse", "DoubleClickSpeed")):
         wine(env, "reg", "delete", "HKCU\\Control Panel\\" + cle, "/v", valeur, "/f")
+
+
+@a_l_ecran
+def test_une_fenetre_de_bureau_ne_tourne_pas_a_vide(tmp_path, tableurs, ecran):
+    """D'une image à la suivante, la fenêtre attend, et ne fait rien d'autre. Sous Windows, SDL compte ses attentes en
+    millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passait à tourner à vide — treize mille tours par
+    seconde pour soixante images, sur le PC de l'utilisateur, le 30 décembre ; ici, quatre à cinq par image au lieu de deux."""
+    env, _, exe = tableurs
+    (tmp_path / "scenario.txt").write_text("voir:fait=-1\n" + "exposer\nattendre:1\n" * 60 + "fermer", encoding="utf-8")
+    code, _, erreurs = wine(env, exe, cwd=tmp_path, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt", FILAIRE_BUREAU_CHRONO="1")
+    images, tours = (int(x) for x in re.search(r"IHM : (\d+) images et (\d+) tours de boucle", erreurs).groups())
+    assert code == 0 and "scénario" not in erreurs and images > 100 and tours < 3 * images, erreurs
+
+
+@a_l_ecran
+def test_une_fenetre_de_bureau_prend_un_signe_ailleurs(tmp_path, tableurs, ecran):
+    """Un signe que Cascadia Mono n'a pas — le « ⁻ » de « s⁻¹ », une espace fine — se prend, sous Windows, dans Consolas, puis
+    dans la police de la fenêtre, puis dans Segoe UI Symbol (tests/test_vue_bureau.py,
+    test_un_signe_que_la_police_des_nombres_n_a_pas, pour le reste). Ici, trois polices de la machine tiennent leur place, dans
+    le dossier de polices de Windows : la première n'a ni « ℓ », ni « ⤀ » ; la deuxième a « ℓ » ; la troisième, « ⤀ ». Aucune
+    n'a « 漢 », qui montre ce qui s'écrit à la place d'un signe absent."""
+    env, projet_, exe = tableurs
+    dejavu = [f"/usr/share/fonts/truetype/dejavu/{x}.ttf" for x in ("DejaVuSansMono", "DejaVuSans", "DejaVuSerif")]
+    if not all(os.path.exists(x) for x in dejavu):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+    polices = os.path.join(env["WINEPREFIX"], "drive_c", "windows", "Fonts")
+    os.makedirs(polices, exist_ok=True)
+    signes = {"consolas": "ℓ", "symboles": "⤀", "absent": "漢"}
+    decrite = {**vue_json(projet_), "items": [{"id": nom, "kind": "label", "x": 20 + 100 * k, "y": 20, "text": signe, "size": 30, "font": "mono", "bold": False} for k, (nom, signe) in enumerate(signes.items())]}
+    (tmp_path / "vue.json").write_text(json.dumps(decrite, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "scenario.txt").write_text("attendre:500\netat:a.json\ncapture:a.bmp\nfermer", encoding="utf-8")
+    copies = [os.path.join(polices, x) for x in ("CascadiaMono.ttf", "consola.ttf", "seguisym.ttf")]
+    assert not any(os.path.exists(x) for x in copies)
+    try:
+        for source, copie in zip(dejavu, copies):
+            shutil.copyfile(source, copie)
+        code, _, erreurs = wine(env, exe, cwd=tmp_path, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt", FILAIRE_BUREAU_VUE="vue.json")
+    finally:
+        for copie in copies:
+            if os.path.exists(copie):
+                os.remove(copie)
+    assert code == 0 and "scénario" not in erreurs, erreurs
+    etat, image = releve(tmp_path, "a"), Image(str(tmp_path / "a.bmp"))
+    papier = image.pixel(2, 2)
+    encre = {nom: frozenset((i, j) for i in range(60) for j in range(60) if image.pixel(20 + 100 * k + i, 10 + j) != papier) for k, nom in enumerate(signes)}
+    assert etat["faces"]["mono"] == "CascadiaMono.ttf" and all(len(x) > 40 for x in encre.values()) and len(set(encre.values())) == 3, (etat["faces"], {n: len(x) for n, x in encre.items()})
 
 
 def test_bibliotheque_windows(tmp_path, outil):

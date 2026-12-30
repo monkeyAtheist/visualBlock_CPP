@@ -5816,7 +5816,8 @@ private:
     bool reaches(const std::string& from, const std::string& target)
     {
         std::set<std::string> seen;
-        std::vector<std::string> pending{from};
+        std::vector<std::string> pending;
+        pending.push_back(from);   // et non « pending{from} » : g++ 16 avertit, à tort, d'un texte rendu qui n'est pas du tas
         while (!pending.empty()) {
             const std::string at = pending.back();
             pending.pop_back();

@@ -15,7 +15,7 @@ GXX = "x86_64-w64-mingw32-g++"
 TIERS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tiers")
 IMGUI = ["imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp", "backends/imgui_impl_sdlrenderer3.cpp"]
 BUREAU = ["-DIMGUI_DISABLE_DEMO_WINDOWS", "-DIMGUI_DISABLE_DEBUG_TOOLS", "-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS", "-DIMGUI_DISABLE_WIN32_FUNCTIONS",
-          "-isystem", os.path.join(TIERS, "imgui"), "-isystem", os.path.join(TIERS, "imgui", "backends"), "-isystem", os.path.join(TIERS, "sdl3", "include")]
+          "-DIMGUI_USE_WCHAR32", "-isystem", os.path.join(TIERS, "imgui"), "-isystem", os.path.join(TIERS, "imgui", "backends"), "-isystem", os.path.join(TIERS, "sdl3", "include")]
 SDL = [os.path.join(TIERS, "sdl3", "mingw-x86_64", "libSDL3.a"), "-lkernel32", "-luser32", "-lgdi32", "-lwinmm", "-limm32", "-lole32", "-loleaut32", "-lversion", "-luuid",
        "-ladvapi32", "-lsetupapi", "-lshell32"]
 

@@ -4587,7 +4587,7 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         s += ")\n";
         s += "target_include_directories(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/imgui\" \"${FILAIRE_TIERS}/imgui/backends\" \"${FILAIRE_TIERS}/sdl3/include\")\n";
         s += "target_compile_definitions(" + gen.exeName +
-             " PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_WIN32_FUNCTIONS)\n";
+             " PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_USE_WCHAR32)\n";
         s += "# SDL3 : celle que nomme FILAIRE_SDL ; sinon celle que Filaire livre pour MinGW-w64 ; ailleurs, celle du dossier si elle y\n";
         s += "# est, sinon celle du système. Ce qu'une SDL3 statique demande au système la suit.\n";
         s += "#   cmake -S . -B out -DFILAIRE_TIERS=… -DFILAIRE_SDL=<chemin>/libSDL3.a\n";
