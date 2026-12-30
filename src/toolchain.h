@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "json.h"
+#include "options.h"
 #include "process.h"
 #include "util.h"
 
@@ -48,7 +49,7 @@ struct BuildRequest {
     std::string exeName;                    // sans extension
     std::string output = "exe";             // « exe », « dll » ou « lib » : un programme, une DLL, une bibliothèque statique
     bool debug = false;
-    std::string standard = "c++17";         // norme du C++ du projet : « c++17 » ou « c++20 » (0.28)
+    std::string standard = "c++17";         // norme du C++ du projet : « c++17 », « c++20 »… (0.28)
     bool conformingPreprocessor = false;    // MSVC : /Zc:preprocessor, pour les macros variadiques (0.28)
     bool threads = false;                   // le projet a des tâches (0.29) : -pthread, hors de Windows
     bool instruments = false;               // il parle à des instruments (0.30) : -lws2_32 sous Windows, -ldl ailleurs
@@ -61,6 +62,13 @@ struct BuildRequest {
     bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
     DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3
+    // --- Les options du projet (options.h) : prepareBuild les pose, leurs chemins vus de buildDir ---
+    bool plain = false;                     // un projet textuel : rien de ce que demande le code généré (-fwrapv, FL_DEBUG)
+    std::string cstandard = "c11";          // la norme de ses fichiers C
+    CompileOptions options;                 // ses choix et ses listes pour ce mode
+    bool windowed = false;                  // il se dit sans console, sans qu'une IHM le demande (MSVC : /SUBSYSTEM:WINDOWS)
+    std::string resources;                  // « gen/ressources.rc », son icône et sa version, sous Windows ; vide : aucune
+    std::vector<std::string> resourceFiles; // ce que ce fichier lit : « gen/icone.ico »
 };
 
 // Une étape d'une compilation : un source vers son objet.
@@ -68,6 +76,7 @@ struct CompileStep {
     Command command;
     std::string source;   // relatif au dossier de build : « gen/vi_Main.cpp », « ../blocs/filtre.cpp »
     std::string object;   // de même : « obj/release/vi_Main.o »
+    std::vector<std::string> reads;   // ce qu'elle lit sans l'inclure : l'icône d'un fichier de ressources
     // Un source d'une bibliothèque tierce (Dear ImGui), le même pour tous les projets : son objet est gardé dans le cache
     // du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a changé.
     bool shared = false;
@@ -85,9 +94,10 @@ struct CompilePlan {
     // Ce qui empêche de compiler, quand rien ne peut l'être : la fenêtre de bureau avec un compilateur qui n'a pas sa
     // SDL3, ou sans le dossier « tiers ». La compilation le rend sans rien lancer (Compilation::run).
     std::string error;
-    // Les fichiers que l'édition de liens lit hors du projet (la bibliothèque SDL3) : leur contenu compte dans l'empreinte
-    // de la compilation.
+    // Les fichiers que l'édition de liens lit hors du projet (la bibliothèque SDL3, celles que nomment ses options), en
+    // entier : leur contenu compte dans l'empreinte de la compilation.
     std::vector<std::string> libraries;
+    std::vector<std::string> notes;   // ce qu'il faut dire avant de compiler : l'icône que rien ici ne sait poser
     bool whole() const { return objects.empty(); }
 };
 

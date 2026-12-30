@@ -11,10 +11,12 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 #include "analysis.h"
 #include "app.h"
@@ -24,6 +26,7 @@
 #include "http.h"
 #include "instrument_console.h"
 #include "instruments.h"
+#include "launch.h"
 #include "process.h"
 #include "resources.h"
 #include "toolchain.h"
@@ -186,6 +189,16 @@ private:
     bool browserGone_ = false;
 };
 
+// Ce qu'on demande à une tâche.
+struct JobOrder {
+    bool run = false;     // lancer le programme, une fois compilé
+    bool force = false;   // recompiler même si rien n'a changé depuis la dernière compilation (0.34.1)
+    std::optional<std::vector<std::string>> args;            // la ligne de commande, à la place de celle du projet
+    std::vector<std::pair<std::string, std::string>> env;    // des variables d'environnement de plus, pour le programme
+    // Relire le projet, après ses étapes d'avant la compilation (prepareAgain).
+    std::function<bool(PreparedBuild&, std::string&)> again;
+};
+
 class JobRunner {
 public:
     ~JobRunner()
@@ -207,9 +220,7 @@ public:
         return id_;
     }
 
-    // force : recompiler même si rien n'a changé depuis la dernière compilation (0.34.1).
-    int start(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+    int start(const PreparedBuild& build, const Toolchain& toolchain, const JobOrder& order)
     {
         if (thread_.joinable()) thread_.join();   // la tâche précédente est terminée
         int id;
@@ -229,7 +240,7 @@ public:
             diagnostics_ = Json::array();
             id = ++id_;
         }
-        thread_ = std::thread([this, build, toolchain, run, args, runDir, force] { work(build, toolchain, run, args, runDir, force); });
+        thread_ = std::thread([this, build, toolchain, order] { work(build, toolchain, order); });
         return id;
     }
 
@@ -369,43 +380,88 @@ private:
         return true;
     }
 
-    void work(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+    // Ce que la compilation et les étapes du projet disent, dans la console. carry : la fin d'un morceau peut couper un
+    // caractère en deux.
+    CompileSink console(std::string& carry)
+    {
+        CompileSink sink;
+        sink.command = [this](const std::string& text) { add("cmd", text); };
+        sink.note = [this](const std::string& text) { add("info", text); };
+        sink.output = [this, &carry](const std::string& text) {
+            std::string chunk = carry + text;
+            carry = takeIncompleteUtf8Tail(chunk);
+            add("out", chunk);
+        };
+        return sink;
+    }
+
+    // Une compilation que « Arrêter » peut arrêter, le temps qu'elle travaille.
+    CompileResult compiling(const std::function<CompileResult(Compilation&, const CompileSink&)>& what)
+    {
+        const std::shared_ptr<Compilation> compilation = std::make_shared<Compilation>();
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            compilation_ = compilation;
+            if (cancelled_) compilation->cancel();
+        }
+        std::string carry;
+        const CompileResult result = what(*compilation, console(carry));
+        add("out", carry);
+        std::lock_guard<std::mutex> lock(mu_);
+        compilation_.reset();
+        return result;
+    }
+
+    // Les étapes du projet, avant ou après la compilation. Faux si l'une échoue, ou si on les arrête : la tâche est finie.
+    bool steps(const std::vector<std::string>& commands, const std::string& when, const Toolchain& toolchain, const PreparedBuild& build)
+    {
+        if (commands.empty()) return true;
+        add("info", "Étapes d'" + when + " la compilation…");
+        const CompileResult result = compiling([&](Compilation& compilation, const CompileSink& sink) { return compilation.steps(commands, toolchain, build, sink); });
+        if (cancelled()) {
+            add("err", "Compilation arrêtée.");
+            finish(false, -1);
+        } else if (!result.started) {
+            add("err", "Erreur : " + result.error + ".");
+            finish(false, -1);
+        } else if (result.code != 0) {
+            add("err", "Une étape d'" + when + " la compilation a échoué (code " + std::to_string(result.code) + ").");
+            finish(false, result.code);
+        } else {
+            return true;
+        }
+        return false;
+    }
+
+    void work(PreparedBuild build, const Toolchain& toolchain, const JobOrder& order)
     {
         const auto t0 = std::chrono::steady_clock::now();
+        if (!build.before.empty()) {
+            if (!steps(build.before, "avant", toolchain, build)) return;
+            PreparedBuild again;
+            std::string err;
+            if (order.again && !order.again(again, err)) {
+                add("err", "Erreur : " + err);
+                finish(false, -1);
+                return;
+            }
+            if (order.again) build = std::move(again);
+        }
         const CompilePlan plan = compilePlan(toolchain, build.request);
         int code = 0;
         std::string said;
         // Rien n'a changé depuis la dernière compilation réussie (0.34.1) : l'exécutable est celui qu'elle
         // referait. Ce que le compilateur avait dit alors (ses avertissements) est rendu aux blocs de même.
         const std::string fingerprint = buildFingerprint(build, toolchain, plan);
-        const bool fresh = !force && buildUpToDate(build, fingerprint, said);
+        const bool fresh = !order.force && buildUpToDate(build, fingerprint, said);
         bool compiled = true;
         if (!fresh) {
             forgetBuild(build);
             add("info", "Compilation avec " + toolchain.name + "…");
+            for (const std::vector<std::string>* notes : {&std::as_const(build).notes, &plan.notes})
+                for (const std::string& note : *notes) add("warn", note);
             // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
-            std::string carry;   // la fin d'un morceau peut couper un caractère en deux
-            CompileSink sink;
-            sink.command = [this](const std::string& text) { add("cmd", text); };
-            sink.note = [this](const std::string& text) { add("info", text); };
-            sink.output = [this, &carry](const std::string& text) {
-                std::string chunk = carry + text;
-                carry = takeIncompleteUtf8Tail(chunk);
-                add("out", chunk);
-            };
-            const std::shared_ptr<Compilation> compilation = std::make_shared<Compilation>();
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                compilation_ = compilation;
-                if (cancelled_) compilation->cancel();
-            }
-            const CompileResult result = compilation->run(toolchain, build, plan, force, sink);
-            add("out", carry);
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                compilation_.reset();
-            }
+            const CompileResult result = compiling([&](Compilation& compilation, const CompileSink& sink) { return compilation.run(toolchain, build, plan, order.force, sink); });
             said = result.output;
             code = result.code;
             compiled = result.started;
@@ -442,31 +498,49 @@ private:
         }
         if (fresh) {
             add("ok", "Déjà compilé, rien n'a changé depuis : " + nativePath(build.executable));
-            if (!run) add("info", "Pour recompiler quand même : « Compiler » en tenant Maj.");
+            if (!order.run) add("info", "Pour recompiler quand même : « Compiler » en tenant Maj.");
         } else {
+            // Une étape d'après la compilation peut changer ce qu'elle a produit (le signer) : la marque s'écrit après elles.
+            if (!steps(build.after, "après", toolchain, build)) return;
             recordBuild(build, fingerprint, toolchain, said);
             add("ok", "Compilation réussie en " + seconds(std::chrono::steady_clock::now() - t0) + " : " + nativePath(build.executable));
         }
-        if (!build.header.empty()) {
-            add("info", "Son en-tête, pour les programmes qui l'appellent : " + nativePath(build.header));
-            if (run) add("info", "Une bibliothèque ne s'exécute pas seule : essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI ».");
+        if (!build.header.empty()) add("info", "Son en-tête, pour les programmes qui l'appellent : " + nativePath(build.header));
+        std::string copied, err;
+        if (!deliver(build, copied, err)) {
+            add("err", "Erreur : " + err + ".");
+            finish(false, -1);
+            return;
         }
-        if (!run || !build.header.empty()) {
+        add("ok", copied);
+        if (!order.run) {
             finish(true, 0);
             return;
         }
 
+        RunPlan launch = planRun(build, order.args);
+        if (launch.host && build.options.program.empty()) {
+            add("info", "Une bibliothèque ne s'exécute pas seule : donnez-lui un programme cible (Options du projet, Exécution), ou essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI ».");
+            finish(true, 0);
+            return;
+        }
+        for (const std::string& note : launch.notes) add("info", note);
+        for (const std::string& warning : launch.warnings) add("warn", warning);
+        if (!launch.error.empty()) {
+            add("err", "Erreur : " + launch.error + ".");
+            finish(false, -1);
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(mu_);
             phase_ = "run";
             ran_ = true;
         }
-        Command program;
-        program.exe = nativePath(build.executable);
-        program.args = args;
-        program.cwd = runDir;
+        Command& program = launch.command;
+        program.env.insert(program.env.end(), order.env.begin(), order.env.end());
         program.input = Command::Input::Pipe;   // ce qui est saisi dans la console de l'éditeur
-        add("info", "Exécution de " + fromPath(build.executable.filename()) + (args.empty() ? "" : " " + join(args, " ")) + "…");
+        add("info", "Exécution de " + fromPath(toPath(program.exe).filename()) + (program.args.empty() ? "" : " " + join(program.args, " ")) +
+                        (program.cwd == nativePath(build.projectDir) ? "" : ", dans " + program.cwd) + "…");
         const auto t1 = std::chrono::steady_clock::now();
         const bool started = runProcess(program, code);
         if (cancelled()) {
@@ -480,6 +554,7 @@ private:
         }
         add(code == 0 ? "ok" : "err",
             "Programme terminé (code " + std::to_string(code) + ") en " + seconds(std::chrono::steady_clock::now() - t1) + ".");
+        add("info", explainExit(code));
         finish(code == 0, code);
     }
 
@@ -1031,6 +1106,7 @@ private:
             if (ws_.load(name, p, err)) {
                 pj.set("main", p.mainVi);
                 pj.set("standard", p.standard);   // norme du C++ (0.28)
+                pj.set("options", p.options.json);   // ses options de compilation et d'exécution (options.h)
                 pj.set("type", p.type);           // ce qu'il produit : exe, dll ou lib
                 Json exported = Json::array();    // les VI qu'une bibliothèque exporte
                 for (const std::string& vi : p.exports) exported.push(Json(vi));
@@ -1484,6 +1560,20 @@ private:
             if (!ws_.setStandard(body["project"].asString(), body["standard"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/project/output") {
             if (!ws_.setOutput(body["project"].asString(), body["type"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/project/options") {
+            // Une ou plusieurs options du projet (options.h) : { "build.debug.optimize": "g", "run.args": null }.
+            if (!ws_.setOptions(body["project"].asString(), body["set"], err)) fail(400, err);
+        } else if (post && path == "/api/project/clean") {
+            if (job_.running()) fail(409, "Une compilation ou une exécution est en cours : arrêtez-la d'abord.");
+            Project p;
+            if (!ws_.load(body["project"].asString(), p, err)) fail(404, err);
+            int removed = 0;
+            std::vector<std::string> kept;
+            if (!cleanProject(p, removed, kept, err)) fail(409, err);
+            Json names = Json::array();
+            for (const std::string& name : kept) names.push(Json(name));
+            out.set("removed", removed);
+            out.set("kept", names);
         } else if (post && path == "/api/project/export") {
             if (!ws_.setExported(body["project"].asString(), body["vi"].asString(), body["exported"].asBool(true), err)) fail(400, err);
         } else if (post && path == "/api/project/ihm") {
@@ -1632,9 +1722,15 @@ private:
                 out.set("diagnostics", analysis.toJson()["diagnostics"]);
             } else {
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
-                std::vector<std::string> args;
-                for (const Json& a : body["args"].items()) args.push_back(a.asString());
-                out.set("job", job_.start(build, toolchain, body["run"].asBool(false), args, nativePath(p.dir), body["force"].asBool(false)));
+                JobOrder order;
+                order.run = body["run"].asBool(false);
+                order.force = body["force"].asBool(false);
+                if (body["args"].isArray()) {
+                    order.args.emplace();
+                    for (const Json& a : body["args"].items()) order.args->push_back(a.asString());
+                }
+                order.again = [p, debug](PreparedBuild& fresh, std::string& why) { return prepareAgain(p, debug, fresh, why); };
+                out.set("job", job_.start(build, toolchain, order));
                 out.set("toolchain", toolchain.name);
             }
         } else if (post && path == "/api/face/run") {
@@ -1670,7 +1766,12 @@ private:
                 if (body["dialogs"].asBool(false)) init.set("dialogs", Json(true));
                 if (!writeFile(dir / "init.json", init.dump(), &err)) fail(500, err);
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
-                const int job = job_.start(build, toolchain, true, {"--filaire-face=" + relative}, nativePath(p.dir), body["force"].asBool(false));
+                JobOrder order;
+                order.run = true;
+                order.force = body["force"].asBool(false);
+                order.args = std::vector<std::string>{"--filaire-face=" + relative};
+                order.again = [p, debug, vi](PreparedBuild& fresh, std::string& why) { return prepareAgain(p, debug, fresh, why, vi); };
+                const int job = job_.start(build, toolchain, order);
                 {
                     std::lock_guard<std::mutex> faceLock(faceMu_);
                     face_ = FaceRun();

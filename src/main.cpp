@@ -5,14 +5,17 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
 #include "compile.h"
+#include "launch.h"
 #include "model.h"
 #include "process.h"
 #include "resources.h"
@@ -70,6 +73,10 @@ void usage()
         "        --sortie exe|dll|lib (gen, build, run) : un programme, une DLL ou une bibliothèque statique, à la\n"
         "        place de ce que dit le projet. Une bibliothèque exporte les VI choisis dans l'éditeur, en\n"
         "        fonctions C ; son en-tête est à côté d'elle, dans build/bin.\n"
+        "        Un projet qui produit une bibliothèque lance son programme cible, s'il en nomme un : celui qui la\n"
+        "        charge. Les arguments donnés après « -- » remplacent ceux des options du projet.\n"
+        "  filaire clean <projet>\n"
+        "        Retire de <projet>/build ce que les compilations y ont mis, et rien d'autre.\n"
         "  filaire diagnose <projet> <fichier>\n"
         "        Lit dans <fichier> la sortie d'un compilateur (g++, clang++ ou MSVC) et rend ses erreurs\n"
         "        aux blocs du diagramme : utile quand le code généré est compilé ailleurs.\n"
@@ -142,7 +149,7 @@ void printCompileDiagnostics(const PreparedBuild& build, const std::string& outp
 
 struct Options {
     std::vector<std::string> positional;
-    std::vector<std::string> programArgs;   // après « -- »
+    std::optional<std::vector<std::string>> programArgs;   // après « -- » : à la place de la ligne de commande du projet
     std::string toolchain;
     std::string dev;
     int port = 8377;
@@ -170,8 +177,20 @@ int commandProject(const std::string& command, const Options& opt)
         return 1;
     }
     if (!opt.output.empty()) project.type = opt.output;
-    if (command == "run" && project.isLibrary() && opt.face.empty()) {
-        std::fprintf(stderr, "Erreur : ce projet produit une bibliothèque, qui ne s'exécute pas seule. --face <VI> exécute un VI, --sortie exe le VI principal.\n");
+    if (command == "clean") {
+        int removed = 0;
+        std::vector<std::string> kept;
+        if (!cleanProject(project, removed, kept, err)) {
+            std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+            return 1;
+        }
+        std::printf("%d fichier%s retiré%s de build/.\n", removed, removed > 1 ? "s" : "", removed > 1 ? "s" : "");
+        for (const std::string& name : kept) std::printf("Gardé : build/bin/%s\n", name.c_str());
+        return 0;
+    }
+    if (command == "run" && project.isLibrary() && opt.face.empty() && project.options.program.empty()) {
+        std::fprintf(stderr, "Erreur : ce projet produit une bibliothèque, qui ne s'exécute pas seule. --face <VI> exécute un VI, --sortie exe le VI principal ; "
+                             "un programme cible (« run » : { « program » : … }, dans project.json) la chargerait.\n");
         return 1;
     }
     const ProjectAnalysis analysis = analyzeProject(project);
@@ -228,6 +247,42 @@ int commandProject(const std::string& command, const Options& opt)
         }
     }
 
+    // Ce que disent le compilateur et les étapes du projet.
+    const auto print = [](const char* before, std::string text) {
+#if FL_WINDOWS
+        // Le compilateur a écrit ses fins de ligne à la façon de Windows, et la sortie les refait : sans cela, « \r\r\n ».
+        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+#endif
+        std::fputs(before, stdout);
+        std::fwrite(text.data(), 1, text.size(), stdout);
+        if (*before) std::fputc('\n', stdout);
+        std::fflush(stdout);
+    };
+    CompileSink sink;
+    sink.command = [&](const std::string& text) { print("  ", text); };
+    sink.note = [&](const std::string& text) { print("  ", text); };
+    sink.output = [&](const std::string& text) { print("", text); };
+    // Les étapes du projet, avant ou après la compilation. Faux si l'une échoue.
+    const auto steps = [&](const std::vector<std::string>& commands, const char* when) {
+        if (commands.empty()) return true;
+        std::printf("Étapes d'%s la compilation\n", when);
+        std::fflush(stdout);
+        Compilation compilation;
+        const CompileResult result = compilation.steps(commands, *toolchain, build, sink);
+        if (!result.started) std::fprintf(stderr, "Erreur : %s\n", result.error.c_str());
+        else if (result.code != 0) std::fprintf(stderr, "Une étape d'%s la compilation a échoué (code %d).\n", when, result.code);
+        return result.started && result.code == 0;
+    };
+    if (!build.before.empty()) {
+        if (!steps(build.before, "avant")) return 1;
+        PreparedBuild again;
+        if (!prepareAgain(project, opt.debug, again, err, opt.face, !opt.noIhm)) {
+            std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+            return 1;
+        }
+        build = std::move(again);
+    }
+
     const CompilePlan plan = compilePlan(*toolchain, build.request);
     // Rien n'a changé depuis la dernière compilation réussie (0.34.1) : l'exécutable est déjà le bon.
     const std::string fingerprint = buildFingerprint(build, *toolchain, plan);
@@ -238,22 +293,10 @@ int commandProject(const std::string& command, const Options& opt)
     } else {
         forgetBuild(build);
         std::printf("Compilation avec %s\n", toolchain->name.c_str());
+        for (const std::vector<std::string>* notes : {&std::as_const(build).notes, &plan.notes})
+            for (const std::string& note : *notes) std::printf("Attention : %s\n", note.c_str());
         std::fflush(stdout);
         // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
-        const auto print = [](const char* before, std::string text) {
-#if FL_WINDOWS
-            // Le compilateur a écrit ses fins de ligne à la façon de Windows, et la sortie les refait : sans cela, « \r\r\n ».
-            text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
-#endif
-            std::fputs(before, stdout);
-            std::fwrite(text.data(), 1, text.size(), stdout);
-            if (*before) std::fputc('\n', stdout);
-            std::fflush(stdout);
-        };
-        CompileSink sink;
-        sink.command = [&](const std::string& text) { print("  ", text); };
-        sink.note = [&](const std::string& text) { print("  ", text); };
-        sink.output = [&](const std::string& text) { print("", text); };
         Compilation compilation;
         const CompileResult result = compilation.run(*toolchain, build, plan, opt.rebuild, sink);
         if (!result.started) {
@@ -267,19 +310,32 @@ int commandProject(const std::string& command, const Options& opt)
             if (!toolchain->hint.empty()) std::fprintf(stderr, "%s\n", toolchain->hint.c_str());
             return 1;
         }
+        // Une étape d'après la compilation peut changer ce qu'elle a produit (le signer) : la marque s'écrit après elles.
+        if (!steps(build.after, "après")) return 1;
         recordBuild(build, fingerprint, *toolchain, said);
     }
     std::printf("%s : %s\n", build.header.empty() ? "Exécutable" : "Bibliothèque", nativePath(build.executable).c_str());
     if (!build.header.empty()) std::printf("En-tête : %s\n", nativePath(build.header).c_str());
+    std::string copied;
+    if (!deliver(build, copied, err)) {
+        std::fprintf(stderr, "Erreur : %s.\n", err.c_str());
+        return 1;
+    }
+    if (!copied.empty()) std::printf("%s\n", copied.c_str());
     if (command == "build") return 0;
 
+    RunPlan launch = planRun(build, opt.programArgs);
+    for (const std::string& note : launch.notes) std::printf("%s\n", note.c_str());
     std::fflush(stdout);
-    Command program;
-    program.exe = nativePath(build.executable);
-    program.args = opt.programArgs;
-    program.cwd = nativePath(project.dir);
-    program.input = Command::Input::Inherit;   // ce qui est saisi dans le terminal va au programme
-    return runStreaming(program);
+    for (const std::string& warning : launch.warnings) std::fprintf(stderr, "Attention : %s\n", warning.c_str());
+    if (!launch.error.empty()) {
+        std::fprintf(stderr, "Erreur : %s.\n", launch.error.c_str());
+        return 1;
+    }
+    launch.command.input = Command::Input::Inherit;   // ce qui est saisi dans le terminal va au programme
+    const int code = runStreaming(launch.command);
+    if (const std::string why = explainExit(code); !why.empty()) std::fprintf(stderr, "%s\n", why.c_str());
+    return code;
 }
 
 }  // namespace
@@ -308,7 +364,7 @@ int main(int argc, char** argv)
     if (!console) {
         bool commandLine = false;
         for (const std::string& a : args) {
-            for (const char* k : {"check", "gen", "build", "run", "diagnose", "toolchains", "embed", "--help", "-h", "/?", "--version"}) {
+            for (const char* k : {"check", "gen", "build", "run", "clean", "diagnose", "toolchains", "embed", "--help", "-h", "/?", "--version"}) {
                 if (a == k) commandLine = true;
             }
         }
@@ -324,7 +380,7 @@ int main(int argc, char** argv)
     Options opt;
     std::size_t i = 0;
     if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
-        static const char* const known[] = {"serve", "check", "gen", "build", "run", "diagnose", "toolchains", "embed"};
+        static const char* const known[] = {"serve", "check", "gen", "build", "run", "clean", "diagnose", "toolchains", "embed"};
         for (const char* k : known) {
             if (args[0] == k) {
                 command = k;
@@ -374,7 +430,8 @@ int main(int argc, char** argv)
         } else if (a == "--navigateur" || a == "--browser") {
             opt.open = static_cast<int>(OpenMode::Browser);
         } else if (a == "--") {
-            for (++i; i < args.size(); ++i) opt.programArgs.push_back(args[i]);
+            opt.programArgs.emplace();
+            for (++i; i < args.size(); ++i) opt.programArgs->push_back(args[i]);
         } else if (!a.empty() && a[0] == '-') {
             std::fprintf(stderr, "Erreur : option inconnue « %s ». Voir « filaire --help ».\n", a.c_str());
             return 2;

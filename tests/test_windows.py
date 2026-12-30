@@ -43,7 +43,7 @@ import urllib.parse
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_code import code as noeud_de_code
 from test_code import diagnostics
 from test_core import cli, make_project, node, wire
@@ -51,6 +51,7 @@ from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_methodes import FENETRE, banc as banc_des_methodes
+from test_options_projet import png, regle
 from test_processus import BANC as BANC_PROCESSUS, SOURCES as SOURCES_PROCESSUS, attendu as environnement_attendu
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
@@ -301,7 +302,8 @@ def outil(tmp_path_factory, prefixe):
     os.chmod(gxx / "run.sh", 0o755)
     r = subprocess.run([GXX, "-static", "-O1", "-o", str(gxx / "g++.exe"), os.path.join(ROOT, "tests", "wine", "gxx_shim.cpp")], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[:2000]
-    shutil.copy(gxx / "g++.exe", gxx / "ar.exe")   # l'archiveur, à côté du compilateur (run.sh les distingue)
+    for nom in ("ar.exe", "windres.exe"):          # à côté du compilateur (run.sh les distingue)
+        shutil.copy(gxx / "g++.exe", gxx / nom)
     env = {**prefixe, "FILAIRE_GXX": windows(str(gxx / "g++.exe")), "GXX_SHIM_DIR": str(gxx), "FILAIRE_IHM_BROWSER": "aucun"}
     return exe, env
 
@@ -1035,6 +1037,105 @@ int main(void)
     r = subprocess.run([GXX.replace("g++", "gcc"), "-static", str(charge), "-o", str(bin_ / "charge.exe")], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     assert wine(outil[1], str(bin_ / "charge.exe")) == (0, "I = 1.50 V\n", "")
+
+
+HOTE = r"""// Un programme cible : il charge pilote64.dll par son nom, l'appelle, et dit ce que Windows sait d'elle.
+#include <windows.h>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+static std::string utf8(const wchar_t* w)
+{
+    char t[1024];
+    return WideCharToMultiByte(CP_UTF8, 0, w, -1, t, sizeof t, nullptr, nullptr) ? t : "?";
+}
+int main()
+{
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 1; i < argc; ++i) std::printf("[%s]", utf8(argv[i]).c_str());
+    wchar_t text[1024];
+    GetCurrentDirectoryW(1024, text);
+    std::printf("\ndans %s\n", utf8(text).c_str());
+    std::printf("BANC_NOM = %s\n", GetEnvironmentVariableW(L"BANC_NOM", text, 1024) ? utf8(text).c_str() : "-");
+    HMODULE m = LoadLibraryW(L"pilote64.dll");
+    if (!m) return 3;
+    GetModuleFileNameW(m, text, 1024);
+    std::printf("chargée de %s\n", utf8(text).c_str());
+    const auto libelle = reinterpret_cast<int32_t (*)(const char*, double, char**)>(reinterpret_cast<void*>(GetProcAddress(m, "DemoBibliotheque_Libelle")));
+    char* rendu = nullptr;
+    if (!libelle || libelle("I", 1.5, &rendu) != 0) return 4;
+    std::printf("%s\n", rendu);
+    std::printf("icône %s\n", FindResourceW(m, MAKEINTRESOURCEW(1), reinterpret_cast<LPCWSTR>(RT_GROUP_ICON)) ? "oui" : "non");
+    static char infos[8192];
+    void* valeur = nullptr;
+    UINT taille = 0;
+    GetModuleFileNameW(m, text, 1024);
+    if (!GetFileVersionInfoW(text, 0, sizeof infos, infos)) return 5;
+    for (const wchar_t* cle : {L"ProductName", L"CompanyName", L"FileVersion", L"OriginalFilename"})
+        if (VerQueryValueW(infos, (std::wstring(L"\\StringFileInfo\\040c04b0\\") + cle).c_str(), &valeur, &taille)) std::printf("%s = %s\n", utf8(cle).c_str(), utf8(static_cast<wchar_t*>(valeur)).c_str());
+    if (VerQueryValueW(infos, L"\\", &valeur, &taille)) std::printf("%lu.%lu\n", static_cast<VS_FIXEDFILEINFO*>(valeur)->dwFileVersionMS >> 16, static_cast<VS_FIXEDFILEINFO*>(valeur)->dwFileVersionMS & 0xFFFF);
+    return 0;
+}
+"""
+
+
+def test_un_programme_cible_et_des_options(tmp_path, outil):
+    """Un projet DLL avec ses options, sous Windows : le nom du fichier, l'icône (une image PNG) et la version que windres y met,
+    des étapes pour cmd, la copie du résultat. « filaire run » compile la DLL et lance le programme cible, qui la trouve par son
+    nom dans le PATH ; une autre à côté de lui est annoncée ; un programme cible en 32 bits aussi. Puis un programme sans console,
+    à qui il manque une DLL : le code de Windows est expliqué ; la DLL copiée à côté, il tourne."""
+    d = tmp_path / "Été" / "DemoBibliotheque"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoBibliotheque"), d)
+    (d / "banc").mkdir()
+    ecrit(str(tmp_path / "hote.cpp"), HOTE)
+    hote = d / "banc" / "hote.exe"
+    r = subprocess.run([GXX, "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "hote.cpp"), "-o", str(hote), "-lversion"], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+    ecrit(str(d / "logo.png"), png(48))
+    options = {"build": {"name": "pilote64", "icon": "logo.png", "version": {"number": "2.1", "product": "Banc « été »", "company": "Atelier"}, "warnings": "extra", "copy": "livré",
+                         "before": ["echo %FILAIRE_MODE%> avant.txt"], "after": ['copy /y "%FILAIRE_SORTIE%" "copie de la dll.bin" >nul', "g++ --version"]},
+               "run": {"program": "banc\\hote", "args": '--gain 2 "un deux" "C:\\banc\\"', "env": {"BANC_NOM": "été %FILAIRE_MODE%"}}}
+    regle(str(d), format=3, **options)
+    code, out = filaire(outil, "run", windows(str(d)))
+    ici = windows(str(d))
+    assert code == 0 and "windres.exe --include-dir gen -O coff gen/ressources.rc obj/release-dll/ressources.o" in out, out[-3000:]
+    assert out.splitlines()[-11:] == [
+        '[--gain][2][un deux][C:\\banc\\]', f"dans {ici}\\banc", "BANC_NOM = été release", f"chargée de {ici}\\build\\bin\\pilote64.dll", "I = 1.50 V", "icône oui",
+        "ProductName = Banc « été »", "CompanyName = Atelier", "FileVersion = 2.1", "OriginalFilename = pilote64.dll", "2.1"], out[-3000:]
+    assert (d / "avant.txt").read_text().strip() == "release"
+    assert (d / "copie de la dll.bin").read_bytes() == (d / "build" / "bin" / "pilote64.dll").read_bytes() == (d / "livré" / "pilote64.dll").read_bytes()
+    # Une autre DLL du même nom à côté du programme cible : Windows la prendrait. Et un programme cible en 32 bits.
+    (d / "banc" / "pilote64.dll").write_bytes((d / "build" / "bin" / "pilote64.dll").read_bytes() + b"ancienne")
+    code, out = filaire(outil, "run", windows(str(d)))
+    assert code == 0 and "Une autre « pilote64.dll » est à côté du programme cible" in out and f"chargée de {ici}\\banc\\pilote64.dll" in out, out[-3000:]
+    octets = bytearray(hote.read_bytes())
+    pe = int.from_bytes(octets[0x3C:0x40], "little")
+    octets[pe + 4:pe + 6] = b"\x4c\x01"
+    (d / "banc" / "vieux.exe").write_bytes(bytes(octets))
+    regle(str(d), run={"program": "banc/vieux.exe"})
+    code, out = filaire(outil, "run", windows(str(d)))
+    assert code != 0 and "Le programme cible est en 32 bits, et « pilote64.dll » en 64 bits : il ne pourra pas la charger." in out, out[-2000:]
+
+    # Un programme lié à une DLL de vendor/bin.
+    p = str(tmp_path / "Lie")
+    make_project(str(tmp_path), {"Main": ([noeud_de_code("c", 0, 0, '#include "calcul.h"\n#include <cstdio>\nstd::printf("%d\\n", calcul(21));')], [])}, name="Lie")
+    for dossier in ("include", "lib", "bin"):
+        os.makedirs(os.path.join(p, "vendor", dossier))
+    ecrit(os.path.join(p, "vendor", "include", "calcul.h"), 'extern "C" __declspec(dllimport) int calcul(int x);\n')
+    ecrit(str(tmp_path / "calcul.c"), "__declspec(dllexport) int calcul(int x) { return 2 * x; }\n")
+    subprocess.run([GXX.replace("g++", "gcc"), "-shared", str(tmp_path / "calcul.c"), "-o", os.path.join(p, "vendor", "bin", "calcul.dll"),
+                    "-Wl,--out-implib," + os.path.join(p, "vendor", "lib", "libcalcul.dll.a")], check=True, timeout=300)
+    liaison = {"includes": ["vendor\\include"], "libdirs": ["vendor\\lib"], "libs": ["calcul"]}
+    regle(p, format=3, build=liaison)
+    code, out = filaire(outil, "run", windows(p))
+    assert code != 0 and "il lui manque une DLL" in out, out[-2000:]
+    regle(p, build={**liaison, "files": ["vendor/bin/*.dll"], "window": True, "icon": "../Été/DemoBibliotheque/logo.png"})
+    code, out = filaire(outil, "run", windows(p))
+    assert code == 0 and out.splitlines()[-1] == "42" and " -mwindows" in out, out[-2000:]
+    assert sous_systeme(os.path.join(p, "build", "bin", "Lie.exe")) == 2
+    code, out = filaire(outil, "clean", windows(p))
+    assert code == 0 and "Gardé" not in out and not os.path.exists(os.path.join(p, "build")), out
 
 
 def dit(entrees):

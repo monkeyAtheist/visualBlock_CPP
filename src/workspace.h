@@ -80,8 +80,11 @@ public:
     // « Additionner (2) » si ce nom est pris dans la famille de la classe). Son entrée « autre » et sa sortie « résultat »
     // sont des objets de la classe, la sortie un booléen pour « == » et « < ». name reçoit sa clé.
     bool createOperator(const std::string& project, const std::string& cls, const std::string& op, std::string& name, std::string& err);
-    // Norme du C++ des programmes du projet (0.28) : « c++17 » ou « c++20 », dans project.json.
+    // Norme du C++ des programmes du projet (0.28) : « c++17 », « c++20 » ou « c++23 », dans project.json.
     bool setStandard(const std::string& project, const std::string& standard, std::string& err);
+    // Ses options de compilation et d'exécution (options.h), dans project.json. changes nomme celles qui changent :
+    // { "build.debug.optimize": "g", "run.args": null }. Si l'une d'elles ne va pas, aucune ne change.
+    bool setOptions(const std::string& project, const Json& changes, std::string& err);
     // Ce que le projet produit : « exe », « dll » ou « lib », et les VI qu'une bibliothèque exporte, dans project.json.
     bool setOutput(const std::string& project, const std::string& type, std::string& err);
     bool setExported(const std::string& project, const std::string& vi, bool exported, std::string& err);
@@ -198,6 +201,16 @@ struct PreparedBuild {
     // La marque de sa dernière compilation réussie, dans <projet>/build : « compilation.json » pour le programme du projet,
     // « face_<VI>.json » pour un VI exécuté seul (0.59). Chacun garde la sienne.
     std::string stamp = "compilation.json";
+    fs::path projectDir;                   // le dossier du projet
+    ProjectOptions options;                // ses options (options.h) : ce que « Exécuter » lance s'y lit (launch.h)
+    // Ce qu'elles demandent en plus de la compilation.
+    std::vector<std::string> before;       // les commandes à lancer avant elle, et après, si elle a produit quelque chose
+    std::vector<std::string> after;
+    fs::path copyTo;                       // le dossier où copier ce qu'elle produit, en entier ; vide : aucun
+    std::vector<std::string> notes;        // ce qui y manque, à dire avant de compiler : « Le dossier « x » n'existe pas. »
+    // Ce que ses commandes, ses chemins et sa ligne de commande peuvent nommer : FILAIRE_PROJET (le dossier du projet),
+    // FILAIRE_SORTIE (le fichier produit), FILAIRE_BIN (son dossier), FILAIRE_MODE (« debug » ou « release »).
+    Variables variables;
 };
 
 // Écrit le code généré dans <projet>/build/gen (en retirant les fichiers périmés) et prépare la
@@ -209,6 +222,15 @@ struct PreparedBuild {
 // ihm (0.61) : faux pour le programme console d'un projet dont le VI principal porte une IHM (voir generateProject).
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
                   const std::string& face = std::string(), bool ihm = true);
+
+// Relit le projet et le prépare de nouveau, après ses étapes d'avant la compilation : elles ont pu écrire une source, un
+// en-tête, une ressource. project : tel qu'il a été préparé — son dossier, son nom et sa sortie restent les siens.
+bool prepareAgain(const Project& project, bool debug, PreparedBuild& out, std::string& err, const std::string& face = std::string(), bool ihm = true);
+
+// « Nettoyer » : retire du dossier build/ d'un projet ce que ses compilations y ont mis — le code généré, les objets, les
+// programmes et les bibliothèques, les fichiers copiés à côté, leurs marques. Tout le reste est gardé, et kept le nomme : les
+// résultats qu'un programme a écrits à côté de lui. Faux, et pourquoi, si un fichier est tenu par un programme qui tourne.
+bool cleanProject(const Project& project, int& removed, std::vector<std::string>& kept, std::string& err);
 
 // Le dossier d'une exécution depuis la face-avant (0.59), relatif à celui du projet : « build/face/face_<VI> ». L'outil y
 // écrit init.json (le jeton, les valeurs de départ des commandes), le programme son port.

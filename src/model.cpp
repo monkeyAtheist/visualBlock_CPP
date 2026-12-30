@@ -18,7 +18,7 @@ namespace fl {
 
 const char* const kViExt = ".vi.json";
 const char* const kProjectFile = "project.json";
-const int kProjectFormat = 2;   // 2 : le projet choisit une vue web (« ihm ») ; 1 sinon
+const int kProjectFormat = 3;   // 3 : il dit des options (« build », « run »…, options.h) ; 2 : il choisit une vue web (« ihm ») ; 1 sinon
 const char* const kGlobalsFile = "globals.json";
 const char* const kMacrosFile = "macros.json";
 const char* const kTypesFile = "types.json";
@@ -2361,10 +2361,11 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     out.mainVi = manifest["main"].asString();
     // Norme du C++ des programmes (0.28) : le C++17 à défaut.
     out.standard = manifest["standard"].asString("c++17");
-    if (out.standard != "c++17" && out.standard != "c++20") {
-        out.warnings.push_back("project.json : la norme « " + out.standard + " » n'est pas connue (c++17 ou c++20) : le C++17 est retenu");
+    if (!isCppStandard(out.standard, false)) {
+        out.warnings.push_back("project.json : la norme « " + out.standard + " » n'est pas connue (c++17, c++20 ou c++23) : le C++17 est retenu");
         out.standard = "c++17";
     }
+    out.options = readOptions(manifest, out.warnings);
     // L'IHM du programme que le projet choisit : une vue web, lue avec lui (view.h). Sans cette clé, c'est la face-avant du
     // VI principal qui dit si elle est l'IHM du programme.
     if (const Json& ihm = manifest["ihm"]; ihm.isObject()) {
@@ -2372,8 +2373,8 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
         out.ihmView = ihm["view"].asString(kViewName);
         if (out.hasView()) out.view = loadView(dir, out.ihmView);
     }
-    // Le manifeste passe au format 2 quand il choisit une vue web, et alors seulement : une version qui ne la connaît pas
-    // le dit, plutôt que de construire le programme sans son IHM.
+    // Le manifeste prend le plus petit format qui le décrit (Workspace::writeManifest) : le 2 pour une vue web, le 3 pour des
+    // options. Une version qui ne les connaît pas le dit, plutôt que de construire le programme sans elles.
     if (manifest["format"].asInt(1) > kProjectFormat)
         out.warnings.push_back("project.json : format plus récent que cette version de l'outil. Ce qu'elle n'y connaît pas est ignoré.");
 

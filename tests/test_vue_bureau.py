@@ -396,7 +396,8 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
     banc = str(tmp_path / "banc")
     src = os.path.join(ROOT, "src")
     r = subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-DFL_FAKE_WINDOWS", "-I", os.path.join(ROOT, "tests", "winstub"), "-I", src,
-                        os.path.join(ROOT, "tests", "banc_bureau_windows.cpp"), os.path.join(src, "tiers.cpp"), os.path.join(src, "toolchain.cpp"), os.path.join(src, "util.cpp"),
+                        os.path.join(ROOT, "tests", "banc_bureau_windows.cpp"),
+                        *[os.path.join(src, source) for source in ("tiers.cpp", "toolchain.cpp", "options.cpp", "json.cpp", "util.cpp")],
                         "-Wl,--unresolved-symbols=ignore-all", "-o", banc], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     lignes = subprocess.run([banc, TIERS], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()

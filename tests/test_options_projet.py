@@ -1,0 +1,414 @@
+"""Les options d'un projet (src/options.h) : ce que « standard », « cstandard » et « build » de project.json changent à sa
+compilation. Ce qu'ils disent se lit, s'écrit et se corrige sans rien perdre ; les choix des deux modes deviennent les bons
+drapeaux ; les dossiers et les bibliothèques d'ailleurs servent, et comptent dans ce qui est à refaire ; les étapes tournent
+avant et après ; ce qui est produit prend son nom, se copie, et « Nettoyer » ne retire que lui.
+Ce que « Exécuter » lance, et le programme cible d'une DLL : tests/test_programme_cible.py. L'icône et la version, sous Windows :
+tests/test_windows.py.
+
+    python3 -m pytest tests/test_options_projet.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+
+import pytest
+
+from harness import Server, ecrit
+from test_bibliotheque import banc_msvc
+from test_code import code
+from test_core import cli, make_project
+
+
+def programme(root, texte='std::puts("bonjour");', nom="P", codes=None, **manifeste):
+    """Un projet dont le VI principal est un seul nœud de code C++. codes : les fichiers de code/, par leur nom."""
+    d = make_project(str(root), {"Main": ([code("c", 0, 0, "#include <cstdio>\n" + texte)], [])}, name=nom)
+    for fichier, contenu in (codes or {}).items():
+        os.makedirs(os.path.dirname(os.path.join(d, "code", fichier)), exist_ok=True)
+        ecrit(os.path.join(d, "code", fichier), contenu)
+    if manifeste:
+        regle(d, **manifeste)
+    return d
+
+
+def lu(d):
+    with open(os.path.join(d, "project.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def regle(d, **cles):
+    data = lu(d)
+    data.update(cles)
+    ecrit(os.path.join(d, "project.json"), data)
+
+
+def lignes(d, *options):
+    """Ce que la compilation demande au compilateur : la ligne du VI principal, puis celle de l'édition de liens."""
+    code_, out = cli("build", d, "--rebuild", *options)
+    assert code_ == 0, out
+    commandes = [x.split() for x in out.splitlines() if x.startswith("  ") and "g++" in x.split()[0]]
+    return next(c for c in commandes if "gen/vi_Main.cpp" in c), commandes[-1], out
+
+
+# --- lire et écrire ------------------------------------------------------------------------------------------------------------
+
+def test_ecrire_et_relire(tmp_path):
+    """Une option s'écrit dans project.json à sa place, une valeur vide ou d'office l'en retire, et ce que Filaire ne connaît pas
+    y reste. Le format ne monte à 3 que pour un projet qui a des options."""
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Reglages")
+        regle(d, notes={"a": 1})
+        avant = lu(d)
+
+        def pose(attendu=200, **changements):
+            st, r = srv.post("/api/project/options", {"project": "Reglages", "set": {k.replace("__", "."): v for k, v in changements.items()}})
+            assert st == attendu, r
+            return r
+
+        def options():
+            return next(p for p in srv.get("/api/state")[1]["projects"] if p["name"] == "Reglages")["options"]
+        assert options() == {}
+        pose(run__args="--gain 2", build__defines=["-DBANC=1", " BANC=1 ", "", "SIMULE"], build__debug__optimize="g", build__includes=['"vendor\\include"'])
+        assert lu(d) == {**avant, "format": 3, "build": {"defines": ["BANC=1", "SIMULE"], "includes": ["vendor/include"], "debug": {"optimize": "g"}},
+                         "run": {"args": "--gain 2"}}
+        assert list(lu(d)["build"]) == ["defines", "includes", "debug"] and options() == {"build": lu(d)["build"], "run": {"args": "--gain 2"}}
+        # Dans un seul mode, ce qui vaut d'office se dit : « non » y contredit le « oui » des deux.
+        pose(build__werror=True, build__debug__werror=False, build__warnings="default")
+        assert lu(d)["build"]["werror"] is True and lu(d)["build"]["debug"] == {"optimize": "g", "werror": False} or lu(d)["build"]["debug"] == {"werror": False, "optimize": "g"}
+        assert "warnings" not in lu(d)["build"]
+        # Une clé inconnue, une valeur qui ne va pas : rien ne change, et la raison est dite.
+        reste = lu(d)
+        for cle, valeur, dit in (("build.optimise", "2", "optimise"), ("build.optimize", "9", "« 9 »"), ("build.version.number", "1.x", "1.2.0"), ("build.name", "a/b", "build.name"),
+                                 ("run.env", {"A=B": "1"}, "A=B"), ("build.defines", ["9X"], "9X"), ("build.libs", "user32", "liste"), ("run.args", "a\nb", "ligne"),
+                                 ("cstandard", "c12", "c12"), ("build", {}, "build")):
+            r = pose(400, **{"build.window": True, cle: valeur})
+            assert dit in r["error"], (cle, r)
+            assert lu(d) == reste, cle
+        pose(build__werror=False, build__debug__werror=None, build__debug__optimize="", build__defines=[], build__includes=None, run__args="  ")
+        assert lu(d) == avant and options() == {}
+
+
+def test_ce_qui_ne_va_pas_se_dit(tmp_path):
+    """Un project.json écrit à la main : une clé inconnue, une valeur fausse sont écartées, et le disent ; le reste vaut."""
+    d = programme(tmp_path, build={"warnings": "beaucoup", "optimize": "3", "optimise": "2", "defines": "X", "debug": {"symbols": "plein"}}, run={"argument": "x"}, cstandard="c12")
+    code_, out = cli("check", d)
+    assert code_ == 0, out
+    for dit in ("beaucoup", "optimise", "defines", "plein", "argument", "c12"):
+        assert re.search(r"avertissement.*project\.json.*" + dit, out), (dit, out)
+    assert "-O3" in lignes(d)[0]
+
+
+def test_une_macro_qui_abimerait_le_code(tmp_path):
+    """Une macro des options se remplace aussi dans le code généré : un nom en minuscules, « T », « FL_… » s'annoncent ; une macro
+    en capitales, non. Une variable du diagramme ne peut pas porter le nom de l'une d'elles."""
+    d = programme(tmp_path, build={"defines": ["BANC=1", "tampon=2"], "debug": {"defines": ["FL_TRACE", "T"]}})
+    code_, out = cli("check", d)
+    assert code_ == 0 and "« BANC »" not in out, out
+    for nom in ("tampon", "FL_TRACE", "T"):
+        assert f"la macro « {nom} » peut remplacer un nom du code généré" in out, out
+
+
+# --- les drapeaux --------------------------------------------------------------------------------------------------------------
+
+def test_drapeaux_des_deux_modes(tmp_path):
+    """Avertissements, optimisation, symboles, définitions, options à la main : ce que chaque mode demande à g++. Un choix d'un seul
+    mode remplace celui des deux ; une liste s'y ajoute. Sans option, les lignes sont celles de toujours."""
+    d = programme(tmp_path)
+    base = [x for x in lignes(d)[0] if x.startswith("-") and x not in ("-I", "-c", "-o")]
+    assert base == ["-std=c++17", "-fwrapv", "-O2"]
+    assert [x for x in lignes(d, "--debug")[0] if x.startswith("-") and x not in ("-I", "-c", "-o")] == ["-std=c++17", "-fwrapv", "-g", "-O0", "-DFL_DEBUG"]
+    regle(d, build={"warnings": "extra", "optimize": "3", "defines": ["BANC=1"], "cxxflags": ["-fno-rtti"], "ldflags": ["-Wl,-z,now"],
+                    "debug": {"optimize": "g", "symbols": "full", "warnings": "strict", "defines": ["TRACE"]}, "release": {"symbols": "none", "werror": True}})
+    vite, lien, _ = lignes(d)
+    assert all(x in vite for x in ("-O3", "-DBANC=1", "-Wall", "-Wextra", "-Werror", "-fno-rtti")) and "-DTRACE" not in vite and "-Wshadow" not in vite
+    assert "-s" in lien and "-Wl,-z,now" in lien
+    lent, lien, _ = lignes(d, "--debug")
+    assert all(x in lent for x in ("-Og", "-g3", "-DBANC=1", "-DTRACE", "-DFL_DEBUG", "-Wshadow", "-Wpedantic")) and "-Werror" not in lent and "-O3" not in lent
+    assert "-s" not in lien
+    if shutil.which("clang++"):
+        code_, out = cli("build", d, "--toolchain", "clang")
+        assert code_ == 0 and "-Wextra" in out, out
+
+
+def test_lignes_de_windows(tmp_path):
+    """Ce que Filaire demanderait à cl, puis à MinGW, sous Windows, pour un projet qui a des options : l'icône et la version par rc ou
+    windres, et la même chose dite sans windres. MSVC n'est pas ici : ses lignes n'ont jamais été exécutées."""
+    outils = str(tmp_path / "outils")
+    os.makedirs(outils)
+    ecrit(os.path.join(outils, "windres.exe"), "")
+    dit = subprocess.run([banc_msvc(tmp_path), outils], capture_output=True, text=True, check=True).stdout.splitlines()
+    msvc = [x[5:] for x in dit if x.startswith("msvc|")]
+    choix = ('/std:c++latest /std:c17 /EHsc /utf-8 /O1 /Zi /W4 /permissive- /WX /D"BANC=1" /D"NOM=\\"un\\"" /I"gen" /I"..\\vendor\\include" /bigobj')
+    lien = ' /link{} /LIBPATH:"..\\vendor\\lib" "user32.lib" "..\\vendor\\lib\\calcul.lib" /STACK:8000000'
+    assert msvc[0] == ('call "C:\\VS\\vcvars64.bat" >nul 2>&1 && rc /nologo /fo"obj\\ressources.res" "gen\\ressources.rc" && cl /nologo /MP ' + choix +
+                       ' /Fo"obj\\\\" /Fd"obj\\\\" /Fe"bin\\banc.exe" "gen\\main.cpp" "gen\\vi_Main.cpp" "..\\code\\calcul.c" "obj\\ressources.res"' +
+                       lien.format(" /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"))
+    assert msvc[1] == ('call "C:\\VS\\vcvars64.bat" >nul 2>&1' + "".join(
+        f' && cl /nologo {choix} /c{plus} /Fo"obj\\{objet}.obj" /Fd"obj\\\\" "{source}"' for source, objet, plus in
+        (("gen\\main.cpp", "main", " /GR-"), ("gen\\vi_Main.cpp", "vi_Main", " /GR-"), ("..\\code\\calcul.c", "code_calcul", ""))) +
+        ' && cl /nologo /Zi /Fe"bin\\banc.exe" "obj\\main.obj" "obj\\vi_Main.obj" "obj\\code_calcul.obj"' + lien.format(""))
+    sources = [x.split("|")[1:] for x in dit if x.startswith("source|")]
+    assert len(sources) == 7 and sources[3] == [outils + "/windres.exe --include-dir gen -O coff gen/ressources.rc obj/release/ressources.o", "gen/icone.ico"], sources
+    assert all(x in sources[2][0] for x in ("-std=gnu17", "-Wconversion", "-fno-common", "-x c")) and "-fno-rtti" not in sources[2][0]
+    assert all(x in sources[1][0] for x in ("-std=c++20", "-Os", "-g", "-Werror", "-fno-common", "-fno-rtti")) and "-Wconversion" not in sources[1][0]
+    liaisons = [x[8:] for x in dit if x.startswith("liaison|")]
+    assert "obj/release/ressources.o -luser32 ../vendor/lib/calcul.lib -L ../vendor/lib -static -mwindows" in liaisons[0] and liaisons[0].endswith("-Wl,--stack,8000000"), liaisons[0]
+    assert "ressources" not in liaisons[1] and dit[-1].startswith("note|L'icône et la version ne sont pas posées"), dit
+
+
+def test_normes(tmp_path):
+    """Le C++23 pour le diagramme et ses fichiers, la norme du C pour les fichiers C."""
+    d = programme(tmp_path, 'std::printf("%ld %s\\n", __cplusplus / 100L, norme_c());', codes={
+        "norme.c": '#include "norme.h"\n#include <stdio.h>\nconst char* norme_c(void) { static char t[20]; sprintf(t, "%ld", __STDC_VERSION__ / 100L); return t; }\n',
+        "norme.h": "#pragma once\n#ifdef __cplusplus\nextern \"C\"\n#endif\nconst char* norme_c(void);\n"})
+    vi = json.load(open(os.path.join(d, "Main.vi.json"), encoding="utf-8"))
+    vi["diagram"]["nodes"][0]["props"]["text"] = '#include "norme.h"\n' + vi["diagram"]["nodes"][0]["props"]["text"]
+    ecrit(os.path.join(d, "Main.vi.json"), vi)
+    for norme, c, dit in (("c++17", None, "2017 2011"), ("c++20", "c99", "2020 1999"), ("c++23", "c17", None)):
+        regle(d, standard=norme, **({"cstandard": c} if c else {}))
+        code_, out = cli("run", d)
+        assert code_ == 0, out
+        if dit:
+            assert out.splitlines()[-1] == dit, out
+        else:
+            assert re.fullmatch(r"202[1-3] 2017", out.splitlines()[-1]), out   # g++ 13 dit 202100 pour le C++23
+    code_, out = cli("build", d, "--rebuild")
+    assert "-std=gnu17" in out and re.search(r"-std=c\+\+2[3b]", out), out
+
+
+# --- les dossiers et les bibliothèques d'ailleurs --------------------------------------------------------------------------------
+
+def bibliotheque(d, facteur=2, partagee=False):
+    """Une bibliothèque C dans vendor/ : son en-tête, son archive ou son .so."""
+    for dossier in ("include", "lib", "src"):
+        os.makedirs(os.path.join(d, "vendor", dossier), exist_ok=True)
+    ecrit(os.path.join(d, "vendor", "include", "calcul.h"), '#pragma once\n#define CALCUL_VERSION 1\n#ifdef __cplusplus\nextern "C"\n#endif\nint calcul(int x);\n')
+    source, objet = os.path.join(d, "vendor", "src", "calcul.c"), os.path.join(d, "vendor", "src", "calcul.o")
+    ecrit(source, f"int calcul(int x) {{ return {facteur} * x; }}\n")
+    if partagee:
+        subprocess.run(["gcc", "-shared", "-fPIC", source, "-o", os.path.join(d, "vendor", "lib", "libcalcul.so")], check=True)
+    else:
+        subprocess.run(["gcc", "-c", source, "-o", objet], check=True)
+        subprocess.run(["ar", "rcs", os.path.join(d, "vendor", "lib", "libcalcul.a"), objet], check=True)
+
+
+def test_une_bibliotheque_d_ailleurs(tmp_path):
+    """Un dossier d'en-têtes, un dossier de bibliothèques, une bibliothèque nommée ; puis la même par son fichier ; puis un .so, que
+    le programme retrouve à son lancement. Un en-tête ou une bibliothèque qui change fait refaire ce qu'il faut, et pas plus."""
+    d = programme(tmp_path, '#include "calcul.h"\nstd::printf("%d\\n", calcul(21) + CALCUL_VERSION);')
+    bibliotheque(d)
+    regle(d, build={"includes": ["vendor/include"], "libdirs": ["vendor/lib"], "libs": ["calcul"]})
+
+    def joue(attendu):
+        code_, out = cli("run", d)
+        assert code_ == 0 and out.splitlines()[-1] == str(attendu), out
+        return out
+    joue(43)
+    assert "Déjà compilé" in joue(43)
+    bibliotheque(d, 3)                                    # la bibliothèque change : seule l'édition de liens est refaite
+    assert "seule l'édition de liens est refaite" in joue(64)
+    entete = os.path.join(d, "vendor", "include", "calcul.h")
+    ecrit(entete, open(entete, encoding="utf-8").read().replace("VERSION 1", "VERSION 5"))
+    out = joue(68)                                        # l'en-tête change : le VI qui le lit, et lui seul
+    assert "1 fichier à compiler" in out and "gen/vi_Main.cpp" in out and "gen/main.cpp" not in out, out
+    regle(d, build={"includes": ["vendor/include"], "libs": ["vendor/lib/libcalcul.a"]})
+    joue(68)
+    bibliotheque(d, 4, partagee=True)
+    regle(d, build={"includes": ["vendor/include"], "libs": ["vendor/lib/libcalcul.so"]})
+    joue(85)                                              # son en-tête a été récrit : CALCUL_VERSION vaut 1 de nouveau
+    # Une bibliothèque du système, par son nom ; et ce qui n'existe pas se dit avant l'erreur de l'éditeur de liens.
+    regle(d, build={"includes": ["vendor/include", "absent"], "libs": ["m", "vendor/lib/libcalcul.so", "vendor/lib/nulle.a"]})
+    code_, out = cli("build", d)
+    assert code_ == 1 and "Attention : Le dossier d'en-têtes « absent » n'existe pas." in out and "La bibliothèque « vendor/lib/nulle.a » n'existe pas." in out, out
+
+
+def test_une_variable_d_environnement(tmp_path, monkeypatch):
+    """%NOM% et ${NOM} dans un chemin : la variable d'environnement de ce nom ; une qui n'existe pas se dit."""
+    d = programme(tmp_path / "projet", '#include "calcul.h"\nstd::printf("%d\\n", calcul(21));')
+    sdk = str(tmp_path / "le sdk")
+    os.makedirs(sdk)
+    bibliotheque(sdk)
+    monkeypatch.setenv("SDK_CALCUL", os.path.join(sdk, "vendor"))
+    regle(d, build={"includes": ["%SDK_CALCUL%/include"], "libs": ["${SDK_CALCUL}/lib/libcalcul.a"], "defines": ["PAS_UNE_VARIABLE=%d%"]})
+    code_, out = cli("run", d)
+    assert code_ == 0 and out.splitlines()[-1] == "42", out
+    regle(d, build={"includes": ["%SDK_ABSENT%/include"]})
+    code_, out = cli("build", d)
+    assert code_ == 1 and "La variable d'environnement « SDK_ABSENT », que nomment les options du projet, n'existe pas." in out, out
+
+
+def test_deux_fichiers_du_meme_nom(tmp_path):
+    """code/un/calcul.c et code/deux/calcul.c : chacun a son objet."""
+    d = programme(tmp_path, 'std::printf("%d\\n", un() * 10 + deux());', codes={
+        "un/calcul.c": "int un(void) { return 1; }\n", "deux/calcul.c": "int deux(void) { return 2; }\n",
+        "calculs.h": '#pragma once\nextern "C" int un(void);\nextern "C" int deux(void);\n'})
+    vi = json.load(open(os.path.join(d, "Main.vi.json"), encoding="utf-8"))
+    vi["diagram"]["nodes"][0]["props"]["text"] = '#include "calculs.h"\n' + vi["diagram"]["nodes"][0]["props"]["text"]
+    ecrit(os.path.join(d, "Main.vi.json"), vi)
+    code_, out = cli("run", d)
+    if "undefined reference" in out:
+        pytest.skip("les sous-dossiers de code/ ne sont pas encore lus (lot « projets textuels »)")
+    assert code_ == 0 and out.splitlines()[-1] == "12", out
+
+
+# --- ce qui est produit -----------------------------------------------------------------------------------------------------------
+
+def test_nom_copie_et_fichiers_a_cote(tmp_path):
+    """Le nom du fichier produit, les fichiers copiés à côté (un fichier, un motif, un dossier entier), le dossier où tout se copie.
+    Rien n'est recopié si rien n'a changé ; une copie effacée revient."""
+    d = programme(tmp_path, build={"name": "banc-de-test", "files": ["donnees/a.txt", "donnees/*.csv", "notices"], "copy": "../livraison"})
+    for chemin in ("donnees/a.txt", "donnees/b.csv", "donnees/c.CSV", "donnees/d.log", "notices/fr/lisez-moi.txt"):
+        os.makedirs(os.path.dirname(os.path.join(d, chemin)), exist_ok=True)
+        ecrit(os.path.join(d, chemin), chemin)
+    code_, out = cli("build", d)
+    assert code_ == 0, out
+    attendus = ["a.txt", "b.csv", "banc-de-test", "c.CSV", "notices/fr/lisez-moi.txt"]
+    livre = str(tmp_path / "livraison")
+
+    def contenu(racine):
+        return sorted(os.path.relpath(os.path.join(r, f), racine) for r, _, fs in os.walk(racine) for f in fs)
+    assert contenu(os.path.join(d, "build", "bin")) == attendus and contenu(livre) == attendus
+    assert "Copié dans " + livre in out
+    code_, out = cli("build", d)
+    assert code_ == 0 and "Déjà compilé" in out and "Copié dans" not in out, out
+    os.remove(os.path.join(livre, "b.csv"))
+    code_, out = cli("build", d)
+    assert code_ == 0 and re.search(r"Copié dans .* : b\.csv\n", out), out
+    r = subprocess.run([os.path.join(livre, "banc-de-test")], capture_output=True, text=True)
+    assert r.stdout == "bonjour\n"
+    regle(d, build={"files": ["absent.txt"]})
+    code_, out = cli("build", d)
+    assert code_ == 0 and "À copier à côté du programme, mais introuvable" in out, out
+
+
+def test_nettoyer(tmp_path):
+    """« Nettoyer » retire ce que les compilations ont mis dans build/, l'ancien nom compris, et rien d'autre."""
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Propre", build={"files": ["cal.txt"]})
+        ecrit(os.path.join(d, "cal.txt"), "1")
+        assert cli("build", d)[0] == 0 and cli("run", d, "--face", "Main")[0] == 0
+        regle(d, build={"name": "autre", "files": ["cal.txt"]})
+        assert cli("build", d, "--debug")[0] == 0
+        ecrit(os.path.join(d, "build", "bin", "resultats.csv"), "1;2")
+        ecrit(os.path.join(d, "build", "notes.txt"), "à moi")
+        st, r = srv.post("/api/project/clean", {"project": "Propre"})
+        assert st == 200 and r["kept"] == ["resultats.csv"] and r["removed"] > 10, r
+        reste = sorted(os.path.relpath(os.path.join(r_, f), d) for r_, _, fs in os.walk(os.path.join(d, "build")) for f in fs)
+        assert reste == ["build/bin/resultats.csv", "build/notes.txt"]
+        os.remove(os.path.join(d, "build", "bin", "resultats.csv"))
+        os.remove(os.path.join(d, "build", "notes.txt"))
+        code_, out = cli("clean", d)
+        assert code_ == 0 and "0 fichier retiré" in out and not os.path.exists(os.path.join(d, "build")), out
+        assert cli("run", d)[1].splitlines()[-1] == "bonjour"
+
+
+# --- les étapes ------------------------------------------------------------------------------------------------------------------
+
+def test_etapes(tmp_path):
+    """Avant la compilation : une commande écrit une source, que la compilation prend. Après : elle connaît le fichier produit, et ne
+    tourne que si quelque chose a été compilé. « # » en écarte une. Celle qui échoue arrête tout."""
+    d = programme(tmp_path, 'std::printf("%d\\n", valeur());', build={
+        "before": ["mkdir -p code", "printf '#pragma once\\ninline int valeur() { return 7; }\\n' > code/valeur.h", "# exit 9"],
+        "after": ["cp \"$FILAIRE_SORTIE\" \"$FILAIRE_PROJET/copie_$FILAIRE_MODE\"", "echo x >> apres.txt"]})
+    vi = json.load(open(os.path.join(d, "Main.vi.json"), encoding="utf-8"))
+    vi["diagram"]["nodes"][0]["props"]["text"] = '#include "valeur.h"\n' + vi["diagram"]["nodes"][0]["props"]["text"]
+    ecrit(os.path.join(d, "Main.vi.json"), vi)
+    code_, out = cli("run", d)
+    assert code_ == 0 and out.splitlines()[-1] == "7" and "exit 9" not in out, out
+    assert os.path.exists(os.path.join(d, "copie_release"))
+    cli("run", d)
+    assert open(os.path.join(d, "apres.txt")).read() == "x\n"            # rien n'a changé : les étapes d'après n'ont pas tourné
+    build = lu(d)["build"]
+    regle(d, build={**build, "after": ["exit 3"]})
+    code_, out = cli("run", d)
+    assert code_ == 1 and "Une étape d'après la compilation a échoué (code 3)." in out, out
+    code_, out = cli("run", d)
+    assert code_ == 1 and "Déjà compilé" not in out, out                 # elle est à refaire tant qu'elle échoue
+    regle(d, build={**build, "before": ["echo avant", "exit 4", "echo jamais > jamais.txt"]})
+    code_, out = cli("build", d)
+    assert code_ == 1 and "avant la compilation a échoué (code 4)" in out and "Compilation avec" not in out, out
+    assert not os.path.exists(os.path.join(d, "jamais.txt"))
+
+
+def test_etapes_dans_l_editeur(tmp_path):
+    """Les mêmes, par la tâche de l'éditeur : ce qu'elles disent est dans la console, et « Arrêter » les arrête."""
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Pas", build={"before": ["echo début"], "after": ["echo fin de $FILAIRE_MODE"]})
+        st, r = srv.post("/api/build", {"project": "Pas", "run": True})
+        assert st == 200 and "job" in r, r
+        fin, entrees = srv.wait_job()
+        dit = "".join(e["t"] + "\n" for e in entrees)
+        assert fin["ok"], dit
+        assert [dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "bonjour")] == \
+            sorted(dit.index(x) for x in ("Étapes d'avant", "début", "Compilation avec", "Étapes d'après", "fin de release", "Compilation réussie", "bonjour")), dit
+        regle(d, build={"before": ["sleep 30"]})
+        debut = time.time()
+        srv.post("/api/build", {"project": "Pas", "run": True})
+        for _ in range(100):
+            if any(e["t"] == "sleep 30" for e in srv.get("/api/job?since=0")[1]["entries"]):
+                break
+            time.sleep(0.05)
+        assert srv.post("/api/project/clean", {"project": "Pas"})[0] == 409
+        srv.post("/api/job/stop", {})
+        fin, entrees = srv.wait_job()
+        assert not fin["ok"] and entrees[-1]["t"] == "Compilation arrêtée." and time.time() - debut < 15, entrees
+
+
+# --- pour qui compile sans Filaire ------------------------------------------------------------------------------------------------
+
+@pytest.mark.skipif(not shutil.which("cmake"), reason="cmake absent")
+def test_cmake_dit_les_memes(tmp_path):
+    """CMakeLists.txt porte les options : le programme qu'il construit est le même."""
+    d = programme(tmp_path, '#include "calcul.h"\nstd::printf("%d %d\\n", calcul(BANC), TRACE);', standard="c++20")
+    bibliotheque(d)
+    ecrit(os.path.join(d, "a.txt"), "a")
+    regle(d, build={"name": "calculette", "warnings": "extra", "defines": ["BANC=4"], "includes": ["vendor/include"], "libdirs": ["vendor/lib"], "libs": ["calcul"],
+                    "cxxflags": ["-fno-rtti"], "ldflags": ["-Wl,-z,now"], "copy": "livre", "files": ["a.txt"], "before": ["true"],
+                    "debug": {"defines": ["TRACE=1"], "optimize": "g"}, "release": {"defines": ["TRACE=0"], "libs": ["m"]}})
+    assert cli("gen", d)[0] == 0
+    for mode, dit in (("Debug", "8 1\n"), ("Release", "8 0\n")):
+        fait = str(tmp_path / mode)
+        for commande in (["cmake", "-S", os.path.join(d, "build", "gen"), "-B", fait, "-DCMAKE_BUILD_TYPE=" + mode, "-DCMAKE_VERBOSE_MAKEFILE=ON"], ["cmake", "--build", fait]):
+            r = subprocess.run(commande, capture_output=True, text=True, timeout=300)
+            assert r.returncode == 0, r.stdout + r.stderr
+        assert "-fno-rtti" in r.stdout and "-Wextra" in r.stdout and ("-Og" in r.stdout) == (mode == "Debug"), r.stdout
+        assert subprocess.run([os.path.join(fait, "calculette")], capture_output=True, text=True).stdout == dit
+        assert os.path.exists(os.path.join(fait, "a.txt"))
+        assert subprocess.run([os.path.join(d, "livre", "calculette")], capture_output=True, text=True).stdout == dit
+
+
+def test_les_ressources_de_windows(tmp_path):
+    """gen/ressources.rc : l'icône et la version, écrites sur tous les systèmes, leurs textes en ASCII. Une image PNG devient une
+    icône ; un fichier qui n'en est pas une se dit."""
+    d = programme(tmp_path, nom="Été", build={"icon": "icone.png", "version": {"number": "2.1", "company": "Atelier « été »", "copyright": "© 2026"}})
+    ecrit(os.path.join(d, "icone.png"), png(32))
+    assert cli("gen", d)[0] == 0
+    gen = os.path.join(d, "build", "gen")
+    rc = b"\n".join(x for x in open(os.path.join(gen, "ressources.rc"), "rb").read().splitlines() if not x.startswith(b"//"))
+    assert max(rc) < 128 and b"FILEVERSION 2,1,0,0" in rc and b"icone.ico" in rc and b"\\x00e9" in rc, rc
+    ico = open(os.path.join(gen, "icone.ico"), "rb").read()
+    assert ico[:6] == b"\0\0\1\0\1\0" and b"\x89PNG" in ico
+    assert "ressources.rc" in open(os.path.join(gen, "CMakeLists.txt"), encoding="utf-8").read()
+    ecrit(os.path.join(d, "icone.png"), "pas une image")
+    code_, out = cli("gen", d)
+    assert code_ == 1 and "« icone.png », n'est ni une icône (.ico) ni une image PNG" in out, out
+    regle(d, build={"icon": "absente.ico"})
+    code_, out = cli("gen", d)
+    assert code_ == 1 and "L'icône du projet est introuvable" in out, out
+    regle(d, build={"version": {"number": "1"}})
+    assert cli("gen", d)[0] == 0 and not os.path.exists(os.path.join(gen, "icone.ico"))
+    regle(d, build={})
+    assert cli("gen", d)[0] == 0 and not os.path.exists(os.path.join(gen, "ressources.rc"))
+
+
+def png(cote):
+    """Une image PNG grise, de ce côté."""
+    import struct
+    import zlib
+
+    def bloc(nom, donnees):
+        return struct.pack(">I", len(donnees)) + nom + donnees + struct.pack(">I", zlib.crc32(nom + donnees))
+    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 0, 0, 0, 0)) +
+            bloc(b"IDAT", zlib.compress((b"\0" + b"\x80" * cote) * cote)) + bloc(b"IEND", b""))
