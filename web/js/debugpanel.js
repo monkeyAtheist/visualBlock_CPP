@@ -7,6 +7,9 @@ import { heldIn } from './held.js';
 import { S, on, activeDoc, activeProject, shownProject } from './store.js';
 import { typeLabel } from './types.js';
 import { icon } from './icons.js';
+import { barButton } from './bar.js';
+import { addDockTab, openDockTab } from './dock.js';
+import { helpButton } from './help.js';
 import {
   marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, startPaused, isStale, markThere,
   breakAt, probeAt, wireKey,
@@ -15,22 +18,26 @@ import { breakSelection, probeSelection, probeGot, wireType, wireName, fieldsIn,
 import { valueLine, valueSize, hasParts } from './debugvalue.js';
 
 let view = null;
-let showTab = () => {};       // montre un onglet du panneau du bas (dock.js)
+let pane = null;              // l'onglet du panneau du bas
+let dot = null;               // sur son nom, tant que le programme attend
 let greeted = null;           // l'exécution dont le premier arrêt a déjà montré l'onglet
 const opened = new Set();     // les sondes dépliées
 
-const pane = () => document.getElementById('pane-debug');
-
-export function initDebugPanel(diagramView, showDockTab) {
+export function initDebugPanel(diagramView) {
   view = diagramView;
-  showTab = showDockTab;
+  pane = addDockTab('debug', 'Débogage', (tools) => {
+    tools.append(helpButton('debogage', 'Débogage'));
+    renderDebug();
+  });
+  dot = h('span', { id: 'dbg-dot', title: 'Le programme attend', hidden: true });
+  document.querySelector('.dock-tabs [data-tab="debug"]').append(dot);
   buildTools();
   on('debug', () => {
     updateTools();
     renderDebug();
     // Le premier arrêt d'une exécution montre l'onglet ; ensuite, on le garde ou non.
     if (!paused()) return;
-    if (greeted !== S.job) showTab('debug');
+    if (greeted !== S.job) openDockTab('debug');
     greeted = S.job;
   });
   on('job', updateTools);
@@ -40,43 +47,24 @@ export function initDebugPanel(diagramView, showDockTab) {
 
 // --- La barre d'outils ----------------------------------------------------------------------------
 
-const PAUSE = { name: 'Mettre en pause', key: 'F8', sign: 'dbg-pause', run: () => command('pause') };
-const RESUME = { name: 'Continuer', key: 'F8', sign: 'dbg-resume', run: () => command('continue') };
-const STEPS = [
-  { id: 'dbg-over', name: 'Bloc suivant', key: 'F10', sign: 'dbg-over', run: () => command('over') },
-  { id: 'dbg-into', name: 'Entrer dans le bloc', key: 'F11', sign: 'dbg-into', run: () => command('into') },
-  { id: 'dbg-out', name: 'Sortir de la structure ou du VI', key: 'Maj+F11', sign: 'dbg-out', run: () => command('out') },
-];
-
-const nameButton = (b, { name, key }) => {
-  b.title = `${name} (${key})`;
-  b.setAttribute('aria-label', name);
-};
+const button = (what, name, hint) => barButton('dbg-' + what, name, { id: 'dbg-' + what, icon: 'dbg-' + what, hint, onclick: () => command(what) });
+const pause = button('pause', 'Mettre en pause', 'F8');
+const resume = button('continue', 'Continuer', 'F8');
+const steps = [button('over', 'Bloc suivant', 'F10'), button('into', 'Entrer dans le bloc', 'F11'), button('out', 'Sortir de la structure ou du VI', 'Maj+F11')];
 
 function buildTools() {
-  const toggle = h('button', { id: 'dbg-toggle', class: 'tb ic', onclick: () => (paused() ? RESUME : PAUSE).run() });
-  const steps = STEPS.map((step) => {
-    const b = h('button', { id: step.id, class: 'tb ic', onclick: step.run }, icon(step.sign));
-    nameButton(b, step);
-    return b;
-  });
-  document.getElementById('dbg-tools').append(toggle, ...steps);
+  document.getElementById('dbg-tools').append(pause, resume, ...steps);
 }
 
 function updateTools() {
   const run = debugged();
-  const toggle = document.getElementById('dbg-toggle');
   const shown = !!run && run.state !== 'done';
   document.getElementById('dbg-tools').hidden = !shown;
   document.getElementById('toolbar').classList.toggle('debugging', shown);   // la place des boutons, dans une fenêtre étroite
-  const now = paused() ? RESUME : PAUSE;
-  if (toggle.dataset.sign !== now.sign) {
-    toggle.dataset.sign = now.sign;
-    toggle.replaceChildren(icon(now.sign));
-    nameButton(toggle, now);
-  }
-  toggle.disabled = !underway() || run.state === 'pausing';
-  for (const { id } of STEPS) document.getElementById(id).disabled = !paused();
+  pause.hidden = paused();
+  resume.hidden = !paused();
+  pause.disabled = !underway() || run.state === 'pausing';
+  for (const b of steps) b.disabled = !paused();
 }
 
 // Ce que dit la barre d'état d'un programme débogué ; vide quand elle n'a rien de plus à dire.
@@ -143,19 +131,18 @@ export function debugMenu() {
 
 let drawn = '';     // ce que l'onglet montre : il n'est refait que si cela change
 
-export function renderDebug() {
-  const root = pane();
+function renderDebug() {
   const run = debugged();
   // Le projet que l'on débogue, tant qu'il tourne ; sinon celui que l'on regarde.
   const project = underway() ? run.project : shownProject() || activeProject();
-  document.getElementById('dbg-dot').hidden = !paused();
-  if (root.hidden) return;
+  dot.hidden = !paused();
+  if (pane.hidden) return;
   const { breaks, probes } = marksOf(project);
   const mine = run && run.project === project ? run : null;
   const sign = JSON.stringify([project, activeDoc()?.name, view.doc?.name, breaks, probes, probes.map((p) => probeGot(project, p)), mine && [mine.state, mine.why, mine.threads, mine.at], [...opened]]);
-  if (sign === drawn || heldIn(root, renderDebug)) return;
+  if (sign === drawn || heldIn(pane, renderDebug)) return;
   drawn = sign;
-  root.replaceChildren(probesPart(project, probes), callsPart(mine), breaksPart(project, breaks));
+  pane.replaceChildren(probesPart(project, probes), callsPart(mine), breaksPart(project, breaks));
 }
 
 function part(title, count, tools, body) {
@@ -164,7 +151,7 @@ function part(title, count, tools, body) {
     h('div', { class: 'dbg-list' }, ...body));
 }
 
-const removeAll = (list, title, action) => (list.length ? [h('button', { class: 'dbg-ic', title, 'aria-label': title, onclick: action }, icon('dbg-clear', 14))] : []);
+const removeAll = (list, title, action) => (list.length ? [h('button', { class: 'dbg-ic', title, 'aria-label': title, onclick: action }, icon('trash', 14))] : []);
 const cross = (title, action) => h('button', {
   class: 'dbg-ic', title, 'aria-label': title,
   onclick: (e) => {

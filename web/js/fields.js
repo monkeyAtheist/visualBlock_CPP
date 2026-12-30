@@ -2,6 +2,8 @@
 // Servent au panneau des propriétés et aux boîtes de dialogue.
 
 import { h } from './util.js';
+import { ask } from './ask.js';
+import { barButton, barGroup } from './bar.js';
 import { closeEditorPopups } from './editor.js';
 import {
   isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, isUnarrayable, INT_BASES,
@@ -71,23 +73,40 @@ export function rebuild(root, render) {
   el.focus();
 }
 
-// Un champ : son nom, sa commande, et ce qu'il règle (hint). Depuis la 0.44, l'indication se lit au survol, du nom (souligné
-// de points) comme de la commande : la fiche ne montre que les réglages. shown : une indication qui dit un état, ou ce
-// qui manque (« en ce moment… », « aucune macro… »), reste visible sous la commande, comme un texte qui n'en est pas un.
+// Un réglage : son nom à gauche, de quoi le changer à droite. hint : ce qu'il règle, derrière un « ? » que montre la ligne
+// quand on s'en approche ; il se lit aussi au survol du nom et de la commande. shown : une indication qui dit un état, ou ce
+// qui manque (« en ce moment… », « aucune macro… »), reste écrite sous la commande, comme un texte qui n'en est pas un.
+// Une commande qui a besoin de place (un texte de plusieurs lignes, ou ce qui porte la classe « broad ») prend toute la
+// largeur, son nom au-dessus.
 export function field(label, control, hint, shown = false) {
   const tip = hint && !shown && typeof hint === 'string' ? hint : null;
-  if (tip && control && control.nodeType === 1 && !control.title) control.title = tip;
-  return h('label', { class: 'insp-field' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), control,
+  const el = control && control.nodeType === 1 ? control : null;
+  if (tip && el && !el.title) el.title = tip;
+  const broad = !!el && (el.matches('textarea, .broad') || !!el.querySelector('textarea, .broad'));
+  return h('label', { class: 'insp-field' + (broad ? ' broad' : '') },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), tip ? ask(tip, { label, quiet: true }) : null), control,
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
 }
 
+// Une ligne de la fiche qui n'est pas un réglage : un compte, un état, ce qui manque. Quelques mots ; ce qui les explique
+// tient derrière un « ? » (ask.js), à côté du texte et non dedans. key : sa clé (data-key) ; warn : quelque chose ne va pas.
+export function remark(key, text, why = '', { warn = false } = {}) {
+  const said = h('p', { class: 'insp-hint' + (warn ? ' warn' : ''), 'data-key': key || null, title: why || null }, text);
+  return why ? h('div', { class: 'insp-said' }, said, ask(why, { label: text })) : said;
+}
+
+// Les boutons d'une liste qui se règle ligne à ligne — des écrans, des onglets, des colonnes, des branches, des menus — : une
+// rangée, en groupes (bar.js, barGroup) : ajouter, déplacer, retirer.
+export const listTools = (...groups) => h('div', { class: 'insp-tools' }, groups.filter(Boolean));
+
 // Les boutons d'une fiche qui rangent plusieurs éléments choisis, d'après les groupes d'un menu (viewgeom.js,
 // arrangeGroups) : les mêmes gestes, sous les mêmes noms, une rangée par groupe — les trois repères en X, les trois en Y,
-// répartir, même taille. Un geste qui n'aurait rien à faire n'a pas de bouton.
+// répartir, même taille. Des pictogrammes : le nom de chacun se lit au survol. Un geste qui n'aurait rien à faire n'a pas
+// de bouton.
 export function arrangeButtons(groups) {
   const row = (lines) => {
     const live = lines.filter((line) => !line.disabled);
-    return live.length ? h('div', { class: 'insp-actions' }, live.map((line) => h('button', { type: 'button', 'data-key': line.key, onclick: line.action }, line.label))) : null;
+    return live.length ? barGroup('', live.map((line) => barButton(line.key, line.label, { icon: line.icon, onclick: line.action }))) : null;
   };
   return [h('div', { class: 'insp-sub' }, 'Ranger'),
     h('div', { class: 'insp-arrange' }, [row(groups.sides.slice(0, 3)), row(groups.sides.slice(3)), row(groups.spreads), row(groups.sizes)])];

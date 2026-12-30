@@ -31,7 +31,7 @@ from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal, ligne
 from test_ui_vue_conteneurs import boites_de, ou, tire
 from test_ui_vue_dessinee import (ARBRE, canevas, choisit, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, fiche_refaite, ordre_de_tab, ouvre_la_vue, places,
-                                  pose, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
+                                  pose, pourquoi, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
 from test_ui_vue_ecrans import aide_de, dessine_l_ecran
 from test_ui_vue_reprise import ECRITE, dialogue
 from test_ui_vue_style import fichier
@@ -645,14 +645,15 @@ def test_poser_une_barre_de_menus(atelier):
     d = ouvre(srv, page, {"format": 5, "window": {"w": 500, "h": 380}, "items": [BOITE, {"id": "vu", "kind": "text", "var": "vu", "x": 20, "y": 60, "w": 200}]})
     ligne_ = page.locator('.vd-pal[data-kind="menu"]')
     assert [ligne_.locator(".pal-name").inner_text(), ligne_.get_attribute("title")] == ["Barre de menus", (
-        "Une barre de menus : ses menus se déroulent, et le nom de l'article choisi va à une variable de texte. Elle se colle à un bord : en haut, en bas, à gauche ou à droite.")]
+        "Barre de menus : collée à un bord ; le nom de l'article choisi va à une variable de texte")]
     ligne_.click()
     expect(fiche(page, "vi-id")).to_have_value("menus1")
     vu = canevas(page)
     assert vu["places"]["menus1"] == [0, 0, 500, 30] and (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (["menus1"], "Barre de menus", "Menus de la fenêtre", True)
     assert barre_du_canevas(page, "menus1") == {"titres": [["Menu 1", True, True]], "liste": [["Article 1", False]], "place": [0, 29, 160, 38], "devant": True}
     assert fiche_lue(page, "vi-menu-count", "vi-menu-at", "vi-menu-title", "vi-menu-id", "vi-menu-dimmed", "vi-dock", "vi-menu-var", "vi-x", "vi-y", "vi-w", "vi-h") == [
-        "1 menu, 1 article. " + CANEVAS, "0", "Menu 1", "menu1", "0", "top", "", "0", "0", "500", "30"]
+        "1 menu, 1 article", "0", "Menu 1", "menu1", "0", "top", "", "0", "0", "500", "30"]
+    assert pourquoi(page, "vi-menu-count") == CANEVAS
     assert entrees(page) == ["1. Menu 1", "    Article 1"] and fiche(page, "vi-undocked").count() == 0 and fiche(page, "vi-menu-to").count() == 0
     # Glissée sur le panneau : dedans, collée en haut de son intérieur (238 px de large, sous sa barre de titre).
     page.locator('.vd-pal[data-kind="menu"]').drag_to(page.locator(".vd-sheet"), target_position={"x": 360, "y": 220})
@@ -683,7 +684,7 @@ def test_poser_une_barre_de_menus(atelier):
 def test_regler_les_menus(atelier):
     """La fiche d'une barre de menus règle une entrée à la fois — un menu, un article, un séparateur —, choisie dans la
     liste « Entrée » ou d'un clic sur le canevas, qui déroule son menu et la cerne. Son titre ; son nom, refusé s'il est
-    mal fait ou déjà pris dans la barre ; « Grisé ». « + Menu », « + Article », « + Séparateur » ajoutent après elle, sous
+    mal fait ou déjà pris dans la barre ; « Grisé ». « Menu », « Article », « Séparateur » ajoutent après elle, sous
     un nom libre ; « Vers le début », « Vers la fin » la déplacent parmi ses voisines ; « Supprimer » la retire — un
     menu, avec ses articles. Un menu sans article est un titre qu'on clique : rien ne se déroule sous lui. Un geste
     s'annule. Une barre a deux cents lignes au plus : au-delà, la fiche refuse d'en ajouter."""
@@ -694,7 +695,7 @@ def test_regler_les_menus(atelier):
     assert barre_du_canevas(page) == {"titres": [["Fichier", True, True], ["Affichage", False, False], ["Aide", False, False]],
                                       "liste": [["Ouvrir…", False], ["Enregistrer", False], ["—", False], ["Quitter", False]], "place": [0, 29, 160, 103], "devant": True}
     assert entrees(page) == ["1. Fichier", "    Ouvrir…", "    Enregistrer", "    ———", "    Quitter", "2. Affichage", "    grand", "    Petit", "3. Aide"]
-    assert fiche_lue(page, "vi-menu-count", "vi-menu-title", "vi-menu-id", "vi-menu-dimmed") == ["3 menus, 5 articles. " + CANEVAS, "Fichier", "fichier", "0"]
+    assert fiche_lue(page, "vi-menu-count", "vi-menu-title", "vi-menu-id", "vi-menu-dimmed") == ["3 menus, 5 articles", "Fichier", "fichier", "0"]
     assert eteints(page) == ["vi-menu-first"] and not canevas(page)["modifie"]
     # Un article, par la liste : son menu est déroulé, et c'est lui que le canevas cerne.
     regle(page, "vi-menu-at", "0.1")
@@ -716,9 +717,9 @@ def test_regler_les_menus(atelier):
     fiche_refaite(page, lambda: regle(page, "vi-menu-title", "Enregistrer sous…"))
     # Un séparateur n'a ni titre ni nom.
     regle(page, "vi-menu-at", "0.2")
-    expect(fiche(page, "vi-menu-sep")).to_have_text("Un séparateur : un trait entre deux articles.")
+    expect(fiche(page, "vi-menu-sep")).to_have_text("Un trait entre deux articles")
     assert fiche(page, "vi-menu-title").count() == 0 and fiche(page, "vi-menu-id").count() == 0 and barre_du_canevas(page)["liste"][2] == ["—", True]
-    # « + Article », « + Séparateur » : après la ligne qu'on règle. « + Menu » : après le menu qu'on règle.
+    # « Article », « Séparateur » : après la ligne qu'on règle. « Menu » : après le menu qu'on règle.
     fiche(page, "vi-menu-article").click()
     expect(fiche(page, "vi-menu-id")).to_have_value("article1")
     assert fiche_lue(page, "vi-menu-at", "vi-menu-title") == ["0.3", "Article 1"]
@@ -759,7 +760,7 @@ def test_regler_les_menus(atelier):
     fiche(page, "vi-menu-del").click()
     expect(fiche(page, "vi-menu-id")).to_have_value("aide")
     apres = ["1. Fichier", "    Ouvrir…", "    Enregistrer sous…", "    ———", "    Article 1", "    ———", "    Quitter", "2. Affichage", "    grand", "3. Aide"]
-    assert entrees(page) == apres and fiche_lue(page, "vi-menu-count") == ["3 menus, 5 articles. " + CANEVAS]
+    assert entrees(page) == apres and fiche_lue(page, "vi-menu-count") == ["3 menus, 5 articles"]
     # Annuler remet le menu supprimé ; rétablir le retire.
     page.keyboard.press("Control+z")
     expect(pose(page, "menus").locator(".fd-menu-title")).to_have_text(["Fichier", "Affichage", "Menu 1", "Aide"])
@@ -784,10 +785,10 @@ def test_regler_les_menus(atelier):
     for cle in ("vi-menu-article", "vi-menu-rule", "vi-menu-add"):
         fiche(page, cle).click()
         expect(page.locator(".toast.error").last).to_have_text(PLEINE)
-    assert fiche_lue(page, "vi-menu-count") == ["1 menu, 199 articles. " + CANEVAS] and not canevas(page)["modifie"]
+    assert fiche_lue(page, "vi-menu-count") == ["1 menu, 199 articles"] and not canevas(page)["modifie"]
 
 
-DECOLLEE = "Elle n'est plus collée à son bord : elle garde la place et la taille qu'on lui a données, et ne suit plus la taille de ce qui la tient."
+DECOLLEE = "Elle garde la place et la taille qu'on lui a données, et ne suit plus la taille de ce qui la tient."
 
 
 def place_de(page, nom="menus"):
@@ -871,7 +872,8 @@ def test_coller_la_barre_a_un_bord(atelier):
     assert ou(page)["menus"] == ["boite", "", 0, 162] and place_de(page) == [0, 162, 292, 30] and collee(page)
     # Glissée là où elle est, elle se décolle : elle garde sa place et sa taille, la fiche le dit, et le panneau ne l'emmène plus.
     fiche_refaite(page, lambda: tire(page, "menus", (330, 240)))
-    assert not collee(page) and fiche(page, "vi-undocked").inner_text() == DECOLLEE and fiche(page, "vi-redock").inner_text() == "La recoller à son bord"
+    assert not collee(page) and fiche(page, "vi-undocked").inner_text() == "Décollée de son bord" and pourquoi(page, "vi-undocked") == DECOLLEE
+    assert fiche(page, "vi-redock").inner_text() == "La recoller à son bord"
     glissee = place_de(page)
     assert glissee[2:] == [292, 30] and glissee[1] < 162
     choisit(page, "boite")
@@ -899,7 +901,7 @@ SANS_VARIABLE = ("Une variable de texte du VI principal, ou une variable globale
                  "Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d'événements reçoit chaque choix.")
 RECOIT = ("Elle reçoit le nom de l'article qu'on choisit%s. "
           "Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d'événements reçoit chaque choix.")
-INDICATEUR = "« %s » est un indicateur dans cette vue : la barre ne peut pas la régler, et le projet ne se construit pas. Faites-en une commande."
+INDICATEUR = "La barre ne peut pas la régler, et le projet ne se construit pas : faites-en une commande."
 # Un afficheur de texte qui montre la variable locale « page » : elle est un indicateur dans la vue.
 MONTREE = {"id": "lue", "kind": "text", "var": "page", "role": "indicator", "x": 20, "y": 200, "w": 200}
 # Trois barres dont la variable est écrite à la main, et ne peut pas recevoir l'article choisi.
@@ -910,11 +912,11 @@ LIEZ = "« %s » est un indicateur, que le diagramme écrit : la fenêtre n'y é
 
 
 def test_la_variable_de_l_article_choisi(atelier):
-    """« Variable de l'article choisi », dans la fiche d'une barre de menus : les variables de texte qui sont des
+    """« Variable », dans la fiche d'une barre de menus — elle reçoit l'article choisi — : les variables de texte qui sont des
     commandes, ou peuvent l'être — une entrée du VI principal, une variable locale, une variable globale —, avec leur
     type et leur portée ; ni une sortie, ni un nombre. La fiche dit ce qu'elle reçoit. Une variable locale ou globale
     dont la vue ne dit pas encore le rôle devient une commande (« vars ») ; celle qu'un élément montre en indicateur le
-    reste : la fiche le dit, l'outil refuse le projet, et « Son rôle » en fait une commande. Une variable écrite à la
+    reste : la fiche le dit, l'outil refuse le projet, et « Rôle » en fait une commande. Une variable écrite à la
     main dans le modèle, et qui ne convient pas, est nommée telle quelle dans la liste, avec ce qui ne va pas."""
     srv, page, _ = atelier
     d = ouvre(srv, page, modele())
@@ -947,9 +949,9 @@ def test_la_variable_de_l_article_choisi(atelier):
     d = ouvre(srv, page, modele("page", elements=ELEMENTS + [MONTREE]), nom="Indicateur")
     choisit(page, "menus")
     expect(fiche(page, "vi-menu-var")).to_have_value("page")
-    assert fiche_lue(page, "vi-menu-idle", "vi-menu-role") == [INDICATEUR % "page", "indicator"]
-    assert choix_de(page, "vi-menu-role") == ["Indicateur : la barre ne règle rien", "Commande : la barre la règle"]
-    assert aide_de(page, "vi-menu-role") == "Une variable locale a le même rôle dans toute la vue."
+    assert fiche_lue(page, "vi-menu-idle", "vi-menu-role") == ["« page » est un indicateur", "indicator"] and pourquoi(page, "vi-menu-idle") == INDICATEUR
+    assert choix_de(page, "vi-menu-role") == ["Indicateur", "Commande"]
+    assert aide_de(page, "vi-menu-role") == "Indicateur : seul le diagramme l'écrit. Commande : la fenêtre la règle aussi. Une variable locale a le même rôle dans toute la vue."
     assert verifie_le_projet(srv, "Indicateur") == [["error", CHOISI_DANS % ("menus", "page") + LIEZ % "page"]]
     fiche_refaite(page, lambda: regle(page, "vi-menu-role", "control"))
     assert fiche(page, "vi-menu-idle").count() == 0 and fiche(page, "vi-menu-role").count() == 0 and fiche_lue(page, "vi-menu-var") == ["page"]
@@ -1371,7 +1373,7 @@ def test_l_exemple_dans_l_editeur(atelier):
     expect(fiche(page, "vi-menu-id")).to_have_value("compteur")
     vu = barre_du_canevas(page)
     assert vu["liste"] == [["Ajouter 1", False], ["Retirer 1", False], ["—", False], ["Remettre à zéro", False]] and vu["place"][1] == 29 and collee(page)
-    assert fiche_lue(page, "vi-id", "vi-menu-count", "vi-dock", "vi-menu-var") == ["menus", "3 menus, 5 articles. " + CANEVAS, "top", "v1"]
+    assert fiche_lue(page, "vi-id", "vi-menu-count", "vi-dock", "vi-menu-var") == ["menus", "3 menus, 5 articles", "top", "v1"]
     assert choix_de(page, "vi-menu-var") == ["(aucune)", "choix — abc, locale"] and fiche(page, "vi-menu-idle").count() == 0
     # Celle de gauche : debout, sous celle du haut ; « Autres », son troisième titre, se déroule à sa droite. (Un clic
     # près de son bord gauche : le menu déroulé de la barre du haut recouvre son milieu.)
@@ -1379,10 +1381,10 @@ def test_l_exemple_dans_l_editeur(atelier):
     expect(fiche(page, "vi-menu-id")).to_have_value("autres")
     vu = barre_du_canevas(page, "cote")
     assert vu["liste"] == [["Remettre à zéro", False], ["—", False], ["Quitter", False]] and vu["place"] == [159, 90, 160, 75] and vu["devant"] and collee(page)
-    assert fiche_lue(page, "vi-id", "vi-menu-count", "vi-dock", "vi-menu-var") == ["cote", "3 menus, 2 articles. " + CANEVAS, "left", "v1"]
+    assert fiche_lue(page, "vi-id", "vi-menu-count", "vi-dock", "vi-menu-var") == ["cote", "3 menus, 2 articles", "left", "v1"]
     page.keyboard.press("Escape")                                                                          # plus rien de choisi : la fiche de la vue
     expect(fiche(page, "vw-title")).to_have_value("Compteur à menus")
-    assert fiche_lue(page, "vw-count") == ["7 éléments, dont 4 liés à une variable."]
+    assert fiche_lue(page, "vw-count") == ["7 éléments, 4 liés"]
     assert not canevas(page)["modifie"] and verifie_le_projet(srv, "DemoVueMenus") == []
 
 
@@ -1406,9 +1408,9 @@ def test_l_aide_dit_la_barre_de_menus(atelier):
                   "ses menus se déroulent vers l'intérieur, au-dessus de tout", "Collée, elle suit la taille de ce qui la tient", "« La recoller à son bord » l'y remet",
                   "Plusieurs barres collées se partagent les bords dans l'ordre du dessin", "une barre de côté commence sous celle du haut",
                   "Les menus d'une barre", "« Entrée » choisit le menu, l'article ou le séparateur qu'on règle", "son nom, qui ne sert qu'une fois dans la barre",
-                  "« + Menu », « + Article », « + Séparateur »", "Un menu sans article est lui-même un article : on clique son titre", "Deux niveaux, sans sous-menus",
+                  "« Menu », « Article », « Séparateur », pour en ajouter", "Un menu sans article est lui-même un article : on clique son titre", "Deux niveaux, sans sous-menus",
                   "deux cents lignes au plus par barre",
-                  "« Variable de l'article choisi »", "une variable de texte, en commande", "à chaque fois, même deux fois de suite le même",
+                  "La variable de l'article choisi", "« Variable », dans la fiche d'une barre : une variable de texte, en commande", "à chaque fois, même deux fois de suite le même",
                   "Le diagramme la lit, agit, puis la vide pour attendre le choix suivant", "filaire-menu", "{ menu, article }",
                   "Un article qui mène à un écran", "« Mène à », dans la fiche d'un article — ou d'un menu sans article", "Il suit la règle d'un bouton d'écran",
                   "tant que le diagramme choisit seul l'écran",

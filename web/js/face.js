@@ -30,10 +30,15 @@ import {
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
-import { field, textInput, select, arrangeButtons } from './fields.js';
+import { field, textInput, select, remark, arrangeButtons } from './fields.js';
+import { fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
+import { helpButton } from './help.js';
+import { addToolbox, renderToolbox } from './toolbox.js';
+import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
+import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
-import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
+import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor } from './elements.js';
+import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -443,13 +448,6 @@ function bindMenu(doc, key, id) {
   });
 }
 
-// L'accès à une variable qu'on vient de créer, posé sur le diagramme, sous ce qui s'y trouve. À appeler dans un geste.
-function placeAccess(doc, v, access) {
-  const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
-  const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
-  doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access });
-}
-
 // Crée la variable d'une barre : une variable locale de texte, et sa lecture sur le diagramme.
 function newTeller(doc, key) {
   let made = null;
@@ -469,12 +467,34 @@ function newTeller(doc, key) {
 
 export function initFace() {
   root = document.getElementById('face');
-  bar = h('div', { class: 'face-bar' });
+  bar = h('div', { class: 'bar face-bar', role: 'toolbar', 'aria-label': 'La face-avant' });
   sheet = h('div', { class: 'face-sheet', tabindex: '0' });
   scroll = h('div', { class: 'face-scroll' }, sheet);
   root.append(bar, scroll);
   sheet.addEventListener('pointerdown', onSheetDown);
   sheet.addEventListener('contextmenu', onContext);
+  sheet.addEventListener('dragover', (e) => {
+    if (!mine() || turning(mine()) || !e.dataTransfer.types.includes(DRAG)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  // Ce qu'on vient de poser depuis la palette a le clavier : les flèches le déplacent, Suppr le retire.
+  const posing = (...what) => {
+    pose(mine(), ...what);
+    sheet.focus({ preventScroll: true });
+  };
+  sheet.addEventListener('drop', (e) => {
+    const spec = mine() ? droppedOn(e) : null;
+    if (spec) posing(spec, sheetPoint(e), holderAt(e.clientX, e.clientY));
+  });
+  addToolbox({
+    id: 'face', title: 'Éléments', search: 'Rechercher un élément',
+    when: () => !!activeDoc()?.face,
+    draw: (el, query) => {
+      const doc = activeDoc();
+      drawPalette(el, query, paletteFamilies(doc), { page: [doc.project, doc.name], off: turning(doc) || doc.faceLoop, pose: (spec) => posing(spec) });
+    },
+  });
   // Le VI qui tourne reçoit les gestes qu'il attend, comme dans la fenêtre de son programme ; pas ceux qui disposent sa
   // face-avant, ni ceux qu'on fait sur une autre.
   gestures = listenGestures({
@@ -536,9 +556,8 @@ function build(items) {
   holdTabs(els, turning(doc));
   if (!els.size) {
     sheet.append(h('div', { class: 'face-empty' },
-      h('p', {}, 'Ce VI n\'a ni entrée ni sortie à montrer.'),
-      h('p', {}, 'Donnez-lui une entrée ou une sortie sur son diagramme (une variable « Entrée du VI », « Sortie du VI ») : elle aura ici sa commande, son indicateur.'),
-      faceGlobals(doc).length ? h('p', { dataset: { key: 'face-globals' } }, 'Ou posez ici une variable globale du projet, en commande ou en indicateur : un clic droit sur la feuille.') : null));
+      h('p', {}, 'La face-avant est vide.'),
+      h('p', {}, 'Cliquez un élément de la palette, à gauche, ou glissez-le ici : sa variable est créée avec lui. Une entrée ou une sortie posée sur le diagramme y paraît d\'elle-même.')));
   }
   // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
   if (ihmOn(doc)) sheet.append(zoneFrame(doc.ihm.zone, editing));
@@ -665,27 +684,27 @@ function ihmSheet(rootEl, doc) {
     h('div', { class: 'insp-sub' }, 'IHM du programme'),
     h('label', { class: 'insp-check' },
       h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
-      h('span', {}, 'Cette face-avant est l\'IHM du programme')),
-    h('p', { class: 'insp-hint', 'data-key': 'ihm-hint' }, on
-      ? 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, sans console, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.'
-      : webView(doc) ? 'Le projet a choisi une vue web : c\'est elle que le programme compilé ouvre, et cette face-avant reste pour le labo. Cochée, c\'est de nouveau cette face-avant, et la vue web reste dans son dossier.'
-        : 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
+      h('span', {}, 'Cette face-avant')),
+    on ? remark('ihm-hint', 'Dans sa fenêtre, sans console', 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.')
+      : webView(doc) ? remark('ihm-hint', 'Le programme ouvre la vue web',
+        'Le projet a choisi une vue web : cette face-avant reste pour le labo. Cochée, c\'est de nouveau elle que le programme ouvre, et la vue web reste dans son dossier.')
+        : remark('ihm-hint', 'Le programme reste dans la console', 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
   if (!on) return;
   put(rootEl,
-    field('Titre de la fenêtre', textInput('ihm-title', ihm.title ?? '', (v) => setIhm(doc, { title: v.trim() })), 'Écrit dans sa barre de titre ; vide : le nom du projet.'),
+    field('Titre', textInput('ihm-title', ihm.title ?? '', (v) => setIhm(doc, { title: v.trim() })), 'Écrit dans la barre de titre de la fenêtre ; vide : le nom du projet.'),
+    remark('ihm-zone', 'La zone montrée', 'La fenêtre montre ce cadre et rien d\'autre : ce qui est dehors reste pour le labo. En mode « Modifier », son étiquette le déplace, ses poignées le redimensionnent.'),
     h('div', { class: 'insp-sides' }, side('w', 'Largeur', 'La largeur de la zone que la fenêtre montre, en pixels.'), side('h', 'Hauteur', 'Sa hauteur.')),
     h('div', { class: 'insp-sides' }, side('x', 'Gauche', 'Le bord gauche de la zone sur la face-avant.'), side('y', 'Haut', 'Son bord haut.')),
-    h('p', { class: 'insp-hint' }, 'La fenêtre montre ce cadre et rien d\'autre : ce qui est dehors reste pour le labo. En mode « Modifier », son étiquette le déplace, ses poignées le redimensionnent.'),
     h('div', { class: 'insp-actions' },
       h('button', { type: 'button', 'data-key': 'ihm-fit', onclick: () => setIhm(doc, { zone: zoneAround(doc) }) }, 'Ajuster aux éléments')),
-    field('Au démarrage', select('ihm-start', ihm.start ?? '', [['', 'Fenêtre à la taille de la zone'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
+    field('Au démarrage', select('ihm-start', ihm.start ?? '', [['', 'À cette taille'], ['maximized', 'Agrandie'], ['fullscreen', 'Plein écran']],
       (v) => setIhm(doc, { start: v })), 'En plein écran, la fenêtre n\'a ni barre de titre ni croix : rien à déplacer, à réduire ou à fermer d\'un clic. Alt+F4 la ferme ; prévoyez un bouton « Arrêter ».'),
-    field('Contenu de la fenêtre', select('ihm-scale', ihm.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
-      (v) => setIhm(doc, { fit: v })), 'À sa taille : la zone garde ses pixels, centrée dans une fenêtre plus grande qu\'elle. À l\'échelle : elle grandit et rétrécit avec la fenêtre, ses proportions gardées.'),
-    field('À la fin du diagramme', select('ihm-end', ihm.end === 'close' ? 'close' : '', [['', 'La fenêtre reste'], ['close', 'La fenêtre se ferme']],
-      (v) => setIhm(doc, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
-    field('À la fermeture de la fenêtre', select('ihm-stop', stops.some((it) => it.v.id === ihm.stop) ? ihm.stop : '',
-      [['', 'Le programme s\'arrête'], ...stops.map((it) => [it.v.id, `« ${it.props.label || it.v.name} » passe à vrai`])], (v) => setIhm(doc, { stop: v })),
+    field('Contenu', select('ihm-scale', ihm.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle']],
+      (v) => setIhm(doc, { fit: v })), 'Le contenu de la fenêtre. À sa taille : la zone garde ses pixels, centrée dans une fenêtre plus grande qu\'elle. À l\'échelle : elle grandit et rétrécit avec la fenêtre, ses proportions gardées.'),
+    field('À la fin', select('ihm-end', ihm.end === 'close' ? 'close' : '', [['', 'Reste ouverte'], ['close', 'Se ferme']],
+      (v) => setIhm(doc, { end: v })), 'Quand le diagramme est fini : la fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
+    field('À la fermeture', select('ihm-stop', stops.some((it) => it.v.id === ihm.stop) ? ihm.stop : '',
+      [['', 'Tout s\'arrête'], ...stops.map((it) => [it.v.id, `« ${it.props.label || it.v.name} » à vrai`])], (v) => setIhm(doc, { stop: v })),
       'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus), le temps de tout remettre en ordre.'));
 }
 
@@ -706,7 +725,7 @@ function paintSelection() {
   }
   // De même la colonne, la branche qu'on règle, d'un tableur ou d'un arbre choisi seul.
   markParts('fa', els, doc.faceMode === 'edit' && doc.faceSel.size === 1 ? [...doc.faceSel][0] : '');
-  // « Aligner… », dans la barre, suit ce qui est choisi.
+  // « Aligner », dans la barre, suit ce qui est choisi.
   const align = document.getElementById('face-align');
   if (align) align.disabled = !arrangeable(doc);
 }
@@ -736,59 +755,51 @@ function renderBar() {
   const running = S.job.running;
   const own = watching === doc && running;
   const refusal = faceRefusal(doc);
-  const button = (attrs, ...children) => h('button', { type: 'button', class: 'tb', ...attrs }, ...children);
-  bar.replaceChildren(
-    button({
-      id: 'face-run', class: 'tb primary', disabled: running || !!refusal ? true : null,
-      title: refusal || `Compile s'il le faut, puis exécute « ${doc.name} » seul, avec les valeurs de ses commandes (Ctrl+R)`,
-      onclick: () => runFace(doc),
-    }, '▶ Exécuter ce VI'),
-    h('label', { class: 'tb-check', title: 'Relance le VI dès qu\'il a fini, tant que la case est cochée : ses sorties suivent ses commandes' },
-      h('input', {
-        type: 'checkbox', id: 'face-loop', checked: doc.faceLoop ? true : null, disabled: refusal ? true : null,
-        onchange: (e) => {
-          doc.faceLoop = e.target.checked;
+  const under = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [r.left, r.bottom + 2];
+  };
+  const mode = (id, key, label, title, off) => h('button', {
+    type: 'button', id, class: 'tb' + (doc.faceMode === key ? ' on' : ''), 'aria-pressed': String(doc.faceMode === key), title, disabled: off ? true : null, onclick: () => setMode(doc, key),
+  }, label);
+  fillBar(bar,
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de la face-avant' },
+      mode('face-use', 'use', 'Utiliser', 'Régler les commandes, exécuter le VI', false),
+      mode('face-edit', 'edit', 'Modifier', 'Déplacer, redimensionner et régler les éléments', own)),
+    barGroup('Exécuter',
+      barButton('face-run', 'Exécuter ce VI', {
+        id: 'face-run', icon: 'run', text: true, primary: true, hint: 'Ctrl+R', off: running || !!refusal, onclick: () => runFace(doc),
+        title: refusal || `compile s'il le faut, puis exécute « ${doc.name} » seul, avec les valeurs de ses commandes`,
+      }),
+      barCheck('face-loop', 'En continu', doc.faceLoop, {
+        id: 'face-loop', icon: 'loop', off: !!refusal, title: 'relance le VI dès qu\'il a fini, tant que c\'est coché : ses sorties suivent ses commandes',
+        change: (on) => {
+          doc.faceLoop = on;
           // Cochée : le VI part dès que rien d'autre ne tourne (la tâche d'avant finit à peine après son dernier état).
           if (doc.faceLoop) again(doc);
           renderBar();
         },
-      }), ' En continu'),
-    button({ id: 'face-stop', disabled: own || doc.faceLoop ? null : true, title: 'Arrête le programme', onclick: () => stopFace(doc) }, '■ Arrêter'),
+      }),
+      barButton('face-stop', 'Arrêter', { id: 'face-stop', icon: 'stop', off: !own && !doc.faceLoop, title: 'le programme', onclick: () => stopFace(doc) })),
     h('span', { id: 'face-state', class: 'face-state ' + doc.faceRun.state + (doc.faceRun.state === 'done' && doc.faceRun.code !== 0 ? ' bad' : ''), role: 'status' },
       stateText(doc.faceRun, doc.faceLoop)),
-    h('span', { class: 'face-fill' }),
-    // Un sous-VI n'a pas cette case. Rien à sa place : replaceChildren écrirait « null » dans la barre.
-    ...(isMain(doc) ? [h('label', {
-      class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
-    }, h('input', { type: 'checkbox', id: 'face-ihm', checked: ihmOn(doc) ? true : null, disabled: own ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
-    ' IHM du programme')] : []),
+    barGap(),
     // Ranger les éléments choisis : en « Modifier » seulement, où ils se choisissent.
-    ...(doc.faceMode === 'edit' ? [button({
-      id: 'face-align', disabled: arrangeable(doc) ? null : true,
-      title: 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans le panneau, les onglets où il est posé'
+    doc.faceMode === 'edit' ? barGroup('Ranger', barButton('face-align', 'Aligner', {
+      id: 'face-align', icon: 'align-left', menu: true, off: !arrangeable(doc), onclick: (e) => showMenu(...under(e), arrangeItems(chosenCount(doc), arranging(doc), 'fb')),
+      title: 'les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans le panneau, les onglets où il est posé'
         + (frameOf(doc) ? ', ou dans la fenêtre du programme' : ''),
-      onclick: (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(doc), arranging(doc), 'fb'));
-      },
-    }, 'Aligner…')] : []),
-    button({
-      id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,
-      onclick: (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        defaultsMenu(doc, r.left, r.bottom + 2);
-      },
-    }, 'Valeurs ▾'),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de la face-avant' },
-      button({
-        id: 'face-use', class: 'tb' + (doc.faceMode === 'use' ? ' on' : ''), title: 'Régler les commandes, exécuter le VI',
-        onclick: () => setMode(doc, 'use'),
-      }, 'Utiliser'),
-      button({
-        id: 'face-edit', class: 'tb' + (doc.faceMode === 'edit' ? ' on' : ''), disabled: own ? true : null,
-        title: 'Déplacer, redimensionner et régler les éléments',
-        onclick: () => setMode(doc, 'edit'),
-      }, 'Modifier')));
+    })) : null,
+    barGroup('Valeurs', barButton('face-defaults', 'Valeurs initiales', {
+      id: 'face-defaults', icon: 'values', menu: true, off: own, title: 'celles que ses commandes ont au départ', onclick: (e) => defaultsMenu(doc, ...under(e)),
+    })),
+    // Un sous-VI n'a pas cette case : c'est l'affaire du VI principal.
+    isMain(doc) ? barGroup('Programme', barCheck('face-ihm', 'IHM du programme', ihmOn(doc), {
+      id: 'face-ihm', icon: 'window', text: true, off: own, change: (on) => checkIhm(doc, on),
+      title: 'la face-avant de ce VI, le VI principal du projet, s\'ouvre dans une fenêtre à elle, à la place de la console',
+    })) : null,
+    barGroup('Aide', helpButton('faceavant', 'la face-avant')));
+  renderToolbox();   // rien ne se pose tant que le VI tourne
 }
 
 function setMode(doc, mode) {
@@ -1395,9 +1406,20 @@ function onContext(e) {
   ]);
 }
 
+// Amène un élément sous les yeux : l'onglet où il est, de chacun des « onglets » qui le contiennent.
+function bringUp(doc, key) {
+  const items = new Map(faceItems(doc).map((it) => [it.key, it]));
+  const inside = insideOf(doc);
+  for (let k = key; inside.has(k); k = inside.get(k)) {
+    const holder = items.get(inside.get(k));
+    if (holder.decor === 'tabs') doc.facePages.set(holder.key, pageIn(items.get(k).item, holder.item));
+  }
+}
+
 // Choisit un élément de la face-avant d'un VI, sous sa clé, pour le régler : la face-avant se montre, et sa fiche avec elle.
 export function editElement(doc, key) {
   doc.faceMode = 'edit';
+  bringUp(doc, key);
   doc.faceSel = new Set([key]);
   showFace(doc, true);
   render(true);
@@ -1419,34 +1441,175 @@ function saveImage(url, name) {
   link.remove();
 }
 
-// Un graphe de plus (0.60) : une variable locale, son indicateur ici, et son écriture sur le diagramme, sous ce qui s'y
-// trouve, où l'on reliera ce qu'il doit tracer. signal : le graphe d'un signal, dont le type est ajouté au projet s'il
-// n'y est pas.
-const GRAPHS = { chart: ['graphe déroulant', 'f64'], graph: ['graphe', 'f64[]'], xy: ['graphe XY', 'c64[]'] };
-async function addGraph(doc, style, place, signal = false) {
-  try {
-    const type = signal ? await ensureSignalType(doc.project) : GRAPHS[style][1];
-    doc.faceMode = 'edit';
-    changeFace(doc, () => {
-      const v = doc.addVariable({ name: doc.uniqueVariableName(signal ? 'signal' : GRAPHS[style][0]), type, scope: 'local', default: signal ? undefined : defaultValue(type) });
-      placeAccess(doc, v, 'write');
-      doc.setPanelItem('v:' + v.id, { ...place, style });
-      doc.faceSel = new Set(['v:' + v.id]);
+// ------------------------------------------------------------------------------------------------------------------
+// Poser un élément : la palette, dans la boîte à outils de l'éditeur (elementpalette.js), et le menu de la feuille
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Comme sur une vue web, un clic pose l'élément à une place libre, et glissé, il arrive où on le lâche, dans le panneau ou
+// les onglets qu'il vise. Mais un élément d'une face-avant montre toujours une variable : une forme posée arrive avec la
+// sienne, une variable locale, dont l'accès est posé sur le diagramme, comme dans LabVIEW une commande y amène son
+// terminal. Une variable n'a qu'un élément : déjà posée, un clic le choisit, et la glisser l'amène là.
+
+// Ce que la palette propose : les variables du VI et du projet, puis les éléments, et les décors d'une face-avant.
+const FACE_DECORS = ['label', 'frame', 'panel', 'tabs', 'menu'];
+function paletteFamilies(doc) {
+  const placed = new Map(faceItems(doc).filter((it) => !it.decor && !it.hidden).map((it) => [it.v.id, it]));
+  const row = (v) => {
+    const it = placed.get(v.id);
+    const shown = { ...v, type: v.scope === 'global' ? v.type : typeOf(doc, v) };
+    return variableRow(shown, {
+      role: (it ? it.control : comesAsControl(doc, v)) ? 'une commande' : 'un indicateur', used: !!it,
+      does: it ? 'Elle est sur la face-avant : cliquez pour la choisir' : 'Cliquez pour la montrer, ou glissez-la sur la feuille',
     });
-    emit('selection');
-    toast('Son écriture est posée sur le diagramme, sous le reste : reliez-y ce que le graphe doit tracer.', 'info', 7000);
+  };
+  return [
+    {
+      key: 'vars', title: 'Variables du VI', rows: doc.variables.filter((v) => onPanel(typeOf(doc, v))).map(row),
+      why: 'Les entrées du VI ont leur commande, ses sorties leur indicateur ; une variable locale se montre si on la pose. Déjà posée, un clic la choisit.',
+      tools: () => [barButton('fa-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI, et posée sur la face-avant', onclick: () => mine() && newVariable(mine()) })],
+    },
+    {
+      key: 'globals', title: 'Variables globales', rows: doc.globals().filter((g) => !doc.variable(g.id) && onPanel(g.type)).map(row),
+      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.',
+    },
+    ...elementFamilies(FACE_DECORS),
+  ];
+}
+
+// Ce que devient une variable qu'on pose : une entrée se règle, une sortie se montre ; une variable locale se règle quand le
+// diagramme ne fait que la lire. Une variable globale se montre, d'office : d'autres VI l'écrivent peut-être.
+function comesAsControl(doc, v) {
+  if (v.scope !== 'local') return v.scope === 'in' || v.scope === 'inout';
+  const uses = doc.accesses(v.id);
+  return uses.length > 0 && uses.every((n) => n.props.access === 'read');
+}
+
+// Où arrive ce qu'on pose : sous le pointeur (at, un point de la feuille), dans le conteneur visé (into) ; sinon à une place
+// libre de ce qu'on voit, dans la fenêtre du programme d'abord si cette face-avant en est l'IHM ; à défaut, sous le reste.
+function landing(doc, size, at, into) {
+  if (at) return { ...dropSpot(at, size, into || undefined), in: into ? into.key.slice(2) : null, page: into?.page || null };
+  const r = sheet.getBoundingClientRect();
+  const view = scroll.getBoundingClientRect();
+  const x = Math.max(0, view.left - r.left);
+  const y = Math.max(0, view.top - r.top);
+  const seen = { x, y, w: view.right - r.left - x, h: view.bottom - r.top - y };
+  const z = frameOf(doc);
+  const both = z ? { x: Math.max(z.x, x), y: Math.max(z.y, y), w: Math.min(z.x + z.w, x + seen.w) - Math.max(z.x, x), h: Math.min(z.y + z.h, y + seen.h) - Math.max(z.y, y) } : null;
+  const taken = [...els.values()].filter((e) => e.box.parentNode === sheet).map((e) => rectOf(e.box));
+  return freeSpot(size, taken, [both, z, seen].filter(Boolean)) || { x: 2 * GRID, y: snap(extentOf(els).bottom + 2 * GRID, GRID) };
+}
+
+// Fait un geste qui pose l'élément key, le choisit et l'amène à l'écran. make() le pose et rend sa clé.
+function posed(doc, make) {
+  let key = '';
+  doc.faceMode = 'edit';
+  changeFace(doc, () => {
+    key = make();
+    doc.faceSel = new Set([key]);
+  });
+  emit('selection');
+  els.get(key)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// Crée une variable locale, pose son accès sur le diagramme et son élément ici.
+function poseNew(doc, { name, type, control, style = null, more = {} }, place) {
+  let v = null;
+  posed(doc, () => {
+    v = doc.addVariable({ name, type, scope: 'local', default: isCluster(splitType(type).item || type) ? undefined : defaultValue(type) });
+    placeAccess(doc, v, control ? 'read' : 'write');
+    doc.setPanelItem('v:' + v.id, { ...place, role: control ? 'control' : null, style, ...more });
+    return 'v:' + v.id;
+  });
+  toast(`« ${v.name} » est créée, une variable locale. ${control ? 'Sa lecture' : 'Son écriture'} est posée sur le diagramme, sous le reste.`, 'info', 6000);
+}
+
+// Un décor neuf : sa sorte dans le VI, et ce qu'il a d'office.
+const DECOR_STARTS = {
+  label: ['text', { text: 'Texte' }], frame: ['frame', { w: 240, h: 160, text: 'Cadre' }], panel: ['panel', { w: 240, h: 160, text: 'Panneau' }],
+  tabs: ['tabs', { w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }],
+};
+function poseDecor(doc, kind, place) {
+  if (kind === 'menu') {
+    addBar(doc, place);
+    return;
+  }
+  const [sort, start] = DECOR_STARTS[kind];
+  posed(doc, () => 'd:' + doc.addPanelDecor(sort, { ...place, ...start }).id);
+}
+
+// Pose une variable du VI ou du projet ; celle qui a déjà son élément l'amène où on la lâche, ou le choisit.
+function poseVariable(doc, id, at, into) {
+  const v = doc.variable(id) || doc.globals().find((g) => g.id === id);
+  if (!v) return;
+  const key = (doc.variable(id) ? 'v:' : 'g:') + id;
+  const it = faceItems(doc).find((x) => x.key === key && !x.hidden);
+  if (it && !at) {
+    editElement(doc, key);
+    els.get(key)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return;
+  }
+  const type = v.scope === 'global' ? v.type : typeOf(doc, v);
+  const control = it ? it.control : comesAsControl(doc, v);
+  const place = landing(doc, defaultSize(type, control, it ? it.style : stylesFor(type, control, fieldsOf(doc))[0][0]), at, into);
+  posed(doc, () => {
+    doc.setPanelItem(key, { ...place, hidden: null, ...(it || (v.scope !== 'local' && v.scope !== 'global') ? {} : { role: control ? 'control' : null }) });
+    return key;
+  });
+}
+
+// Pose ce qu'on a pris dans la palette. at : où, sur la feuille ; into : le conteneur où on le lâche.
+function pose(doc, spec, at = null, into = null) {
+  if (!doc || turning(doc)) return;
+  if (into) {
+    const inside = insideOf(doc);
+    let depth = 1;
+    for (let k = into.key; inside.has(k); k = inside.get(k)) depth++;
+    if (depth > HOLD_DEPTH) {
+      toast(TOO_DEEP, 'error');
+      return;
+    }
+  }
+  if (spec.var) {
+    poseVariable(doc, spec.var, at, into);
+    return;
+  }
+  if (FACE_DECORS.includes(spec.kind)) {
+    const { w, h: tall } = DECOR_STARTS[spec.kind]?.[1] || { w: 320, h: 30 };
+    poseDecor(doc, spec.kind, landing(doc, { w: w || 60, h: tall || 20 }, at, into));
+    return;
+  }
+  const type = sampleType(spec.kind);
+  const control = spec.role === 'control';
+  if (!type) return;
+  const name = nameOf(spec.kind, control);
+  poseNew(doc, {
+    name: doc.uniqueVariableName(name[0].toLowerCase() + name.slice(1)), type, control, more: formStart(spec.kind, {}),
+    style: stylesFor(type, control, fieldsOf(doc))[0][0] === spec.kind ? null : spec.kind,
+  }, landing(doc, defaultSize(type, control, spec.kind), at, into));
+}
+
+// Une variable de plus, demandée d'ici : son nom, son type, son rôle.
+async function newVariable(doc) {
+  try {
+    const made = await askVariable(doc, `de « ${doc.cls ? doc.member : doc.name} ».`);
+    if (!made || !S.tabs.includes(doc) || turning(doc)) return;
+    const control = made.role === 'control';
+    poseNew(doc, { name: made.name, type: made.type, control }, landing(doc, defaultSize(made.type, control, stylesFor(made.type, control, fieldsOf(doc))[0][0])));
   } catch (err) {
     reportError(err);
   }
 }
 
-// Un panneau, des onglets de plus : posé derrière ce qui est là, et choisi — on y dépose ensuite ce qu'il doit contenir.
-function addHolder(doc, patch, kind) {
-  doc.faceMode = 'edit';
-  changeFace(doc, () => {
-    doc.faceSel = new Set(['d:' + doc.addPanelDecor(kind, patch).id]);
-  });
-  emit('selection');
+// Un graphe de plus, par le menu de la feuille. signal : le graphe d'un signal, dont le type est ajouté au projet s'il n'y
+// est pas.
+async function addGraph(doc, kind, place, signal = false) {
+  try {
+    const type = signal ? await ensureSignalType(doc.project) : sampleType(kind);
+    const name = nameOf(kind, false);
+    poseNew(doc, { name: doc.uniqueVariableName(signal ? 'signal' : name[0].toLowerCase() + name.slice(1)), type, control: false, style: kind }, place);
+  } catch (err) {
+    reportError(err);
+  }
 }
 
 function sheetMenu(doc, x, y) {
@@ -1463,11 +1626,11 @@ function sheetMenu(doc, x, y) {
     changeFace(doc, make);
   };
   showMenu(x, y, [
-    { label: 'Ajouter un texte', action: () => add(() => doc.addPanelDecor('text', { ...place, text: 'Texte' })) },
-    { label: 'Ajouter un cadre', action: () => add(() => doc.addPanelDecor('frame', { ...place, w: 240, h: 160, text: 'Cadre' })) },
-    { label: 'Ajouter un panneau', action: () => addHolder(doc, { ...place, w: 240, h: 160, text: 'Panneau' }, 'panel') },
-    { label: 'Ajouter des onglets', action: () => addHolder(doc, { ...place, w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }, 'tabs') },
-    { label: 'Ajouter une barre de menus', action: () => addBar(doc, place) },
+    { label: 'Ajouter un texte', action: () => poseDecor(doc, 'label', place) },
+    { label: 'Ajouter un cadre', action: () => poseDecor(doc, 'frame', place) },
+    { label: 'Ajouter un panneau', action: () => poseDecor(doc, 'panel', place) },
+    { label: 'Ajouter des onglets', action: () => poseDecor(doc, 'tabs', place) },
+    { label: 'Ajouter une barre de menus', action: () => poseDecor(doc, 'menu', place) },
     '-',
     { label: 'Ajouter un graphe déroulant', hint: 'un nombre à chaque tour', action: () => addGraph(doc, 'chart', place) },
     { label: 'Ajouter un graphe', hint: 'un tableau', action: () => addGraph(doc, 'graph', place) },
@@ -1611,16 +1774,14 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
   put(rootEl,
     titleLine(doc.cls ? doc.member : doc.name, 'faceavant', 'la face-avant'),
     h('p', { class: 'insp-kind' }, `Face-avant du VI « ${doc.name} »`),
-    h('p', { class: 'insp-hint', 'data-key': 'face-count' }, chosen.length > 1 ? `${chosen.length} éléments choisis : les flèches les déplacent, Suppr les retire.`
-      : `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}.`),
+    chosen.length > 1 ? remark('face-count', `${chosen.length} éléments choisis`, 'Les flèches les déplacent, Suppr les retire.')
+      : remark('face-count', `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}`),
     ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
     // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
     ...(chosen.length > 1 ? lookFields(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') }) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
-    less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
-      `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
-    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, un panneau, des onglets, une barre de menus, une variable locale.')
-      : h('p', { class: 'insp-hint' }, '« Modifier » dispose et règle les éléments. « Exécuter ce VI » le lance seul, avec les valeurs de ses commandes.'));
+    less.length ? remark('face-less', `Sans élément : ${less.map((v) => `« ${v.name} »`).join(', ')}`,
+      `${less.map((v) => `« ${v.name} » : ${typeLabel(typeOf(doc, v))}`).join(' ; ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null);
   if (isMain(doc) && chosen.length === 0) ihmSheet(rootEl, doc);
 }
 
@@ -1722,27 +1883,17 @@ function tabsFields(doc, it, set) {
         : 'Un indicateur : seul le diagramme choisit l\'onglet. Tant qu\'il tourne, la barre d\'onglets ne se clique pas.')
       + ' Une valeur qui ne désigne aucun onglet les laisse où ils sont.';
   return [
-    h('p', { class: 'insp-hint', 'data-key': 'fa-pages-count' },
-      `${pages.length} onglet${pages.length > 1 ? 's' : ''}. Celui-ci a ${here} élément${here > 1 ? 's' : ''} : un élément y entre quand on le lâche dedans. `
-      + 'Un clic sur un onglet, sur la feuille, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
-    k < 0 ? null : field('Onglet montré', select('fa-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(doc, key, v)),
+    h('div', { class: 'insp-sub' }, 'Onglets'),
+    remark('fa-pages-count', `${pages.length} onglet${pages.length > 1 ? 's' : ''} ; ici, ${here} élément${here > 1 ? 's' : ''}`,
+      'Un élément entre dans l\'onglet montré quand on le lâche dedans. Un clic sur un onglet, sur la feuille, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
+    k < 0 ? null : field('Onglet', select('fa-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(doc, key, v)),
       'Celui dont la feuille montre le contenu. Le premier de la liste est celui qu\'on voit au départ.'),
-    k < 0 ? null : field('Titre de l\'onglet', textInput('fa-pages-title', pages[k].title ?? '', (v) => editTab(doc, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
-    k < 0 ? null : field('Nom de l\'onglet', textInput('fa-pages-id', current, (v) => editTab(doc, key, current, { id: v })), 'Une variable de texte le dit au diagramme par ce nom.'),
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': 'fa-pages-add', onclick: () => addTab(doc, key) }, 'Ajouter'),
-      h('button', { type: 'button', 'data-key': 'fa-pages-first', disabled: k <= 0 ? true : null, title: 'Déplacer cet onglet vers le début de la liste', onclick: () => moveTab(doc, key, current, -1) }, 'Vers le début'),
-      h('button', {
-        type: 'button', 'data-key': 'fa-pages-last', disabled: k < 0 || k === pages.length - 1 ? true : null, title: 'Déplacer cet onglet vers la fin de la liste',
-        onclick: () => moveTab(doc, key, current, 1),
-      }, 'Vers la fin'),
-      h('button', {
-        type: 'button', class: 'danger', 'data-key': 'fa-pages-del', disabled: pages.length < 2 ? true : null, onclick: () => removeTab(doc, key, current),
-        title: pages.length < 2 ? 'Des onglets en ont au moins un' : 'Retirer cet onglet, et ce qui est posé sur lui',
-      }, 'Supprimer')),
-    field('Barre d\'onglets', select('fa-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
+    k < 0 ? null : field('Titre', textInput('fa-pages-title', pages[k].title ?? '', (v) => editTab(doc, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
+    k < 0 ? null : field('Nom', textInput('fa-pages-id', current, (v) => editTab(doc, key, current, { id: v })), 'Une variable de texte le dit au diagramme par ce nom.'),
+    tabTools('fa', k, pages.length, { add: () => addTab(doc, key), move: (by) => moveTab(doc, key, current, by), remove: () => removeTab(doc, key, current) }),
+    field('Barre', select('fa-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
       (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
-    field('Variable de l\'onglet montré', select('fa-pages-var', bound ? bound.v.id : said, choices, (v) => set({ pageVar: v })), told),
+    field('Variable', select('fa-pages-var', bound ? bound.v.id : said, choices, (v) => set({ pageVar: v })), told),
   ];
 }
 
@@ -1784,11 +1935,11 @@ function menuFields(doc, it) {
       ? 'Le sens où la barre se couche — en haut ou en bas — ou se dresse — sur un côté —, et où ses menus se déroulent.'
       : `Le bord ${held ? 'de l\'intérieur de son conteneur' : 'de la fenêtre du programme'} où la barre se colle. Couchée en haut ou en bas, debout sur un côté ; ses menus se déroulent vers l'intérieur. `
         + 'Collée, elle suit la taille de ce qui la tient. Plusieurs barres collées se partagent les bords dans l\'ordre où elles sont arrivées : la première prend tout son bord, les suivantes ce qui reste.'),
-    room ? null : h('p', { class: 'insp-hint', 'data-key': 'fa-free' },
+    room ? null : remark('fa-free', 'Posée librement',
       'Cette face-avant n\'est pas l\'IHM du programme : la barre reste où vous la posez. Elle se colle à son bord dans un panneau, dans des onglets, et dans la fenêtre du programme.'),
-    field('Variable de l\'article choisi', select('fa-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(doc, key, v)), told),
-    !said || bound ? null : h('p', { class: 'insp-hint warn', 'data-key': 'fa-menu-idle' },
-      `La barre ne règle pas « ${saidName} » : ${!here ? 'cette face-avant ne l\'a pas' : saysArticle(here) ? 'c\'est un indicateur, il lui faut une commande' : 'ce n\'est pas un texte'}.`),
+    field('Variable', select('fa-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(doc, key, v)), told),
+    !said || bound ? null : remark('fa-menu-idle', `« ${saidName} » ${!here ? 'n\'est pas ici' : saysArticle(here) ? 'est un indicateur' : 'n\'est pas un texte'}`,
+      `La barre ne la règle pas : ${!here ? 'cette face-avant ne l\'a pas' : 'il lui faut une commande de texte'}.`, { warn: true }),
     bound ? null : h('div', { class: 'insp-actions' },
       away ? h('button', {
         type: 'button', 'data-key': 'fa-menu-place', onclick: () => bindMenu(doc, key, said),
@@ -1799,6 +1950,26 @@ function menuFields(doc, it) {
         title: 'Créer une variable locale de texte pour cette barre ; sa lecture est posée sur le diagramme, sous le reste',
       }, 'Créer sa variable')),
   ];
+}
+
+// La place et la taille d'un élément. Rangé d'office par la feuille, il y revient d'un bouton dès qu'on l'a déplacé.
+function whereFields(doc, it, set) {
+  const el = els.get(it.key);
+  if (!el) return [];
+  const holder = insideOf(doc).get(it.key);
+  return [
+    placeFields(it.item, rectOf(el.box), {
+      set, prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), low: [60, 40], where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
+    }),
+    !it.decor && Number.isFinite(it.item?.x) ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'fa-office', onclick: () => set(OFFICE) }, 'Remettre à sa place')) : null,
+  ];
+}
+
+// Combien d'éléments un panneau contient, et comment ils y entrent.
+function panelRemark(doc, key) {
+  const n = withHeld(faceHolders(faceItems(doc).filter((x) => !x.hidden)), [key]).size - 1;
+  return remark('fa-held', n ? `Contient ${n} élément${n > 1 ? 's' : ''}` : 'Vide',
+    'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille. Le panneau se déplace par son bord ou sa barre.');
 }
 
 function elementSheet(rootEl, doc, it, titleLine) {
@@ -1840,21 +2011,21 @@ function elementSheet(rootEl, doc, it, titleLine) {
       titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
       field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
+      holderFields(doc, it),
       it.decor === 'tabs' || it.decor === 'menu' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
         it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
       it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
       it.decor === 'menu' ? menuFields(doc, it) : null,
-      it.decor === 'panel' ? h('p', { class: 'insp-hint', 'data-key': 'fa-panel-hint' },
-        'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille. Le panneau se déplace par son bord ou sa barre.') : null,
+      it.decor === 'panel' ? panelRemark(doc, key) : null,
       callbacks(told?.v, {
         kind: it.decor === 'text' ? 'label' : it.decor, name: it.props.name, id: it.props.name,
         ...(chooses ? choiceBound(it.decor, told && { name: told.v.name, type: told.type, base: told.v.base, control: told.control })
           : { why: 'Un décor ne se règle pas : son VI n\'est pas appelé.' }),
       }),
-      holderFields(doc, it),
       look(it.decor === 'text' ? ['size', 'bold'] : []),
-      h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
+      whereFields(doc, it, set),
+      h('div', { class: 'insp-actions insp-end' }, h('button', { type: 'button', class: 'danger', 'data-key': 'fa-del', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
   }
   const { base, rank } = splitType(it.type);
@@ -1875,12 +2046,15 @@ function elementSheet(rootEl, doc, it, titleLine) {
   put(rootEl,
     titleLine(it.v.name, 'faceavant', 'la face-avant'),
     h('p', { class: 'insp-kind' }, `${it.control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
-    global ? h('p', { class: 'insp-hint', 'data-key': 'fa-global' }, it.v.const
-      ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
-      : it.control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
-        : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
+    global ? globalRemark('fa-global', it.v, it.control) : null,
     field('ID', id, global ? 'Le nom de sa variable globale ; il se change dans « Variables globales ».' : 'Le nom de sa variable : le changer ici la renomme, partout dans ce VI.'),
+    holderFields(doc, it),
     styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null, ...formStart(v, it.props) })), 'Ce que l\'élément est sur la face-avant.') : null,
+    // Le rôle se choisit pour une variable locale et pour une globale ; une constante du projet n'est qu'un indicateur.
+    it.v.scope === 'local' || (global && !it.v.const) ? field('Rôle', select('fa-role', it.control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],
+      (v) => set({ role: v === 'control' ? 'control' : null, style: null })),
+    global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent.'
+      : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.') : null,
     text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
   if (it.type === 'bool' && it.control) {
     const action = actionOf(it.props, it.style, global);
@@ -1916,7 +2090,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     }));
   }
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
-  if (it.type === 'string' && formHas(it.style, 'lines')) put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+  if (it.type === 'string' && formHas(it.style, 'lines')) put(rootEl, field('Lignes', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une'], ['3', 'Plusieurs']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   if (it.control && formHas(it.style, 'when') && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
     put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
@@ -1925,18 +2099,10 @@ function elementSheet(rootEl, doc, it, titleLine) {
   put(rootEl, callbacks(it.v, {
     kind: it.style, name: it.v.name, command: it.control, value: { type: it.type, base: it.v.base },
   }));
-  // Le rôle se choisit pour une variable locale et pour une globale ; une constante du projet n'est qu'un indicateur.
-  if (it.v.scope === 'local' || (global && !it.v.const)) {
-    put(rootEl, field('Rôle', select('fa-role', it.control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],
-      (v) => set({ role: v === 'control' ? 'control' : null, style: null })),
-    global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent.'
-      : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
-  }
-  put(rootEl, holderFields(doc, it));
   put(rootEl, look());
-  put(rootEl, h('div', { class: 'insp-actions' },
-    shownOnDiagram(doc, it) ? h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme') : null,
-    global ? h('button', { type: 'button', 'data-key': 'fa-globals', onclick: () => openGlobals(doc.project) }, 'Variables globales') : null,
-    it.item && Number.isFinite(it.item.x) ? h('button', { type: 'button', onclick: () => set(OFFICE) }, 'Remettre à sa place') : null,
-    h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Retirer de la face-avant')));
+  put(rootEl, whereFields(doc, it, set));
+  put(rootEl, h('div', { class: 'insp-actions insp-end' },
+    shownOnDiagram(doc, it) ? barButton('fa-show', 'Montrer sur le diagramme', { icon: 'diagram', onclick: () => showOnDiagram(doc, it.v.id) }) : null,
+    global ? barButton('fa-globals', 'Variables globales', { icon: 'globals', title: 'ouvrir leur page', onclick: () => openGlobals(doc.project) }) : null,
+    h('button', { type: 'button', class: 'danger', 'data-key': 'fa-del', title: 'Retirer de la face-avant', onclick: () => removeItems(doc, [key]) }, 'Retirer')));
 }

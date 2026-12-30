@@ -112,14 +112,14 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     assert volet(page) == {"chemin": "ihm/principale/perso.css", "lignes": 4, "vus": [], "colore": True,
                            "note": "La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite."}
     expect(page.locator(".vd-code .cf-hl .tk-macro").first).to_have_text("#titre")
-    assert page.locator(".vd-side").is_hidden() and page.locator(".vd-scroll").is_hidden()
-    assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == ["vd-tab", "vd-tab", "vd-tab", "vd-tab", "vd-save", "vd-folder"]
+    assert page.locator("#palette-panel").is_hidden() and page.locator(".vd-scroll").is_hidden()
+    assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == ["vd-tab", "vd-tab", "vd-tab", "vd-tab", "vd-folder"]
     # Écrire : le sous-onglet et l'onglet le disent ; rien n'est encore sur le disque.
     plus = STYLE + "#gain { outline: 3px solid rgb(255, 0, 0); }\n"
     ecrit(page, plus)
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
     assert sous_onglets(page)["modifies"] == ["Style"] and fichier(d, "perso.css") == STYLE and volet(page)["lignes"] == 5
-    expect(page.locator('.vd-bar [data-key="vd-save"]')).to_be_enabled()
+    expect(page.locator("#btn-save")).to_be_enabled()
     # Le canevas l'applique déjà.
     montre(page, "Dessin")
     expect(pose(page, "gain")).to_have_css("outline-color", "rgb(255, 0, 0)")
@@ -145,7 +145,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     ecrit(page, suite)
     expect(page.locator(".vd-tabs .dot-dirty")).to_have_count(1)
     assert sous_onglets(page)["modifies"] == ["Script"]
-    page.locator('.vd-bar [data-key="vd-save"]').click()
+    page.locator("#btn-save").click()
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     assert fichier(d, "perso.js") == suite and fichier(d, "perso.css") == plus
     # Le dessin et un texte modifiés ensemble : un seul enregistrement écrit les deux.
@@ -192,7 +192,7 @@ def test_une_feuille_de_style_qui_n_existe_pas_encore(atelier):  # noqa: F811
     assert "filaire.ecouter('nom', (valeur) => { … });" in zone(page).get_attribute("placeholder")
     montre(page, "Dessin")
     assert os.listdir(dossier) == ["vue.ihm.json"] and not canevas(page)["modifie"] and sous_onglets(page)["modifies"] == []
-    expect(page.locator('.vd-bar [data-key="vd-save"]')).to_be_disabled()
+    expect(page.locator("#btn-save")).to_be_disabled()
     # Écrire, enregistrer : le fichier est créé, et la note ne dit plus qu'il manque.
     montre(page, "Style")
     regle_ = "#gain .fe-box { color: rgb(0, 128, 0); }\n"
@@ -431,7 +431,7 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     expect(zone(page)).to_be_focused()
     assert volet(page) == {"chemin": "ihm/principale/index.html", "note": "La page que le programme ouvre dans sa fenêtre.", "lignes": 6, "vus": [], "colore": True}
     assert page.locator(".vd-code .cf-hl .tk-keyword").evaluate_all("(l) => l.slice(0, 4).map((e) => e.textContent)") == ["html", "head", "meta", "title"]
-    assert page.locator(".vd-hand").is_hidden() and page.locator(".vd-side").is_hidden()
+    assert page.locator(".vd-hand").is_hidden() and page.locator("#palette-panel").is_hidden()
     # Une balise qui ne se ferme pas se dit ; corrigée, plus rien.
     fautive = PAGE.replace('<p id="p">vue</p>', '<p id="p">vue</p><p id="q"')
     ecrit(page, fautive)
@@ -664,8 +664,8 @@ def test_le_canevas_ne_charge_rien_d_ailleurs_et_rien_n_en_sort(atelier):  # noq
     dessus = page.evaluate("""() => { const lieu = (e) => { const l = e && e.closest('#inspector, #tabs, .vd-bar, .vd-page'); return l ? l.id || l.className : ''; };
         const milieu = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return lieu(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
         const geant = %s.querySelector('#geant').getBoundingClientRect();
-        return [milieu('.vd-bar [data-key="vd-save"]'), milieu('#inspector'), milieu('#tabs'), milieu('.vd-scroll'), geant.width > 6000 && geant.height > 6000]; }""" % ARBRE)
-    assert dessus == ["vd-bar", "inspector", "tabs", "vd-page", True]
+        return [milieu('.vd-bar [data-key="vd-tab-order"]'), milieu('#inspector'), milieu('#tabs'), milieu('.vd-scroll'), geant.width > 6000 && geant.height > 6000]; }""" % ARBRE)
+    assert dessus == ["bar vd-bar", "inspector", "tabs", "vd-page", True]
     assert [u for u in demandes if "ailleurs" in u] == []
 
 

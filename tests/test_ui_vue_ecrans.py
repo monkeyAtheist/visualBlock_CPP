@@ -25,7 +25,7 @@ from test_ui import box_of, browser  # noqa: F401
 from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal, ligne, lignes
 from test_ui_vue_dessinee import (ARBRE, QUATRE, canevas, choisit, choisit_aussi, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, ordre_de_tab, ouvre_la_vue,
-                                  par_le_menu_de, places, pose, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
+                                  par_le_menu_de, places, pose, pourquoi, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
 from test_ui_vue_reprise import ECRITE, dialogue, rectangles
 from test_ui_vue_style import fichier
 from test_ui_vue_style import montre as sous_onglet
@@ -443,7 +443,7 @@ def test_les_onglets_d_ecrans_au_dessus_du_canevas(atelier):
     une vue sans écrans. Le canevas dessine un écran à la fois, le premier d'abord : ses éléments, et ceux de tous les
     écrans ; la barre d'écrans y a ses onglets et marque celui qu'on dessine, les boutons d'écran y portent leur texte, et
     celui qui ne mène nulle part de là est éteint, comme dans la fenêtre : « Précédent » sur le premier, « Suivant » sur
-    le dernier. Un clic sur un onglet dessine son écran, sans rien changer à la vue ; « Écran dessiné », dans la fiche, fait de même,
+    le dernier. Un clic sur un onglet dessine son écran, sans rien changer à la vue ; « Écran », dans la fiche, fait de même,
     et dit combien l'écran a d'éléments. Ce qui était choisi et n'est pas sur l'écran où l'on passe ne l'est plus ; ce
     qui est sur tous les écrans le reste. La racine du canevas dit l'écran dessiné comme la balise html de la fenêtre :
     la feuille de style de l'utilisateur, qui le nomme, s'y applique. Un clic sur la barre ou sur un bouton d'écran du
@@ -464,7 +464,8 @@ def test_les_onglets_d_ecrans_au_dessus_du_canevas(atelier):
     assert (plus.get_attribute("title"), plus.get_attribute("aria-label")) == ("Ajouter un écran", "Ajouter un écran")
     # La fiche de la vue : l'écran dessiné.
     assert fiche_lue(page, "vw-count", "vw-screen-count", "vw-screen", "vw-screen-title", "vw-screen-id") == [
-        "12 éléments, dont 7 liés à une variable.", "3 écrans. Celui-ci a 3 éléments à lui, et les 5 éléments de tous les écrans.", "accueil", "Accueil", "accueil"]
+        "12 éléments, 7 liés", "3 écrans ; ici, 3 éléments et 5 communs", "accueil", "Accueil", "accueil"]
+    assert pourquoi(page, "vw-screen-count") == "Un élément commun est sur tous les écrans : il reste en place quand la fenêtre en change."
     assert choix_de(page, "vw-screen") == ["1. Accueil", "2. Mesures", "3. reglages"]
     assert couleur_de(page, "vu", ".fe-box") != "rgb(0, 0, 255)"
     # Un onglet : son écran.
@@ -474,14 +475,14 @@ def test_les_onglets_d_ecrans_au_dessus_du_canevas(atelier):
     assert list(canevas(page)["places"]) == SUR["mesures"] and not canevas(page)["modifie"]
     assert menent(page) == {"montre": "mesures", "barre": [["Accueil", False], ["Mesures", True], ["reglages", False]], "boutons": {"avant": "Précédent", "apres": "Suivant"},
                             "eteints": []}
-    assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id") == ["3 écrans. Celui-ci a 2 éléments à lui, et les 5 éléments de tous les écrans.", "Mesures", "mesures"]
+    assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id") == ["3 écrans ; ici, 2 éléments et 5 communs", "Mesures", "mesures"]
     assert couleur_de(page, "vu", ".fe-box") == "rgb(0, 0, 255)"                                  # la feuille de style nomme cet écran
-    # « Écran dessiné », dans la fiche.
+    # « Écran », dans la fiche.
     regle(page, "vw-screen", "reglages")
     expect(page.locator('.vd-screen[data-screen="reglages"]')).to_have_attribute("aria-selected", "true")
     expect(fiche(page, "vw-screen-id")).to_have_value("reglages")
     assert list(canevas(page)["places"]) == SUR["reglages"] and fiche_lue(page, "vw-screen-title", "vw-screen-count") == [
-        "", "3 écrans. Celui-ci a 2 éléments à lui, et les 5 éléments de tous les écrans."]
+        "", "3 écrans ; ici, 2 éléments et 5 communs"]
     assert menent(page)["eteints"] == ["apres"]                                                    # le dernier écran : « Suivant » ne mène nulle part
     # Ce qui est choisi : un élément de l'écran qu'on quitte ne l'est plus, un élément de tous les écrans le reste.
     choisit(page, "appui")
@@ -522,9 +523,9 @@ def test_ajouter_des_ecrans_a_une_vue(atelier):
     assert plus.get_attribute("title") == "Ajouter un écran : la fenêtre en montre alors un à la fois, et ce qui est dessiné ici devient le premier"
     cles = page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)")
     assert cles[cles.index("vw-stop") + 1:cles.index("vw-files")] == ["vw-screens", "vw-one-screen", "vw-screen-add"]
-    assert fiche_lue(page, "vw-screens", "vw-one-screen") + [fiche(page, "vw-screen-add").inner_text()] == [
-        "Écrans", "La fenêtre n'a qu'un écran. Avec plusieurs, elle en montre un à la fois : on passe de l'un à l'autre par une barre d'écrans ou des boutons posés sur la vue, "
-        "ou par une variable du diagramme.", "Ajouter un écran"]
+    assert fiche_lue(page, "vw-screens", "vw-one-screen") + [fiche(page, "vw-screen-add").inner_text()] == ["Écrans", "Un seul écran", "Ajouter un écran"]
+    assert pourquoi(page, "vw-one-screen") == ("Avec plusieurs, la fenêtre en montre un à la fois : on passe de l'un à l'autre par une barre d'écrans ou des boutons posés sur la vue, "
+                                               "ou par une variable du diagramme.")
     # Le premier écran ajouté : ce qui était dessiné devient « Écran 1 », et l'on dessine « Écran 2 ».
     plus.click()
     expect(fiche(page, "vw-screen")).to_have_value("ecran2")
@@ -532,7 +533,7 @@ def test_ajouter_des_ecrans_a_une_vue(atelier):
     assert onglets_d_ecrans(page) == {"ecrans": deux, "dessine": "ecran2", "plus": "+"}
     assert canevas(page)["places"] == {} and canevas(page)["modifie"] and menent(page)["montre"] == "ecran2"
     assert page.locator(".vd-sheet .vd-empty p").first.inner_text() == "Cet écran est vide."
-    assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id") == ["2 écrans. Celui-ci a 0 élément à lui.", "Écran 2", "ecran2"]
+    assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id") == ["2 écrans ; ici, 0 élément", "Écran 2", "ecran2"]
     assert box_of(page.locator(".vd-window")) == cadre                                             # et sa fenêtre n'a pas bougé
     # La palette : la barre d'écrans, sur tous ; le bouton d'écran et une variable, sur l'écran qu'on dessine.
     page.locator('.vd-pal[data-kind="nav"]').click()
@@ -546,7 +547,7 @@ def test_ajouter_des_ecrans_a_une_vue(atelier):
     dessine_l_ecran(page, "ecran1")
     expect(fiche(page, "vw-screen")).to_have_value("ecran1")
     assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe", "onglets1"]
-    assert fiche_lue(page, "vw-screen-count")[0] == "2 écrans. Celui-ci a 4 éléments à lui, et l'élément de tous les écrans."
+    assert fiche_lue(page, "vw-screen-count")[0] == "2 écrans ; ici, 4 éléments et 1 commun"
     page.locator('.vd-pal[data-kind="goto"]').click()
     expect(fiche(page, "vi-id")).to_have_value("aller2")
     assert fiche_lue(page, "vi-screen", "vi-to") == ["ecran1", "+1"] and menent(page)["boutons"] == {"aller2": "Suivant"}
@@ -675,7 +676,7 @@ def test_renommer_recopier_ranger_retirer_un_ecran(atelier):
     assert onglets_d_ecrans(page)["ecrans"] == [["depart", "depart"], ["Mesures", "releve"], ["Mesures (copie)", "ecran4"], ["Réglages", "options"]]
     lus = canevas(page)["places"]
     assert list(lus) == COMMUNS[:4] + ["allume", "graphe1", "afficheur1"] and (lus["graphe1"], lus["afficheur1"][:2]) == ([20, 50, 440, 190], [20, 256])
-    assert fiche_lue(page, "vw-screen-count", "vw-screen-title")== ["4 écrans. Celui-ci a 2 éléments à lui, et les 5 éléments de tous les écrans.", "Mesures (copie)"]
+    assert fiche_lue(page, "vw-screen-count", "vw-screen-title")== ["4 écrans ; ici, 2 éléments et 5 communs", "Mesures (copie)"]
     # Ranger : vers le début, vers la fin.
     fiche(page, "vw-screen-first").click()
     expect(page.locator(".vd-screens .vd-screen[data-screen]").nth(1)).to_have_attribute("data-screen", "ecran4")
@@ -703,7 +704,7 @@ def test_renommer_recopier_ranger_retirer_un_ecran(atelier):
     # Un écran sans élément à lui se retire sans rien emporter, et sans rien avoir à dire.
     fiche(page, "vw-screen-add").click()
     expect(fiche(page, "vw-screen")).to_have_value("ecran4")
-    assert fiche_lue(page, "vw-screen-title", "vw-screen-count") == ["Écran 4", "4 écrans. Celui-ci a 0 élément à lui, et les 5 éléments de tous les écrans."]
+    assert fiche_lue(page, "vw-screen-title", "vw-screen-count") == ["Écran 4", "4 écrans ; ici, 0 élément et 5 communs"]
     avant = page.locator(".toast").count()
     menu_de_l_onglet(page, "ecran4")
     page.locator('.menu [data-key="m-view-screen-del"]').click()
@@ -724,7 +725,8 @@ def test_renommer_recopier_ranger_retirer_un_ecran(atelier):
         "montre": "", "barre": [], "boutons": {"avant": "Précédent", "apres": "Suivant"}, "eteints": []}
     assert list(canevas(page)["places"]) == COMMUNS[:4] + ["courbe", "recu", "allume"]
     choisit(page, "barre")
-    assert fiche_lue(page, "vi-no-screens", "vi-screen") == ["La vue n'a pas d'écrans : cette barre n'a rien à montrer. « + Écran », au-dessus de la fenêtre, en ajoute un.", None]
+    assert fiche_lue(page, "vi-no-screens", "vi-screen") == ["Rien à montrer : un seul écran", None]
+    assert pourquoi(page, "vi-no-screens") == "« + Écran », au-dessus de la fenêtre, en ajoute un."
     enregistre(page)
     lu = sur_le_disque(d)
     assert lu["format"] == 3 and "screens" not in lu and lu["window"] == {"title": "Écrans", "w": 500, "h": 380, "stop": "arrêter"} and not [e for e in lu["items"] if "screen" in e]
@@ -779,7 +781,7 @@ def test_l_ecran_d_un_element(atelier):
         "L'écran où il se voit. Sur tous les écrans, il reste en place quand la fenêtre en change : un titre, une barre d'écrans, un bouton « Arrêter ».")
     regle(page, "vi-screen", "reglages")
     expect(pose(page, "saisie")).to_have_count(0)                                                  # il n'est plus sur l'écran qu'on dessine
-    expect(fiche(page, "vw-screen-count")).to_have_text("3 écrans. Celui-ci a 3 éléments à lui, et les 6 éléments de tous les écrans.")
+    expect(fiche(page, "vw-screen-count")).to_have_text("3 écrans ; ici, 3 éléments et 6 communs")
     assert canevas(page)["choisis"] == [] and canevas(page)["modifie"]
     dessine_l_ecran(page, "reglages")
     assert list(canevas(page)["places"]) == ["barre", "avant", "apres", "vu", "saisie", "appui", "allume", "arret", "ailleurs"]
@@ -891,12 +893,12 @@ def aide_de(page, cle):
 
 
 def test_la_variable_de_l_ecran_montre(atelier):
-    """« Variable de l'écran montré », dans la fiche de la vue : les variables du VI principal qui peuvent dire un écran —
+    """« Variable », sous « Écrans », dans la fiche de la vue : les variables du VI principal qui peuvent dire un écran —
     un nombre, un texte ; pas un booléen —, avec leur type et leur portée. Sans variable, la fiche dit ce qu'elle serait.
     Une commande de texte vaut le nom de l'écran ; un indicateur numérique, son rang, et seul le diagramme choisit alors
     l'écran : la fiche le dit pour l'écran qu'on dessine, et le canevas éteint, comme le fera la fenêtre, la barre et les
-    boutons qui mènent à un autre écran. Une variable locale prend le rôle qu'on lui donne (« Son
-    rôle ») : une commande se déclare dans « vars », un indicateur n'a rien à déclarer. La vue enregistre la variable par
+    boutons qui mènent à un autre écran. Une variable locale prend le rôle qu'on lui donne
+    (« Rôle ») : une commande se déclare dans « vars », un indicateur n'a rien à déclarer. La vue enregistre la variable par
     son identifiant, et le projet est vérifié sans reproche. Une variable qui ne dit pas un écran, ou que le VI n'a pas
     — le modèle écrit à la main —, reste dans la liste avec ce qui ne va pas ; l'onglet « Erreurs » le dit, et en choisir
     une qui convient retire la ligne."""
@@ -924,8 +926,8 @@ def test_la_variable_de_l_ecran_montre(atelier):
     # Une variable locale : son rôle se choisit.
     regle(page, "vw-screen-var", "rang")
     expect(fiche(page, "vw-screen-role")).to_have_value("indicator")
-    assert choix_de(page, "vw-screen-role") == ["Indicateur : le diagramme choisit l'écran", "Commande : la fenêtre la règle"]
-    assert aide_de(page, "vw-screen-role") == "Une variable locale a le même rôle dans toute la vue." and aide_de(page, "vw-screen-var").endswith(EN_INDICATEUR)
+    assert choix_de(page, "vw-screen-role") == ["Indicateur", "Commande"] and aide_de(page, "vw-screen-var").endswith(EN_INDICATEUR)
+    assert aide_de(page, "vw-screen-role") == "Indicateur : seul le diagramme l'écrit. Commande : la fenêtre la règle aussi. Une variable locale a le même rôle dans toute la vue."
     assert menent(page)["eteints"] == AILLEURS
     regle(page, "vw-screen-role", "control")
     expect(fiche(page, "vw-screen-role")).to_have_value("control")
@@ -1045,7 +1047,7 @@ def test_l_aide_dit_les_ecrans(atelier):
                   "L'écran d'un élément", "« Tous les écrans »", "« Mettre sur l'écran », au clic droit", "un graphe déroulant garde ses points",
                   "« Barre d'écrans », « Bouton d'écran »", "sous « Écrans »", "au suivant ou au précédent (« Mène à », dans sa fiche)",
                   "« Suivant » sur le dernier — est éteint, dans la fenêtre comme sur le canevas",
-                  "« Variable de l'écran montré »", "le rang de l'écran à partir de 0", "la fenêtre la règle à chaque changement d'écran, et le diagramme change d'écran en l'écrivant",
+                  "La variable de l'écran montré", "« Variable », sous « Écrans », dans la fiche de la vue", "le rang de l'écran à partir de 0", "la fenêtre la règle à chaque changement d'écran, et le diagramme change d'écran en l'écrivant",
                   "seul le diagramme choisit l'écran", "Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est",
                   "Changer d'écran, dans la fenêtre", "un bouton qu'on tenait sur l'écran qui s'en va est relâché", "la touche Tab qui suit prend le premier élément de l'écran montré",
                   "filaire.afficher(nom)", "filaire.ecrans", "filaire-ecran", ':root[data-ecran-montre="mesures"]', 'data-vers="mesures"', 'data-ecran="mesures"',
@@ -1104,8 +1106,9 @@ def test_reprendre_a_la_main_une_vue_a_ecrans(atelier, fenetre):
     assert cles[cles.index("vw-stop") + 1:cles.index("vw-files")] == [
         "vw-screens", "vw-screen-count", "vw-screen", "vw-screen-title", "vw-screen-id", "vw-screen-add", "vw-screen-first", "vw-screen-last", "vw-screen-del", "vw-screen-var"]
     assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id", "vw-screen-var") == [
-        "3 écrans, que la page nomme : une balise qui porte data-ecran n'est montrée que sur le sien, et ce qui porte data-vers y mène d'un clic. Cette liste dit leurs noms, leurs "
-        "titres et leur ordre ; la page, elle, ne change que dans le sous-onglet « Page ».", "Accueil", "accueil", "ecran"]
+        "3 écrans, que la page nomme", "Accueil", "accueil", "ecran"]
+    assert pourquoi(page, "vw-screen-count") == ("Une balise qui porte data-ecran n'est montrée que sur le sien, et ce qui porte data-vers y mène d'un clic. Cette liste dit leurs noms, leurs "
+                                                 "titres et leur ordre ; la page, elle, ne change que dans le sous-onglet « Page ».")
     assert aide_de(page, "vw-screen-id") == ('La page le nomme : data-ecran="accueil" sur ses balises, data-vers="accueil" sur ce qui y mène. Le changer ici ne change pas la page : '
                                              "changez-le aussi dans le sous-onglet « Page ».")
     assert aide_de(page, "vw-screen") == "Celui dont on règle ici le titre, le nom et la place dans la liste. Le premier de la liste est celui que la fenêtre du programme montre au départ."
@@ -1224,7 +1227,7 @@ def test_l_exemple_dans_l_editeur(atelier):
     fenetre_ = lu["window"]
     assert page.evaluate("() => { const f = document.querySelector('.vd-window'); return [f.offsetWidth, f.offsetHeight, document.querySelector('.vd-tag').textContent]; }") == [
         820, 500, "Fenêtre du programme, 820 × 500, à l'échelle"]
-    assert fiche_lue(page, "vw-title", "vw-mode", "vw-screen-var", "vw-count") == [fenetre_["title"], "", fenetre_["screen"], "19 éléments, dont 11 liés à une variable."]
+    assert fiche_lue(page, "vw-title", "vw-mode", "vw-screen-var", "vw-count") == [fenetre_["title"], "", fenetre_["screen"], "19 éléments, 11 liés"]
     assert aide_de(page, "vw-screen-var").startswith("Elle vaut le nom de l'écran montré : « releves » pour celui-ci. Une commande : ")
     assert verifie_le_projet(srv, "DemoVueEcrans") == []
     page.locator(".dock-tabs button", has_text="Erreurs").click()

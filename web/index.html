@@ -82,23 +82,30 @@
   </div>
 </header>
 
+<!-- Trois volets autour de la feuille (js/panels.js) : chacun se replie, et une colonne repliée laisse à son bord une bande
+     qui la rouvre. Leur limite se tire. -->
 <div id="workarea">
+  <nav id="left-strip" class="strip" aria-label="Colonne de gauche, repliée"></nav>
   <aside id="left">
     <section id="tree-panel">
       <div class="panel-head">
-        <h2>Workspace</h2>
+        <h2><button type="button" class="panel-title">Workspace</button></h2>
         <div class="panel-actions">
-          <button id="btn-new-project" class="mini" title="Créer un projet dans le workspace" aria-label="Nouveau projet"><span class="when-wide">Nouveau projet</span><span class="when-narrow">+ Projet</span></button>
-          <button id="btn-workspace-menu" class="mini more" title="Ajouter un exemple, importer un projet, changer de workspace…" aria-label="Actions sur le workspace">⋯</button>
+          <button id="btn-new-project" class="tb ic" title="Nouveau projet : le créer dans le workspace" aria-label="Nouveau projet"></button>
+          <button id="btn-workspace-menu" class="tb ic" title="Workspace : ajouter un exemple, importer un projet, changer de workspace…" aria-label="Actions sur le workspace"></button>
+          <button id="fold-left" class="tb ic" title="Replier la colonne de gauche" aria-label="Replier la colonne de gauche"></button>
         </div>
       </div>
       <div id="workspace-path" class="panel-sub"></div>
       <div id="tree" class="scroll"></div>
     </section>
     <div id="left-resize" title="Faire glisser pour redimensionner"></div>
+    <!-- La boîte à outils de la page affichée (js/toolbox.js) : les blocs d'un diagramme, les éléments d'une face-avant ou
+         d'une vue web. -->
     <section id="palette-panel">
       <div class="panel-head">
-        <h2>Blocs</h2>
+        <h2><button type="button" class="panel-title" id="palette-title">Blocs</button></h2>
+        <div id="palette-tools" class="panel-actions"></div>
       </div>
       <div class="search-wrap">
         <input id="palette-search" type="search" placeholder="Rechercher un bloc" aria-label="Rechercher un bloc" autocomplete="off" spellcheck="false">
@@ -106,6 +113,7 @@
       <div id="palette" class="scroll"></div>
     </section>
   </aside>
+  <div id="left-edge" class="edge" title="Faire glisser pour changer la largeur ; un double-clic la rétablit"></div>
 
   <main id="center">
     <!-- La ligne des onglets ; à sa droite, les deux faces d'un VI (0.59) : son diagramme, sa face-avant. Le commutateur a
@@ -131,22 +139,29 @@
           <button data-tab="console" class="active" role="tab">Console</button>
           <button data-tab="errors" role="tab">Erreurs <span id="err-count" class="count" hidden></span></button>
           <button data-tab="code" role="tab">Code C++</button>
-          <button data-tab="debug" role="tab">Débogage <span id="dbg-dot" title="Le programme attend" hidden></span></button>
         </div>
         <div id="dock-tools"></div>
+        <button id="fold-dock" class="tb ic" title="Replier le panneau du bas" aria-label="Replier le panneau du bas"></button>
       </div>
       <div class="dock-body">
         <div id="pane-console" class="pane"></div>
         <div id="pane-errors" class="pane" hidden></div>
         <div id="pane-code" class="pane" hidden></div>
-        <div id="pane-debug" class="pane" hidden></div>
       </div>
     </section>
   </main>
 
+  <div id="right-edge" class="edge" title="Faire glisser pour changer la largeur ; un double-clic la rétablit"></div>
   <aside id="right">
-    <div id="inspector"></div>
+    <div class="panel-head">
+      <h2>Propriétés</h2>
+      <div class="panel-actions">
+        <button id="fold-right" class="tb ic" title="Replier les propriétés" aria-label="Replier les propriétés"></button>
+      </div>
+    </div>
+    <div id="inspector" class="scroll"></div>
   </aside>
+  <nav id="right-strip" class="strip" aria-label="Colonne de droite, repliée"></nav>
 </div>
 
 <!-- La barre d'état : où l'on est (workspace, projet actif et son état), ce qui vient de se passer, avec quoi l'on compile

@@ -1,0 +1,519 @@
+"""Les volets de l'éditeur (Playwright + Chromium) : les colonnes qui se replient et se tirent, la boîte à outils — les blocs d'un
+diagramme, les éléments d'une face-avant ou d'une vue web —, les sections d'une fiche, le « ? » qui explique.
+
+    python3 -m pytest tests/test_ui_volets.py
+
+Ce que la suite garde :
+- une colonne repliée laisse à son bord une bande qui nomme ses volets, et les rouvre d'un clic ; le panneau du bas laisse la
+  rangée de ses onglets ; le navigateur retient ce qui est replié, et la largeur qu'on a donnée à chaque colonne ;
+- les deux volets de gauche se replient l'un sans l'autre ; une page qui n'a rien à prendre à gauche rend toute la colonne à
+  l'arborescence ;
+- la palette d'éléments est la même sur une face-avant et sur une vue web : mêmes familles, mêmes noms, mêmes gestes ;
+- poser une forme sur une face-avant crée la variable qu'elle montre, son accès sur le diagramme et son élément, d'un geste
+  qui s'annule d'un coup ; une variable qui a déjà son élément s'y choisit, ou s'y déplace ;
+- une section repliée le reste, d'un bloc à l'autre et d'une séance à l'autre ;
+- le « ? » ouvre l'explication, qui se referme à Échap, au clic ailleurs, à un second clic.
+"""
+import os
+import re
+
+from playwright.sync_api import expect
+
+from test_core import cli, node, wire
+from test_globales_ihm import globales
+from test_ui import app, box_of, browser, open_vi, saved_vi, unfold  # noqa: F401
+from test_ui_face_avant import ecrit, execute, face, item, modifier, place
+from test_ui_interface import BANDE
+from test_ui_structures import save
+from test_ui_vue_dessinee import familles
+from test_variables import const, rd, var, wr
+
+
+def tire(page, quoi, dx):
+    """Tire de côté la limite d'une colonne."""
+    b = box_of(page.locator(quoi))
+    x, y = b["x"] + b["width"] / 2, b["y"] + 300
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx / 2, y, steps=3)
+    page.mouse.move(x + dx, y, steps=3)
+    page.mouse.up()
+
+
+def largeur(page, quoi):
+    return round(box_of(page.locator(quoi))["width"])
+
+
+def recharge(page):
+    page.reload()
+    page.wait_for_selector(".node")
+
+
+def bande(page, cote):
+    """Les noms que porte la bande d'une colonne repliée."""
+    return page.locator(f"#{cote}-strip .strip-name").all_inner_texts()
+
+
+# --- les colonnes ------------------------------------------------------------------------------------------------------------
+
+def test_replier_et_rouvrir_une_colonne(app):
+    """Le bouton de sa tête replie une colonne : une bande étroite reste au bord de la fenêtre, avec le nom de ses volets.
+    Un clic sur un nom la rouvre sur ce volet ; le bouton du haut de la bande, telle qu'elle était. Le panneau du bas garde
+    la rangée de ses onglets : l'un d'eux le rouvre."""
+    srv, page = app
+    open_vi(page, "Main")
+    feuille = page.locator("#canvas-wrap")
+    large = box_of(feuille)
+    page.locator("#fold-left").click()
+    expect(page.locator("#left")).to_be_hidden()
+    expect(page.locator("#left-strip")).to_be_visible()
+    assert bande(page, "left") == ["Workspace", "Blocs"] and largeur(page, "#left-strip") == BANDE
+    assert box_of(feuille)["x"] == BANDE and box_of(feuille)["width"] > large["width"] + 200
+    page.locator("#left-strip .strip-name", has_text="Blocs").click()
+    expect(page.locator("#palette .pal-item").first).to_be_visible()
+    expect(page.locator("#left-strip")).to_be_hidden()
+    assert box_of(feuille) == large
+
+    # Un volet replié sous son titre se rouvre avec la colonne, par son nom ; par le bouton du haut, il reste comme il était.
+    page.locator("#palette-title").click()
+    expect(page.locator("#palette")).to_be_hidden()
+    page.locator("#fold-left").click()
+    page.locator("#left-strip .strip-open").click()
+    expect(page.locator("#tree")).to_be_visible()
+    expect(page.locator("#palette")).to_be_hidden()
+    page.locator("#fold-left").click()
+    page.locator("#left-strip .strip-name", has_text="Blocs").click()
+    expect(page.locator("#palette")).to_be_visible()
+
+    page.locator("#fold-right").click()
+    expect(page.locator("#right")).to_be_hidden()
+    assert bande(page, "right") == ["Propriétés"] and largeur(page, "#right-strip") == BANDE
+    assert page.locator('#sb-panels [data-panel="right"]').get_attribute("aria-pressed") == "false"
+    page.locator("#right-strip .strip-name").click()
+    expect(page.locator("#inspector")).to_be_visible()
+
+    page.locator("#fold-dock").click()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
+    expect(page.locator("#fold-dock")).to_be_hidden()
+    assert page.locator(".dock-tabs button").all_inner_texts()[0] == "Console" and box_of(feuille)["height"] > large["height"] + 100
+    page.locator(".dock-tabs button", has_text="Code C++").click()
+    expect(page.locator("#pane-code")).to_be_visible()
+    assert box_of(feuille) == large
+
+
+def test_les_deux_volets_de_gauche(app):
+    """Le titre d'un volet de gauche le replie, à la souris comme au clavier : l'autre prend la place. C'est retenu. Sur une
+    page qui n'a rien à prendre à gauche, il n'y a plus que l'arborescence, sur toute la hauteur : son titre ne la replie
+    pas."""
+    srv, page = app
+    open_vi(page, "Main")
+    colonne = box_of(page.locator("#left"))
+    arbre, blocs = page.locator("#tree-panel .panel-title"), page.locator("#palette-title")
+    haut = box_of(page.locator("#palette"))["height"]
+    arbre.click()
+    expect(page.locator("#tree")).to_be_hidden()
+    expect(page.locator("#left-resize")).to_be_hidden()
+    expect(arbre).to_have_attribute("aria-expanded", "false")
+    assert box_of(page.locator("#palette"))["height"] > haut + 100
+    recharge(page)
+    expect(page.locator("#tree")).to_be_hidden()
+    arbre.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#tree")).to_be_visible()
+    blocs.click()
+    expect(page.locator("#palette")).to_be_hidden()
+    expect(page.locator("#palette-search")).to_be_hidden()
+    assert box_of(page.locator("#tree-panel"))["height"] > colonne["height"] - 40
+    blocs.click()
+    assert box_of(page.locator("#palette"))["height"] == haut
+
+    # La page des types : rien à y prendre.
+    page.locator('.tree-row.types[data-project="Demo"]').click()
+    expect(page.locator("#palette-panel")).to_be_hidden()
+    assert round(box_of(page.locator("#tree-panel"))["height"]) == round(colonne["height"]) and bande(page, "left") == ["Workspace"]
+    arbre.click()
+    expect(page.locator("#tree")).to_be_visible()
+    page.locator('.tab[title="Demo / Main"]').click()
+    expect(page.locator("#palette .pal-item").first).to_be_visible()
+
+
+def test_la_largeur_des_colonnes(app):
+    """La limite d'une colonne se tire, entre des bornes ; un double-clic lui rend sa largeur. Le navigateur la retient, et
+    une fenêtre étroite ne laisse pas une colonne prendre la feuille."""
+    srv, page = app
+    open_vi(page, "Main")
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+    feuille = box_of(page.locator("#canvas-wrap"))
+    tire(page, "#left-edge", 80)
+    tire(page, "#right-edge", -60)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (330, 330)
+    assert round(box_of(page.locator("#canvas-wrap"))["width"]) == round(feuille["width"]) - 140
+    recharge(page)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (330, 330)
+    tire(page, "#left-edge", -400)
+    assert largeur(page, "#left") == 180
+    tire(page, "#left-edge", 600)
+    assert largeur(page, "#left") == round(min(520, 0.36 * page.viewport_size["width"]))
+    page.set_viewport_size({"width": 900, "height": 700})
+    assert largeur(page, "#left") <= 0.36 * 900 + 1 and box_of(page.locator("#canvas-wrap"))["width"] > 200
+    page.set_viewport_size({"width": 1440, "height": 954})
+    for bord in ("#left-edge", "#right-edge"):
+        b = box_of(page.locator(bord))
+        page.mouse.dblclick(b["x"] + b["width"] / 2, b["y"] + 200)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+    recharge(page)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+
+
+# --- la boîte à outils -----------------------------------------------------------------------------------------------------------
+
+def test_la_boite_a_outils_suit_la_page(app):
+    """Les blocs sur un diagramme, les éléments sur une face-avant ou une vue web : le même volet, son titre et sa recherche.
+    Chacune garde ce qu'on y cherchait. Les familles se replient, et le restent ; une recherche les traverse, sans accents
+    ni majuscules."""
+    srv, page = app
+    open_vi(page, "Main")
+    titre, cherche = page.locator("#palette-title"), page.locator("#palette-search")
+    expect(titre).to_have_text("Blocs")
+    expect(cherche).to_have_attribute("placeholder", "Rechercher un bloc")
+    cherche.fill("racine")
+    racines = ["Racine carrée", "Racine cubique", "Racine n-ième"]
+    expect(page.locator("#palette .pal-name")).to_have_text(racines)
+    face(page)
+    expect(titre).to_have_text("Éléments")
+    expect(cherche).to_have_value("")
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs"]
+    cherche.fill("GLISSIERE")
+    expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière"])
+    cherche.fill("conteneurs")                                                  # une famille se cherche aussi par son nom
+    expect(page.locator(".vd-pal .pal-name")).to_have_text(["Panneau", "Onglets"])
+    cherche.fill("zzz")
+    expect(page.locator(".vd-side")).to_have_text("Aucun élément ne correspond à cette recherche.")
+    page.keyboard.press("Control+e")
+    expect(cherche).to_have_value("racine")
+    expect(page.locator("#palette .pal-name")).to_have_text(racines)
+    face(page)
+    expect(cherche).to_have_value("zzz")
+    cherche.fill("")
+
+    # Les familles : repliée ici, repliée là.
+    page.locator(".vd-side .sec-title", has_text="Commandes").click()
+    expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_hidden()
+    ici = page.locator('.vd-pal[data-kind]:not([data-kind="menu"], [data-kind="label"], [data-kind="frame"])').evaluate_all(
+        "(l) => l.map((e) => [e.dataset.kind, e.dataset.role, e.textContent])")
+    unfold(page, "DemoVueEcrans")
+    page.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
+    expect(page.locator(".vd-sheet .vue-item").first).to_be_visible()
+    expect(titre).to_have_text("Éléments")
+    expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_hidden()
+    # Les mêmes éléments sous les mêmes noms ; la vue web a en plus une image, un bloc HTML, et de quoi changer d'écran.
+    la = page.locator(".vd-pal[data-kind]").evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role, e.textContent])")
+    assert [e for e in la if e in ici] == ici and {e[0] for e in la} - {e[0] for e in ici} == {"menu", "label", "frame", "image", "html", "nav", "goto"}
+    page.reload()
+    expect(page.locator(".vd-side")).to_be_visible()
+    expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_hidden()
+    page.locator(".vd-side .sec-title", has_text="Commandes").click()
+    expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_visible()
+
+
+# --- la palette d'une face-avant ---------------------------------------------------------------------------------------------------
+
+def variables(vi):
+    return {v["name"]: v for v in vi["variables"]}
+
+
+def acces(vi, vid):
+    """Les accès d'une variable sur le diagramme d'un VI."""
+    return [n["props"]["access"] for n in vi["diagram"]["nodes"] if n["type"] == "var" and n["props"]["var"] == vid]
+
+
+def element(vi, cle):
+    """Un élément de la face-avant enregistrée, sans sa place."""
+    it = next(x for x in vi["panel"]["items"] if cle in (x.get("var"), x.get("id"), x.get("global")))
+    return {k: v for k, v in it.items() if k not in ("var", "x", "y")}
+
+
+def pal(page, forme, role=""):
+    return page.locator(f'.vd-pal[data-kind="{forme}"][data-role="{role}"]')
+
+
+def feuille(page):
+    return page.locator(".face-sheet:not(.vd-sheet)")
+
+
+def simple(srv, page, nom="Pose", **kw):
+    """Un VI qui additionne : a et b entrent, somme sort ; « gain » n'est que lu, « trace » n'est qu'écrit, sans élément."""
+    noeuds = [rd("ra", "a", 40, 40), rd("rb", "b", 40, 100), node("add", "num.add", 240, 60), wr("ws", "somme", 420, 64),
+              rd("rg", "gain", 40, 200), wr("wt", "trace", 240, 200)]
+    fils = [wire(1, ("ra", "out"), ("add", "x")), wire(2, ("rb", "out"), ("add", "y")), wire(3, ("add", "out"), ("ws", "in")), wire(4, ("rg", "out"), ("wt", "in"))]
+    ecrit(srv, page, nom, {"Main": (noeuds, fils, [var("a", "a", "f64", "in", 0), var("b", "b", "f64", "in", 0), var("somme", "somme", "f64", "out", 0),
+                                                   var("gain", "gain", "f64", "local", 1), var("trace", "trace", "f64", "local", 0)])}, **kw)
+    face(page)
+
+
+def test_poser_une_forme_cree_sa_variable(app):
+    """Un clic sur une forme de la palette la pose à une place libre de la face-avant, avec la variable qu'elle montre : une
+    variable locale du type de la forme, nommée d'après elle, et son accès sur le diagramme — une lecture pour une
+    commande, une écriture pour un indicateur. La feuille passe en « Modifier », l'élément est choisi. Un seul Ctrl+Z
+    retire le tout. Glissée, la forme arrive où on la lâche, et dans le panneau qu'elle vise."""
+    srv, page = app
+    simple(srv, page)
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs"]
+    expect(feuille(page)).not_to_have_class(re.compile(r"\bediting\b"))
+    pal(page, "slider", "control").click()
+    expect(feuille(page)).to_have_class(re.compile(r"\bediting\b"))
+    expect(page.locator("#inspector .insp-title")).to_contain_text("glissière")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
+    expect(page.locator(".toast")).to_have_text("« glissière » est créée, une variable locale. Sa lecture est posée sur le diagramme, sous le reste.")
+    expect(page.locator(".face-item.selected .fs-slider")).to_have_count(1)
+    expect(page.locator(".vd-pal[data-var] .pal-name")).to_have_text(["a", "b", "somme", "gain", "trace", "glissière"])
+    page.keyboard.press("Control+z")
+    expect(page.locator(".face-item")).to_have_count(3)
+    expect(page.locator(".vd-pal[data-var] .pal-name")).to_have_text(["a", "b", "somme", "gain", "trace"])
+
+    # Rien ne se recouvre : deux formes, d'un clic chacune.
+    pal(page, "slider", "control").click()
+    expect(page.locator(".face-item")).to_have_count(4)
+    pal(page, "led", "indicator").click()
+    expect(page.locator(".face-item")).to_have_count(5)
+    boites = page.locator(".face-item").evaluate_all("(l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; })")
+    for i, a in enumerate(boites):
+        for b in boites[i + 1:]:
+            assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (a, b)
+
+    # Glisser : un panneau, puis un voyant dedans, un graphe dehors.
+    pal(page, "panel").drag_to(feuille(page), target_position={"x": 500, "y": 250})
+    panneau = page.locator(".face-item.decor-panel")
+    expect(panneau).to_have_count(1)
+    b, f = box_of(panneau), box_of(feuille(page))
+    assert abs(b["x"] + b["width"] / 2 - f["x"] - 500) <= 10 and abs(b["y"] + 20 - f["y"] - 250) <= 10
+    pal(page, "led", "indicator").drag_to(feuille(page), target_position={"x": 500, "y": 330})
+    expect(panneau.locator(".face-item .fs-led")).to_have_count(1)
+    pal(page, "chart", "indicator").click()
+    expect(page.locator(".face-item .fs-chart")).to_have_count(1)
+    save(page)
+    vi = saved_vi(srv, "Pose", "Main")
+    v = variables(vi)
+    assert {n: (v[n]["type"], v[n]["scope"], acces(vi, v[n]["id"])) for n in v if n not in ("a", "b", "somme", "gain", "trace")} == {
+        "glissière": ("f64", "local", ["read"]), "voyant": ("bool", "local", ["write"]), "voyant 2": ("bool", "local", ["write"]), "graphe déroulant": ("f64", "local", ["write"])}
+    assert element(vi, v["glissière"]["id"]) == {"role": "control", "style": "slider"}
+    assert element(vi, v["voyant 2"]["id"]) == {"in": next(x["id"] for x in vi["panel"]["items"] if x.get("kind") == "panel")}
+    assert element(vi, v["graphe déroulant"]["id"]) == {"style": "chart"}
+
+
+def test_poser_les_variables_du_vi(app):
+    """La palette d'une face-avant commence par les variables du VI : celles qui y sont déjà en gris — un clic les choisit, les
+    glisser les amène là. Une variable locale s'y pose, en commande si le diagramme ne fait que la lire, en indicateur
+    sinon ; une variable cachée revient. « + » en crée une, avec le nom, le type et le rôle qu'on lui donne ; les
+    variables globales du projet ont leur famille."""
+    srv, page = app
+    simple(srv, page)
+    ligne = lambda nom: page.locator(".vd-pal[data-var]", has=page.get_by_text(nom, exact=True))  # noqa: E731
+    dessus = page.locator(".vd-pal[data-var].vd-used .pal-name")
+    expect(dessus).to_have_text(["a", "b", "somme"])
+    ligne("b").click()
+    expect(item(page, "b")).to_have_class(re.compile(r"\bselected\b"))
+    expect(page.locator("#inspector .insp-title")).to_contain_text("b")
+    ligne("gain").click()
+    expect(dessus).to_have_text(["a", "b", "somme", "gain"])
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
+    ligne("trace").drag_to(feuille(page), target_position={"x": 600, "y": 300})
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
+    x, y = place(page, "trace")
+    assert abs(x + 75 - 600) <= 10 and abs(y + 20 - 300) <= 10, (x, y)
+    # Déjà posée, elle vient où on la lâche : elle n'a qu'un élément.
+    ligne("a").drag_to(feuille(page), target_position={"x": 640, "y": 120})
+    x, y = place(page, "a")
+    assert abs(x + 75 - 640) <= 10 and abs(y + 20 - 120) <= 10, (x, y)
+    expect(item(page, "a")).to_have_count(1)
+    # Retirée de la face-avant, une sortie y est cachée ; la palette la remet.
+    ligne("somme").click()
+    page.locator('#inspector [data-key="fa-del"]').click()
+    expect(item(page, "somme")).to_have_count(0)
+    expect(dessus).to_have_text(["a", "b", "gain", "trace"])
+    ligne("somme").click()
+    expect(item(page, "somme")).to_have_count(1)
+
+    # Une variable de plus.
+    page.locator('.vd-side [data-key="fa-new-var"]').click()
+    boite = page.locator(".dialog")
+    expect(boite.locator("h3")).to_have_text("Créer une variable")
+    assert boite.locator(".dialog-text").inner_text().split("\n")[0].startswith("Variable locale de « Main ».")
+    boite.locator('[data-key="nv-name"]').fill("gain")
+    boite.locator(".btn.primary").click()
+    expect(boite.locator(".field-error")).to_have_text("« gain » est déjà une variable du VI : elle est dans la palette.")
+    boite.locator('[data-key="nv-name"]').fill("marche")
+    boite.locator('[data-key="dataType"]').select_option("bool")
+    boite.locator('[data-key="nv-role"]').select_option("control")
+    boite.locator(".btn.primary").click()
+    expect(boite).to_have_count(0)
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — booléen")
+    save(page)
+    vi = saved_vi(srv, "Pose", "Main")
+    v = variables(vi)
+    assert (v["marche"]["type"], v["marche"]["scope"], acces(vi, v["marche"]["id"])) == ("bool", "local", ["read"])
+    assert element(vi, "gain") == {"role": "control"} and element(vi, "trace") == {} and element(vi, v["marche"]["id"]) == {"role": "control"}
+
+
+def test_poser_une_variable_globale_et_les_decors(app):
+    """Les variables globales du projet, si le projet en a : un clic en pose une, en indicateur. Les décors de la palette sont
+    ceux du menu de la feuille : un texte, un cadre, un panneau, des onglets, une barre de menus."""
+    srv, page = app
+    simple(srv, page)
+    globales(os.path.join(srv.workspace, "Pose"), [{"id": "g1", "name": "consigne", "type": "f64", "default": 2.5}])
+    page.reload()
+    expect(page.locator(".vd-side")).to_be_visible()
+    assert familles(page)[:2] == ["Variables du VI", "Variables globales"]
+    page.locator('.vd-pal[data-var="g1"]').click()
+    expect(page.locator('.face-item[data-key="g:g1"]')).to_have_count(1)
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
+    for n, decor in enumerate(("label", "frame", "panel", "tabs"), 1):
+        pal(page, decor).click()
+        expect(page.locator(".face-item.decor")).to_have_count(n)
+    pal(page, "menu").click()
+    expect(page.locator(".face-item.decor-menu")).to_have_count(1)
+    save(page)
+    vi = saved_vi(srv, "Pose", "Main")
+    assert sorted(x["kind"] for x in vi["panel"]["items"] if "kind" in x) == ["frame", "menu", "panel", "tabs", "text"]
+    assert next(x for x in vi["panel"]["items"] if x.get("global") == "g1").get("role") is None
+
+
+def test_ce_qu_on_prend_dans_la_palette_repond_au_clavier(app):
+    """Ce qu'un clic dans la palette pose, ou choisit s'il y est déjà, prend le clavier : les flèches le déplacent, Suppr le
+    retire. Sur une face-avant comme sur une vue web."""
+    srv, page = app
+    simple(srv, page)
+    choisi = page.locator(".face-item.selected")
+
+    def pousse_et_retire(reste):
+        expect(choisi).to_have_count(1)
+        avant, la = choisi.get_attribute("style"), box_of(choisi)
+        page.keyboard.press("ArrowRight")
+        expect(choisi).not_to_have_attribute("style", avant)
+        ici = box_of(choisi)
+        assert ici["x"] > la["x"] and abs(ici["y"] - la["y"]) < 1, (la, ici)
+        page.keyboard.press("Delete")
+        expect(page.locator(".face-item")).to_have_count(reste)
+
+    pal(page, "slider", "control").click()
+    expect(page.locator(".face-item")).to_have_count(4)
+    pousse_et_retire(3)
+    page.locator(".vd-pal[data-var]", has=page.get_by_text("b", exact=True)).click()
+    expect(item(page, "b")).to_have_class(re.compile(r"\bselected\b"))
+    pousse_et_retire(2)
+
+    unfold(page, "DemoVueEcrans")
+    page.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
+    expect(page.locator(".vd-sheet .vue-item").first).to_be_visible()
+    combien = page.locator(".face-item").count()
+    pal(page, "slider", "control").click()
+    expect(page.locator(".face-item")).to_have_count(combien + 1)
+    pousse_et_retire(combien)
+    page.locator(".vd-pal.vd-used").first.click()                              # une vue montre une variable autant de fois qu'on veut
+    expect(page.locator(".face-item")).to_have_count(combien + 1)
+    pousse_et_retire(combien)
+
+
+def test_toutes_les_formes_posees_se_compilent(app):
+    """Chaque forme de la palette, posée d'un clic : sa variable, son type, son élément. Le projet se vérifie sans erreur, et
+    le VI s'exécute seul, avec ces commandes et ces indicateurs."""
+    srv, page = app
+    simple(srv, page, nom="Tout")
+    formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
+    noms = formes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role])")
+    assert len(noms) == 26
+    for n, (forme, role) in enumerate(noms, 1):
+        pal(page, forme, role).click()
+        expect(page.locator(".face-item")).to_have_count(3 + n)
+        expect(page.locator("#inspector .insp-kind")).to_contain_text("Commande" if role == "control" else "Indicateur")
+        assert page.locator(f".face-item.selected .fs-{forme}").count() == 1, (forme, role)
+    save(page)
+    d = os.path.join(srv.workspace, "Tout")
+    code, sortie = cli("check", d)
+    assert code == 0, sortie
+    vi = saved_vi(srv, "Tout", "Main")
+    assert len(vi["variables"]) == 5 + 26 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    page.locator("#face-use").click()
+    execute(page)
+
+
+def test_rien_ne_se_pose_tant_que_le_vi_tourne(app):
+    """Tant que le VI s'exécute seul, sa palette est grisée : un clic n'y pose rien. Il s'arrête, elle revient."""
+    srv, page = app
+    attente = {"id": "L", "type": "while", "x": 160, "y": 40, "w": 360, "h": 200, "tunnels": [],
+               "frames": [{"nodes": [const("c", "i32", 20, 20, 20), node("at", "time.wait", 160, 30), rd("rf", "fin", 160, 110)],
+                           "wires": [wire(1, ("c", "out"), ("at", "ms")), wire(2, ("rf", "out"), ("L", "stop"))]}]}
+    ecrit(srv, page, "Tourne", {"Main": ([attente], [], [var("fin", "fin", "bool", "in", False)])})
+    face(page)
+    expect(page.locator(".vd-side")).not_to_have_class(re.compile(r"\boff\b"))
+    page.locator("#face-run").click()
+    expect(page.locator("#face-state")).to_have_text("En cours…", timeout=120000)
+    expect(page.locator(".vd-side")).to_have_class(re.compile(r"\boff\b"))
+    pal(page, "led", "indicator").scroll_into_view_if_needed()
+    b = box_of(pal(page, "led", "indicator"))
+    page.mouse.click(b["x"] + 20, b["y"] + 8)
+    assert page.locator(".face-item").count() == 1
+    page.locator("#face-stop").click()
+    expect(page.locator(".vd-side")).not_to_have_class(re.compile(r"\boff\b"))
+    pal(page, "led", "indicator").click()
+    expect(page.locator(".face-item")).to_have_count(2)
+
+
+# --- les fiches ------------------------------------------------------------------------------------------------------------------
+
+def test_une_section_repliee_le_reste(app):
+    """Le titre d'une section de la fiche la replie ; elle l'est encore sur la fiche d'un autre bloc qui l'a, et après un
+    rechargement de la page. Rien n'est modifié."""
+    srv, page = app
+    open_vi(page, "Main")
+    entrees = page.locator("#inspector .sec", has=page.locator(".sec-title", has_text="Entrées"))
+    page.locator('.node[data-id="n3"]').click(position={"x": 30, "y": 8})
+    expect(entrees.locator(".sec-body")).to_be_visible()
+    entrees.locator(".sec-title").click()
+    expect(entrees.locator(".sec-body")).to_be_hidden()
+    expect(entrees.locator(".sec-title")).to_have_attribute("aria-expanded", "false")
+    autre = page.locator(".node", has_text="Concaténer").first
+    b = box_of(autre)
+    page.mouse.click(b["x"] + 30, b["y"] + 8)
+    expect(page.locator("#inspector .insp-title")).to_contain_text("Concaténer")
+    expect(entrees.locator(".sec-body")).to_be_hidden()
+    recharge(page)
+    page.locator('.node[data-id="n3"]').click(position={"x": 30, "y": 8})
+    expect(entrees.locator(".sec-body")).to_be_hidden()
+    entrees.locator(".sec-title").click()
+    expect(entrees.locator(".sec-body")).to_be_visible()
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+
+
+def test_le_point_d_interrogation(app):
+    """Une fiche montre des noms et des valeurs ; le « ? » d'une ligne, qui paraît quand on s'en approche, ouvre son explication.
+    Un second clic la referme, comme Échap ou un clic ailleurs ; une autre la remplace. Il ne prend pas le clavier au
+    passage d'un champ au suivant."""
+    srv, page = app
+    open_vi(page, "Banc", project="DemoFaceAvant")
+    face(page)
+    modifier(page)
+    page.locator(".face-item:not(.decor)").first.click(position={"x": 4, "y": 4})
+    lignes = page.locator("#inspector .insp-field", has=page.locator(".ask"))
+    expect(lignes.first).to_be_visible()
+    premiere, seconde = lignes.nth(0), lignes.nth(1)
+    expect(premiere.locator(".ask")).to_have_css("opacity", "0")
+    premiere.hover()
+    expect(premiere.locator(".ask")).to_have_css("opacity", "1")
+    premiere.locator(".ask").click()
+    bulle = page.locator(".bubble")
+    expect(bulle).to_have_text(premiere.locator(".ask").get_attribute("title"))
+    premiere.locator(".ask").click()
+    expect(bulle).to_have_count(0)
+    premiere.locator(".ask").click()
+    seconde.hover()
+    seconde.locator(".ask").click()
+    expect(bulle).to_have_count(1)
+    expect(bulle).to_have_text(seconde.locator(".ask").get_attribute("title"))
+    page.keyboard.press("Escape")
+    expect(bulle).to_have_count(0)
+    premiere.hover()
+    premiere.locator(".ask").click()
+    page.locator("#inspector .insp-title").click()
+    expect(bulle).to_have_count(0)
+    assert page.locator("#inspector .insp-field .ask").evaluate_all("(l) => l.every((b) => b.tabIndex === -1)")
