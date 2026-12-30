@@ -3167,7 +3167,7 @@ function popupCount(page) {
     h('div', { class: 'insp-sub', 'data-key': 'vw-popups' }, 'Autres fenêtres'),
     remark('vw-popup-count', count ? `${count} fenêtre${count > 1 ? 's' : ''} en plus de celle-ci` : 'Aucune',
       'Le programme en ouvre et en ferme d\'autres pendant qu\'il tourne : par un bouton, un article de menu, ou le diagramme. Chacune a ses éléments ; elle dépend d\'une autre, '
-      + 'où elle s\'affiche, ou c\'est une vraie fenêtre à part. Leurs onglets sont au-dessus du canevas.'),
+      + 'où elle s\'affiche, ou c\'est une vraie fenêtre à part. Leurs onglets sont au-dessus du canevas.', { topic: 'fenetres' }),
     listTools(barGroup('Ajouter', barButton('vw-popup-add', 'Ajouter une fenêtre', { icon: 'add', text: true, onclick: () => addPopup(page) }))),
   ];
 }
@@ -3602,7 +3602,7 @@ function windowFields(page, it, { set, text, again }) {
     remark('vi-held', held ? `Contient ${held} élément${held > 1 ? 's' : ''}` : 'Vide',
       'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dans une autre fenêtre. Sur la planche, elle se déplace par son titre ou son bord ; dans son intérieur, on trace un cadre de sélection.'),
     remark('vi-openers', openers.length ? `Ouverte par ${openers.slice(0, 3).join(', ')}${openers.length > 3 ? `, et ${openers.length - 3} de plus` : ''}` : 'Aucun bouton ne l\'ouvre',
-      'Un « Bouton de fenêtre » de la palette l\'ouvre, ou un article de menu, par « Mène à ». Le diagramme aussi : le nœud « Méthode » (Ouvrir, Fermer, Mettre devant), ou « Propriétés » (Ouverte).'),
+      'Un « Bouton de fenêtre » de la palette l\'ouvre, ou un article de menu, par « Mène à ». Le diagramme aussi : le nœud « Méthode » (« Ouvrir la fenêtre », « Fermer la fenêtre »), ou « Propriétés » (« Ouverte »).', { topic: 'fenetres' }),
     text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : son ID.'),
     popupFields(it.item, {
       items, set, prefix: 'vi', again, desk: desktop(page), opens: 'un bouton, un menu ou le diagramme',

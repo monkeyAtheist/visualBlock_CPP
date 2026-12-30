@@ -1006,3 +1006,20 @@ def test_l_exemple_dans_l_editeur(app):  # noqa: F811
     open_vi(page, "Main", project="DemoVueFenetres")
     expect(page.locator('.node[data-id="P"]')).to_contain_text("alarme")
     expect(page.locator('.node[data-id="c3"]')).to_contain_text("Ouvrir la fenêtre")
+
+
+def test_l_aide(app):  # noqa: F811
+    """Le « ? » des fenêtres, dans la fiche de la vue comme dans celle d'une fenêtre, mène au sujet « Plusieurs fenêtres » ; ceux de
+    la vue web, de la face-avant, des événements et des deux nœuds y renvoient."""
+    srv, page = app
+    aide = page.locator(".help-window")
+    page.locator("#btn-help").click()
+    for sujet in ("vueweb", "faceavant", "ihm", "evenements", "proprietesihm", "methodesihm", "rappels"):
+        page.locator(f'.help-topic[data-topic="{sujet}"]').click()
+        expect(aide).to_contain_text("voir « Plusieurs fenêtres »")
+    page.locator('.help-topic[data-topic="fenetres"]').click()
+    expect(aide.locator(".help-title")).to_have_text("Plusieurs fenêtres")
+    for texte in ("LabWindows/CVI", "« Dépend de », dans sa fiche", "« Bouton de fenêtre »", "« Ouvrir la fenêtre »", "« fenêtre fermée »", "« À la fermeture »", "filaire.ouvrir(nom)", "« DemoVueFenetres »"):
+        expect(aide).to_contain_text(texte)
+    page.keyboard.press("Escape")
+    expect(aide).to_have_count(0)

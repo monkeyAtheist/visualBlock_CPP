@@ -62,6 +62,13 @@ PAGE = """<!DOCTYPE html>
 """
 
 
+# La feuille de style et le script d'une vue : le script dit où il est, et remplit un cadre de la fenêtre « Journal ».
+PERSO = {"perso.css": "#Reglages input, #Journal input { letter-spacing: 3px; }\n#Journal { --encre-du-journal: 7px; }\n",
+         "perso.js": """document.documentElement.dataset.ici = filaire.fenetre.nom || 'programme';
+if (filaire.fenetre.nom === 'Journal') filaire.ecouter('niveau', (v) => { document.documentElement.dataset.niveau = v; });
+"""}
+
+
 def projet_du_banc(racine, nom):
     """Le projet d'un de ces programmes."""
     if nom == "VuePage":
@@ -69,6 +76,8 @@ def projet_du_banc(racine, nom):
         return vue(projet(racine, {"Main": le_vi("element")}, nom=nom), {"format": 2, "window": fenetre_, "page": "index.html"}, {"index.html": PAGE})
     if nom == "VueEcrans":
         return vue(projet(racine, {"Main": le_vi("element")}, nom=nom), {**dessin(SUR_LES_ECRANS), **ECRANS}, {})
+    if nom == "VueStyle":
+        return vue(projet(racine, {"Main": le_vi("element")}, nom=nom), dessin(), PERSO)
     return programme_du_banc(racine, nom, **REGLAGES.get(nom, {}))
 
 
@@ -685,6 +694,23 @@ def test_le_script_de_la_vue(web):
                                      {"fenetre": "Detail", "ouverte": False}, {"fenetre": "Journal", "ouverte": False}]
     dit = page.evaluate("(() => { try { filaire.ouvrir('Rien'); } catch (e) { return e.message; } })()")
     assert dit == "filaire : la vue n'a pas de fenêtre « Rien » (Reglages, Detail, Question, Journal, Outils, Loupe)"
+
+
+def test_la_feuille_et_le_script_dans_chaque_fenetre(programmes, fenetre):
+    """« Style » et « Script » valent pour chaque vraie fenêtre, dont la page les charge aussi, une fois son contenu dessiné : la
+    feuille y règle ses éléments, le script y sait où il est (filaire.fenetre.nom) et y suit les variables."""
+    web = Banc(*fenetre(programmes["VueStyle"]), True)
+    page, journal = web.page, web.vraie("Journal")
+    journal.wait_for_function("document.documentElement.dataset.niveau !== undefined")
+    assert [p.evaluate("document.documentElement.dataset.ici") for p in (page, journal)] == ["programme", "Journal"]
+    lu = journal.evaluate("(() => { const b = document.querySelector('#Journal'); return [getComputedStyle(b).getPropertyValue('--encre-du-journal'), getComputedStyle(b.querySelector('input')).letterSpacing]; })()")
+    assert lu == ["7px", "3px"], lu
+    web.ordonne("montre")
+    assert page.evaluate("getComputedStyle(document.querySelector('#Reglages input')).letterSpacing") == "3px"
+    web.element("niveau").locator("input").fill("12")
+    web.element("niveau").locator("input").press("Enter")
+    journal.wait_for_function("document.documentElement.dataset.niveau === '12'")
+    assert page.evaluate("document.documentElement.dataset.niveau") is None
 
 
 @pytest.mark.parametrize("nom", ["FacePleine", "VuePleine"], ids=["face-avant", "vue"])

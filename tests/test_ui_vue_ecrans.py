@@ -1049,10 +1049,10 @@ def test_l_aide_dit_les_ecrans(atelier):
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
     expect(aide.locator(".help-title")).to_have_text("Vue web")
-    for texte in ("Plusieurs écrans", "« + Écran », au-dessus de la fenêtre du canevas", "ce qui était dessiné devient le premier écran", "Ctrl+Z le rend",
+    for texte in ("Plusieurs écrans", "« + Écran », au-dessus du canevas", "ce qui était dessiné devient le premier écran", "Ctrl+Z le rend",
                   "Le premier de la liste est celui que la fenêtre montre au départ", "retirer l'avant-dernier rend à la vue son seul écran",
                   "L'écran d'un élément", "« Tous les écrans »", "« Mettre sur l'écran », au clic droit", "un graphe déroulant garde ses points",
-                  "« Barre d'écrans », « Bouton d'écran »", "sous « Écrans »", "au suivant ou au précédent (« Mène à », dans sa fiche)",
+                  "« Barre d'écrans », « Bouton d'écran »", "sous « Écrans et fenêtres »", "au suivant ou au précédent (« Mène à », dans sa fiche)",
                   "« Suivant » sur le dernier — est éteint, dans la fenêtre comme sur le canevas",
                   "La variable de l'écran montré", "« Variable », sous « Écrans », dans la fiche de la vue", "le rang de l'écran à partir de 0", "la fenêtre la règle à chaque changement d'écran, et le diagramme change d'écran en l'écrivant",
                   "seul le diagramme choisit l'écran", "Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est",

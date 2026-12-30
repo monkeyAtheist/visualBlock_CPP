@@ -19,7 +19,8 @@ le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitô
 dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dans `main` à 20 h 52 ; les gestes sur un
 élément — clic, double clic, touche, focus — les suivent, le soir même.
 Le 30 décembre au soir, il a demandé une suite aux éléments d'une IHM, en cinq lots : le premier — la barre, le réservoir,
-la vraie hauteur de chaque élément — est fait ce soir-là.
+la vraie hauteur de chaque élément — est fait ce soir-là. Et plusieurs fenêtres dans une même IHM, à la façon des panels de
+LabWindows/CVI : faites ce soir-là aussi.
 
 ## Où on en est
 
@@ -61,6 +62,7 @@ la vraie hauteur de chaque élément — est fait ce soir-là.
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
+| Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -701,6 +703,40 @@ garde ce qui touche au reste de l'éditeur :
 
 C'est fait, sans autre question (décisions 550 à 557).
 
+**30 décembre, 17 h 04 (temps universel)** — dans le même message, plusieurs fenêtres :
+
+> Il faudrait également pouvoir poser plusieurs ecran distinct à la façon d'un CVI (en plus des ecran/onglets), chaque
+> ecran indépendant peut etre appeler et il faudrait gérer la possiblité de gérer des dépendance, par exemple un panel
+> peut en dépendre d'un autre ou non (panel parent). pour mettre ça en place il faudra aussi pouvoir naviguer vers le
+> bas sur les vue web et ui designer).
+
+Une de ses captures montre l'onglet « Vue web » de `DemoVueTableur` : un panneau y est tombé sous la fenêtre du
+programme, coupé par le bas de l'onglet, et rien ne permet de descendre jusqu'à lui. À 17 h 11, une carte, « Choisir où
+s'affiche une fenêtre qui dépend d'une fenêtre parente » :
+
+- « Dans son parent, comme CVI », conseillée : « Elle s'affiche à l'intérieur de la fenêtre parente, se déplace par son
+  titre et se ferme avec elle. Sans parent, c'est une vraie fenêtre à part. »
+- « À part, devant son parent » : « Chaque fenêtre est une vraie fenêtre du bureau et se ferme avec son parent. Sous
+  Edge ou Chrome, rien ne garantit qu'elle reste devant lui. »
+- « Au choix, fenêtre par fenêtre » : « Un réglage par fenêtre dit si elle s'affiche dans son parent ou à part. C'est le
+  plus complet, et le plus long à faire. »
+
+Avec cette raison : « C'est ce que fait un panel enfant de LabWindows/CVI, et le résultat est le même en vue web, en
+fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
+
+> Voici ce que je construis pour vos panels, en suivant le premier choix de la carte en attendant votre réponse.
+>
+> - **Plusieurs fenêtres dans une vue**, en plus des écrans et des onglets. Chacune a son titre, sa taille, ses éléments
+>   et, si vous voulez, une fenêtre parente.
+> - **Appelables** : le diagramme les affiche et les masque avec le nœud « Méthode ». Un bouton ou un menu peut aussi
+>   les ouvrir.
+> - **Une planche qui défile vers le bas et vers la droite** dans l'UI designer : le panneau de votre capture, posé sous
+>   la fenêtre, redevient accessible.
+>
+> Je commence par la vue web et la fenêtre de bureau, la face-avant d'un VI vient ensuite.
+
+**Son choix, à 17 h 26 : « Dans son parent, comme CVI ».** Le reste est choisi sans lui (décisions 500 à 520).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -789,13 +825,16 @@ C'est fait, sans autre question (décisions 550 à 557).
 - La suite des éléments d'une IHM, premier lot (30 décembre, sa demande de 17 h 04) : une barre et une glissière « horizontal
   ou vertical » dès la palette, la barre déjà graduée ; « choisir un jeu de couleur en fonction du remplissage » ; « un
   couvercle fermer au reservoir » ; « changer la hauteur d'une barre », et de tout élément, pour de bon.
+- Plusieurs fenêtres dans une IHM (30 décembre, le même message) : « plusieurs ecran distinct à la façon d'un CVI (en
+  plus des ecran/onglets) », chacun « indépendant » et qui « peut etre appeler », un panel qui « peut en dépendre d'un
+  autre ou non (panel parent) » ; et « naviguer vers le bas sur les vue web et ui designer ».
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
   fait le 28 décembre pour la fenêtre de bureau d'une vue dessinée ; reste pour la fenêtre du navigateur — celle d'une
   face-avant, d'une vue web —, qui ne le permet pas.
-- Plusieurs vues dans un programme, au-delà des écrans d'une même fenêtre — plusieurs fenêtres à la fois, des vues au
-  choix : il verra « à l'usage » (27 décembre, 18 h 18). Rien n'en est écrit.
+- Des vues au choix, dans un même programme : il verra « à l'usage » (27 décembre, 18 h 18). Rien n'en est écrit.
+  Plusieurs fenêtres à la fois, qu'il laissait alors pour plus tard, sont faites depuis le 30 décembre.
 - De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
   navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
@@ -1039,7 +1078,7 @@ Les écrans d'une vue web, le 27 décembre. Tranché avec lui :
 
 71. **Plusieurs vues : d'abord plusieurs écrans dans une même fenêtre** (son message de 18 h 18). Une vue a des écrans ;
     la fenêtre du programme en montre un à la fois, le premier au départ. Plusieurs fenêtres à la fois et des vues au
-    choix ne sont pas faites : il verra « à l'usage ».
+    choix ne sont pas faites : il verra « à l'usage ». (Plusieurs fenêtres le sont depuis le 30 décembre : décision 500.)
 72. **On passe d'un écran à l'autre par ce que l'on pose** (sa carte de 18 h 36) : une barre d'écrans — un onglet par
     écran, en ligne ou en colonne — et des boutons d'écran — vers un écran nommé, vers le suivant, vers le précédent — ;
     et une variable du diagramme peut dire l'écran montré. Rien n'est posé d'office : une vue à écrans sans barre ni
@@ -2625,6 +2664,70 @@ des vues de design uniformes ; le reste est choisi sans lui.
      « Écran dessiné », « Écran » ; « Son rôle », « Rôle » ; « D'où elles viennent », « Origine » ; « Rang de
      tabulation », « Rang de Tab » ; « Celle de la forme », « Celle de la fenêtre », « D'office ».
 
+Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI, le 30 décembre au soir. La première décision
+est la sienne ; les autres sont choisies sans lui. Tout vaut dans une vue web, dans sa fenêtre de bureau et sur la
+face-avant d'un VI, sauf ce qui dit le contraire.
+
+500. **Une fenêtre qui dépend d'une autre s'affiche à l'intérieur d'elle** : c'est son choix, sur la carte. Elle s'y
+     déplace par son titre, n'en sort pas, et se ferme avec elle, comme un panel enfant de CVI. Celle qui ne dépend
+     d'aucune est une vraie fenêtre, avec sa place dans la barre des tâches. Une fenêtre peut dépendre d'une fenêtre qui
+     dépend elle-même d'une autre : huit au plus, comme des panneaux l'un dans l'autre.
+501. **Le mot est « Fenêtre »**, et non « panel » : « Panneau » est déjà la zone fixe qu'il a choisie le 29 décembre.
+     Dans les fichiers, c'est « popup » : « window » y est la fenêtre du programme.
+502. **Une fenêtre est un élément de plus du dessin**, qui en contient d'autres comme un panneau. Elle a donc d'emblée
+     un ID, une fiche, une apparence, la copie, l'annulation ; et la face-avant d'un VI l'a comme une vue. Mais elle
+     n'est posée dans rien : ni dans un panneau, ni sur un onglet, ni sur un écran.
+503. **Sa place sur le fond n'est que pour l'éditeur**, où l'on veut les voir toutes à la fois. Celle où elle s'ouvre
+     est un réglage, « Place » : au centre, d'office, ou là où on le dit. Lâcher une fenêtre sur une autre règle les
+     deux d'un geste : elle en dépend, et s'y ouvrira à cet endroit.
+504. **Sa taille est celle de son contenu**, sans sa barre de titre ni son bord : ce qu'on dessine à 300 × 190 a cette
+     taille partout, que Windows ou Filaire en dessine la barre.
+505. **« Ouverte » est une propriété comme une autre**, qui se lit et s'écrit ; et trois méthodes : « Ouvrir la
+     fenêtre », « Fermer la fenêtre », « Mettre au premier plan ». Les deux dernières étaient celles de la fenêtre du
+     programme ; elles valent pour toutes. Dans une vue, un bouton, un article de menu en font autant, sans diagramme.
+     Ouvrir une fenêtre ouverte la passe devant.
+506. **Fermée, une fenêtre garde ce qu'elle a** : ses valeurs, qui continuent d'arriver ; la place et la taille que
+     l'utilisateur lui a données, où elle se rouvre. Rien ne se charge ni ne se libère, au contraire de CVI
+     (`LoadPanel`, `DiscardPanel`) : chaque fenêtre existe du début à la fin, en un seul exemplaire.
+507. **« Fenêtre fermée » dit ce que fait l'utilisateur**, comme tout événement (décision 119) : sa croix, ou un bouton
+     qui la ferme. Pas ce que le diagramme ferme, ni ce qui se ferme avec sa parente — CVI n'envoie de même
+     `EVENT_CLOSE` qu'au panel dont on clique la croix. Elle est déjà fermée quand le diagramme l'apprend : il peut la
+     rouvrir, pas refuser (décision 127).
+508. **Modale, elle retient les autres fenêtres, pas le diagramme.** Il continue, et c'est par un événement qu'il
+     apprend la réponse ; la boîte « Question », elle, le fait attendre. Une fois le diagramme fini, une modale ne
+     retient plus rien : on peut toujours fermer le programme.
+509. **Le clavier va à la fenêtre qui s'ouvre**, à sa première commande ; Tab y tourne sans en sortir ; refermée, elle
+     le rend à ce qui l'avait. Au départ, il reste à la fenêtre du programme.
+510. **Dans un navigateur, une fenêtre à part est une vraie fenêtre d'Edge ou de Chrome**, que la page du programme
+     ouvre. Filaire lance pour cela le navigateur avec une option de plus (`--disable-popup-blocking`), sans laquelle il
+     refuse une fenêtre que le diagramme ouvre sans clic. S'il refuse quand même, et quand le programme est en plein
+     écran, elle s'affiche à l'intérieur de celle du programme : elle n'est jamais perdue. Sa croix, sa taille, sa
+     place, le premier plan sont l'affaire du navigateur, comme pour la fenêtre du programme : sa fiche ne les propose
+     pas.
+511. **Un programme de bureau crée autant de fenêtres qu'il en faut**, chacune à l'échelle de l'écran où elle est, et
+     tous les réglages y valent.
+512. **Les écrans restent ceux de la fenêtre du programme** : une autre fenêtre se voit quel que soit l'écran montré, et
+     « Suivant », posé sur elle, change celui de la fenêtre du programme.
+513. **Le fond de l'onglet est une planche** : la fenêtre du programme à son coin, les autres à côté ou dessous, et
+     toujours de la place plus bas. Il défile à la molette, par ses barres, et de lui-même quand on tire quelque chose
+     jusqu'à son bord. Le panneau de sa capture s'y voit et s'y reprend. La feuille d'une face-avant fait de même.
+514. **Au-dessus, un onglet par fenêtre**, après ceux des écrans : il y mène, et n'en cache aucune. La fenêtre où l'on a
+     cliqué est la fenêtre courante : ce qu'on clique dans la palette, ce qu'on colle y arrive.
+515. **Une fenêtre prise d'un clic ne dépend d'aucune**, et va à une place libre du fond ; on dit ensuite dont elle
+     dépend, dans sa fiche, ou on la lâche d'emblée sur l'autre.
+516. **Supprimer une fenêtre supprime ce qu'elle contient**, comme un panneau. Celles qui en dépendaient restent, et
+     dépendent de ce dont elle dépendait. Ctrl+Z rend le tout.
+517. **Sur une face-avant, c'est le diagramme qui ouvre.** Un bouton y est toujours une variable (décision 551) : le
+     « Bouton de fenêtre » d'une vue, qui n'en a pas, n'y est pas. Le cadre d'événement d'un bouton, ou son VI de
+     rappel, ouvre la fenêtre par le nœud « Méthode ».
+518. **« Exécuter ce VI » ne déplace rien** : les fenêtres restent à leur place sur la feuille. Celles qui sont fermées
+     y sont pâles, et leur onglet pointillé ; une croix ferme la sienne, et le diagramme l'apprend. On voit d'un coup ce
+     que le diagramme a ouvert, et l'on règle encore ce que contient une fenêtre fermée. Une modale n'y retient rien.
+519. **« Aperçu » les montre toutes dans la page**, avec une case chacune, à gauche, pour les ouvrir et les fermer comme
+     le ferait le diagramme.
+520. **Une page écrite à la main garde ses fenêtres**, dans la page : une balise, un script les ouvrent. Le diagramme
+     n'en sait rien, comme de tout ce qu'elle contient d'autre que ses variables.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -2640,6 +2743,16 @@ des vues de design uniformes ; le reste est choisi sans lui.
 
 ## Ouvert
 
+- Plusieurs fenêtres dans une IHM (décisions 500 à 520), à lui montrer sous son Windows et dans Edge avec
+  `DemoVueFenetres` : « Réglages », puis « Alarme… » dedans ; la consigne au plus haut, et « Alarme » et « Journal » qui
+  s'ouvrent seules ; « Quitter ». Puis le même exemple, sa fiche réglée « De bureau ». Et dans l'éditeur, une fenêtre
+  lâchée sur une autre, et le fond qui défile. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel
+  et sous Wine : ni Edge, ni un vrai Windows, ni deux écrans de densités différentes. Ce qui a été choisi sans lui, et
+  qu'il peut vouloir autrement : le mot « Fenêtre » (décision 501) ; une modale qui ne fait pas attendre le diagramme
+  (décision 508) ; pas de « Bouton de fenêtre » sur une face-avant (décision 517) ; les fenêtres qui restent sur la
+  feuille pendant « Exécuter ce VI » (décision 518). Ce que le lot ne fait pas, et qu'il peut demander : une fenêtre
+  dépendante qui sorte de sa parente, l'autre choix de la carte ; plusieurs exemplaires d'une même fenêtre ; la
+  face-avant d'un sous-VI qui s'ouvre d'elle-même quand on l'appelle, comme dans LabVIEW.
 - La palette de la face-avant (décisions 550 à 557), à lui montrer sous son Windows et dans Edge : un cadran pris dans la
   colonne de gauche, sa variable sur le diagramme, Ctrl+Z ; une ligne déjà posée, qui choisit son élément. Rien de cela
   n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable
@@ -2780,7 +2893,7 @@ des vues de design uniformes ; le reste est choisi sans lui.
   lot ne fait pas, et qu'il peut demander : trier d'un clic sur un titre, annuler dans la fenêtre (décision 384).
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
-  plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un
+  des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un
   élément sur un écran ou sur tous, jamais sur deux parmi trois (décision 73) ; la barre et les boutons qui ne se
   cliquent pas quand la variable de l'écran est un indicateur (décision 76) ; une valeur sans écran qui ne fait rien,
   plutôt qu'un retour au premier (décision 77) ; l'écran retiré avec ses éléments (décision 79).

@@ -928,7 +928,7 @@ function popupCount(rootEl, doc) {
     h('div', { class: 'insp-sub', 'data-key': 'fa-popups' }, 'Autres fenêtres'),
     remark('fa-popup-count', count ? `${count} fenêtre${count > 1 ? 's' : ''} en plus de celle-ci` : 'Aucune',
       'Le programme en ouvre et en ferme d\'autres pendant qu\'il tourne : le diagramme, par le nœud « Méthode » (Ouvrir, Fermer) ou « Propriétés » (Ouverte). Chacune a ses éléments ; elle dépend '
-      + 'd\'une autre, où elle s\'affiche, ou c\'est une vraie fenêtre à part. Elles se disposent sur la feuille, à côté de celle-ci ou dessous.'),
+      + 'd\'une autre, où elle s\'affiche, ou c\'est une vraie fenêtre à part. Elles se disposent sur la feuille, à côté de celle-ci ou dessous.', { topic: 'fenetres' }),
     listTools(barGroup('Ajouter', barButton('fa-popup-add', 'Ajouter une fenêtre', { icon: 'add', text: true, off: turning(doc), onclick: () => addPopup(doc) }))));
 }
 
@@ -2271,8 +2271,8 @@ function windowFields(doc, it, set, again) {
     remark('fa-held', n ? `Contient ${n} élément${n > 1 ? 's' : ''}` : 'Vide',
       'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Sur la feuille, elle se déplace par son titre ou son bord ; dans son intérieur, on trace un cadre de sélection.'),
     remark('fa-openers', 'S\'ouvre par le diagramme',
-      'Le nœud « Méthode » a pour elle « Ouvrir la fenêtre », « Fermer la fenêtre » et « Mettre devant » ; sa propriété « Ouverte » se lit et s\'écrit (nœud « Propriétés »). '
-      + 'Pour l\'ouvrir d\'un bouton de la face-avant : dans une structure d\'événements, le cadre de ce bouton.'),
+      'Le nœud « Méthode » a pour elle « Ouvrir la fenêtre », « Fermer la fenêtre » et « Mettre au premier plan » ; sa propriété « Ouverte » se lit et s\'écrit (nœud « Propriétés »). '
+      + 'Pour l\'ouvrir d\'un bouton de la face-avant : dans une structure d\'événements, le cadre de ce bouton.', { topic: 'fenetres' }),
     field('Titre', textInput('fa-text', it.props.text ?? '', (v) => set({ text: v.trim() })), 'Écrit dans sa barre de titre ; vide : son ID.'),
     popupFields(it.item, {
       items: doc.panel, set, prefix: 'fa', again, opens: 'le diagramme',
