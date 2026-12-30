@@ -1,10 +1,10 @@
 // filepage.js — un fichier C ou C++ libre du projet (dossier code/), ouvert dans un onglet.
 //
 // Son texte est sur une feuille de code (codeview.js) : coloration, complétion, parenthèses, aide de signature, numéros des
-// lignes, fautes dans la marge. Autour d'elle, la barre de recherche (findbar.js) et, dessous, ce que le compilateur y a
-// signalé et, pour un en-tête d'un projet à diagrammes, les fonctions qui n'ont pas pu devenir des blocs. La liste de ce que
-// le fichier définit est dans la fiche de droite (filesheet.js). Comme un VI, le fichier s'enregistre par Ctrl+S, et avant
-// chaque compilation.
+// lignes, fautes dans la marge. Au-dessus d'elle, la barre de la page (bar.js) et celle de la recherche (findbar.js) ;
+// dessous, ce que le compilateur y a signalé et, pour un en-tête d'un projet à diagrammes, les fonctions qui n'ont pas pu
+// devenir des blocs. La liste de ce que le fichier définit est dans la fiche de droite (filesheet.js). Comme un VI, le
+// fichier s'enregistre par Ctrl+S, et avant chaque compilation.
 //
 // La feuille d'un onglet vit aussi longtemps que lui (page.view) : passer d'un onglet à l'autre garde son curseur, son
 // défilement et ce que Ctrl+Z sait défaire. Un fichier changé par un autre programme est relu quand la fenêtre redevient
@@ -13,20 +13,25 @@
 import { h, debounce } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activePage, reportError, viCalls, projectFiles, isTextProject, openFile, fileText, fileEdited, reloadFile, saveFile,
+  S, on, emit, proj, activePage, reportError, viCalls, projectFiles, isTextProject, openFile, fileText, fileEdited, reloadFile, reveal,
 } from './store.js';
 import { codeView } from './codeview.js';
 import { findBar } from './findbar.js';
 import { closeEditorPopups } from './editor.js';
-import { definitions, headersOf, includeName, isSource, knownStamp, learnHeaders, nameAt, namesFor, reachedHeaders, readTexts, speaksC, textsOf } from './codeindex.js';
+import {
+  definitions, headersOf, includeName, isSource, knownStamp, learnHeaders, nameAt, namesFor, pageSymbols, reachedHeaders, readTexts, speaksC, textsOf,
+} from './codeindex.js';
 import { headersFor } from './headers.js';
 import { enclosing, includes } from './outline.js';
 import { headersOf as headersIn, missingHeaders } from './libcall.js';
 import { libraryNames } from './libdata.js';
-import { droppedIn, librariesOf, openNamed, searchLibraries, whenLibraries } from './libraries.js';
+import { droppedIn, librariesOf, openNamed, searchLibraries, showSnippets, whenLibraries } from './libraries.js';
+import { commentKey, hereItems, insertItems } from './aidmenu.js';
 import { askConfirm, askText, showMenu, toast } from './dialogs.js';
+import { viewBar, barGroup, barButton, barGap } from './bar.js';
+import { icon } from './icons.js';
 import { helpButton } from './help.js';
-import { extensionOf, lastPart } from './skeletons.js';
+import { extensionOf, folderOf, isHeaderName, isSourceName, lastPart, otherHalf } from './skeletons.js';
 
 export function initFilePage() {
   on('active', render);
@@ -157,19 +162,56 @@ function splitParams(text) {
   return out.map((p) => p.trim());
 }
 
+// La barre du fichier : ce qu'il est et la fonction où l'on se trouve ; aller ailleurs, écrire, chercher ; puis le fichier
+// sur le disque. Elle vit avec la feuille : refresh() et caret() n'y changent que ce qui change.
+function buildBar(page) {
+  const source = isSource(page.file);
+  const folder = folderOf(page.file);
+  const run = (name) => () => fileCommand(name);
+  const under = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [r.left, r.bottom + 2];
+  };
+  const kind = h('span', { class: 'fp-kind' });
+  const where = h('button', { type: 'button', class: 'tb fp-where', 'data-key': 'fp-where', 'aria-haspopup': 'menu', onclick: (e) => symbolMenu(page, ...under(e)) }, h('span', {}), icon('caret', 10));
+  const pair = barButton('fp-pair', 'Sa source, son en-tête', { icon: 'swap', hint: 'Alt+O', onclick: run('pair') });
+  const find = barButton('fp-search', 'Rechercher', { icon: 'search', hint: 'Ctrl+F', on: false, title: 'et remplacer (Ctrl+H)', onclick: () => (page.view.find.opened ? page.view.find.close() : fileCommand('find')) });
+  const reload = async () => {
+    if (page.dirty && !(await askConfirm({
+      title: 'Relire le fichier ?', message: `Vos modifications non enregistrées de « ${page.file} » seront perdues.`, okLabel: 'Relire', danger: true,
+    }))) return;
+    reloadFile(page);
+  };
+  const bar = viewBar('Fichier de code',
+    h('h1', { title: `code/${page.file}` }, h('span', {}, `code/${folder ? folder + '/' : ''}`), h('b', {}, lastPart(page.file))), kind,
+    source ? where : null,
+    source ? barGroup('Aller', barButton('fp-definition', 'Aller à la définition', { icon: 'definition', hint: 'F12', title: 'du nom où est le curseur', onclick: run('definition') }), pair) : null,
+    source ? barGroup('Écrire',
+      barButton('fp-insert', 'Insérer', { icon: 'add', text: true, menu: true, title: 'un extrait de code, un commentaire, une valeur convertie', onclick: (e) => showMenu(...under(e), insertItems(page)) }),
+      barButton('fp-comment', 'Commenter, décommenter', { icon: 'comment', hint: 'Ctrl+:', title: 'les lignes choisies', onclick: run('comment') })) : null,
+    barGroup('Chercher', find),
+    barGap(),
+    barGroup('Le fichier',
+      barButton('fp-reload', 'Relire', { icon: 'loop', title: 'reprendre le texte du fichier sur le disque', onclick: () => reload().catch(reportError) }),
+      barButton('fp-folder', 'Ouvrir le dossier code', { icon: 'folder', title: 'dans l\'explorateur de fichiers', onclick: () => reveal('code', page.project).catch(reportError) }),
+      helpButton('editeurcode', 'l\'éditeur de code')));
+  bar.classList.add('fp-bar');
+  return { bar, kind, where, pair, find };
+}
+
+// Ce que le fichier définit, en liste : un clic y mène. Les membres et les valeurs restent dans leur type, comme dans la fiche.
+function symbolMenu(page, x, y) {
+  const at = page.view.input.selectionEnd;
+  const here = page.index ? enclosing(page.index.symbols, at) : null;
+  const list = pageSymbols(page).filter((s) => !['field', 'value', 'namespace'].includes(s.kind));
+  showMenu(x, y, list.length ? list.slice(0, 400).map((s) => ({
+    label: s.short + (s.kind === 'function' ? '()' : ''), hint: `ligne ${s.line}`, checked: s.at === here?.at, action: () => page.view.code.select(s.at, s.at + s.name.length),
+  })) : [{ head: 'Ni fonction ni type dans ce fichier' }], { className: 'symbols' });
+}
+
 function build(page) {
   const notes = h('ul', { class: 'fp-notes' });
-  const reload = h('button', {
-    class: 'btn', 'data-key': 'fp-reload', title: 'Reprendre le texte du fichier sur le disque',
-    onclick: async () => {
-      if (page.dirty && !(await askConfirm({
-        title: 'Relire le fichier ?', message: `Vos modifications non enregistrées de « ${page.file} » seront perdues.`, okLabel: 'Relire', danger: true,
-      }))) return;
-      reloadFile(page);
-    },
-  }, 'Relire');
-  const store = h('button', { class: 'btn', 'data-key': 'fp-save', title: 'Enregistrer (Ctrl+S)', onclick: () => saveFile(page).catch(reportError) }, 'Enregistrer');
-  const where = h('span', { class: 'fp-where', title: 'La fonction ou le type où est le curseur' });
+  const top = buildBar(page);
   const extension = extensionOf(page.file);
 
   const index = debounce(() => page.loaded && symbolsRead(page), 300);     // quand la main s'arrête
@@ -185,12 +227,14 @@ function build(page) {
     },
     onCaret: () => caret(page),
     onDrop: (text, at) => droppedIn(page, text, at),
+    onKey: (e) => isSource(page.file) && commentKey(page, e),
   });
-  const find = findBar(code);
-  const root = h('div', { class: 'fp' },
-    h('div', { class: 'fp-head' }, h('h1', {}, `code/${page.file}`), h('span', { class: 'fp-kind' }, kindText(page)), where, helpButton('fichiers', 'Fichiers C/C++'), reload, store),
-    find.root, code.root, notes);
-  const view = { root, code, find, input: code.input, gutter: code.gutter, notes, store, where, top: 0, left: 0, signed: '', refresh: () => refresh(page) };
+  const find = findBar(code, (shown) => {
+    top.find.classList.toggle('on', shown);
+    top.find.setAttribute('aria-pressed', String(shown));
+  });
+  const root = h('div', { class: 'fp' }, top.bar, find.root, code.root, notes);
+  const view = { root, code, find, bar: top, input: code.input, gutter: code.gutter, notes, top: 0, left: 0, signed: '', refresh: () => refresh(page) };
   code.input.addEventListener('scroll', () => {
     if (!code.input.isConnected) return;
     view.top = code.input.scrollTop;
@@ -200,36 +244,54 @@ function build(page) {
   code.input.addEventListener('click', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && code.input.selectionStart === code.input.selectionEnd) gotoDefinition(page);
   });
+  // Le menu du navigateur, qui corrige l'orthographe, reste à Maj + clic droit.
+  code.input.addEventListener('contextmenu', (e) => {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    closeEditorPopups();
+    showMenu(e.clientX, e.clientY, contextMenu(page), { onClose: () => code.input.focus({ preventScroll: true }) });
+  });
   index();
   return view;
 }
 
-function kindText(page) {
-  const name = page.file;
-  if (/\.c$/i.test(name)) return 'C, compilé avec le projet';
-  if (/\.(h|hh|hpp|hxx|inl)$/i.test(name)) return isTextProject(page.project) ? 'en-tête' : 'en-tête : chaque fonction déclarée devient un bloc';
-  return /\.(cpp|cc|cxx|c\+\+)$/i.test(name) ? 'C++, compilé avec le projet' : 'texte';
+// Ce que le fichier est pour le programme : un mot, et ce qu'il veut dire.
+function kindOf(page, info) {
+  const text = isTextProject(page.project);
+  if (info?.excluded) return ['exclu', 'Hors du programme : ni compilé, ni inclus'];
+  if (isSourceName(page.file)) return [/\.c$/i.test(page.file) ? 'C' : 'C++', 'Compilé avec le projet'];
+  if (isHeaderName(page.file)) return ['en-tête', text ? 'Compilé dans les fichiers qui l\'incluent' : 'Chaque fonction qu\'il déclare devient un bloc'];
+  return ['texte', 'Ne se compile pas'];
 }
 
-// Où est le curseur : la barre d'état, et la fonction qui l'entoure, en tête de page.
+// Où est le curseur : la barre d'état, et la fonction qui l'entoure, dans la barre de la page.
 function caret(page) {
   const view = page.view;
   if (!view || page !== activePage()) return;
   const at = view.input.selectionEnd;
   const here = page.index ? enclosing(page.index.symbols, at) : null;
   const name = here ? here.short + (here.kind === 'function' ? '()' : '') : '';
-  if (view.where.textContent !== name) view.where.textContent = name;
+  const { where } = view.bar;
+  const shown = where.firstChild;
+  if (shown.textContent !== (name || 'Fonctions')) shown.textContent = name || 'Fonctions';
+  where.title = name ? `${here.full || name} : la fonction ou le type où est le curseur ; un clic mène à un autre` : 'Aller à une fonction, à un type de ce fichier';
   emit('file-caret', { page, ...view.code.place(at), chosen: Math.abs(view.input.selectionEnd - view.input.selectionStart), symbol: here });
 }
 
-// Les messages du compilateur et les fonctions sans bloc, sous le texte et dans la marge ; l'état du bouton.
+// Les messages du compilateur et les fonctions sans bloc, sous le texte et dans la marge ; ce que dit la barre du fichier.
 function refresh(page) {
   const { view } = page;
   if (!view) return;
-  view.store.disabled = !page.dirty;
+  const files = projectFiles(page.project);
+  const info = files.find((f) => f.name === page.file);
+  const [kind, why] = kindOf(page, info);
+  if (view.bar.kind.textContent !== kind) view.bar.kind.textContent = kind;
+  view.bar.kind.title = why;
+  page.pair = otherHalf(page.file, files.map((f) => f.name));
+  view.bar.pair.disabled = !page.pair;
+  view.bar.pair.title = `${isHeaderName(page.file) ? 'Sa source' : 'Son en-tête'} (Alt+O)${page.pair ? ` : ${page.pair}` : ' : ce projet n\'en a pas de ce nom'}`;
   if (heldIn(view.notes, view.refresh)) return;
   const found = (proj(page.project).analysis?.diagnostics || []).filter((d) => d.file === page.file);
-  const info = projectFiles(page.project).find((f) => f.name === page.file);
   const blocks = (isTextProject(page.project) ? [] : info?.functions || []).filter((f) => f.why)
     .map((f) => ({ severity: 'info', line: f.line, message: `« ${f.name} » n'est pas un bloc — ${f.why}` }));
   const list = [...found, ...blocks];
@@ -332,6 +394,9 @@ const ACTIONS = {
     const name = nameAt(page.view.code.text(), page.view.input.selectionStart);
     if (!name.word || !(await openNamed(page, name))) searchLibraries(name.word);
   },
+  snippets: (page) => isSource(page.file) && showSnippets(),
+  // De l'en-tête à la source du même nom, et retour.
+  pair: (page) => (page.pair ? openFile(page.project, page.pair) : toast(`« ${lastPart(page.file)} » n'a ni en-tête ni source de ce nom dans le projet.`)),
   uses: (page) => {
     const { code, input } = page.view;
     const text = code.text();
@@ -370,10 +435,32 @@ export function fileKey(e) {
     : mod && key === 'f' ? 'findAll'
       : e.key === 'F3' && !mod ? (e.shiftKey ? 'previous' : 'next')
         : e.key === 'F12' && !mod ? (e.shiftKey ? 'uses' : 'definition')
-          : e.key === 'F1' && e.shiftKey && !mod ? 'library' : null;
+          : e.key === 'F1' && e.shiftKey && !mod ? 'library'
+            : e.ctrlKey && e.altKey && !e.shiftKey && (key === 'i' || e.code === 'KeyI') ? 'snippets'
+              : e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && key === 'o' && isSource(page.file) ? 'pair' : null;
   if (!name) return e.key === 'Escape' && page.view.find.close();
   fileCommand(name);
   return true;
+}
+
+const item = (name, label, hint, disabled = false) => ({ key: 'm-file-' + name, label, hint, disabled, action: () => fileCommand(name) });
+
+// Le clic droit dans le texte : ce que le curseur désigne, le presse-papiers, ce qu'on peut insérer.
+function contextMenu(page) {
+  const { code, input } = page.view;
+  const chosen = input.selectionStart !== input.selectionEnd;
+  const source = isSource(page.file);
+  const named = !chosen && !!nameAt(code.text(), input.selectionStart).word;
+  return [
+    ...(source ? hereItems(page) : []),
+    ...(source && named ? [item('definition', 'Aller à la définition', 'F12'), item('library', 'Sa fiche de bibliothèque', 'Maj+F1'), item('uses', 'Chercher ses usages', 'Maj+F12')] : []),
+    '-',
+    item('cut', 'Couper', 'Ctrl+X', !chosen), item('copy', 'Copier', 'Ctrl+C', !chosen), item('paste', 'Coller', 'Ctrl+V'),
+    '-',
+    source ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
+    item('comment', 'Commenter, décommenter', 'Ctrl+:', code.plain),
+    chosen ? item('findAll', 'Rechercher dans le projet…', 'Ctrl+Maj+F') : null,
+  ].filter((it, k) => it && !(it === '-' && !k));
 }
 
 // Ce que le menu « Édition » propose quand un fichier est affiché ; null sinon.
@@ -382,7 +469,6 @@ export function fileEditMenu() {
   if (!page) return null;
   const { code, input } = page.view;
   const chosen = input.selectionStart !== input.selectionEnd;
-  const item = (name, label, hint, disabled = false) => ({ key: 'm-file-' + name, label, hint, disabled, action: () => fileCommand(name) });
   return [
     { ...item('undo', 'Annuler', 'Ctrl+Z', !code.canUndo), key: 'm-undo' },
     { ...item('redo', 'Rétablir', 'Ctrl+Y', !code.canRedo), key: 'm-redo' },
@@ -400,8 +486,10 @@ export function fileEditMenu() {
     item('line', 'Aller à la ligne…', 'Ctrl+G'),
     item('definition', 'Aller à la définition', 'F12'),
     item('uses', 'Chercher ses usages', 'Maj+F12'),
+    item('pair', isHeaderName(page.file) ? 'Aller à sa source' : 'Aller à son en-tête', 'Alt+O', !page.pair),
     item('library', 'Sa fiche de bibliothèque', 'Maj+F1', !isSource(page.file)),
     '-',
+    isSource(page.file) ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
     {
       key: 'm-file-lines', label: 'Lignes',
       items: [

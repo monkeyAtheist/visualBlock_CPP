@@ -152,5 +152,10 @@ export const api = {
   jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),
   settings: (values) => request('POST', '/api/settings', values),
   prefs: (values) => request('POST', '/api/prefs', values),
+  // Les extraits de code de l'utilisateur, et ce que retiennent les champs d'un en-tête de fichier : à lui, dans tous ses projets.
+  snippets: () => request('GET', '/api/snippets'),
+  saveSnippet: (snippet, was = '') => request('POST', '/api/snippets/save', { snippet, was }),   // was : celui qu'il remplace
+  deleteSnippet: (name) => request('POST', '/api/snippets/delete', { name }),
+  keepValues: (values) => request('POST', '/api/snippets/values', { values }),
   refreshToolchains: () => request('POST', '/api/toolchains/refresh', {}),
 };

@@ -473,10 +473,7 @@ export function fileEdited(page, text) {
   const was = page.dirty;
   page.text = text;
   page.dirty = text !== page.saved;
-  if (was !== page.dirty) {
-    emit('tabs');
-    if (page.view) page.view.store.disabled = !page.dirty;
-  }
+  if (was !== page.dirty) emit('tabs');
 }
 
 // Enregistre un fichier. S'il a changé sur le disque depuis, il demande avant de l'écraser. Rend vrai s'il est enregistré.
@@ -498,7 +495,6 @@ export async function saveFile(page) {
     res = await api.saveCode(page.project, page.file, text, '');
   }
   Object.assign(page, { saved: text, digest: res.digest, dirty: page.text !== text });
-  if (page.view) page.view.store.disabled = !page.dirty;
   // Ce que le compilateur y avait signalé ne vaut plus.
   const p = proj(page.project);
   if (p.compiled) p.compiled.diagnostics = p.compiled.diagnostics.filter((d) => d.file !== page.file);

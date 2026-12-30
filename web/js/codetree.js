@@ -11,7 +11,11 @@ import {
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, toast } from './dialogs.js';
 import { icon } from './icons.js';
-import { SKELETONS, skeletonFiles, extensionOf, folderOf, lastPart, isSourceName } from './skeletons.js';
+import { ask } from './ask.js';
+import { SKELETONS, skeletonFiles, extensionOf, folderOf, lastPart, isHeaderName, isSourceName } from './skeletons.js';
+import { entryAt, insertion } from './libcall.js';
+import { fileHeader, shortDate } from './snippets.js';
+import { keptValues, ownEntries, snippetsRead } from './ownsnippets.js';
 
 const DRAG = 'application/x-filaire-fichier';
 const run = (promise) => Promise.resolve(promise).catch(reportError);
@@ -43,9 +47,25 @@ function fileNameError(project, path, except = '') {
   return pathError(project, path, except);
 }
 
+// Ce qu'un extrait de l'utilisateur, pris comme modèle, écrit dans un fichier neuf : ses champs à leur valeur d'office.
+function snippetText(project, entry, path) {
+  const kinds = projectFiles(project).map((f) => f.kind);
+  const c = extensionOf(path) === 'c' || (isHeaderName(path) && kinds.includes('c') && !kinds.includes('cpp'));
+  const live = entryAt(entry, { file: path, project, c, text: '', at: 0, date: new Date(), kept: keptValues() });
+  return insertion('', 0, 0, live)[0].text;
+}
+
+// Le fichier, son en-tête au-dessus : au nom que retient la fiche « En-tête de fichier ».
+const withHeader = ({ name, text = isHeaderName(name) ? '#pragma once\n\n' : '' }) => ({
+  name, text: `${fileHeader({ ...keptValues(), date: shortDate(new Date()), version: '1.0.0', description: 'Création' })}\n${text}`,
+});
+let headed = false;       // la case, comme on l'a laissée
+
 // Un fichier neuf, d'après un modèle ; un en-tête et sa source peuvent naître ensemble. folder : où il va, d'abord.
 export async function newFile(project, folder = '') {
   const text = isTextProject(project);
+  await snippetsRead().catch(() => {});      // sans ses extraits, les modèles de l'outil
+  const own = ownEntries();
   let model = '';
   const at = folder ? folder + '/' : '';
   const name = h('input', { type: 'text', class: 'field', value: at, spellcheck: 'false', autocomplete: 'off', dataset: { key: 'nf-name' } });
@@ -55,7 +75,10 @@ export async function newFile(project, folder = '') {
     let path = name.value.trim().replace(/\\/g, '/');
     // Un modèle qui écrit une source ou une paire se contente d'un nom : « sonde » donne sonde.h et sonde.cpp.
     if (model && path && !path.endsWith('/') && !extensionOf(path)) path += projectFiles(project).some((f) => f.kind === 'c') && !projectFiles(project).some((f) => f.kind === 'cpp') ? '.c' : '.cpp';
-    return path ? skeletonFiles(model, path) : [];
+    if (!path) return [];
+    const kept = model.startsWith('own:') ? own[Number(model.slice(4))] : null;
+    const files = kept ? [{ name: path, text: path.endsWith('/') ? '' : snippetText(project, kept, path) }] : skeletonFiles(model, path);
+    return files.map((f) => (headed && CODE.includes('.' + extensionOf(f.name)) ? withHeader(f) : f));
   };
   const show = () => {
     message.textContent = '';
@@ -69,7 +92,13 @@ export async function newFile(project, folder = '') {
       model = e.target.value;
       show();
     },
-  }, SKELETONS.filter((k) => text || !/main/.test(k.id)).map((k) => h('option', { value: k.id }, k.label)));
+  }, SKELETONS.filter((k) => text || !/main/.test(k.id)).map((k) => h('option', { value: k.id }, k.label)),
+  own.length ? h('optgroup', { label: 'Mes extraits' }, own.map((e, k) => h('option', { value: `own:${k}` }, e.name))) : null);
+  const head = h('input', { type: 'checkbox', 'data-key': 'nf-head', onchange: (e) => {
+    headed = e.target.checked;
+  } });
+  head.checked = headed;
+  const by = [keptValues().auteur, (keptValues().societe || '').split('\n')[0]].filter(Boolean).join(', ');
   const files = await askForm({
     title: 'Nouveau fichier C/C++',
     okLabel: 'Créer',
@@ -78,13 +107,15 @@ export async function newFile(project, folder = '') {
         : 'Son nom : « outils.cpp », « outils.c », ou « outils.h » dont les fonctions deviennent des blocs'), name),
       message,
       h('label', { class: 'dialog-label' }, h('span', {}, 'Modèle'), choice, result),
+      h('label', { class: 'insp-check' }, head, by ? `Avec l'en-tête de fichier, au nom de ${by}` : 'Avec l\'en-tête de fichier',
+        ask('Le cadre qui dit qui a écrit le fichier, et le tableau de ses évolutions. Votre nom et votre société s\'y retiennent quand vous insérez cet en-tête depuis sa fiche : à gauche d\'un fichier de code, « Extraits », « Commentaires ».', { label: 'En-tête de fichier', topic: 'explorateur' })),
     ],
     submit: () => {
       const list = made();
       const first = list[0]?.name || '';
       const why = !first || first.endsWith('/') ? 'Saisissez un nom.' : list.map((f) => fileNameError(project, f.name)).find(Boolean)
         || (SKELETONS.find((k) => k.id === model)?.cpp && list.some((f) => extensionOf(f.name) === 'c') ? 'Une classe s\'écrit en C++ : il lui faut une source .cpp.' : null)
-        || (model && !list.some((f) => isSourceName(f.name)) ? 'Ce modèle écrit une source : donnez-lui l\'extension .cpp ou .c.' : null);
+        || (model && !model.startsWith('own:') && !list.some((f) => isSourceName(f.name)) ? 'Ce modèle écrit une source : donnez-lui l\'extension .cpp ou .c.' : null);
       if (!why) return list;
       message.textContent = why;
       name.focus();

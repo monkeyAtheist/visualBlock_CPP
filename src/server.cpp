@@ -29,6 +29,7 @@
 #include "launch.h"
 #include "process.h"
 #include "resources.h"
+#include "snippets.h"
 #include "textproject.h"
 #include "toolchain.h"
 #include "view.h"
@@ -1371,6 +1372,15 @@ private:
             else
                 deleteInstrumentProfile(ws_.root(), body["id"].asString());
             out = instrumentCatalog(ws_.root());
+        } else if (get && path == "/api/snippets") {
+            // Les extraits de code de l'utilisateur, et ce que retiennent les champs d'un en-tête de fichier.
+            out = snippetStore();
+        } else if (post && startsWith(path, "/api/snippets/")) {
+            if (path == "/api/snippets/save") saveSnippet(body["snippet"], body["was"].asString());
+            else if (path == "/api/snippets/delete") deleteSnippet(body["name"].asString());
+            else if (path == "/api/snippets/values") keepSnippetValues(body["values"]);
+            else fail(404, "route inconnue : " + path);
+            out = snippetStore();
         } else if (get && path == "/api/blocks") {
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);

@@ -4,13 +4,14 @@ du projet. Le calcul du texte seul : tests/test_code_textuel.py.
 
     python3 -m pytest tests/test_ui_explorateur.py
 """
+import json
 import os
 import re
 
 import pytest
 from playwright.sync_api import expect
 
-from harness import Server
+from harness import ROOT, Server
 from test_projet_textuel import pose
 from test_ui import browser  # noqa: F401
 from test_ui_projet_textuel import CAPTEUR, ouvre
@@ -78,8 +79,8 @@ def sous_mesures(page):
 def test_l_arbre_mene_a_la_fiche(page):
     """Les bibliothèques d'un fichier C++ : le C++, Qt et le C, repliées ; un groupe s'ouvre, un clic montre la fiche."""
     arbre = page.locator(".bib-tree")
-    assert [t.split("\n")[0] for t in arbre.locator(":scope > .sec > .sec-head").all_inner_texts()][:2] == ["Ce projet", "C++"]
-    expect(page.locator("#palette-title")).to_have_text("Bibliothèques C/C++")
+    assert [t.split("\n")[0] for t in arbre.locator(":scope > .sec > .sec-head").all_inner_texts()][:4] == ["Ce projet", "Extraits", "Convertisseurs", "C++"]
+    expect(page.locator("#palette-title")).to_have_text("Bibliothèques et outils")
     assert page.locator(".bib-row").count() == 0
     arbre.locator(".sec-title", has_text=re.compile(r"^C\+\+")).click()
     for nom in ("Algorithmes", "Chercher"):
@@ -151,6 +152,14 @@ def test_les_valeurs_d_un_parametre(page):
     page.locator('[data-key="bib-filename"]').locator("xpath=following-sibling::button").click()
     expect(page.locator(".dialog")).to_contain_text("Choisir un fichier")
     page.keyboard.press("Escape")
+    # La fiche se redessine pendant que le menu est ouvert (une vérification qui arrive) : le choix va au champ qu'elle montre.
+    mode.locator("xpath=following-sibling::button").click()
+    mode.evaluate("(e) => { e.dataset.vieux = 'oui'; }")
+    page.evaluate("() => import('/js/events.js').then((m) => m.emit('file-symbols'))")
+    expect(page.locator('[data-key="bib-mode"][data-vieux]')).to_have_count(0)
+    menu.locator(".menu-item", has_text=re.compile(r'^"wb"')).click()
+    expect(mode).to_have_value('"wb"')
+    expect(page.locator('[data-key="bib-preview"]')).to_have_text('fopen("data.bin", "wb");')
 
 
 def test_glisser_dans_le_texte(page):
@@ -247,8 +256,7 @@ def test_un_projet_en_c(page):
     """Un fichier .c n'a que le C, un en-tête d'un projet en C aussi ; rien de « std:: » n'y est proposé."""
     ouvre(page, "main.c", "EnC")
     noms = page.locator(".bib-tree > .sec > .sec-head .sec-name")
-    expect(noms.first).to_have_text("Ce projet")
-    assert noms.all_inner_texts() == ["Ce projet", "C", "DLL, en C"]
+    expect(noms).to_have_text(["Ce projet", "Extraits", "Convertisseurs", "C", "DLL, en C"])
     va(page, "    \n}", False)
     page.keyboard.press("End")
     page.keyboard.type("fope")
@@ -257,3 +265,28 @@ def test_un_projet_en_c(page):
     assert texte(page).startswith("#include <stdio.h>\n\nint main(void)\n{\n    fopen()")
     ouvre(page, "sonde.h", "EnC")
     expect(noms.last).to_have_text("DLL, en C")
+
+
+def test_l_aide(page):
+    """Le « ? » de la barre et celui de la fiche ouvrent le sujet de l'éditeur ; celui d'une fiche de bibliothèque, le sujet des
+    bibliothèques. Le nombre de fiches qu'il annonce est le vrai."""
+    aide = page.locator(".help-window")
+    sujet = aide.locator(".help-topic.active")
+    for ou in (".fp-bar", "#inspector .insp-title-line"):
+        page.locator(f"{ou} .help-q").click()
+        expect(sujet).to_have_attribute("data-topic", "editeurcode")
+        page.keyboard.press("Escape")
+        expect(aide).to_have_count(0)
+    page.locator("#palette-search").fill("strlen")
+    page.locator(".bib-row", has_text="strlen").first.click()
+    expect(page.locator("#inspector .insp-title")).to_contain_text("strlen")
+    page.locator("#inspector .insp-title-line .help-q").click()
+    expect(sujet).to_have_attribute("data-topic", "explorateur")
+    combien = lambda groupe: len(groupe.get("entries", [])) + sum(combien(g) for g in groupe.get("groups", []))
+    fiches = 0
+    for nom in ("c", "cpp", "qt"):
+        with open(os.path.join(ROOT, "web", "bib", nom + ".json"), encoding="utf-8") as f:
+            fiches += sum(combien(b) for b in json.load(f)["libraries"])
+    expect(aide.locator(".help-text").first).to_contain_text(f"{fiches // 1000} {fiches % 1000:03d} fiches")
+    aide.locator('.help-topic[data-topic="projettextuel"]').click()
+    expect(aide.locator(".help-title")).to_have_text("Projet C ou C++ textuel")
