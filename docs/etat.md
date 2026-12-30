@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 57 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 109 fichiers, 55 000 lignes (`web/js/` : 107 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 237 suites pytest, 3 490 essais, 147 000 lignes ; six essais node (`tests/`) |
+| Essais | 237 suites pytest, 3 496 essais, 147 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 

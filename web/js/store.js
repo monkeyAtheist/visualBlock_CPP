@@ -189,7 +189,7 @@ export const projectInfo = (name) => S.info?.projects.find((p) => p.name === nam
 // navigateur les retenait : ceux qu'il a encore valent tant que le projet n'en dit pas, et passent dans project.json au premier
 // lancement ou à la première frappe.
 const argsKey = (project) => `filaire.args\n${S.info?.workspace || ''}\n${project}`;
-const typedArgs = new Map();   // projet -> { text, timer } : ce que project.json ne dit pas encore
+const typedArgs = new Map();   // projet -> { text, timer, saving } : ce que project.json ne dit pas encore
 
 function keptArgs(project) {
   try {
@@ -209,15 +209,20 @@ export function setRunArgs(project, text) {
 
 export async function saveRunArgs(project) {
   const typed = typedArgs.get(project);
+  if (typed?.saving) return typed.saving;   // déjà en route : qui lance le programme aussitôt l'attend
   const text = typed ? typed.text : optionOf(project, 'run.args') === undefined ? keptArgs(project) : '';
-  if (!typed && !text) return;
+  if (!typed && !text) return undefined;
   clearTimeout(typed?.timer);
-  try {
-    if (text.trim() !== (optionOf(project, 'run.args') ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
-    localStorage.removeItem(argsKey(project));
-  } finally {
-    if (typedArgs.get(project) === typed) typedArgs.delete(project);
-  }
+  const saving = (async () => {
+    try {
+      if (text.trim() !== (optionOf(project, 'run.args') ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
+      localStorage.removeItem(argsKey(project));
+    } finally {
+      if (typedArgs.get(project) === typed) typedArgs.delete(project);
+    }
+  })();
+  if (typed) typed.saving = saving;
+  return saving;
 }
 
 // Les documents tiennent d'ici les variables globales de leur projet.
@@ -1156,11 +1161,12 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
-// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers, et ce que d'autres modules
-// envoient encore (les points d'arrêt que l'on vient de poser, debug.js).
+// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers ; ce qu'on vient d'y changer et
+// qui s'écrit encore, options, variables globales, types ou macros ; et ce que d'autres modules envoient (les points d'arrêt
+// que l'on vient de poser, debug.js).
 async function readyToRun(project) {
   await saveProject(project);
-  const waits = [];
+  const waits = [optionsQueue, globalsQueue, typesQueue, macrosQueue].map((queue) => queue.get(project)?.catch(() => {}));
   emit('before-run', { project, waits });
   await Promise.all(waits);
 }
@@ -1174,8 +1180,8 @@ export async function build(run, force = false, project = activeProject(), pause
     return;
   }
   try {
-    await readyToRun(project);
     if (run) await saveRunArgs(project);
+    await readyToRun(project);
     emit('console-clear');
     const res = await api.build({
       project,
