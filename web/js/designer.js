@@ -34,9 +34,10 @@ import {
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi,
 } from './store.js';
 import { api } from './api.js';
-import { field, textInput, select, arrangeButtons } from './fields.js';
+import { field, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
 import { fillBar, barModes, barGroup, barButton, barGap } from './bar.js';
+import { ask } from './ask.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, CONTROLS, INDICATORS, elementFamilies, variableRow, drawPalette, droppedOn, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
@@ -44,7 +45,7 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
+import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
@@ -1574,8 +1575,13 @@ export function initDesigner() {
     },
     draw: (el, query) => {
       const page = mine();
-      if (page) drawPalette(el, query, paletteFamilies(page), { page: page.project, pose: (spec) => shown && addItem(shown, spec) });
-      else el.replaceChildren();
+      if (page) {
+        drawPalette(el, query, paletteFamilies(page), { page: page.project, pose: (spec) => {
+          if (!shown) return;
+          addItem(shown, spec);
+          toSheet();
+        } });
+      } else el.replaceChildren();
     },
   });
   for (const evt of ['active', 'analysis', 'state', 'doc']) on(evt, () => render());
@@ -2423,10 +2429,14 @@ function dragWindow(e) {
   window.addEventListener('pointerup', up);
 }
 
+// Ce qu'on vient de poser depuis la palette a le clavier : les flèches le déplacent, Suppr le retire.
+const toSheet = () => ui.sheet.focus({ preventScroll: true });
+
 function onDrop(e) {
   const page = shown;
   const spec = page && !handWritten(page) ? droppedOn(e) : null;
   if (!spec) return;
+  toSheet();
   // Une variable lâchée sur un élément qui n'en a pas s'y lie ; ailleurs, elle arrive avec le sien — un élément déjà
   // lié ne change pas de variable sur un geste qui a pu le viser sans le vouloir : sa fiche le fait.
   const box = aimed(e).closest?.('.face-item');
@@ -2657,10 +2667,10 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const loose = list.filter((it) => !it.decor && it.loose).length;
   put(rootEl,
     titleLine('Vue web', 'vueweb', 'la vue web et son éditeur'),
-    h('p', { class: 'insp-kind' }, `Vue « ${page.dir.split('/').pop()} » du projet « ${page.project} »`));
+    h('p', { class: 'insp-kind' }, `Projet « ${page.project} »`));
   if (chosen.length > 1) {
     put(rootEl,
-      h('p', { class: 'insp-hint', 'data-key': 'vw-count' }, `${chosen.length} éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.`),
+      remark('vw-count', `${chosen.length} éléments choisis`, 'Les flèches les déplacent (avec Maj, d\'un pixel), Suppr les retire.'),
       screenField(page, chosen.map((it) => it.item), 'vw-screen-of'),
       ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
       // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
@@ -2680,7 +2690,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const stops = vars.filter((v) => v.type === 'bool' && v.role === 'control'
     && (!roleChosen(v) || itemsOf(page).some((it) => !isDecor(it.kind) && variableOf([v], it.var)) || (page.model.vars || []).some((x) => variableOf([v], x.var))));
   const stop = variableOf(stops, page.model.window?.stop);
-  const stopChoices = [['', 'Le programme s\'arrête'], ...stops.map((v) => [v.id, `« ${v.name} » passe à vrai`])];
+  const stopChoices = [['', 'Tout s\'arrête'], ...stops.map((v) => [v.id, `« ${v.name} » à vrai`])];
   if (page.model.window?.stop && !stop) stopChoices.push([page.model.window.stop, `« ${page.model.window.stop} » (pas une commande booléenne de la vue)`]);
   const pageName = page.model.page || 'index.html';
   const desk = desktop(page);
@@ -2688,8 +2698,8 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const deskField = (label, key, on, choices, hint) => field(label, select('vw-' + key, win[key] === on ? 'x' : '', [['', choices[0]], ['x', choices[1]]],
     (v) => setWindow(page, { [key]: v ? on : '' })), hint);
   put(rootEl,
-    hand ? null : h('p', { class: 'insp-hint', 'data-key': 'vw-count' },
-      `${list.length} élément${list.length > 1 ? 's' : ''}` + (list.length ? `, dont ${bound} lié${bound > 1 ? 's' : ''} à une variable` : '') + (loose ? ` et ${loose} à lier` : '') + '.'),
+    hand ? null : remark('vw-count', `${list.length} élément${list.length > 1 ? 's' : ''}` + (list.length ? `, ${bound} lié${bound > 1 ? 's' : ''}` : '') + (loose ? `, ${loose} à lier` : ''),
+      loose ? 'Un élément sans variable est dessiné, et ne fait rien : liez-le dans sa fiche, ou lâchez une variable de la palette dessus.' : ''),
     field('Page', select('vw-mode', hand ? 'hand' : '', [['', 'Dessinée ici'], ['hand', `Écrite à la main (${pageName})`]], (v) => setMode(page, v === 'hand')),
       'Dessinée ici : le programme dessine les éléments posés sur le canevas. Écrite à la main : il ouvre un fichier HTML du dossier de la vue, qui lit et règle les variables par filaire.js.'),
     h('div', { class: 'insp-sub' }, 'Fenêtre du programme'),
@@ -2697,42 +2707,42 @@ export function renderViewInspector(rootEl, page, titleLine) {
       'Du navigateur : le programme ouvre sa vue dans une fenêtre d\'Edge ou de Chrome, sans barre d\'adresse. De bureau : il dessine sa fenêtre lui-même, sans navigateur ni serveur local '
       + '— une application de bureau, compilée avec MinGW-w64 (SDL3 et Dear ImGui, que Filaire fournit).'),
     desk ? desktopNote(page, list) : null,
-    field('Titre de la fenêtre', textInput('vw-title', win.title ?? '', (v) => setWindow(page, { title: v.trim() })), 'Écrit dans sa barre de titre ; vide : le nom du projet.'),
+    field('Titre', textInput('vw-title', win.title ?? '', (v) => setWindow(page, { title: v.trim() })), 'Écrit dans la barre de titre de la fenêtre ; vide : le nom du projet.'),
     h('div', { class: 'insp-sides' }, side('w', 'Largeur', 'La largeur de la fenêtre, en pixels : celle du canevas.'), side('h', 'Hauteur', 'Sa hauteur.')),
-    field('Au démarrage', select('vw-start', win.start ?? '', [['', 'Fenêtre à cette taille'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
+    field('Au démarrage', select('vw-start', win.start ?? '', [['', 'À cette taille'], ['maximized', 'Agrandie'], ['fullscreen', 'Plein écran']],
       (v) => setWindow(page, { start: v })), 'En plein écran, la fenêtre n\'a ni barre de titre ni croix : Alt+F4 la ferme ; prévoyez un bouton « Arrêter ».'),
-    hand && !kit ? null : field('Contenu de la fenêtre', select('vw-fit', win.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
+    hand && !kit ? null : field('Contenu', select('vw-fit', win.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle']],
       (v) => setWindow(page, { fit: v })), (kit ? 'Pour la zone que la page a gardée (#filaire-zone). ' : '')
-      + 'À sa taille : les éléments gardent leurs pixels, centrés dans une fenêtre plus grande. À l\'échelle : ils grandissent et rétrécissent avec elle, leurs proportions gardées.'),
+      + 'Le contenu de la fenêtre. À sa taille : les éléments gardent leurs pixels, centrés dans une fenêtre plus grande. À l\'échelle : ils grandissent et rétrécissent avec elle, '
+      + 'leurs proportions gardées.'),
     field('Thème', select('vw-theme', win.theme === 'dark' || win.theme === 'system' ? win.theme : '', [['', 'Clair'], ['dark', 'Sombre'], ['system', 'Comme le système']],
       (v) => setWindow(page, { theme: v })), hand
       ? 'Sombre : la balise <html> de la page porte data-theme="dark", que sa feuille de style lit, et les boîtes de dialogue du programme sont sombres. Comme le système : quand la machine où il tourne l\'est.'
       : 'L\'aspect de la fenêtre du programme, que le canevas montre. Comme le système : sombre quand la machine où il tourne l\'est.'
         + (desk ? '' : ' Ses couleurs s\'ajustent dans « Style », par les variables « --… » : sous « :root » pour le thème clair, sous « :root[data-theme="dark"] » pour le sombre.')),
-    field('À la fin du diagramme', select('vw-end', win.end === 'close' ? 'close' : '', [['', 'La fenêtre reste'], ['close', 'La fenêtre se ferme']],
-      (v) => setWindow(page, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
-    field('À la fermeture de la fenêtre', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
+    field('À la fin', select('vw-end', win.end === 'close' ? 'close' : '', [['', 'Reste ouverte'], ['close', 'Se ferme']],
+      (v) => setWindow(page, { end: v })), 'Quand le diagramme est fini : la fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
+    field('À la fermeture', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
       'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus).'),
     desk && !hand ? [
-      deskField('Croix de la fenêtre', 'closable', false, ['Ferme la fenêtre', 'Inactive tant que le diagramme tourne'],
+      deskField('Croix', 'closable', false, ['Ferme la fenêtre', 'Inactive en marche'],
         'Inactive : fermer la fenêtre ne fait rien tant que le diagramme tourne — prévoyez un bouton « Arrêter ». Une fois le diagramme fini, la croix ferme la fenêtre.'),
-      deskField('Taille de la fenêtre', 'resizable', false, ['Se règle en tirant son bord', 'Fixe'],
-        'Fixe : ni son bord ni sa case d\'agrandissement ne changent sa taille. « Au démarrage » vaut toujours : elle peut s\'ouvrir agrandie ou en plein écran.'),
-      deskField('Déplacement', 'movable', false, ['Se déplace par sa barre de titre', 'Reste où elle s\'ouvre'],
-        'Reste où elle s\'ouvre : au milieu de l\'écran, sans qu\'on puisse la tirer par sa barre de titre. Sous Windows seulement.'),
-      deskField('Premier plan', 'top', true, ['Comme les autres fenêtres', 'Toujours devant les autres'],
-        'Toujours devant les autres : la fenêtre reste visible quand on en clique une autre.'),
+      deskField('Taille', 'resizable', false, ['Réglable', 'Fixe'],
+        'Réglable : en tirant le bord de la fenêtre. Fixe : ni son bord ni sa case d\'agrandissement ne changent sa taille. « Au démarrage » vaut toujours : elle peut s\'ouvrir agrandie ou en plein écran.'),
+      deskField('Position', 'movable', false, ['Libre', 'Fixe'],
+        'Libre : la fenêtre se déplace par sa barre de titre. Fixe : elle reste où elle s\'ouvre, au milieu de l\'écran. Sous Windows seulement.'),
+      deskField('Premier plan', 'top', true, ['Comme les autres', 'Toujours devant'],
+        'Toujours devant : la fenêtre reste visible quand on en clique une autre.'),
     ] : null,
     screenFields(page, vars),
-    h('div', { class: 'insp-sub' }, 'Dossier de la vue'),
-    h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
-    h('p', { class: 'insp-hint', 'data-key': 'vw-icon' }, page.files.some((f) => f.path === ICON)
-      ? `L'icône de la fenêtre est ${ICON}, dans ce dossier.` : `L'icône de la fenêtre : rangez dans ce dossier un fichier nommé ${ICON}.`),
-    hand || desk ? null : h('p', { class: 'insp-hint' },
+    h('div', { class: 'insp-sub' }, 'Dossier de la vue', hand || desk ? null : ask(
       'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables. '
-      + 'Ils s\'écrivent ici, dans les sous-onglets « Style » et « Script ».'),
-    kit ? h('p', { class: 'insp-hint', 'data-key': 'vw-kit' },
-      `La page garde les éléments de Filaire : elle charge ${KIT_MODULE}, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, sont chargés une fois ces éléments dessinés.`) : null,
+      + 'Ils s\'écrivent dans les sous-onglets « Style » et « Script ».', { label: 'Dossier de la vue' })),
+    h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
+    page.files.some((f) => f.path === ICON) ? remark('vw-icon', `Icône de la fenêtre : ${ICON}`)
+      : remark('vw-icon', 'Icône de la fenêtre : aucune', `Rangez dans ce dossier un fichier nommé ${ICON}.`),
+    kit ? remark('vw-kit', 'La page garde les éléments de Filaire',
+      `Elle charge ${KIT_MODULE}, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, sont chargés une fois ces éléments dessinés.`) : null,
     h('div', { class: 'insp-actions' },
       h('button', { type: 'button', 'data-key': 'vw-folder', onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier'),
       hand ? null : h('button', { type: 'button', 'data-key': 'vw-image', onclick: () => importImage(page) }, 'Importer une image…'),
@@ -2751,26 +2761,24 @@ const DESKTOP_LATER = {};
 // vérification du projet le dit aussi (checkDesktop, src/view.cpp).
 function desktopNote(page, list) {
   if (handWritten(page)) {
-    return h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop' },
-      `Une fenêtre de bureau dessine les éléments de la vue : la page écrite à la main, ${page.model.page}, ne s'y montre pas, et le projet ne se compile pas ainsi. `
-      + 'Choisissez la fenêtre du navigateur, ou « Dessinée ici ».');
+    return remark('vw-desktop', `Elle ne montre pas ${page.model.page}`,
+      'Une fenêtre de bureau dessine les éléments de la vue : la page écrite à la main ne s\'y montre pas, et le projet ne se compile pas ainsi. Choisissez la fenêtre du navigateur, ou « Dessinée ici ».', { warn: true });
   }
   const has = (name) => page.files.some((f) => f.path === name);
   const blocks = list.filter((it) => it.decor === 'html').length;
   const images = list.filter((it) => it.decor === 'image' && typeof it.props.src === 'string' && it.props.src && has(it.props.src) && !DESKTOP_IMAGES.test(it.props.src)).map((it) => it.props.src);
   const lost = [
-    has(OWN_STYLE) ? `la feuille de style (${OWN_STYLE})` : null,
-    has(OWN_SCRIPT) ? `le script (${OWN_SCRIPT})` : null,
+    has(OWN_STYLE) ? OWN_STYLE : null,
+    has(OWN_SCRIPT) ? OWN_SCRIPT : null,
     blocks ? (blocks > 1 ? `${blocks} blocs HTML` : 'un bloc HTML') : null,
-    ...[...new Set(images)].map((src) => `l'image ${src}`),
+    ...new Set(images),
   ].filter(Boolean);
   const later = Object.entries(DESKTOP_LATER).map(([kind, name]) => [list.filter((it) => it.style === kind).length, name]).filter(([n]) => n)
     .map(([n, name]) => (n > 1 ? `${n} ${name}s` : `un ${name}`));
-  return h('p', { class: 'insp-hint' + (lost.length || later.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
+  return remark('vw-desktop', [lost.length ? `Sans ${lost.join(', ')}` : '', later.length ? `Un champ de texte pour ${later.join(', ')}` : ''].filter(Boolean).join('. ') || 'Elle montre toute la vue',
     'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
-    + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. '
-    + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.')
-    + (later.length ? ` Un champ de texte y remplace ce qu'elle ne dessine pas encore : ${later.join(', ')}.` : ''));
+    + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG.'
+    + (later.length ? ' Un champ de texte y remplace ce qu\'elle ne dessine pas encore.' : ''), { warn: lost.length + later.length > 0 });
 }
 
 // L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans. Ce qui est posé dans un
@@ -2797,11 +2805,10 @@ function screenFields(page, vars) {
   const head = h('div', { class: 'insp-sub', 'data-key': 'vw-screens' }, 'Écrans');
   if (!screens.length) {
     return [head,
-      h('p', { class: 'insp-hint', 'data-key': 'vw-one-screen' },
-        'La fenêtre n\'a qu\'un écran. Avec plusieurs, elle en montre un à la fois : '
+      remark('vw-one-screen', 'Un seul écran', 'Avec plusieurs, la fenêtre en montre un à la fois : '
         + (hand ? 'dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l\'écran montré.'
           : 'on passe de l\'un à l\'autre par une barre d\'écrans ou des boutons posés sur la vue, ou par une variable du diagramme.')),
-      h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vw-screen-add', onclick: () => addScreen(page) }, 'Ajouter un écran'))];
+      listTools(barGroup('Ajouter', barButton('vw-screen-add', 'Ajouter un écran', { icon: 'add', text: true, onclick: () => addScreen(page) })))];
   }
   const current = screenOf(page);
   const k = screens.findIndex((x) => x.id === current);
@@ -2822,32 +2829,33 @@ function screenFields(page, vars) {
         : 'Un indicateur : seul le diagramme choisit l\'écran. Tant qu\'il tourne, la barre et les boutons d\'écran ne se cliquent pas.')
       + ' Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est.';
   return [head,
-    h('p', { class: 'insp-hint', 'data-key': 'vw-screen-count' },
-      hand ? `${screens.length} écran${screens.length > 1 ? 's' : ''}, que la page nomme : une balise qui porte data-ecran n'est montrée que sur le sien, et ce qui porte data-vers y mène d'un clic. `
-        + 'Cette liste dit leurs noms, leurs titres et leur ordre ; la page, elle, ne change que dans le sous-onglet « Page ».'
-        : `${screens.length} écran${screens.length > 1 ? 's' : ''}. Celui-ci a ${own} élément${own > 1 ? 's' : ''} à lui` + (everywhere > 1 ? `, et les ${everywhere} éléments de tous les écrans` : everywhere ? ', et l\'élément de tous les écrans' : '') + '.'),
-    field(hand ? 'Écran' : 'Écran dessiné', select('vw-screen', current, screens.map((x, n) => [x.id, `${n + 1}. ${x.title || x.id}`]), (v) => showScreen(page, v)),
+    hand ? remark('vw-screen-count', `${screens.length} écran${screens.length > 1 ? 's' : ''}, que la page nomme`,
+      'Une balise qui porte data-ecran n\'est montrée que sur le sien, et ce qui porte data-vers y mène d\'un clic. Cette liste dit leurs noms, leurs titres et leur ordre ; '
+      + 'la page, elle, ne change que dans le sous-onglet « Page ».')
+      : remark('vw-screen-count', `${screens.length} écran${screens.length > 1 ? 's' : ''} ; ici, ${own} élément${own > 1 ? 's' : ''}` + (everywhere ? ` et ${everywhere} commun${everywhere > 1 ? 's' : ''}` : ''),
+        everywhere ? 'Un élément commun est sur tous les écrans : il reste en place quand la fenêtre en change.' : ''),
+    field('Écran', select('vw-screen', current, screens.map((x, n) => [x.id, `${n + 1}. ${x.title || x.id}`]), (v) => showScreen(page, v)),
       (hand ? 'Celui dont on règle ici le titre, le nom et la place dans la liste. ' : 'Celui que le canevas montre, comme ses onglets au-dessus de la fenêtre. ')
       + 'Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
-    field('Titre de l\'écran', textInput('vw-screen-title', screens[k].title ?? '', (v) => editScreen(page, current, { title: v })),
+    field('Titre', textInput('vw-screen-title', screens[k].title ?? '', (v) => editScreen(page, current, { title: v })),
       hand ? 'Ce que « filaire.ecrans » en dit au script de la page ; vide : son nom. Les onglets écrits dans la page gardent leur texte.' : 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
-    field('Nom de l\'écran', textInput('vw-screen-id', current, (v) => editScreen(page, current, { id: v })),
+    field('Nom', textInput('vw-screen-id', current, (v) => editScreen(page, current, { id: v })),
       hand ? `La page le nomme : data-ecran="${current}" sur ses balises, data-vers="${current}" sur ce qui y mène. Le changer ici ne change pas la page : changez-le aussi dans le sous-onglet « Page ».`
         : `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre="${current}"] », et le script aussi, « filaire.afficher('${current}') ».`),
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': 'vw-screen-add', onclick: () => addScreen(page) }, 'Ajouter'),
-      hand ? null : h('button', { type: 'button', 'data-key': 'vw-screen-dup', onclick: () => duplicateScreen(page, current) }, 'Dupliquer'),
-      h('button', { type: 'button', 'data-key': 'vw-screen-first', disabled: k === 0 ? true : null, title: 'Déplacer cet écran vers le début de la liste', onclick: () => moveScreen(page, current, -1) }, 'Vers le début'),
-      h('button', { type: 'button', 'data-key': 'vw-screen-last', disabled: k === screens.length - 1 ? true : null, title: 'Déplacer cet écran vers la fin de la liste', onclick: () => moveScreen(page, current, 1) }, 'Vers la fin'),
-      h('button', {
-        type: 'button', class: 'danger', 'data-key': 'vw-screen-del', onclick: () => removeScreen(page, current),
-        title: hand ? 'Retirer cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-ecran) ne serait plus montré : retirez-le aussi de la page.'
-          : 'Retirer cet écran, et ses éléments avec lui',
-      }, 'Supprimer')),
-    field('Variable de l\'écran montré', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
-    bound && roleChosen(bound) ? field('Son rôle', select('vw-screen-role', bound.role === 'control' ? 'control' : 'indicator',
-      [['indicator', 'Indicateur : le diagramme choisit l\'écran'], ['control', 'Commande : la fenêtre la règle']], (v) => setScreenRole(page, bound, v)),
-    isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+    listTools(
+      barGroup('Ajouter',
+        barButton('vw-screen-add', 'Ajouter un écran', { icon: 'add', onclick: () => addScreen(page) }),
+        hand ? null : barButton('vw-screen-dup', 'Dupliquer cet écran', { icon: 'copy', title: 'avec ses éléments', onclick: () => duplicateScreen(page, current) })),
+      barGroup('Déplacer',
+        barButton('vw-screen-first', 'Vers le début', { icon: 'up', off: k === 0, title: 'cet écran, d\'un rang', onclick: () => moveScreen(page, current, -1) }),
+        barButton('vw-screen-last', 'Vers la fin', { icon: 'down', off: k === screens.length - 1, title: 'cet écran, d\'un rang', onclick: () => moveScreen(page, current, 1) })),
+      barGroup('Retirer', barButton('vw-screen-del', 'Supprimer', {
+        icon: 'trash', danger: true, onclick: () => removeScreen(page, current),
+        title: hand ? 'cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-ecran) ne serait plus montré : retirez-le aussi de la page.'
+          : 'cet écran, et ses éléments avec lui',
+      }))),
+    field('Variable', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
+    bound && roleChosen(bound) ? roleField('vw-screen-role', page, bound) : null,
   ];
 }
 
@@ -3044,27 +3052,21 @@ function graphSheet(rootEl, page, it, vars, { set, text, number }) {
       h('span', {}, v.name)))));
 }
 
-// La place et la taille d'un élément, au pixel.
-function placeFields(page, it, set) {
+// La place et la taille d'un élément ; et son rang, pour la touche Tab.
+function whereFields(page, it, set) {
   const box = els.get(it.key)?.box;
-  const r = box ? rectOf(box) : { x: it.item.x, y: it.item.y, w: it.item.w || 0, h: it.item.h || 0 };
-  const whole = (k, label, hint, low, shownValue, empty = false) => field(label, textInput('vi-' + k, shownValue, (v) => {
-    const n = Number(String(v).replace(',', '.'));
-    if (v.trim() === '' && empty) set({ [k]: null });
-    else if (v.trim() !== '' && Number.isFinite(n)) set({ [k]: clamp(Math.round(n), low, k === 'x' || k === 'y' ? 100000 : 10000) });
-    else emit('selection');
-  }), hint);
+  const now = box ? rectOf(box) : { x: it.item.x, y: it.item.y, w: it.item.w || 0, h: it.item.h || 0 };
   const held = insideOf(page.model).get(it.key);
+  const again = () => emit('selection');
   return [
-    h('div', { class: 'insp-sides' },
-      whole('x', 'Gauche', held ? `Son bord gauche, en pixels, compté du bord de l'intérieur de « ${held} ».` : 'Son bord gauche dans la fenêtre, en pixels.', 0, String(it.item.x ?? 0)),
-      whole('y', 'Haut', 'Son bord haut.', 0, String(it.item.y ?? 0))),
-    h('div', { class: 'insp-sides' },
-      whole('w', 'Largeur', `Vide : sa largeur d'office (${r.w} à présent).`, 10, it.item.w > 0 ? String(it.item.w) : '', true),
-      whole('h', 'Hauteur', `Vide : celle de son contenu (${r.h} à présent).`, 10, it.item.h > 0 ? String(it.item.h) : '', true)),
-    takesKeyboard(it) ? whole('tab', 'Rang de tabulation',
-      'La touche Tab passe d\'abord par les éléments qui ont un rang, du plus petit au plus grand, puis par les autres, dans l\'ordre du dessin. Vide : sans rang. '
-      + '« Tabulation », dans la barre, les donne au clic.', 1, tabRank(it.item) ? String(tabRank(it.item)) : '', true) : null,
+    placeFields(it.item, now, { set, prefix: 'vi', again, where: held ? `du bord de l'intérieur de « ${held} »` : 'du bord de la fenêtre' }),
+    takesKeyboard(it) ? field('Rang de Tab', textInput('vi-tab', tabRank(it.item) ? String(tabRank(it.item)) : '', (v) => {
+      const n = Number(String(v).replace(',', '.'));
+      if (v.trim() === '') set({ tab: null });
+      else if (Number.isFinite(n)) set({ tab: clamp(Math.round(n), 1, 10000) });
+      else again();
+    }), 'La touche Tab passe d\'abord par les éléments qui ont un rang, du plus petit au plus grand, puis par les autres, dans l\'ordre du dessin. Vide : sans rang. '
+      + '« Ordre de tabulation », dans la barre, les donne au clic.') : null,
   ];
 }
 
@@ -3082,9 +3084,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)),
     `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
   const actions = h('div', { class: 'insp-actions insp-end' },
-    h('button', { type: 'button', 'data-key': 'vi-dup', onclick: () => pasteItems(page, chosenItems(page)) }, 'Dupliquer'),
-    h('button', { type: 'button', 'data-key': 'vi-front', onclick: () => reorder(page, [key], true) }, 'Devant'),
-    h('button', { type: 'button', 'data-key': 'vi-back', onclick: () => reorder(page, [key], false) }, 'Derrière'),
+    barButton('vi-dup', 'Dupliquer', { icon: 'copy', hint: 'Ctrl+D', onclick: () => pasteItems(page, chosenItems(page)) }),
+    barButton('vi-front', 'Devant', { icon: 'front', title: 'le mettre devant les autres', onclick: () => reorder(page, [key], true) }),
+    barButton('vi-back', 'Derrière', { icon: 'back', title: 'le mettre derrière les autres', onclick: () => reorder(page, [key], false) }),
     h('button', { type: 'button', class: 'danger', 'data-key': 'vi-del', onclick: () => removeItems(page, [key]) }, 'Supprimer'));
   // Son écran, dans une vue qui en a plusieurs ; ce qui le contient, dans une vue qui a des panneaux ou des onglets.
   const where = [screenField(page, [it.item], 'vi-screen'), ...holderFields(page, it)];
@@ -3114,8 +3116,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     } else if (it.decor === 'panel') {
       const held = withContents(page.model, [key]).size - 1;
       put(rootEl,
-        h('p', { class: 'insp-hint', 'data-key': 'vi-held' }, (held ? `Il contient ${held} élément${held > 1 ? 's' : ''}` : 'Il ne contient rien')
-          + ' : un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
+        remark('vi-held', held ? `Contient ${held} élément${held > 1 ? 's' : ''}` : 'Vide',
+          'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
         text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
     } else if (it.decor === 'tabs') {
       put(rootEl, tabsFields(page, it, vars, set));
@@ -3130,13 +3132,12 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         field('Fichier', select('vi-src', now, choices, (v) => set({ src: v })), `Une image du dossier de la vue, ${page.dir} : elle entre dans le programme à la compilation.`),
         h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vi-import', onclick: () => importImage(page, key) }, 'Importer une image…')),
         text('alt', 'Texte de remplacement', 'Ce que lit un lecteur d\'écran ; vide pour une image de décor.'),
-        desktop(page) && now && !DESKTOP_IMAGES.test(now) ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
-          'La fenêtre de bureau lit les images PNG, BMP et JPEG : celle-ci n\'y sera pas dessinée, un cadre vide tiendra sa place.') : null);
+        desktop(page) && now && !DESKTOP_IMAGES.test(now) ? remark('vi-desktop', 'Un cadre vide dans la fenêtre de bureau', 'Elle lit les images PNG, BMP et JPEG : celle-ci n\'y est pas dessinée.', { warn: true }) : null);
     } else if (movesScreen(it.decor)) {
       const screens = screensOf(page.model);
       if (!screens.length) {
-        put(rootEl, h('p', { class: 'insp-hint warn', 'data-key': 'vi-no-screens' },
-          `La vue n'a pas d'écrans : ${it.decor === 'nav' ? 'cette barre n\'a rien à montrer' : 'ce bouton ne mène nulle part'}. « + Écran », au-dessus de la fenêtre, en ajoute un.`));
+        put(rootEl, remark('vi-no-screens', it.decor === 'nav' ? 'Rien à montrer : un seul écran' : 'Ne mène nulle part : un seul écran',
+          '« + Écran », au-dessus de la fenêtre, en ajoute un.', { warn: true }));
       }
       if (it.decor === 'goto') {
         const to = typeof it.props.to === 'string' ? it.props.to : '';
@@ -3155,14 +3156,13 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       put(rootEl,
         field('HTML', textInput('vi-html', it.props.html ?? '', (v) => set({ html: v.replace(/\s+$/, '') }), true),
           `Posé tel quel dans la page, dans une boîte nommée « #${key} ». Un script ne s'y exécute pas : écrivez-le dans perso.js, où « filaire » lit et règle les variables.`),
-        desktop(page) ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
-          'La fenêtre de bureau n\'a pas de navigateur : ce bloc n\'y sera pas dessiné, un cadre vide tiendra sa place.')
-          : h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
+        desktop(page) ? remark('vi-desktop', 'Un cadre vide dans la fenêtre de bureau', 'Elle n\'a pas de navigateur : ce bloc n\'y est pas dessiné.', { warn: true })
+          : remark('vi-inert', 'Inerte sur le canevas', 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais sans script, sans lien, sans rien charger d\'ailleurs. '
             + 'La fenêtre du programme le montre entier.'));
     }
     put(rootEl, callbacks(chooses ? choiceBound(it.decor, told && { name: told.name, type: told.type, base: told.base, control: told.role === 'control' })
       : { why: 'Un décor ne se règle pas : son VI n\'est pas appelé.' }));
-    put(rootEl, look(it.decor === 'label' ? ['size', 'bold'] : []), placeFields(page, it, set), actions);
+    put(rootEl, look(it.decor === 'label' ? ['size', 'bold'] : []), whereFields(page, it, set), actions);
     return;
   }
   const control = it.control;
@@ -3174,14 +3174,11 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   put(rootEl,
     titleLine(title, 'vueweb', 'la vue web et son éditeur'),
     h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — sans variable` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
-    it.missing ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-missing' },
-      `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'ont' : 'Le VI principal n\'a pas'} de variable « ${it.item.var} » à montrer : choisissez-en une autre, ou retirez l'élément.`)
-      : it.loose ? h('p', { class: 'insp-hint', 'data-key': 'vi-loose' },
+    it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
+      `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'en ont' : 'Le VI principal n\'en a pas'} de ce nom : choisissez-en une autre, ou retirez l'élément.`, { warn: true })
+      : it.loose ? remark('vi-loose', 'À lier à une variable',
         `Il est dessiné, et ne fait rien : liez-le à une variable du VI principal${withGlobals ? ', ou à une variable globale du projet' : ''}.`) : null,
-    global ? h('p', { class: 'insp-hint', 'data-key': 'vi-global' }, it.v.const
-      ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
-      : control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
-        : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
+    global ? globalRemark('vi-global', it.v, control) : null,
     name, where,
     field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
       'La variable qu\'il montre, du VI principal ou parmi les globales du projet : une entrée se règle, une sortie se lit ; une variable locale et une globale ont le rôle choisi plus bas.'));
@@ -3196,15 +3193,13 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   // se dit d'un bouton — on ne choisit pas dans une liste la ligne qui y est déjà.
   if (it.unfit) {
     put(rootEl,
-      h('p', { class: 'insp-hint warn', 'data-key': 'vi-unfit' },
-        `Le modèle demande la forme « ${FORMS[it.item.kind]} », qui ne convient pas à cette variable : l'élément prend la forme « ${nameOf(it.style, control)} ». `
-        + 'Gardez-la, ou choisissez-en une autre ci-dessus.'),
+      remark('vi-unfit', `« ${FORMS[it.item.kind]} » ne convient pas ici`,
+        `Le modèle demande cette forme, qui ne convient pas à la variable : l'élément prend la forme « ${nameOf(it.style, control)} ». Gardez-la, ou choisissez-en une autre ci-dessus.`, { warn: true }),
       h('div', { class: 'insp-actions' },
         h('button', { type: 'button', 'data-key': 'vi-keep', onclick: () => set({ kind: it.style }) }, `Garder la forme « ${nameOf(it.style, control)} »`)));
   }
   if (desktop(page) && DESKTOP_LATER[formNow]) {
-    put(rootEl, h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
-      `La fenêtre de bureau ne dessine pas encore un ${DESKTOP_LATER[formNow]} : un champ de texte y tiendra sa place.`));
+    put(rootEl, remark('vi-desktop', 'Un champ de texte dans la fenêtre de bureau', `Elle ne dessine pas encore un ${DESKTOP_LATER[formNow]}.`, { warn: true }));
   }
   if (it.loose ? ['field', 'text', 'check', 'tree', 'table'].includes(it.item.kind) : roleChosen(it.v)) {
     put(rootEl, field('Rôle', select('vi-role', control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']], (v) => setRole(page, it, v)),
@@ -3253,7 +3248,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   }
   if (plot && !it.loose) graphSheet(rootEl, page, it, vars, { set, text, number });
   if (type === 'string' && formHas(it.style, 'lines')) {
-    put(rootEl, field('Hauteur', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+    put(rootEl, field('Lignes', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une'], ['3', 'Plusieurs']],
       (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   }
   if (control && type && formHas(it.style, 'when') && type !== 'bool' && !(isEnum(type) && rank === 0) && !(isCluster(type) && rank === 0 && !isDict(type))) {
@@ -3262,7 +3257,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   }
   put(rootEl, callbacks(it.loose ? { why: 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' }
     : { command: control, value: { type, base: it.v.base }, name: it.v.name }));
-  put(rootEl, look(), placeFields(page, it, set), actions);
+  put(rootEl, look(), whereFields(page, it, set), actions);
 }
 
 // Ce qui contient un élément, dans sa fiche : « Dans », parmi les panneaux et les onglets de la vue — rien, tant qu'elle
@@ -3306,31 +3301,19 @@ function tabsFields(page, it, vars, set) {
         : 'Un indicateur : seul le diagramme choisit l\'onglet. Tant qu\'il tourne, la barre d\'onglets ne se clique pas.')
       + ' Une valeur qui ne désigne aucun onglet les laisse où ils sont.';
   return [
-    h('p', { class: 'insp-hint', 'data-key': 'vi-pages-count' },
-      `${pages.length} onglet${pages.length > 1 ? 's' : ''}. Celui-ci a ${here} élément${here > 1 ? 's' : ''} : un élément y entre quand on le lâche dedans. `
-      + 'Un clic sur un onglet, sur le canevas, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
-    k < 0 ? null : field('Onglet dessiné', select('vi-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(page, key, v)),
+    h('div', { class: 'insp-sub' }, 'Onglets'),
+    remark('vi-pages-count', `${pages.length} onglet${pages.length > 1 ? 's' : ''} ; ici, ${here} élément${here > 1 ? 's' : ''}`,
+      'Un élément entre dans l\'onglet montré quand on le lâche dedans. Un clic sur un onglet, sur le canevas, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
+    k < 0 ? null : field('Onglet', select('vi-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(page, key, v)),
       'Celui dont le canevas montre le contenu. Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
-    k < 0 ? null : field('Titre de l\'onglet', textInput('vi-pages-title', pages[k].title ?? '', (v) => editTab(page, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
-    k < 0 ? null : field('Nom de l\'onglet', textInput('vi-pages-id', current, (v) => editTab(page, key, current, { id: v })),
+    k < 0 ? null : field('Titre', textInput('vi-pages-title', pages[k].title ?? '', (v) => editTab(page, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
+    k < 0 ? null : field('Nom', textInput('vi-pages-id', current, (v) => editTab(page, key, current, { id: v })),
       'Une variable de texte le dit au diagramme par ce nom ; le script de la vue le reçoit à chaque changement (l\'événement « filaire-onglet »).'),
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': 'vi-pages-add', onclick: () => addTab(page, key) }, 'Ajouter'),
-      h('button', { type: 'button', 'data-key': 'vi-pages-first', disabled: k <= 0 ? true : null, title: 'Déplacer cet onglet vers le début de la liste', onclick: () => moveTab(page, key, current, -1) }, 'Vers le début'),
-      h('button', {
-        type: 'button', 'data-key': 'vi-pages-last', disabled: k < 0 || k === pages.length - 1 ? true : null, title: 'Déplacer cet onglet vers la fin de la liste',
-        onclick: () => moveTab(page, key, current, 1),
-      }, 'Vers la fin'),
-      h('button', {
-        type: 'button', class: 'danger', 'data-key': 'vi-pages-del', disabled: pages.length < 2 ? true : null, onclick: () => removeTab(page, key, current),
-        title: pages.length < 2 ? 'Des onglets en ont au moins un' : 'Retirer cet onglet, et ce qui est posé sur lui',
-      }, 'Supprimer')),
-    field('Barre d\'onglets', select('vi-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
+    tabTools('vi', k, pages.length, { add: () => addTab(page, key), move: (by) => moveTab(page, key, current, by), remove: () => removeTab(page, key, current) }),
+    field('Barre', select('vi-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
       (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
-    field('Variable de l\'onglet montré', select('vi-pages-var', bound ? bound.id : said, choices, (v) => set({ var: v })), told),
-    bound && roleChosen(bound) ? field('Son rôle', select('vi-pages-role', bound.role === 'control' ? 'control' : 'indicator',
-      [['indicator', 'Indicateur : le diagramme choisit l\'onglet'], ['control', 'Commande : la fenêtre la règle']], (v) => setScreenRole(page, bound, v)),
-    isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+    field('Variable', select('vi-pages-var', bound ? bound.id : said, choices, (v) => set({ var: v })), told),
+    bound && roleChosen(bound) ? roleField('vi-pages-role', page, bound) : null,
   ];
 }
 
@@ -3367,12 +3350,15 @@ function menuFields(page, it, vars) {
       'Le bord où la barre se colle : celui de la fenêtre, ou de l\'intérieur du conteneur où elle est posée. Couchée en haut ou en bas, debout sur un côté ; ses menus se déroulent vers l\'intérieur. '
       + 'Collée, elle suit la taille de ce qui la tient. Plusieurs barres collées se partagent les bords dans l\'ordre du dessin : celle de derrière prend tout son bord, '
       + 'les suivantes ce qui reste (« Derrière », « Devant »).'),
-    field('Variable de l\'article choisi', select('vi-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(page, key, v)), told),
-    idle ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-menu-idle' }, `« ${bound.name} » est un indicateur dans cette vue : la barre ne peut pas la régler, et le projet ne se construit pas. Faites-en une commande.`) : null,
-    idle ? field('Son rôle', select('vi-menu-role', 'indicator', [['indicator', 'Indicateur : la barre ne règle rien'], ['control', 'Commande : la barre la règle']], (v) => setScreenRole(page, bound, v)),
-      isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+    field('Variable', select('vi-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(page, key, v)), told),
+    idle ? remark('vi-menu-idle', `« ${bound.name} » est un indicateur`, 'La barre ne peut pas la régler, et le projet ne se construit pas : faites-en une commande.', { warn: true }) : null,
+    idle ? roleField('vi-menu-role', page, bound) : null,
   ];
 }
+
+// Le rôle de la variable qui dit l'écran ou l'onglet montré, ou qui reçoit l'article choisi, quand c'est la vue qui le choisit.
+const roleField = (key, page, v) => field('Rôle', select(key, v.role === 'control' ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']], (role) => setScreenRole(page, v, role)),
+  `Indicateur : seul le diagramme l'écrit. Commande : la fenêtre la règle aussi. Une variable ${isGlobal(v) ? 'globale' : 'locale'} a le même rôle dans toute la vue.`);
 
 // Le rôle d'un élément sans variable est le sien ; celui d'une variable locale vaut pour tous les éléments qui la
 // montrent, et pour « vars » : le cœur refuse qu'elle soit commande ici et indicateur là.

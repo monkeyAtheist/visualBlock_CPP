@@ -30,7 +30,7 @@ from test_ui import box_of, browser  # noqa: F401
 from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal, ligne, lignes
 from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choisit_aussi, choix_de, dessine_dans, element, enregistre, familles, fiche, fiche_lue, fiche_refaite, ordre_de_tab,
-                                  par_le_menu, par_le_menu_de, places, pose, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
+                                  par_le_menu, par_le_menu_de, places, pose, pourquoi, rangs, rangs_du_modele, regle, sans_defilement, sur_le_disque, verifie_le_projet, zone)
 from test_ui_vue_ecrans import QUI_DIT_L_ECRAN, aide_de, dessine_l_ecran, ecrans_du_modele, menu_d_ecran_de, menu_de_l_onglet, onglets_d_ecrans, ouvre_la_vue
 from test_ui_vue_reprise import ECRITE, dialogue
 from test_ui_vue_style import fichier
@@ -507,12 +507,12 @@ def test_le_canevas_montre_les_conteneurs(atelier):
     assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
     lignes = page.locator('.vd-pal[data-kind="panel"], .vd-pal[data-kind="tabs"]')
     assert lignes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.querySelector('.pal-name').textContent, e.title.split(' : ')[0]])") == [
-        ["panel", "Panneau", "Un panneau"], ["tabs", "Onglets", "Des onglets"]]
+        ["panel", "Panneau", "Panneau"], ["tabs", "Onglets", "Onglets"]]
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(8)
     depart = {"titre": ["", "", 20, 8], "commandes": ["", "", 10, 40], "saisie": ["commandes", "", 12, 12], "appui": ["commandes", "", 12, 70], "arret": ["commandes", "", 12, 130],
               "vues": ["", "", 220, 40], "recu": ["vues", "mesures", 12, 12], "allume": ["vues", "mesures", 12, 70]}
     assert ou(page) == depart and canevas(page)["places"]["commandes"][2:] == [200, 220] and canevas(page)["places"]["vues"][2:] == [270, 300]
-    assert fiche_lue(page, "vw-count") == ["12 éléments, dont 7 liés à une variable et 1 à lier."]
+    assert fiche_lue(page, "vw-count") == ["12 éléments, 7 liés, 1 à lier"]
     # Un clic sur un onglet : son contenu, et les onglets sont choisis. Rien n'est modifié.
     onglet_du_canevas(page, "vues", "courbes").click()
     expect(pose(page, "courbe")).to_be_visible()
@@ -521,20 +521,20 @@ def test_le_canevas_montre_les_conteneurs(atelier):
     assert ou(page) == {**{nom: p for nom, p in depart.items() if p[0] != "vues"}, "courbe": ["vues", "courbes", 8, 8]} and (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (
         ["vues"], "Onglets", "Contient des éléments", False)
     assert fiche_lue(page, "vi-id", "vi-pages-title", "vi-pages-id", "vi-side", "vi-pages-var", "vi-w", "vi-h") == ["vues", "Courbes", "courbes", "top", "ecran", "270", "300"]
-    expect(fiche(page, "vi-pages-count")).to_have_text(re.compile("^3 onglets. Celui-ci a 1 élément : "))
+    expect(fiche(page, "vi-pages-count")).to_have_text("3 onglets ; ici, 1 élément")
     assert choix_de(page, "vi-pages") == ["1. Mesures", "2. Courbes", "3. reglages"] and choix_de(page, "vi-side") == ["En haut", "En bas", "À gauche", "À droite", "Cachée"]
     assert fiche(page, "vi-pages-role").count() == 0 and fiche(page, "vi-screen").count() == 0          # « écran » est une entrée : son rôle n'est pas à choisir
     # Par la fiche, de même : le troisième onglet, où un panneau en contient d'autres.
     regle(page, "vi-pages", "reglages")
     expect(pose(page, "vu")).to_be_visible()
     assert {nom: p for nom, p in ou(page).items() if p[0] in ("vues", "dedans")} == {"dedans": ["vues", "reglages", 10, 10], "vu": ["dedans", "", 10, 10], "perdu": ["dedans", "", 10, 60]}
-    expect(fiche(page, "vi-pages-count")).to_have_text(re.compile("^3 onglets. Celui-ci a 3 éléments : "))
+    expect(fiche(page, "vi-pages-count")).to_have_text("3 onglets ; ici, 3 éléments")
     assert not canevas(page)["modifie"]
     # Un panneau : ce qu'il contient ; un élément : ce qui le contient.
     choisit(page, "dedans")
-    assert fiche_lue(page, "vi-held", "vi-text", "vi-in", "vi-page") == [
-        "Il contient 2 éléments : un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, "
-        "on trace un cadre de sélection.", "Un panneau dans un onglet", "vues", "reglages"]
+    assert fiche_lue(page, "vi-held", "vi-text", "vi-in", "vi-page") == ["Contient 2 éléments", "Un panneau dans un onglet", "vues", "reglages"]
+    assert pourquoi(page, "vi-held") == ("Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, "
+                                         "on trace un cadre de sélection.")
     assert choix_de(page, "vi-in") == ["La fenêtre", "Panneau « commandes »", "Onglets « vues »"] and choix_de(page, "vi-page") == ["Mesures", "Courbes", "reglages"]
     assert canevas(page)["sorte"] == "Contient des éléments"
     choisit(page, "vu")
@@ -562,8 +562,7 @@ def test_poser_dans_un_conteneur(atelier):
     # Un panneau, d'un clic : à une place libre, avec son titre.
     page.locator('.vd-pal[data-kind="panel"]').click()
     expect(fiche(page, "vi-id")).to_have_value("panneau1")
-    assert canevas(page)["places"]["panneau1"] == [20, 20, 240, 160] and fiche_lue(page, "vi-text", "vi-held")[0] == "Panneau"
-    assert fiche_lue(page, "vi-held")[0].startswith("Il ne contient rien : ")
+    assert canevas(page)["places"]["panneau1"] == [20, 20, 240, 160] and fiche_lue(page, "vi-text", "vi-held") == ["Panneau", "Vide"]
     # Des onglets, glissés sur la fenêtre : deux onglets, le premier montré.
     page.locator('.vd-pal[data-kind="tabs"]').drag_to(feuille, target_position={"x": 460, "y": 60})
     expect(fiche(page, "vi-id")).to_have_value("classeur1")
@@ -887,7 +886,7 @@ def test_regler_des_onglets(atelier):
     # Supprimer un onglet : ce qui est posé sur lui part avec lui — le panneau, et ce qu'il contient.
     regle(page, "vi-pages", "reglages")
     expect(pose(page, "vu")).to_be_visible()
-    expect(fiche(page, "vi-pages-count")).to_have_text(re.compile("^4 onglets. Celui-ci a 2 éléments : "))
+    expect(fiche(page, "vi-pages-count")).to_have_text("4 onglets ; ici, 2 éléments")
     fiche(page, "vi-pages-del").click()
     expect(page.locator(".toast").last).to_have_text("L'onglet est retiré, avec ses 2 éléments. Ctrl+Z le rend.")
     expect(fiche(page, "vi-pages")).to_have_value("courbes")
@@ -904,7 +903,7 @@ def test_regler_des_onglets(atelier):
         expect(page.locator(".toast").last).to_have_text(dit)
     expect(fiche(page, "vi-pages")).to_have_value("mesures")
     assert [o[0] for o in barre_d_onglets(page, "vues")] == ["mesures"] and fiche(page, "vi-pages-del").is_disabled() and fiche(page, "vi-pages-del").get_attribute("title") == (
-        "Des onglets en ont au moins un")
+        "Supprimer : des onglets en ont au moins un")
     assert fiche(page, "vi-pages-first").is_disabled() and fiche(page, "vi-pages-last").is_disabled()
     assert list(du_modele(page, d)) == ["titre", "commandes", "saisie", "appui", "arret", "vues", "recu", "allume"]
     # La barre d'onglets : sur un côté, ou cachée.
@@ -927,7 +926,7 @@ def test_regler_des_onglets(atelier):
     # Une variable locale : la vue choisit son rôle.
     regle(page, "vi-pages-var", "rang")
     expect(fiche(page, "vi-pages-role")).to_have_value("indicator")
-    assert choix_de(page, "vi-pages-role") == ["Indicateur : le diagramme choisit l'onglet", "Commande : la fenêtre la règle"]
+    assert choix_de(page, "vi-pages-role") == ["Indicateur", "Commande"]
     regle(page, "vi-pages-role", "control")
     expect(fiche(page, "vi-pages-role")).to_have_value("control")
     assert aide_de(page, "vi-pages-var") == "Elle vaut le rang de l'onglet montré, à partir de 0 : 0 pour celui-ci. " + EN_COMMANDE
@@ -1041,7 +1040,7 @@ def test_des_conteneurs_et_des_ecrans(atelier):
     assert verifie_le_projet(srv, "Conteneurs") == []
     dessine_l_ecran(page, "ecran1")
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(8)
-    expect(fiche(page, "vw-screen-count")).to_have_text(re.compile("^2 écrans. Celui-ci a 11 éléments à lui"))
+    expect(fiche(page, "vw-screen-count")).to_have_text("2 écrans ; ici, 11 éléments")
     # L'écran d'un panneau ; ce qu'il contient n'a pas le sien.
     choisit(page, "saisie")
     assert fiche(page, "vi-screen").count() == 0 and fiche_lue(page, "vi-in") == ["commandes"]
@@ -1057,7 +1056,7 @@ def test_des_conteneurs_et_des_ecrans(atelier):
     assert list(ou(page)) == ["titre", "vues", "recu", "allume"]
     dessine_l_ecran(page, "ecran2")
     assert list(ou(page)) == ["commandes", "saisie", "appui", "arret"]
-    expect(fiche(page, "vw-screen-count")).to_have_text(re.compile("^2 écrans. Celui-ci a 4 éléments à lui"))
+    expect(fiche(page, "vw-screen-count")).to_have_text("2 écrans ; ici, 4 éléments")
     # Au menu du panneau : « Mettre sur l'écran » ; sur tous, il se voit partout, avec ce qu'il contient.
     assert menu_d_ecran_de(page, "commandes") == [["Tous les écrans", False], ["Écran 1", False], ["Écran 2", True]]
     page.locator(".menu.sub .menu-item", has_text="Tous les écrans").click()
@@ -1065,7 +1064,7 @@ def test_des_conteneurs_et_des_ecrans(atelier):
     dessine_l_ecran(page, "ecran1")
     assert list(ou(page)) == ["titre", "commandes", "saisie", "appui", "arret", "vues", "recu", "allume"] and choisis(page) == ["commandes"]
     page.keyboard.press("Escape")
-    expect(fiche(page, "vw-screen-count")).to_have_text(re.compile("^2 écrans. Celui-ci a 7 éléments à lui, et les 4 éléments de tous les écrans"))
+    expect(fiche(page, "vw-screen-count")).to_have_text("2 écrans ; ici, 7 éléments et 4 communs")
     # Recopier l'écran : ses conteneurs, et ce qu'ils contiennent, sous d'autres noms — chaque copie dans la copie de son conteneur.
     menu_de_l_onglet(page, "ecran1")
     page.locator('.menu [data-key="m-view-screen-dup"]').click()
@@ -1365,9 +1364,9 @@ def test_l_aide_dit_les_conteneurs(atelier):
                   "Poser dans un panneau, dans des onglets", "sur l'onglet que le canevas montre", "le lâcher sur le fond l'en sort", "« Sortir de », au clic droit",
                   "Sa place se compte du coin de l'intérieur de ce qui le contient", "un cadre qu'on y trace ne prend que ses éléments",
                   "par son bord, sa barre de titre ou sa barre d'onglets", "Le copier, le couper, le supprimer prend ce qu'il contient", "huit au plus l'un dans l'autre",
-                  "Les onglets d'un élément « Onglets »", "« Onglet dessiné » choisit celui que le canevas montre", "« Vers le début », « Vers la fin »",
+                  "Les onglets d'un élément « Onglets »", "« Onglet » choisit celui que le canevas montre", "« Vers le début », « Vers la fin »",
                   "Le premier de la liste est celui que la fenêtre montre au départ", "« Mettre sur l'onglet », au clic droit",
-                  "« Variable de l'onglet montré »", "le rang de l'onglet à partir de 0", "la fenêtre la règle à chaque changement d'onglet, et le diagramme change d'onglet en l'écrivant",
+                  "La variable de l'onglet montré", "« Variable », dans la fiche d'onglets", "le rang de l'onglet à partir de 0", "la fenêtre la règle à chaque changement d'onglet, et le diagramme change d'onglet en l'écrivant",
                   "seul le diagramme choisit l'onglet", "Une valeur qui ne désigne aucun onglet les laisse où ils sont",
                   "Un panneau, des onglets dans une page écrite à la main", "« kind » est « panel » ou « tabs »", 'data-onglet="mesures"', "filaire-onglet", "{ onglets, onglet }",
                   "le panneau ou les onglets qui le contiennent « in » et, dans des onglets, le sien « page »",
@@ -1448,13 +1447,13 @@ def test_l_exemple_dans_l_editeur(atelier):
     # Le clic sur un onglet a choisi les onglets : leur fiche, pour celui qu'on dessine.
     assert choisis(page) == ["classeur"]
     expect(fiche(page, "vi-pages-var")).to_have_value("v5")
-    assert fiche_lue(page, "vi-pages-count", "vi-pages", "vi-pages-title", "vi-pages-id", "vi-side") == [
-        "2 onglets. Celui-ci a 2 éléments : un élément y entre quand on le lâche dedans. Un clic sur un onglet, sur le canevas, montre son contenu ; "
-        "les onglets se déplacent par leur barre ou leur bord.", "releves", "Relevés", "releves", "top"]
+    assert fiche_lue(page, "vi-pages-count", "vi-pages", "vi-pages-title", "vi-pages-id", "vi-side") == ["2 onglets ; ici, 2 éléments", "releves", "Relevés", "releves", "top"]
+    assert pourquoi(page, "vi-pages-count") == ("Un élément entre dans l'onglet montré quand on le lâche dedans. Un clic sur un onglet, sur le canevas, montre son contenu ; "
+                                                "les onglets se déplacent par leur barre ou leur bord.")
     assert aide_de(page, "vi-pages-var").startswith("Elle vaut le nom de l'onglet montré : « releves » pour celui-ci. Une commande : ")
     page.keyboard.press("Escape")                                                                          # plus rien de choisi : la fiche de la vue
     expect(fiche(page, "vw-title")).to_have_value("Banc de mesure")
-    assert fiche_lue(page, "vw-title", "vw-count") == ["Banc de mesure", "15 éléments, dont 11 liés à une variable."]
+    assert fiche_lue(page, "vw-title", "vw-count") == ["Banc de mesure", "15 éléments, 11 liés"]
     assert not canevas(page)["modifie"] and verifie_le_projet(srv, "DemoVueOnglets") == []
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator(".dock-tabs button", has_text="Erreurs")).to_have_class(re.compile(r"\bactive\b"))

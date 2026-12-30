@@ -19,7 +19,8 @@
 
 import { h } from './util.js';
 import { toast } from './dialogs.js';
-import { field, textInput, select } from './fields.js';
+import { field, textInput, select, remark, listTools } from './fields.js';
+import { barGroup, barButton } from './bar.js';
 import { isItemName } from './doc.js';
 import { MENU_LINES, menusOf, unfolds, menuTitle, dockOf, lyingDock, menuThickness, dockedRect, isDocked } from './sheet.js';
 
@@ -307,9 +308,9 @@ export function entryFields(host, key, item, said) {
   const leads = [['', '(nulle part)'], ...(said.leads || [])];
   if (!leads.some(([id]) => id === to)) leads.push([to, `« ${to} » (pas un écran de la vue)`]);
   const fields = [
-    h('p', { class: 'insp-hint', 'data-key': p + '-menu-count' },
-      (menus ? `${menus} menu${menus > 1 ? 's' : ''}, ${articles} article${articles > 1 ? 's' : ''}. ` : 'Elle n\'a aucun menu : « + Menu » en ajoute un. ')
-      + `${said.sheet} déroule le menu qu'on règle ici ; un clic sur un titre ou sur un article de la barre choisie le règle.`),
+    h('div', { class: 'insp-sub' }, 'Menus'),
+    menus ? remark(p + '-menu-count', `${menus} menu${menus > 1 ? 's' : ''}, ${articles} article${articles > 1 ? 's' : ''}`,
+      `${said.sheet} déroule le menu qu'on règle ici ; un clic sur un titre ou sur un article de la barre choisie le règle.`) : remark(p + '-menu-count', 'Aucun menu'),
     now ? field('Entrée', select(p + '-menu-at', now.at, all.map((x) => [x.at, label(x)]), (v) => showEntry(host, key, v)),
       'Le menu, l\'article ou le séparateur que règlent les champs qui suivent. Un menu sans article en est un lui-même : on le clique.') : null,
     named ? field('Titre', textInput(p + '-menu-title', entry.title ?? '', (v) => editEntry(host, key, { title: v })), isMenu ? 'Écrit dans la barre ; vide : son nom.' : 'Écrit dans le menu ; vide : son nom.') : null,
@@ -320,21 +321,18 @@ export function entryFields(host, key, item, said) {
     clicked && (said.led || to) ? field('Mène à', select(p + '-menu-to', to, leads, (v) => editEntry(host, key, { to: v })),
       'Choisi, il mène en plus à cet écran, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d\'écran, il est grisé quand il ne mène nulle part : '
       + '« L\'écran suivant », sur le dernier.') : null,
-    now && entry.sep ? h('p', { class: 'insp-hint', 'data-key': p + '-menu-sep' }, 'Un séparateur : un trait entre deux articles.') : null,
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': p + '-menu-add', title: 'Ajouter un menu à la barre, après celui-ci', onclick: () => addMenu(host, key) }, '+ Menu'),
-      h('button', { type: 'button', 'data-key': p + '-menu-article', disabled: now ? null : true, title: 'Ajouter un article à ce menu', onclick: () => addArticle(host, key) }, '+ Article'),
-      h('button', { type: 'button', 'data-key': p + '-menu-rule', disabled: now ? null : true, title: 'Ajouter un séparateur à ce menu', onclick: () => addArticle(host, key, true) }, '+ Séparateur')),
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': p + '-menu-first', disabled: rank <= 0 ? true : null, title: 'Déplacer cette entrée vers le début', onclick: () => moveEntry(host, key, -1) }, 'Vers le début'),
-      h('button', {
-        type: 'button', 'data-key': p + '-menu-last', disabled: rank < 0 || rank === rows.length - 1 ? true : null, title: 'Déplacer cette entrée vers la fin',
-        onclick: () => moveEntry(host, key, 1),
-      }, 'Vers la fin'),
-      h('button', {
-        type: 'button', class: 'danger', 'data-key': p + '-menu-del', disabled: now ? null : true, onclick: () => removeEntry(host, key),
-        title: isMenu ? 'Retirer ce menu, et ses articles' : 'Retirer cette ligne du menu',
-      }, 'Supprimer')),
+    now && entry.sep ? remark(p + '-menu-sep', 'Un trait entre deux articles') : null,
+    listTools(
+      barGroup('Ajouter',
+        barButton(p + '-menu-add', 'Menu', { icon: 'add', text: true, title: 'en ajouter un à la barre, après celui-ci', onclick: () => addMenu(host, key) }),
+        barButton(p + '-menu-article', 'Article', { icon: 'add', text: true, off: !now, title: 'en ajouter un à ce menu', onclick: () => addArticle(host, key) }),
+        barButton(p + '-menu-rule', 'Séparateur', { icon: 'add', text: true, off: !now, title: 'en ajouter un à ce menu', onclick: () => addArticle(host, key, true) })),
+      barGroup('Déplacer',
+        barButton(p + '-menu-first', 'Vers le début', { icon: isMenu ? 'left' : 'up', off: rank <= 0, title: 'cette entrée, d\'un rang', onclick: () => moveEntry(host, key, -1) }),
+        barButton(p + '-menu-last', 'Vers la fin', { icon: isMenu ? 'right' : 'down', off: rank < 0 || rank === rows.length - 1, title: 'cette entrée, d\'un rang', onclick: () => moveEntry(host, key, 1) })),
+      barGroup('Retirer', barButton(p + '-menu-del', 'Supprimer', {
+        icon: 'trash', danger: true, off: !now, title: isMenu ? 'ce menu, et ses articles' : 'cette ligne du menu', onclick: () => removeEntry(host, key),
+      }))),
   ];
   return { fields, clicked: clicked ? entry.id : '' };
 }
@@ -346,7 +344,7 @@ export function dockFields(host, key, item, hint) {
   const docked = !room || isDocked(item, room);
   return [
     field('Bord', select(p + '-dock', dockOf(item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite']], (v) => setDock(host, key, v)), hint),
-    docked ? null : h('p', { class: 'insp-hint', 'data-key': p + '-undocked' }, 'Elle n\'est plus collée à son bord : elle garde la place et la taille qu\'on lui a données, et ne suit plus la taille de ce qui la tient.'),
+    docked ? null : remark(p + '-undocked', 'Décollée de son bord', 'Elle garde la place et la taille qu\'on lui a données, et ne suit plus la taille de ce qui la tient.'),
     docked ? null : h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': p + '-redock', onclick: () => setDock(host, key, dockOf(item)) }, 'La recoller à son bord')),
   ];
 }

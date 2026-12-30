@@ -24,7 +24,7 @@ from test_ui import activate, app, box_of, browser, open_vi, saved_vi  # noqa: F
 from test_ui_face_avant import face, modifier, regle
 from test_ui_structures import save
 from test_ui_ihm import voit
-from test_ui_vue_dessinee import canevas, choix_de, familles, fiche, fiche_lue, ouvre_la_vue, pose, regle as regle_la_vue
+from test_ui_vue_dessinee import canevas, choix_de, familles, fiche, fiche_lue, ouvre_la_vue, pose, pourquoi, regle as regle_la_vue
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_vue_web import vue
 
@@ -122,7 +122,8 @@ def test_poser_une_globale_sur_la_face_avant(app):
     assert (round(boite["x"] - feuille["x"]), round(boite["y"] - feuille["y"])) == (420, 100)
     assert element(page, "g1").locator("input.fe-box").input_value() == "2.5"            # la valeur initiale de la globale
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
-    expect(fa(page, "global")).to_have_text("Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu'elle a réglé.")
+    expect(fa(page, "global")).to_have_text("Variable globale du projet")
+    assert pourquoi(page, "fa-global") == "La fenêtre la règle, et tous les VI du projet lisent ce qu'elle a réglé."
     assert fa(page, "role").input_value() == "control"
     # Son ID est le nom de la globale, qui se change sur la page du projet, pas ici.
     expect(fa(page, "id")).to_have_value("consigne")
@@ -131,7 +132,7 @@ def test_poser_une_globale_sur_la_face_avant(app):
     # Son rôle se change : la fiche et l'élément suivent.
     regle(page, "role", "indicator")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
-    expect(fa(page, "global")).to_have_text("Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.")
+    assert fa(page, "global").inner_text() == "Variable globale du projet" and pourquoi(page, "fa-global") == "La fenêtre montre ce que les VI du projet y écrivent."
     assert lue(page, "g1") == "2.5"
     regle(page, "role", "control")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
@@ -140,7 +141,8 @@ def test_poser_une_globale_sur_la_face_avant(app):
     pose_une_globale(page, "mesure", "indicateur", 420, 180)
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
     pose_une_globale(page, "limite", "indicateur", 420, 260)
-    expect(fa(page, "global")).to_have_text("Une constante du projet : la fenêtre la montre, rien ne la change.")
+    expect(fa(page, "global")).to_have_text("Constante du projet")
+    assert pourquoi(page, "fa-global") == "La fenêtre la montre, rien ne la change."
     assert fa(page, "role").count() == 0 and lue(page, "g4") == "10"
 
     # Un booléen en commande : un bouton d'office — qui commute, et ne s'arme pas — ou un interrupteur.
@@ -231,7 +233,7 @@ def test_l_arret_de_l_ihm_et_la_page_des_globales(app):
     face(page)
     page.locator("#face-ihm").check()
     arret = page.locator('#inspector [data-key="ihm-stop"]')
-    assert arret.locator("option").all_inner_texts() == ["Le programme s'arrête", "« arrêt » passe à vrai"]
+    assert arret.locator("option").all_inner_texts() == ["Tout s'arrête", "« arrêt » à vrai"]
     arret.select_option("g3")
     save(page)
     vi = saved_vi(srv, "Banc", "Main")
@@ -304,18 +306,18 @@ def test_la_vue_web_lie_des_globales(atelier):
     expect(fiche(page, "vi-id")).to_have_value("afficheur1")
     vu = canevas(page)
     assert (vu["titre"], vu["sorte"]) == ("consigne", "Indicateur — flottant (DBL)")
-    assert fiche_lue(page, "vi-global", "vi-role") == ["Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.", "indicator"]
+    assert fiche_lue(page, "vi-global", "vi-role") == ["Variable globale du projet", "indicator"] and pourquoi(page, "vi-global") == "La fenêtre montre ce que les VI du projet y écrivent."
     assert choix_de(page, "vi-var") == ["(aucune)", "consigne — DBL, globale", "mesure — DBL, globale", "arrêt — TF, globale", "limite — DBL, constante du projet",
                                         "tours — I32, globale", "titre — abc, globale"]
     regle_la_vue(page, "vi-role", "control")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
-    assert fiche_lue(page, "vi-global") == ["Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu'elle a réglé."]
+    assert fiche_lue(page, "vi-global") == ["Variable globale du projet"] and pourquoi(page, "vi-global") == "La fenêtre la règle, et tous les VI du projet lisent ce qu'elle a réglé."
     assert "fe-control" in pose(page, "afficheur1").locator(".fe").get_attribute("class")
 
     # Une constante : un indicateur, sans rôle à choisir.
     page.locator('.vd-pal[data-var="g4"]').click()
     expect(fiche(page, "vi-id")).to_have_value("afficheur2")
-    assert fiche_lue(page, "vi-global", "vi-role") == ["Une constante du projet : la fenêtre la montre, rien ne la change.", None]
+    assert fiche_lue(page, "vi-global", "vi-role") == ["Constante du projet", None] and pourquoi(page, "vi-global") == "La fenêtre la montre, rien ne la change."
     assert pose(page, "afficheur2").locator("output").first.inner_text() == "10"
 
     # Un booléen : en commande, un bouton — qui commute.
@@ -329,7 +331,8 @@ def test_la_vue_web_lie_des_globales(atelier):
     # Un élément sans variable, une commande, lié à « mesure » : la globale prend son rôle — et le diagramme l'écrit.
     page.locator('.vd-pal[data-kind="slider"]').click()
     expect(fiche(page, "vi-id")).to_have_value("glissiere1")
-    assert fiche_lue(page, "vi-loose") == ["Il est dessiné, et ne fait rien : liez-le à une variable du VI principal, ou à une variable globale du projet."]
+    assert fiche_lue(page, "vi-loose") == ["À lier à une variable"] and pourquoi(page, "vi-loose") == (
+        "Il est dessiné, et ne fait rien : liez-le à une variable du VI principal, ou à une variable globale du projet.")
     regle_la_vue(page, "vi-var", "g2")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
     page.locator(".dock-tabs button", has_text="Erreurs").click()
@@ -347,7 +350,7 @@ def test_la_vue_web_lie_des_globales(atelier):
     assert comptes == {"g1": "1", "g2": "1", "g3": "1", "g4": "1", "g5": "", "g6": ""}
     page.locator(".vd-sheet").click(position={"x": 400, "y": 300})          # un endroit vide : plus rien n'est choisi
     expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
-    assert choix_de(page, "vw-stop") == ["Le programme s'arrête", "« arrêt » passe à vrai"]
+    assert choix_de(page, "vw-stop") == ["Tout s'arrête", "« arrêt » à vrai"]
     regle_la_vue(page, "vw-stop", "g3")
     page.keyboard.press("Control+s")
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)

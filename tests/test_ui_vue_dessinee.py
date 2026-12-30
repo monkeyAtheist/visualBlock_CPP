@@ -500,7 +500,7 @@ def ouvre_la_vue(page, nom):
     ligne.click()
     expect(page.locator(".tab.active")).to_have_attribute("title", f"{nom} / Vue web")
     expect(page.locator(".vd-bar")).to_be_visible()
-    expect(page.locator("#inspector .insp-kind")).to_have_text(f"Vue « principale » du projet « {nom} »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text(f"Projet « {nom} »")
 
 
 def dessine_dans(srv, page, modele=VIDE, fichiers=None, nom="Compteur", vis=None, types=None):
@@ -558,6 +558,11 @@ def fiche_lue(page, *cles):
     """Ce que montrent des champs de la fiche, lus en une fois : leur valeur, la case cochée, ou leur texte."""
     return page.evaluate("""(cles) => cles.map((c) => { const e = document.querySelector(`#inspector [data-key="${c}"]`);
         return !e ? null : e.type === 'checkbox' ? e.checked : 'value' in e ? e.value : e.textContent; })""", list(cles))
+
+
+def pourquoi(page, cle):
+    """Ce qu'explique le « ? » d'une remarque de la fiche ; le même texte se lit au survol de la remarque."""
+    return fiche(page, cle).get_attribute("title")
 
 
 def familles(page):
@@ -619,10 +624,10 @@ def test_l_onglet_de_la_vue_web(atelier):
     assert vu["places"]["gain"][2] == 200 and vu["places"]["courbe"][2:] == [300, 100] and vu["places"]["cadre"][2:] == [480, 330] and vu["places"]["bloc"][2:] == [140, 60], vu
     assert vu["choisis"] == [] and not vu["modifie"]
     # La fiche de la vue.
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Vue « principale » du projet « Compteur »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Projet « Compteur »")
     assert fiche_lue(page, "vw-count", "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-end", "vw-stop", "vw-files") == [
-        "10 éléments, dont 6 liés à une variable.", "", "Compteur dessiné", "500", "380", "", "scale", "", "arreter", "ihm/principale : vue.ihm.json, logo.png, perso.css, perso.js."]
-    assert choix_de(page, "vw-mode") == ["Dessinée ici", "Écrite à la main (index.html)"] and choix_de(page, "vw-stop") == ["Le programme s'arrête", "« arrêter » passe à vrai"]
+        "10 éléments, 6 liés", "", "Compteur dessiné", "500", "380", "", "scale", "", "arreter", "ihm/principale : vue.ihm.json, logo.png, perso.css, perso.js."]
+    assert choix_de(page, "vw-mode") == ["Dessinée ici", "Écrite à la main (index.html)"] and choix_de(page, "vw-stop") == ["Tout s'arrête", "« arrêter » à vrai"]
     barre = lambda: page.locator(".vd-bar button[data-key]").evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.dataset.key)")  # noqa: E731
     assert barre() == ["vd-align", "vd-front", "vd-back"]
     # Un élément choisi : sa fiche.
@@ -656,7 +661,7 @@ def test_poser_et_lier_des_elements(atelier):
     feuille = page.locator(".vd-sheet")
     comptes = lambda: page.locator(".vd-pal[data-var]").evaluate_all("(l) => Object.fromEntries(l.map((e) => [e.dataset.var, e.querySelector('.pal-count')?.textContent ?? '']).filter(([, n]) => n))")  # noqa: E731
     assert page.locator(".vd-empty p").all_inner_texts() == ["La vue est vide.", "Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici."]
-    assert fiche_lue(page, "vw-count") == ["0 élément."] and fiche(page, "vd-all-empty").count() == 0
+    assert fiche_lue(page, "vw-count") == ["0 élément"] and fiche(page, "vd-all-empty").count() == 0
     assert page.locator('.vd-empty [data-key="vd-all-empty"]').inner_text() == "Poser les entrées et les sorties du VI principal"
     # Une variable, d'un clic.
     page.locator('.vd-pal[data-var="gain"]').click()
@@ -671,7 +676,14 @@ def test_poser_et_lier_des_elements(atelier):
     assert vu["places"]["voyant1"][:2] == [20, 80] and (vu["choisis"], vu["titre"], vu["sorte"]) == (["voyant1"], "Voyant", "Indicateur — sans variable")
     assert "loose" in pose(page, "voyant1").get_attribute("class")
     assert pose(page, "voyant1").get_attribute("title") == "Cet élément n'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche."
-    assert fiche_lue(page, "vi-loose", "vi-var", "vi-kind") == ["Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.", "", "led"]
+    assert fiche_lue(page, "vi-loose", "vi-var", "vi-kind") == ["À lier à une variable", "", "led"] and pourquoi(page, "vi-loose") == (
+        "Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.")
+    # Le « ? » d'une remarque dit la même chose, dans une bulle ; Échap la referme, et l'élément reste choisi.
+    page.locator('#inspector .insp-said:has([data-key="vi-loose"]) .ask').click()
+    expect(page.locator(".bubble")).to_have_text("Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.")
+    page.keyboard.press("Escape")
+    expect(page.locator(".bubble")).to_have_count(0)
+    assert choisis(page) == ["voyant1"]
     assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Afficheur de texte", "Arbre", "Liste", "Tableur",
                                          "Graphe déroulant", "Graphe", "Graphe XY"]
     # Lié par sa fiche à un nombre : un voyant n'y convient pas, il devient un afficheur.
@@ -759,7 +771,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     # Un cadre tiré sur le fond ; Maj+clic.
     f = box_of(page.locator(".vd-sheet"))
     glisse(page, f["x"] + 20, f["y"] + 20, 230, 160)
-    expect(fiche(page, "vw-count")).to_have_text("2 éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.")
+    expect(fiche(page, "vw-count")).to_have_text("2 éléments choisis")
+    assert pourquoi(page, "vw-count") == "Les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire."
     assert choisis(page) == ["gain", "pas"]
     pose(page, "tours").click(position={"x": 4, "y": 4}, modifiers=["Shift"])
     assert choisis(page) == ["gain", "pas", "tours"]
@@ -1083,10 +1096,9 @@ def test_la_fenetre_de_la_vue(atelier):
     fenetre_ = lambda: page.evaluate("""() => { const f = document.querySelector('.vd-window'), s = document.querySelector('.vd-stage');
         return [f.offsetWidth, f.offsetHeight, f.style.transform, s.offsetWidth, s.offsetHeight, document.querySelector('.vd-tag').textContent]; }""")  # noqa: E731
     assert fenetre_() == [640, 480, "", 640, 480, "Fenêtre du programme, 640 × 480"]
-    assert fiche_lue(page, "vw-count", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-end", "vw-stop") == ["4 éléments, dont 4 liés à une variable.", "", "640", "480", "", "", "", ""]
+    assert fiche_lue(page, "vw-count", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-end", "vw-stop") == ["4 éléments, 4 liés", "", "640", "480", "", "", "", ""]
     assert [choix_de(page, cle) for cle in ("vw-start", "vw-fit", "vw-end", "vw-stop")] == [
-        ["Fenêtre à cette taille", "Fenêtre agrandie", "Plein écran"], ["À sa taille", "À l'échelle de la fenêtre"], ["La fenêtre reste", "La fenêtre se ferme"],
-        ["Le programme s'arrête", "« arrêter » passe à vrai"]]
+        ["À cette taille", "Agrandie", "Plein écran"], ["À sa taille", "À l'échelle"], ["Reste ouverte", "Se ferme"], ["Tout s'arrête", "« arrêter » à vrai"]]
     regle(page, "vw-title", "  Banc 2 ")
     regle(page, "vw-w", "905")
     regle(page, "vw-h", "12")                                                              # trop peu : quatre-vingts pixels au moins
@@ -1196,7 +1208,7 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     assert vu["places"]["libelle1"][:2] == [20, 180] and (vu["titre"], vu["sorte"]) == ("Texte", "Décor de la vue")
     assert fiche_lue(page, "vi-text", "vi-size", "vi-bold", "vi-align", "vi-color", "vi-var", "vi-kind") == ["Texte", "", "", "", "", None, None]
     assert [choix_de(page, cle) for cle in ("vi-bold", "vi-align", "vi-color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"],
-                                                                                    ["Celle de la fenêtre", "Vert", "Rouge", "Orange", "Bleu", "Autre…"]]
+                                                                                    ["D'office", "Vert", "Rouge", "Orange", "Bleu", "Autre…"]]
     regle(page, "vi-text", "Mesures\ndu banc")
     regle(page, "vi-size", "22")
     regle(page, "vi-bold", "0")
@@ -1757,7 +1769,8 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / Vue web")
     expect(fiche(page, "vi-id")).to_have_value("v")
     assert choisis(page) == ["v"] and canevas(page)["sorte"] == "Commande — sans variable"
-    assert fiche_lue(page, "vi-missing", "vi-var") == ["Le VI principal n'a pas de variable « vitesse » à montrer : choisissez-en une autre, ou retirez l'élément.", "vitesse"]
+    assert fiche_lue(page, "vi-missing", "vi-var") == ["Variable « vitesse » introuvable", "vitesse"]
+    assert pourquoi(page, "vi-missing") == "Le VI principal n'en a pas de ce nom : choisissez-en une autre, ou retirez l'élément."
     assert choix_de(page, "vi-var")[-1] == "vitesse (absente du VI principal)"
     # Corriger retire la ligne : une variable qui existe.
     regle(page, "vi-var", "tours")
@@ -1767,8 +1780,8 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     # La forme qui ne convient pas : l'élément est dessiné sous la forme d'office, et on la garde d'un bouton.
     page.locator(".diag", has_text="« t »").click()
     expect(fiche(page, "vi-id")).to_have_value("t")
-    assert fiche_lue(page, "vi-kind", "vi-unfit") == [
-        "field", "Le modèle demande la forme « Glissière », qui ne convient pas à cette variable : l'élément prend la forme « Afficheur ». Gardez-la, ou choisissez-en une autre ci-dessus."]
+    assert fiche_lue(page, "vi-kind", "vi-unfit") == ["field", "« Glissière » ne convient pas ici"] and pourquoi(page, "vi-unfit") == (
+        "Le modèle demande cette forme, qui ne convient pas à la variable : l'élément prend la forme « Afficheur ». Gardez-la, ou choisissez-en une autre ci-dessus.")
     assert choix_de(page, "vi-kind") == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
     assert fiche(page, "vi-keep").inner_text() == "Garder la forme « Afficheur »"
     fiche(page, "vi-keep").click()
@@ -1811,7 +1824,7 @@ def test_une_variable_partie_ne_cede_pas_son_element(atelier):
         page.keyboard.press("Delete")
         expect(page.locator(f'.node.k-var[data-id="{node}"]')).to_have_count(0)
 
-    manque = ["Le VI principal n'a pas de variable « v2 » à montrer : choisissez-en une autre, ou retirez l'élément.", "v2"]
+    manque = ["Variable « v2 » introuvable", "v2"]
     au_diagramme(lambda: retire("n2"))
     expect(erreurs).to_have_text([perdue])
     assert fiche_lue(page, "vi-missing", "vi-var") == manque
@@ -2010,12 +2023,12 @@ def test_l_aide_dit_comment_dessiner_la_vue(atelier):
     expect(aide).to_be_visible()
     expect(aide.locator(".help-title")).to_have_text("Vue web")
     for texte in ("L'onglet « Vue web »", "Poser une variable", "« Poser les entrées et les sorties »", "Poser une forme", "Le décor", "un bloc de HTML", "au pas de la grille",
-                  "La fiche d'un élément", "La fiche de la vue", "« À l'échelle de la fenêtre »", "Ctrl+Z, Ctrl+Y, Ctrl+S", "avant même qu'elle soit enregistrée", "perso.css", "perso.js",
+                  "La fiche d'un élément", "La fiche de la vue", "« Contenu », « À l'échelle »", "Ctrl+Z, Ctrl+Y, Ctrl+S", "avant même qu'elle soit enregistrée", "perso.css", "perso.js",
                   "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee", "« Dessin », « Style », « Script »", "Ctrl+Espace propose ce que la vue a",
                   "aucun script n'y tourne", "rien ne s'y charge d'ailleurs que de ce dossier", "« Thème », dans la fiche de la vue", "« Comme le système »",
                   ':root[data-theme="dark"] { --paper: #101820; }', "le sous-onglet « Page »", "filaire-theme", "« theme »",
-                  "« + Créer une variable… »", "une écriture pour un indicateur, une lecture pour une commande", "« Répartir en largeur », « Répartir en hauteur »",
-                  "le même vide entre deux voisins", "L'ordre de tabulation", "« Tabulation », dans la barre, les donne au clic", "un cadre après l'autre",
+                  "« Créer une variable »", "une écriture pour un indicateur, une lecture pour une commande", "« Répartir en largeur », « Répartir en hauteur »",
+                  "le même vide entre deux voisins", "L'ordre de tabulation", "« Ordre de tabulation », dans la barre, les donne au clic", "un cadre après l'autre",
                   "son rang de tabulation", "« tab »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     # Ce qui s'écrit tel quel — un nom de fichier, une ligne de code — est en chasse fixe, dans une ligne comme dans un paragraphe.

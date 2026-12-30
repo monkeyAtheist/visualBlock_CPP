@@ -4,9 +4,9 @@
 // dans l'autre, en retirer. Le dessin est dans tree.js, et ses règles : chaque nom ne sert qu'une fois dans l'arbre, c'est
 // celui que reçoit le diagramme.
 
-import { h } from './util.js';
 import { toast } from './dialogs.js';
-import { field, textInput, select } from './fields.js';
+import { field, textInput, select, remark, listTools } from './fields.js';
+import { barGroup, barButton } from './bar.js';
 import { isItemName } from './doc.js';
 import { TREE_LINES, TREE_DEPTH, branchesOf, branchTitle } from './tree.js';
 
@@ -130,11 +130,9 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet }) {
   };
 
   const pad = (level) => '\u00a0\u00a0\u00a0\u00a0'.repeat(level - 1);
-  const said = now.length ? `${now.length} branche${now.length > 1 ? 's' : ''}, sur ${TREE_DEPTH} étages au plus. ${sheet} cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle.`
-    : 'Il n\'a aucune branche : « + Branche » en ajoute une.';
-  const button = (key, text, title, off, onclick, cls = null) => h('button', { type: 'button', class: cls, 'data-key': `${p}-${key}`, title, disabled: off ? true : null, onclick }, text);
   return [
-    h('p', { class: 'insp-hint', 'data-key': `${p}-count` }, said),
+    now.length ? remark(`${p}-count`, `${now.length} branche${now.length > 1 ? 's' : ''}`, `Sur ${TREE_DEPTH} étages au plus. ${sheet} cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle.`)
+      : remark(`${p}-count`, 'Aucune branche'),
     at ? field('Branche', select(`${p}-at`, b.id, now.map((x) => [x.b.id, pad(x.level) + branchTitle(x.b)]), (v) => {
       pick(v);
       again();
@@ -147,14 +145,15 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet }) {
       'Grisée, elle se voit et ne se choisit pas ; celles qu\'elle contient, si.') : null,
     at && b.items.length && it.props?.unfolded !== true ? field('Ouverte au départ', select(`${p}-open`, b.open === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => change({ open: v === '1' })),
       'Les branches qu\'elle contient se voient dès l\'ouverture de la fenêtre.') : null,
-    h('div', { class: 'insp-actions' },
-      button('add', '+ Branche', 'Ajouter une branche après celle-ci, au même étage', false, () => add(false)),
-      button('child', '+ Sous-branche', 'Ajouter une branche dans celle-ci', !at, () => add(true)),
-      button('del', 'Supprimer', 'Retirer cette branche, et celles qu\'elle contient', !at, remove, 'danger')),
-    h('div', { class: 'insp-actions' },
-      button('up', 'Monter', 'Déplacer cette branche vers le haut, parmi ses voisines', !at || !at.k, () => move(-1)),
-      button('down', 'Descendre', 'Déplacer cette branche vers le bas, parmi ses voisines', !at || at.k === at.list.length - 1, () => move(1)),
-      button('in', 'Ranger dedans', 'La ranger dans la branche au-dessus d\'elle', !at || !at.k, indent),
-      button('out', 'Sortir', 'La sortir de la branche qui la contient', !at?.up, outdent)),
+    listTools(
+      barGroup('Ajouter',
+        barButton(`${p}-add`, 'Branche', { icon: 'add', text: true, title: 'en ajouter une après celle-ci, au même étage', onclick: () => add(false) }),
+        barButton(`${p}-child`, 'Sous-branche', { icon: 'add', text: true, off: !at, title: 'en ajouter une dans celle-ci', onclick: () => add(true) })),
+      barGroup('Déplacer',
+        barButton(`${p}-up`, 'Monter', { icon: 'up', off: !at || !at.k, title: 'cette branche, parmi ses voisines', onclick: () => move(-1) }),
+        barButton(`${p}-down`, 'Descendre', { icon: 'down', off: !at || at.k === at.list.length - 1, title: 'cette branche, parmi ses voisines', onclick: () => move(1) }),
+        barButton(`${p}-in`, 'Ranger dedans', { icon: 'indent', off: !at || !at.k, title: 'dans la branche au-dessus d\'elle', onclick: indent }),
+        barButton(`${p}-out`, 'Sortir', { icon: 'outdent', off: !at?.up, title: 'de la branche qui la contient', onclick: outdent })),
+      barGroup('Retirer', barButton(`${p}-del`, 'Supprimer', { icon: 'trash', danger: true, off: !at, title: 'cette branche, et celles qu\'elle contient', onclick: remove }))),
   ];
 }

@@ -30,11 +30,14 @@ export function barGroup(label, ...tools) {
 //   text    vrai : son nom à côté du pictogramme ; une chaîne : ce nom-là, plus court que celui du survol
 //   title   ce qu'il fait, au survol, sous son nom ; hint : son raccourci
 //   on      un bouton à deux états : enfoncé ou non ; menu : il ouvre un menu (onclick le montre), un chevron le dit
-export function barButton(key, label, { id = null, icon: name = '', text = false, title = '', hint = '', off = false, on = null, menu = false, primary = false, onclick } = {}) {
+//   danger  il retire quelque chose
+export function barButton(key, label, {
+  id = null, icon: name = '', text = false, title = '', hint = '', off = false, on = null, menu = false, primary = false, danger = false, onclick,
+} = {}) {
   const written = text === true || !name ? label : text;
   const said = label + (hint ? ` (${hint})` : '');
   return h('button', {
-    type: 'button', id, class: 'tb' + (name && !written ? ' ic' : '') + (primary ? ' primary' : '') + (on ? ' on' : '') + (menu ? ' has-menu' : ''),
+    type: 'button', id, class: 'tb' + (name && !written ? ' ic' : '') + (primary ? ' primary' : '') + (on ? ' on' : '') + (menu ? ' has-menu' : '') + (danger ? ' danger' : ''),
     'data-key': key, title: title ? `${said} : ${title}` : said, 'aria-label': written ? null : label,
     'aria-pressed': on === null ? null : String(!!on), 'aria-haspopup': menu ? 'menu' : null, disabled: off ? true : null, onclick,
   }, name ? icon(name) : null, written ? h('span', {}, written) : null, menu ? icon('caret', 10) : null);

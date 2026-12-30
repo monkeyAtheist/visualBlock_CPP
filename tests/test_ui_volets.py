@@ -328,7 +328,7 @@ def test_poser_les_variables_du_vi(app):
     expect(item(page, "a")).to_have_count(1)
     # Retirée de la face-avant, une sortie y est cachée ; la palette la remet.
     ligne("somme").click()
-    page.locator("#inspector button", has_text="Retirer de la face-avant").click()
+    page.locator('#inspector [data-key="fa-del"]').click()
     expect(item(page, "somme")).to_have_count(0)
     expect(dessus).to_have_text(["a", "b", "gain", "trace"])
     ligne("somme").click()
@@ -376,6 +376,42 @@ def test_poser_une_variable_globale_et_les_decors(app):
     vi = saved_vi(srv, "Pose", "Main")
     assert sorted(x["kind"] for x in vi["panel"]["items"] if "kind" in x) == ["frame", "menu", "panel", "tabs", "text"]
     assert next(x for x in vi["panel"]["items"] if x.get("global") == "g1").get("role") is None
+
+
+def test_ce_qu_on_prend_dans_la_palette_repond_au_clavier(app):
+    """Ce qu'un clic dans la palette pose, ou choisit s'il y est déjà, prend le clavier : les flèches le déplacent, Suppr le
+    retire. Sur une face-avant comme sur une vue web."""
+    srv, page = app
+    simple(srv, page)
+    choisi = page.locator(".face-item.selected")
+
+    def pousse_et_retire(reste):
+        expect(choisi).to_have_count(1)
+        avant, la = choisi.get_attribute("style"), box_of(choisi)
+        page.keyboard.press("ArrowRight")
+        expect(choisi).not_to_have_attribute("style", avant)
+        ici = box_of(choisi)
+        assert ici["x"] > la["x"] and abs(ici["y"] - la["y"]) < 1, (la, ici)
+        page.keyboard.press("Delete")
+        expect(page.locator(".face-item")).to_have_count(reste)
+
+    pal(page, "slider", "control").click()
+    expect(page.locator(".face-item")).to_have_count(4)
+    pousse_et_retire(3)
+    page.locator(".vd-pal[data-var]", has=page.get_by_text("b", exact=True)).click()
+    expect(item(page, "b")).to_have_class(re.compile(r"\bselected\b"))
+    pousse_et_retire(2)
+
+    unfold(page, "DemoVueEcrans")
+    page.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
+    expect(page.locator(".vd-sheet .vue-item").first).to_be_visible()
+    combien = page.locator(".face-item").count()
+    pal(page, "slider", "control").click()
+    expect(page.locator(".face-item")).to_have_count(combien + 1)
+    pousse_et_retire(combien)
+    page.locator(".vd-pal.vd-used").first.click()                              # une vue montre une variable autant de fois qu'on veut
+    expect(page.locator(".face-item")).to_have_count(combien + 1)
+    pousse_et_retire(combien)
 
 
 def test_toutes_les_formes_posees_se_compilent(app):
