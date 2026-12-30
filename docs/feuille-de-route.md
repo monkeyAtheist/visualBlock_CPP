@@ -22,7 +22,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
 | 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
-| 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
+| 8 | Code textuel | presque (0.10, 0.31, fichiers libres, puis projets sans diagramme, éditeur de code et bibliothèques) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
 | 10 | Application sans navigateur | faite pour l'éditeur (0.13) ; pour un programme à vue dessinée, par sa fenêtre de bureau (28 décembre : lot 6) | la vue web du système, pour la face-avant et une page écrite à la main : voir lot 2 |
 | 11 | Image et son | faite (0.50 à 0.52) | — |
@@ -526,11 +526,18 @@ la vue graphique doit pouvoir servir d'aide au codage textuel.
 - **Fait** (26 décembre, après la 0.62.0) : des fichiers `.c`, `.cpp` et `.h` libres dans le dossier `code/`, ouverts dans des
   onglets, compilés avec le projet ; ils appellent les VI, et chaque fonction déclarée dans un en-tête est un bloc
   (`src/codefiles.cpp`, `web/js/filepage.js`, exemple `DemoFichiers`).
-- La suite de ces blocs : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les surcharges,
-  les sous-dossiers de `code/` ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets.
-- Un projet dont le point d'entrée est un `main.cpp` écrit à la main.
-- Son extension VS Code « CPM » (une bibliothèque des fonctions du langage et de leurs prototypes) : un panneau
-  de référence d'où l'on insère dans le code. Son contenu est à lui demander.
+- **Fait** (30 décembre, après la 0.62.0), à sa demande de 17 h 04 et sur sa carte de 17 h 26 (`docs/code-textuel.md`) : un
+  projet sans diagramme, dont le point d'entrée est un `main` écrit à la main ; les sous-dossiers de `code/` ; un éditeur de
+  code complet pour ces fichiers ; de son extension VS Code « CPM », l'explorateur de bibliothèques et les aides à l'écriture.
+- Reste, si l'usage le demande :
+  - la suite des blocs d'un en-tête : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les
+    surcharges ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets ;
+  - le pas à pas et les points d'arrêt dans un fichier : la marge sait porter une marque par ligne et dire celle qu'on clique
+    (`onMark`, `web/js/codeview.js`) ; il manque un débogueur derrière — `gdb`, qui vient avec MinGW-w64, est le candidat ;
+  - mettre en forme un fichier entier ; les fautes pendant la frappe, par le compilateur (`-fsyntax-only`) ;
+  - de CPM : les deux concepteurs (tables de vérité et machines à états ; filtres numériques) et les modules, qu'il a laissés de
+    côté ; les fiches de SDL, d'OpenCV et de Windows, qui n'étaient pas dans son zip.
+- À lui demander : si les textes des fiches, en anglais, doivent passer en français.
 
 ### Lot 9 — le confort de l'éditeur
 

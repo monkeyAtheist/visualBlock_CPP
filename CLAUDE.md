@@ -129,6 +129,7 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Pourquoi tel choix ? | `docs/architecture.md` § 12, « Ce que la 0.xx a tranché » |
 | Qu'a demandé l'utilisateur pour la face-avant, pour la vue web, pour la fenêtre de bureau ? | `docs/face-avant.md` |
 | Comment est faite la fenêtre de bureau d'une vue, d'où viennent ses bibliothèques ? | `docs/architecture.md` § 7 et § 8, « La fenêtre de bureau » ; `tiers/LISEZ-MOI.md` |
+| Qu'a-t-il demandé et choisi pour les projets sans diagramme, l'éditeur de code, les bibliothèques ? | `docs/code-textuel.md` |
 | Qu'a-t-il demandé et choisi pour l'interface de l'éditeur (thème, menus, paramètres) ? | `docs/interface.md` |
 | Qu'a-t-il demandé pour les options d'un projet et le programme cible d'une DLL ? | `docs/options-projet.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |

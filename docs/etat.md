@@ -38,7 +38,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   héritage, interfaces, surcharge, virtuel) ; macros ; nœud de code C++.
 - **Le code textuel** (après la 0.62.0, pas encore dans une version livrée) : des fichiers `.c`, `.cpp` et `.h` libres dans `code/`,
   édités dans des onglets, compilés avec le projet ; les fonctions de leurs en-têtes sont des blocs (`DemoFichiers`).
-  Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni avec MSVC.
+  Et des projets sans aucun diagramme, en C ou en C++, avec leur propre `main` (`DemoTextuel`) ; un éditeur de code
+  complet pour ces fichiers ; l'explorateur de bibliothèques et les aides à l'écriture de son application CPM.
+  Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni dans Edge, ni avec MSVC.
 - **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
   dictionnaires, références (files, verrous, liaisons, objets…), image, son.
 - **Les 529 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
@@ -2345,6 +2347,26 @@ peut s'ajouter ensuite, à côté ou à la place (`docs/architecture.md` § 12, 
 Ce qui n'est pas fait : le même bouton dans la fenêtre d'un programme compilé, et les blocs « Choisir un fichier » — c'est
 le lot 3 de `docs/feuille-de-route.md`, auquel ce navigateur peut servir ; les variables globales.
 
+## Après la 0.62, pas encore dans une version : les projets sans diagramme et l'éditeur de code
+
+Demandés le 30 décembre, à 17 h 04 (temps universel) : « pouvoir faire un projet C/C++ de manière purement textuel (IDE
+classique) dans lequel on pourrait introduire differents outils d'aides comme un explorateur de bibliotheque C/C++ ». Sa
+carte de 17 h 26 choisit, de son application CPM, « Les aides à l'écriture du code ». `docs/code-textuel.md` garde sa
+demande, son choix, ce qui est fait et les huit décisions prises sans lui ; comment c'est fait : `docs/architecture.md`
+§ 4, « Un projet textuel », § 7, et § 9, « Un fichier de code ». Fait sur une branche, sans changer le numéro de version
+ni le format des VI ; `project.json` d'un projet textuel est au format 3.
+
+- Le cœur : `src/textproject.cpp` (la sorte de projet), `src/codefiles.cpp` (les sous-dossiers, le `main` et les symboles
+  cherchés dans le texte), `src/snippets.cpp` (les extraits de l'utilisateur) ; `Command::env`, les variables de plus d'un
+  programme lancé.
+- L'éditeur : vingt et un modules de plus, dont neuf sans DOM, essayés sous Node (`tests/code.test.mjs`), et les fiches de
+  `web/bib/`, refaites par `tools/bibliotheques.py`.
+- L'exemple `DemoTextuel` ; trois sujets d'aide ; huit suites d'essais.
+
+**Trouvé au passage, et corrigé** : sans Débogage, une erreur de l'éditeur de liens de MinGW-w64 ne menait pas à sa ligne,
+dans un projet textuel comme dans un projet à diagrammes ; l'environnement d'un programme lancé pouvait porter deux fois la
+même variable (`tests/test_processus.py`).
+
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 
 Demandée le 26 décembre 2026 : « il serait bien également d'améliorer l'interface de l'application (prévoir un dark mode, un
@@ -2365,7 +2387,7 @@ aucun échec, 1 sauté (il lui faut un écran virtuel et `openbox`, absents de l
 `tests/test_ui_interface.py`, 21 essais alors : le thème clair à ses valeurs d'avant, les contrastes du sombre, aucune couleur
 écrite hors des deux palettes, les préférences retenues et refusées, les menus à la souris et au clavier, la barre d'état,
 les panneaux, les paramètres, sept tailles de fenêtre. `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`,
-les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq essais node, et l'outil compilé pour Windows par
+les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq essais node d'alors, et l'outil compilé pour Windows par
 MinGW-w64 13 (croisé) — compilé, non exécuté. Les ressources ré-embarquées : `tests/test_embedded.py`, et quatre suites sur
 le binaire autonome (`FILAIRE_DEV=0`). Les 45 captures du mode d'emploi sont refaites ; les 40 de la 0.62 ont
 été comparées aux anciennes point par point, et les quinze qui s'en écartent de plus de 0,25 % regardées une à une.
@@ -2421,7 +2443,8 @@ et un PC Intel) — ce qu'il a rapporté :
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
-un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/`.
+un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/` ; depuis le 30, un projet textuel
+et sa DLL, créés, compilés et lancés depuis l'éditeur de l'outil qui y tourne.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
@@ -2471,6 +2494,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   20 h 45, par carte). Il n'a rien dit du reste : ni des premiers événements, ni de la place du nœud « Propriétés ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
+- Un projet C ou C++ sans diagramme, « IDE classique », et l'explorateur de bibliothèques de son application CPM (30
+  décembre, 17 h 04). Du reste de CPM, « Les aides à l'écriture du code » (17 h 26, par carte) ; pas, pour l'instant, ses deux
+  concepteurs (tables de vérité et machines à états ; filtres numériques) ni ses modules (UART, sockets, CAN…).
 - Un projet qui produit une DLL peut nommer un programme cible et sa ligne de commande, « comme dans CPM », son extension de VS
   Code ; le menu et les options de build de CPM servent de modèle à ceux de Filaire (30 décembre, 17 h 04).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
@@ -2623,6 +2649,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **L'interface de l'éditeur** (26 décembre) : il l'a choisie sur des captures prises sous Linux. À constater chez lui, dans
   la fenêtre d'Edge : le thème sombre, « Comme le système », la police technique sur fond sombre. Et une règle prise sans
   lui, à lui dire : la fenêtre d'un programme à IHM reste claire, quel que soit le thème de l'éditeur.
+- **Les projets textuels et l'éditeur de code** (30 décembre) : ce qu'il en dira à l'usage. Les huit décisions prises sans
+  lui, et ce qui lui reste à dire — les concepteurs et les modules de CPM, la traduction des fiches, le pas à pas, la mise en
+  forme d'un fichier —, sont à la fin de `docs/code-textuel.md`.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
@@ -2734,7 +2763,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
   essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (54
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (57
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au
@@ -2881,6 +2910,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 | `docs/feuille-de-route.md` | les lots à venir et leur contenu |
 | `docs/options-projet.md` | les options d'un projet et le programme cible d'une DLL : ce que l'utilisateur a demandé, ce que fait CPM, ce qui est décidé |
 | `docs/face-avant.md` | la face-avant, la vue web et sa fenêtre de bureau : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `docs/code-textuel.md` | les projets sans diagramme, l'éditeur de code, les outils repris de CPM : ce qu'il a demandé, choisi, et ce qui a été décidé sans lui |
 | `tiers/LISEZ-MOI.md` | les bibliothèques tierces de la fenêtre de bureau : d'où elles viennent, leurs versions, comment les refaire |
 | `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |
 | `tools/README.md` | vérifier et empaqueter une version |

@@ -808,7 +808,7 @@ export function renderTree() {
     },
     h('span', { class: 'twisty' }, open ? '▾' : '▸'),
     h('span', { class: 'tree-name' }, p.name),
-    text ? h('span', { class: 'tree-tag', title: 'Projet textuel : des fichiers, sans diagramme' }, p.files.some((f) => f.kind === 'cpp') || !p.files.some((f) => f.kind === 'c') ? 'C++' : 'C') : null,
+    text ? h('span', { class: 'tree-kind', title: 'Projet textuel : des fichiers, sans diagramme' }, p.files.some((f) => f.kind === 'cpp') || !p.files.some((f) => f.kind === 'c') ? 'C++' : 'C') : null,
     isActive ? h('span', { class: 'tree-tag' }, 'actif') : null,
     h('button', {
       class: 'row-action new-vi',

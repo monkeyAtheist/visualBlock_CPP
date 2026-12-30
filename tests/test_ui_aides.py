@@ -315,10 +315,17 @@ def test_un_nombre(page):
     expect(fiche(page, "aid-number-bad")).to_have_text("Ne tient pas sur 8 bits : il en reste 44.")
     fiche(page, "aid-number").fill("0xF0 |")
     expect(fiche(page, "aid-number-bad")).to_have_text("Le calcul n'est pas fini.")
-    # Les flèches vont d'un bit à l'autre.
+    # Les flèches vont d'un bit à l'autre ; la fiche redessinée (ici, par l'enregistrement du fichier) rend la main au même.
     page.locator(".aid-bits > button").first.focus()
     page.keyboard.press("ArrowRight")
-    assert page.evaluate("() => document.activeElement.getAttribute('aria-label')") == "Bit 6"
+    expect(page.locator("#inspector :focus")).to_have_attribute("aria-label", "Bit 6")
+    page.evaluate("() => { document.querySelector('.aid-bits').dataset.avant = 'oui'; }")
+    page.keyboard.press("Control+s")
+    expect(page.locator('.aid-bits[data-avant]')).to_have_count(0)
+    expect(page.locator("#inspector :focus")).to_have_attribute("aria-label", "Bit 6")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#inspector :focus")).to_have_attribute("aria-label", "Bit 7")
+    assert page.locator('.aid-bits > button[tabindex="0"]').count() == 1
 
 
 def test_des_caracteres(page):

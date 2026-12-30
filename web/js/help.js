@@ -542,7 +542,7 @@ const TOPICS = [
     ],
     rows: [
       ['« Nouveau projet… », « C++ » ou « C »', 'crée le projet et sa première source ; « Ce qu\'il produit » : un programme, une DLL ou une bibliothèque statique, que « Sortie », au menu du projet, change ensuite'],
-      ['Clic droit sur le projet, sur un dossier', '« Nouveau fichier C/C++… », « Nouveau dossier… », « Ajouter des fichiers C/C++… » ; « Ajouter un dossier existant… » copie un code que vous avez déjà, ses sous-dossiers compris, sans ce qu\'une compilation y a laissé'],
+      ['Clic droit sur le projet, « Ajouter »', 'un fichier C/C++, un dossier, neufs ou existants (un dossier de l\'arbre a les mêmes) ; « Dossier existant… » copie un code que vous avez déjà, ses sous-dossiers compris, sans ce qu\'une compilation y a laissé'],
       ['« Modèle », dans « Nouveau fichier »', 'un en-tête et sa source, une classe, un main, un WinMain, un DllMain, ou l\'un de vos extraits ; un nom comme « capteurs/sonde.cpp » le range dans son dossier'],
       ['Glisser un fichier, un dossier', 'le range ailleurs ; « Renommer… » accepte aussi un chemin. Les `#include` qui le citent restent à corriger'],
       ['Les `#include` entre vos fichiers', 'un en-tête se trouve par son nom, d\'où qu\'on l\'inclue : chaque dossier qui en contient un est donné au compilateur'],

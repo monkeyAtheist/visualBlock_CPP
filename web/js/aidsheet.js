@@ -103,7 +103,7 @@ let aim = null;
 on('file-caret', ({ page }) => page === activePage() && aim?.());
 
 const button = (key, label, onclick, primary = false) => h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), 'data-key': key, onclick }, label);
-const copyButton = (label, text) => h('button', { type: 'button', class: 'tb ic', title: 'Copier', 'aria-label': `Copier : ${label}`, onclick: () => copy(text()) }, icon('copy', 13));
+const copyButton = (key, label, text) => h('button', { type: 'button', class: 'tb ic', 'data-key': key, title: 'Copier', 'aria-label': `Copier : ${label}`, onclick: () => copy(text()) }, icon('copy', 13));
 
 const line = (key, value, { rows = 0, placeholder = '' } = {}) => {
   const el = h(rows ? 'textarea' : 'input', { class: 'field bib-code', 'data-key': key, spellcheck: 'false', autocomplete: 'off', rows: rows || null, placeholder: placeholder || null });
@@ -118,22 +118,23 @@ const say = (el, text, warn = false) => {
   el.classList.toggle('warn', warn);
 };
 
-// Une grille de petits boutons : un seul arrêt de Tab, les flèches vont de l'un à l'autre.
+// Une grille de petits boutons : un seul arrêt de Tab, les flèches vont de l'un à l'autre. Rend ce qui est à refaire quand ses
+// boutons ont changé. Chacun a sa clé (data-key) : la fiche redessinée lui rend la main.
 function arrows(grid, columns) {
-  const all = [...grid.querySelectorAll('button')];
-  all.forEach((b, k) => {
-    b.tabIndex = k ? -1 : 0;
+  const all = () => [...grid.querySelectorAll('button')];
+  const only = (stop) => all().forEach((b) => {
+    b.tabIndex = b === stop ? 0 : -1;
   });
+  grid.addEventListener('focusin', (e) => only(e.target));
   grid.addEventListener('keydown', (e) => {
-    const at = all.indexOf(e.target);
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
-    const next = by && all[at + by];
+    const list = all();
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns(), ArrowDown: columns() }[e.key];
+    const next = by && list.includes(e.target) && list[list.indexOf(e.target) + by];
     if (!next || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
-    e.target.tabIndex = -1;
-    next.tabIndex = 0;
     next.focus();
   });
+  return () => only(all()[0]);
 }
 
 // --- Une couleur ------------------------------------------------------------------------------------------------
@@ -194,9 +195,10 @@ function colorSheet(root, page) {
     redraw();
   });
   const list = h('div', { class: 'aid-swatches', role: 'group', 'aria-label': 'Couleurs toutes prêtes' });
+  const drawn = arrows(list, () => 8);
   function swatches() {
-    list.replaceChildren(...[...PRESETS, ...recent].map((c) => h('button', {
-      type: 'button', title: c, 'aria-label': c, style: { background: c },
+    list.replaceChildren(...[...PRESETS, ...recent].map((c, k) => h('button', {
+      type: 'button', 'data-key': `aid-swatch-${k}`, title: c, 'aria-label': c, style: { background: c },
       onclick: () => {
         const { r, g, b, a } = readColor(c);
         Object.assign(color, { r, g, b, a });
@@ -204,7 +206,7 @@ function colorSheet(root, page) {
         redraw();
       },
     })));
-    arrows(list, 8);
+    drawn();
   }
   swatches();
   aim = () => {
@@ -259,18 +261,19 @@ function numberSheet(root, page) {
     say(bad, need && need <= number.bits ? '' : `Ne tient pas sur ${number.bits} bits : il en reste ${number.signed ? BigInt.asIntN(number.bits, value) : kept}.`, true);
     drawBits(kept);
     forms.replaceChildren(...numberForms(value, { bits: number.bits, signed: number.signed, marks }).map((f) => h('div', { class: 'aid-form', 'data-key': `aid-form-${f.id}` },
-      h('button', { type: 'button', class: 'aid-value', onclick: () => write(page, 'number', f.text) }, h('span', { class: 'aid-label' }, f.label), h('code', {}, breakable(f.text))),
-      copyButton(f.label, () => f.text))));
+      h('button', { type: 'button', class: 'aid-value', 'data-key': `aid-put-${f.id}`, onclick: () => write(page, 'number', f.text) }, h('span', { class: 'aid-label' }, f.label), h('code', {}, breakable(f.text))),
+      copyButton(`aid-copy-${f.id}`, f.label, () => f.text))));
   };
   // Les bits, seize par rangée, de quatre en quatre ; un clic en change un.
   let drawnBits = 0;
+  const drawn = arrows(grid, () => 16);
   const drawBits = (now) => {
     if (drawnBits !== number.bits) {
       drawnBits = number.bits;
       grid.replaceChildren(...Array.from({ length: number.bits }, (_, k) => {
         const rank = number.bits - 1 - k;
         return h('button', {
-          type: 'button', class: rank % 4 === 0 ? 'edge' : null, title: `Bit ${rank} : ${1n << BigInt(rank)}`, 'aria-label': `Bit ${rank}`,
+          type: 'button', class: rank % 4 === 0 ? 'edge' : null, 'data-key': `aid-bit-${rank}`, title: `Bit ${rank} : ${1n << BigInt(rank)}`, 'aria-label': `Bit ${rank}`,
           onclick: () => {
             const next = BigInt.asUintN(number.bits, value) ^ (1n << BigInt(rank));
             number.text = text.value = '0x' + next.toString(16).toUpperCase().padStart(number.bits / 4, '0');
@@ -278,7 +281,7 @@ function numberSheet(root, page) {
           },
         });
       }));
-      arrows(grid, 16);
+      drawn();
     }
     const bits = bitText(now, number.bits);
     [...grid.children].forEach((b, k) => {
@@ -368,10 +371,11 @@ function charsSheet(root, page) {
     write(page, 'chars', !inside ? row.text : row.code > 126 ? row.shown || row.text.slice(1, -1) : row.text === "'\\''" ? "'" : row.shown === '"' ? '\\"' : row.text.slice(1, -1));
   };
   const cell = (row, wide) => h('button', {
-    type: 'button', class: wide ? 'wide' : null, title: [row.name, row.dec, row.hex, row.text].filter(Boolean).join(' · '), 'aria-label': [row.shown || row.name, row.dec].join(', '),
+    type: 'button', class: wide ? 'wide' : null, 'data-key': `aid-char-${row.dec}`, title: [row.name, row.dec, row.hex, row.text].filter(Boolean).join(' · '), 'aria-label': [row.shown || row.name, row.dec].join(', '),
     onclick: () => put1(row), onpointerenter: () => tell(row), onfocus: () => tell(row),
   }, wide ? [h('code', {}, row.shown || '·'), h('span', { class: 'aid-label' }, row.name), h('code', {}, row.dec), h('code', {}, row.hex)] : row.shown || h('span', { class: 'aid-control' }, row.hex.slice(2)));
   const tell = (row) => facts.replaceChildren(h('code', {}, row.text), h('code', {}, row.dec), h('code', {}, row.hex), h('span', {}, row.name));
+  const drawn = arrows(table, () => (chars.find.trim() ? 1 : 12));
   const drawTable = () => {
     const rows = characterTable(chars.more);
     const kept = searchCharacters(rows, chars.find);
@@ -379,7 +383,7 @@ function charsSheet(root, page) {
     table.className = 'aid-table' + (wide ? ' found' : '');
     table.replaceChildren(...(kept.length ? kept.map((r) => cell(r, wide)) : [h('div', { class: 'insp-hint' }, 'Aucun caractère de ce nom.')]));
     facts.hidden = wide;
-    arrows(table, wide ? 1 : 12);
+    drawn();
   };
   tell({ text: '\'A\'', dec: '65', hex: '0x41', name: '' });
   find.addEventListener('input', () => {
