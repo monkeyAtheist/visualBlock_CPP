@@ -109,6 +109,9 @@ std::vector<std::string> splitArguments(const std::string& line);
 // n'existe pas reste telle quelle ; missing, s'il est donné, reçoit son nom.
 using Variables = std::vector<std::pair<std::string, std::string>>;
 std::string expandVariables(const std::string& text, const Variables& more, std::vector<std::string>* missing = nullptr);
+// Une commande, telle que l'interpréteur du système la lit : les deux écritures y valent partout, et deviennent la sienne,
+// %NOM% pour cmd, ${NOM} pour sh. C'est lui qui met les valeurs.
+std::string shellVariables(const std::string& line, const Variables& more);
 
 // Le chemin que dit une option : entier, ou relatif au dossier du projet. Rendu entier, sans « . » ni « .. ».
 fs::path optionPath(const fs::path& projectDir, const std::string& text);

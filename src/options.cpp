@@ -447,7 +447,10 @@ std::vector<std::string> splitArguments(const std::string& line)
     return out;
 }
 
-std::string expandVariables(const std::string& text, const Variables& more, std::vector<std::string>* missing)
+namespace {
+
+// Chaque %NOM% et chaque ${NOM} d'un texte, remplacé par ce que rend change(son nom, ce qui est écrit).
+std::string eachVariable(const std::string& text, const std::function<std::string(const std::string&, const std::string&)>& change)
 {
     std::string out;
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -460,23 +463,47 @@ std::string expandVariables(const std::string& text, const Variables& more, std:
             out += text[i];
             continue;
         }
-        const std::string name = text.substr(from, to - from);
-        std::string value;
-        bool known = false;
-        for (const auto& v : more)
-            if (v.first == name) {
-                value = v.second;
-                known = true;
-            }
-        if (!known) {
-            value = getEnv(name);
-            known = !value.empty();
-        }
-        if (!known && missing && std::find(missing->begin(), missing->end(), name) == missing->end()) missing->push_back(name);
-        out += known ? value : text.substr(i, to + 1 - i);
+        out += change(text.substr(from, to - from), text.substr(i, to + 1 - i));
         i = to;
     }
     return out;
+}
+
+// La valeur d'une variable : celle de more, sinon celle de l'environnement. Faux si elle n'existe pas.
+bool valueOf(const std::string& name, const Variables& more, std::string& value)
+{
+    for (const auto& v : more)
+        if (v.first == name) {
+            value = v.second;
+            return true;
+        }
+    value = getEnv(name);
+    return !value.empty();
+}
+
+}  // namespace
+
+std::string expandVariables(const std::string& text, const Variables& more, std::vector<std::string>* missing)
+{
+    return eachVariable(text, [&](const std::string& name, const std::string& written) {
+        std::string value;
+        if (valueOf(name, more, value)) return value;
+        if (missing && std::find(missing->begin(), missing->end(), name) == missing->end()) missing->push_back(name);
+        return written;
+    });
+}
+
+std::string shellVariables(const std::string& line, const Variables& more)
+{
+    return eachVariable(line, [&](const std::string& name, const std::string& written) {
+        std::string value;
+        if (!valueOf(name, more, value)) return written;   // « date +%Y%m%d »
+#if FL_WINDOWS
+        return "%" + name + "%";
+#else
+        return "${" + name + "}";
+#endif
+    });
 }
 
 fs::path optionPath(const fs::path& projectDir, const std::string& text)

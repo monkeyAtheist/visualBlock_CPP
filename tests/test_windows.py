@@ -1094,7 +1094,7 @@ def test_un_programme_cible_et_des_options(tmp_path, outil):
     assert r.returncode == 0, r.stderr[:3000]
     ecrit(str(d / "logo.png"), png(48))
     options = {"build": {"name": "pilote64", "icon": "logo.png", "version": {"number": "2.1", "product": "Banc « été »", "company": "Atelier"}, "warnings": "extra", "copy": "livré",
-                         "before": ["echo %FILAIRE_MODE%> avant.txt"], "after": ['copy /y "%FILAIRE_SORTIE%" "copie de la dll.bin" >nul', "g++ --version"]},
+                         "before": ["echo %FILAIRE_MODE%> avant.txt"], "after": ['copy /y "${FILAIRE_SORTIE}" "copie de la dll.bin" >nul', "g++ --version"]},
                "run": {"program": "banc\\hote", "args": '--gain 2 "un deux" "C:\\banc\\"', "env": {"BANC_NOM": "été %FILAIRE_MODE%"}}}
     regle(str(d), format=3, **options)
     code, out = filaire(outil, "run", windows(str(d)))

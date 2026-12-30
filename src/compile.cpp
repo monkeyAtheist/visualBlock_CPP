@@ -459,9 +459,9 @@ CompileResult Compilation::steps(const std::vector<std::string>& commands, const
         const std::string line = trim(step);
         if (line.empty() || line[0] == '#') continue;
         Command command;
-        command.shellLine = line;
+        command.shellLine = shellVariables(line, build.variables);
         // Les outils de MSVC (cl, lib, dumpbin) ne sont à portée qu'après son propre script.
-        if (toolchain.id == "msvc") command.shellLine = "call \"" + toolchain.exe + "\" >nul 2>&1 && " + line;
+        if (toolchain.id == "msvc") command.shellLine = "call \"" + toolchain.exe + "\" >nul 2>&1 && " + command.shellLine;
         command.cwd = nativePath(build.projectDir);
         command.pathPrepend = toolchain.binDir;
         command.env = build.variables;

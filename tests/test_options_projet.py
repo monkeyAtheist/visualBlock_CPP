@@ -372,10 +372,11 @@ def test_ce_qui_manque_aux_options(tmp_path, monkeypatch):
 
 def test_etapes(tmp_path):
     """Avant la compilation : une commande écrit une source, que la compilation prend. Après : elle connaît le fichier produit, et ne
-    tourne que si quelque chose a été compilé. « # » en écarte une. Celle qui échoue arrête tout."""
+    tourne que si quelque chose a été compilé. Une variable s'y nomme comme ailleurs, %NOM% ou ${NOM}, et comme l'interpréteur du
+    système le veut ; ce qui n'en nomme pas une reste. « # » en écarte une. Celle qui échoue arrête tout."""
     d = programme(tmp_path, 'std::printf("%d\\n", valeur());', build={
         "before": ["mkdir -p code", "printf '#pragma once\\ninline int valeur() { return 7; }\\n' > code/valeur.h", "# exit 9"],
-        "after": ["cp \"$FILAIRE_SORTIE\" \"$FILAIRE_PROJET/copie_$FILAIRE_MODE\"", "echo x >> apres.txt"]})
+        "after": ["cp \"%FILAIRE_SORTIE%\" \"$FILAIRE_PROJET/copie_${FILAIRE_MODE}\"", "echo x %Y%m ${INCONNUE}. >> apres.txt"]})
     vi = json.load(open(os.path.join(d, "Main.vi.json"), encoding="utf-8"))
     vi["diagram"]["nodes"][0]["props"]["text"] = '#include "valeur.h"\n' + vi["diagram"]["nodes"][0]["props"]["text"]
     ecrit(os.path.join(d, "Main.vi.json"), vi)
@@ -383,7 +384,7 @@ def test_etapes(tmp_path):
     assert code_ == 0 and out.splitlines()[-1] == "7" and "exit 9" not in out, out
     assert os.path.exists(os.path.join(d, "copie_release"))
     cli("run", d)
-    assert open(os.path.join(d, "apres.txt")).read() == "x\n"            # rien n'a changé : les étapes d'après n'ont pas tourné
+    assert open(os.path.join(d, "apres.txt")).read() == "x %Y%m .\n"     # rien n'a changé : les étapes d'après n'ont pas tourné
     build = lu(d)["build"]
     regle(d, build={**build, "after": ["exit 3"]})
     code_, out = cli("run", d)
