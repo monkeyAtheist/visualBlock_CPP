@@ -127,7 +127,7 @@ def test_la_page_garde_son_etat(app):
     open_file(page, "Etat", "long.h")
     assert page.evaluate(lu) == [haut, curseur + 2]
     page.locator(ZONE).focus()
-    page.keyboard.press("Control+z")        # deux lettres tapées d'un trait se défont d'un coup (0.63)
+    page.keyboard.press("Control+z")        # deux lettres tapées d'un trait se défont d'un coup (après la 0.62)
     expect(page.locator(ZONE)).to_have_value(texte)
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     page.reload()
