@@ -99,7 +99,7 @@ export function showDockTab(name) {
   if (name === 'search' && changed) openPane();
 }
 
-// Un projet textuel (0.63) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer. « Rechercher » cherche dans les
+// Un projet textuel (après la 0.62) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer. « Rechercher » cherche dans les
 // fichiers de code : il lui en faut.
 function showTabs() {
   const project = shownProject();

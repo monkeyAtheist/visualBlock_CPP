@@ -240,7 +240,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (mode === 'code' && c.vis instanceof Map) {
       for (const [name, f] of c.vis) out.push(item(name, (f.insert || name) + '(', f.insert ? ')' : ');', 'fn', `${name}${f.generic ? '<T>' : ''}(${f.params.join(', ')})`, f.what));
     }
-    // Ce que définissent le fichier et le projet (0.63), puis les bibliothèques.
+    // Ce que définissent le fichier et le projet (après la 0.62), puis les bibliothèques.
     if (c.names instanceof Map) {
       for (const [name, n] of c.names) {
         if (!n.params && !n.what && library.has(name) && !w.member) continue;     // un mot du texte, qu'une bibliothèque connaît mieux
