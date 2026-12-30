@@ -269,6 +269,19 @@ def test_deux_main_et_ce_qu_on_exclut(srv):
     assert srv.post("/api/code/exclude", {"project": "Diagramme", "name": "x.cpp"})[0] == 400
 
 
+def test_un_dossier_exclu_ne_donne_pas_ses_en_tetes(srv):
+    """Une ancienne version gardée à côté, hors du programme : son en-tête ne passe plus devant celui du même nom, et le
+    programme se recompile. Il reste à qui le nomme avec son dossier."""
+    d = pose(os.path.join(srv.workspace, "Versions"), {
+        "main.cpp": '#include <cstdio>\n#include "sonde.h"\n\nint main() { std::printf("%d\\n", VERSION); return 0; }\n',
+        "ancien/sonde.h": "#pragma once\n#define VERSION 1\n", "capteurs/sonde.h": "#pragma once\n#define VERSION 2\n"})
+    assert sortie(execute(srv, "Versions")[1]) == "1\n"
+    assert srv.post("/api/code/exclude", {"project": "Versions", "name": "ancien"})[0] == 200
+    assert sortie(execute(srv, "Versions")[1]) == "2\n"
+    ecrit(os.path.join(d, "code", "main.cpp"), '#include <cstdio>\n#include "ancien/sonde.h"\n\nint main() { std::printf("%d\\n", VERSION); return 0; }\n')
+    assert sortie(execute(srv, "Versions")[1]) == "1\n"
+
+
 def test_sans_source(srv):
     pose(os.path.join(srv.workspace, "Vide"), {"seul.h": "#pragma once\n"})
     assert [x["severity"] for x in srv.post("/api/check", {"project": "Vide"})[1]["diagnostics"]] == ["error"]

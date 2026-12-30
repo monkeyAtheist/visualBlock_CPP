@@ -2725,12 +2725,15 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
     for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
     for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
-    // Les fichiers libres du projet, ou d'un projet textuel, toutes ses sources.
+    // Les fichiers libres du projet, ou d'un projet textuel, toutes ses sources. Ce qu'il laisse hors du programme ne lui donne
+    // pas ses en-têtes non plus : celui d'une ancienne version passerait devant le bon.
+    std::vector<CodeFile> taken = project.codeFiles;
+    taken.erase(std::remove_if(taken.begin(), taken.end(), [&](const CodeFile& f) { return project.isExcluded(f.name); }), taken.end());
     if (!project.codeFiles.empty())
-        for (const std::string& folder : codeIncludeDirs(project.codeFiles))
+        for (const std::string& folder : codeIncludeDirs(taken))
             out.request.includeDirs.push_back("../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder));
-    for (const CodeFile& f : project.codeFiles)
-        if (f.compiled() && !project.isExcluded(f.name)) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
+    for (const CodeFile& f : taken)
+        if (f.compiled()) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     out.executable = builtExecutable(out.request);
     // Les licences de Dear ImGui et de SDL3, à côté du programme qui les contient : c'est avec lui qu'elles se donnent.
     if (std::string notice; !out.generated.desktop.empty() && desktopNotice(out.request.desktop, notice)) {

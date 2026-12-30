@@ -546,7 +546,7 @@ const TOPICS = [
       ['« Modèle », dans « Nouveau fichier »', 'un en-tête et sa source, une classe, un main, un WinMain, un DllMain, ou l\'un de vos extraits ; un nom comme « capteurs/sonde.cpp » le range dans son dossier'],
       ['Glisser un fichier, un dossier', 'le range ailleurs ; « Renommer… » accepte aussi un chemin. Les `#include` qui le citent restent à corriger'],
       ['Les `#include` entre vos fichiers', 'un en-tête se trouve par son nom, d\'où qu\'on l\'inclue : chaque dossier qui en contient un est donné au compilateur'],
-      ['« Exclure du programme »', 'garde une source ou un dossier dans le projet sans le compiler : un second main, un essai, une version pour un autre système'],
+      ['« Exclure du programme »', 'garde une source ou un dossier dans le projet sans le compiler, ni y chercher un en-tête : un second main, un essai, une version pour un autre système'],
       ['Un fichier .c', 'est compilé en C, un .cpp en C++ ; les deux se mêlent, à condition que l\'en-tête d\'un .c entoure ses déclarations de `extern "C"`'],
       ['Arguments du programme', 'au-dessus de la console : ce que reçoit argv ; les guillemets gardent deux mots ensemble'],
       ['Une erreur', 'mène à sa ligne, celle du compilateur comme celle de l\'éditeur de liens : la fonction qui manque, à l\'endroit de l\'appel ; celle qui est définie deux fois, à la seconde'],

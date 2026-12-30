@@ -9,6 +9,7 @@ import { extensionOf, folderOf, isHeaderName, lastPart } from './skeletons.js';
 
 const onDisk = new Map();   // projet → Map(fichier → { text, digest, symbols })
 const partial = new Set();  // les projets trop gros pour être lus en entier
+const leftOut = new Map();  // projet → ce qu'il laisse hors du programme, tel qu'on l'a su
 let stamp = 0;              // avance chaque fois que ce qu'on sait change
 export const knownStamp = () => stamp;
 
@@ -31,7 +32,9 @@ export async function readTexts(project) {
     same = false;
     return [f.name, { text: f.text, digest: f.digest }];
   })));
-  if (!same) stamp++;
+  const left = projectFiles(project).filter((f) => f.excluded).map((f) => f.name).join('\n');
+  if (!same || left !== (leftOut.get(project) || '')) stamp++;
+  leftOut.set(project, left);
   if (complete) partial.delete(project);
   else partial.add(project);
   return textsOf(project);
@@ -105,12 +108,18 @@ export function included(project, from, name) {
     else if (part && part !== '.') parts.push(part);
   }
   const plain = name.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
-  return [parts.join('/'), plain].find((n) => files.includes(n)) || files.filter((n) => n.endsWith('/' + plain)).sort((a, b) => a.length - b.length)[0] || null;
+  const out = outside(project, from);
+  return [parts.join('/'), plain].find((n) => files.includes(n))
+    || files.filter((n) => n.endsWith('/' + plain)).sort((a, b) => out.has(a) - out.has(b) || a.length - b.length)[0] || null;
 }
+
+// Les fichiers qu'un projet textuel laisse hors du programme : un #include n'en trouve les en-têtes que depuis leur dossier.
+const outside = (project, from) => new Set(projectFiles(project).filter((f) => f.excluded && folderOf(f.name) !== folderOf(from)).map((f) => f.name));
 
 // Ce qu'un #include du fichier peut nommer, pour la complétion : { system, project }, des listes de [nom, ce qu'il apporte].
 export function headersOf(page, standard) {
-  const project = projectFiles(page.project).map((f) => f.name).filter((n) => isHeaderName(n) && n !== page.file)
+  const out = outside(page.project, page.file);
+  const project = projectFiles(page.project).map((f) => f.name).filter((n) => isHeaderName(n) && n !== page.file && !out.has(n))
     .map((n) => [includeName(page, n), 'un fichier du projet']);
   return { system: headersFor({ c: speaksC(page), standard }), project };
 }
@@ -138,12 +147,13 @@ export function reachedHeaders(page) {
 // Le nom sous lequel un fichier inclut un en-tête du projet : court, s'ils sont dans le même dossier.
 export const includeName = (page, header) => (folderOf(header) === folderOf(page.file) ? lastPart(header) : header);
 
-// Les fonctions et les macros des en-têtes d'un projet, de ceux qu'on a déjà lus : [{ file, list: [{ symbol, what }] }] ; what :
-// le commentaire écrit au-dessus d'elle.
+// Les fonctions et les macros des en-têtes d'un projet, de ceux qu'on a déjà lus et que le programme prend : [{ file, list:
+// [{ symbol, what }] }] ; what : le commentaire écrit au-dessus d'elle.
 export function headerFunctions(project) {
   const out = [];
+  const left = new Set(projectFiles(project).filter((f) => f.excluded).map((f) => f.name));
   for (const [file, text] of textsOf(project)) {
-    if (!isHeaderName(file) || !(onDisk.get(project)?.get(file)?.symbols || openPages(project).some((p) => p.file === file && p.index))) continue;
+    if (!isHeaderName(file) || left.has(file) || !(onDisk.get(project)?.get(file)?.symbols || openPages(project).some((p) => p.file === file && p.index))) continue;
     const list = symbolsIn(project, file).filter((s) => (s.kind === 'function' || (s.kind === 'macro' && s.params)) && !s.member && s.short === s.name);
     if (list.length) out.push({ file, list: list.map((symbol) => ({ symbol, what: commentAbove(text, symbol.at) })) });
   }
@@ -195,6 +205,7 @@ const params = (s) => (s.params ? s.params.map((p) => p.replace(/\s*=.*$/, '')) 
 export function namesFor(page) {
   pageSymbols(page);
   if (page.names?.stamp === stamp) return page.names.map;
+  const out = outside(page.project, page.file);
   const map = new Map();
   const add = (s, where, header = '') => {
     if (s.kind === 'namespace' || map.has(s.name) || !/^[A-Za-z_]\w*$/.test(s.name)) return;
@@ -202,7 +213,7 @@ export function namesFor(page) {
   };
   for (const s of pageSymbols(page)) add(s, `ligne ${s.line}`);
   for (const [name, f] of onDisk.get(page.project) || []) {
-    if (name === page.file || !isHeaderName(name)) continue;
+    if (name === page.file || !isHeaderName(name) || out.has(name)) continue;
     if (f.symbols || openPages(page.project).some((p) => p.file === name)) for (const s of symbolsIn(page.project, name)) add(s, name, name);
   }
   if (isSource(page.file)) for (const m of page.text.matchAll(/[A-Za-z_]\w{2,}/g)) if (!map.has(m[0])) map.set(m[0], { params: null, label: m[0], what: '' });

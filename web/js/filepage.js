@@ -36,7 +36,11 @@ import { extensionOf, folderOf, isHeaderName, isSourceName, lastPart, otherHalf 
 export function initFilePage() {
   on('active', render);
   on('analysis', () => shownFile() && refresh(shownFile()));
-  on('state', () => shownFile() && refresh(shownFile()));
+  on('state', () => {
+    if (!shownFile()) return;
+    refresh(shownFile());
+    learn(shownFile().project, true);
+  });
   on('file-loaded', (page) => {
     if (page.view && page.loaded) page.view.code.replaceText(page.text);   // relu : une étape de plus de son annulation
     if (page === activePage()) render();
@@ -81,11 +85,13 @@ function render() {
 }
 
 // Les autres fichiers du projet, lus en arrière-plan : la complétion en connaît les noms, la fiche dit lesquels incluent
-// celui-ci. once : une fois suffit ; sinon, quand la fenêtre redevient active, un autre programme a pu les changer.
-const learnt = new Set();
+// celui-ci. once : une fois suffit, tant que le projet a les mêmes fichiers dans son programme ; sinon, quand la fenêtre
+// redevient active, un autre programme a pu les changer.
+const learnt = new Map();   // projet → ses fichiers, quand on les a lus
+const filesOf = (project) => projectFiles(project).map((f) => f.name + (f.excluded ? '\t' : '')).join('\n');
 async function learn(project, once = false) {
-  if (once && learnt.has(project)) return;
-  learnt.add(project);
+  if (once && learnt.get(project) === filesOf(project)) return;
+  learnt.set(project, filesOf(project));
   const before = knownStamp();
   try {
     await readTexts(project);
