@@ -4902,6 +4902,59 @@ def test_les_mesures_d_une_police_sous_windows(tout, ecran, tmp_path):
     assert lignes_d_encre(un)[0] - lignes_d_encre(haut)[0] in (1, 2), (lignes_d_encre(un), lignes_d_encre(haut))
 
 
+@a_l_ecran
+def test_une_police_nommee_aux_mesures_de_windows(tout, ecran, tmp_path):
+    """Un élément qui nommait Calibri, Candara, Consolas, Constantia ou Corbel arrêtait la fenêtre à son ouverture, sous Windows
+    — vu le 30 décembre, sur le PC de l'utilisateur. Leurs lettres se décalent dans leur ligne (test précédent), et la police de
+    la fenêtre, qui leur prête les caractères qu'elles n'ont pas, se décale avec elles : Dear ImGui veut savoir pour quelle
+    taille ce décalage est dit, et arrête le programme quand on ne le dit pas. Ici, deux copies d'une police du poste, sous un
+    autre nom : l'étalon, qui dit partout les mêmes mesures, et une qui les dit comme Consolas. Elles font la même image, au
+    point près, à deux échelles : textes droits, penchés, épaissis, champ, lignes, liste, tableur, et un signe — « ※ » — que
+    seule la police de la fenêtre a."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai fait ses copies")
+    dossier = tmp_path / "polices"
+    os.makedirs(dossier, exist_ok=True)
+    for nom, hhea in (("etalon", (1884, -514, 0)), ("consolas", (1521, -527, 350))):
+        police_mesuree(FIXE, str(tmp_path / "mesuree.ttf"), hhea, (1884, 514))
+        police_renommee(str(tmp_path / "mesuree.ttf"), str(dossier / f"{nom}.ttf"), "Essai " + nom.capitalize())
+
+    def images(nom):
+        elements = [dict(e, font="Essai " + nom.capitalize()) for e in (
+            {"id": "droit", "kind": "label", "text": "※ Relevé 7", "x": 20, "y": 90, "size": 24, "bold": False},
+            {"id": "penche", "kind": "label", "text": "※ Relevé 7", "x": 240, "y": 90, "size": 24, "bold": False, "italic": True},
+            {"id": "epaissi", "kind": "label", "text": "※ Relevé 7", "x": 460, "y": 90, "size": 24},
+            {"id": "signe", "kind": "label", "text": "※", "x": 700, "y": 90, "size": 24, "bold": False},
+            {"id": "inconnu", "kind": "label", "text": "?", "x": 760, "y": 90, "size": 24, "bold": False},
+            {"id": "v_entier", "kind": "field", "var": "s_entier", "x": 20, "y": 150, "w": 150, "size": 22},
+            {"id": "a_entier", "kind": "field", "var": "a_entier", "x": 190, "y": 150, "w": 150},
+            {"id": "notes", "kind": "text", "var": "s_notes", "x": 360, "y": 150, "w": 150, "lines": 3},
+            {"id": "serie", "kind": "list", "var": "s_serie", "x": 530, "y": 150, "w": 150, "h": 150, "digits": 2},
+            {"id": "points", "kind": "table", "var": "s_pts", "x": 20, "y": 330, "w": 320, "h": 150},
+        )]
+        p = joue(ecran, tmp_path / nom, tout.exe, "voir:v_entier=7\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer", vue=vue_de(tout, elements),
+                 env={"FILAIRE_BUREAU_POLICES": str(dossier), "FILAIRE_BUREAU_POLICE": REGULIERES[0], "FILAIRE_BUREAU_MESURES": "windows"})
+        assert p.code == 0, p.erreurs
+        etat = p.etat("un")
+        assert {etat["looks"][e["id"]]["sans"].split(" ")[0] for e in elements} == {nom + ".ttf"}, etat["looks"]
+        return etat, p.image("un"), p.image("deux")
+
+    etat, *attendues = images("etalon")
+    autre, *vues = images("consolas")
+    assert autre["items"] == etat["items"]
+    for attendue, vue in zip(attendues, vues):
+        ecarts = [(k % vue.l, k // vue.l) for k in range(vue.l * vue.h) if attendue.pixel(k % vue.l, k // vue.l) != vue.pixel(k % vue.l, k // vue.l)]
+        assert ecarts == [], (len(ecarts), ecarts[:6])
+
+    # Le signe vient bien de l'autre police, et n'est pas celui qui tient la place d'un caractère inconnu.
+    def encre(nom):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"][nom]["rect"])
+        papier = vues[0].pixel(x + 40, y + hauteur + 4)
+        return {(i, j) for i in range(24) for j in range(hauteur) if vues[0].pixel(x + i, y + j) != papier}
+
+    assert len(encre("signe")) > 30 and encre("signe") != encre("inconnu"), (len(encre("signe")), len(encre("inconnu")))
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # Un panneau, des onglets : ce qu'ils contiennent, coupé à leur bord, et l'onglet qu'on voit, comme dans la page
 # ----------------------------------------------------------------------------------------------------------------------

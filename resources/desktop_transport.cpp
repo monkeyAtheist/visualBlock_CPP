@@ -1943,7 +1943,8 @@ ImFontConfig shaped(const Face& of, float line, float rise)
 }
 
 // De quoi compléter une police qu'on vient de charger par une autre, qui a les caractères qu'elle n'a pas : au même corps, sur
-// la même ligne de base, comme dans une page.
+// la même ligne de base, comme dans une page. Son décalage est dit pour la même taille que le sien : Dear ImGui arrête le
+// programme quand cette taille manque.
 ImFontConfig completing(const std::string& path, const Face& into)
 {
     Face other;
@@ -1952,6 +1953,7 @@ ImFontConfig completing(const std::string& path, const Face& into)
     merged.MergeMode = true;
     merged.DstFont = into.font;
     merged.ExtraSizeScale = other.fit / into.ratio;
+    merged.SizePixels = into.font->Sources[0]->SizePixels;
     merged.GlyphOffset.y = into.shift;
     return merged;
 }
