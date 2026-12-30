@@ -65,8 +65,8 @@ export { holds, pagesOf, pageIn, SIDES, sideOf, HOLD_DEPTH, holdersOf, holdChain
 export { DOCKS, dockOf, lyingDock, MENU_LINES, menusOf, unfolds, menuTitle, menuThickness, dockedRect, isDocked, roomBeside, eachBarRoom, innerBox, innerRoom, wireMenu, unfoldIn } from './sheet.js';
 // Les fenêtres : celle dont chacune dépend, ce qui les ouvre et les ferme, leurs mesures.
 export { isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle, popupFrame } from './sheet.js';
-// Ce qui est d'office sur tous les écrans d'une vue : une barre d'écrans, une barre de menus.
-export const onEveryScreen = (kind) => kind === 'nav' || kind === 'menu';
+// Ce qui est d'office sur tous les écrans d'une vue : une barre d'écrans, une barre de menus. Une fenêtre n'est sur aucun.
+export const onEveryScreen = (kind) => kind === 'nav' || kind === 'menu' || isPopup(kind);
 // Un décor qui lie une variable : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit le
 // nom de l'article choisi.
 export const decorBinds = (kind) => kind === 'tabs' || kind === 'menu';

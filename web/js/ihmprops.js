@@ -49,12 +49,13 @@ export const IHM_SIGNS = {
   image: 'M0.5 1.2h10v8.6H0.5zM0.9 9l2.9-3.4 2.1 2.2 1.4-1.4 2.7 2.6M7.4 3.7h0.01',
   html: 'M3.6 2.2L0.7 5.5l2.9 3.3M7.4 2.2l2.9 3.3-2.9 3.3',
   screens: 'M0.5 3.6h6.9v6.6H0.5zM3.4 3.6V0.8h7.1v6.8H7.4',
+  popup: 'M0.5 1h10v9H0.5zM0.5 3.6h10M8 1.7l1.2 1.2M9.2 1.7L8 2.9',
   wired: 'M0.3 5.5h4.4M3 3.6l1.9 1.9L3 7.4M4.6 1h5.9v9H4.6',
   window: 'M0.5 1h10v9H0.5zM0.5 3.8h10M7.4 1.7l1.4 1.4M8.8 1.7L7.4 3.1',
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
 const DECOR_SIGNS = {
-  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens',
+  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens', popup: 'popup',
 };
 
 // La table des éléments, lue une fois au démarrage (elementfields.js, loadElementTable). Sans elle, le nœud n'offre rien.
@@ -86,8 +87,12 @@ export function ihmKey(id) {
   };
 }
 
-// Les réglages d'une sorte d'élément — une forme, un décor —, dans l'ordre de la table : les communs, puis les siens.
-const kindKeys = (kind) => [...(table?.common || []), ...((table?.forms?.[kind] || table?.decors?.[kind])?.keys || [])];
+// Les réglages d'une sorte d'élément — une forme, un décor —, dans l'ordre de la table : les communs, moins ceux dont elle se
+// passe (« without »), puis les siens.
+const kindKeys = (kind) => {
+  const line = table?.forms?.[kind] || table?.decors?.[kind];
+  return [...(table?.common || []).filter((k) => !(line?.without || []).includes(k)), ...(line?.keys || [])];
+};
 // Le nom d'une sorte : « Cadran », « Texte ».
 const ihmKindName = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.name || kind;
 

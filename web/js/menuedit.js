@@ -22,6 +22,7 @@ import { toast } from './dialogs.js';
 import { field, textInput, select, remark, listTools } from './fields.js';
 import { barGroup, barButton } from './bar.js';
 import { isItemName } from './doc.js';
+import { lostLead } from './popupedit.js';
 import { MENU_LINES, menusOf, unfolds, menuTitle, dockOf, lyingDock, menuThickness, dockedRect, isDocked } from './sheet.js';
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -286,8 +287,8 @@ export const saysArticle = (v) => v.type === 'string';
 
 // L'entrée qu'on règle, dans la fiche d'une barre, et de quoi en ajouter, en déplacer et en retirer. said : ce qui
 // dépend de l'éditeur — { sheet : ce qui déroule le menu (« Le canevas », « La feuille ») ; named : ce qu'il y a à dire
-// du nom d'un article ; leads : là où il peut mener, [[écran, ce qu'on en lit]], pour une IHM à écrans ; led : elle en
-// a, et l'on choisit où il mène }. Rend { fields, clicked } — clicked : le nom de l'article que cette entrée est (un
+// du nom d'un article ; leads : là où il peut mener, [[écran ou fenêtre, ce qu'on en lit]], quand l'IHM le règle d'ici ;
+// led : l'on choisit où il mène }. Rend { fields, clicked } — clicked : le nom de l'article que cette entrée est (un
 // article, ou un menu qui n'en a pas), ou ''.
 export function entryFields(host, key, item, said) {
   const p = host.prefix;
@@ -306,7 +307,7 @@ export function entryFields(host, key, item, said) {
   const label = (x) => (x.line < 0 ? `${x.menu + 1}. ${menuTitle(x.entry)}` : pad + (x.entry.sep ? '———' : menuTitle(x.entry)));
   const to = named && typeof entry.to === 'string' ? entry.to : '';
   const leads = [['', '(nulle part)'], ...(said.leads || [])];
-  if (!leads.some(([id]) => id === to)) leads.push([to, `« ${to} » (pas un écran de la vue)`]);
+  if (!leads.some(([id]) => id === to)) leads.push([to, lostLead(to) || `« ${to} » (pas un écran de la vue)`]);
   const fields = [
     h('div', { class: 'insp-sub' }, 'Menus'),
     menus ? remark(p + '-menu-count', `${menus} menu${menus > 1 ? 's' : ''}, ${articles} article${articles > 1 ? 's' : ''}`,
@@ -319,8 +320,8 @@ export function entryFields(host, key, item, said) {
     named ? field('Grisé', select(p + '-menu-dimmed', entry.dimmed === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => editEntry(host, key, { dimmed: v === '1' })),
       clicked ? 'Grisé, il se voit et ne se choisit pas.' : 'Grisé, ce menu ne se déroule pas.') : null,
     clicked && (said.led || to) ? field('Mène à', select(p + '-menu-to', to, leads, (v) => editEntry(host, key, { to: v })),
-      'Choisi, il mène en plus à cet écran, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d\'écran, il est grisé quand il ne mène nulle part : '
-      + '« L\'écran suivant », sur le dernier.') : null,
+      'Choisi, il mène en plus à cet écran, ouvre cette fenêtre ou ferme la sienne, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d\'écran, il est grisé '
+      + 'quand il ne mène nulle part : « L\'écran suivant », sur le dernier.') : null,
     now && entry.sep ? remark(p + '-menu-sep', 'Un trait entre deux articles') : null,
     listTools(
       barGroup('Ajouter',

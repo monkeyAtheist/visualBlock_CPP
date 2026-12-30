@@ -2,10 +2,10 @@
 // la face-avant d'un VI (face.js).
 //
 // C'est la boîte à outils de ces deux pages (toolbox.js), la même des deux côtés : les variables qu'on peut montrer, puis,
-// par familles qui se replient, les commandes, les indicateurs, les décors, les conteneurs et, dans une vue, ce qui mène
-// d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il arrive où on le lâche. Ce module la dessine
-// et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role, set }, une forme et ses réglages ; { kind }, un
-// décor) ; chaque page le pose à sa façon.
+// par familles qui se replient, les commandes, les indicateurs, les décors, les conteneurs, et les fenêtres — dans une vue,
+// avec ce qui mène d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il arrive où on le lâche. Ce
+// module la dessine et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role, set }, une forme et ses
+// réglages ; { kind }, un décor ; { kind: 'goto', opens: true }, un bouton de fenêtre) ; chaque page le pose à sa façon.
 //
 // Ce que les deux pages font aussi l'une comme l'autre est ici : trouver une place libre, demander une variable de plus,
 // et poser son accès sur le diagramme.
@@ -18,7 +18,7 @@ import { ask } from './ask.js';
 import { section } from './sections.js';
 import { plain } from './toolbox.js';
 import { onPanel } from './elements.js';
-import { DECORS, nameOf, holds, movesScreen } from './viewsheet.js';
+import { DECORS, nameOf, holds, isPopup, movesScreen } from './viewsheet.js';
 import { GRID } from './sheet.js';
 import { isConcrete, typeLabel, typeClass } from './types.js';
 
@@ -36,6 +36,7 @@ const DECOR_HINTS = {
   label: 'un titre, une légende', frame: 'réunit des éléments sous un titre', image: 'une image du dossier de la vue', html: 'écrit à la main, à sa place dans la fenêtre',
   nav: 'un onglet par écran, qui y mène', goto: 'mène à un écran, au suivant ou au précédent', panel: 'une zone titrée où l\'on dépose des éléments, qui la suivent',
   tabs: 'chacun a ses éléments, la fenêtre en montre un à la fois', menu: 'collée à un bord ; le nom de l\'article choisi va à une variable de texte',
+  popup: 's\'ouvre et se ferme pendant que le programme tourne ; on y dépose des éléments. Lâchée sur une autre, elle en dépend',
 };
 
 // --- Ce qu'est une variable ------------------------------------------------------------------------------------------
@@ -67,6 +68,11 @@ const decorRow = (kind) => ({
   spec: { kind }, name: DECORS[kind], title: `${DECORS[kind]} : ${DECOR_HINTS[kind] || 'cliquez pour le poser, ou glissez-le'}`,
   sym: () => h('span', { class: 'pal-sym vd-sym vs-' + kind }),
 });
+// Un bouton d'écran, qui ouvre une fenêtre ou ferme la sienne : une ligne à lui.
+const opener = {
+  spec: { kind: 'goto', opens: true }, mark: 'goto-popup', name: 'Bouton de fenêtre', title: 'Bouton de fenêtre : en ouvre une ; posé dans une fenêtre, il la ferme',
+  sym: () => h('span', { class: 'pal-sym vd-sym vs-opens' }),
+};
 
 // Les réglages qu'une forme prise dans la palette a en arrivant, tels qu'un modèle les garde : couchée, une barre l'est
 // d'office, et rien ne s'en écrit.
@@ -78,8 +84,11 @@ export function elementFamilies(decors = Object.keys(DECORS)) {
     { key: 'controls', title: 'Commandes', rows: CONTROLS.map(formRow) },
     { key: 'indicators', title: 'Indicateurs', rows: INDICATORS.map(formRow) },
     { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind)).map(decorRow) },
-    { key: 'holders', title: 'Conteneurs', rows: decors.filter(holds).map(decorRow) },
-    { key: 'screens', title: 'Écrans', rows: decors.filter(movesScreen).map(decorRow) },
+    { key: 'holders', title: 'Conteneurs', rows: decors.filter((kind) => holds(kind) && !isPopup(kind)).map(decorRow) },
+    {
+      key: 'screens', title: decors.some(movesScreen) ? 'Écrans et fenêtres' : 'Fenêtres',
+      rows: [...decors.filter(movesScreen), ...decors.filter(isPopup)].map(decorRow).concat(decors.includes('goto') && decors.some(isPopup) ? [opener] : []),
+    },
   ];
 }
 
@@ -94,7 +103,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
   drawn = signature;
   const line = (r) => h('div', {
     class: 'pal-item vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
-    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.spec.kind + (r.spec.set?.dir === 'v' ? '-v' : ''), role: r.spec.role || '' },
+    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.mark || r.spec.kind + (r.spec.set?.dir === 'v' ? '-v' : ''), role: r.spec.role || '' },
     onclick: () => pose(r.spec),
     onkeydown: (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;

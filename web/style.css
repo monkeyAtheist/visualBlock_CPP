@@ -2456,17 +2456,17 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .seg .tb.on { position: relative; background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 600; }
 .tab-face { flex: none; padding: 0 4px; border: 1px solid var(--line); border-radius: 2px; font-size: 10.5px; font-weight: 400; line-height: 14px; color: var(--slate); }
 
-#face { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
+#face { display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
 #face[hidden] { display: none; }
 .face-state { margin-left: 8px; font-size: 12.5px; color: var(--slate); }
 .face-state.done { color: var(--ok); }
 .face-state.bad, .face-state.refused { color: var(--err); }
-.face-scroll { position: relative; z-index: 0; grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+.face-scroll { position: relative; z-index: 0; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
 /* Les boîtes de dialogue d'un programme (0.61) : un message, une question, une saisie (dialogbox.js). Dans la fenêtre d'un
    programme à IHM, la boîte couvre la fenêtre ; sur la face-avant de l'éditeur, la feuille seulement : la barre (« Arrêter »)
    et le reste de l'éditeur restent à portée. */
 .prog-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--backdrop); }
-#face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+#face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
 .prog-dialog { max-width: calc(100% - 24px); }
 .prog-dialog h3 { overflow-wrap: anywhere; }
 .prog-text { margin: 0 0 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2495,6 +2495,11 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
 /* Le conteneur visé pendant qu'on déplace un élément : le lâcher l'y fait entrer. */
 .face-sheet.editing .face-item.face-into { outline: 2px dashed var(--hi); outline-offset: 1px; }
+/* Une autre fenêtre du programme est devant ce qui est posé sur la feuille ; ce qu'on tire, devant tout. Une fenêtre fermée,
+   sur une feuille qui sert, est pâle : le diagramme ne l'a pas encore ouverte, ou on l'a fermée. */
+.face-sheet > .face-item.decor-popup { z-index: 2; scroll-margin: 40px 30px 60px; }
+.face-sheet > .face-item.face-moved { z-index: 5; }
+.face-item.fw-shut > .fd-popup { opacity: 0.45; }
 /* Le cadre de sélection tracé sur le fond de la feuille, en « Modifier » : celui du diagramme (.marquee). */
 .face-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
@@ -2851,6 +2856,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    taille de ses lettres plus 14 — s'y ajoutent. */
 .fd-popup { --paper: var(--window); outline: none; box-shadow: 4px 4px 0 rgba(var(--shade), 0.18); }
 .fd-popup-bar { display: flex; padding: 0; user-select: none; touch-action: none; }
+/* En « Modifier », la grille de la feuille est aussi dans chaque fenêtre. */
+.face-sheet.editing .fd-popup > .fd-hold { background-image: radial-gradient(circle, var(--line) 0.9px, transparent 1.1px); background-size: 20px 20px; }
 .fd-popup-text { flex: 1 1 0; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; }
 .fd-popup-close { flex: none; width: 34px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: 18px; font-weight: 400; font-style: normal; line-height: 1; }
 .fd-popup-close:hover { background: var(--err); color: var(--on-color); }
@@ -3237,7 +3244,7 @@ button.sb-item:hover { background: var(--surface); color: var(--ink); }
 
 /* La grille de la feuille se masque (Paramètres, Apparence). */
 :root[data-grid="off"] .grid-dot { display: none; }
-:root[data-grid="off"] .face-sheet { background-image: none; }
+:root[data-grid="off"] .face-sheet, :root[data-grid="off"] .face-sheet.editing .fd-popup > .fd-hold { background-image: none; }
 /* La police de l'interface : celle du plan (Bahnschrift), ou celle du système. */
 :root[data-font="systeme"] { --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
 

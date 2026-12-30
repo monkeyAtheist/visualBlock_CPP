@@ -567,6 +567,8 @@ export class Doc {
     this.face = false;
     this.faceMode = 'use';
     this.faceSel = new Set();
+    this.faceFront = '';          // la fenêtre courante de la feuille : le nom de son décor (face.js, « Les fenêtres »)
+    this.faceScroll = null;       // jusqu'où la feuille a défilé : [gauche, haut]
     this.faceNow = new Map();
     this.faceSeen = new Map();
     this.faceFresh = new Set();
@@ -1484,7 +1486,7 @@ export class Doc {
     const stem = DECOR_STEMS[kind] || 'Decor';
     let k = 1;
     while (this.panel.some((it) => it.name === stem + k)) k++;
-    const item = { id: this.ownId('d', stem + k), kind, name: stem + k, ...patch };
+    const item = { id: this.ownId('d', stem + k), kind, name: stem + k, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null && v !== undefined)) };
     this.fresh = 'd:' + item.id;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
     if (kind === 'panel' || kind === 'tabs') this.panel.unshift(item);

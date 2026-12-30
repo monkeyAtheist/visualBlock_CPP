@@ -5448,8 +5448,9 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         }
         return text;
     };
-    if (window && !face->popups.empty()) {
-        // Un appel, et aucune variable : elle porterait peut-être le nom d'une variable du VI.
+    if (face && !face->popups.empty()) {
+        // Un appel, et aucune variable : elle porterait peut-être le nom d'une variable du VI. Exécuté depuis sa face-avant, le VI a les
+        // siennes sur la feuille : elles s'y ouvrent et s'y ferment de même.
         s += "\n    // Les fenêtres de l'IHM en plus de celle du programme : chacune, celle dont elle dépend, et si elle est ouverte au départ.\n";
         s += "    flrt::panel_popups({\n";
         for (std::size_t k = 0; k < face->popups.size(); ++k) s += "        " + face->popups[k] + (k + 1 < face->popups.size() ? ",\n" : "\n");
@@ -6226,7 +6227,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         else if (found == faceMain.bound.end() && global != shown.bound.end() && global->second && analysis.globals.at(stop).type == Type::Bool) faceMain.stop = stop;
         faceMain.panelJson = ihmPanel(project, analysis, root, shown.bound);
     }
-    if (window) faceMain.popups = popupLines(project, root, view);
+    if (faced) faceMain.popups = popupLines(project, root, view);
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
     if (library && out.ssh) {
         err = "Une bibliothèque ne peut pas se servir de SSH : pour donner un mot de passe à ssh, Filaire relance le programme lui-même, "
