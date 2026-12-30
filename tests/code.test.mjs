@@ -320,6 +320,7 @@ Point p(1, 2);
 
   // Un modèle dont un paramètre a sa valeur d'office ; une classe amie n'est pas un membre ; ce qui a l'air d'une fonction, ou d'une
   // variable, sans en être une.
+  assert.deepEqual(dit('template <class R, class... A> class Rappel<R(A...)> { R appelle(A... a); };'), ['1 class Rappel', '1 function? Rappel::appelle(A... a)']);
   assert.deepEqual(dit('template <typename T = int> class Pile { T haut; };\ntemplate <class T, int N = 4> struct Boite : Base<T> { T v[N]; };'), ['1 class Pile', '1 field Pile::haut', '2 struct Boite', '2 field Boite::v']);
   assert.deepEqual(dit('class A { friend void amie(int); friend class B; int x; };'), ['1 class A', '1 field A::x']);
   assert.deepEqual(dit('std::map<int, std::string> noms, *autres;\nstd::vector<std::vector<int>> grille;\nstatic void (*gestion)(int) = nullptr, *suite;\nEXPORTE(int) lire(void);'),
@@ -412,10 +413,13 @@ int aire(double r) { return r; }
     'void f() { std::map<int, std::vector<int>> §m; |m.clear(); }', 'int f(int (*§b)(int)) { return |b(1); }', 'void f() { int (&§t)[3] = u; |t[0]++; }', 'void f() { static const char *const §noms[] = { "a" }; g(|noms[0]); }',
     'void f() { [[maybe_unused]] const int §n = 1; g(|n); }', 'void f() { int §n __attribute__((unused)) = 1; g(|n); }', 'void f() { unsigned __int64 §n = 1; g(|n); }', 'void f() { decltype(x) §y = x; |y++; }',
     'void f() { auto &[a, §b] = g(); |b++; }', 'void f() { T::Nom §n{1}; |n++; }', 'void f() { Q_UNUSED(a) int §b = 2; |b++; }', 'void f() { Suite<!C> §s; |s++; }',
+    'void f() { Suite<(N > 2)> §s; |s++; }', 'void f() { unsigned long §n = 1; |n++; }', 'void f() { const Point &§p{q}; |p.x; }', 'void f() { struct stat §st = { 0 }; |st.x = 1; }', 'int f(std::map<T, int> m, int §n) { return |n; }',
+    'void f() { int a = g<T, b>(x), §c = 2; |c++; }', 'void f() { bool a = x < y, §b = z; |b; }',
     // Sa place : une instruction, un « for », un « if », un « catch », une lambda, une étiquette, un type écrit là.
     'void f() { for (Node *§n = tete; n; n = n->suite) g(|n); }', 'void f() { for (int i = 0, §j = 1; |j < 3; j++) { } }', 'void f() { for (const auto &[cle, §v] : t) g(|v); }', 'void f() { if (Point *§p = trouve()) |p->x = 1; }',
     'void f() { if (Point §p; lit(p)) |p.x = 1; }', 'void f() { if constexpr (int §n = 2; n) g(|n); }', 'void f() { try { g(); } catch (const Erreur &§e) { h(|e); } }', 'void f() { if (x) [[likely]] { int §n = 1; g(|n); } }',
     'void f() { tri(v, [](const Point &a, const Point &§b) { return a.x < |b.x; }); }', 'void f() { auto g = [§n = 1] { return |n; }; }', 'void f() { auto g = [&](int a) -> int { int §b = a; return |b; }; }',
+    'void f() { auto g = []<class T>(T §a) { return |a; }; }', 'void f() { if (int §n = g()) h(); else h(|n); }', 'void f() { struct A : B<int> { A(int §n) : B<int>(n) { g(|n); } }; }', 'void f() { enum { §un, deux }; g(|un); }',
     'void f() { switch (x) { case 1: int §n = 2; g(|n); } }', 'int f() { int fin = 0; if (x) goto |fin; g(); §fin: return fin; }', 'int f() { int §fin = 0; if (x) goto fin; g(); fin: return |fin; }',
     'void f() { struct Fin { int c; ~Fin() { int §k = 0; g(|k); } } fin; }', 'void f() { struct A { A(int §n) : x(n), y{n} { g(|n); } }; }', 'void f() { struct §Point { int x; }; |Point p; }', 'void f() { struct { int x; } §s; |s.x = 1; }',
     'void f() { enum { un, §deux = 3 }; g(|deux); }', 'void f() { using §Nom = int; |Nom n; }', 'void f() { typedef struct { int x; } §P; |P p; }',
@@ -426,7 +430,9 @@ int aire(double r) { return r; }
     // Un nom employé, pas déclaré.
     'void f() { g(a, |b); b++; }', 'void f() { x = a * |b; }', 'void f() { if (a && |b) g(); }', 'void f() { while (a & |b) g(); }', 'void f() { g(a & |b, 1); }', 'int f() { return a * |b; }', 'void f() { t[|i] = 1; }',
     'void f() { ok && |g(); }', 'void f() { for (int i = 0; i < n && j > |m; i++) { } }', 'void f() { Point p = { a * |b, 1 }; }', 'Point f() { return (Point){ a * |b, 1 }; }', 'void f() { g((Point){ a * |b, 1 }); }', 'void f() { x = c ? a * b : d * |e; }', 'void f() { cout << a * |b; }', 'void f() { { int n = 1; } g(|n); }',
+    'void f() { i < n && j > |m; }', 'void f() { i < n || j > |m; }', 'void f() { if (a * |b) g(); }', 'void f() { a & |b; }', 'void f() { Point p = { { a * |b, 1 }, 2 }; }', 'struct A { A(int a) : x{c * |d, 1} { } };',
   ].forEach(mene);
+  assert.equal(localAt('int n;\nvoid f() { int n; }', symbols('int n;\nvoid f() { int n; }'), 'n', 4), null);           // hors d'une fonction
   assert.deepEqual(localsOf('void f(int a, int) { a * b; }', symbols('void f(int a, int) { a * b; }')[0]).list.map((x) => x.name), ['a', 'b']);      // comme pour le C++, « a * b; » en est une
   const tous = (mot) => list.filter((s) => s.name === mot).map((symbol) => ({ file: 'a.cpp', symbol }));
   const vers = (mot, o) => choose(tous(mot), { file: 'a.cpp', at: -1, ...o }).map((x) => `${x.symbol.line}${x.symbol.decl ? '?' : ''}`).join();
