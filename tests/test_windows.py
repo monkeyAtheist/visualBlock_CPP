@@ -671,7 +671,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     # La branche Windows du runtime de la fenêtre, relue par MinGW avec tous les avertissements : aucun.
     tiers = [x for sous in (("imgui",), ("imgui", "backends"), ("sdl3", "include")) for x in ("-isystem", os.path.join(ROOT, "tiers", *sous))]
     for source in ("desktop_transport.cpp", "main.cpp"):
-        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
+        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-DIMGUI_USE_WCHAR32", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
                            capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (source, r.stderr[:3000])
 

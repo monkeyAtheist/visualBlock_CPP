@@ -3,7 +3,8 @@
 
 import { S, projectFiles } from './store.js';
 import { api } from './api.js';
-import { symbols, includes, enclosing, localAt, choose, commentAbove } from './outline.js';
+import { symbols, includes, enclosing, choose, commentAbove } from './outline.js';
+import { localAt } from './locals.js';
 import { headersFor } from './headers.js';
 import { extensionOf, folderOf, isHeaderName, lastPart } from './skeletons.js';
 

@@ -7,7 +7,7 @@
 
 export const TAB = '    ';
 
-export const lineStart = (text, at) => text.lastIndexOf('\n', at - 1) + 1;
+export const lineStart = (text, at) => (at > 0 ? text.lastIndexOf('\n', at - 1) + 1 : 0);
 export const lineEnd = (text, at) => {
   const end = text.indexOf('\n', at);
   return end < 0 ? text.length : end;

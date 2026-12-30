@@ -1,9 +1,10 @@
 // L'éditeur d'un fichier de code, ses parties sans DOM, sous Node : les gestes du clavier (web/js/editkeys.js), l'écart entre
 // deux textes et l'annulation (web/js/edithistory.js), chercher et remplacer (web/js/search.js), ce qu'un texte C ou C++
-// définit et où mène « Aller à la définition » (web/js/outline.js), les branches d'un #if (web/js/cpp.js, macrocheck.js),
-// ce qu'un fichier neuf contient (web/js/skeletons.js), ce qu'écrit une fiche de l'explorateur de bibliothèques et où
-// (web/js/libcall.js), les fiches elles-mêmes (web/bib/*.json) et leur recherche (web/js/libdata.js), les convertisseurs
-// (web/js/converters.js) et les extraits de code (web/js/snippets.js), que compile aussi tests/test_extraits.py.
+// définit, ce que déclare une fonction et où mène « Aller à la définition » (web/js/outline.js, web/js/locals.js), les
+// branches d'un #if (web/js/cpp.js, macrocheck.js), ce qu'un fichier neuf contient (web/js/skeletons.js), ce qu'écrit une
+// fiche de l'explorateur de bibliothèques et où (web/js/libcall.js), les fiches elles-mêmes (web/bib/*.json) et leur
+// recherche (web/js/libdata.js), les convertisseurs (web/js/converters.js) et les extraits de code (web/js/snippets.js), que
+// compile aussi tests/test_extraits.py.
 //
 //     node tests/code.test.mjs     (lancé par tests/test_code_textuel.py)
 import assert from 'node:assert/strict';
@@ -12,7 +13,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 const keys = await import('../web/js/editkeys.js');
 const { difference, newlines, movedLine, EditHistory } = await import('../web/js/edithistory.js');
 const { pattern, matches, replacement, replaceAll, nearest, matchLines } = await import('../web/js/search.js');
-const { symbols, includes, enclosing, localAt, choose, commentAbove } = await import('../web/js/outline.js');
+const { symbols, includes, enclosing, choose, commentAbove } = await import('../web/js/outline.js');
+const { localAt, localsOf } = await import('../web/js/locals.js');
 const { tokenize, mainBranch, significant, bracketPairs, textAt } = await import('../web/js/cpp.js');
 const { headersFor, headerNote } = await import('../web/js/headers.js');
 const { problems } = await import('../web/js/macrocheck.js');
@@ -113,6 +115,11 @@ const geste = (avant, fait) => {
   assert.deepEqual(['f(|);', 'x = "|";', '\'|\';', '"\\"|";', 'f(|x|);', '|)', 'a|b'].map((t) => geste(t, keys.erasePair)), ['f|;', 'x = |;', '|;', null, null, null, null]);
   const ferme = (t) => geste(t, (x, a, b) => keys.closeBlock(x, a, b, '}', x.indexOf('{')));
   assert.deepEqual(['  if (x) {\n      |}\n', '  if (x) {\n      |foo\n', '{ a|', '{\n  |a|\n'].map(ferme), ['  if (x) {\n  }|\n', null, null, null]);
+  assert.deepEqual([commente('a;\n|b;'), entree('  *p = 3;|'), entree('/*\ntexte|', true), geste('f(|)|', keys.erasePair)], ['a;\n// |b;', '  *p = 3;\n  |', '/*\ntexte\n|', null]);
+  assert.deepEqual(keys.lineOf('a\n\nb', 3), { line: 3, column: 1 });
+  // La première ligne du fichier est vide : ses gestes sont les siens, pas ceux de la deuxième.
+  assert.deepEqual([keys.lineOf('\nab', 0), keys.homeOf('\nab', 0), keys.lineSpan('\nab', 0, 0)], [{ line: 1, column: 1 }, 0, [0, 0]]);
+  assert.deepEqual([commente('|\nab'), monte('|\nab'), monte('\na|b'), descend('|\nab\n'), geste('|\nab', (x, a, b) => keys.deleteLines(x, a, b))], ['// |\nab', null, 'a|b\n', 'ab\n|\n', '|ab']);
 }
 
 // --- L'écart et l'annulation ------------------------------------------------------------------------
@@ -202,6 +209,7 @@ const geste = (avant, fait) => {
     return x.done.length;
   };
   assert.deepEqual([etapes([0, 'ab', 'x'], [1, '', 'y']), etapes([4, '', 'x'], [2, '', 'y']), etapes([0, '', 'x'], [1, '', '\n']), etapes([0, '', '\n'], [1, '', 'x']), etapes([0, '', 'x'], [1, 'a', 'y']), etapes([0, '', 'x'], [1, '', 'y'])], [2, 2, 2, 2, 2, 1]);
+  assert.equal(etapes([3, 'x', ''], [3, 'a', 'b']), 2);
   // Effacer ce qu'on vient de taper est une étape ; en reculant, elle s'arrête à une fin de ligne ; Suppr en est une aussi.
   const l = new EditHistory();
   const longueurs = [[3, '', 'e'], [3, 'e', ''], [2, 'd', ''], [1, '\n', ''], [0, 'x', ''], [0, 'y', ''], [0, 'z', '']].map(([at, removed, added]) => {
@@ -391,6 +399,35 @@ int aire(double r) { return r; }
   assert.equal(local('deux', 'total * y'), 5);                              // le second nom de « auto [un, deux] »
   assert.equal(localAt('int n;\nvoid f() { n = 2; }\n', symbols('int n;\nvoid f() { n = 2; }\n'), 'n', 20), null);     // employée, pas déclarée
   assert.deepEqual([enclosing(list, place('aire(int k) const {')).full, enclosing(list, place('aire(int k) const {') - 1)], ['Point::aire', null]);
+  // « § » devant la déclaration où mener, « | » devant le mot dont on part ; sans « § », ce mot n'est pas une variable d'ici.
+  const mene = (texte) => {
+    const net = texte.replace(/[§|](?=\w)/g, '');
+    const [ici, voulu] = [texte.replace(/§/g, '').search(/\|(?=\w)/), texte.replace(/\|(?=\w)/g, '').indexOf('§')];
+    const lu = localAt(net, symbols(net), /^\w+/.exec(net.slice(ici))[0], ici);
+    assert.equal(lu?.at ?? -1, voulu, `${texte} : ${lu ? net.slice(lu.at - 12, lu.at + 8) : 'rien'}`);
+  };
+  [
+    // La forme d'une déclaration : un type, puis des noms.
+    'void f(int d, Point *§c) { |c++; }', 'void f() { int i, *§j, k[3]; *|j = 1; }', 'void f() { int i, *j, §k[3]; |k[0] = 1; }', 'void f() { int a = g(1, 2), §b = 3; |b++; }',
+    'void f() { std::map<int, std::vector<int>> §m; |m.clear(); }', 'int f(int (*§b)(int)) { return |b(1); }', 'void f() { int (&§t)[3] = u; |t[0]++; }', 'void f() { static const char *const §noms[] = { "a" }; g(|noms[0]); }',
+    'void f() { [[maybe_unused]] const int §n = 1; g(|n); }', 'void f() { int §n __attribute__((unused)) = 1; g(|n); }', 'void f() { unsigned __int64 §n = 1; g(|n); }', 'void f() { decltype(x) §y = x; |y++; }',
+    'void f() { auto &[a, §b] = g(); |b++; }', 'void f() { T::Nom §n{1}; |n++; }', 'void f() { Q_UNUSED(a) int §b = 2; |b++; }', 'void f() { Suite<!C> §s; |s++; }',
+    // Sa place : une instruction, un « for », un « if », un « catch », une lambda, une étiquette, un type écrit là.
+    'void f() { for (Node *§n = tete; n; n = n->suite) g(|n); }', 'void f() { for (int i = 0, §j = 1; |j < 3; j++) { } }', 'void f() { for (const auto &[cle, §v] : t) g(|v); }', 'void f() { if (Point *§p = trouve()) |p->x = 1; }',
+    'void f() { if (Point §p; lit(p)) |p.x = 1; }', 'void f() { if constexpr (int §n = 2; n) g(|n); }', 'void f() { try { g(); } catch (const Erreur &§e) { h(|e); } }', 'void f() { if (x) [[likely]] { int §n = 1; g(|n); } }',
+    'void f() { tri(v, [](const Point &a, const Point &§b) { return a.x < |b.x; }); }', 'void f() { auto g = [§n = 1] { return |n; }; }', 'void f() { auto g = [&](int a) -> int { int §b = a; return |b; }; }',
+    'void f() { switch (x) { case 1: int §n = 2; g(|n); } }', 'int f() { int fin = 0; if (x) goto |fin; g(); §fin: return fin; }', 'int f() { int §fin = 0; if (x) goto fin; g(); fin: return |fin; }',
+    'void f() { struct Fin { int c; ~Fin() { int §k = 0; g(|k); } } fin; }', 'void f() { struct A { A(int §n) : x(n), y{n} { g(|n); } }; }', 'void f() { struct §Point { int x; }; |Point p; }', 'void f() { struct { int x; } §s; |s.x = 1; }',
+    'void f() { enum { un, §deux = 3 }; g(|deux); }', 'void f() { using §Nom = int; |Nom n; }', 'void f() { typedef struct { int x; } §P; |P p; }',
+    'struct A { A(int §n) : x(n), y{|n} { } };', 'auto f(int §a) -> std::vector<int> { return g(|a); }', 'struct A { bool operator()(int §a) { return |a; } };',
+    // Le même nom deux fois : celui qu'on voit d'ici.
+    'void f() { for (int i = 0; i < 3; i++) { } for (int §i = 0; i < 3; i++) g(|i); }', 'void f() { int §n = 1; { int n = 2; g(n); } g(|n); }', 'void f() { int n = 1; { int §n = 2; g(|n); } g(n); }',
+    'void f() { int §i = 9; for (int i = 0; i < 3; i++) if (i) g(i); else h(i); h(|i); }', 'void f() { int §n = 1; auto g = [](int n) { return n; }; g(|n); }',
+    // Un nom employé, pas déclaré.
+    'void f() { g(a, |b); b++; }', 'void f() { x = a * |b; }', 'void f() { if (a && |b) g(); }', 'void f() { while (a & |b) g(); }', 'void f() { g(a & |b, 1); }', 'int f() { return a * |b; }', 'void f() { t[|i] = 1; }',
+    'void f() { ok && |g(); }', 'void f() { for (int i = 0; i < n && j > |m; i++) { } }', 'void f() { Point p = { a * |b, 1 }; }', 'Point f() { return (Point){ a * |b, 1 }; }', 'void f() { g((Point){ a * |b, 1 }); }', 'void f() { x = c ? a * b : d * |e; }', 'void f() { cout << a * |b; }', 'void f() { { int n = 1; } g(|n); }',
+  ].forEach(mene);
+  assert.deepEqual(localsOf('void f(int a, int) { a * b; }', symbols('void f(int a, int) { a * b; }')[0]).list.map((x) => x.name), ['a', 'b']);      // comme pour le C++, « a * b; » en est une
   const tous = (mot) => list.filter((s) => s.name === mot).map((symbol) => ({ file: 'a.cpp', symbol }));
   const vers = (mot, o) => choose(tous(mot), { file: 'a.cpp', at: -1, ...o }).map((x) => `${x.symbol.line}${x.symbol.decl ? '?' : ''}`).join();
   assert.equal(vers('aire'), '9');                                          // seule, la fonction libre
