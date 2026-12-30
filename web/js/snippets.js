@@ -25,6 +25,7 @@ export const guardOf = (file) => identOf(lastPart(file)).toUpperCase();
 
 // Les champs que l'outil remplit lui-même, sous leur nom : dans un extrait de l'utilisateur, « {{garde}} » suffit.
 const KNOWN = {
+  __proto__: null,                 // un champ peut s'appeler « constructor »
   fichier: (x) => lastPart(x.file),
   nom: (x) => stemOf(x.file),
   garde: (x) => guardOf(x.file),

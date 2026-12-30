@@ -177,6 +177,7 @@ const NOT_WINDOWS = names(`arpa/ netinet/ linux/ sys/socket.h sys/mman.h sys/ioc
   sys/timerfd.h sys/inotify.h netdb.h ifaddrs.h termios.h poll.h syslog.h dlfcn.h glob.h regex.h fnmatch.h libudev.h`);
 const ONLY_WINDOWS = [...WINDOWS_HEADERS.map(([name]) => name), 'libloaderapi.h', 'wlanapi.h'];
 const WINDOWS_LIBS = {
+  __proto__: null,
   'winsock2.h': 'ws2_32', 'ws2tcpip.h': 'ws2_32', 'mmsystem.h': 'winmm', 'commctrl.h': 'comctl32', 'psapi.h': 'psapi', 'setupapi.h': 'setupapi', 'wlanapi.h': 'wlanapi', 'shlobj.h': 'ole32',
 };
 // Les autres bibliothèques : le début de leurs en-têtes, leur nom, ce qui se lie (« - » : rien, elles tiennent dans leurs en-têtes).
@@ -206,6 +207,7 @@ const LIBRARIES = table(`
 
 // Ceux dont on ne peut pas compter sur la présence.
 const DOUBTFUL = {
+  __proto__: null,
   'threads.h': ['Selon le compilateur', '<threads.h> est facultatif depuis le C11, et bien des MinGW-w64 ne l\'ont pas ; <pthread.h>, lui, y est.'],
   scope: ['Pas dans la norme', '<scope> n\'est dans aucune norme du C++. g++ en a une version d\'essai, <experimental/scope>, où ces classes sont dans std::experimental.'],
 };

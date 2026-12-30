@@ -258,7 +258,7 @@ const geste = (avant, fait) => {
   for (const [faute, ce] of Object.entries(fautes)) assert.equal(pattern({ text: faute, regex: true }).error, `Expression non lue : ${ce}.`);
   // Rien à chercher, rien de trouvé, le plus qu'on en rend ; un groupe qui n'existe pas reste écrit, une place qui n'en est plus une aussi.
   assert.deepEqual([matches('a', undefined), matches('aaaa', /a/g, 2).length, replaceAll('a', [], /b/g, 'x', false)], [[], 2, null]);
-  assert.deepEqual([replacement('ab', { from: 0, to: 2 }, /(a)(b)/g, '$2$3', true), replacement('ab', { from: 0, to: 1 }, /z/g, 'x\\n', true)], ['b$3', 'x\n']);
+  assert.deepEqual([replacement('ab', { from: 0, to: 2 }, /(a)(b)/g, '$2$3', true), replacement('ab', { from: 0, to: 1 }, /z/g, '$1\\n', true)], ['b$3', '$1\n']);
   // Une ligne vide d'abord ; une place qui passe la fin de sa ligne ; une ligne trop longue, coupée des deux côtés.
   const lignes = (texte, liste, autour) => matchLines(texte, liste, autour).map((x) => [x.line, x.column, x.before, x.found, x.after]);
   assert.deepEqual(lignes('\nab b', matches('\nab b', /b/g)), [[2, 2, 'a', 'b', ' b'], [2, 4, 'ab ', 'b', '']]);
@@ -497,8 +497,8 @@ int a() {
   const dit = (n, o) => headerNote(n, o)?.[0] || '';
   assert.deepEqual([dit('span'), dit('span', { standard: 'c++20' }), dit('print', { standard: 'c++20' }), dit('print', { standard: 'c++23' }), dit('stdbit.h')], ['Demande le C++20', '', 'Demande le C++23', '', 'Demande le C23']);
   assert.deepEqual([dit('windows.h'), dit('windows.h', { windows: true }), dit('winsock2.h', { windows: true })], ['Sous Windows seulement', '', 'À lier : ws2_32']);
-  assert.deepEqual(['vector', 'stdio.h', 'unistd.h', 'sys/socket.h', 'QTimer', 'sqlite3.h', 'boost/asio.hpp', 'archive_entry.h', 'inconnu.h'].map((n) => dit(n)),
-    ['', '', '', 'Pas sous Windows', 'Vient avec Qt', 'Vient avec SQLite', 'Vient avec Boost', 'Vient avec libarchive', '']);
+  assert.deepEqual(['vector', 'stdio.h', 'unistd.h', 'sys/socket.h', 'QTimer', 'sqlite3.h', 'boost/asio.hpp', 'archive_entry.h', 'inconnu.h', 'constructor'].map((n) => dit(n)),
+    ['', '', '', 'Pas sous Windows', 'Vient avec Qt', 'Vient avec SQLite', 'Vient avec Boost', 'Vient avec libarchive', '', '']);
   assert.deepEqual([dit('threads.h', { windows: true }), dit('scope', { standard: 'c++26' }), dit('pthread.h', { windows: true })], ['Selon le compilateur', 'Pas dans la norme', '']);
   assert.ok(headerNote('sqlite3.h')[1].includes('sqlite3 parmi les bibliothèques') && headerNote('boost/asio.hpp')[1].includes('rien n\'est à lier'));
 }
@@ -599,6 +599,7 @@ const mis = (avant, ...reste) => {
   assert.equal(inclut('#pragma pack(1)\nint a;\n', 'map'), '#include <map>\n\n#pragma pack(1)\nint a;\n');
   assert.equal(inclut('#include <windows.h>\nint a;\n', 'winsock2.h'), '#include <winsock2.h>\n#include <windows.h>\nint a;\n');
   assert.equal(inclut('#include <a>', 'map'), '#include <a>\n#include <map>\n');
+  assert.equal(inclut('#include <a>\n#include <b>\nint a;\n', '"mien.h'), '#include <a>\n#include <b>\n#include "mien.h"\nint a;\n');
   const manque = (texte, noms, deja) => lib.missingHeaders(texte, noms.map((name) => ({ name, quoted: false })), deja).map((x) => x.name);
   assert.deepEqual(manque('#include <math.h>\n', ['cmath', 'map', 'map']), ['map']);
   assert.deepEqual(manque('', ['cstdio', 'map'], ['stdio.h']), ['map']);
@@ -744,6 +745,7 @@ namespace geo { double aire(const P &, unsigned, long long n); }
   assert.equal(cString('é', 'utf16'), 'L"\\u00E9"');
   assert.deepEqual(readValues("{ 65, 0x42 43h; 'D' 0b1000101 007 U+46 }"), [65, 66, 67, 68, 69, 7, 70]);
   assert.deepEqual([readValues('65, zz'), readValues('-1'), readValues('')], [null, null, []]);
+  assert.deepEqual([textOf([0x41, 0x80, 0x9f, 0xA0], 'ansi'), valuesOf('A€Ÿ\u00a0', 'ansi')], ['A€Ÿ\u00a0', [0x41, 0x80, 0x9f, 0xA0]]);
   const table = characterTable(true);
   assert.deepEqual([characterTable(false).length, table.length, table[10].text, table[65].text, table[0xE9].shown, table[39].text], [128, 256, "'\\n'", "'A'", 'é', "'\\''"]);
   assert.deepEqual([9, 31, 32, 126, 127, 0x80, 0x81, 0xA0].map((n) => table[n].shown), ['', '', '␣', '~', '', '€', '', '⍽']);
@@ -831,6 +833,7 @@ namespace geo { double aire(const P &, unsigned, long long n); }
   // Un extrait gardé : ses champs, ceux que l'outil remplit, un champ vidé qui reste vide, ce qui n'en est pas un.
   const sien = ownSnippet({ name: 'Journal', code: '// {{fichier}} {{Auteur}}\nlog("{{message=départ}}", {{niveau}});\nstd::array<int, 2> a{{1, 2}};\n{{|}}\n#endif // {{garde}} {{message}}\n' });
   assert.deepEqual(fieldsOf(sien.code), ['fichier', 'Auteur', 'message', 'niveau', 'garde']);
+  assert.deepEqual(lib.paramsOf(lib.entryAt(ownSnippet({ name: 'x', code: '{{constructor}} {{toString}}' }), autour())).map((p) => p.start), ['constructor', 'toString']);
   const vif = lib.entryAt(sien, autour());
   assert.deepEqual(lib.paramsOf(vif).map((p) => p.start), ['ma-sonde.h', 'Dupont', 'départ', 'niveau', 'MA_SONDE_H']);
   assert.equal(insere(sien, '{\n    ¦a();¦\n}\n', { message: '', niveau: '3' }), '{\n    // ma-sonde.h Dupont\n    log("", 3);\n    std::array<int, 2> a{{1, 2}};\n    a();¦\n#endif // MA_SONDE_H \n}\n');
