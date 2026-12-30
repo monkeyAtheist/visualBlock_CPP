@@ -284,7 +284,7 @@ function render(root) {
         h('th', { scope: 'col' }, 'Type'),
         h('th', { scope: 'col' }, 'Forme'),
         h('th', { scope: 'col' }, 'Valeur initiale'),
-        h('th', { scope: 'col', title: 'Lecture seule : sa valeur est celle déclarée ici' }, 'Constante'),
+        h('th', { scope: 'col', class: 'g-const', title: 'Lecture seule : sa valeur est celle déclarée ici' }, 'Constante'),
         h('th', { scope: 'col' }, 'Utilisation'),
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
       globals.map((g) => row(project, g, analysis))));
