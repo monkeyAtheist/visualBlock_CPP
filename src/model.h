@@ -120,9 +120,11 @@ extern const char* const kPropCtor;        // "ctor"
 extern const char* const kNodeObjProp;     // "objprop"
 // « Propriétés » d'un élément de l'IHM (format 47), comme le Property Node d'un contrôle de LabVIEW : il lit et écrit,
 // pendant que le programme tourne, les réglages de la fiche d'un élément — ceux de la table des éléments
-// (resources/ihm.elements.json). Sa cible, l'une de quatre propriétés : « var », une variable du VI, et « global », une
+// (resources/ihm.elements.json). Sa cible, l'une de cinq propriétés : « var », une variable du VI, et « global », une
 // variable globale du projet — tous les éléments qui la montrent, sur la face-avant comme sur la vue web — ; « element »,
-// un élément de la vue web du projet, par son nom ; « decor », un décor de la face-avant du VI, par son identifiant.
+// un élément de la vue web du projet, par son nom ; « decor », un décor de la face-avant du VI, par son identifiant ;
+// « wired » (vrai, format 54), l'élément dont l'ID arrive sur un fil, à la broche « id » du nœud. « kind », avec « wired »
+// seulement : la sorte d'élément qu'on y attend, une forme ou un décor de la table ; sans elle, n'importe laquelle.
 // props.items : une ligne par réglage, dans l'ordre où elles s'exécutent : sa clé pour une lecture (« max »), précédée
 // de « = » pour une écriture (« =max »).
 extern const char* const kNodeIhmProp;     // "ihmprop"
@@ -130,8 +132,11 @@ extern const char* const kIhmPropVar;      // "var"
 extern const char* const kIhmPropGlobal;   // "global"
 extern const char* const kIhmPropElement;  // "element"
 extern const char* const kIhmPropDecor;    // "decor"
+extern const char* const kIhmPropWired;    // "wired"
+extern const char* const kIhmPropKind;     // "kind"
+extern const char* const kPinIhmId;        // "id"     : l'ID reçu ; aucun réglage de la table ne s'appelle ainsi
 // « Méthode » d'un élément de l'IHM (format 52), comme l'Invoke Node d'un contrôle de LabVIEW : il fait faire quelque chose à
-// un élément, ou à la fenêtre du programme, pendant qu'il tourne. Sa cible est l'une des quatre de « Propriétés », ou la
+// un élément, ou à la fenêtre du programme, pendant qu'il tourne. Sa cible est l'une des cinq de « Propriétés », ou la
 // fenêtre (« window » : vrai). « method » : la méthode, l'une de celles de la table des éléments (« methods »,
 // resources/ihm.elements.json) ; ses entrées sont les broches du nœud.
 extern const char* const kNodeIhmCall;     // "ihmcall"
@@ -582,6 +587,7 @@ struct Vi {
     // tableur, d'un arbre (format 53).
     bool hasGestures(bool inside = false) const;
     bool hasIhmMethods() const;     // nœud « Méthode » d'un élément de l'IHM (format 52)
+    bool hasWiredTargets() const;   // nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil (format 54)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

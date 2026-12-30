@@ -1866,9 +1866,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       ? `Une autre variable s'appelle « ${name} ». Pour n'en faire qu'une, renommez celle-ci sur le diagramme.` : '';
     if (problem) toast(problem, 'error');
     if (problem || name === it.v.name) emit('selection');   // le champ reprend le nom de la variable
-    else doc.change(() => {
-      doc.variable(it.v.id).name = name;
-    });
+    else doc.renameVariable(it.v.id, name);
   });
   id.disabled = global;
   put(rootEl,

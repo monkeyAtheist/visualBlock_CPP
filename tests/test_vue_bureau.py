@@ -2352,6 +2352,53 @@ def test_un_reglage_que_le_diagramme_ecrit(poste, ecran, tmp_path):
     assert re.search(r"^tours = \d+$", p.sortie, re.M) and "jauge = 0\n" in p.sortie, p.sortie
 
 
+@a_l_ecran
+def test_un_element_recu_sur_un_fil(poste, ecran, tmp_path):
+    """Un nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil (format 54 des VI) agit dans une fenêtre de bureau
+    comme dans une page : la fenêtre reçoit les réglages et les ordres d'une cible fixe, et n'a rien à apprendre. Une boucle
+    compose deux ID et donne à chaque glissière son maximum ; le nom d'une variable vise tous les éléments qui la montrent.
+    Un même VI de rappel, appelé par les deux glissières, colore celle qu'on règle, que sa source lui nomme. Un ID tapé dans
+    un champ donne le clavier à l'élément qui le porte."""
+    recu = {"wired": True}
+    prepare = cadres("F", "for", 40, 40, 460, 200, frames=[([node("n", "num.inc", 40, 40), node("id", "format", 120, 40, format="Voie%d"), const("c", "f64", 10, 40, 120), node("m", "num.mul", 160, 120),
+                                                             prop("P", 300, 40, ["=max"], recu)],
+                                                            [wire(1, ("F", "i"), ("n", "x")), wire(2, ("n", "out"), ("id", "v1")), wire(3, ("id", "out"), ("P", "id")), wire(4, ("n", "out"), ("m", "x")),
+                                                             wire(5, ("c", "out"), ("m", "y")), wire(6, ("m", "out"), ("P", "=max"))])])
+    main = ([const("deux", "i32", 2, 0, 40), prepare, const("k", "string", "deux", 540, 40), const("t", "string", "Tension", 540, 100), prop("L", 640, 40, ["=label"], recu), node("x", "ihm.run", 800, 40)],
+            [wire(10, ("deux", "out"), ("F", "n")), wire(11, ("k", "out"), ("L", "id")), wire(12, ("t", "out"), ("L", "=label"))],
+            [var("a", "Voie1", "f64", "in", 0), var("b", "deux", "f64", "in", 0), var("cible", "cible", "string", "in", "")])
+    colorer = ([rd("s", "source", 40, 40), const("r", "string", "red", 40, 100), prop("P", 200, 40, ["=color"], recu), wr("w", "g3", 200, 140)],
+               [wire(1, ("s", "out"), ("P", "id")), wire(2, ("r", "out"), ("P", "=color")), wire(3, ("s", "out"), ("w", "in"))], [var("source", "source", "string", "in", "")])
+    aller = ([rd("v", "valeur", 40, 40), methode("M", 200, 40, "focus", recu)], [wire(1, ("v", "out"), ("M", "id"))], [var("valeur", "valeur", "string", "in", "")])
+    elements = [{"id": "Voie1", "kind": "slider", "var": "a", "role": "control", "x": 20, "y": 20, "w": 180, "step": 5, "on": "Colorer"},
+                {"id": "Voie2", "kind": "slider", "var": "b", "role": "control", "x": 20, "y": 90, "w": 180, "step": 5, "on": "Colorer"},
+                {"id": "bouton", "kind": "knob", "var": "b", "role": "control", "x": 260, "y": 30, "w": 90, "max": 40},
+                {"id": "cible", "kind": "text", "var": "cible", "role": "control", "x": 20, "y": 170, "w": 180, "on": "Aller"},
+                {"id": "dernier", "kind": "text", "var": "g3", "x": 220, "y": 170, "w": 180}]
+    d = vue(globales(projet(tmp_path, {"Main": main, "Colorer": colorer, "Aller": aller}, nom="Recus"), GLOBALES), dessin(elements, w=420, h=260, kind="desktop", end="close"), {})
+    assert verifie(d) == (0, [], [])
+    p = joue(ecran, tmp_path / "recus", construit(poste, d), """
+        voir:Voie1=0
+        attendre:150
+        etat:pret
+        clic:Voie2@0.5,0.5
+        voir:dernier=deux
+        etat:colore
+        clic:cible
+        taper:Voie1
+        touche:Entrée
+        attendre:200
+        etat:clavier
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    pret, colore, clavier = (p.etat(nom) for nom in ("pret", "colore", "clavier"))
+    assert pret["written"] == {"Voie1": {"max": 10}, "Voie2": {"max": 20, "label": "Tension"}, "bouton": {"label": "Tension"}}, pret["written"]
+    assert colore["written"] == {"Voie1": {"max": 10}, "Voie2": {"max": 20, "label": "Tension", "color": "red"}, "bouton": {"label": "Tension", "color": "red"}}, colore["written"]
+    assert pret["focus"] != "Voie1" and clavier["focus"] == "Voie1", (pret["focus"], clavier["focus"])
+    assert p.reglages == ["deux = 10", 'cible = "Voie1"'], p.reglages
+
+
 # --- les propriétés : l'état et l'apparence que le diagramme écrit -------------------------------------------------------------
 
 def diagramme_des_etats(dossier):

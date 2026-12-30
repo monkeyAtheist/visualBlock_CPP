@@ -168,16 +168,16 @@ export function catalog(doc) {
         group: 'IHM', family: 'IHM', sub: null, label: 'Propriétés d\'un élément', symbol: '≡', glyph: 'settings', type: 'ihmprop', props: ihmFirstProps(doc),
         description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : son libellé, '
           + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de la vue web, '
-          + 'un décor de la face-avant. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
-        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node réglage libellé couleur bornes maximum minimum unité texte place taille',
+          + 'un décor de la face-avant, ou l\'élément dont l\'ID arrive sur un fil. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
+        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node référence refnum id réglage libellé couleur bornes maximum minimum unité texte place taille',
       });
       // « Méthode » d'un élément de l'IHM (format 52), à côté : ce qu'il vise et ce qu'il fait faire se choisissent de même.
       items.push({
         group: 'IHM', family: 'IHM', sub: null, label: 'Méthode d\'un élément', symbol: '▸', type: 'ihmcall', props: ihmFirstCall(doc),
         description: 'Fait faire quelque chose à un élément de l\'IHM pendant que le programme tourne, comme l\'Invoke Node d\'une commande de LabVIEW : lui donner le clavier, '
           + 'le remettre à sa valeur initiale, effacer un graphe, montrer une ligne d\'un texte, d\'une liste ou d\'un tableur. Ou à la fenêtre du programme : passer au premier '
-          + 'plan, se fermer. Sa cible et sa méthode se choisissent dans le nœud (clic droit, ou sa fiche).',
-        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur méthode méthodes invoke node appeler faire focus donner clavier effacer vider graphe courbe défiler '
+          + 'plan, se fermer. Sa cible et sa méthode se choisissent dans le nœud (clic droit, ou sa fiche) ; la cible peut aussi arriver sur un fil, par son ID.',
+        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur méthode méthodes invoke node référence refnum id appeler faire focus donner clavier effacer vider graphe courbe défiler '
           + 'journal ligne dernière remettre réinitialiser zéro initiale premier plan fermer quitter',
       });
     }

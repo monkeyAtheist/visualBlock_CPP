@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { clone, splitArgs } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
-import { Doc, aimedAt, setGlobalsProvider, setViewCallbacksProvider } from './doc.js';
+import { Doc, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacksProvider, setIdConstantsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import { callbacksOf } from './structures.js';
@@ -212,6 +212,12 @@ export function viewCallbacks(project) {
 
 // Et ceux que cette vue donne aux variables d'un VI : elle ne montre que celles du VI principal.
 setViewCallbacksProvider((doc) => (projectInfo(doc.project)?.main === doc.name ? viewCallbacks(doc.project) : []));
+
+// Les constantes d'un VI qui sont l'ID d'un élément de l'IHM (format 54), d'après l'analyse. Un décor, une variable du VI
+// principal qui change de nom y est suivi : sa face-avant est celle du programme, si la vue web n'a pas d'élément de ce nom.
+const idConstants = (project, vi) => new Set(proj(project).analysis?.vis?.[vi]?.ihm?.ids || []);
+setIdConstantsProvider((doc, name) => (projectInfo(doc.project)?.main === doc.name && !proj(doc.project).analysis?.ihm?.elements.some((e) => e.id === name)
+  ? idConstants(doc.project, doc.name) : new Set()));
 
 // Refus attendu d'une action (nom déjà pris, variable encore utilisée…) : il s'explique à
 // l'utilisateur, sans être une anomalie à consigner.
@@ -572,10 +578,10 @@ function renamedItems(before, after) {
 }
 
 // Des éléments de la vue ont changé d'ID (map : l'ancien → le nouveau) : ce qui les vise suit — un nœud « Propriétés », un
-// geste attendu (aimedAt, doc.js) —, dans tous les VI du projet. Ceux qui sont ouverts, tout de suite ; les autres —
-// l'analyse les nomme, leur fichier le confirme — s'ouvrent derrière l'onglet affiché, modifiés : rien ne s'écrit sur le
-// disque avant qu'on enregistre. Deux changements de suite se suivent dans leur ordre. back : la vue s'est fermée sans être
-// enregistrée, ils reviennent.
+// geste attendu (aimedAt, doc.js), une constante qui est l'ID d'un élément (writtenAt) —, dans tous les VI du projet. Ceux
+// qui sont ouverts, tout de suite ; les autres — l'analyse les nomme, leur fichier le confirme — s'ouvrent derrière l'onglet
+// affiché, modifiés : rien ne s'écrit sur le disque avant qu'on enregistre. Deux changements de suite se suivent dans leur
+// ordre. back : la vue s'est fermée sans être enregistrée, ils reviennent.
 function followNames(page, map, back = false) {
   if (!map.size) return;
   for (const [from, to] of map) {
@@ -585,7 +591,7 @@ function followNames(page, map, back = false) {
   }
   const ofProject = () => docs().filter((d) => d.project === page.project);
   const follow = () => {
-    const followed = ofProject().filter((d) => d.renameElements(map)).map((d) => d.name);
+    const followed = ofProject().filter((d) => d.renameElements(map, idConstants(page.project, d.name))).map((d) => d.name);
     const aimed = (proj(page.project).analysis?.ihm?.elements || []).filter((e) => map.has(e.id)).flatMap((e) => e.aimed || []);
     const closed = [...new Set(aimed)].filter((vi) => !ofProject().some((d) => d.name === vi));
     const tell = () => {
@@ -600,9 +606,11 @@ function followNames(page, map, back = false) {
     }
     return (async () => {
       for (const vi of closed) {
-        if (!aimedAt((await api.vi(page.project, vi)).diagram?.nodes, map).length) continue;
+        const nodes = (await api.vi(page.project, vi)).diagram?.nodes;
+        const constants = idConstants(page.project, vi);
+        if (!aimedAt(nodes, map).length && !writtenAt(nodes, constants, map).length) continue;
         await openVi(page.project, vi, false);
-        if (ofProject().find((d) => d.name === vi)?.renameElements(map)) followed.push(vi);
+        if (ofProject().find((d) => d.name === vi)?.renameElements(map, constants)) followed.push(vi);
       }
       emit('tabs');
       tell();

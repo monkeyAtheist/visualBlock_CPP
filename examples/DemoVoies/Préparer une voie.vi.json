@@ -1,0 +1,28 @@
+{
+  "format": 54,
+  "description": "Prépare un bouton rotatif du banc, celui dont l'ID arrive à l'entrée « élément » : son nom, son maximum, le double de sa tension nominale, et un repère à cette tension.\nLe nœud « Propriétés » vise « Un élément reçu sur un fil », et attend un bouton rotatif : il n'offre que ce qu'un tel élément a. Un ID que rien ne porte serait une erreur, que « Intercepter » attrape.",
+  "variables": [
+    {"id": "v1", "name": "élément", "type": "string", "scope": "in", "default": ""},
+    {"id": "v2", "name": "nom", "type": "string", "scope": "in", "default": ""},
+    {"id": "v3", "name": "nominale", "type": "f64", "scope": "in", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "L'entrée « ID », dans l'en-tête du nœud, dit quel élément régler."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 60, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 110, "props": {"var": "v2", "access": "read"}},
+      {"id": "n3", "type": "var", "x": 40, "y": 160, "props": {"var": "v3", "access": "read"}},
+      {"id": "n4", "type": "const.f64", "x": 40, "y": 220, "props": {"value": 2}},
+      {"id": "n5", "type": "num.mul", "x": 180, "y": 180},
+      {"id": "n6", "type": "ihmprop", "x": 280, "y": 80, "props": {"items": ["=label", "=max", "=mark"], "wired": true, "kind": "knob"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n6", "id"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n6", "=label"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "y"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n6", "=max"]},
+      {"id": "w6", "from": ["n3", "out"], "to": ["n6", "=mark"]}
+    ]
+  }
+}

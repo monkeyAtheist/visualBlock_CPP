@@ -1500,6 +1500,37 @@ def test_une_case_et_une_branche(tmp_path, prefixe, lance):
     assert (code, err) == (0, "") and out.count("contrôles: 1") == 5 and "dernier geste = \n" in out.replace("\r", ""), (code, out, err)
 
 
+def test_un_element_recu_sur_un_fil(tmp_path, prefixe, lance):
+    """Un élément visé par son ID (format 54 des VI, après la 0.62) : le programme de DemoVoies, compilé pour Windows. La boucle
+    prépare ses huit boutons rotatifs, accents compris ; le même VI de rappel colore celui qu'on règle, et le remet avec les
+    autres. En programme de console, sans fenêtre, il finit aussitôt."""
+    d = str(tmp_path / "DemoVoies")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoVoies"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: "v8.mark" in q.valeurs)
+    assert [(p.valeurs[f"v{k}.label"], p.valeurs[f"v{k}.mark"]) for k in (1, 5, 8)] == [("cœur", 1.2), ("bus", 5), ("télécom", 48)], p.valeurs
+    regle = lambda ident, valeur, **k: p.demande("POST", "/set", {"id": ident, "value": valeur, **k})[1]["ok"]     # noqa: E731
+    assert regle("v8", 47.5) is True
+    p.attend(lambda q: (q.valeurs.get("v8.color"), q.valeurs["g1"]) == ("green", "télécom : 47.50 V, bonne"))
+    assert regle("v2", 3) is True
+    p.attend(lambda q: (q.valeurs.get("v2.color"), q.valeurs["g1"]) == ("red", "mémoire : 3.00 V, hors tolérance"))
+    assert "v1.color" not in p.valeurs, p.valeurs
+    assert regle("v9", True, latch=True) is True
+    p.attend(lambda q: q.valeurs["g1"] == "Toutes les voies sont à zéro.")
+    assert (p.valeurs["v2"], p.valeurs["v8"], p.valeurs["v8.color"]) == (0, 0, ""), p.valeurs
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d)
+    assert (code, err) == (0, ""), (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

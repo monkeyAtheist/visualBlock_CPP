@@ -309,6 +309,7 @@ Json ProjectAnalysis::toJson() const
                         tj.set("files", files);
                     }
                 }
+                if (t.ihm) tj.set("ihm", true);   // l'entrée attend l'ID d'un élément de l'IHM (format 54)
                 arr.push(tj);
             }
             return arr;
@@ -413,7 +414,7 @@ Json ProjectAnalysis::toJson() const
         // Ce que les IHM montrent de ses variables et de ses décors (format 47) : les sortes de leurs éléments, d'où
         // l'éditeur tire les réglages qu'un nœud « Propriétés » offre ; et leurs méthodes, qu'offre un nœud « Méthode »
         // (format 52).
-        if (!va.ihmVars.empty() || !va.ihmDecors.empty()) {
+        if (!va.ihmVars.empty() || !va.ihmDecors.empty() || !va.ihmIds.empty()) {
             const Json shownVars = offeredJson(va.ihmVars);
             Json decors = Json::object();
             for (const auto& dk : va.ihmDecors) decors.set(dk.first, Json(dk.second));
@@ -421,6 +422,11 @@ Json ProjectAnalysis::toJson() const
             ij.set("vars", shownVars);
             ij.set("decors", decors);
             ij.set("methods", offeredJson(va.ihmMethods));
+            if (!va.ihmIds.empty()) {
+                Json ids = Json::array();
+                for (const auto& id : va.ihmIds) ids.push(id.first);
+                ij.set("ids", ids);
+            }
             vj.set("ihm", ij);
         }
         visJson.set(kv.first, vj);
@@ -449,8 +455,9 @@ Json ProjectAnalysis::toJson() const
     out.set("diagnostics", diags);
     out.set("vis", visJson);
     out.set("globals", globalsJson);
-    // De même pour les variables globales, et les éléments de la vue web dessinée du projet (format 47).
-    if (!ihmGlobals.empty() || !ihmElements.empty()) {
+    // De même pour les variables globales, et les éléments de la vue web dessinée du projet (format 47) ; et ce qu'un ID reçu
+    // sur un fil peut désigner, si un nœud en attend un (format 54).
+    if (!ihmGlobals.empty() || !ihmElements.empty() || !ihmNames.empty()) {
         const Json shownGlobals = offeredJson(ihmGlobals);
         Json elements = Json::array();
         for (const IhmNamed& e : ihmElements) {
@@ -470,6 +477,11 @@ Json ProjectAnalysis::toJson() const
         ij.set("globals", shownGlobals);
         ij.set("elements", elements);
         ij.set("methods", offeredJson(ihmMethods));
+        if (!ihmNames.empty()) {
+            Json names = Json::array();
+            for (const std::string& name : ihmNames) names.push(name);
+            ij.set("names", names);
+        }
         out.set("ihm", ij);
     }
     // Les types du projet (0.38) : le nom C++ de chaque struct et de chacun de ses membres, par nom de type et
@@ -936,9 +948,12 @@ public:
                 if (t.type == Type::String && !t.repeats) {
                     t.path = wanted.path;
                     t.files = wanted.files;
+                    t.ihm = wanted.ihm;
                 }
             }
         }
+        // Les constantes qui sont l'ID d'un élément de l'IHM (format 54), de même.
+        for (const auto& kv : project_.vis) collectIds(kv.second.diagram, result_.vis[kv.first].ihmIds);
         // Les membres de classe (0.47) : méthodes de classe et constantes, classes finales et à instance unique.
         checkClassMembers();
         // Les opérateurs des classes (0.46) : leur forme, que les blocs qui les appliquent lisent pendant l'analyse.
@@ -2616,6 +2631,7 @@ private:
         std::vector<Json> values;         // dans l'ordre où on les rencontre, sans doublon
         std::string path;                 // « open », « save », « folder » ou « any » ; vide : pas un chemin
         std::vector<std::string> files;   // les sortes de fichiers proposées, sans doublon
+        bool ihm = false;                 // l'ID d'un élément de l'IHM (format 54)
 
         void add(const Json& v)
         {
@@ -2638,7 +2654,9 @@ private:
     // fait n'est plus elle. Dans l'ordre où on les rencontre, sans doublon. Un VI qui s'appelle lui-même
     // ne s'attend pas : un appel déjà en cours de parcours ne rend rien.
     // Du même parcours : le chemin du disque que la valeur est, quand elle va à l'entrée d'un bloc qui en attend un
-    // (« path ») ou à celle d'un sous-VI qui l'y mène.
+    // (« path ») ou à celle d'un sous-VI qui l'y mène ; et l'ID d'un élément de l'IHM, quand elle va à l'entrée « ID » d'un
+    // nœud « Propriétés » ou « Méthode » (format 54). Un réglage écrit par « Propriétés » attend ses valeurs : un choix, une
+    // couleur.
     Expected expectedValues(const std::string& viName, const std::string& varId)
     {
         const std::string key = viName + '\n' + varId;
@@ -2679,6 +2697,11 @@ private:
                 const Expected inner = expectedValues(target->props["vi"].asString(), w.to.pin);
                 for (const Json& v : inner.values) out.add(v);
                 out.addPath(inner.path, inner.files);
+                out.ihm = out.ihm || inner.ihm;
+            } else if ((target->type == kNodeIhmProp || target->type == kNodeIhmCall) && w.to.pin == kPinIhmId) {
+                out.ihm = true;
+            } else if (IhmKey key; target->type == kNodeIhmProp && ihmKey(w.to.pin.substr(w.to.pin.compare(0, 1, "=") == 0 ? 1 : 0), key)) {
+                for (const Json& v : key.values) out.add(v);
             } else if (target->isStructure()) {
                 const Tunnel* t = target->findTunnel(w.to.pin);
                 if (!t || t->kind != "in" || t->indexing) continue;
@@ -2690,6 +2713,19 @@ private:
                     out.addPath(p.path, p.files);
                 }
             }
+        }
+    }
+
+    // Les constantes de texte dont la valeur va à l'entrée « ID » d'un nœud de l'IHM (format 54), à toutes les profondeurs.
+    void collectIds(const Diagram& d, std::vector<std::pair<std::string, std::string>>& ids)
+    {
+        for (const Node& n : d.nodes) {
+            if (n.type == "const.string" && n.props["value"].isString()) {
+                Expected wanted;
+                followExpected(d, n.id, "out", wanted);
+                if (wanted.ihm) ids.push_back({n.id, n.props["value"].asString()});
+            }
+            for (const Diagram& f : n.frames) collectIds(f, ids);
         }
     }
 
@@ -3560,13 +3596,25 @@ private:
     static bool ihmAims(const Node& n)
     {
         const char* const sorts[] = {kIhmPropVar, kIhmPropGlobal, kIhmPropElement, kIhmPropDecor};
-        return std::any_of(std::begin(sorts), std::end(sorts), [&](const char* sort) { return !n.props[sort].asString().empty(); });
+        return n.props[kIhmPropWired].asBool(false) || std::any_of(std::begin(sorts), std::end(sorts), [&](const char* sort) { return !n.props[sort].asString().empty(); });
+    }
+
+    // Un tel nœud dont l'élément arrive sur un fil (format 54) : une entrée de plus, la première, qui prend son ID. Elle doit
+    // être câblée. La sorte d'élément qu'on y attend est l'une de celles de la table.
+    void ihmWired(const Vi& vi, const Node& n, BlockDef& b)
+    {
+        if (!n.props[kIhmPropWired].asBool(false)) return;
+        b.inputs.push_back(makePin(kPinIhmId, "ID", Type::String));
+        const std::string kind = n.props[kIhmPropKind].asString();
+        if (!kind.empty() && ihmKeys(kind).empty())
+            error(vi.name, n.id, "Ce nœud attend une sorte d'élément qu'une IHM n'a pas (« " + kind + " ») : choisissez-en une autre dans sa fiche.");
     }
 
     // L'élément que vise un tel nœud, comme son nom le dit après « Propriétés » (« de « pas » », « du décor « Titre » »).
-    // Une cible qui n'existe pas, ou plus, est une erreur du nœud.
+    // Une cible qui n'existe pas, ou plus, est une erreur du nœud. Celle qui arrive sur un fil n'est connue qu'à l'exécution.
     std::string ihmTarget(const Vi& vi, const Node& n)
     {
+        if (n.props[kIhmPropWired].asBool(false)) return " de l'élément reçu";
         const std::string var = n.props[kIhmPropVar].asString();
         const std::string global = n.props[kIhmPropGlobal].asString();
         const std::string element = n.props[kIhmPropElement].asString();
@@ -3593,17 +3641,17 @@ private:
             error(vi.name, n.id, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + choose);
         } else {
             error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "
-                                 "de la vue web, un décor de la face-avant" + std::string(n.type == kNodeIhmCall ? ", la fenêtre." : "."));
+                                 "de la vue web, un décor de la face-avant, un élément reçu sur un fil" + std::string(n.type == kNodeIhmCall ? ", la fenêtre." : "."));
         }
         return std::string();
     }
 
     // Le nœud « Propriétés » d'un élément de l'IHM (format 47), à la façon du nœud de propriétés d'un contrôle de LabVIEW.
-    // Sa cible, l'une de quatre : une variable du VI (« var ») ou une variable globale du projet (« global ») — tous les
+    // Sa cible, l'une de cinq : une variable du VI (« var ») ou une variable globale du projet (« global ») — tous les
     // éléments qui la montrent —, un élément de la vue web dessinée du projet par son nom (« element »), un décor de la
-    // face-avant du VI (« decor »). Puis une ligne par réglage, lu ou écrit, dans l'ordre de props.items (« max » se lit,
-    // « =max » s'écrit) : une lecture rend la sortie qui porte l'identifiant du réglage, une écriture prend l'entrée qui
-    // porte « = » et cet identifiant.
+    // face-avant du VI (« decor »), l'élément dont l'ID arrive sur un fil (« wired », format 54). Puis une ligne par réglage,
+    // lu ou écrit, dans l'ordre de props.items (« max » se lit, « =max » s'écrit) : une lecture rend la sortie qui porte
+    // l'identifiant du réglage, une écriture prend l'entrée qui porte « = » et cet identifiant.
     //
     // Les réglages sont ceux de la table des éléments (ihmKey, view.h), et leur type sur un fil ne dépend pas de l'élément :
     // les broches sont typées sans savoir quelle IHM montrera la cible. Ici, ce qui met le nœud en erreur ; ce qu'aucune IHM
@@ -3615,6 +3663,7 @@ private:
         const Node& n = *info.node;
         const std::shared_ptr<BlockDef> b = ihmBlock(info);
         b->name = "Propriétés" + ihmTarget(vi, n);
+        ihmWired(vi, n, *b);
         std::set<std::string> seen;
         for (const Json& item : n.props["items"].items()) {
             const std::string s = item.asString();
@@ -3649,7 +3698,7 @@ private:
     }
 
     // Le nœud « Méthode » d'un élément de l'IHM (format 52), à la façon de l'Invoke Node d'un contrôle de LabVIEW : il fait
-    // faire quelque chose à ce qu'il vise, l'une des quatre cibles de « Propriétés » ou la fenêtre du programme (« window »).
+    // faire quelque chose à ce qu'il vise, l'une des cinq cibles de « Propriétés » ou la fenêtre du programme (« window »).
     // La méthode (« method ») est l'une de celles de la table des éléments (ihmMethod, view.h) ; ses entrées sont les
     // broches du nœud, chacune avec une valeur d'office. Il n'a pas de sortie, ni de broche d'ordre. Ici, ce qui le met en
     // erreur ; ce qu'aucune IHM ne montre et la méthode qu'aucun élément visé n'a sont des avertissements (checkIhmProps).
@@ -3673,6 +3722,7 @@ private:
         } else if (!window && ihmAims(n) && !ihmForElements(method)) {
             error(vi.name, n.id, "« " + method.name + " » est une méthode de la fenêtre, et ce nœud vise un élément de l'IHM." + choose);
         }
+        ihmWired(vi, n, *b);
         for (const IhmMethod::Input& input : method.inputs) {
             PinDef p = makePin(input.id, input.name, input.type);
             p.hasDefault = true;

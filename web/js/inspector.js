@@ -35,7 +35,7 @@ import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
-import { IHM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets } from './ihmprops.js';
+import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
 import { CALL_SORTS, ihmCallDef, ihmMethod, ihmMethods, callTargets } from './ihmcalls.js';
 
 // La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
@@ -1049,6 +1049,7 @@ function renderVariable(root, doc, node) {
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
         doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
         doc.retargetProps(v.id, other.id);   // nœuds « Propriétés » qui la visent (format 47)
+        doc.followName(v.name, other.name);   // constantes qui sont l'ID de ses éléments (format 54)
         doc.retargetTellers(v.id, other.id);   // onglets et barres de menus qui la règlent (formats 48 et 49)
         lost = doc.retargetCallbacks(v.id, other.id);   // ses VI de rappel (formats 50 et 51)
       });
@@ -1056,7 +1057,7 @@ function renderVariable(root, doc, node) {
         + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
       return;
     }
-    change({ name });
+    doc.renameVariable(v.id, name);
   };
   const setScope = (scope) => {
     // Seules une entrée et une sortie se répètent : une variable qui devient autre chose perd la case.
@@ -1199,16 +1200,18 @@ const IHM_AIMED = {
 function ihmTargetFields(node, { target, found }, key, sorts, targets) {
   const fields = [];
   const offered = sorts.filter(([sort]) => sort === target?.sort || targets[sort].length);
-  if (!offered.length) {
-    fields.push(h('p', { class: 'insp-hint', 'data-key': key + '-none' },
-      'Rien à viser ici : ce VI n\'a ni variable ni décor sur sa face-avant, et le projet ni variable globale ni vue web dessinée. Posez une variable, puis choisissez-la ici.'));
-  } else {
-    fields.push(field('Vise', select(key + '-sort', target?.sort || '', target ? offered : [['', 'Choisir…'], ...offered], (v) => {
-      if (v && v !== target?.sort && targets[v].length) view.setIhmTarget(node.id, v, targets[v][0][0]);
-    }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.'
-      + (targets.window ? ' La fenêtre : celle du programme, quel que soit le VI d\'où il part.' : '')));
-  }
-  if (target && target.sort !== 'window') {
+  fields.push(field('Vise', select(key + '-sort', target?.sort || '', target ? offered : [['', 'Choisir…'], ...offered], (v) => {
+    if (v && v !== target?.sort && targets[v].length) view.setIhmTarget(node.id, v, targets[v][0][0]);
+  }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. Un élément reçu sur un fil : '
+    + 'celui dont l\'ID arrive à l\'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs.'
+    + (targets.window ? ' La fenêtre : celle du programme, quel que soit le VI d\'où il part.' : '')));
+  if (target?.sort === 'wired') {
+    const kinds = awaitedKinds();
+    if (!kinds.some(([kind]) => kind === target.kind)) kinds.unshift([target.kind, `${target.kind} (inconnue)`]);
+    fields.push(field('Sorte', select(key + '-kind', target.kind, kinds, (v) => view.setIhmKind(node.id, v)),
+      'L\'entrée « ID » prend l\'ID d\'un élément, ou le nom d\'une variable que l\'IHM montre : ce que donne « source ». La sorte choisie n\'offre que ce qu\'un tel élément a ; '
+      + 'sans elle, un élément qui n\'a pas un réglage n\'en change pas.'));
+  } else if (target && target.sort !== 'window') {
     const list = [...targets[target.sort]];
     // Une cible perdue : seul l'ID d'un élément de la vue dit quelque chose, les autres identifiants ne se voient nulle part.
     if (!list.some(([id]) => id === target.id)) list.unshift([target.id, found ? target.id : target.sort === 'element' ? `${target.id} (introuvable)` : '(introuvable)']);
@@ -1220,7 +1223,7 @@ function ihmTargetFields(node, { target, found }, key, sorts, targets) {
 function ihmPropSheet(doc, node) {
   const { said } = ihmPropDef(node, doc);
   const { target, found } = said;
-  const fields = ihmTargetFields(node, said, 'ihmprop', IHM_SORTS, ihmTargets(doc));
+  const fields = ihmTargetFields(node, said, 'ihmprop', AIM_SORTS, ihmTargets(doc));
   if (target) {
     // Une rangée par ligne : le réglage, puis le sens. Une ligne déjà présente ne se répète pas ; un réglage qui se lit
     // sans s'écrire (son rang de tabulation) n'offre pas l'écriture.
@@ -1246,7 +1249,8 @@ function ihmPropSheet(doc, node) {
   }
   return {
     title: 'Propriétés',
-    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : `${IHM_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
+    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : target.sort === 'wired' ? 'Un élément reçu sur un fil'
+      : `${AIM_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
     description: 'Règle un élément de l\'IHM pendant que le programme tourne. Une ligne par réglage, lu ou écrit, de haut en bas ; une écriture tient jusqu\'à la fin du '
       + 'programme, et la fiche de l\'élément ne change pas.',
     fields,
@@ -1271,7 +1275,7 @@ function ihmCallSheet(doc, node) {
   }
   return {
     title: 'Méthode',
-    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : target.sort === 'window' ? 'La fenêtre du programme'
+    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : target.sort === 'window' ? 'La fenêtre du programme' : target.sort === 'wired' ? 'Un élément reçu sur un fil'
       : `${CALL_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
     description: 'Fait faire quelque chose à un élément de l\'IHM, ou à la fenêtre, pendant que le programme tourne. Sans fil entre eux, les nœuds s\'exécutent de gauche à droite.',
     fields,

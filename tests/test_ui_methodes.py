@@ -623,7 +623,7 @@ def test_poser_le_noeud_depuis_la_palette(app):  # noqa: F811
     assert broches(page, nid) == [] and signe(page, nid) == ("var", "t-f64") and noeud.locator("title").first.text_content() == "Méthode « Donner le clavier » de « consigne »"
     expect(page.locator("#inspector .insp-title")).to_have_text("Méthode")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « consigne »")
-    assert inspector(page, "ihmcall-sort").input_value() == "var" and choix(page, "ihmcall-sort") == ["Variable", "Décor", "Fenêtre"]
+    assert inspector(page, "ihmcall-sort").input_value() == "var" and choix(page, "ihmcall-sort") == ["Variable", "Décor", "Élément reçu sur un fil", "Fenêtre"]
     assert inspector(page, "ihmcall-target").input_value() == "v1" and choix(page, "ihmcall-target") == ["consigne", "jauge", "marche", "stop", "journal", "onde"]
     assert inspector(page, "ihmcall-method").input_value() == "focus" and choix(page, "ihmcall-method") == [CLAVIER_NOM, REMETTRE]
     aide(page, "methodesihm", "fait faire quelque chose à un élément de l'IHM pendant que le programme tourne")
@@ -649,8 +649,9 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     titre(page).click()
     expect(inspector(page, "ihmcall-method")).to_have_value("scroll")
     assert choix(page, "ihmcall-method") == [REMETTRE, MONTRER]                        # un texte affiché ne prend pas le clavier
-    assert champ(page, "ihmcall-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. La fenêtre : "
-                                                   "celle du programme, quel que soit le VI d'où il part.")
+    assert champ(page, "ihmcall-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. "
+                                                   "Un élément reçu sur un fil : celui dont l'ID arrive à l'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs. "
+                                                   "La fenêtre : celle du programme, quel que soit le VI d'où il part.")
     assert champ(page, "ihmcall-method") == ("Fait", "L'élément défile jusqu'à cette ligne : la fin d'un journal, la ligne en défaut d'un tableur.")
     expect(inspector(page, "ihmcall-line")).to_have_text("Entrée « ligne » : La première est 0 ; −1, ou un nombre trop grand : la dernière. Sans fil : −1.")
     # Un graphe ne montre pas de ligne : il s'efface ; le fil tombe.
@@ -703,7 +704,7 @@ def test_les_menus_du_noeud(app):  # noqa: F811
     expect(page.locator(".wire")).to_have_count(1)
     titre(page).click(button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Viser").click()
-    assert lignes_du_menu(page, 1) == ["Variable", "Décor", "Fenêtre du programme"]
+    assert lignes_du_menu(page, 1) == ["Variable", "Décor", "Un élément reçu sur un fil", "Fenêtre du programme"]
     page.locator(".menu").nth(1).locator(":scope > .menu-item", has_text="Fenêtre du programme").click()
     expect(titre(page)).to_have_text("Fenêtre")
     expect(fait(page)).to_have_text(REMETTRE)
@@ -741,7 +742,7 @@ def test_une_vue_web_et_une_cible_perdue(app):  # noqa: F811
     assert signe(page, "Q") == ("global", "t-f64") and signe(page, "P") == ("text", "decor")
     titre(page).click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Élément de la vue « titre »")
-    assert choix(page, "ihmcall-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor", "Fenêtre"]
+    assert choix(page, "ihmcall-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor", "Élément reçu sur un fil", "Fenêtre"]
     assert choix(page, "ihmcall-method") == [CLAVIER_NOM + " (pas une méthode de cette cible)"]
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
         ["« Donner le clavier » n'est pas une méthode de l'élément « titre » (un texte). Ce nœud ne fait rien. Choisissez une autre méthode, ou une autre cible."])
@@ -830,7 +831,7 @@ def test_copier_dans_un_autre_vi(app):  # noqa: F811
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(
         "La sélection contient un nœud « Méthode » qui vise une variable ou un décor de ce VI : dans un sous-VI, il n'agirait plus sur cet élément. "
-        "Une variable globale, un élément de la vue web se visent de partout.")
+        "Une variable globale, un élément de la vue web, un élément reçu sur un fil se visent de partout.")
     expect(page.locator(".dialog")).to_have_count(0)
     page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
     titre(page, "F").click()

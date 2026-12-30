@@ -276,6 +276,9 @@ struct IhmShown {
     std::map<std::string, IhmElement> elements;               // les éléments d'une vue dessinée, par leur nom
     std::map<std::string, IhmElement> decors;                 // les décors d'une face-avant, par leur identifiant
     std::vector<std::string> commands;                        // les commandes qu'on y règle, par identifiant
+    // Les variables qui changent dans la fenêtre sans qu'un élément les montre, par leur nom : celles d'une page écrite à la
+    // main, qui n'a pas d'élément ; celle qui reçoit l'écran montré, un onglet, l'article d'un menu. « source » les nomme.
+    std::vector<std::string> bare;
 };
 // Le nom sous lequel on dit le décor « id » de la face-avant d'un VI — sur le nœud qui le vise, dans les messages, dans
 // le nom de ses propriétés : son ID (PanelItem::name). Son texte ne le nomme pas : c'est ce que le nœud change.
@@ -285,6 +288,19 @@ std::string faceDecorSaid(const Vi& vi, const std::string& id);
 IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
 // Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
 IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+
+// Ce qu'un ID reçu sur un fil désigne dans une IHM (format 54 des VI) : un élément de la vue par son ID, un décor de la
+// face-avant par le sien ; puis, par son nom, une variable que l'IHM montre — tous ses éléments à la fois. C'est ce que
+// rendent « source » dans un cadre d'une structure d'événements, et l'entrée « source » d'un VI de rappel. Le premier qui
+// porte un nom le garde : un élément passe devant une variable.
+struct IhmName {
+    std::string name;                          // ce qui arrive sur le fil
+    std::string slot;                          // la cible, pour le runtime : « #Cadran1 », « v2 »
+    std::string of;                            // telle qu'on la dit : « de l'élément « Cadran1 » », « de « consigne » »
+    std::vector<const IhmElement*> elements;   // ceux de « shown », jamais vide
+};
+// root : le VI d'où part le programme, dont la face-avant ou la vue montre les variables.
+std::vector<IhmName> ihmNames(const Project& project, const std::string& root, const IhmShown& shown);
 
 // Ce que l'analyse dit des nœuds « Propriétés » et « Méthode » du projet, une fois les VI analysés : des avertissements — la
 // cible qu'aucune IHM ne montre, le réglage ou la méthode qu'aucun de ses éléments n'a —, et, pour l'éditeur, les sortes des
@@ -322,12 +338,15 @@ bool ihmForWindow(const IhmMethod& method);
 bool ihmForElements(const IhmMethod& method);
 bool ihmDoes(const IhmElement& element, const IhmMethod& method);
 // Les éléments que vise un nœud « Propriétés » ou « Méthode », parmi ceux que montre l'IHM du programme. root : son VI est
-// celui d'où part le programme, le seul dont les variables et les décors s'y voient.
+// celui d'où part le programme, le seul dont les variables et les décors s'y voient. Aucun si l'élément arrive sur un fil
+// (format 54) : c'est l'ID reçu qui le dit, à l'exécution (ihmNames).
 std::vector<const IhmElement*> ihmTargets(const Node& n, const IhmShown& shown, bool root);
 // Les variables qu'un nœud « Méthode » remet à leur valeur initiale ou dont il efface la trace, chacune une fois : celle de
 // l'élément visé ; celles qu'un graphe trace ; les commandes d'un panneau, d'onglets, de la fenêtre. Une autre méthode n'en a
-// aucune.
+// aucune. Pour un nœud dont l'élément arrive sur un fil (format 54), celles de tous les éléments qu'il pourrait viser.
 std::vector<std::string> ihmTouched(const Node& n, const IhmShown& shown, bool root);
+// De même pour la méthode « method », « clear » ou « reset », et ces éléments.
+std::vector<std::string> ihmTouched(const std::string& method, const std::vector<const IhmElement*>& elements);
 
 // --- Ce que l'utilisateur fait d'un élément (formats 51 et 53 des VI, formats 9 et 10 des vues) --------------------------
 //

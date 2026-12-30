@@ -1,7 +1,7 @@
-// banc_proprietes.cpp — banc des propriétés des éléments de l'IHM (format 47 des VI) et de leurs méthodes (format 52) : un
-// petit programme écrit à la main, fait comme le code généré d'un VI dont le diagramme lit et écrit des propriétés
-// (flrt::property, fl_panel.h), et fait faire quelque chose aux éléments (flrt::method_…). Il ouvre
-// sa fenêtre comme un programme construit avec une IHM (flrt::panel_window) — ou, avec --filaire-face=<dossier>, se laisse
+// banc_proprietes.cpp — banc des propriétés des éléments de l'IHM (format 47 des VI) et de leurs méthodes (format 52), d'un
+// élément visé par l'ID qui arrive sur un fil aussi (format 54) : un petit programme écrit à la main, fait comme le code
+// généré d'un VI dont le diagramme lit et écrit des propriétés (flrt::property, fl_panel.h ; flrt::aimed_…, fl_elements.h),
+// et fait faire quelque chose aux éléments (flrt::method_…). Il ouvre sa fenêtre comme un programme construit avec une IHM (flrt::panel_window) — ou, avec --filaire-face=<dossier>, se laisse
 // régler par l'éditeur comme un VI exécuté depuis sa face-avant —, et exécute les ordres que la page lui donne par sa
 // commande « ordre ». Les essais jouent la page (tests/test_proprietes_transport.py, tests/test_methodes_transport.py).
 //
@@ -30,6 +30,13 @@
 //   ferme                      ferme la fenêtre (flrt::method_close)
 //   mele <id> <n>              quatre tâches donnent chacune n fois un ordre au même élément
 //   tard <id> <ms>             laisse passer ce temps sans rien écrire, puis donne le clavier à un élément
+// D'un élément visé par l'ID reçu (le premier mot ; « - » : un texte vide), parmi ceux de la table du banc (elements) :
+//   vise <ID>                  écrit « vise <ID> <cible>, <ce qu'on en dit> », ou « erreur <code> : <message> »
+//   vd <ID> <réglage> <nombre>  vi <ID> <réglage> <entier>  vs <ID> <réglage> <texte…>  vb <ID> <réglage> 0|1
+//                              écrit un réglage (flrt::aimed_set)
+//   vD, vI, vS, vB <ID> <réglage>  le lit, et écrit « lu <ID>.<réglage> <valeur> » (flrt::aimed_get) ; un réglage que
+//                              l'élément n'a pas : « nan », −1, un texte vide, faux
+//   vclavier <ID>, vligne <ID> <rang>, vefface <ID>, vremet <ID>  ce que font les ordres du même nom (flrt::aimed_focus…)
 // Les réglages de la fiche : un flottant vaut 10, un entier 200, un texte « fiche », un booléen faux.
 // Il écrit « banc : départ » quand son diagramme commence, « fait <ordre> » après chaque ordre, et « banc : fin » quand
 // « stop » devient vraie ou que la fenêtre se ferme. Options :
@@ -41,6 +48,7 @@
 #define FLRT_TASKS
 #include "fl_runtime.h"
 #include "fl_panel.h"
+#include "fl_elements.h"
 #include "fl_events.h"
 
 #include <chrono>
@@ -99,6 +107,62 @@ double numberOf(const std::string& text)
     return std::strtod(text.c_str(), nullptr);
 }
 
+// Ce qu'un ID peut viser, comme l'écrit le code généré (fl_elements.cpp) : trois éléments, une commande par son nom, et un
+// élément du projet que l'IHM de ce programme ne montre pas. Le second « Cadran » n'est jamais lu : le premier garde son ID.
+const flrt::Elements elements({
+    {"Cadran", "#Cadran", "de l'élément « Cadran »",
+     {{"max", 10.0, nullptr}, {"digits", 2.0, nullptr}, {"unit", 0.0, "V"}, {"hideLabel", 1.0, nullptr}}, {"focus"}, {}, {}},
+    {"Courbe", "#Courbe", "de l'élément « Courbe »", {{"min", std::numeric_limits<double>::quiet_NaN(), nullptr}, {"digits", -1.0, nullptr}}, {"clear", "scroll"}, {"v2", "v5"}, {}},
+    {"Vide", "#Vide", "du décor « Vide »", {}, {"reset"}, {}, {}},
+    {"consigne", "v3", "de « consigne »", {{"max", 5.0, nullptr}}, {"reset", "focus"}, {}, {"v3"}},
+    {"Cadran", "v9", "de « Cadran »", {}, {}, {}, {}},
+    {"Ailleurs", "", "", {}, {}, {}, {}}
+});
+
+// Un ordre à un élément visé par l'ID reçu, comme le code généré d'un nœud dont l'élément arrive sur un fil. Rend faux si ce
+// n'en est pas un.
+bool obeyAimed(const std::string& verb, const std::string& id, const std::string& key, const std::string& value)
+{
+    const std::string name = id == "-" ? std::string() : id;
+    const char* const where = "banc des propriétés";
+    const std::string read = "lu " + id + "." + key + " ";
+    if (verb == "vise") {
+        try {
+            const flrt::Aimed& target = flrt::aimed(name, where);
+            say("vise " + id + " " + (target.slot.empty() ? std::string("rien") : target.slot + ", " + target.of));
+        } catch (const flrt::Error& e) {
+            say("erreur " + std::to_string(e.code) + " : " + e.what());
+        }
+    } else if (verb == "vd") {
+        flrt::aimed_set<double>(flrt::aimed(name, where), key.c_str(), "Nombre", flrt::property_number(numberOf(value)));
+    } else if (verb == "vi") {
+        flrt::aimed_set<int32_t>(flrt::aimed(name, where), key.c_str(), "Entier", flrt::property_int(std::atoi(value.c_str()), 0, 12));
+    } else if (verb == "vs") {
+        flrt::aimed_set<std::string>(flrt::aimed(name, where), key.c_str(), "Texte", value);
+    } else if (verb == "vb") {
+        flrt::aimed_set<bool>(flrt::aimed(name, where), key.c_str(), "Booléen", value == "1");
+    } else if (verb == "vD") {
+        say(read + shown(flrt::aimed_get<double>(flrt::aimed(name, where), key.c_str(), "Nombre", std::numeric_limits<double>::quiet_NaN())));
+    } else if (verb == "vI") {
+        say(read + std::to_string(flrt::aimed_get<int32_t>(flrt::aimed(name, where), key.c_str(), "Entier", -1)));
+    } else if (verb == "vS") {
+        say(read + "« " + flrt::aimed_get<std::string>(flrt::aimed(name, where), key.c_str(), "Texte", std::string()) + " »");
+    } else if (verb == "vB") {
+        say(read + (flrt::aimed_get<bool>(flrt::aimed(name, where), key.c_str(), "Booléen", false) ? "vrai" : "faux"));
+    } else if (verb == "vclavier") {
+        flrt::aimed_focus(flrt::aimed(name, where));
+    } else if (verb == "vligne") {
+        flrt::aimed_scroll(flrt::aimed(name, where), std::atoi(key.c_str()));
+    } else if (verb == "vefface") {
+        flrt::aimed_clear(flrt::aimed(name, where));
+    } else if (verb == "vremet") {
+        flrt::aimed_reset(flrt::aimed(name, where));
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // La file des ordres : chaque réglage de « ordre » par la page, dans l'ordre, sans en perdre. Elle existe avant la fenêtre
 // (main), sauf avec --sourd.
 flrt::EventPort& orders()
@@ -119,6 +183,16 @@ void obey(const std::string& order)
     if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
     std::istringstream args(rest);
     const std::string name = "propriété « " + id + " »";
+    if (!verb.empty() && verb[0] == 'v') {
+        std::string key, value;
+        args >> key;
+        std::getline(args, value);
+        if (!value.empty() && value[0] == ' ') value.erase(0, 1);
+        if (obeyAimed(verb, id, key, value)) {
+            say("fait " + order);
+            return;
+        }
+    }
     if (verb == "d") {
         std::string value;
         args >> value;

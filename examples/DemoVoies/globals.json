@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "dernier réglage", "type": "string", "default": "", "description": "ce que « Surveiller » a dit de la dernière voie réglée"}
+  ]
+}

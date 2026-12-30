@@ -52,6 +52,13 @@ export function setViewCallbacksProvider(fn) {
   viewCallbacksOf = fn;
 }
 
+// Les constantes du VI doc qui sont l'ID de l'élément name de sa face-avant (format 54) : les identifiants de leurs nœuds.
+// Fournies de même.
+let idConstantsOf = () => new Set();
+export function setIdConstantsProvider(fn) {
+  idConstantsOf = fn;
+}
+
 export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', global: 'globale' };
 
 // Portées qu'une variable du VI peut avoir. Une entrée (in, inout) a toujours un type déclaré.
@@ -194,6 +201,15 @@ export function aimedAt(nodes, ids) {
   return (nodes || []).flatMap((node) => [
     ...(aimsIhm(node) && ids.has(node.props?.element) ? [node.props] : []),
     ...(node.frames || []).flatMap((f) => [...(node.type === 'event' ? f.values || [] : []).filter((e) => ids.has(e.element)), ...aimedAt(f.nodes, ids)]),
+  ]);
+}
+
+// De même les constantes de texte qui sont l'ID d'un élément (format 54) : celles, parmi « constants » — les nœuds que
+// l'analyse a vus mener à l'entrée « ID » d'un nœud de l'IHM —, qui valent l'un de ces ID. Chacune a « value ».
+export function writtenAt(nodes, constants, ids) {
+  return (nodes || []).flatMap((node) => [
+    ...(constants.has(node.id) && node.type === 'const.string' && ids.has(node.props?.value) ? [node.props] : []),
+    ...(node.frames || []).flatMap((f) => writtenAt(f.nodes, constants, ids)),
   ]);
 }
 
@@ -610,14 +626,16 @@ export class Doc {
   // Des éléments de la vue web ont changé d'ID (map : l'ancien → le nouveau) : les nœuds « Propriétés » qui les visent par
   // cet ID suivent, ici et dans ce que rendraient Ctrl+Z et Ctrl+Y. Ce geste est celui de la vue : il ne s'annule pas
   // d'ici, il se défait en annulant le sien. Rend vrai si quelque chose de ce VI a suivi.
-  renameElements(map) {
+  renameElements(map, constants = new Set()) {
     const follow = (nodes) => {
       const found = aimedAt(nodes, map);
       for (const aim of found) aim.element = map.get(aim.element);
-      return found.length > 0;
+      const written = writtenAt(nodes, constants, map);
+      for (const props of written) props.value = map.get(props.value);
+      return found.length + written.length > 0;
     };
     const past = (text) => {
-      if (![...map.keys()].some((id) => text.includes(`"element":${JSON.stringify(id)}`))) return text;
+      if (![...map.keys()].some((id) => text.includes(JSON.stringify(id)))) return text;
       const state = JSON.parse(text);
       return follow(state[1]) ? JSON.stringify(state) : text;
     };
@@ -1383,9 +1401,24 @@ export class Doc {
     const item = this.panelItem(key);
     const problem = idProblem(name, this.panel.filter((it) => it !== item).map((it) => it.name));
     if (!problem && item && item.name !== name) this.change(() => {
+      this.followName(item.name, name);
       item.name = name;
     });
     return problem;
+  }
+
+  // Une variable du VI prend un autre nom, qui est l'ID de ce qui la montre.
+  renameVariable(id, name) {
+    this.change(() => {
+      const v = this.variable(id);
+      this.followName(v.name, name);
+      v.name = name;
+    });
+  }
+
+  // Un élément de la face-avant change d'ID : les constantes de ce VI qui sont cet ID (format 54) suivent, du même geste.
+  followName(from, to) {
+    for (const props of writtenAt(this.nodes, idConstantsOf(this, from), new Set([from]))) props.value = to;
   }
 
   // Oublie ce qu'on a posé ou réglé d'un élément : une entrée, une sortie reprend sa place d'office ; un décor disparaît.

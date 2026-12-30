@@ -2245,6 +2245,39 @@ milieu de la nuit pour lui : ce qui suit est tranché sans lui, et dit à la liv
 431. **Ce que le lot ne fait pas** : dire quelle ligne a été ajoutée, retirée ou déplacée ; annoncer la largeur d'une
      colonne ; refuser une saisie ; déplacer une branche.
 
+Viser un élément reçu sur un fil, le 30 décembre : la fin du lot D, dans la même annonce de 1 h 54 — « viser un élément
+par son ID sur un fil, pour qu'un même sous-VI serve à plusieurs ». Tranché en le faisant, sans lui, et dit à la
+livraison.
+
+432. **« Propriétés » et « Méthode » ont une cible de plus : « Un élément reçu sur un fil ».** Le nœud prend une entrée
+     « ID », un texte, dans son en-tête ; ses lignes, sa méthode restent ce qu'elles sont. C'est la référence de
+     commande de LabVIEW, par un nom : un texte se compose dans une boucle, se compare, se range dans un tableau, se lit
+     sur un fil.
+433. **L'ID est celui que l'on connaît déjà** : celui de la fiche d'un élément, ou le nom d'une variable, et tous les
+     éléments qui la montrent y répondent. C'est ce que donnent la borne « source » d'un cadre et l'entrée « source »
+     d'un VI de rappel, qui se câblent droit sur le nœud.
+434. **De deux qui portent le même nom, l'élément de la vue passe d'abord**, puis le décor de la face-avant, puis la
+     variable. La face-avant est celle d'où part le programme : le VI principal, ou le VI qu'on exécute seul dans
+     l'éditeur.
+435. **Un tel nœud va dans n'importe quel VI**, un sous-VI, un VI de rappel, et « Créer un sous-VI » le prend, ce que
+     refuse un nœud qui vise une variable de son VI ou un décor de sa face-avant : c'est fait pour cela.
+436. **La sorte d'élément qu'on attend se dit, ou non.** Dite, le nœud porte son nom et n'offre que ce qu'elle a ; tue,
+     il offre les réglages et les méthodes de tout ce que montrent les IHM du projet.
+437. **Un ID que rien ne porte est une erreur**, qui dit l'ID et qu'« Intercepter les erreurs » reçoit (code −22) : une
+     faute de frappe se voit. Un texte vide ne vise rien, sans erreur, comme l'élément d'une face-avant que ce programme
+     ne montre pas, et comme une variable qui change sans qu'un élément la montre, celle d'une page écrite à la main.
+     Le réglage, la méthode que l'élément reçu n'a pas ne font rien ; la lecture rend le réglage absent.
+438. **Une constante câblée sur « ID » propose les ID des IHM du projet**, à l'entrée d'un sous-VI qui y mène aussi ;
+     l'outil avertit quand elle en donne un que rien ne porte.
+439. **Cette constante suit l'élément qui change d'ID**, comme un nœud qui le vise (décision 198) : un élément de la vue
+     web, dans tous les VI ; un décor, une variable de la face-avant du VI principal, dans ce VI. Un ID composé,
+     « Voie » et un numéro, un tableau de textes ne suivent pas.
+440. **Le format 54 des VI**, pour qui a un tel nœud, et pour lui seul. Le format d'une vue ne change pas.
+441. **Un exemple, `DemoVoies`** : un banc de huit voies. Une boucle prépare huit boutons rotatifs — leur nom, leur
+     maximum, un repère à la tension nominale —, un seul VI de rappel les surveille, et un autre les remet à zéro.
+442. **Ce que le lot ne fait pas** : lire ou écrire la valeur d'un élément reçu ; donner au diagramme la liste des
+     éléments de l'IHM ; créer ou retirer un élément pendant que le programme tourne.
+
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
 qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
@@ -2424,8 +2457,14 @@ le faisant, sans lui, et dit à la livraison.
   plusieurs (décision 421) ; une ligne ajoutée ne change aucune case (décision 422) ; la case choisie annoncée à la fin
   du geste (décision 423) ; les noms des bornes, « L », « C » et « n » (décision 427). Ce que le lot ne fait pas, et
   qu'il peut demander : dire quelle ligne a été ajoutée ou retirée, refuser une saisie, déplacer une branche.
-- La suite de ce travail : viser un élément par son ID sur un fil — « pour qu'un même sous-VI serve à plusieurs », dans
-  l'annonce du 30 décembre —, pour le nœud « Propriétés » et pour le nœud « Méthode ».
+- Viser un élément reçu sur un fil (décisions 432 à 442), à lui montrer sous son Windows et dans Edge avec `DemoVoies` :
+  tourner une voie jusqu'à son repère, une autre au-delà ; « Tout remettre à zéro » ; et, dans l'éditeur, « Viser »,
+  « Un élément reçu sur un fil », puis « Créer une constante » sur l'entrée « ID ». Ce qui a été choisi sans lui, et
+  qu'il peut vouloir autrement : un texte, et non une référence d'un type à elle, comme LabVIEW (décision 432) ;
+  l'élément de la vue qui passe devant la variable du même nom (décision 434) ; l'erreur pour un ID que rien ne porte,
+  et rien pour un texte vide (décision 437) ; un ID composé, qui ne suit pas l'élément renommé (décision 439). Ce que le
+  lot ne fait pas, et qu'il peut demander : lire et écrire la valeur d'un élément reçu, donner la liste des éléments de
+  l'IHM.
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

@@ -259,7 +259,7 @@ const TOPICS = [
     id: 'proprietesihm', group: 'Diagramme', title: 'Propriétés d\'un élément de l\'IHM',
     intro: [
       'Le nœud « Propriétés » lit et écrit, pendant que le programme tourne, les réglages de la fiche d\'un élément de l\'IHM : son libellé, ses bornes, son unité, sa couleur, les échelles d\'un graphe, sa place et sa taille. C\'est le nœud de propriétés d\'une commande de LabVIEW. Il a une ligne par réglage : la broche d\'une lecture est à droite, celle d\'une écriture à gauche.',
-      'Il vise une variable que l\'IHM montre, et règle alors tous les éléments qui la montrent, sur la face-avant comme sur la vue web ; ou un élément de la vue web, ou un décor de la face-avant, par son ID. Un réglage écrit tient jusqu\'à la fin du programme : la fiche de l\'élément, elle, ne change pas.',
+      'Il vise une variable que l\'IHM montre, et règle alors tous les éléments qui la montrent, sur la face-avant comme sur la vue web ; ou un élément de la vue web, ou un décor de la face-avant, par son ID ; ou l\'élément dont l\'ID arrive sur un fil. Un réglage écrit tient jusqu\'à la fin du programme : la fiche de l\'élément, elle, ne change pas.',
     ],
     rows: [
       ['« Propriétés d\'un élément », famille « IHM » du menu de pose', 'pose le nœud ; il vise d\'abord la première variable que l\'IHM montre, et lit son premier réglage'],
@@ -267,6 +267,10 @@ const TOPICS = [
       ['L\'ID d\'un élément', 'en tête de sa fiche. Un élément lié à une variable, sur une face-avant, a le nom de cette variable ; un décor, « Texte1 », « Cadre1 » ou « Panneau1 » d\'office, qu\'on change ; un élément de la vue web, celui que lui donne sa fiche'],
       ['Un élément change d\'ID', 'les nœuds qui le visent suivent. Pour un élément de la vue web, dans tous les VI du projet : ceux qui étaient fermés s\'ouvrent, modifiés ; enregistrez-les avec la vue (« Tout enregistrer », au menu « Fichier »)'],
       ['Clic droit sur le nœud, « Viser »', 'sa cible : une variable de ce VI, une variable globale, un élément de la vue web, un décor de la face-avant ; les lignes dont la nouvelle cible a aussi le réglage restent, avec leurs fils'],
+      ['« Viser », « Un élément reçu sur un fil »', 'le nœud prend une entrée « ID », dans son en-tête, et règle à chaque passage l\'élément dont l\'ID y arrive : un même sous-VI sert alors à plusieurs, une boucle les règle tour à tour. C\'est l\'ID de sa fiche, ou le nom d\'une variable que l\'IHM montre : ce que donne « source », dans un cadre d\'événement et dans un VI de rappel'],
+      ['« Sorte », dans la fiche d\'un tel nœud', 'ce qu\'on attend sur le fil, un cadran, un bouton, un texte : le nœud n\'offre alors que ses réglages. Un élément reçu qui n\'a pas l\'un d\'eux n\'en change pas, et le rend absent'],
+      ['Une constante câblée sur « ID »', 'propose les ID des IHM du projet, sur l\'appel d\'un sous-VI aussi quand c\'est lui qui vise ; elle suit un élément de la vue web qui change d\'ID. Un ID que le diagramme assemble — « Voie » et un numéro — ne le suit pas'],
+      ['Un ID que rien ne porte', 'est l\'erreur −22, qu\'une gestion d\'erreur attrape ; un texte vide ne vise rien, et ne fait rien'],
       ['Clic droit sur une ligne, ou sur sa broche', '« Choisir le réglage », parmi ceux de la cible ; « Changer en écriture », « Changer en lecture » ; « Retirer cette ligne »'],
       ['Poignée sous le nœud, ou « Ajouter un réglage »', 'une ligne de plus ; le même réglage peut se lire et s\'écrire sur un même nœud'],
       ['Propriétés du nœud', 'les mêmes choix : ce qu\'il vise, puis une rangée par ligne, le réglage, son sens, et une croix qui retire cette ligne-là'],
@@ -294,7 +298,7 @@ const TOPICS = [
     id: 'methodesihm', group: 'Diagramme', title: 'Méthodes d\'un élément de l\'IHM',
     intro: [
       'Le nœud « Méthode » fait faire quelque chose à un élément de l\'IHM pendant que le programme tourne : il lui donne le clavier, le remet à sa valeur initiale, efface un graphe, montre une ligne d\'un journal. C\'est l\'Invoke Node d\'une commande de LabVIEW ; « Propriétés », à côté, règle ce qu\'un élément est, « Méthode » dit ce qu\'il fait.',
-      'Il vise ce que vise « Propriétés » : une variable que l\'IHM montre, un élément de la vue web, un décor de la face-avant ; ou la fenêtre du programme, qu\'il met au premier plan ou qu\'il ferme.',
+      'Il vise ce que vise « Propriétés » : une variable que l\'IHM montre, un élément de la vue web, un décor de la face-avant, un élément dont l\'ID arrive sur un fil ; ou la fenêtre du programme, qu\'il met au premier plan ou qu\'il ferme.',
     ],
     rows: [
       ['« Méthode d\'un élément », famille « IHM » du menu de pose', 'pose le nœud ; il vise d\'abord la première variable que l\'IHM montre'],
@@ -329,7 +333,7 @@ const TOPICS = [
       ['« À une case changée », « À une case choisie », dans la fiche d\'un tableur', 'le VI appelé pour chaque case que l\'utilisateur change — un collage en change plusieurs —, et quand il va sur une autre case ; un indicateur n\'a que le second. Dans la fiche d\'un arbre : « À une branche ouverte », « À une branche refermée »'],
       ['Ce que reçoit de plus celui d\'un geste', '« événement », un mot, « clic », « touche »… ; « x » et « y », l\'endroit d\'un clic, en pixels depuis le coin haut gauche de l\'élément ; « touche », « A », « Entrée », « Ctrl+S » ; « ligne » et « colonne », celles de la case, comptées depuis 0 ; « nom », celui de la colonne, ou « branche », celui de la branche. « valeur » est celle de la variable que l\'élément montre, s\'il en montre une'],
       ['Le type de « valeur » et de « valeur d\'avant »', 'celui de la commande, ou un type où il se convertit. Une entrée texte reçoit toute valeur, écrite comme par « Afficher » : un même VI sert alors des commandes de types différents'],
-      ['Ce que le VI change', 'les variables globales du projet, que l\'IHM montre et que tous les VI lisent, et les réglages d\'un élément, par un nœud « Propriétés » ; il ne voit pas les variables du VI principal, et ses sorties ne vont nulle part'],
+      ['Ce que le VI change', 'les variables globales du projet, que l\'IHM montre et que tous les VI lisent, et les réglages d\'un élément, par un nœud « Propriétés » : celui de l\'élément qui l\'appelle, si « source » est câblée sur l\'entrée « ID » de ce nœud. Il ne voit pas les variables du VI principal, et ses sorties ne vont nulle part'],
       ['« Exécuter l\'IHM », famille « IHM » du menu de pose', 'attend et appelle ; « code » est celui de « Quitter l\'IHM », « fenêtre fermée » dit que l\'utilisateur a fermé la fenêtre'],
       ['« Traiter les événements »', 'traite ce qui attend, puis rend la main ; câblez « quitter » sur l\'arrêt de la boucle : il est vrai après un « Quitter l\'IHM », et quand la fenêtre est fermée'],
       ['« Quitter l\'IHM »', 'se pose dans un VI de rappel, celui d\'un bouton « Quitter », ou dans une autre tâche ; la fenêtre reste ouverte : le diagramme continue après « Exécuter l\'IHM », et peut l\'exécuter de nouveau'],

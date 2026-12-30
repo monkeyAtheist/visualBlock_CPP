@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 53 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 54 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 56 (`examples/`) |
+| Exemples | 57 (`examples/`) |
 | Sujets de l'aide | 54 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 61 fichiers, 55 000 lignes (`resources/`) |
+| Runtime des programmes | 62 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 75 fichiers, 45 000 lignes (`web/js/` : 73 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 219 suites pytest, plus de 3 100 essais, 136 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 222 suites pytest, plus de 3 100 essais, 137 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -134,6 +134,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   changée ou choisie, avec sa ligne, sa colonne et le nom de celle-ci ; une branche ouverte ou refermée, avec son nom ;
   reçues par une structure d'événements ou par un VI de rappel, comme un clic (`DemoCases`). Essayé sous Linux, et sous
   Wine pour les programmes ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Un élément reçu sur un fil** (après la 0.62.0, pas encore dans une version livrée) : « Propriétés » et « Méthode »
+  prennent l'ID de l'élément à une entrée ; une boucle, un sous-VI, un VI de rappel servent alors à plusieurs éléments
+  (`DemoVoies`). Essayé sous Linux, et sous Wine pour le programme de l'exemple ; ni dans Edge, ni sous un vrai Windows,
+  ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -2098,6 +2102,71 @@ une vue qui se sert d'un de ces gestes.
 qui pèse le plus : un événement par case ; une ligne ajoutée qui ne change aucune case ; la case choisie annoncée à la
 fin du geste.
 
+## Après la 0.62, pas encore dans une version : un élément reçu sur un fil
+
+La fin du lot 4.4 de `docs/feuille-de-route.md`, dans l'annonce du 30 décembre à 1 h 54 (temps universel) : « viser un
+élément par son ID sur un fil, pour qu'un même sous-VI serve à plusieurs ». `docs/face-avant.md` garde ce qui a été
+tranché (décisions 432 à 442). Fait le même jour, sans changer le numéro de version :
+- **une cible de plus** pour « Propriétés » et pour « Méthode », « Un élément reçu sur un fil » : le nœud prend une
+  entrée « ID » dans son en-tête, un texte. L'ID d'un élément de l'IHM, ou le nom d'une variable qu'elle montre : ce que
+  donnent déjà `source` dans un cadre et à l'entrée d'un VI de rappel ;
+- **de n'importe quel VI** : une boucle qui compose les ID, un sous-VI qui les reçoit, un seul VI de rappel pour tous.
+  « Créer un sous-VI » prend un tel nœud ;
+- **la sorte d'élément attendue**, facultative : le nœud n'offre alors que ce qu'elle a ;
+- **un ID que rien ne porte** est une erreur (−22), qu'une gestion d'erreur reçoit ; un texte vide ne vise rien ; un
+  réglage que l'élément n'a pas ne change rien ;
+- **dans l'éditeur** : une constante câblée sur « ID » propose les ID des IHM du projet, et suit l'élément qu'on
+  renomme ; la vérification signale celle qui ne nomme rien ;
+- **partout de même** : une face-avant, une vue web dessinée, sa fenêtre de bureau, un VI exécuté dans l'éditeur. Ni la
+  page ni la fenêtre n'ont changé : l'élément reçoit ce qu'il recevait d'une cible fixe ;
+- **dans le cœur** : le format 54 des VI, pour qui a un tel nœud et pour lui seul ; un en-tête du runtime,
+  `fl_elements.h`, et une table, `fl_elements.cpp`, dans les seuls programmes qui en ont besoin ;
+- **un exemple**, `DemoVoies` : un banc de huit voies, qu'une boucle prépare, qu'un seul VI de rappel surveille, et
+  qu'un autre remet à zéro.
+
+Un défaut trouvé en relisant, et corrigé avec son essai avant de livrer : une variable globale que montre une page
+écrite à la main n'a pas d'élément, et son nom, que « source » donne, arrêtait le programme sur l'erreur −22.
+
+Vérifié : 56 fautes posées une à une — 11 dans `fl_elements.h`, 24 dans l'éditeur, 21 dans le cœur —, toutes vues, sept
+d'entre elles après avoir complété les essais. Le programme de `DemoVoies` joué comme par sa page, sous Linux, puis sous
+Wine avec MinGW-w64, accents compris. Une fenêtre de bureau à l'écran, au vrai clavier et à la vraie souris : deux
+glissières préparées par une boucle, celle qu'on règle colorée par un VI de rappel, le clavier donné à celle dont on
+tape l'ID. Le C++ que Filaire écrit pour les 56 exemples d'avant ne change pas d'un octet. L'exemple a été regardé en
+clair et en sombre.
+
+Sur des copies figées : les 94 suites de l'éditeur, 756 essais ; 753 passent, et les trois autres ont montré les deux
+défauts de la section suivante ; corrigés, ils passent. Quarante-cinq suites du cœur, du runtime et de la fenêtre de
+bureau, et l'essai du format de onze autres : 1 020 essais, 1 019 passent. Le dernier a montré l'arrondi de l'instant
+des événements, corrigé avec les gestes du tableur et de l'arbre ; les suites qui s'en servent, rejouées avec cette
+correction, 385 essais, passent. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox ; un écran tactile ; une passe complète des 222 suites
+(`tools/verifier.sh`).
+**Limites.** Le nœud ne lit ni n'écrit la valeur d'un élément reçu, et le diagramme n'a pas la liste des éléments de
+l'IHM. Un ID composé ne se vérifie qu'en marche, et ne suit pas l'élément qui change d'ID ; une constante qui nomme une
+variable globale, ou un élément de la face-avant d'un autre VI que le principal, ne suit pas non plus : l'avertissement
+le montre. L'outil d'avant ce lot dit trop récent un VI qui a un tel nœud.
+**Choisi sans lui, et modifiable** : tout, au-delà de l'annonce — les décisions 432 à 442 de `docs/face-avant.md`. Ce
+qui pèse le plus : un texte, et non une référence typée ; une erreur pour un ID que rien ne porte ; rien, sans erreur,
+pour un texte vide.
+
+## Après la 0.62, pas encore dans une version : deux corrections trouvées en vérifiant ce lot
+
+Le 30 décembre, trois essais de l'éditeur ont échoué dans une passe jouée sur une machine chargée. Rejoués sous charge
+jusqu'à l'échec, et suivis pas à pas, ils ont montré deux défauts plus anciens que le lot, corrigés à part :
+- **l'état du workspace se relit bien plus vite.** L'éditeur le demande après chaque enregistrement et après chaque
+  réglage d'une variable globale, et l'outil charge alors tous ses projets : il relisait pour chacun le même catalogue
+  de 529 blocs. Il ne le lit plus qu'une fois. Mesuré ici, sous Linux, avec les 57 projets d'exemple : 0,45 s avant,
+  0,03 s après ; ce qu'il répond de ces projets n'a pas changé d'un octet ;
+- **une vue web écrite par un autre programme pendant que l'éditeur la relit n'est plus manquée.** L'éditeur pouvait
+  recevoir l'ancienne vue avec l'empreinte de la nouvelle : il se croyait à jour, et l'aurait écrite par-dessus au
+  premier enregistrement.
+
+Vérifié : chacun des deux a son essai, qui échoue sur l'outil d'avant et passe sur celui-ci. Neuf fautes posées une à
+une dans les corrections, toutes vues, une après avoir complété l'essai. Les trois essais qui échouaient, rejoués 48
+fois en tout sur une machine chargée, sans échec. Les 23 suites de l'éditeur que ces corrections touchent, 259 essais
+sur une copie figée : tous passent.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2436,6 +2505,12 @@ un vrai Windows, ni avant ni après.
   s'ouvrant, arrivait après lui, et son texte prenait la place de sa taille dans ce que l'aperçu compare. Rien n'avait
   changé, et qui avait déjà touché à la page perdait ses premiers réglages. L'aperçu ne compte plus cette lecture
   (`sameMade`, `preview.js`) ; un essai la retient, puis la laisse passer.
+- **Un délai dépassé se mesure avant de s'allonger.** Dans la passe du lot 4.4, quatre suites de front, deux essais de
+  la page des variables globales ont attendu cinq secondes un réglage qui n'arrivait pas (`tests/test_ui_variables.py`,
+  `tests/test_ui_image.py`). Rien n'était perdu : une copie de l'éditeur qui notait l'heure de chaque demande a montré
+  les réglages à la file, et une demi-seconde pour chacun ; le profil de l'outil a dit pourquoi : le catalogue des
+  blocs, relu pour chaque projet du workspace. Attendre plus longtemps aurait fait passer les essais, et laissé la
+  lenteur à l'utilisateur.
 - **Le canevas d'une vue dessine avec une copie des feuilles de style, et une copie peut perdre.** Il recopie
   `style.css` et `vue.css` règle par règle, telles que le navigateur les récrit (`sheetsOfPage`, `designer.js`). Or un
   raccourci écrit avec une variable — `font: 700 24px var(--font)` — suivi, dans la même règle, d'une de ses
@@ -2455,13 +2530,13 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Dix-huit suites écrivent un VI « au format à venir » (54 aujourd'hui) :
+  pas reste lisible par la version d'avant. Dix-neuf suites écrivent un VI « au format à venir » (55 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 93
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 94
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
