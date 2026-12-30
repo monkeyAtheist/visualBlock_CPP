@@ -13,8 +13,8 @@ import re
 
 from playwright.sync_api import expect
 
-from test_debogage import banc, en_panne, sans_fin
-from test_ui import app, box_of, browser, open_vi  # noqa: F401
+from test_debogage import banc, des_cadres, deux_appels, en_panne, sans_fin, une_attente
+from test_ui import app, box_of, browser, open_vi, unfold  # noqa: F401
 from test_ui_face_avant import face
 from test_ui_structures import save
 
@@ -199,6 +199,22 @@ def test_pas_a_pas_dans_un_sous_vi(app):  # noqa: F811
     fini(page)
 
 
+def test_un_pas_ne_clignote_pas(app):  # noqa: F811
+    """D'un pas au suivant, ce que la feuille montre ne s'éteint pas : le programme n'a tourné qu'un instant."""
+    srv, page = app
+    ouvre(srv, page)
+    arrete(page, "F10")
+    page.evaluate("""() => {
+        window.eteints = 0;
+        new MutationObserver(() => { window.eteints += document.querySelector('.dbg-at') ? 0 : 1; }).observe(document.getElementById('canvas'), { childList: true, subtree: true });
+    }""")
+    for _ in range(6):
+        arrete(page, "F11")
+    assert page.evaluate("window.eteints") <= 1                     # une machine très occupée peut en laisser passer un
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
 def test_un_point_d_arret_sur_un_fil(app):  # noqa: F811
     """Sur un fil, le programme s'arrête quand il vient de recevoir sa valeur : la bulle la dit. Tous les fils partis de la
     même broche portent le même point d'arrêt."""
@@ -270,8 +286,13 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
     expect(bulle.locator(".dbg-tip-foot")).to_have_text("valeur du tour précédent · 2 passages")
     expect(survole(page, "w14").locator(".dbg-tip-foot")).to_have_text("3 passages")
     page.mouse.move(3, 3)
+    menu_du_fil(page, "w13", "Poser une sonde")                     # une sonde le montre aussi : sa valeur est grisée
+    menu_du_fil(page, "w14", "Poser une sonde")
+    assert page.locator(".dbg-probe.stale").evaluate_all("(els) => els.map((e) => e.dataset.wire)") == ["n4.out"]
+    assert page.locator("#pane-debug .dbg-row.probe.stale").evaluate_all("(els) => els.map((e) => e.dataset.wire)") == ["n4.out"]
     page.keyboard.press("F8")
     fini(page)
+    expect(page.locator(".dbg-probe.stale, .dbg-row.probe.stale")).to_have_count(0)
     bulle = survole(page, "w13")
     expect(bulle.locator(".dbg-value")).to_have_text("6")
     expect(bulle.locator(".dbg-tip-foot")).to_have_text("3 passages")
@@ -279,7 +300,162 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
     assert survole(page, "w6").locator(".dbg-value > *").all_text_contents() == ["tension", "4.5", "voie", '"U1"', "relevés", "[1; 2.5; 4]"]
 
 
+def test_la_bulle_s_efface(app):  # noqa: F811
+    """La bulle s'en va au premier geste : un bouton de la souris, la molette, une touche. La valeur d'un fil que la souris a
+    quitté, si elle tarde, ne s'affiche pas sur le suivant."""
+    srv, page = app
+    ouvre(srv, page)
+    menu_du_bloc(page, "n5", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    bulle = page.locator(".dbg-tip")
+    for geste in (lambda: page.mouse.down(), lambda: page.mouse.wheel(0, 3), lambda: page.keyboard.press("Shift")):
+        survole(page, "w14")
+        geste()
+        expect(bulle).to_be_hidden(timeout=250)
+        page.mouse.up()
+    tenus = []
+    page.route("**/api/debug/value*", lambda r: tenus.append(r) if not tenus else r.continue_())
+    page.mouse.move(3, 3)
+    page.mouse.move(*sur_le_fil(page, "w13"))
+    page.wait_for_timeout(500)
+    assert len(tenus) == 1
+    page.mouse.move(*sur_le_fil(page, "w14"))
+    expect(bulle.locator("b")).to_have_text("double (Doubler)")
+    tenus[0].continue_()
+    page.wait_for_timeout(300)
+    expect(bulle.locator("b")).to_have_text("double (Doubler)")
+    page.unroute("**/api/debug/value*")
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
+def test_montrer_un_repere(app):  # noqa: F811
+    """Dans la liste, le nom d'un repère mène à lui : le cadre qui le cache s'affiche, la feuille y va s'il en est sorti, et
+    ne bouge pas s'il s'y voit. Un arrêt y mène de même."""
+    srv, page = app
+    ouvre(srv, page, des_cadres)
+    menu_du_fil(page, "w20", "Poser une sonde")                    # de l'entrée de la condition, dans son cadre Vrai
+    menu_du_bloc(page, "n2", "Poser un point d'arrêt")
+    page.locator('.node[data-id="n5"] .frame-switch').click()
+    expect(page.locator('.wire[data-id="w20"]')).to_have_count(0)
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    page.locator("#pane-debug .dbg-row.probe .dbg-go").click()
+    expect(page.locator('.wire[data-id="w20"]')).to_have_class("wire t-i32 selected")
+    vue = "(() => { const d = document.querySelector('.node[data-id=\"n2\"]').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect(); return [Math.round(d.x), Math.round(d.y), d.x > c.x && d.right < c.right && d.y > c.y && d.bottom < c.bottom]; })()"
+    avant = page.evaluate(vue)
+    assert avant[2]
+    page.locator("#pane-debug .dbg-row.break .dbg-go").click()
+    expect(page.locator('.node[data-id="n2"]')).to_have_class(re.compile("selected"))
+    assert page.evaluate(vue) == avant
+    r = box_of(page.locator("#canvas"))
+
+    def loin():
+        """La feuille tirée au bouton du milieu, vers le haut : le bloc en sort."""
+        x, y = r["x"] + r["width"] / 2, r["y"] + r["height"] - 60
+        page.mouse.move(x, y)
+        page.mouse.down(button="middle")
+        page.mouse.move(x, y - 500, steps=3)
+        page.mouse.up(button="middle")
+        page.wait_for_function(f"!{vue}[2]")
+    loin()
+    page.locator("#pane-debug .dbg-row.break .dbg-go").click()
+    page.wait_for_function(f"{vue}[2]")
+    loin()
+    arrete(page, "F5")
+    assert page.evaluate(vue)[2]
+    page.keyboard.press("F8")
+    fini(page)
+
+
 # --- ce que deviennent les repères ----------------------------------------------------------------------------------------------
+
+def test_plusieurs_a_la_fois(app):  # noqa: F811
+    """F9 vaut pour tout ce qui est choisi : des blocs, sans les fils entre eux ; plusieurs fils. Une constante ne s'exécute
+    pas : elle n'en prend pas. Dans un champ de texte, sur une face-avant, F9 ne pose rien."""
+    srv, page = app
+    ouvre(srv, page)
+    page.mouse.click(*sur_le_bloc(page, "n1"), button="right")
+    expect(page.locator(".menu-item").first).to_be_visible()
+    expect(page.locator(".menu-item", has_text="point d'arrêt")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.mouse.click(*sur_le_bloc(page, "n1"))
+    page.keyboard.press("F9")
+    expect(page.locator("#toasts")).to_contain_text("Une constante, un commentaire ne s'exécutent pas")
+    expect(page.locator(".dbg-break")).to_have_count(0)
+    # Un rectangle autour de deux blocs et du fil qui les relie.
+    a, b = (box_of(page.locator(f'.node[data-id="{n}"]').first) for n in ("n14", "n15"))
+    page.mouse.move(a["x"] - 12, a["y"] - 12)
+    page.mouse.down()
+    page.mouse.move(b["x"] + b["width"] + 12, b["y"] + b["height"] + 12, steps=4)
+    page.mouse.up()
+    expect(page.locator(".wire.selected")).to_have_count(1)
+    page.keyboard.press("F9")
+    expect(page.locator(".dbg-break")).to_have_count(2)
+    assert points(page) == ["on-node"] * 2
+    page.keyboard.press("F9")
+    expect(page.locator(".dbg-break")).to_have_count(0)
+    # Trois fils, dont deux partent de la même broche.
+    page.mouse.click(*sur_le_fil(page, "w13"))
+    for fil in ("w14", "w11"):
+        page.keyboard.down("Shift")
+        page.mouse.click(*sur_le_fil(page, fil))
+        page.keyboard.up("Shift")
+    expect(page.locator(".wire.selected")).to_have_count(3)
+    page.mouse.click(*sur_le_fil(page, "w14"), button="right")
+    expect(page.locator(".menu-item", has_text="Poser un point d'arrêt")).to_have_count(1)
+    expect(page.locator(".menu-item", has_text="sonde")).to_have_count(0)
+    page.locator(".menu-item", has_text="Poser un point d'arrêt").click()
+    expect(page.locator(".dbg-break").first).to_be_visible()
+    assert points(page) == ["on-wire"] * 2
+    # Ces fils sont toujours choisis : F9 les leur retirerait.
+    page.locator("#palette-search").click()
+    page.keyboard.press("F9")
+    face(page)
+    page.keyboard.press("F9")
+    page.keyboard.press("Control+e")
+    expect(page.locator("#canvas-wrap")).to_be_visible()
+    page.wait_for_timeout(200)
+    assert points(page) == ["on-wire"] * 2
+
+
+def test_l_onglet(app):  # noqa: F811
+    """Le nom de l'onglet porte un point tant que le programme attend. L'onglet ne s'ouvre qu'au premier arrêt : ensuite, on
+    garde celui que l'on a choisi. Ses listes sont celles du projet que l'on regarde, et un repère y a un nom, même son VI
+    fermé. Un tableau s'y déplie en entier."""
+    srv, page = app
+    ouvre(srv, page, des_cadres)
+    menu_du_bloc(page, "n2", "Poser un point d'arrêt")
+    menu_du_bloc(page, "n6", "Poser un point d'arrêt")
+    menu_du_fil(page, "w1", "Poser une sonde")
+    expect(page.locator("#dbg-dot")).to_be_hidden()
+    arrete(page, "F5")
+    expect(page.locator(".dock-tabs button.active")).to_have_attribute("data-tab", "debug")
+    expect(page.locator("#dbg-dot")).to_be_visible()
+    page.locator("#pane-debug .dbg-got").click()
+    lignes = page.locator("#pane-debug .dbg-row.probe .dbg-value.rows")
+    assert [t for t in lignes.locator("> *").all_text_contents() if "de plus" in t] == []
+    assert lignes.inner_text().split()[-1] == "29"
+    expect(survole(page, "w1").locator(".dbg-more")).to_have_text("… 18 de plus")
+    page.locator('.dock-tabs [data-tab="console"]').click()
+    arrete(page, "F8")
+    expect(page.locator(".dock-tabs button.active")).to_have_attribute("data-tab", "console")
+    page.keyboard.press("F8")
+    fini(page)
+    expect(page.locator("#dbg-dot")).to_be_hidden()
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    assert liste(page, "break") == [["copie (écriture)"], ["Afficher"]]
+    open_vi(page, "Main", "Demo")
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(0)
+    page.locator('.tab[title^="Cadres"] .tab-close').click()
+    page.wait_for_timeout(700)                     # le temps que l'éditeur retienne ses onglets
+    page.reload()
+    page.wait_for_selector(".node")
+    unfold(page, "Cadres")
+    page.locator('.tree-row.vi.globals[data-project="Cadres"]').click()
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(2)
+    assert liste(page, "break") == [["copie (écriture)", "Main"], ["Afficher", "Main"]]
+    assert [ligne[0] for ligne in liste(page, "probe")] == ["mesures"]
 
 def test_les_reperes_suivent_le_vi(app):  # noqa: F811
     """Un bloc supprimé emporte son point d'arrêt et la sonde de son fil quand le VI s'enregistre ; jusque-là, annuler les rend.
@@ -415,26 +591,82 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     expect(page.locator(".dbg-at")).to_have_count(0)
     arrete(page, page.locator("#dbg-pause").click)
     assert len(ici(page)) == 3
+    # Un pas est celui de la tâche que l'on regarde.
+    for rang, tache in ((1, "n1w"), (2, "n2w"), (1, "n1w")):
+        page.locator("#pane-debug .dbg-row.call").nth(rang).click()
+        arrete(page, "F10")
+        expect(page.locator(".dbg-at.now")).to_have_attribute("data-node", re.compile(f"^{tache}"))
+        expect(page.locator("#pane-debug .dbg-row.call").nth(rang)).to_have_attribute("aria-current", "true")
     page.locator("#btn-stop").click()
     fini(page)
     expect(page.locator(".dbg-at")).to_have_count(0)
     expect(survole(page, "wn1w1").locator(".dbg-value")).to_have_text(re.compile(r"^\d+$"))       # la dernière valeur reste
 
 
+def test_une_pause_pendant_un_bloc_qui_dure(app):  # noqa: F811
+    """« Mettre en pause » pendant un bloc qui dure : le programme s'arrêtera au suivant, et l'éditeur le dit. On peut y
+    renoncer d'ici là, par la même touche ; redemandée, la pause arrive."""
+    srv, page = app
+    ouvre(srv, page, une_attente)
+    page.locator("#chk-debug").check()
+    page.keyboard.press("F5")
+    expect(page.locator(LIBELLE)).to_have_text("Exécution…", timeout=60000)
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    expect(page.locator("#pane-debug")).to_contain_text("Le programme tourne.")
+    page.keyboard.press("F8")
+    expect(page.locator("#pane-debug")).to_contain_text("Arrêt au prochain bloc…")
+    expect(page.locator("#dbg-continue")).to_be_visible()
+    expect(page.locator("#dbg-pause")).to_be_hidden()
+    expect(page.locator("#dbg-over")).to_be_disabled()
+    page.locator("#dbg-continue").click()
+    expect(page.locator("#pane-debug")).to_contain_text("Le programme tourne.")
+    expect(page.locator("#dbg-pause")).to_be_visible()
+    arrete(page, "F8")
+    assert ici(page) == [["now", "n3"]]
+    page.keyboard.press("F8")
+    fini(page)
+
+
 def test_une_tache_finit_son_bloc(app):  # noqa: F811
     """À l'arrêt, une autre tâche est encore dans son bloc, comme le principal, qui les attend toutes les deux : l'onglet le
-    dit. Elle le finit et attend à son tour, sans que l'éditeur ramène à l'arrêt celui qui regarde déjà un autre VI."""
+    dit. Elle le finit et attend à son tour, sans que l'éditeur ramène à l'arrêt celui qui regarde déjà un autre appel, un
+    autre VI."""
     srv, page = app
     ouvre(srv, page, lambda racine: sans_fin(racine, lent=4000))
-    menu_du_bloc(page, "n1wa", "Poser un point d'arrêt")
-    arrete(page, "F5")
+    page.locator("#chk-debug").check()
+    menu_du_fil(page, "wn2w1", "Poser une sonde")
+    page.keyboard.press("F5")
+    expect(page.locator('.dbg-probe[data-wire="n2w:i"] .dbg-val')).to_have_text("0", timeout=60000)       # elle commence à attendre
+    arrete(page, lambda: menu_du_bloc(page, "n1wa", "Poser un point d'arrêt"))
     expect(page.locator("#pane-debug .dbg-thread small")).to_have_text(["dans un bloc"] * 2)
+    page.locator("#pane-debug .dbg-row.call").nth(0).click()        # le principal
     open_vi(page, "Moyenne", "Demo")
     expect(page.locator("#pane-debug .dbg-thread small")).to_have_count(1)
     page.wait_for_timeout(200)
     expect(page.locator(".tab.active .tab-name")).to_have_text("Moyenne")
+    expect(page.locator("#pane-debug .dbg-row.call").nth(0)).to_have_attribute("aria-current", "true")
     page.locator("#btn-stop").click()
     fini(page)
+
+
+def test_le_meme_vi_dans_deux_taches(app):  # noqa: F811
+    """Deux tâches sont dans le même VI : la valeur d'un fil est celle de l'appel que l'on regarde. À la fin, un fil d'un VI que
+    personne n'a appelé n'a aucune valeur."""
+    srv, page = app
+    ouvre(srv, page, deux_appels, vi="Patienter")
+    menu_du_bloc(page, "n3", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    assert ici(page) == [["other", "n2"], ["now", "n3"]]
+    appels = page.locator("#pane-debug .dbg-row.call").filter(has=page.locator("b", has_text="Patienter"))
+    for rang, ms in ((0, "3000"), (1, "300"), (0, "3000")):
+        appels.nth(rang).click()
+        expect(survole(page, "w2").locator(".dbg-value")).to_have_text(ms)
+    arrete(page, "F8")
+    page.keyboard.press("F8")
+    fini(page)
+    expect(survole(page, "w2").locator(".dbg-value")).to_have_text("3000")
+    open_vi(page, "Jamais", "DeuxAppels")
+    expect(survole(page, "w3").locator(".dbg-tip-foot")).to_have_text("aucune valeur")
 
 
 def test_la_valeur_en_direct(app):  # noqa: F811

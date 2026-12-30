@@ -23,10 +23,7 @@ export function initDebugSheet(diagramView) {
   view.drawn = draw;
   tip = h('div', { class: 'dbg-tip', role: 'tooltip', hidden: true });
   view.wrap.append(tip);
-  on('debug', () => {
-    draw();
-    refreshTip();
-  });
+  on('debug', draw);
   on('debug-place', bring);
   view.svg.addEventListener('pointermove', follow);
   for (const name of ['pointerleave', 'pointerdown', 'wheel', 'contextmenu']) view.svg.addEventListener(name, hideTip, { passive: true });
@@ -296,10 +293,6 @@ async function showTip() {
   if (underway() && !paused()) mine.timer = setTimeout(showTip, 250);
 }
 
-function refreshTip() {
-  if (hover?.shown) showTip();
-}
-
 function placeTip({ x, y }) {
   const box = view.wrap.getBoundingClientRect();
   const left = clamp(x - box.left + 14, 4, Math.max(4, box.width - tip.offsetWidth - 4));
@@ -315,7 +308,7 @@ function fillTip(doc, id, key, got) {
     parts.push(valueBox(type, got.v, { fieldsOf: fieldsIn(doc.project), limit: 12 }));
     parts.push(h('div', { class: 'dbg-tip-foot' }, [valueSize(type, got.v), isStale(doc, key, got) ? 'valeur du tour précédent' : '', passes(got.n)].filter(Boolean).join(' · ')));
   } else if (got) {
-    parts.push(h('div', { class: 'dbg-tip-foot' }, 'aucune valeur encore'));
+    parts.push(h('div', { class: 'dbg-tip-foot' }, underway() ? 'aucune valeur encore' : 'aucune valeur'));
   }
   tip.replaceChildren(...parts);
 }

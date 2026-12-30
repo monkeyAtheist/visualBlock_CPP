@@ -2678,7 +2678,7 @@ Votre demande du 30 décembre : « ajouter la possibilité de faire du debug à 
 | --- | --- |
 | Clic droit sur un bloc, une structure, un fil : « Poser un point d'arrêt » ; ou **F9** sur ce qui est choisi | une pastille rouge : le programme s'arrêtera là. Le même geste la retire. La première fois, « Débogage » se coche tout seul, et un avis le dit |
 | **F5** | compile, exécute, et s'arrête au premier point d'arrêt rencontré ; arrêté, continue |
-| **F8** | met en pause un programme qui tourne, où qu'il soit ; continue |
+| **F8** | met en pause un programme qui tourne, où qu'il soit ; continue. Pendant un bloc qui dure, l'arrêt vient au suivant : F8 de nouveau, d'ici là, y renonce |
 | **F10** | exécute le bloc et s'arrête au suivant ; un sous-VI, une structure s'exécutent d'un trait. Rien ne tourne : lance le programme, arrêté à son premier bloc |
 | **F11** | entre dans le sous-VI ou la structure |
 | **Maj+F11** | finit la structure ou le VI où l'on est, et s'arrête juste après |

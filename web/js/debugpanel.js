@@ -56,14 +56,18 @@ function buildTools() {
   document.getElementById('dbg-tools').append(pause, resume, ...steps);
 }
 
+// Il attend, ou il le fera au prochain bloc : on peut le laisser repartir.
+const halting = () => ['pausing', 'paused'].includes(debugged()?.state);
+const toggleHalt = () => command(halting() ? 'continue' : 'pause');
+
 function updateTools() {
   const run = debugged();
   const shown = !!run && run.state !== 'done';
   document.getElementById('dbg-tools').hidden = !shown;
   document.getElementById('toolbar').classList.toggle('debugging', shown);   // la place des boutons, dans une fenêtre étroite
-  pause.hidden = paused();
-  resume.hidden = !paused();
-  pause.disabled = !underway() || run.state === 'pausing';
+  pause.hidden = halting();
+  resume.hidden = !halting();
+  pause.disabled = !underway();
   for (const b of steps) b.disabled = !paused();
 }
 
@@ -88,7 +92,7 @@ export function debugKey(e, editing) {
     return true;
   }
   if (e.key === 'F8') {
-    if (underway()) command(paused() ? 'continue' : 'pause');
+    toggleHalt();
     return true;
   }
   if (e.key === 'F10' || e.key === 'F11') {
@@ -103,7 +107,6 @@ export function debugKey(e, editing) {
 }
 
 export function debugMenu() {
-  const run = debugged();
   const doc = activeDoc();
   const sheet = doc && !doc.face ? doc : null;
   const chosen = sheet ? sheet.sel.nodes.size + sheet.sel.wires.size : 0;
@@ -115,7 +118,7 @@ export function debugMenu() {
   const [node] = sheet?.sel.nodes || [];
   const stop = node ? { vi: sheet.name, node } : mark;
   return [
-    { key: 'm-pause', label: paused() ? 'Continuer' : 'Mettre en pause', hint: 'F8', disabled: !underway() || run.state === 'pausing', action: () => command(paused() ? 'continue' : 'pause') },
+    { key: 'm-pause', label: halting() ? 'Continuer' : 'Mettre en pause', hint: 'F8', disabled: !underway(), action: toggleHalt },
     { key: 'm-over', label: 'Bloc suivant', hint: 'F10', disabled: !paused() && !idle, action: () => (paused() ? command('over') : startPaused()) },
     { key: 'm-into', label: 'Entrer dans le bloc', hint: 'F11', disabled: !paused() && !idle, action: () => (paused() ? command('into') : startPaused()) },
     { key: 'm-out', label: 'Sortir de la structure ou du VI', hint: 'Maj+F11', disabled: !paused(), action: () => command('out') },

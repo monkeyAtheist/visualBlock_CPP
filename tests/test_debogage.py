@@ -93,6 +93,37 @@ def sans_fin(root, nom="SansFin", lent=20):
     return projet(root, {"Main": ([tache("n1", 40, 5), tache("n2", 280, lent)], [], [])}, nom=nom)
 
 
+def deux_appels(root, nom="DeuxAppels"):
+    """Deux tâches appellent le même VI en même temps : « Patienter » attend trois secondes dans l'une, le dixième de ce temps
+    dans l'autre, puis affiche combien. « Jamais » n'est appelé par personne."""
+    patienter = ([rd("n1", "v1", 40, 60), node("n2", "time.wait", 200, 40), show("n3", 380, 180)],
+                 [wire(1, ("n1", "out"), ("n2", "ms")), wire(2, ("n1", "out"), ("n3", "x"))], [var("v1", "ms", "i32", "in")])
+
+    def tache(nid, y, ms):
+        return struct(nid, "task", 100, y, 300, 150, frames=[([
+            const(nid + "a", "i32", ms, 40, 50), node(nid + "b", "subvi", 140, 50, vi="Patienter"),
+        ], [wire(nid + "1", (nid + "a", "out"), (nid + "b", "v1"))])])
+    return projet(root, {"Main": ([tache("n1", 40, 3000), tache("n2", 240, 300)], [], []), "Patienter": patienter, "Jamais": doubler()}, nom=nom)
+
+
+def des_cadres(root, nom="Cadres"):
+    """Un tableau de trente nombres recopié ; une condition, dont le cadre Vrai affiche ce qui y entre par un tunnel."""
+    selon = struct("n5", "case", 300, 200, 260, 120, tunnels=[("t1", "in", 60)], frames=[
+        ([show("n6", 140, 50)], [wire(20, ("n5", "t1"), ("n6", "x"))]), ([], []),
+    ])
+    return projet(root, {"Main": ([
+        rd("n1", "v1", 40, 60), wr("n2", "v2", 300, 60), const("n3", "bool", True, 40, 160), const("n4", "i32", 7, 40, 260), selon,
+    ], [
+        wire(1, ("n1", "out"), ("n2", "in")), wire(2, ("n3", "out"), ("n5", "sel")), wire(3, ("n4", "out"), ("n5", "t1")),
+    ], [{**var("v1", "mesures", "i32[]"), "default": list(range(30))}, var("v2", "copie", "i32[]")])}, nom=nom)
+
+
+def une_attente(root, nom="Attente"):
+    """Un bloc qui dure : cinq secondes d'attente, puis un nombre affiché."""
+    return projet(root, {"Main": ([const("n1", "i32", 5000, 40, 60), node("n2", "time.wait", 200, 40), show("n3", 380, 180)],
+                                  [wire(1, ("n1", "out"), ("n2", "ms")), wire(2, ("n1", "out"), ("n3", "x"))], [])}, nom=nom)
+
+
 def en_panne(root, nom="Panne"):
     """Un sous-VI lève une erreur que rien ne rattrape, après en avoir levé une que sa gestion d'erreur rattrape."""
     noeuds, fils = boom(5, 7, "capteur muet", 60, 200)
@@ -366,6 +397,7 @@ def test_les_reperes(outil):
     assert dbg.appelle("GET", "/api/debug/marks?project=Banc") == {"breaks": [], "probes": []}
     assert not os.path.exists(chemin)
     arret, fil, sonde = {"vi": "Main", "node": "n4", "label": "x + y"}, {"vi": "Doubler", "wire": "n2.out", "off": True}, {"vi": "Main", "wire": "n2:i"}
+    assert dbg.reperes([{**arret, "label": "x" * 500}], []) == {"breaks": [{"vi": "Main", "node": "n4"}], "probes": []}, "un nom démesuré n'est pas gardé"
     assert dbg.reperes([arret, fil, arret, {"vi": "Main"}, "n5"], [sonde, {"vi": "Main", "node": "n4"}]) == {"breaks": [arret, fil], "probes": [sonde]}
     with open(chemin, encoding="utf-8") as f:
         assert json.load(f) == {"breaks": [arret, fil], "probes": [sonde]}
@@ -559,6 +591,27 @@ def test_un_programme_a_fenetre(tmp_path, monkeypatch):
         assert fin["over"] and fin["vis"]["Main"]["L:i"] == tour
 
 
+def tue(outil, nom):
+    """Le programme meurt d'un coup, sans rien dire."""
+    exe = os.path.realpath(os.path.join(outil.workspace, nom, "build", "bin", nom))
+    [pid] = [int(p) for p in os.listdir("/proc") if p.isdigit() and os.path.realpath(f"/proc/{p}/exe") == exe]
+    os.kill(pid, 9)
+
+
+def test_tue_apres_une_pause(outil):
+    """Il meurt après être reparti : ses valeurs à l'arrêt ne sont plus les dernières, on ne les donne pas pour telles."""
+    sans_fin(outil.workspace)
+    dbg = Debogueur(outil, "SansFin")
+    dbg.reperes([{"vi": "Main", "node": "n1wa"}])
+    dbg.lance()
+    dbg.attend("paused")
+    dbg.reperes()
+    assert dbg.fais("continue")["ok"]
+    dbg.attend("running")
+    tue(outil, "SansFin")
+    assert "vis" not in dbg.attend("done")
+
+
 def test_tue_pendant_une_pause(outil):
     """Il meurt sans rien dire pendant qu'il est arrêté : ses valeurs à ce moment-là restent. Relancé, elles s'oublient."""
     banc(outil.workspace)
@@ -567,9 +620,7 @@ def test_tue_pendant_une_pause(outil):
     dbg.lance()
     dbg.ou()
     assert dbg.fais("continue")["ok"] and dbg.ou() == [("Main", "n4")]
-    exe = os.path.realpath(os.path.join(outil.workspace, "Banc", "build", "bin", "Banc"))
-    [pid] = [int(p) for p in os.listdir("/proc") if p.isdigit() and os.path.realpath(f"/proc/{p}/exe") == exe]
-    os.kill(pid, 9)
+    tue(outil, "Banc")
     fin = dbg.attend("done")
     assert set(fin) == {"state", "over", "job", "project", "vis"} and fin["over"]          # plus rien de l'arrêt : il a fini
     assert fin["vis"]["Main"]["n3.v2"] == {"n": 2, "turn": fin["vis"]["Main"]["n3.v2"]["turn"], "v": 2}

@@ -77,7 +77,7 @@ Ces numéros sont propres à ce document.
 12. **Le premier point d'arrêt coche « Débogage »**, et un avis le dit : sans cela, le geste n'aurait pas d'effet.
 13. **Une erreur que rien n'attrape montre d'où elle part** : à la fin du programme, le VI s'ouvre sur le bloc, en rouge.
 14. **Les touches sont celles de Visual Studio et de VS Code** : F9, F10, F11, Maj+F11 ; F5 continue. F8 met en pause ou
-    continue.
+    continue ; tant qu'une pause demandée n'est pas arrivée, dans un bloc qui dure, F8 y renonce.
 15. **Aucun format ne change** : ni celui des VI, ni celui des projets.
 16. **Les dernières valeurs survivent au programme**, même s'il finit mal : arrêté par « Arrêter », sa fenêtre fermée pendant
     une pause, tué. Les valeurs gardées sont alors celles de cet arrêt. Un plantage en pleine course n'en laisse pas.
