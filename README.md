@@ -1851,7 +1851,7 @@ Filaire ne récrit plus cette page : ce que vous changez ensuite au dessin ne s'
 | --- | --- |
 | `filaire.ecouter(nom, f)` | Appelle `f(valeur)` à chaque changement de la variable, et d'abord avec sa valeur du moment. Rend une fonction qui arrête l'écoute |
 | `filaire.lire(nom)` | La dernière valeur connue |
-| `filaire.ecrire(nom, valeur)` | Règle une commande. Rend une promesse, rompue avec la raison si le programme refuse la valeur — un texte pour un nombre, un entier hors des bornes de son type : la commande garde alors la valeur qu'elle avait |
+| `filaire.ecrire(nom, valeur)` | Règle une commande. Rend une promesse, rompue avec la raison si le programme refuse la valeur — un texte pour un nombre, un entier hors des bornes de son type : la commande garde alors la valeur qu'elle avait. Des réglages faits coup sur coup, sans attendre, lui arrivent dans l'ordre |
 | `filaire.appuyer(nom)` | Un bouton : la commande booléenne passe à vrai, et revient à faux dès que le diagramme l'a lue. `filaire.tenir(nom)` et `filaire.relacher(nom)` : vraie tant qu'on la tient. Pas sur une variable globale, que plusieurs VI lisent : la promesse est rompue, et la page écrit `filaire.ecrire(nom, true)`, puis `false` |
 | `filaire.suivre(nom, f)` | Appelle `f(valeur, instant, rang)` pour chaque écriture d'un nombre, sans en perdre, là où `ecouter` ne donne que la dernière : de quoi tracer une courbe. L'instant est en secondes, depuis le départ du diagramme |
 | `filaire.pret`, `filaire.fini` | Deux promesses : le programme a donné ses premières valeurs ; le diagramme a fini (`{ code, erreur }`) |

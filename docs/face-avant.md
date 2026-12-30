@@ -2417,6 +2417,17 @@ sans lui, et lui est dit à la livraison.
      ajouté sous l'ID d'un autre, supprimé. Le VI fermé, l'éditeur ne sait plus ce qui en est parti : seul le dernier
      identifiant du VI peut alors être redonné.
 
+Un troisième, trouvé le même jour : un essai a échoué pendant qu'on rejouait les suites pour ces corrections, et il avait
+raison. Plus ancien qu'elles, et corrigé de même.
+
+388. **Ce qu'on règle dans la page arrive au programme dans l'ordre où on l'a réglé.** Chaque réglage partait sans
+     attendre, sur sa propre liaison ; de deux faits coup sur coup, le second pouvait être traité le premier. Un bouton
+     rotatif tourné vite laissait alors, quand le processeur était chargé, le programme sur un cran d'avant le dernier.
+     Un réglage part maintenant quand le précédent a sa réponse, et l'annonce d'un clic ou d'une touche de même. Aucun
+     n'est sauté : une glissière fait toujours un événement par pas. Cela vaut pour la fenêtre d'une face-avant, pour une
+     vue web et pour un VI exécuté dans l'éditeur ; la fenêtre de bureau règle dans le programme même, et n'a pas ce
+     défaut.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui

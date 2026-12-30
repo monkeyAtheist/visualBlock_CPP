@@ -2168,6 +2168,48 @@ une dans les corrections, toutes vues, une après avoir complété l'essai. Les 
 fois en tout sur une machine chargée, sans échec. Les 23 suites de l'éditeur que ces corrections touchent, 259 essais
 sur une copie figée : tous passent.
 
+## Après la 0.62, pas encore dans une version : trois défauts trouvés en relisant l'arbre
+
+Le 30 décembre à 11 h 00 (temps universel), il répond aux deux cartes du tableur et de l'arbre : ce qui est conseillé,
+et fait (`docs/face-avant.md`). L'arbre relu à cette occasion a montré un défaut de l'éditeur, la recherche de ses
+voisins un second, les suites rejouées un troisième. Aucun ne vient de l'arbre, et il n'en avait signalé aucun. Corrigés
+le même jour (décisions 385 à 388) :
+- **une variable à qui l'on donne le nom d'une autre la rejoint partout.** Ses accès, ses événements, ses nœuds
+  « Propriétés », ses VI de rappel suivaient ; pas la courbe qu'un graphe trace en plus de la sienne, ni les branches
+  qu'elle donnait à un arbre, ni la commande que la fermeture de la fenêtre met à vrai — la fenêtre arrêtait alors le
+  programme net. Cela se perdait sans un mot. Tout suit maintenant, et une commande d'arrêt qui ne peut pas suivre se
+  dit ;
+- **une variable qui quitte le VI ne cède plus sa place à la suivante.** Son identifiant était redonné à la première
+  variable créée ensuite : un graphe se mettait à la tracer, un élément de la vue web à la régler, le fil d'un VI
+  appelant à la recevoir, et l'erreur qui disait la perte s'effaçait. Une variable neuve en prend un qui n'a pas servi ;
+  la même, reposée sous son nom tant que le VI est ouvert, retrouve le sien. De même un texte, un cadre, un panneau de
+  la face-avant : un nœud « Propriétés » qui visait un texte supprimé visait, sans le dire, le cadre ajouté ensuite ;
+- **ce qu'on règle dans la page arrive au programme dans l'ordre.** Deux réglages faits coup sur coup pouvaient y être
+  traités à l'envers, et la commande gardait l'avant-dernier. Mesuré avec `DemoVoies`, le processeur chargé : un bouton
+  rotatif descendu de dix crans au clavier laissait le programme sur un cran d'avant le dernier huit fois sur cent
+  cinquante ; aucune depuis que chaque envoi attend la réponse du précédent. Le prix : une milliseconde par réglage.
+
+Les deux premiers sont dans l'éditeur seul (`web/js/doc.js`, `inspector.js`, `store.js`) ; le troisième dans les pages
+(`gestures.js`, `ihm.js`, `face.js`, `filaire.js`). Ni le cœur, ni le runtime, ni un format n'ont changé. L'aide et le
+mode d'emploi le disent.
+
+Vérifié, sous Linux (Chromium) : sept essais neufs et un complété, qui échouent sur l'éditeur et les pages d'avant et
+passent sur ceux-ci ; 36 fautes posées une à une dans les corrections, toutes vues, une après avoir resserré un essai.
+Sur des copies figées : les 94 suites de l'éditeur, 759 essais, tant que la règle des identifiants ne valait que pour
+les variables ; puis 49 suites, avec les décors — c'est là qu'un essai sur 446 a montré le troisième défaut — ; puis,
+tout corrigé, sur les ressources embarquées dans l'outil, 37 suites, celles qui montrent la page d'un programme ou
+la servent, 532 essais : tous passent. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` et des programmes ; un vrai Windows ; Firefox ; une passe
+complète des 222 suites (`tools/verifier.sh`).
+**Limites.** Un élément de la vue web garde l'ancienne variable quand elle en rejoint une autre : l'erreur le dit, et
+c'est à lui de choisir l'autre dans la fiche. Le VI fermé, l'éditeur oublie ce qui en est parti : le dernier identifiant
+peut alors resservir.
+**Ouvert** : le même piège attend les champs d'un cluster et les valeurs d'une énumération. Un champ retiré puis un
+autre ajouté, et le nœud qui montrait le premier montre le second ; de même une constante « Marche » devient « Alarme ».
+L'erreur qui le disait s'en va. Essayé le 30 décembre, pas corrigé.
+**Choisi sans lui, et modifiable** : tout, les décisions 385 à 388.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2364,6 +2406,8 @@ un vrai Windows, ni avant ni après.
   choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 137 à 146) ; ce qui pèse le plus : « Même largeur » et
   « Même hauteur » prennent la plus grande taille ; sur une face-avant, ranger fixe la place de tous les éléments ;
   plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
+- **Les champs d'un cluster, les valeurs d'une énumération** (30 décembre) : retirés, ils cèdent encore leur place au
+  suivant (plus haut, « trois défauts trouvés en relisant l'arbre »). À lui proposer.
 - **La structure d'événements** (28 décembre), faite sur son choix par carte, sans autre message de lui. À essayer chez
   lui avec `DemoEvenements`, dans Edge : « Ajouter » pressé vite plusieurs fois, la glissière, la fenêtre fermée par sa
   croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui allait — le nœud « Propriétés »,
@@ -2505,6 +2549,14 @@ un vrai Windows, ni avant ni après.
   s'ouvrant, arrivait après lui, et son texte prenait la place de sa taille dans ce que l'aperçu compare. Rien n'avait
   changé, et qui avait déjà touché à la page perdait ses premiers réglages. L'aperçu ne compte plus cette lecture
   (`sameMade`, `preview.js`) ; un essai la retient, puis la laisse passer.
+- **Deux requêtes parties ensemble de la même page n'arrivent pas toujours dans l'ordre.** Un essai sur 446 a échoué
+  dans une passe de trois suites de front : un bouton rotatif descendu de dix crans au clavier restait, dans le
+  programme, sur le neuvième. Chaque requête a sa liaison, et son fil là-bas : la page envoyait la suivante sans
+  attendre, et le système faisait parfois passer la seconde. Ce geste seul, rejoué à côté de quatre boucles occupées,
+  l'a refait 8 fois sur 150 ; au calme, aucune sur 60. Ce qui doit rester dans l'ordre attend la réponse du précédent,
+  ou porte un rang quand seul le dernier mot compte (`docs/architecture.md` § 8). L'essai, lui, n'attend pas la
+  chance : il retient les requêtes en route, et compte celles qui sont parties (`RETIENT`,
+  `tests/test_ui_vue_web.py`).
 - **Un délai dépassé se mesure avant de s'allonger.** Dans la passe du lot 4.4, quatre suites de front, deux essais de
   la page des variables globales ont attendu cinq secondes un réglage qui n'arrivait pas (`tests/test_ui_variables.py`,
   `tests/test_ui_image.py`). Rien n'était perdu : une copie de l'éditeur qui notait l'heure de chaque demande a montré

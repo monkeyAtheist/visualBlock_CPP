@@ -13,7 +13,7 @@ import { setNamedTypes } from './types.js';
 import { newTrail, startTrail } from './plot.js';
 import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceTargets, decorKey, shownOf, obey } from './sheet.js';
 import { openBox, programBox } from './dialogbox.js';
-import { listenGestures, pendingPosts } from './gestures.js';
+import { listenGestures, postsInTurn } from './gestures.js';
 
 const token = new URLSearchParams(location.search).get('t') || '';
 // Qui est cette page, pour le programme : il sait ainsi laquelle arrive, laquelle s'en va.
@@ -214,12 +214,13 @@ async function start() {
   const live = newLive();
   // Ce que l'utilisateur fait d'un élément sans rien y régler, un clic, une touche : ce que le programme en attend lui est
   // annoncé, après les réglages qui sont en route.
-  const posts = pendingPosts();
-  const gestures = listenGestures({ zone: () => zoneEl, targetsOf: (key) => faceTargets(key, items), keyOf: decorKey, settled: posts.settled, send: (message) => request('/set', message) });
+  const posts = postsInTurn();
+  const post = (message) => posts.post(() => request('/set', message));
+  const gestures = listenGestures({ zone: () => zoneEl, targetsOf: (key) => faceTargets(key, items), keyOf: decorKey, settled: posts.settled, send: post });
   // dressed : le diagramme vient d'écrire un réglage à ces éléments (le nœud « Propriétés ») ; l'un d'eux a pu entrer
   // dans la zone, ou en sortir. Celui qui y entre n'a rien reçu tant qu'il n'était pas montré : il est rhabillé.
   const ctx = {
-    fields, post: (wire) => posts.track(request('/set', wire)), els: () => els, drawn: () => drawn, items: () => items,
+    fields, post, els: () => els, drawn: () => drawn, items: () => items,
     dressed: (keys) => cull(keys, (e) => e.redress(liveItem(live, items.find((it) => it.key === e.it.key) || e.it))),
   };
   let online = false;   // le programme a répondu : un réglage lui part aussitôt

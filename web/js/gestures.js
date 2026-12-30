@@ -58,18 +58,20 @@ const changed = (at) => new Promise((next) => {
 const DIMMED = '.fl-dimmed';
 const STILL = 4;   // un appui qui a bougé de plus de quatre pixels n'est pas un clic : une glissière qu'on tire
 
-// Ce qui est parti au programme, et dont la réponse n'est pas revenue. track(promesse) la suit, et la rend ; settled() est
-// tenue quand toutes celles du moment ont leur réponse, quelle qu'elle soit.
-export function pendingPosts() {
-  const going = new Set();
+// Ce que la feuille envoie au programme, un réglage ou l'annonce d'un geste, part l'un après l'autre. Chaque envoi a sa
+// liaison, et son fil là-bas : de deux réglages partis ensemble, le second pouvait être traité le premier ; la commande
+// gardait alors l'avant-dernier, ou un bouton tenu restait pressé, relâché avant de l'être. post(envoi) fait cet envoi quand
+// celui d'avant a sa réponse, quelle qu'elle soit, et rend sa promesse ; settled() est tenue quand tous ceux du moment ont
+// la leur.
+export function postsInTurn() {
+  let lane = Promise.resolve();
   return {
-    track(post) {
-      const over = () => going.delete(post);
-      going.add(post);
-      post.then(over, over);
-      return post;
+    post(send) {
+      const sent = lane.then(send);
+      lane = sent.then(() => {}, () => {});
+      return sent;
     },
-    settled: () => Promise.allSettled([...going]),
+    settled: () => lane,
   };
 }
 
