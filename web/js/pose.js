@@ -470,6 +470,7 @@ export function showPose(x, y, items, onPick, opts = {}) {
   };
 
   const closeFamily = () => {
+    clearTimeout(hoverTimer);   // le survol d'une tuile, encore en attente, rouvrirait la plaque qu'on vient de fermer
     if (!family) return;
     const tile = body.querySelector('.pose-tile.open');
     family = null;
