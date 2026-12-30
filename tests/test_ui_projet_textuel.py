@@ -229,12 +229,18 @@ def test_exclure_une_source(atelier):
     expect(fichier(page, "essai.cpp").locator(".tree-tag")).to_have_text("exclu")
     assert execute(page) == ["21\n"]
     assert manifeste(os.path.join(srv.workspace, "Capteur"))["exclude"] == ["essai.cpp"]
+    # Les fonctions de ses en-têtes ne se proposent plus : le compilateur ne les trouverait pas.
+    ouvre(page, "main.cpp")
+    page.locator(".bib-tree .sec-title", has_text="Ce projet").click()
+    expect(page.locator(".bib-group", has_text="capteurs/sonde.h")).to_be_visible()
     choisit(page, dossier(page, "capteurs"), "Exclure du programme")
     expect(fichier(page, "capteurs/sonde.cpp")).to_contain_class("excluded")
+    expect(page.locator(".bib-group", has_text="capteurs/sonde.h")).to_have_count(0)
     fichier(page, "capteurs/sonde.cpp").click(button="right")
     expect(page.locator(".menu-item", has_text="Remettre dans le programme")).to_be_disabled()
     page.keyboard.press("Escape")
     choisit(page, dossier(page, "capteurs"), "Remettre dans le programme")
+    expect(page.locator(".bib-group", has_text="capteurs/sonde.h")).to_be_visible()
     choisit(page, fichier(page, "essai.cpp"), "Remettre dans le programme")
     expect(page.locator(".tree-row.excluded")).to_have_count(0)
     assert "exclude" not in manifeste(os.path.join(srv.workspace, "Capteur"))
