@@ -1113,16 +1113,49 @@ taille exacte de sa vue — 1500 × 780 pixels sur le premier, 1000 × 520 sur l
 retrouve au pixel près après six allers et retours ; les cinq exemples jouent leurs gestes sur le second écran aussi ;
 Edge mesure dix-huit polices de Windows comme la fenêtre les lit. `src/analysis.cpp` s'y compile sans avertissement.
 
-**Vérifié** ici, sur une copie figée : les 121 essais de la fenêtre de bureau (89 et 32), sous Linux ; celui de
-`tests/test_windows.py`, sous Wine ; `tests/test_operateurs.py`, pour la ligne récrite de `src/analysis.cpp` ; les
-contrôles, sans remarque. **Deux de ces corrections n'ont encore tourné que là**, pas sur son PC : les nombres en
-Cascadia Mono, et la fenêtre agrandie, changée d'écran, puis rendue à sa taille.
+Un troisième passage, à 14 h 06, sur les corrections suivantes, pendant une minute et demie où il ne se servait pas de
+son PC. Agrandie, passée sur l'autre écran, puis rendue à sa taille, la fenêtre a celle de cet écran, dans les deux
+sens ; le programme d'avant y était moitié trop grand. Windows + Maj + flèche l'envoie d'un écran à l'autre à la bonne
+taille. Les nombres sont en Cascadia Mono, au milieu de leurs cases à un pixel près. Ce passage, et ce qu'on a essayé
+ensuite sur ce PC sans y ouvrir de fenêtre, ont montré trois défauts de plus, corrigés aussi :
+- **une vue dont un élément nomme Calibri, Candara, Consolas, Constantia ou Corbel s'arrêtait à l'ouverture** : la
+  correction du matin descend leurs lettres dans leur ligne, et avec elles la police qui leur prête les caractères
+  qu'elles n'ont pas, sans dire à Dear ImGui pour quelle taille. Ce défaut n'a jamais été dans `main` ;
+- **« s⁻¹ », « ⅓ » ou une espace fine s'affichaient « � » dans les nombres et les champs** : Cascadia Mono n'a pas ces
+  signes, que Consolas avait. La fenêtre prend désormais dans une autre police ce qui manque à la sienne, partout où
+  elle écrit, comme une page ;
+- la fenêtre tournait à vide jusqu'à un millième de seconde entre deux images, treize mille tours par seconde : SDL y
+  compte ses attentes par millièmes entiers. Elle attend, maintenant.
+
+Et un quatrième, trouvé en relisant, qui date de la première fenêtre de bureau : **un émoji tapé ou collé dans un champ
+y devenait « � »**, dans la valeur même que reçoit le diagramme, et un libellé ne le dessinait pas : Dear ImGui tient
+d'office un caractère sur seize bits, où un émoji n'entre pas. Il arrive entier, et se dessine d'un trait, sans ses
+couleurs, si une police du poste l'a. Dear ImGui se recompile donc une fois, au premier programme. Derrière le triangle
+de « ⚠️ » restait encore un « � », pour un caractère invisible qu'aucune de ces polices n'a, et d'autres — un joint, une
+césure facultative — y étaient dessinés : la fenêtre suit maintenant la règle de la page, qui ne les montre pas.
+
+Les dix-huit polices que propose la fiche y marchent, en gras et penchées aussi. Lire les dossiers de polices de ce PC
+prend 75 ms, une fois, quand une vue en nomme une ; chacune en ajoute une dizaine.
+
+Un dernier passage, à 15 h 39, une minute, avec le programme d'avant les émojis. Menée au clavier d'un écran à l'autre,
+touche après touche, la fenêtre hésite entre deux tailles à la frontière — neuf changements à l'aller, un au retour — et
+finit juste : **c'est Windows**, une fenêtre nue, sans SDL ni Filaire, y hésite aussi. À son premier passage sur l'autre
+écran, elle reste immobile un quart de seconde ; pas au retour ; la cause n'a pas été cherchée. La boucle fait 142 tours
+en dix secondes, au lieu de treize mille par seconde ; au repos, le programme prend un demi pour cent d'un cœur. La
+première image vient en 180 ms, en 223 avec cinq polices nommées ; les photos sont nettes sur les deux écrans.
+
+**Vérifié** ici, sur des copies figées : les 125 essais de la fenêtre de bureau (93 et 32), sous Linux ; ceux de
+`tests/test_windows.py`, sous Wine, dont deux de plus ; `tests/test_operateurs.py`, pour la ligne récrite de
+`src/analysis.cpp` ; les contrôles, sans remarque ; et, l'arbre réuni avec la PR 31, les suites de l'éditeur qu'elle a
+changées, celle de cette fenêtre dans le designer, et les ressources embarquées. Sur son PC, le code final n'a tourné
+que sans ouvrir de fenêtre : ni « � », ni trait, ni trou pour un caractère que la page ne montre pas ; un émoji tapé,
+puis collé, qui arrive entier ; des espaces larges comme celles d'Edge, à un pixel près ; les dix-huit polices ; et rien
+à dire du compilateur.
 
 **Pas vérifié** : son PC ARM64, où MinGW tourne par émulation ; la fenêtre sous sa main à lui, à la vraie souris et au
 vrai clavier de Windows ; MSVC, que l'outil refuse pour cette fenêtre ; un écran tactile ; un clavier à méthode de
-saisie ; Edge, pour le côté de l'éditeur, et à côté de cette fenêtre. Ni, sous un vrai Windows, une police que nomme un
-élément, et le temps de la trouver. La chaîne complète (`tools/verifier.sh` : ASan, la passe « autonome ») n'a pas été
-lancée.
+saisie ; Edge, pour le côté de l'éditeur, et à côté de cette fenêtre. La chaîne complète (`tools/verifier.sh` : ASan,
+la passe « autonome ») n'a pas été lancée.
 **Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
 construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et
 le script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Les cadrans et les
@@ -2570,8 +2603,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
-- **Le défaut des fils de MinGW-w64** (0.62), vu sous Wine seulement : savoir si son MinGW l'a (`g++ -v` : « Thread
-  model: posix », et une date d'avant octobre 2026), et si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
+- **Le défaut des fils de MinGW-w64** (0.62), vu sous Wine seulement. Son MinGW est de ceux qui l'ont, lu sur son PC
+  Intel le 30 décembre : fils posix, et une bibliothèque de fils du 15 juin 2026, d'avant le correctif d'octobre.
+  Filaire ne s'y expose plus. Reste à savoir si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
 - Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
   compilé, ce qui peut retarder un premier lancement. Mesuré sur son PC Intel, le 30 décembre : 2,8 s au premier
   lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Rien à corriger dans Filaire.
