@@ -27,8 +27,9 @@ export function closeMenu() {
   if (closeCurrent) closeCurrent();
 }
 
-// Un menu, une liste ou la bulle d'un « ? » est ouvert : Échap est pour lui, pas pour la fenêtre qui est dessous.
-export const overlayOpen = () => !!closeCurrent;
+// Un menu, une liste ou la bulle d'un « ? » est ouvert, ou ce qu'un champ de code propose (editor.js) : Échap est pour lui, pas
+// pour la fenêtre qui est dessous.
+export const overlayOpen = () => !!closeCurrent || !!document.querySelector('.cf-complete, .cf-sig');
 
 // Pose un menu ou une liste à l'écran, près du point demandé et sans sortir de la fenêtre.
 export function placeOverlay(el, x, y) {

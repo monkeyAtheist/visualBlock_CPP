@@ -240,6 +240,23 @@ def test_garder_un_extrait(page):
     expect(page.locator(".bib-row", has_text="Une couleur")).to_have_count(0)
 
 
+def test_echap_dans_un_extrait_qu_on_ecrit(page):
+    """Ce que le champ du code propose se referme à Échap sans emporter la boîte, ni ce qu'on y a écrit ; Échap encore la ferme."""
+    va(page, "return")
+    insere(page, "Garder ce fichier comme extrait")
+    boite, code = page.locator(".dialog"), page.locator('[data-key="sn-code"]')
+    for ecrit, propose in (("std::ve", ".cf-complete"), ("std::max(", ".cf-sig")):
+        code.fill("")
+        code.press_sequentially(ecrit)
+        expect(page.locator(propose)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(propose)).to_have_count(0)
+        expect(boite).to_have_count(1)
+        assert code.input_value().startswith(ecrit)
+    page.keyboard.press("Escape")
+    expect(boite).to_have_count(0)
+
+
 def test_un_extrait_sert_de_modele(page):
     """« Nouveau fichier » propose les siens parmi ses modèles, et met l'en-tête de fichier en tête."""
     va(page, "return")
