@@ -13,7 +13,7 @@ import time
 from playwright.sync_api import expect
 
 from test_dll import ESSAI, so  # noqa: F401
-from test_ui import activate, app, browser, choose, new_project, open_vi, pin, place, run, saved_vi  # noqa: F401
+from test_ui import activate, app, box_of, browser, choose, new_project, open_vi, pin, place, run, saved_vi  # noqa: F401
 from test_ui_execution import program_lines
 from test_ui_pose import open_pose, plate, tile
 from test_ui_structures import expect_no_error, save
@@ -138,7 +138,7 @@ def test_une_bibliotheque_enregistree_pendant_qu_on_dessine(app):
     page.keyboard.press("Enter")
     expect(noeud).to_contain_text("42.5")
 
-    avant = noeud.bounding_box()
+    avant = box_of(noeud)
     x, y = avant["x"] + avant["width"] / 2, avant["y"] + avant["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
@@ -146,13 +146,13 @@ def test_une_bibliotheque_enregistree_pendant_qu_on_dessine(app):
     enregistree()
     page.mouse.move(x + 100, y + 80, steps=3)
     page.mouse.up()
-    apres = noeud.bounding_box()
+    apres = box_of(noeud)
     assert (round(apres["x"] - avant["x"]), round(apres["y"] - avant["y"])) == (100, 80), (avant, apres)
 
     page.locator("#palette-search").fill("Constante numérique")
     page.locator(".pal-item", has_text="Constante numérique").first.click()
     enregistree()
-    feuille = page.locator("#canvas").bounding_box()
+    feuille = box_of(page.locator("#canvas"))
     page.mouse.click(feuille["x"] + 300, feuille["y"] + 100)
     expect(page.locator(".node")).to_have_count(2)
     expect_no_error(page)

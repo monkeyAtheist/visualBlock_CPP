@@ -409,7 +409,7 @@ def test_page_des_variables_globales(app):
     open_globals(page, "Global")
     expect(page.locator("#page .page-empty")).to_contain_text("Aucune variable globale pour l'instant.")
     expect(page.locator("#canvas-wrap")).to_be_hidden()
-    expect(page.locator("#palette")).to_have_text("Les blocs se posent sur le diagramme d'un VI.")
+    expect(page.locator("#palette-panel")).to_be_hidden()     # rien à y prendre : la colonne est à l'arborescence
     expect(page.locator("#btn-save")).to_be_disabled()
     expect(page.locator("#btn-run")).to_be_enabled()         # le projet, lui, s'exécute toujours
     assert not os.path.exists(dedicated)

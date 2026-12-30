@@ -20,7 +20,8 @@ import {
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
-import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { field, fieldGroup, remark, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { ask } from './ask.js';
 import { toast } from './dialogs.js';
 import { helpButton, showHelp } from './help.js';
 import {
@@ -34,6 +35,7 @@ import { FORMAT_NODES, formatDef } from './formats.js';
 import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
+import { foldSheet } from './sections.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
@@ -145,7 +147,10 @@ function schedule() {
     const root = document.getElementById('inspector');
     if (heldIn(root, draw)) return;
     pending = 0;
-    rebuild(root, render);
+    rebuild(root, (el) => {
+      render(el);
+      foldSheet(el);   // ses titres ouvrent des sections, qui se replient
+    });
   }, 0);
 }
 
@@ -399,8 +404,9 @@ function structureFields(doc, node) {
       const free = (known || []).filter((v) => !taken.has(v.id));
       fields.push(
         field('Valeurs de ce cas', values, kind === 'int' ? 'Des entiers, séparés par des virgules.'
-          : kind === 'enum' ? (known ? `Des noms de l'énumération, séparés par des virgules : ${known.map((v) => v.name).join(', ')}.` : 'Le projet n\'a pas cette énumération.')
-            : 'Des textes, séparés par des virgules ; entre guillemets s\'ils en contiennent une.', kind === 'enum'),
+          : kind === 'enum' ? 'Des noms de l\'énumération, séparés par des virgules.'
+            : 'Des textes, séparés par des virgules ; entre guillemets s\'ils en contiennent une.'),
+        ...(kind === 'enum' ? [remark('case-names', known ? known.map((v) => v.name).join(', ') : 'Le projet n\'a pas cette énumération.')] : []),
         h('label', { class: 'insp-check' }, fallback, kind === 'enum' ? 'Cas par défaut : les valeurs qui n\'ont pas leur cas' : 'Cas par défaut : toutes les autres valeurs'),
         h('div', { class: 'insp-actions' },
           h('button', { class: 'btn', 'data-key': 'case-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cas'),
@@ -532,7 +538,7 @@ function specializeFields(doc, node) {
   const fields = [
     field('Cadre affiché', select('shown', String(shown), frames, (v) => view.showFrame(node, Number(v))),
       'Chaque appel garde le premier cadre qui accepte son type T, dans l\'ordre des cadres ; à défaut, le cadre par défaut.'),
-    h('div', { class: 'insp-field' }, h('span', { class: 'insp-label' }, 'Sortes de type'), kinds),
+    fieldGroup(null, 'Sortes de type', '', kinds),
     field('Types précis', precise, 'Des types du projet, séparés par des virgules : f64, string, u8[], Mesure…'),
     h('label', { class: 'insp-check' }, fallback, 'Cadre par défaut : les types qu\'aucun cadre n\'accepte'),
     h('div', { class: 'insp-actions' },
@@ -921,7 +927,7 @@ function renderVi(root, doc) {
   }
 
   if (!isMain && !doc.cls) {   // un membre de classe n'est pas un VI principal
-    put(root, h('div', { class: 'insp-actions' },
+    put(root, h('div', { class: 'insp-actions insp-end' },
       h('button', { class: 'btn', onclick: () => setMain(doc.project, doc.name).catch(reportError) }, 'Définir comme VI principal')));
   }
 }
@@ -994,7 +1000,7 @@ function accessList(root, doc, node, v, shown, accesses) {
       view.focusNode(r.id);
     }));
   }
-  put(root, h('p', { class: 'insp-ref' }, `Repère dans le code C++ : [${node.id}]`));
+  put(root, h('p', { class: 'insp-ref insp-end' }, `Repère dans le code C++ : [${node.id}]`));
 }
 
 // Propriétés d'un accès à une variable : l'accès lui-même (quelle variable, lecture ou écriture),
@@ -1160,7 +1166,7 @@ function repeatField(v, shown, change) {
     const type = rank ? from : makeType(base, 1);
     change({ repeat: true, type, default: convertValue(v.default, type) });
   });
-  return field('Appel', h('label', { class: 'insp-check' }, box, h('span', {}, out ? 'Sortie répétable' : 'Entrée répétable')), out
+  return field('Appel', h('span', { class: 'insp-check' }, box, h('span', {}, out ? 'Sortie répétable' : 'Entrée répétable')), out
     ? 'L\'appel du VI a une sortie par élément de ce tableau, en face de chaque entrée répétable s\'il en a une, comme les éléments d\'« Indexer un tableau ». Au-delà de la taille du tableau, une sortie donne la valeur nulle du type.'
     : 'L\'appel du VI a une entrée par valeur, qu\'on ajoute comme celles d\'Additionner ; le VI les reçoit dans ce tableau.');
 }
@@ -1288,10 +1294,11 @@ function ihmCallSheet(doc, node) {
 }
 
 // Une ligne d'un nœud qui en a plusieurs — une propriété, un attribut, un champ, un réglage — : ses listes, puis une croix
-// qui retire cette ligne-là, où qu'elle soit ; le compteur, lui, retire la dernière. can : il en restera une.
+// qui retire cette ligne-là, où qu'elle soit ; le compteur, lui, retire la dernière. can : il en restera une. Deux listes ne
+// tiennent pas à côté du nom : la ligne prend alors toute la largeur, son nom au-dessus.
 function lineField(label, controls, node, k, can, hint) {
   const title = can ? 'Retirer cette ligne' : 'La seule ligne du nœud : elle ne se retire pas';
-  return field(label, h('div', { class: 'insp-pair' }, controls,
+  return field(label, h('div', { class: 'insp-pair' + (Array.isArray(controls) ? ' broad' : '') }, controls,
     h('button', {
       type: 'button', class: 'mini g-delete', 'data-key': 'item-remove-' + k, title, 'aria-label': `Retirer la ligne ${k + 1}`, disabled: can ? null : true,
       onclick: () => view.removeItem(node.id, k),
@@ -1305,13 +1312,13 @@ function countField(range, node) {
     disabled: (delta < 0 ? range.count <= range.min : range.count >= range.max) ? true : null,
     onclick: () => view.setInputCount(node.id, range.count + delta),
   }, label);
-  return h('div', { class: 'insp-field' },
-    h('span', { class: 'insp-label' }, range.label),
+  const why = `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`;
+  return h('div', { class: 'insp-field', role: 'group', 'aria-label': range.label },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label has-tip', title: why }, range.label), ask(why, { label: range.label, quiet: true })),
     h('div', { class: 'insp-count' },
       step(-1, '−', range.remove),
       h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
-      step(1, '+', range.add)),
-    h('span', { class: 'insp-hint' }, `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`));
+      step(1, '+', range.add)));
 }
 
 function renderNode(root, doc, node) {
@@ -1761,6 +1768,6 @@ function renderNode(root, doc, node) {
     put(root, pinList('Entrées', g.inputs, '▸'), pinList('Sorties', g.outputs, '◂'));
   }
   if (node.type !== 'comment') {
-    put(root, h('p', { class: 'insp-ref' }, `Repère dans le code C++ : [${node.id}]`));
+    put(root, h('p', { class: 'insp-ref insp-end' }, `Repère dans le code C++ : [${node.id}]`));
   }
 }

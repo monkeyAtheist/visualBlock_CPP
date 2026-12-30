@@ -102,7 +102,8 @@ def test_l_ihm_dans_l_editeur(app):
     expect(case).not_to_be_checked()
     expect(page.locator("#face-zone")).to_have_count(0)
     expect(fiche(page, "on")).not_to_be_checked()
-    expect(fiche(page, "hint")).to_have_text("Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.")
+    expect(fiche(page, "hint")).to_have_text("Le programme reste dans la console")
+    expect(fiche(page, "hint")).to_have_attribute("title", "Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.")
     expect(fiche(page, "title")).to_have_count(0)
     case.check()
     expect(page.locator("#face-zone")).to_have_count(1)
@@ -116,7 +117,8 @@ def test_l_ihm_dans_l_editeur(app):
     expect(page.locator("#face-zone .face-zone-tag")).to_have_text(f"Fenêtre du programme, {w} × {h}")
     expect(page.locator("#face-zone .face-zone-grip")).to_have_count(0)                       # « Utiliser » : rien ne se déplace
     expect(fiche(page, "on")).to_be_checked()
-    expect(fiche(page, "hint")).to_contain_text("le programme ouvre cette face-avant dans une fenêtre à lui, sans console, et finit quand on la ferme")
+    expect(fiche(page, "hint")).to_have_text("Dans sa fenêtre, sans console")
+    expect(fiche(page, "hint")).to_have_attribute("title", re.compile("^Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, et finit quand on la ferme"))
     assert (fiche(page, "w").input_value(), fiche(page, "h").input_value(), fiche(page, "x").input_value(), fiche(page, "y").input_value()) == (str(w), str(h), str(x), str(y))
     # Largeur et hauteur côte à côte, gauche et haut dessous : deux lignes, deux colonnes de même largeur (.insp-sides).
     # Lues en une fois : la fiche est redessinée quand l'analyse du VI revient, et un champ lu entre-temps n'y serait plus.
@@ -139,8 +141,8 @@ def test_l_ihm_dans_l_editeur(app):
     saisit(page, "w", 20)                                                                     # trop étroite : ramenée à la borne
     assert zone(page) == (20, 10, 80, 380)
     saisit(page, "w", 500)
-    assert fiche(page, "end").locator("option").all_inner_texts() == ["La fenêtre reste", "La fenêtre se ferme"]
-    assert fiche(page, "stop").locator("option").all_inner_texts() == ["Le programme s'arrête", "« arrêter » passe à vrai"]
+    assert fiche(page, "end").locator("option").all_inner_texts() == ["Reste ouverte", "Se ferme"]
+    assert fiche(page, "stop").locator("option").all_inner_texts() == ["Tout s'arrête", "« arrêter » à vrai"]
     saisit(page, "end", "close")
     saisit(page, "stop", "arreter")
     save(page)
@@ -207,8 +209,8 @@ def test_la_fenetre_au_demarrage_dans_la_fiche(app):
     srv, page = app
     d = ouvre(srv, page, "Compteur", {"Main": boucle()}, ihm=IHM)
     face(page)
-    assert fiche(page, "start").locator("option").all_inner_texts() == ["Fenêtre à la taille de la zone", "Fenêtre agrandie", "Plein écran"]
-    assert fiche(page, "scale").locator("option").all_inner_texts() == ["À sa taille", "À l'échelle de la fenêtre"]
+    assert fiche(page, "start").locator("option").all_inner_texts() == ["À cette taille", "Agrandie", "Plein écran"]
+    assert fiche(page, "scale").locator("option").all_inner_texts() == ["À sa taille", "À l'échelle"]
     assert (fiche(page, "start").input_value(), fiche(page, "scale").input_value()) == ("", "")
     saisit(page, "start", "fullscreen")
     saisit(page, "scale", "scale")
@@ -250,7 +252,7 @@ def test_la_fenetre_au_demarrage_dans_la_fiche(app):
     page.locator("#inspector .insp-title-line .help-q").click()
     fenetre = page.locator(".help-window")
     fenetre.locator('.help-topic[data-topic="ihm"]').click()
-    for texte in ("« Au démarrage »", "ni barre de titre ni croix", "Alt+F4", "« Contenu de la fenêtre »", "à l'échelle de la fenêtre"):
+    for texte in ("« Au démarrage »", "ni barre de titre ni croix", "Alt+F4", "« Contenu »", "à l'échelle : la zone grandit et rétrécit avec la fenêtre"):
         expect(fenetre).to_contain_text(texte)
 
 
@@ -321,7 +323,7 @@ def test_une_variable_qui_en_rejoint_une_autre(app):
     assert reste == {**ihm, "stop": "fin"} and lus["fin"] == {"var": "fin", "role": "control", "hidden": True}
     face(page)
     page.locator(".face-sheet").click(position={"x": 700, "y": 500})
-    assert fiche(page, "stop").evaluate("(e) => e.selectedOptions[0].textContent") == "« fin » passe à vrai"
+    assert fiche(page, "stop").evaluate("(e) => e.selectedOptions[0].textContent") == "« fin » à vrai"
     page.keyboard.press("Control+e")
     annule("r8", "arrêter")
     lus, reste = joint("r8", "arrêter", "alarme", ", et l'IHM n'a plus de commande d'arrêt")

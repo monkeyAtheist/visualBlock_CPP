@@ -16,6 +16,22 @@ paths:
   Un bouton gardé dont seul le dessin change laisse la souris traverser ce dessin (`pointer-events: none`).
   `test_rien_n_est_remplace_sous_la_souris` (`tests/test_ui_interface.py`) trouve l'oubli sur les écrans qu'il
   parcourt ; un écran neuf s'y ajoute.
+- **La même disposition sur chaque page** (`docs/architecture.md` § 9, « Volets, barres et fiches ») : ce qui se pose à
+  gauche, ce qui se règle à droite, une barre d'une ligne au-dessus de la page. Un écran de plus s'y range :
+  - ce qu'on y prend va dans la colonne de gauche, par `addToolbox` (`toolbox.js`), jamais dans la page ; un onglet du
+    volet du bas, par `addDockTab` (`dock.js`) ;
+  - sa barre, par `fillBar`, `barGroup`, `barButton`, `barCheck`, `barModes` (`bar.js`), dans cet ordre : modes, actions,
+    `barGap()`, affichage, « ? ». Un bouton est un pictogramme d'`icons.js` ; il garde son nom écrit (`text: true`) si
+    son dessin ne se devine pas. Rien n'y répète la barre d'outils (enregistrer, annuler, exécuter) ;
+  - sa fiche, par `section` (`sections.js`), `field(nom, contrôle, explication)`, `fieldGroup` (plusieurs commandes sous un
+    nom), `remark(clé, quelques mots, pourquoi)`, `listTools` (`fields.js`) : pas de ligne faite à la main.
+    **Pas de phrase d'explication à l'écran** : elle va dans l'explication, que montrent l'infobulle et le « ? »
+    (`ask.js`). Un nom de réglage tient sur sa ligne ; « D'office » dit ce qu'on a sans rien choisir ; ce qui a besoin de
+    place porte la classe « broad ». `test_chaque_fiche_tient_dans_sa_colonne` ouvre chaque fiche des exemples et refuse
+    ce qui s'y écrase ou s'y coupe ;
+  - ce qu'on pose depuis la colonne de gauche prend le clavier (`toSheet`, `designer.js` ; `posing`, `face.js`).
+  Un essai lit une explication par `aide_de` (`tests/test_ui_vue_ecrans.py`) ou `pourquoi`, les familles d'une palette par
+  `familles` (`tests/test_ui_vue_dessinee.py`). Les essais : `tests/test_ui_volets.py`.
 - **L'identifiant de ce qui part ne se redonne pas** : un autre fichier le nomme peut-être encore, et prendrait le
   nouveau venu pour le disparu. `GivenIds` (`doc.js`) les retient ; `Doc.ownId` en donne aux variables et aux décors
   d'un VI, `typeIds` (`store.js`) aux types, à leurs champs, à leurs valeurs. Pas de « premier libre » dans une liste
@@ -44,7 +60,8 @@ paths:
   **La page d'un programme ne la lit pas** : ce qu'elle doit savoir d'une forme est écrit dans `elements.js`
   (`stylesFor`, `defaultSize`, `hasScale`, `isTinted`, `actionOf`) et dans `viewsheet.js` (`FORMS`, `DECORS`), et
   `tests/test_elements.py` refuse que les deux diffèrent. Une forme de plus se dit donc dans la table, dans `elements.js`
-  (et son dessin), dans `viewsheet.js`, dans la palette (`designer.js`), dans `style.css` et dans l'aide. La fiche d'un élément prend ses réglages de plus dans la table (`elementfields.js` :
+  (et son dessin), dans `viewsheet.js` — dont `SAMPLES`, le type de la variable que cette forme crée sur une face-avant —, dans la
+  palette (`elementpalette.js`), dans `style.css` et dans l'aide. La fiche d'un élément prend ses réglages de plus dans la table (`elementfields.js` :
   `formHas`, `extraFields`), pour la face-avant (`face.js`) comme pour une vue (`designer.js`). `scale.js` calcule une
   échelle sans le DOM — bornes, graduations, zones de couleur, angle d'une aiguille — : il n'importe rien, et
   `tests/editeur.test.mjs` l'essaie sous Node. La couleur d'un élément est un nom de `COLORS` (`scale.js`), que les
@@ -228,6 +245,10 @@ paths:
   programme reste claire — sauf celle d'une vue web qui demande un thème (`vue.html`, `filaire.js`). Ce qui se dessine
   sur un canevas lit ses couleurs dans les variables, là où il est dessiné, et écoute `filaire-theme` (`graph.js`). Tout
   écran nouveau se regarde dans les deux thèmes.
+- **Une classe neuve de `style.css` ne reprend pas un nom déjà pris** : la feuille est la même pour les pages, les menus et
+  les diagrammes, dont les blocs ont des classes courtes (`strip`, `bubble`, `body`). Le chercher d'abord dans `web/`
+  (`grep -rnw`), et préférer un nom composé (`page-bar`, `side-strip`). `test_chaque_fiche_tient_dans_sa_colonne` refuse un
+  morceau de bloc que la feuille cache.
 - Une commande nouvelle a son entrée dans la barre de menus (`menubar.js`), avec son raccourci ; un bouton qui n'a qu'un
   pictogramme (`icons.js`) porte son nom en `aria-label` et en `title`.
 - `replaceChildren(a, cond ? b : null)` écrit « null » dans la page : `h()` ignore un enfant nul, pas `replaceChildren`.

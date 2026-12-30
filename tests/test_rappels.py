@@ -447,9 +447,9 @@ def test_un_menu_et_des_onglets_en_ont_un(tmp_path, lance):
     assert (code, erreurs) == (0, []) and avertissements == [
         "ihm/principale/vue.ihm.json : le VI de rappel de l'élément « bord » (« on ») est ignoré : ce décor ne règle aucune commande.",
         VUE + " : l'élément « menus » (une barre de menus) nomme le VI de rappel « Noter », qui ne sera jamais appelé : aucune variable ne reçoit l'article choisi. "
-              "Donnez-lui une commande de texte (« Variable de l'article choisi »).",
+              "Donnez-lui une commande de texte (« Variable », dans sa fiche).",
         VUE + " : l'élément « seuls » (des onglets) nomme le VI de rappel « Noter », qui ne sera jamais appelé : aucune variable ne dit l'onglet montré. "
-              "Donnez-leur une commande (« Variable de l'onglet montré »).",
+              "Donnez-leur une commande (« Variable », dans leur fiche).",
         VUE + " : l'élément « feuillets » (des onglets) nomme le VI de rappel « Noter », qui ne sera jamais appelé : il montre un indicateur, que l'utilisateur ne règle pas.",
     ], avertissements
 
@@ -492,8 +492,8 @@ def test_ceux_d_une_face_avant_aussi(tmp_path, lance):
     d = banc(tmp_path, sans, principal=lambda e: execute(e, autres), nom="Sans")
     jamais = lambda nom: f"Le décor « {nom} » nomme le VI de rappel « Noter », qui ne sera jamais appelé : "               # noqa: E731
     assert messages(d) == (0, [], [
-        jamais("Menu1") + "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable de l'article choisi »).",
-        jamais("Onglets4") + "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable de l'onglet montré »).",
+        jamais("Menu1") + "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable », dans sa fiche).",
+        jamais("Onglets4") + "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable », dans leur fiche).",
         jamais("Onglets1") + "il montre un indicateur, que l'utilisateur ne règle pas.",
         jamais("Menu2") + "« rang » (entier (I32)) ne reçoit pas le nom d'un article. Il faut un texte.",
         jamais("Onglets2") + "« actif » (booléen) ne dit pas un onglet. Il faut un nombre ou un texte.",

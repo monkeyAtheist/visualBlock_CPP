@@ -23,7 +23,7 @@ from test_ui import browser  # noqa: F401
 from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal, ligne, PRESENTEE
 from test_ui_vue_dessinee import PERSO_CSS, PERSO_JS, PUPITRE, canevas, dessine_dans, element, enregistre, fiche, fiche_lue, par_le_menu, places, regle, sans_defilement, sur_le_disque, \
-    verifie_le_projet, zone
+    pourquoi, verifie_le_projet, zone
 from test_ui_vue_style import ecrit, fichier, montre, sous_onglets
 from test_ui_vue_style import zone as texte_montre
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
@@ -93,7 +93,7 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     dessin, un décor tel quel, un élément lié en boîte qui dit sa forme, sa variable par son nom et ses réglages — et
     montre le sous-onglet « Page » ; le modèle nomme la page et lie les variables locales du dessin, et attend d'être
     enregistré. La vue est alors écrite à la main, et l'onglet dit qu'elle garde les éléments de Filaire : la note du
-    canevas, la fiche, qui garde « Contenu de la fenêtre » et « Écrans ». L'aperçu joue la page reprise : les mêmes
+    canevas, la fiche, qui garde « Contenu » et « Écrans ». L'aperçu joue la page reprise : les mêmes
     boîtes, aux mêmes places et aux mêmes tailles que la page dessinée, le titre de la fenêtre, la feuille de style et
     le script de l'utilisateur, et les commandes vivent. Une fois enregistré, le projet est vérifié sans reproche."""
     srv, page, _ = atelier
@@ -142,12 +142,12 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
         "vw-mode", "vw-kind", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-icon", "vw-kit",
         "vw-folder"]                                                                           # « Fenêtre », l'icône : la fenêtre de bureau
-    assert fiche_lue(page, "vw-one-screen") == ["La fenêtre n'a qu'un écran. Avec plusieurs, elle en montre un à la fois : dans la page, une balise dit son écran (data-ecran) et ce qui "
-                                                "y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l'écran montré."]
-    assert fiche_lue(page, "vw-mode", "vw-fit", "vw-files", "vw-kit") == [
-        "hand", "", "ihm/principale : vue.ihm.json, index.html, perso.css, perso.js, point.png.",
-        "La page garde les éléments de Filaire : elle charge filaire/js/vue.js, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, "
-        "sont chargés une fois ces éléments dessinés."]
+    assert pourquoi(page, "vw-one-screen") == ("Avec plusieurs, la fenêtre en montre un à la fois : dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; "
+                                               "une variable du diagramme peut aussi dire l'écran montré.")
+    assert fiche_lue(page, "vw-one-screen", "vw-mode", "vw-fit", "vw-files", "vw-kit") == [
+        "Un seul écran", "hand", "", "ihm/principale : vue.ihm.json, index.html, perso.css, perso.js, point.png.", "La page garde les éléments de Filaire"]
+    assert pourquoi(page, "vw-kit") == ("Elle charge filaire/js/vue.js, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, "
+                                        "sont chargés une fois ces éléments dessinés.")
     assert fiche(page, "vw-fit").locator("xpath=ancestor::*[contains(@class, 'insp-field')]").locator(".has-tip").get_attribute("title").startswith("Pour la zone que la page a gardée (#filaire-zone). ")
     # L'aperçu joue la page reprise : la même que la page dessinée.
     vue = apercu(page)
@@ -210,6 +210,7 @@ def test_revenir_au_dessin_et_reprendre_encore(atelier):  # noqa: F811
     assert titre == "Reprendre la page à la main ?" and lignes == ANNONCE[:2] + [
         "index.html existe déjà dans le dossier de la vue : il est remplacé, avec ce que vous y avez écrit sans l'enregistrer."] + ANNONCE[2:]
     assert boutons == [["Annuler", "btn"], ["Remplacer la page", "btn primary danger"]]
+    expect(page.locator(".toast", has_text=ECRITE)).to_have_count(0, timeout=10_000)                # celui de la première fois reste huit secondes
     page.locator(".dialog .btn.danger").click()
     expect(page.locator(".toast", has_text=ECRITE)).to_be_visible()
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Page")

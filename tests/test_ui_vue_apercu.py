@@ -120,7 +120,7 @@ def test_l_apercu_joue_la_vue_sans_compiler(atelier):  # noqa: F811
         {"titre": True, "filaire": "function"}, "rgb(0, 0, 255)", "filaire-vue fit", ["filaire/style.css", "filaire/vue.css", "perso.css"]]
     # L'onglet : la palette et le canevas laissent la place ; la fenêtre de la page a la taille que la vue lui donne.
     assert page.evaluate("""() => { const f = document.querySelector('.vp-window'); const c = document.querySelector('[data-key="vp-frame"]');
-        return [document.querySelector('.vd-side').hidden, document.querySelector('.vd-preview').hidden, c.clientWidth, c.clientHeight, c.getAttribute('sandbox'),
+        return [document.querySelector('#palette-panel').offsetParent === null, document.querySelector('.vd-preview').hidden, c.clientWidth, c.clientHeight, c.getAttribute('sandbox'),
                 document.querySelector('[data-key="vp-tag"]').textContent]; }""") == [
         True, False, 500, 380, "allow-scripts allow-same-origin", "500 × 380 : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre."]
     assert sous_onglets(page) == {"noms": ["Dessin", "Style", "Script", "Aperçu"], "montre": "Aperçu", "modifies": []}

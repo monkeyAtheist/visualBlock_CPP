@@ -1085,13 +1085,13 @@ def test_la_case_de_la_face_avant(atelier):
     expect(case).not_to_be_checked()
     expect(page.locator("#face-zone")).to_have_count(0)
     expect(page.locator('#inspector [data-key="ihm-on"]')).not_to_be_checked()
-    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_text(
-        "Le projet a choisi une vue web : c'est elle que le programme compilé ouvre, et cette face-avant reste pour le labo. Cochée, c'est de nouveau cette face-avant, et la vue web "
-        "reste dans son dossier.")
+    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_text("Le programme ouvre la vue web")
+    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_attribute(
+        "title", "Le projet a choisi une vue web : cette face-avant reste pour le labo. Cochée, c'est de nouveau elle que le programme ouvre, et la vue web reste dans son dossier.")
     case.check()
     expect(page.locator("#face-zone")).to_have_count(1)
     expect(page.locator('#inspector [data-key="ihm-on"]')).to_be_checked()
-    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_contain_text("le programme ouvre cette face-avant dans une fenêtre à lui")
+    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_text("Dans sa fenêtre, sans console")
     expect(page.locator(".tab.active")).not_to_have_class(re.compile(r"\bdirty\b"))
     assert "ihm" not in manifeste(srv, "DemoVueWeb") and ihm_du_vi(srv, "DemoVueWeb")["on"] is True and ihm_dite(srv, "DemoVueWeb") == "panel"
     assert os.path.exists(os.path.join(srv.workspace, "DemoVueWeb", "ihm", "principale", "banc.js"))

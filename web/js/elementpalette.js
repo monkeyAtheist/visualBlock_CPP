@@ -1,0 +1,191 @@
+// elementpalette.js — la palette des éléments : ce qu'on pose sur une IHM, sur la vue web d'un projet (designer.js) comme sur
+// la face-avant d'un VI (face.js).
+//
+// C'est la boîte à outils de ces deux pages (toolbox.js), la même des deux côtés : les variables qu'on peut montrer, puis,
+// par familles qui se replient, les commandes, les indicateurs, les décors, les conteneurs et, dans une vue, ce qui mène
+// d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il arrive où on le lâche. Ce module la dessine
+// et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role }, une forme ; { kind }, un décor) ; chaque
+// page le pose à sa façon.
+//
+// Ce que les deux pages font aussi l'une comme l'autre est ici : trouver une place libre, demander une variable de plus,
+// et poser son accès sur le diagramme.
+
+import { h, s, snap, scopeGlyph } from './util.js';
+import { typeNatures } from './store.js';
+import { askForm } from './dialogs.js';
+import { field, textInput, select, typeFields } from './fields.js';
+import { ask } from './ask.js';
+import { section } from './sections.js';
+import { plain } from './toolbox.js';
+import { onPanel } from './elements.js';
+import { DECORS, nameOf, holds, movesScreen } from './viewsheet.js';
+import { GRID } from './sheet.js';
+import { isConcrete, typeLabel, typeClass } from './types.js';
+
+export const DRAG = 'application/x-filaire-vue';
+
+// Les formes, dans l'ordre de la palette : [forme, rôle].
+export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
+  ['slider', 'control'], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
+export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
+  ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
+// Ce qu'est un décor, au survol de sa ligne.
+const DECOR_HINTS = {
+  label: 'un titre, une légende', frame: 'réunit des éléments sous un titre', image: 'une image du dossier de la vue', html: 'écrit à la main, à sa place dans la fenêtre',
+  nav: 'un onglet par écran, qui y mène', goto: 'mène à un écran, au suivant ou au précédent', panel: 'une zone titrée où l\'on dépose des éléments, qui la suivent',
+  tabs: 'chacun a ses éléments, la fenêtre en montre un à la fois', menu: 'collée à un bord ; le nom de l\'article choisi va à une variable de texte',
+};
+
+// --- Ce qu'est une variable ------------------------------------------------------------------------------------------
+
+export const SCOPES = { in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', local: 'variable locale', global: 'variable globale du projet' };
+// Le signe de sa portée, comme dans l'arbre et sur le diagramme ; une variable locale, qui n'en a pas, a un point ; une
+// constante du projet a le sien.
+const signOf = (v) => (v.scope === 'local' ? s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M5.5 3a2.5 2.5 0 1 0 0.01 0z' }))
+  : scopeGlyph(v.scope === 'global' && v.const ? 'const' : v.scope, 11));
+
+// --- Les lignes et les familles ----------------------------------------------------------------------------------------
+
+// La ligne d'une variable { id, name, type, scope, const }. role : ce qu'elle sera (« une commande ») ; used : elle se montre
+// déjà ; count : combien de fois, pour une page où elle le peut plusieurs fois.
+export const variableRow = (v, { role, does, used = false, count = 0 }) => ({
+  spec: { var: v.id }, name: v.name, used, count,
+  title: `« ${v.name} », ${v.const ? 'constante du projet' : SCOPES[v.scope]} (${typeLabel(v.type)}) : ${role}. ${does}`,
+  sym: () => h('span', { class: 'pal-sym vd-var ' + typeClass(v.type) }, signOf(v)),
+});
+
+const formRow = ([kind, role]) => ({
+  spec: { kind, role }, name: nameOf(kind, role === 'control'), title: `${nameOf(kind, role === 'control')} : cliquez pour le poser, ou glissez-le`,
+  sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${role === 'control' ? ' vd-control' : ''}` }),
+});
+const decorRow = (kind) => ({
+  spec: { kind }, name: DECORS[kind], title: `${DECORS[kind]} : ${DECOR_HINTS[kind] || 'cliquez pour le poser, ou glissez-le'}`,
+  sym: () => h('span', { class: 'pal-sym vd-sym vs-' + kind }),
+});
+
+// Les familles d'éléments qu'une page propose après ses variables. decors : les décors qu'elle sait poser.
+export function elementFamilies(decors = Object.keys(DECORS)) {
+  return [
+    { key: 'controls', title: 'Commandes', rows: CONTROLS.map(formRow) },
+    { key: 'indicators', title: 'Indicateurs', rows: INDICATORS.map(formRow) },
+    { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind)).map(decorRow) },
+    { key: 'holders', title: 'Conteneurs', rows: decors.filter(holds).map(decorRow) },
+    { key: 'screens', title: 'Écrans', rows: decors.filter(movesScreen).map(decorRow) },
+  ];
+}
+
+let drawn = '';   // ce que montrait la palette : elle n'est pas refaite, et garde le clavier, tant que rien n'y change
+
+// Dessine la palette dans root. families : [{ key, title, rows, why, tools }], tools() rendant les boutons de la tête d'une
+// famille ; query : ce qu'on cherche ; pose(spec) : un clic, ou Entrée ; off : rien ne se pose pour l'instant.
+export function drawPalette(root, query, families, { page, pose, off = false }) {
+  const shown = families.filter((f) => f.rows.length || f.tools);
+  const signature = JSON.stringify([page, query, off, shown.map((f) => [f.key, f.title, f.rows.map((r) => [r.spec, r.name, r.title, r.used, r.count])])]);
+  if (signature === drawn && root.firstElementChild?.classList.contains('vd-side')) return;
+  drawn = signature;
+  const line = (r) => h('div', {
+    class: 'pal-item vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
+    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.spec.kind, role: r.spec.role || '' },
+    onclick: () => pose(r.spec),
+    onkeydown: (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      pose(r.spec);
+    },
+    ondragstart: (e) => {
+      e.dataTransfer.setData(DRAG, JSON.stringify(r.spec));
+      e.dataTransfer.effectAllowed = 'copy';
+    },
+  }, r.sym(), h('span', { class: 'pal-name' }, r.name), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(r.count)) : null);
+  const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title}`).includes(query))) : [];
+  root.replaceChildren(h('div', { class: 'vd-side' + (off ? ' off' : '') },
+    query ? (found.length ? found.map(line) : h('div', { class: 'empty-note' }, 'Aucun élément ne correspond à cette recherche.'))
+      : shown.map((f) => section('pal-' + f.key, f.title, { why: f.why, topic: f.topic, tools: f.tools?.() },
+        f.rows.length ? f.rows.map(line) : h('p', { class: 'vd-note' }, 'Aucune à montrer.')))));
+}
+
+// Ce qu'on lâche sur une page : ce que la palette y avait mis (spec), ou rien si ce n'est pas d'elle.
+export function droppedOn(e) {
+  const raw = e.dataTransfer.getData(DRAG);
+  if (!raw) return null;
+  e.preventDefault();
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+// --- Poser ---------------------------------------------------------------------------------------------------------------
+
+// Une place libre pour un élément de cette taille ({ w, h }), à la grille, de haut en bas puis de gauche à droite : dans la
+// première de ces zones ({ x, y, w, h }) où il tient. taken : les rectangles de ce qui est déjà posé. Rien s'il n'y en a pas.
+export function freeSpot(size, taken, zones) {
+  const w = size.w || 150;
+  const tall = size.h || 52;
+  const free = (x, y) => !taken.some((r) => x < r.x + r.w + GRID && x + w + GRID > r.x && y < r.y + r.h + GRID && y + tall + GRID > r.y);
+  const up = (v) => Math.max(2 * GRID, Math.ceil(v / GRID) * GRID);
+  for (const zone of zones) {
+    for (let x = up(zone.x); x + w <= zone.x + zone.w - GRID; x += 2 * GRID) {
+      for (let y = up(zone.y); y + tall <= zone.y + zone.h - GRID; y += GRID) {
+        if (free(x, y)) return { x, y };
+      }
+    }
+  }
+  return null;
+}
+
+// Où arrive un élément de cette taille lâché en ce point : sous le pointeur, à la grille ; compté du coin de base.
+export const dropSpot = (at, size, base = { x: 0, y: 0 }) => ({
+  x: Math.max(0, snap(at.x - base.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - base.y - 20, GRID)),
+});
+
+// --- Une variable de plus --------------------------------------------------------------------------------------------------
+
+// L'accès à une variable qu'on vient de créer dans un VI, posé sur son diagramme, sous ce qui s'y trouve : une variable
+// n'existe dans un VI que par ce qui s'en sert (doc.js, usesOf). À appeler dans un geste.
+export function placeAccess(doc, v, access) {
+  const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
+  const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
+  doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access });
+}
+
+// Demande une variable locale de plus pour ce VI, que l'IHM montrera : { name, type, role }, ou rien si l'on renonce.
+export function askVariable(doc, where) {
+  const state = { name: doc.uniqueVariableName('variable'), type: 'f64', role: 'indicator' };
+  const message = h('div', { class: 'field-error', role: 'alert' });
+  return askForm({
+    title: 'Créer une variable',
+    okLabel: 'Créer et poser',
+    build: (refresh) => {
+      const { natures, items } = typeNatures(doc.project, state.type);
+      return [
+        h('p', { class: 'dialog-text' }, `Variable locale ${where} `,
+          ask('Son accès est posé sur le diagramme, sous le reste : une écriture pour un indicateur, une lecture pour une commande. Reliez-le à ce qui s\'en sert.', { label: 'Créer une variable' })),
+        field('Nom', textInput('nv-name', state.name, (value) => {
+          state.name = value.trim();
+        })),
+        typeFields(state.type, natures, (type) => {
+          state.type = type;
+          refresh();
+        }, items),
+        field('Rôle', select('nv-role', state.role, [['indicator', 'Indicateur'], ['control', 'Commande']], (value) => {
+          state.role = value;
+        }), 'Un indicateur : le diagramme l\'écrit, la fenêtre la montre. Une commande : la fenêtre la règle, le diagramme la lit.'),
+        message,
+      ];
+    },
+    submit: () => {
+      const name = (document.querySelector('.dialog [data-key="nv-name"]')?.value ?? state.name).trim();
+      const taken = name ? doc.findVariable(name) : null;
+      const problem = !name ? 'Saisissez un nom.'
+        : taken ? `« ${name} » est déjà une variable ${taken.scope === 'global' ? 'du projet' : 'du VI'} : elle est dans la palette.`
+          : !isConcrete(state.type) || !onPanel(state.type) ? `Ce type (${typeLabel(state.type)}) ne se montre pas sur une IHM.` : '';
+      if (problem) {
+        message.textContent = problem;
+        return undefined;
+      }
+      return { ...state, name };
+    },
+  });
+}

@@ -2667,8 +2667,8 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
     // Des onglets, une barre de menus qui ne sont liés à rien : leur VI ne sera jamais appelé.
     const auto untold = [&](const Named& n, const std::string& on, bool menu) {
         out.warnings.push_back({n.said + " nomme le VI de rappel « " + on + " », qui ne sera jamais appelé : " +
-                                    (menu ? "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable de l'article choisi »)."
-                                          : "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable de l'onglet montré »)."),
+                                    (menu ? "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable », dans sa fiche)."
+                                          : "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable », dans leur fiche)."),
                                 n.element});
     };
     if (links) {

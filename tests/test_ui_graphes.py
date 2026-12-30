@@ -157,7 +157,7 @@ def test_formes_selon_le_type(app):
     expect(item(page, "s2").locator(".fg-none")).to_have_text("aucun point")
     b = box_of(item(page, "s2"))
     assert (round(b["width"]), round(b["height"])) == (380, 230), b
-    expect(page.locator("#inspector .insp-label")).to_contain_text(["Forme", "Libellé", "Nom de l'axe X", "Nom de l'axe Y", "Y minimum", "Y maximum", "X minimum", "X maximum",
+    expect(page.locator("#inspector .insp-label")).to_contain_text(["ID", "Forme", "Libellé", "Nom de l'axe X", "Nom de l'axe Y", "Y minimum", "Y maximum", "X minimum", "X maximum",
                                                                   "Origine de X", "Pas de X", "Tracé", "Noms des courbes"])
     item(page, "s0").scroll_into_view_if_needed()
     choisit(page, "s0")
