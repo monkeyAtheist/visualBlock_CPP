@@ -21,6 +21,12 @@ def ouvrir(page, onglet="library"):
     page.wait_for_selector(".iw-row" if onglet == "library" else ".ic-panel")
 
 
+def barre(page):
+    """La barre de la bibliothèque : ses groupes, sous leur nom, et leurs boutons, « × » devant ceux qui ne servent pas."""
+    return page.locator(".inst-window .page-bar .bar-group").evaluate_all("""(l) => l.map((g) => [g.getAttribute('aria-label'),
+        ...[...g.querySelectorAll('button')].map((b) => (b.disabled ? '× ' : '') + (b.getAttribute('aria-label') || b.textContent))])""")
+
+
 def commande(page, libelle):
     page.locator("#iw-results .iw-row", has_text=libelle).first.click()
     expect(page.locator(".iw-detail h4")).to_have_text(libelle)
@@ -31,6 +37,25 @@ def test_bibliotheque_recherche_et_parametres(app):
     ouvrir(page)
     ids = page.locator("#iw-profile option").evaluate_all("els => els.map(e => e.value)")
     assert set(ids) == {"scpi.generic", "feeltech.fy6900", "metrix.dox2040", "owon.xdm2041"}
+    # Le catalogue générique : il ne se modifie pas, et ne dit pas comment joindre l'instrument. Aucun bouton hors d'un groupe.
+    assert barre(page) == [["Profil"], ["Ce qu'on en fait", "Nouveau", "Dupliquer", "× Modifier", "× Supprimer"], ["Fichier", "Importer", "Exporter"],
+                           ["S'en servir", "× Poser « Ouvrir l'instrument »", "× Régler la console"]]
+    assert page.locator(".inst-window .page-bar > button").count() == 0
+    expect(page.locator('[data-key="iw-edit"]')).to_have_attribute("title", "Modifier : un profil intégré ne se modifie pas, dupliquez-le")
+    # Ce qu'est le profil, d'une ligne ; ses notes s'ouvrent dessous. Une commande générique : à essayer, le « ? » dit pourquoi.
+    notes = page.locator(".iw-about")
+    expect(notes.locator("summary")).to_have_text("Catalogue SCPI générique · scpi · transport non précisé · pas encore essayé sur l'instrument · profil intégré, en lecture seule Notes")
+    expect(notes.locator("li").first).to_be_hidden()
+    notes.locator("summary").click()
+    expect(notes.locator("li").first).to_be_visible()
+    expect(page.locator(".iw-warn")).to_have_text("Essayez-la d'abord dans la console. ?")
+    expect(page.locator(".iw-warn .ask")).to_have_attribute("title", "Commande générique ou à vérifier : elle peut ne pas exister sur votre instrument, ou y faire autre chose.")
+    # Sa bulle passe par-dessus la fenêtre, et Échap ne referme qu'elle.
+    page.locator(".iw-warn .ask").click()
+    expect(page.locator(".ask-bubble")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".ask-bubble")).to_have_count(0)
+    expect(page.locator(".inst-window")).to_be_visible()
     # Une recherche sans accents ni majuscules ; la catégorie et la vérification filtrent aussi.
     page.locator("#iw-search").fill("identification")
     expect(page.locator("#iw-results .iw-row")).to_have_count(1)
@@ -80,7 +105,7 @@ def test_poser_dans_le_vi(app):
     expect(page.locator('#inspector [data-key="preset"]')).to_have_value("*IDN?")
     # « Ouvrir l'instrument » réglé d'après le profil : liste de choix, propriétés selon la liaison.
     ouvrir(page)
-    page.locator(".iw-about").get_by_role("button", name="Poser « Ouvrir l'instrument »").click()
+    page.locator(".inst-window").get_by_role("button", name="Poser « Ouvrir l'instrument »").click()
     expect(page.locator(".node")).to_have_count(before + 2)
     link = page.locator('#inspector [data-key="transport"]')
     expect(link).to_have_value("serial")
@@ -121,8 +146,11 @@ def test_console_avec_un_instrument_simule(app):
         page.locator("#ic-address").fill("127.0.0.1")
         page.locator("#ic-port").fill(str(inst.port))
         page.locator("#ic-timeout").fill("400")
+        # Un seul bouton, celui qui sert ; les réglages du port série ne sont pas là.
+        assert page.locator(".ic-settings button:visible").all_inner_texts() == ["Connecter"] and page.locator("#ic-baud").is_hidden()
         page.get_by_role("button", name="Connecter", exact=True).click()
         expect(page.locator(".iw-session")).to_have_text(f"connecté : 127.0.0.1:{inst.port}")
+        assert page.locator(".ic-settings button:visible").all_inner_texts() == ["Déconnecter"]
         expect(page.locator("#ic-link")).to_be_disabled()
         cmd = page.locator("#ic-command")
         cmd.fill("*IDN?")
@@ -182,6 +210,11 @@ def test_profils_personnels(app):
     expect(page.locator('#iw-profile optgroup[label="Profils personnels"] option')).to_have_count(1)
     saved = json.load(open(os.path.join(srv.workspace, ".instruments.json"), encoding="utf-8"))
     assert [p["name"] for p in saved] == ["Mon générateur"]
+    assert barre(page)[1:] == [["Ce qu'on en fait", "Nouveau", "Dupliquer", "Modifier", "Supprimer"], ["Fichier", "Importer", "Exporter"],
+                               ["S'en servir", "Poser « Ouvrir l'instrument »", "Régler la console"]]
+    # Ce qui touche à une commande est à côté de son nom ; ce qui en ajoute une, avec la recherche.
+    assert page.locator(".iw-title button, .iw-bar .bar-group button").evaluate_all("(l) => l.map((b) => b.getAttribute('aria-label'))") == [
+        "Nouvelle commande", "Importer une commande", "Modifier la commande", "Exporter la commande", "Supprimer la commande"]
     # Une commande au modèle faux : le refus de l'outil s'affiche, rien n'est enregistré.
     page.get_by_role("button", name="Nouvelle commande").click()
     page.locator(".iw-editor .iw-field", has_text="Modèle").locator("input").fill("VOLT {tension}")
@@ -202,6 +235,18 @@ def test_profils_personnels(app):
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator('#iw-profile optgroup[label="Profils personnels"]')).to_have_count(0)
     assert json.load(open(os.path.join(srv.workspace, ".instruments.json"), encoding="utf-8")) == []
+
+
+def test_la_console_tient_dans_la_fenetre(app):
+    """Les réglages d'un port série tiennent sur leur ligne, sans qu'un d'eux passe seul à la suivante."""
+    _, page = app
+    ouvrir(page, "console")
+    page.locator("#ic-link").select_option("serial")
+    expect(page.locator("#ic-port")).to_be_hidden()
+    hauteurs = page.locator(".ic-serial > *:visible").evaluate_all("(l) => l.map((e) => Math.round(e.getBoundingClientRect().bottom))")
+    assert len(hauteurs) == 7 and max(hauteurs) - min(hauteurs) <= 1, hauteurs
+    assert page.locator(".ic-settings").evaluate("(e) => e.scrollWidth <= e.clientWidth")
+    expect(page.locator("#ic-link")).to_have_css("width", "230px")
 
 
 def test_la_fenetre_garde_le_clavier(app):

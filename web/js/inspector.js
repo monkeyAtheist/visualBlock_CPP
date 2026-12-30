@@ -21,6 +21,7 @@ import {
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
 import { field, fieldGroup, remark, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { barButton } from './bar.js';
 import { ask } from './ask.js';
 import { toast } from './dialogs.js';
 import { helpButton, showHelp } from './help.js';
@@ -248,10 +249,10 @@ function renderWire(root, doc, id) {
 
 // Liste de broches ou de variables : { name, type, coerced }.
 // extra(ligne) : élément ajouté sous une ligne (réglage d'un tunnel) ; onPick(ligne) : la ligne se clique.
-function pinList(title, pins, glyph, extra, onPick) {
+function pinList(title, pins, glyph, extra, onPick, tool = null) {
   if (!pins.length) return null;
   return h('div', { class: 'insp-pins' },
-    h('div', { class: 'insp-sub' }, title),
+    h('div', { class: 'insp-sub' }, title, tool),
     pins.map((p) => [
       h(onPick ? 'button' : 'div', { class: 'insp-pin' + (onPick ? ' pick' : ''), type: onPick ? 'button' : null, title: p.tip || null, onclick: onPick ? () => onPick(p) : null },
         h('span', { class: 'pin-chip ' + typeClass(p.type) }, typeof glyph === 'function' ? glyph(p) : glyph),
@@ -725,11 +726,8 @@ function viMacros(root, doc) {
     : [defines ? `${defines === 1 ? '1 macro' : defines + ' macros'}` : null, n - defines ? `${n - defines === 1 ? '1 directive' : (n - defines) + ' directives'}` : null]
       .filter(Boolean).join(', ') + '.';
   put(root,
-    h('div', { class: 'insp-sub' }, 'Macros du VI'),
-    h('p', { class: 'insp-hint', 'data-key': 'vi-macros' }, text),
-    h('div', { class: 'insp-actions' },
-      h('button', { class: 'btn', 'data-key': 'vm-open', onclick: () => openViMacros(doc) }, 'Ouvrir les macros du VI'),
-      h('button', { class: 'btn', onclick: () => openMacros(doc.project) }, 'Macros du projet')));
+    h('div', { class: 'insp-sub' }, 'Macros du VI', barButton('vm-open', 'Ouvrir les macros du VI', { icon: 'open', onclick: () => openViMacros(doc) })),
+    h('p', { class: 'insp-hint', 'data-key': 'vi-macros' }, text));
 }
 
 function renderVi(root, doc) {
@@ -849,9 +847,8 @@ function renderVi(root, doc) {
   const globals = (info?.globals || []).filter((g) => !doc.variable(g.id) && doc.usesOf(g.id))
     .map((g) => ({ id: g.id, name: g.name, type: g.type, constant: !!g.const }));
   put(root,
-    pinList('Variables globales utilisées', tip(globals), (g) => scopeGlyph(g.constant ? 'const' : 'global', 11), null, focusFirst),
-    h('div', { class: 'insp-actions' },
-      h('button', { class: 'btn', onclick: () => openGlobals(doc.project) }, 'Ouvrir les variables globales')));
+    pinList('Variables globales utilisées', tip(globals), (g) => scopeGlyph(g.constant ? 'const' : 'global', 11), null, focusFirst,
+      barButton('vg-open', 'Ouvrir les variables globales', { icon: 'open', onclick: () => openGlobals(doc.project) })));
   viMacros(root, doc);
 
   if (vi) {

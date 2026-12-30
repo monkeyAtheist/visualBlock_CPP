@@ -27,6 +27,9 @@ export function closeMenu() {
   if (closeCurrent) closeCurrent();
 }
 
+// Un menu, une liste ou la bulle d'un « ? » est ouvert : Échap est pour lui, pas pour la fenêtre qui est dessous.
+export const overlayOpen = () => !!closeCurrent;
+
 // Pose un menu ou une liste à l'écran, près du point demandé et sans sortir de la fenêtre.
 export function placeOverlay(el, x, y) {
   overlays().append(el);
@@ -416,7 +419,7 @@ function openDialog(title, content, okLabel, danger, onSubmit, single = false, a
         ok));
     const back = h('div', { class: 'backdrop' }, form);
     const onKey = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !overlayOpen()) {
         e.stopPropagation();
         done(null);
       }

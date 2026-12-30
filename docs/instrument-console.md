@@ -14,11 +14,11 @@ La console ouvre une session avec un instrument depuis l'éditeur, pour lui envo
 | DTR, RTS | Levées par défaut, comme le font la plupart des terminaux. Une carte Arduino redémarre quand DTR se lève : décochez-la pour l'éviter. |
 | Délai (ms) | Le plus long silence admis : une réponse qui arrive sans interruption ne le dépasse pas, un instrument muet si. |
 | Terminaisons | Celle qu'on ajoute aux commandes, celle qui termine les réponses : LF le plus souvent ; CR LF, CR ; avec VISA, la fin de message (pour l'USBTMC, le GPIB). |
-| Lignes vides sautées | Une question ignore les lignes vides qui la précèdent : celles des acquittements du FY6900. |
+| Sauter les lignes vides | Une question ignore les lignes vides qui la précèdent : celles des acquittements du FY6900. |
 
 Les réglages partent du profil choisi dans la bibliothèque (« Régler la console »), ou de ceux de la dernière connexion. Pour un port série VISA (`ASRL3::INSTR`), les réglages du port passent par VISA.
 
-« Connecter » ouvre la session ; l'en-tête de la fenêtre le montre, « connecté : COM3 » après un point turquoise. **Une session à la fois**, tenue par l'outil : elle reste ouverte quand la fenêtre se ferme, et jusqu'à « Déconnecter » ; changer de workspace la ferme. Un port série ne s'ouvre qu'une fois : fermez la session de la console avant d'exécuter un VI qui parle au même instrument par le même port.
+« Connecter » ouvre la session ; l'en-tête de la fenêtre le montre, « connecté : COM3 » après un point turquoise. **Une session à la fois**, tenue par l'outil : elle reste ouverte quand la fenêtre se ferme, et jusqu'à « Déconnecter », qui prend la place de « Connecter » ; changer de workspace la ferme. Un port série ne s'ouvre qu'une fois : fermez la session de la console avant d'exécuter un VI qui parle au même instrument par le même port.
 
 ## Envoyer
 

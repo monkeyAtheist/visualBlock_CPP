@@ -1782,18 +1782,20 @@ function buildText(page, entry) {
   return view;
 }
 
-// Ce qu'est le texte montré, au-dessus de lui.
+// Le texte montré, au-dessus de lui : son chemin, ce qu'il est derrière un « ? », et ce qu'il faut en savoir tout de suite —
+// il n'est pas encore dans le dossier, ou la fenêtre de la vue ne s'en sert pas.
 function textHead(page, entry) {
-  const desk = desktop(page) && !handWritten(page);
-  const away = 'La vue a une fenêtre de bureau, sans navigateur : ';
-  const what = entry.name === OWN_STYLE ? (desk ? away + 'cette feuille de style ne s\'y applique pas, et le canevas ne l\'applique plus. Elle resservira si la vue reprend la fenêtre du navigateur.'
-    : 'La page charge cette feuille une fois ses éléments dessinés. Le canevas l\'applique dès qu\'elle est écrite.')
-    : entry.name === OWN_SCRIPT ? (desk ? away + 'ce script ne s\'y exécute pas. Il resservira si la vue reprend la fenêtre du navigateur.'
-      : 'La page charge ce script après sa feuille de style. Il ne tourne pas dans l\'éditeur : « Exécuter » (F5) le montre à l\'œuvre.')
-      : entry.name === page.model.page ? 'La page que le programme ouvre dans sa fenêtre.' : 'Un fichier du dossier de la vue, que le programme sert à sa page.';
+  const style = entry.name === OWN_STYLE;
+  const idle = (style || entry.name === OWN_SCRIPT) && desktop(page) && !handWritten(page);
+  const what = idle ? `La vue a une fenêtre de bureau, sans navigateur : ${style ? 'cette feuille de style ne s\'y applique pas, et le canevas ne l\'applique plus. Elle' : 'ce script ne s\'y exécute pas. Il'} resservira si la vue reprend la fenêtre du navigateur.`
+    : style ? 'La page charge cette feuille une fois ses éléments dessinés. Le canevas l\'applique dès qu\'elle est écrite.'
+      : entry.name === OWN_SCRIPT ? 'La page charge ce script après sa feuille de style. Il ne tourne pas dans l\'éditeur : « Exécuter » (F5) le montre à l\'œuvre.'
+        : entry.name === page.model.page ? 'La page que le programme ouvre dans sa fenêtre.' : 'Un fichier du dossier de la vue, que le programme sert à sa page.';
+  const why = (entry.present ? '' : 'L\'enregistrer crée le fichier, dans le dossier de la vue. ') + what;
+  const said = [entry.present ? '' : 'Pas encore créé', idle ? 'Sans effet dans une fenêtre de bureau' : ''].filter(Boolean).join(' · ');
   return [
-    h('h1', {}, `${page.dir}/${entry.name}`),
-    h('span', { class: 'fp-kind', dataset: { key: 'vd-text-kind' } }, (entry.present ? '' : 'Pas encore dans le dossier : l\'enregistrer le crée. ') + what),
+    h('h1', {}, `${page.dir}/${entry.name}`), ask(why, { label: entry.name }),
+    h('span', { class: 'fp-kind' + (idle ? ' warn' : ''), dataset: { key: 'vd-text-kind' }, title: why }, said),
     h('button', {
       type: 'button', class: 'btn', dataset: { key: 'vd-reload' }, title: 'Reprendre le texte du fichier sur le disque',
       onclick: async () => {
@@ -2079,15 +2081,15 @@ function renderCanvas(force) {
     els = new Map();
     ui.sheet.replaceChildren();
     ui.note.replaceChildren(
-      h('p', {}, h('strong', {}, 'La page de cette vue est écrite à la main.')),
-      h('p', {}, `Le programme ouvre ${page.dir}/${page.model.page} dans sa fenêtre ; elle lit et règle les variables par filaire.js. Les réglages de la fenêtre sont dans la fiche, à droite.`),
-      h('p', {}, 'Elle s\'écrit ici, dans le sous-onglet « Page » ; ses feuilles de style et ses scripts ont le leur.'),
-      ...(keepsElements(page) ? [h('p', { dataset: { key: 'vd-kit' } },
-        `Elle garde les éléments de Filaire : chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par ${KIT_MODULE}, que le programme fournit, et vit comme dans une vue dessinée.`)] : []),
-      h('p', {}, 'Pour dessiner la vue ici, à la place de cette page, choisissez « Dessinée ici » dans la fiche. Le fichier de la page reste dans son dossier.'),
+      h('div', { class: 'vd-hand-head' }, h('strong', {}, 'Page écrite à la main'),
+        ask('Le programme ouvre cette page dans sa fenêtre ; elle lit et règle les variables par filaire.js. Ses feuilles de style et ses scripts ont leur sous-onglet. '
+          + 'Pour dessiner la vue à sa place, choisissez « Dessinée ici » dans la fiche : le fichier de la page reste dans son dossier.', { label: 'Page écrite à la main' })),
+      h('p', { class: 'vd-hand-file' }, `${page.dir}/${page.model.page}`),
+      ...(keepsElements(page) ? [remark('vd-kit', 'Garde les éléments de Filaire',
+        `Chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par ${KIT_MODULE}, que le programme fournit, et vit comme dans une vue dessinée.`)] : []),
       h('div', { class: 'insp-actions' },
         h('button', { type: 'button', dataset: { key: 'vd-write-page' }, onclick: () => showPane(page, String(page.model.page)) }, 'Écrire la page'),
-        h('button', { type: 'button', dataset: { key: 'vd-open-folder' }, onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier de la vue')));
+        h('button', { type: 'button', dataset: { key: 'vd-open-folder' }, onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier')));
     return;
   }
   Object.assign(ui.stage.style, { width: win.w * zoom + 'px', height: win.h * zoom + 'px' });
@@ -2127,7 +2129,7 @@ function renderCanvas(force) {
     const some = vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
       h('p', {}, screen ? 'Cet écran est vide.' : 'La vue est vide.'),
-      h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici.'),
+      h('p', {}, 'Cliquez une variable ou un élément de la palette, ou glissez-le ici.'),
       some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal')) : null));
   }
   loadImages(page);
