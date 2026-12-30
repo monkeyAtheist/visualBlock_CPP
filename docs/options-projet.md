@@ -57,8 +57,8 @@ de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
 
 - **La page « Options du projet »** (clic droit sur le projet, menu « Projet », ou Alt+Entrée), dans un onglet : vue
   d'ensemble, sortie, exécution, compilateur, liaison, étapes, lignes de commande. Une recherche trouve un réglage par son
-  nom ou par l'option du compilateur qu'on connaît (`-Wall`, `argv`). Un réglage s'enregistre dès qu'on le quitte ; refusé,
-  il reste dans son champ avec la raison.
+  nom ou par l'option du compilateur qu'on connaît (`-Wall`, `argv`). Un réglage s'enregistre dès qu'on le quitte, ou qu'on
+  presse F5 ; refusé, il reste dans son champ avec la raison.
 - **Partout, Débogage, Optimisé.** Une définition, une bibliothèque, une option ajoutée dit pour quel mode elle vaut.
   L'optimisation et les symboles se choisissent côte à côte pour les deux modes.
 - **Le programme cible d'une DLL** : un fichier, ou un programme du PATH (`python`). « Exécuter » compile la DLL, puis le

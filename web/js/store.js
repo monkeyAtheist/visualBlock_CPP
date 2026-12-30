@@ -1161,12 +1161,15 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
-// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers ; ce qu'on vient d'y changer et
-// qui s'écrit encore, options, variables globales, types ou macros ; et ce que d'autres modules envoient (les points d'arrêt
-// que l'on vient de poser, debug.js).
+// Ce qu'on vient de changer à un projet et qui s'écrit encore : options, variables globales, types, macros. Refusé, cela se dit
+// ailleurs.
+const underWrite = (project) => [optionsQueue, globalsQueue, typesQueue, macrosQueue].map((queue) => queue.get(project)?.catch(() => {}));
+
+// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers ; ce qui s'écrit encore ; et ce
+// que d'autres modules envoient (les points d'arrêt que l'on vient de poser, debug.js).
 async function readyToRun(project) {
   await saveProject(project);
-  const waits = [optionsQueue, globalsQueue, typesQueue, macrosQueue].map((queue) => queue.get(project)?.catch(() => {}));
+  const waits = underWrite(project);
   emit('before-run', { project, waits });
   await Promise.all(waits);
 }
@@ -1389,7 +1392,9 @@ export async function importProject(path, name) {
 }
 
 export async function duplicateProject(project, newName) {
-  await saveProject(project);   // la copie se fait sur disque : elle doit contenir ce que l'on voit
+  await saveRunArgs(project);   // la copie se fait sur disque : elle doit contenir ce que l'on voit
+  await Promise.all(underWrite(project));
+  await saveProject(project);
   await api.duplicateProject(project, newName);
   await loadState();
   await openMain(newName);
@@ -1397,6 +1402,7 @@ export async function duplicateProject(project, newName) {
 
 export async function renameProject(oldName, newName) {
   await saveRunArgs(oldName);   // la ligne de commande qu'on vient de taper suit le projet, dans son project.json
+  await Promise.all(underWrite(oldName));
   // Une vérification prévue ou en route porte l'ancien nom : l'outil ne trouverait plus ce projet.
   const p = S.projects.get(oldName);
   if (p) {
