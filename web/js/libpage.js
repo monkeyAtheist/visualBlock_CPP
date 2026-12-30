@@ -16,6 +16,7 @@ import { api } from './api.js';
 import { textInput, select, rebuild } from './fields.js';
 import { codeField } from './editor.js';
 import { askConfirm } from './dialogs.js';
+import { ask } from './ask.js';
 import { helpButton } from './help.js';
 import { typeAbbr, splitType, isTypeName } from './types.js';
 
@@ -199,8 +200,11 @@ function paramRow(page, f, p, siblings) {
     h('td', { class: 'lib-pname' }, p.name, p.sal ? h('span', { class: 'lib-sal', title: 'Annotation SAL de l\'en-tête' }, ' ' + p.sal) : null),
     h('td', { class: 'mono lib-ctype' }, p.ctype || ''),
     h('td', { class: 'lib-becomes' }, becomes(p)),
-    h('td', { class: 'lib-settings' }, settings.length ? settings : h('span', { class: 'lib-none' }, '—')));
+    settingsCell(settings));
 }
+
+// Les réglages d'un paramètre ou du résultat, dans la dernière case de sa ligne.
+const settingsCell = (settings) => h('td', {}, settings.length ? h('div', { class: 'lib-settings' }, settings) : h('span', { class: 'lib-none' }, '—'));
 
 function functionCard(page, entry, f) {
   const key = `${keyOf(page)}\n${f.name}`;
@@ -240,7 +244,7 @@ function functionCard(page, entry, f) {
         h('td', { class: 'lib-pname' }, 'résultat'),
         h('td', { class: 'mono lib-ctype' }, f.ctype || ''),
         h('td', { class: 'lib-becomes' }, `sortie ${shownType(f.result.type)}`),
-        h('td', { class: 'lib-settings' }, settings.length ? settings : h('span', { class: 'lib-none' }, '—'))));
+        settingsCell(settings)));
     }
     if (rows.length) {
       body.push(h('table', { class: 'lib-params' },
@@ -251,7 +255,7 @@ function functionCard(page, entry, f) {
       body.push(h('p', { class: 'lib-none' }, 'Ni paramètre, ni résultat.'));
     }
     if ((f.notes || []).length) body.push(h('ul', { class: 'lib-notes' }, f.notes.map((n) => h('li', {}, n))));
-    if (!f.enabled) body.push(h('p', { class: 'lib-hint' }, 'Cochez-la pour en faire un bloc ; ses réglages s\'enregistrent alors avec elle.'));
+    if (!f.enabled) body.push(h('p', { class: 'lib-hint' }, 'Réglages gardés une fois la fonction cochée.'));
   }
   return h('section', { class: 'lib-fn' + (f.enabled ? ' enabled' : '') + (f.ok ? '' : ' broken'), 'data-fn': f.name }, head, body);
 }
@@ -265,16 +269,17 @@ function filesSection(page, entry) {
   const setFile = (which) => (v) => save(page, (e) => {
     e.def.file = { ...(e.def.file || {}), [which]: v.trim() };
   });
-  const found = data.dllFile
-    ? `Trouvée : ${data.dllFile}.${d.copy !== false ? ' Copiée à côté du programme à chaque compilation.' : ''}`
-    : 'Pas dans le dossier dll/ du projet : le programme la cherche à côté de lui, puis dans les dossiers de Windows (ou, sous Linux, ceux des bibliothèques).';
+  const found = data.dllFile ? `Trouvée : ${data.dllFile.split(/[\\/]/).pop()}` : 'Absente du dossier dll/';
+  const why = !data.dllFile ? 'Le programme la cherche à côté de lui, puis dans les dossiers de Windows (ou, sous Linux, ceux des bibliothèques).'
+    : d.copy !== false ? 'Elle est copiée à côté du programme à chaque compilation.' : '';
   const copy = h('input', { type: 'checkbox', 'data-key': 'lp-copy' });
   copy.checked = d.copy !== false;
   copy.addEventListener('change', () => save(page, (e) => {
     e.def.copy = copy.checked;
   }));
   return h('section', { class: 'lib-section' },
-    h('h2', {}, 'Fichier de la DLL'),
+    h('div', { class: 'lib-head' }, h('h2', {}, 'Fichier de la DLL'),
+      h('span', { class: 'lib-found' + (data.dllFound ? ' ok' : ''), title: data.dllFile || null }, found), why ? ask(why, { label: found }) : null),
     h('div', { class: 'lib-grid' },
       h('label', { class: 'lib-field' }, h('span', {}, 'Windows'), textInput('lp-file-windows', file.windows || '', setFile('windows'))),
       h('label', { class: 'lib-field' }, h('span', {}, 'Linux'), textInput('lp-file-linux', file.linux || '', setFile('linux'))),
@@ -293,8 +298,7 @@ function filesSection(page, entry) {
         textInput('lp-defines', (d.defines || []).join(', '), (v) => save(page, (e) => {
           e.def.defines = v.split(',').map((x) => x.trim()).filter(Boolean);
         })))),
-    h('label', { class: 'lib-check' }, copy, h('span', {}, 'Copier la DLL du dossier dll/ du projet à côté du programme')),
-    h('p', { class: 'lib-found' + (data.dllFound ? ' ok' : '') }, found));
+    h('label', { class: 'lib-check', title: 'Celle du dossier dll/ du projet, à chaque compilation' }, copy, h('span', {}, 'Copier la DLL à côté du programme')));
 }
 
 function headerSection(page, entry) {
@@ -322,7 +326,7 @@ function headerSection(page, entry) {
       h('button', { class: 'btn', 'data-key': 'lp-import', onclick: () => importer.click(), title: 'Remplace le texte par celui d\'un fichier .h de votre disque, tel quel' },
         'Importer un fichier .h…'),
       importer),
-    data.headerFound ? null : h('p', { class: 'lib-found' }, 'Le fichier de l\'en-tête manque dans le dossier dll/ : collez son texte ci-dessous.'),
+    data.headerFound ? null : h('p', { class: 'lib-found' }, 'Absent du dossier dll/ : collez son texte ci-dessous.'),
     editor,
     diags.length ? h('ul', { class: 'lib-diags' }, diags.slice(0, 40).map((d) => h('li', { class: d.error ? 'error' : 'note' },
       h('span', { class: 'lib-line' }, (d.file ? d.file + ':' : '') + 'ligne ' + d.line), ' ', d.message))) : null);
@@ -354,8 +358,8 @@ function typesSection(page, entry) {
   if (!types.length) return null;
   return h('section', { class: 'lib-section' },
     h('div', { class: 'lib-head' }, h('h2', {}, 'Types créés'),
+      ask('Les struct et les enum que ses fonctions cochées emploient, devenus des clusters et des énumérations du projet. Ils suivent l\'en-tête.', { label: 'Types créés' }),
       h('button', { class: 'btn', 'data-key': 'lp-types', onclick: () => openTypes(page.project) }, 'Page des types')),
-    h('p', { class: 'lib-hint' }, 'Les struct et les enum que ses fonctions cochées emploient, devenus des clusters et des énumérations du projet. Ils suivent l\'en-tête.'),
     h('ul', { class: 'lib-types' }, types.map((t) => h('li', {}, h('strong', {}, t.name), ' — ',
       t.kind === 'enum' ? `énumération, ${t.values.length} valeur${t.values.length > 1 ? 's' : ''}` : `cluster, ${t.fields.length} champ${t.fields.length > 1 ? 's' : ''}`))));
 }
