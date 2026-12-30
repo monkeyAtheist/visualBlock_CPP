@@ -550,6 +550,12 @@ pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande 
 demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
 
+**Fait le 30 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : les
+colonnes et leurs volets qui se replient, la même palette d'éléments à gauche sur la face-avant et dans la vue web, les
+barres en groupes, les fiches d'une ligne par réglage, un « ? » à la place des explications. Il en reste, dans le même
+esprit : les phrases de la page d'une bibliothèque ; le tableau d'une classe, plus large que la page « Types » ; les listes
+« Oui / Non », à mettre en cases à cocher.
+
 **Fait le 26 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : le
 thème sombre, la barre de menus, la barre d'outils à pictogrammes, la barre d'état, les panneaux qui se replient, la fenêtre
 « Paramètres ». **Décidé le 26 décembre, par carte** : cette direction, « Continuer ainsi », contre des pictogrammes avec

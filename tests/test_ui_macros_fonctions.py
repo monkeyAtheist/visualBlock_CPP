@@ -258,7 +258,7 @@ def test_completion_dans_un_noeud_de_code(app):
                      {"name": "SEUIL", "value": "4"}])
     prepared(srv, page, "Texte", {"Main": ([const("c", "f64", 2.0, 0, 60), code("k", 120, 60, "", inputs=[("x", "x", "f64")], outputs=[("y", "y", "f64")])],
                                            [wire(1, ("c", "out"), ("k", "x"))])})
-    page.locator('.node[data-id="k"] .code-text').dblclick()
+    page.locator('.node[data-id="k"] .nt-code').last.dblclick()   # une ligne : entre deux, la souris est sur le bloc
     editor = page.locator("textarea.inline-edit.cpp")
     expect(editor).to_be_focused()
     # 0.31 : la liste s'ouvre d'elle-même dès la deuxième lettre d'un nom ; ce qui commence comme lui

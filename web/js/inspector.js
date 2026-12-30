@@ -20,7 +20,8 @@ import {
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
-import { field, fieldGroup, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { field, fieldGroup, remark, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { ask } from './ask.js';
 import { toast } from './dialogs.js';
 import { helpButton, showHelp } from './help.js';
 import {
@@ -407,8 +408,9 @@ function structureFields(doc, node) {
       const free = (known || []).filter((v) => !taken.has(v.id));
       fields.push(
         field('Valeurs de ce cas', values, kind === 'int' ? 'Des entiers, séparés par des virgules.'
-          : kind === 'enum' ? (known ? `Des noms de l'énumération, séparés par des virgules : ${known.map((v) => v.name).join(', ')}.` : 'Le projet n\'a pas cette énumération.')
-            : 'Des textes, séparés par des virgules ; entre guillemets s\'ils en contiennent une.', kind === 'enum'),
+          : kind === 'enum' ? 'Des noms de l\'énumération, séparés par des virgules.'
+            : 'Des textes, séparés par des virgules ; entre guillemets s\'ils en contiennent une.'),
+        ...(kind === 'enum' ? [remark('case-names', known ? known.map((v) => v.name).join(', ') : 'Le projet n\'a pas cette énumération.')] : []),
         h('label', { class: 'insp-check' }, fallback, kind === 'enum' ? 'Cas par défaut : les valeurs qui n\'ont pas leur cas' : 'Cas par défaut : toutes les autres valeurs'),
         h('div', { class: 'insp-actions' },
           h('button', { class: 'btn', 'data-key': 'case-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cas'),
@@ -1325,13 +1327,13 @@ function countField(range, node) {
     disabled: (delta < 0 ? range.count <= range.min : range.count >= range.max) ? true : null,
     onclick: () => view.setInputCount(node.id, range.count + delta),
   }, label);
-  return h('div', { class: 'insp-field' },
-    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' }, range.label)),
+  const why = `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`;
+  return h('div', { class: 'insp-field', role: 'group', 'aria-label': range.label },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label has-tip', title: why }, range.label), ask(why, { label: range.label, quiet: true })),
     h('div', { class: 'insp-count' },
       step(-1, '−', range.remove),
       h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
-      step(1, '+', range.add)),
-    h('span', { class: 'insp-hint' }, `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`));
+      step(1, '+', range.add)));
 }
 
 function renderNode(root, doc, node) {

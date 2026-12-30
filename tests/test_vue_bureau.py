@@ -6429,6 +6429,7 @@ def test_un_conteneur_que_le_diagramme_regle(poste, ecran, tmp_path):
     assert (e["place"]["said"].get("boite", ""), e["place"]["items"]["boite"], e["place"]["items"]["mot"]["rect"][:2]) == ("", {"rect": [80, 50, 240, 120], "form": "panel", "hold": [81, 51, 238, 118]}, [91, 61])
 
 
+@avec_sdl
 def test_des_variables_aux_noms_du_programme(poste, tmp_path):
     """La fonction principale d'un programme à fenêtre de bureau ne déclare rien d'autre que les variables du VI : elles
     peuvent porter les noms dont le runtime se sert — « page », « assets », « ihm », « desktop », « app »… Le programme se

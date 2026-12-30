@@ -89,8 +89,8 @@ export function field(label, control, hint, shown = false) {
   // Le nom désigne la commande, pas le « ? » qui la précède : un clic sur le nom y mène, et c'est lui qu'annonce un lecteur
   // d'écran ; avec ce que dit la case, si c'en est une (« Condition », « Continuer si vrai »).
   const own = el && (el.matches(FILLED) ? el : el.querySelector(FILLED));
-  const broad = !!el && (String(label).length > 30 || el.matches('.broad') || !!el.querySelector('textarea, .broad')
-    || (own?.matches('textarea') ?? false) || [...(own?.options || [])].some((o) => o.text.length > LONG_CHOICE));
+  const broad = !!el && (String(label).length > 30 || el.matches('textarea, .broad') || !!el.querySelector('textarea, .broad')
+    || [...(own?.options || [])].some((o) => o.text.length > LONG_CHOICE));
   if (own) {
     own.id ||= 'field-' + (++fields);
     const check = own.closest('.insp-check');

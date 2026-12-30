@@ -680,9 +680,9 @@ def test_poser_et_lier_des_elements(atelier):
         "Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.")
     # Le « ? » d'une remarque dit la même chose, dans une bulle ; Échap la referme, et l'élément reste choisi.
     page.locator('#inspector .insp-said:has([data-key="vi-loose"]) .ask').click()
-    expect(page.locator(".bubble")).to_have_text("Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.")
+    expect(page.locator(".ask-bubble")).to_have_text("Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.")
     page.keyboard.press("Escape")
-    expect(page.locator(".bubble")).to_have_count(0)
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     assert choisis(page) == ["voyant1"]
     assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Afficheur de texte", "Arbre", "Liste", "Tableur",
                                          "Graphe déroulant", "Graphe", "Graphe XY"]
@@ -1014,7 +1014,8 @@ def test_la_fiche_d_un_element(atelier):
     # Un graphe déroulant : ses réglages, et les autres indicateurs du VI qu'il peut tracer — « seuil » en est un, à présent.
     choisit(page, "courbe")
     assert fiche_lue(page, "vi-var", "vi-kind", "vi-plot", "vi-history", "vi-xMode", "vi-names", "vi-w", "vi-h") == ["memo", "chart", "line", "", "index", "", "300", "100"]
-    assert fiche(page, "vi-more").inner_text().split("\n") == ["Tracer aussi", "produit", "tours", "seuil"]
+    assert fiche(page, "vi-more").locator(".insp-label").inner_text() == "Tracer aussi"
+    assert fiche(page, "vi-more").locator(".insp-check").all_inner_texts() == ["produit", "tours", "seuil"]
     assert fiche_lue(page, "vi-more-produit", "vi-more-tours", "vi-more-seuil") == [True, True, False]
     fiche_refaite(page, lambda: fiche(page, "vi-more-seuil").check())
     fiche_refaite(page, lambda: fiche(page, "vi-more-produit").uncheck())
@@ -1657,7 +1658,7 @@ def test_creer_une_variable_depuis_la_palette(atelier):
     assert boite.locator("h3").inner_text() == "Créer une variable"
     assert boite.locator(".dialog-text").inner_text().split("\n")[0].startswith("Variable locale du VI principal, « Main ».")
     boite.locator(".dialog-text .ask").click()
-    expect(page.locator(".bubble")).to_have_text(
+    expect(page.locator(".ask-bubble")).to_have_text(
         "Son accès est posé sur le diagramme, sous le reste : une écriture pour un indicateur, une lecture pour une commande. Reliez-le à ce qui s'en sert.")
     nom, role = boite.locator('[data-key="nv-name"]'), boite.locator('[data-key="nv-role"]')
     assert (nom.input_value(), role.input_value(), role.locator("option").all_inner_texts()) == ("variable", "indicator", ["Indicateur", "Commande"])

@@ -174,8 +174,9 @@ et la barre de menus comme la barre d'état sont des modules à part.
 ## Ouvert
 
 - **La disposition du 30 décembre**, à lui montrer sous son Windows et dans Edge : elle n'a été vue que dans Chromium, ici.
-  Ce qui viendrait ensuite, s'il le veut : des cases à cocher à la place des listes « Oui / Non » ; les pages du projet
-  (types, macros, variables globales) allégées de la même façon ; des groupes de couleur plutôt que des listes.
+  Ce qui viendrait ensuite, s'il le veut : des cases à cocher à la place des listes « Oui / Non » ; la page d'une
+  bibliothèque allégée de la même façon ; le tableau d'une classe, plus large que la page « Types » ; des groupes de
+  couleur plutôt que des listes.
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut. Fait pour une vue web le 27 décembre,

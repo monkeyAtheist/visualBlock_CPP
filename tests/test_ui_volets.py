@@ -139,14 +139,82 @@ def test_les_deux_volets_de_gauche(app):
     expect(page.locator("#tree")).to_be_visible()
     page.locator('.tab[title="Demo / Main"]').click()
     expect(page.locator("#palette .pal-item").first).to_be_visible()
+    # Replié sur un diagramme, le workspace revient sur une telle page, et se replie de nouveau au retour.
+    arbre.click()
+    expect(page.locator("#tree")).to_be_hidden()
+    page.locator(".tab", has_text="Types").click()
+    expect(page.locator("#tree")).to_be_visible()
+    page.locator('.tab[title="Demo / Main"]').click()
+    expect(page.locator("#palette .pal-item").first).to_be_visible()
+    expect(page.locator("#tree")).to_be_hidden()
+
+
+def test_une_compilation_refusee_rouvre_le_panneau_du_bas(app):
+    """Replié, le panneau du bas revient de lui-même quand il a quelque chose à dire : une compilation refusée l'ouvre sur les
+    erreurs qui l'arrêtent."""
+    srv, page = app
+    prepared(srv, page, "Refus", {"Main": ([node("somme", "num.add", 200, 100)], [], [])})
+    page.locator("#fold-dock").click()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
+    page.keyboard.press("F5")
+    expect(page.locator("#pane-errors .diag.error").first).to_be_visible()
+    expect(page.locator('#dock .dock-tabs button[data-tab="errors"]')).to_have_attribute("aria-selected", "true")
+
+
+def test_un_onglet_de_plus_en_bas(app):
+    """Un module ajoute son onglet au panneau du bas (addDockTab) : le volet qu'il remplit, et ses commandes à droite des
+    onglets, tant que le sien est affiché. Replié, le panneau garde la rangée : l'onglet le rouvre."""
+    srv, page = app
+    page.evaluate("""async () => {
+      const [{ addDockTab }, { h }] = [await import('/js/dock.js'), await import('/js/util.js')];
+      const volet = addDockTab('essai', 'Essai', (outils) => outils.append(h('button', { class: 'mini', 'data-key': 'essai-vider' }, 'Vider')));
+      volet.append(h('p', {}, 'Rien encore'));
+    }""")
+    onglets, outils = page.locator("#dock .dock-tabs button"), page.locator("#dock-tools")
+    assert onglets.last.inner_text() == "Essai" and onglets.last.get_attribute("aria-selected") == "false"
+    expect(page.get_by_text("Rien encore")).to_be_hidden()
+    expect(outils.locator('[data-key="essai-vider"]')).to_have_count(0)
+    onglets.last.click()
+    expect(page.get_by_text("Rien encore")).to_be_visible()
+    expect(page.locator("#pane-console")).to_be_hidden()
+    expect(outils.locator("button")).to_have_text(["Vider"])
+    onglets.first.click()
+    expect(page.get_by_text("Rien encore")).to_be_hidden()
+    expect(outils.locator('[data-key="essai-vider"]')).to_have_count(0)
+    page.locator("#fold-dock").click()
+    expect(page.locator("#dock .dock-body")).to_be_hidden()
+    expect(outils).to_be_hidden()
+    onglets.last.click()
+    expect(page.get_by_text("Rien encore")).to_be_visible()
+    expect(outils.locator("button")).to_have_text(["Vider"])
+
+
+def test_une_barre_n_a_pas_de_groupe_vide(app):
+    """La barre d'une page s'écrit d'un trait, avec ses conditions : un groupe dont aucun bouton n'est là ne laisse ni sa place
+    ni son trait (barGroup, fillBar)."""
+    _, page = app
+    assert page.evaluate("""async () => {
+      const { viewBar, fillBar, barGroup, barButton } = await import('/js/bar.js');
+      const bouton = (cle) => barButton(cle, cle, { icon: 'open' });
+      const montre = (barre) => [...barre.children].map((g) => [g.getAttribute('aria-label'), [...g.children].map((b) => b.dataset.key)]);
+      const barre = viewBar('Essai', barGroup('Un', bouton('un'), null), barGroup('Rien', null, false), null, [barGroup('Deux', [bouton('deux'), bouton('trois')])]);
+      return [montre(barre), montre(fillBar(barre, null, barGroup('Trois', bouton('quatre'))))];
+    }""") == [[["Un", ["un"]], ["Deux", ["deux", "trois"]]], [["Trois", ["quatre"]]]]
 
 
 def test_la_largeur_des_colonnes(app):
     """La limite d'une colonne se tire, entre des bornes ; un double-clic lui rend sa largeur. Le navigateur la retient, et
-    une fenêtre étroite ne laisse pas une colonne prendre la feuille."""
+    une fenêtre étroite ne laisse pas une colonne prendre la feuille. Elle a sa place entre les deux : elle ne recouvre
+    le bord ni de la colonne ni de la feuille."""
     srv, page = app
     open_vi(page, "Main")
     assert (largeur(page, "#left"), largeur(page, "#right")) == (245, 280)
+    assert page.evaluate("""() => {
+      const place = (id) => document.querySelector(id).getBoundingClientRect();
+      const dessus = (x, id) => !!document.elementFromPoint(x, 300)?.closest(id);
+      return [dessus(place('#left').right - 1, '#left'), dessus(place('#center').left + 1, '#center'),
+              dessus(place('#center').right - 1, '#center'), dessus(place('#right').left + 1, '#right')];
+    }""") == [True] * 4
     feuille = box_of(page.locator("#canvas-wrap"))
     tire(page, "#left-edge", 80)
     tire(page, "#right-edge", -60)
@@ -180,6 +248,15 @@ def test_la_boite_a_outils_suit_la_page(app):
     titre, cherche = page.locator("#palette-title"), page.locator("#palette-search")
     expect(titre).to_have_text("Blocs")
     expect(cherche).to_have_attribute("placeholder", "Rechercher un bloc")
+    # Ce qu'on a fait défiler reste où on l'avait mis, d'une boîte à l'autre.
+    defile = page.locator("#palette")
+    defile.evaluate("(p) => { p.scrollTop = 240; }")
+    face(page)
+    expect(titre).to_have_text("Éléments")
+    assert defile.evaluate("(p) => p.scrollTop") == 0
+    page.keyboard.press("Control+e")
+    expect(titre).to_have_text("Blocs")
+    assert defile.evaluate("(p) => p.scrollTop") == 240
     cherche.fill("racine")
     racines = ["Racine carrée", "Racine cubique", "Racine n-ième"]
     expect(page.locator("#palette .pal-name")).to_have_text(racines)
@@ -275,10 +352,11 @@ def test_poser_une_forme_cree_sa_variable(app):
     expect(page.locator(".face-item")).to_have_count(3)
     expect(page.locator(".vd-pal[data-var] .pal-name")).to_have_text(["a", "b", "somme", "gain", "trace"])
 
-    # Rien ne se recouvre : deux formes, d'un clic chacune.
+    # Rien ne se recouvre : deux formes, l'une d'un clic, l'autre au clavier.
     pal(page, "slider", "control").click()
     expect(page.locator(".face-item")).to_have_count(4)
-    pal(page, "led", "indicator").click()
+    pal(page, "led", "indicator").focus()
+    page.keyboard.press("Enter")
     expect(page.locator(".face-item")).to_have_count(5)
     boites = page.locator(".face-item").evaluate_all("(l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; })")
     for i, a in enumerate(boites):
@@ -370,8 +448,8 @@ def test_poser_une_variable_globale_et_les_decors(app):
     expect(page.locator(".vd-side")).to_be_visible()
     assert familles(page)[:2] == ["Variables du VI", "Variables globales"]
     page.get_by_role("button", name="Explication : Variables globales").click()
-    page.locator(".bubble").get_by_role("button", name="En savoir plus").click()
-    expect(page.locator(".bubble")).to_have_count(0)
+    page.locator(".ask-bubble").get_by_role("button", name="En savoir plus").click()
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     expect(page.locator(".help-window .help-topic.active")).to_have_attribute("data-topic", "globales")
     page.keyboard.press("Escape")
     expect(page.locator(".help-window")).to_have_count(0)
@@ -494,6 +572,15 @@ def test_une_section_repliee_le_reste(app):
     entrees.locator(".sec-title").click()
     expect(entrees.locator(".sec-body")).to_be_visible()
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    # Les boutons de l'élément entier, au bas de sa fiche, ne sont à aucune section : la dernière repliée, ils restent.
+    open_vi(page, "Banc", project="DemoFaceAvant")
+    face(page)
+    modifier(page)
+    page.locator(".face-item:not(.decor)").first.click(position={"x": 4, "y": 4})
+    derniere = page.locator("#inspector .sec").last
+    derniere.locator(".sec-title").click()
+    expect(derniere.locator(".sec-body")).to_be_hidden()
+    expect(page.locator('#inspector [data-key="fa-del"]')).to_be_visible()
 
 
 def test_le_point_d_interrogation(app):
@@ -512,8 +599,10 @@ def test_le_point_d_interrogation(app):
     premiere.hover()
     expect(premiere.locator(".ask")).to_have_css("opacity", "1")
     premiere.locator(".ask").click()
-    bulle = page.locator(".bubble")
+    bulle = page.locator(".ask-bubble")
     expect(bulle).to_have_text(premiere.locator(".ask").get_attribute("title"))
+    # L'explication se lit aussi au survol du nom et de la commande.
+    assert premiere.evaluate("(l) => [...l.querySelectorAll('.insp-label, input, select, textarea')].map((e) => e.title)") == [premiere.locator(".ask").get_attribute("title")] * 2
     premiere.locator(".ask").click()
     expect(bulle).to_have_count(0)
     premiere.locator(".ask").click()
@@ -542,7 +631,7 @@ def test_un_nom_designe_sa_commande(app):
     expect(libelle).to_have_count(1)
     page.locator("#inspector .insp-label", has_text="Libellé").first.click()
     expect(libelle).to_be_focused()
-    expect(page.locator(".bubble")).to_have_count(0)
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     prepared(srv, page, "Tours", {"Main": ([node("b", "for", 200, 40, w=240, h=160)], [], [])})
     select_structure(page, "b")
     tours = page.locator("#inspector").get_by_role("checkbox", name="Tours En parallèle", exact=True)
@@ -569,6 +658,7 @@ CE_QUI_NE_VA_PAS = """(ou) => {
     if (ligne.control?.matches('.ask') && ligne.querySelector('input, select, textarea')) dit.push(`${ou} : « ${nom} » désigne son « ? »`);
     if (liste && !ligne.matches('.broad') && [...liste.options].some((o) => o.text.length > 18)) dit.push(`${ou} : « ${nom} », choix coupés`);
   }
+  if (document.querySelector('.bar-group:empty')) dit.push(`${ou} : un groupe vide dans la barre`);
   if (fiche.scrollWidth > fiche.clientWidth + 1) dit.push(`${ou} : la fiche dépasse de ${fiche.scrollWidth - fiche.clientWidth} px`);
   return dit;
 }"""
@@ -590,6 +680,9 @@ CHAQUE_FICHE = """async ([projet, deja]) => {
   const info = projectInfo(projet);
   for (const nom of info.vis) {
     await openVi(projet, nom);
+    await image();
+    const caches = [...document.querySelectorAll('.node *')].filter((e) => getComputedStyle(e).display === 'none');
+    if (caches.length) dit.push(`${projet}/${nom} : ${caches[0].getAttribute('class')} ne se dessine pas`);
     const vi = activeDoc();
     for (const n of vi.nodes) {
       const sorte = JSON.stringify([n.type, Object.keys(n.props || {}).sort(), n.inputs, n.items?.length]);
@@ -624,7 +717,8 @@ CHAQUE_FICHE = """async ([projet, deja]) => {
 def test_chaque_fiche_tient_dans_sa_colonne(app):
     """Chaque sorte de bloc des exemples, chaque élément de leurs faces-avant et de leurs vues web, choisi l'un après
     l'autre : dans sa fiche, aucune commande n'est écrasée, aucun nom ne prend trois lignes, chaque nom désigne sa commande,
-    rien ne dépasse de la colonne."""
+    rien ne dépasse de la colonne. En passant, le diagramme : la feuille de style n'en cache rien (une classe de la page
+    qui avait le nom d'une classe d'un bloc, « strip », en effaçait le bandeau)."""
     srv, page = app
     projets = page.locator(".tree-row.project").evaluate_all("(rangees) => rangees.map((r) => r.dataset.project)")
     assert len(projets) > 50
