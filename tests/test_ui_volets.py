@@ -12,7 +12,9 @@ Ce que la suite garde :
 - poser une forme sur une face-avant crée la variable qu'elle montre, son accès sur le diagramme et son élément, d'un geste
   qui s'annule d'un coup ; une variable qui a déjà son élément s'y choisit, ou s'y déplace ;
 - une section repliée le reste, d'un bloc à l'autre et d'une séance à l'autre ;
-- le « ? » ouvre l'explication, qui se referme à Échap, au clic ailleurs, à un second clic.
+- le « ? » ouvre l'explication, qui se referme à Échap, au clic ailleurs, à un second clic ; le nom d'un réglage mène à sa
+  commande ;
+- aucune fiche des exemples n'écrase une commande ni ne dépasse de sa colonne.
 """
 import os
 import re
@@ -22,6 +24,8 @@ from playwright.sync_api import expect
 from test_core import cli, node, wire
 from test_globales_ihm import globales
 from test_ui import app, box_of, browser, open_vi, saved_vi, unfold  # noqa: F401
+from test_ui_execution import select_structure
+from test_ui_extraction import prepared
 from test_ui_face_avant import ecrit, execute, face, item, modifier, place
 from test_ui_interface import BANDE
 from test_ui_structures import save
@@ -142,14 +146,14 @@ def test_la_largeur_des_colonnes(app):
     une fenêtre étroite ne laisse pas une colonne prendre la feuille."""
     srv, page = app
     open_vi(page, "Main")
-    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (245, 280)
     feuille = box_of(page.locator("#canvas-wrap"))
     tire(page, "#left-edge", 80)
     tire(page, "#right-edge", -60)
-    assert (largeur(page, "#left"), largeur(page, "#right")) == (330, 330)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (325, 340)
     assert round(box_of(page.locator("#canvas-wrap"))["width"]) == round(feuille["width"]) - 140
     recharge(page)
-    assert (largeur(page, "#left"), largeur(page, "#right")) == (330, 330)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (325, 340)
     tire(page, "#left-edge", -400)
     assert largeur(page, "#left") == 180
     tire(page, "#left-edge", 600)
@@ -160,9 +164,9 @@ def test_la_largeur_des_colonnes(app):
     for bord in ("#left-edge", "#right-edge"):
         b = box_of(page.locator(bord))
         page.mouse.dblclick(b["x"] + b["width"] / 2, b["y"] + 200)
-    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (245, 280)
     recharge(page)
-    assert (largeur(page, "#left"), largeur(page, "#right")) == (250, 270)
+    assert (largeur(page, "#left"), largeur(page, "#right")) == (245, 280)
 
 
 # --- la boîte à outils -----------------------------------------------------------------------------------------------------------
@@ -356,14 +360,21 @@ def test_poser_les_variables_du_vi(app):
 
 
 def test_poser_une_variable_globale_et_les_decors(app):
-    """Les variables globales du projet, si le projet en a : un clic en pose une, en indicateur. Les décors de la palette sont
-    ceux du menu de la feuille : un texte, un cadre, un panneau, des onglets, une barre de menus."""
+    """Les variables globales du projet, si le projet en a : un clic en pose une, en indicateur. Le « ? » de leur famille dit ce
+    qu'elles sont, et mène au sujet de l'aide. Les décors de la palette sont ceux du menu de la feuille : un texte, un cadre,
+    un panneau, des onglets, une barre de menus."""
     srv, page = app
     simple(srv, page)
     globales(os.path.join(srv.workspace, "Pose"), [{"id": "g1", "name": "consigne", "type": "f64", "default": 2.5}])
     page.reload()
     expect(page.locator(".vd-side")).to_be_visible()
     assert familles(page)[:2] == ["Variables du VI", "Variables globales"]
+    page.get_by_role("button", name="Explication : Variables globales").click()
+    page.locator(".bubble").get_by_role("button", name="En savoir plus").click()
+    expect(page.locator(".bubble")).to_have_count(0)
+    expect(page.locator(".help-window .help-topic.active")).to_have_attribute("data-topic", "globales")
+    page.keyboard.press("Escape")
+    expect(page.locator(".help-window")).to_have_count(0)
     page.locator('.vd-pal[data-var="g1"]').click()
     expect(page.locator('.face-item[data-key="g:g1"]')).to_have_count(1)
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
@@ -517,3 +528,111 @@ def test_le_point_d_interrogation(app):
     page.locator("#inspector .insp-title").click()
     expect(bulle).to_have_count(0)
     assert page.locator("#inspector .insp-field .ask").evaluate_all("(l) => l.every((b) => b.tabIndex === -1)")
+
+
+def test_un_nom_designe_sa_commande(app):
+    """Le nom d'un réglage désigne sa commande, et non le « ? » qui la précède : un clic sur le nom y mène sans rien ouvrir, et
+    un lecteur d'écran l'annonce sous ce nom seul. Une case à cocher s'annonce avec ce qu'elle dit."""
+    srv, page = app
+    open_vi(page, "Banc", project="DemoFaceAvant")
+    face(page)
+    modifier(page)
+    page.locator(".face-item:not(.decor)").first.click(position={"x": 4, "y": 4})
+    libelle = page.locator("#inspector").get_by_role("textbox", name="Libellé", exact=True)
+    expect(libelle).to_have_count(1)
+    page.locator("#inspector .insp-label", has_text="Libellé").first.click()
+    expect(libelle).to_be_focused()
+    expect(page.locator(".bubble")).to_have_count(0)
+    prepared(srv, page, "Tours", {"Main": ([node("b", "for", 200, 40, w=240, h=160)], [], [])})
+    select_structure(page, "b")
+    tours = page.locator("#inspector").get_by_role("checkbox", name="Tours En parallèle", exact=True)
+    expect(tours).not_to_be_checked()
+    page.locator("#inspector .insp-label", has_text="Tours").click()
+    expect(tours).to_be_checked()
+
+
+# --- les fiches --------------------------------------------------------------------------------------------------------------
+
+# Ce qui ne va pas dans la fiche affichée : une commande écrasée, un nom sur plus de deux lignes, un nom qui désigne le « ? »
+# et non sa commande, une fiche plus large que sa colonne.
+CE_QUI_NE_VA_PAS = """(ou) => {
+  const dit = [];
+  const fiche = document.querySelector('#inspector');
+  const droite = fiche.getBoundingClientRect().right + 1;
+  for (const c of fiche.querySelectorAll('.insp-field :is(select, textarea, input:not([type=checkbox], [type=radio], [type=color]))')) {
+    const r = c.getBoundingClientRect();
+    if (r.width && (r.width < 48 || r.right > droite)) dit.push(`${ou} : ${c.dataset.key} fait ${Math.round(r.width)} px`);
+  }
+  for (const nom of fiche.querySelectorAll('.insp-label')) if (nom.getClientRects().length > 2) dit.push(`${ou} : « ${nom.textContent} » sur trois lignes`);
+  for (const ligne of fiche.querySelectorAll('label.insp-field')) {
+    const nom = ligne.querySelector('.insp-label').textContent, liste = ligne.querySelector('select');
+    if (ligne.control?.matches('.ask') && ligne.querySelector('input, select, textarea')) dit.push(`${ou} : « ${nom} » désigne son « ? »`);
+    if (liste && !ligne.matches('.broad') && [...liste.options].some((o) => o.text.length > 18)) dit.push(`${ou} : « ${nom} », choix coupés`);
+  }
+  if (fiche.scrollWidth > fiche.clientWidth + 1) dit.push(`${ou} : la fiche dépasse de ${fiche.scrollWidth - fiche.clientWidth} px`);
+  return dit;
+}"""
+
+# Choisit l'un après l'autre chaque bloc de chaque VI d'un projet, puis chaque élément de ses faces-avant et de sa vue web.
+# Deux blocs de même type, aux mêmes réglages, ont la même fiche : un seul est regardé.
+CHAQUE_FICHE = """async ([projet, deja]) => {
+  const mesure = %s;
+  const { S, emit, activeDoc, openVi, openView, projectInfo } = await import('/js/store.js');
+  const { faceItems } = await import('/js/face.js');
+  const image = () => new Promise((fait) => requestAnimationFrame(() => setTimeout(fait, 0)));
+  const vues = { blocs: 0, face: 0, web: 0 }, dit = [], vus = new Set(deja);
+  const regarde = async (sorte, ou) => {
+    emit('selection');
+    await image();
+    vues[sorte]++;
+    dit.push(...mesure(ou));
+  };
+  const info = projectInfo(projet);
+  for (const nom of info.vis) {
+    await openVi(projet, nom);
+    const vi = activeDoc();
+    for (const n of vi.nodes) {
+      const sorte = JSON.stringify([n.type, Object.keys(n.props || {}).sort(), n.inputs, n.items?.length]);
+      if (vus.has(sorte)) continue;
+      vus.add(sorte);
+      vi.sel = { nodes: new Set([n.id]), wires: new Set() };
+      await regarde('blocs', `${projet}/${nom}, ${n.type}`);
+    }
+    if (!vi.panel?.length) continue;
+    Object.assign(vi, { face: true, faceMode: 'edit' });
+    emit('active');
+    for (const it of faceItems(vi).filter((x) => !x.hidden)) {
+      vi.faceSel = new Set([it.key]);
+      await regarde('face', `${projet}/${nom}, face-avant, ${it.style || it.decor}`);
+    }
+  }
+  if (info.ihm === 'web') {
+    openView(projet);
+    const vue = S.tabs[S.active];
+    for (let i = 0; i < 300 && !vue.loaded; i++) await image();
+    if (!vue.loaded) dit.push(`${projet} : sa vue web ne s'ouvre pas`);
+    for (const it of vue.model?.items || []) {
+      vue.sel = new Set([it.id]);
+      await regarde('web', `${projet}, vue web, ${it.kind}`);
+    }
+  }
+  S.tabs.length = 0;
+  return [vues, dit, [...vus]];
+}""" % CE_QUI_NE_VA_PAS
+
+
+def test_chaque_fiche_tient_dans_sa_colonne(app):
+    """Chaque sorte de bloc des exemples, chaque élément de leurs faces-avant et de leurs vues web, choisi l'un après
+    l'autre : dans sa fiche, aucune commande n'est écrasée, aucun nom ne prend trois lignes, chaque nom désigne sa commande,
+    rien ne dépasse de la colonne."""
+    srv, page = app
+    projets = page.locator(".tree-row.project").evaluate_all("(rangees) => rangees.map((r) => r.dataset.project)")
+    assert len(projets) > 50
+    total, dit, vus = {"blocs": 0, "face": 0, "web": 0}, [], []
+    for projet in projets:
+        vues, mal, vus = page.evaluate(CHAQUE_FICHE, [projet, vus])
+        total = {sorte: total[sorte] + vues[sorte] for sorte in total}
+        dit += mal
+    print(total)
+    assert dit == [], "\n".join(dit)
+    assert total["blocs"] > 200 and total["face"] > 200 and total["web"] > 100, total

@@ -30,7 +30,7 @@ import {
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
-import { field, textInput, select, remark, arrangeButtons } from './fields.js';
+import { field, fieldGroup, textInput, select, remark, arrangeButtons } from './fields.js';
 import { fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
 import { helpButton } from './help.js';
 import { addToolbox, renderToolbox } from './toolbox.js';
@@ -1470,7 +1470,7 @@ function paletteFamilies(doc) {
     },
     {
       key: 'globals', title: 'Variables globales', rows: doc.globals().filter((g) => !doc.variable(g.id) && onPanel(g.type)).map(row),
-      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.',
+      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.', topic: 'globales',
     },
     ...elementFamilies(FACE_DECORS),
   ];
@@ -1814,8 +1814,7 @@ function graphSheet(rootEl, doc, it, { set, text, number }) {
   const choices = moreChoices(doc, it, items);
   if (!choices.length) return;
   const now = moreOf(doc, it, items).map((o) => o.v.id);
-  put(rootEl, h('div', { class: 'insp-field', 'data-key': 'fa-more' },
-    h('span', { class: 'insp-label has-tip', title: 'Les indicateurs de cette face-avant qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.' }, 'Tracer aussi'),
+  put(rootEl, fieldGroup('fa-more', 'Tracer aussi', 'Les indicateurs de cette face-avant qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.',
     choices.map((o) => h('label', { class: 'insp-check' },
       h('input', {
         type: 'checkbox', 'data-key': 'fa-more-' + o.v.id, checked: now.includes(o.v.id) ? true : null,

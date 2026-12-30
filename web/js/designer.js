@@ -34,7 +34,7 @@ import {
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi,
 } from './store.js';
 import { api } from './api.js';
-import { field, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
+import { field, fieldGroup, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
 import { fillBar, barModes, barGroup, barButton, barGap } from './bar.js';
 import { ask } from './ask.js';
@@ -2045,7 +2045,7 @@ function paletteFamilies(page) {
     // Les globales du projet : un sous-VI montre une valeur, ou lit un réglage, sans passer par le VI principal.
     {
       key: 'globals', title: 'Variables globales', rows: vars.filter(isGlobal).map(row),
-      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.',
+      why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.', topic: 'globales',
     },
     ...elementFamilies(),
   ];
@@ -3039,8 +3039,7 @@ function graphSheet(rootEl, page, it, vars, { set, text, number }) {
   const choices = moreChoices(it, vars, fields);
   if (!choices.length) return;
   const now = moreOf(it, vars, fields).map((v) => v.id);
-  put(rootEl, h('div', { class: 'insp-field', 'data-key': 'vi-more' },
-    h('span', { class: 'insp-label has-tip', title: 'Les indicateurs du VI principal qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.' }, 'Tracer aussi'),
+  put(rootEl, fieldGroup('vi-more', 'Tracer aussi', 'Les indicateurs du VI principal qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.',
     choices.map((v) => h('label', { class: 'insp-check' },
       h('input', {
         type: 'checkbox', 'data-key': 'vi-more-' + v.id, checked: now.includes(v.id) ? true : null,
