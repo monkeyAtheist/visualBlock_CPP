@@ -19,8 +19,9 @@ namespace fl {
 //       "probes": [ { "vi": "Main", "wire": "n4.out", "label": "tension" } ] }
 //
 // Un point d'arrêt est sur un bloc ou sur un fil (la broche d'où il part : « n4.out », « n5:i » dans une structure) ; « off »,
-// il est gardé sans arrêter le programme ; « label », le nom que l'éditeur en montre quand son VI n'est pas ouvert. Ils sont à la personne qui débogue, pas au projet : dans build/debug/reperes.json,
-// que git ne suit pas. L'outil les remet en forme : ce qui n'en est pas un, ou y est deux fois, n'y est pas.
+// il est gardé sans arrêter le programme ; « label », le nom que l'éditeur en montre quand son VI n'est pas ouvert. Ils sont à
+// la personne qui débogue, pas au projet : dans build/debug/reperes.json, que git ne suit pas. L'outil les remet en forme : ce
+// qui n'en est pas un, ou y est deux fois, n'y est pas.
 Json debugMarks(const Json& given);
 Json loadDebugMarks(const fs::path& projectDir);
 bool saveDebugMarks(const fs::path& projectDir, const Json& marks, std::string& err);
@@ -50,7 +51,8 @@ public:
     Json ask(const std::string& route, const std::string& body, int job);
     // Les points d'arrêt du projet ont changé : s'il est celui que l'on débogue, le programme les reçoit.
     void marksChanged(const std::string& project, const Json& marks, int job);
-    // Avant de l'arrêter : garde les dernières valeurs de ses fils, qu'un programme arrêté n'écrit pas.
+    // Garde les dernières valeurs de ses fils, qu'un programme qui ne finit pas de lui-même n'écrit pas : avant de l'arrêter, et
+    // à chaque pause.
     void snapshot(int job);
 
 private:

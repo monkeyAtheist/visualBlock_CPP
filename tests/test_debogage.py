@@ -23,6 +23,8 @@ from test_code import code as code_cpp
 from test_core import cli, node, program_output, wire
 from test_debogage_transport import Programme
 from test_face_avant import projet
+from test_ihm import compteur
+from test_ihm_transport import Ihm
 from test_structures import struct
 from test_time_errors import attempt, boom, frame, say
 from test_variables import const, rd, show, var, wr
@@ -433,6 +435,82 @@ def test_un_vi_lance_seul(outil):
     assert dbg.valeur("Doubler", "n2.out")["v"] == 42
     assert dbg.fais("continue")["ok"]
     assert dbg.attend("done")["vis"]["Doubler"]["n1.out"]["v"] == 21
+
+
+class Page(Ihm):
+    """La page d'un programme à IHM que l'outil a lancé : il écrit son adresse dans la console."""
+
+    def __init__(self, srv, delai=60):
+        self.version, self.valeurs, self.fini, self.code, self.dernier, self.page = 0, {}, False, None, {}, "p1"
+        limite = time.time() + delai
+        while time.time() < limite:
+            dit = "".join(e["t"] for e in srv.get("/api/job?since=0")[1]["entries"])
+            if "IHM : http://" in dit:
+                self.adresse(dit.split("IHM : ")[1].split()[0])
+                assert self.bonjour() == (200, {"ok": True})
+                return
+            time.sleep(0.05)
+        raise AssertionError(dit)
+
+
+def test_un_programme_a_fenetre(tmp_path, monkeypatch):
+    """Un programme à IHM : arrêté à un point d'arrêt, sa fenêtre répond toujours, et ses valeurs ne bougent plus ; ce que
+    l'on y règle compte dès qu'il repart. La fenêtre fermée pendant une pause : le programme finit, ses valeurs restent."""
+    monkeypatch.setenv("FILAIRE_IHM_BROWSER", "aucun")
+    monkeypatch.setenv("FILAIRE_IHM_GRACE_MS", "200")
+    monkeypatch.setenv("FILAIRE_IHM_STOP_MS", "300")
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        compteur(srv.workspace)
+        dbg = Debogueur(srv, "Compteur")
+        dbg.lance()
+        page = Page(srv)
+        page.attend(lambda i: i.valeurs.get("tours", 0) >= 3)
+        dbg.reperes([{"vi": "Main", "node": "ad"}])
+        assert dbg.ou() == [("Main", "ad")]
+        page.etat(0)
+        avant = dict(page.valeurs)
+        assert page.regle("gain", 10)[1]["ok"]
+        time.sleep(0.2)
+        page.etat(0)
+        assert (page.valeurs["tours"], page.valeurs["produit"]) == (avant["tours"], avant["produit"]) and page.valeurs["gain"] == 10
+        assert dbg.fais("continue")["ok"] and dbg.ou() == [("Main", "ad")]
+        assert dbg.valeur("Main", "g.out")["v"] == 10 and dbg.valeur("Main", "mu.out")["v"] == 10 * dbg.valeur("Main", "L:i")["v"]
+        dbg.reperes()
+        assert dbg.fais("continue")["ok"]
+        page.attend(lambda i: i.valeurs["tours"] >= avant["tours"] + 5)
+        assert page.regle("arreter", True)[1]["ok"]
+        page.attend(lambda i: i.fini)
+        assert page.au_revoir() == (200, {"ok": True})
+        fin = dbg.attend("done")
+        assert srv.wait_job()[0]["exitCode"] == 0 and fin["vis"]["Main"]["ou.out"]["v"] is True
+        # La fenêtre fermée pendant qu'il est arrêté : il ne finira pas son diagramme.
+        dbg.reperes([{"vi": "Main", "node": "ad"}])
+        dbg.lance()
+        page = Page(srv)
+        assert dbg.ou() == [("Main", "ad")]
+        tour = dbg.valeur("Main", "L:i")
+        assert page.au_revoir() == (200, {"ok": True})
+        fin = dbg.attend("done")
+        assert fin["over"] and fin["vis"]["Main"]["L:i"] == tour
+
+
+def test_tue_pendant_une_pause(outil):
+    """Il meurt sans rien dire pendant qu'il est arrêté : ses valeurs à ce moment-là restent. Relancé, elles s'oublient."""
+    banc(outil.workspace)
+    dbg = Debogueur(outil, "Banc")
+    dbg.reperes([{"vi": "Main", "node": "n4"}])
+    dbg.lance()
+    dbg.ou()
+    assert dbg.fais("continue")["ok"] and dbg.ou() == [("Main", "n4")]
+    exe = os.path.realpath(os.path.join(outil.workspace, "Banc", "build", "bin", "Banc"))
+    [pid] = [int(p) for p in os.listdir("/proc") if p.isdigit() and os.path.realpath(f"/proc/{p}/exe") == exe]
+    os.kill(pid, 9)
+    fin = dbg.attend("done")
+    assert fin["over"] and fin["vis"]["Main"]["n3.v2"] == {"n": 2, "turn": fin["vis"]["Main"]["n3.v2"]["turn"], "v": 2}
+    assert outil.wait_job()[0]["exitCode"] != 0
+    dbg.reperes()
+    dbg.lance()
+    assert dbg.attend("done")["vis"]["Main"]["n3.v2"]["v"] == 4
 
 
 def test_la_compilation_echoue(outil):

@@ -14,6 +14,9 @@ namespace {
 
 const char* const kDebugDir = "build/debug";
 const char* const kMarksFile = "reperes.json";
+const char* const kPortFile = "port";
+const char* const kFinalFile = "final.json";     // écrit par le programme, quand il finit
+const char* const kPausedFile = "arret.json";    // écrit par l'outil : ses valeurs quand il s'est arrêté, s'il ne finit pas de lui-même
 
 fs::path marksPath(const fs::path& projectDir)
 {
@@ -135,8 +138,7 @@ bool DebugRun::prepare(const std::string& project, const fs::path& projectDir, c
 {
     const fs::path dir = projectDir / toPath(kDebugDir) / toPath(program);
     std::error_code ec;
-    fs::remove(dir / "port", ec);
-    fs::remove(dir / "final.json", ec);
+    for (const char* file : {kPortFile, kFinalFile, kPausedFile}) fs::remove(dir / file, ec);
     const std::string init = "token\t" + token + "\n" + (pause ? "pause\n" : "") + markLines(loadDebugMarks(projectDir));
     if (!writeFile(dir / "init.txt", init, &err)) return false;
     env.emplace_back("FILAIRE_DEBUG", nativePath(dir));
@@ -159,7 +161,7 @@ DebugRun::Run DebugRun::now(int job)
     const std::lock_guard<std::mutex> lock(mu_);
     if (run_.job == 0 || run_.job != job) return Run();
     std::string text;
-    if (run_.port == 0 && readFile(run_.dir / "port", text)) run_.port = std::atoi(text.c_str());
+    if (run_.port == 0 && readFile(run_.dir / kPortFile, text)) run_.port = std::atoi(text.c_str());
     return run_;
 }
 
@@ -180,11 +182,14 @@ Json DebugRun::state(const std::string& since, int job, bool running)
     std::string body;
     if (running && run.port > 0 && localRequest(run.port, "GET", "/state?since=" + (since.empty() ? std::string("0") : since) + "&t=" + run.token, "", 15, status, body) &&
         status == 200 && parseObject(body, out)) {
-        if (out["state"].asString() != "done") return named(out);
+        const std::string state = out["state"].asString();
+        if (state == "paused") snapshot(job);   // sa fenêtre fermée, un plantage : il peut ne plus rien dire
+        if (state != "done") return named(out);
     }
     // Il a fini : ses dernières valeurs sont dans le dossier de l'exécution.
     if (!running) {
-        if (!readFile(run.dir / "final.json", body) || !parseObject(body, out)) out = Json::object();
+        const auto read = [&](const char* file) { return readFile(run.dir / file, body) && parseObject(body, out); };
+        if (!read(kFinalFile) && !read(kPausedFile)) out = Json::object();
         out.set("state", "done");
         out.set("over", true);
         return named(out);
@@ -202,6 +207,8 @@ Json DebugRun::ask(const std::string& route, const std::string& body, int job)
     Json out = Json::object();
     int status = 0;
     std::string answer;
+    std::error_code ec;
+    if (route == "/do" && run.port > 0) fs::remove(run.dir / kPausedFile, ec);   // il repart : ce ne seront plus ses dernières valeurs
     if (run.port > 0 && localRequest(run.port, "POST", route + "?t=" + run.token, body, 10, status, answer) && parseObject(answer, out)) return out;
     out = Json::object();
     out.set("ok", false);
@@ -222,7 +229,7 @@ void DebugRun::snapshot(int job)
     std::string body;
     Json last;
     if (run.port == 0 || !localRequest(run.port, "GET", "/final?t=" + run.token, "", 2, status, body) || status != 200 || !parseObject(body, last)) return;
-    writeFile(run.dir / "final.json", body);
+    writeFile(run.dir / kPausedFile, body);
 }
 
 }  // namespace fl
