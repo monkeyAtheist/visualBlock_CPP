@@ -493,7 +493,7 @@ std::vector<std::string> macroEntryErrors(const Macro& m, const std::string& sta
                 vaSaid = true;
             } else if (pc.text == "__VA_OPT__") {
                 if (standardYear(standard) < 20 && !vaOptSaid) {
-                    out.push_back("« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ », dans son menu ou sur la page des macros)");
+                    out.push_back("« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ », dans ses options ou sur la page des macros)");
                     vaOptSaid = true;
                 }
                 if (k + 1 >= body.size() || body[k + 1].kind != Piece::Open) out.push_back("« __VA_OPT__ » est suivi de ce qu'il ajoute, entre parenthèses : __VA_OPT__(,)");
