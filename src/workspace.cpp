@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -2708,30 +2709,45 @@ bool matches(const std::string& pattern, const std::string& name, std::size_t p 
 }
 
 // Les fichiers qu'une option demande de copier à côté du programme : un fichier, un dossier et tout ce qu'il contient, ou un
-// motif dans un dossier (« lib/*.dll »).
-void addCopies(const fs::path& path, std::vector<std::pair<fs::path, std::string>>& copies, std::string& missing)
+// motif dans un dossier (« lib/*.dll »). Rend ce qui l'empêche, ou rien. outputs : les dossiers où la compilation écrit. Ils ne
+// se copient pas dans eux-mêmes : le dossier du projet, qui les contient, y grossirait à chaque compilation. walk : faux pour
+// savoir seulement si l'option va, sans parcourir un dossier.
+std::string addCopies(const fs::path& named, const std::vector<fs::path>& outputs, bool walk, std::vector<std::pair<fs::path, std::string>>& copies)
 {
+    const fs::path path = named.has_filename() ? named : named.parent_path();   // « notices/ » : le dossier « notices »
+    const std::string leaf = fromPath(path.filename()), wanted = "À copier à côté du programme, mais ";
+    const auto written = [&outputs](const fs::path& folder) {
+        std::error_code ignored;
+        return std::any_of(outputs.begin(), outputs.end(), [&](const fs::path& output) { return fs::equivalent(folder, output, ignored); });
+    };
     std::error_code ec;
-    const std::string leaf = fromPath(path.filename());
     if (fs::is_regular_file(path, ec)) {
         copies.push_back({path, leaf});
     } else if (fs::is_directory(path, ec)) {
-        for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
-            if (it->is_regular_file(ec)) copies.push_back({it->path(), leaf + "/" + fromPath(it->path().lexically_relative(path))});
+        if (leaf.empty()) return wanted + "c'est un disque entier : " + nativePath(path);
+        if (written(path)) return wanted + "c'est là que la compilation écrit : " + nativePath(path);
+        if (!walk) return std::string();
+        for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code entry;
+            if (it->is_directory(entry) && written(it->path())) it.disable_recursion_pending();
+            else if (it->is_regular_file(entry)) copies.push_back({it->path(), leaf + "/" + fromPath(it->path().lexically_relative(path))});
+        }
     } else {
         std::vector<fs::path> found;
         if (leaf.find_first_of("*?") != std::string::npos)
             for (const auto& entry : fs::directory_iterator(path.parent_path(), ec))
                 if (entry.is_regular_file(ec) && matches(toLowerAscii(leaf), toLowerAscii(fromPath(entry.path().filename())))) found.push_back(entry.path());
+        if (found.empty()) return wanted + "introuvable : " + nativePath(path);
         std::sort(found.begin(), found.end());
         for (const fs::path& file : found) copies.push_back({file, fromPath(file.filename())});
-        if (found.empty()) missing = nativePath(path);
     }
+    return std::string();
 }
 
 // Ce que les options du projet ajoutent à sa compilation : ses drapeaux, ses dossiers et ses bibliothèques, vus du dossier de
-// compilation ; ce qu'il faut copier, ses étapes. whole : le programme du projet, et non un VI exécuté seul.
-void applyOptions(const Project& project, bool whole, PreparedBuild& out)
+// compilation ; ce qu'il faut copier, ses étapes. whole : le programme du projet, et non un VI exécuté seul. walk : parcourir
+// les dossiers à copier, ou voir seulement s'ils sont là.
+void applyOptions(const Project& project, bool whole, bool walk, PreparedBuild& out)
 {
     const ProjectOptions& options = project.options;
     BuildRequest& request = out.request;
@@ -2796,11 +2812,24 @@ void applyOptions(const Project& project, bool whole, PreparedBuild& out)
     each("cflags", &CompileOptions::cflags, same);
     each("cxxflags", &CompileOptions::cxxflags, same);
     each("ldflags", &CompileOptions::ldflags, same);
+    std::vector<fs::path> outputs{request.buildDir, out.executable.parent_path()};
+    if (!options.copy.empty()) outputs.push_back(optionPath(project.dir, expandVariables(options.copy, out.variables)));
+    // Ce que le projet produit ne cède sa place à rien : une ancienne version, prise avec « lib/*.dll », partirait à la sienne.
+    const auto product = [&out](const std::pair<fs::path, std::string>& copy) {
+        const std::string top = copy.second.substr(0, copy.second.find('/'));
+        const std::string made = fromPath(out.executable.filename());
+        return (*exeSuffix() ? toLowerAscii(top) == toLowerAscii(made) : top == made) || (!out.header.empty() && top == fromPath(out.header.filename()));
+    };
+    std::vector<std::pair<fs::path, std::string>>& copies = out.generated.copies;
     at.key = "build.files";
     for (at.index = 0; at.index < static_cast<int>(options.files.size()); ++at.index) {
-        std::string missing;
-        addCopies(optionPath(project.dir, expand(options.files[static_cast<std::size_t>(at.index)])), out.generated.copies, missing);
-        if (!missing.empty()) note("À copier à côté du programme, mais introuvable : " + missing);
+        const std::size_t known = copies.size();
+        const std::string why = addCopies(optionPath(project.dir, expand(options.files[static_cast<std::size_t>(at.index)])), outputs, walk, copies);
+        if (!why.empty()) note(why);
+        const auto taken = std::find_if(copies.begin() + static_cast<std::ptrdiff_t>(known), copies.end(), product);
+        if (taken == copies.end()) continue;
+        note("Pas copié à côté du programme : « " + taken->second.substr(0, taken->second.find('/')) + " » est le nom de ce que le projet produit.");
+        copies.erase(std::remove_if(copies.begin() + static_cast<std::ptrdiff_t>(known), copies.end(), product), copies.end());
     }
     at.index = -1;
     out.before = options.before;
@@ -2874,11 +2903,11 @@ bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool
             out.request.includeDirs.push_back("../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder));
     for (const CodeFile& f : taken)
         if (f.compiled()) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
-    applyOptions(project, face.empty(), out);
+    applyOptions(project, face.empty(), true, out);
     return true;
 }
 
-void describeOptions(const Project& project, bool debug, PreparedBuild& out)
+void describeOptions(const Project& project, bool debug, PreparedBuild& out, bool walk)
 {
     out = PreparedBuild();
     out.generated.output = out.request.output = project.type;
@@ -2886,7 +2915,7 @@ void describeOptions(const Project& project, bool debug, PreparedBuild& out)
     out.request.buildDir = project.dir / "build";
     out.request.debug = debug;
     out.request.standard = project.standard;
-    applyOptions(project, true, out);
+    applyOptions(project, true, walk, out);
     std::string icon, why;
     if (project.type != "lib" && !project.options.icon.empty() && !readIcon(project, icon, why)) out.notes.push_back({"build.icon", -1, why});
 }
@@ -2990,16 +3019,20 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         }
         gone.push_back(entry.path());
     }
-    // Les fichiers copiés à côté du programme : retirés s'ils sont restés ceux d'origine.
+    // Les fichiers copiés à côté du programme, dans un mode ou dans l'autre : retirés s'ils sont restés ceux d'origine.
     std::vector<std::pair<fs::path, std::string>> copies;
-    std::string missing;
-    for (const std::string& file : project.options.files) addCopies(optionPath(project.dir, expandVariables(file, {})), copies, missing);
+    for (const bool debug : {false, true}) {
+        PreparedBuild described;
+        describeOptions(project, debug, described, true);
+        copies.insert(copies.end(), described.generated.copies.begin(), described.generated.copies.end());
+    }
     for (const auto& entry : fs::directory_iterator(project.dir / kDllDir, ec))
         if (entry.is_regular_file(ec)) copies.push_back({entry.path(), fromPath(entry.path().filename())});
     std::set<std::string> copied;
     for (const auto& copy : copies) {
         const fs::path target = bin / toPath(copy.second);
-        if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == fs::file_size(copy.first, ec) && fs::last_write_time(target, ec) == fs::last_write_time(copy.first, ec))
+        if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == fs::file_size(copy.first, ec) && fs::last_write_time(target, ec) == fs::last_write_time(copy.first, ec) &&
+            !fs::equivalent(target, copy.first, ec))   // l'original, posé là par l'utilisateur, n'est pas une copie
             copied.insert(copy.second);
     }
     const auto produced = [&names](const std::string& file) {
@@ -3014,7 +3047,7 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
     std::vector<fs::path> folders{bin};
     for (fs::recursive_directory_iterator it(bin, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = fromPath(it->path().lexically_relative(bin));
-        if (it->is_directory(ec)) folders.push_back(it->path());
+        if (it->is_directory(ec) && !it->is_symlink(ec)) folders.push_back(it->path());
         else if (copied.count(name) || (it.depth() == 0 && produced(name))) gone.push_back(it->path());
         else kept.push_back(name);
     }

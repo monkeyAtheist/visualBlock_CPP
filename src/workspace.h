@@ -244,8 +244,9 @@ struct PreparedBuild {
 bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
                    const std::string& face = std::string(), bool ihm = true);
 // Ce que ses options en disent à elles seules, sans générer son code : le fichier produit, ce qui manque (notes), de quoi
-// dire ce qu'« Exécuter » lancerait (planRun). Un projet qui a des erreurs le dit aussi.
-void describeOptions(const Project& project, bool debug, PreparedBuild& out);
+// dire ce qu'« Exécuter » lancerait (planRun). Un projet qui a des erreurs le dit aussi. walk : parcourir les dossiers à copier
+// à côté du programme (out.generated.copies) ; sinon, voir seulement s'ils sont là.
+void describeOptions(const Project& project, bool debug, PreparedBuild& out, bool walk = false);
 
 // La prépare : la même, puis le code généré est écrit dans <projet>/build/gen (en retirant les fichiers périmés), avec ce qui
 // se copie à côté du programme.

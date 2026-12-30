@@ -70,7 +70,7 @@ def test_ecrire_et_relire(tmp_path):
         def options():
             return next(p for p in srv.get("/api/state")[1]["projects"] if p["name"] == "Reglages")["options"]
         assert options() == {}
-        pose(run__args="--gain 2", build__defines=["-DBANC=1", " BANC=1 ", "", "SIMULE"], build__debug__optimize="g", build__includes=['"vendor\\include"'])
+        pose(run__args="--gain 2", build__defines=["-DBANC=1", " BANC=1 ", "", "SIMULE"], build__debug__optimize="g", build__includes=['"vendor\\include\\"'])
         assert lu(d) == {**avant, "format": 3, "build": {"defines": ["BANC=1", "SIMULE"], "includes": ["vendor/include"], "debug": {"optimize": "g"}},
                          "run": {"args": "--gain 2"}}
         assert list(lu(d)["build"]) == ["defines", "includes", "debug"] and options() == {"build": lu(d)["build"], "run": {"args": "--gain 2"}}
@@ -281,6 +281,51 @@ def test_nom_copie_et_fichiers_a_cote(tmp_path):
     assert code_ == 0 and "À copier à côté du programme, mais introuvable" in out, out
 
 
+def test_un_dossier_a_copier(tmp_path):
+    """Un dossier à copier à côté du programme garde son nom, qu'il soit écrit avec ou sans barre à la fin : « notices/ » ne part pas
+    à la racine du disque. Celui du projet se copie sans ce que la compilation écrit, qui y grossirait à chaque fois. Un disque
+    entier, ou le dossier du programme, se refuse. « Nettoyer » retrouve ces copies, celle que nomme une variable de Filaire
+    comprise, et laisse un fichier que l'on a posé soi-même à côté du programme, même s'il est nommé dans les options.
+    Un fichier du nom de ce que le projet produit ne prend sa place ni à côté, ni là où le résultat se livre."""
+    d = programme(tmp_path, nom="Dossiers", build={"name": "banc", "files": ["notices/", ".", "%FILAIRE_PROJET%/notices/a.txt"], "copy": "livraison"})
+    os.makedirs(os.path.join(d, "notices", "fr"))
+    ecrit(os.path.join(d, "notices", "fr", "lisez-moi.txt"), "à lire")
+
+    def contenu(*racine):
+        racine = os.path.join(d, *racine)
+        return sorted(os.path.relpath(os.path.join(r, f), racine) for r, _, fs in os.walk(racine) for f in fs)
+    notices = ["notices/a.txt", "notices/fr/lisez-moi.txt"]
+    for tour in range(3):
+        ecrit(os.path.join(d, "notices", "a.txt"), "a" * (tour + 1))       # quelque chose change : il y a de quoi recopier
+        code_, out = cli("build", d)
+        assert code_ == 0 and "À copier" not in out, out
+        attendus = sorted(["a.txt", "banc", *notices, *("Dossiers/" + f for f in ["Main.vi.json", "project.json", *notices])])
+        assert contenu("build", "bin") == attendus and contenu("livraison") == attendus, tour
+    code_, out = cli("clean", d)
+    assert code_ == 0 and not os.path.exists(os.path.join(d, "build")), out
+
+    regle(d, build={"files": ["/", "build/bin/", "build/bin/reglages.ini"]})
+    os.makedirs(os.path.join(d, "build", "bin"))
+    ecrit(os.path.join(d, "build", "bin", "reglages.ini"), "à moi")
+    code_, out = cli("build", d)
+    dits = [x for x in out.splitlines() if "À copier" in x]
+    assert code_ == 0 and len(dits) == 2 and "mais c'est un disque entier : /" in dits[0] and "mais c'est là que la compilation écrit : " + os.path.join(d, "build", "bin") in dits[1], out
+    assert contenu("build", "bin") == ["Dossiers", "reglages.ini"]
+    code_, out = cli("clean", d)
+    assert code_ == 0 and contenu("build") == ["bin/reglages.ini"], out
+
+    regle(d, build={"name": "banc", "files": ["ancien/*"], "copy": "livre"})
+    os.makedirs(os.path.join(d, "ancien"))
+    ecrit(os.path.join(d, "ancien", "banc"), "une ancienne version")
+    ecrit(os.path.join(d, "ancien", "cal.txt"), "1")
+    for attendu in ("Pas copié à côté du programme : « banc » est le nom de ce que le projet produit.", "Déjà compilé"):
+        code_, out = cli("build", d)
+        assert code_ == 0 and attendu in out, out
+        assert contenu("livre") == ["banc", "cal.txt"]
+        for racine in ("build/bin", "livre"):
+            assert subprocess.run([os.path.join(d, racine, "banc")], capture_output=True, text=True).stdout == "bonjour\n"
+
+
 def test_nettoyer(tmp_path):
     """« Nettoyer » retire ce que les compilations ont mis dans build/, l'ancien nom compris, et rien d'autre."""
     with Server() as srv:
@@ -429,8 +474,10 @@ def test_cmake_dit_les_memes(tmp_path):
     d = programme(tmp_path, '#include "calcul.h"\nstd::printf("%d %d\\n", calcul(BANC), TRACE);', standard="c++20")
     bibliotheque(d)
     ecrit(os.path.join(d, "a.txt"), "a")
+    os.makedirs(os.path.join(d, "notices"))
+    ecrit(os.path.join(d, "notices", "n.txt"), "n")
     regle(d, build={"name": "calculette", "warnings": "extra", "defines": ["BANC=4"], "includes": ["vendor/include"], "libdirs": ["vendor/lib"], "libs": ["calcul"],
-                    "cxxflags": ["-fno-rtti"], "ldflags": ["-Wl,-z,now"], "copy": "livre", "files": ["a.txt"], "before": ["true"],
+                    "cxxflags": ["-fno-rtti"], "ldflags": ["-Wl,-z,now"], "copy": "livre", "files": ["a.txt", "notices/"], "before": ["true"],
                     "debug": {"defines": ["TRACE=1"], "optimize": "g"}, "release": {"defines": ["TRACE=0"], "libs": ["m"]}})
     assert cli("gen", d)[0] == 0
     for mode, dit in (("Debug", "8 1\n"), ("Release", "8 0\n")):
@@ -440,7 +487,7 @@ def test_cmake_dit_les_memes(tmp_path):
             assert r.returncode == 0, r.stdout + r.stderr
         assert "-fno-rtti" in r.stdout and "-Wextra" in r.stdout and ("-Og" in r.stdout) == (mode == "Debug"), r.stdout
         assert subprocess.run([os.path.join(fait, "calculette")], capture_output=True, text=True).stdout == dit
-        assert os.path.exists(os.path.join(fait, "a.txt"))
+        assert os.path.exists(os.path.join(fait, "a.txt")) and os.path.exists(os.path.join(fait, "notices", "n.txt"))
         assert subprocess.run([os.path.join(d, "livre", "calculette")], capture_output=True, text=True).stdout == dit
 
 

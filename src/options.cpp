@@ -119,6 +119,8 @@ std::string tidyPath(std::string path)
     path = trim(path);
     if (path.size() >= 2 && path.front() == '"' && path.back() == '"') path = trim(path.substr(1, path.size() - 2));
     if (!standsAlone(path)) std::replace(path.begin(), path.end(), '\\', '/');
+    // « notices/ » est le dossier « notices » ; « / » et « C:\ » gardent leur barre.
+    while (path.size() > 1 && (path.back() == '/' || path.back() == '\\') && path[path.size() - 2] != ':') path.pop_back();
     return path;
 }
 
