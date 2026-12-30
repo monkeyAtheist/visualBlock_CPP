@@ -129,11 +129,12 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
 
 **Vérifié sous Linux** (g++ 13.3, clang++ 18.1, Chromium), le 30 décembre :
 
-- le programme, au plus près : `tests/test_debogage_transport.py`, 37 essais sur des VI écrits à la main — s'arrêter, avancer,
+- le programme, au plus près : `tests/test_debogage_transport.py`, 38 essais sur des VI écrits à la main — s'arrêter, avancer,
   lire, plusieurs tâches, quatre fils sous TSan ;
 - le code généré : les 57 exemples et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
-  avertissement ; les suites du cœur rejouées avec tous leurs programmes mis en débogage se comportent de même ;
-- l'outil : `tests/test_debogage.py`, 33 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
+  avertissement ; chacun des 1 937 fils de leurs diagrammes est suivi ; les suites du cœur rejouées avec tous leurs
+  programmes mis en débogage se comportent de même ;
+- l'outil : `tests/test_debogage.py`, 34 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
   DLL et une bibliothèque statique chargées par un programme en C ;
 - l'éditeur : `tests/test_ui_debogage.py`, 32 essais ; les deux thèmes, regardés ;
 - une fenêtre de bureau (SDL3), sur un écran virtuel, par un script à part : elle répond pendant l'arrêt, et fermée alors, les
@@ -144,5 +145,5 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
 **Vérifié sous Wine** (MinGW-w64 croisé, GCC 13) : le banc du programme débogué, sauf TSan, puis l'outil de Windows, d'un
 point d'arrêt posé dans un workspace au nom accentué jusqu'à « Arrêter ».
 
-**Pas vérifié** : un vrai Windows ; Edge, touche F11 comprise ; MSVC ; un antivirus qui retiendrait la liaison locale entre l'outil et le programme (c'est celle
-de la face-avant d'un VI, qui marche déjà ainsi).
+**Pas vérifié** : un vrai Windows ; Edge, touche F11 comprise ; MSVC ; un antivirus qui retiendrait la liaison locale entre
+l'outil et le programme (c'est celle de la face-avant d'un VI, qui marche déjà ainsi).

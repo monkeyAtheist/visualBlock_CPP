@@ -165,8 +165,8 @@ on('state', () => {
 //   project   son projet
 //   state     'starting' (il se compile), 'running', 'pausing', 'paused', 'done'
 //   why       pourquoi il attend : 'break', 'pause', 'step'
-//   threads   [{ id, stopped, from, calls: [{ vi, node, wire, turns }] }], quand il attend ; from : { vi, node, i }, la
-//             structure qui l'a lancé, et le « i » de son tour quand c'est une boucle
+//   threads   [{ id, stopped, from, calls: [{ vi, node, wire, turns }] }], quand il attend ; from : { vi, node, i, name }, la
+//             structure qui l'a lancé : le « i » de son tour quand c'est une boucle, le nom d'une tâche qui en a un
 //   at        { thread, level } : l'appel que l'éditeur montre, dans l'un d'eux
 //   probes    [{ vi, wire, got }] ; error, { vi, node } : le bloc d'où part une erreur que rien n'a rattrapée
 //   vis       quand il a fini : { vi: { fil: got } }, les dernières valeurs de ses fils
@@ -340,8 +340,7 @@ export function staleNote(doc, wire, got) {
   // Le tour en cours, dans la plus intérieure des boucles ou des tâches qui entourent le fil et où l'appel se trouve.
   let scope = wiresNamed(doc, wire)[0]?.owner;
   while (scope && !(scope.id in at.call.turns)) scope = doc.entry(scope.id)?.owner;
-  const now = at.call.turns[scope?.id || ''];
-  if (now === undefined || got.turn >= now) return '';
+  if (got.turn >= at.call.turns[scope?.id || '']) return '';
   if (got.turn < at.call.turns['']) return 'valeur d\'un appel précédent';
   return isParallel(scope) ? 'valeur d\'un autre tour' : 'valeur d\'un tour précédent';
 }

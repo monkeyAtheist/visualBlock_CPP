@@ -10,6 +10,7 @@ tests/test_ui_debogage.py, qui prend ici ses projets.
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -111,16 +112,16 @@ def des_tours(root, nom="Tours"):
 
 
 def deux_appels(root, nom="DeuxAppels"):
-    """Deux tâches appellent le même VI en même temps : « Patienter » attend trois secondes dans l'une, le dixième de ce temps
-    dans l'autre, puis affiche combien. « Jamais » n'est appelé par personne."""
+    """Deux tâches appellent le même VI en même temps : « Patienter » attend trois secondes dans l'une, « Lente », le dixième de
+    ce temps dans l'autre, sans nom, puis affiche combien. « Jamais » n'est appelé par personne."""
     patienter = ([rd("n1", "v1", 40, 60), node("n2", "time.wait", 200, 40), show("n3", 380, 180)],
                  [wire(1, ("n1", "out"), ("n2", "ms")), wire(2, ("n1", "out"), ("n3", "x"))], [var("v1", "ms", "i32", "in")])
 
-    def tache(nid, y, ms):
+    def tache(nid, y, ms, **props):
         return struct(nid, "task", 100, y, 300, 150, frames=[([
             const(nid + "a", "i32", ms, 40, 50), node(nid + "b", "subvi", 140, 50, vi="Patienter"),
-        ], [wire(nid + "1", (nid + "a", "out"), (nid + "b", "v1"))])])
-    return projet(root, {"Main": ([tache("n1", 40, 3000), tache("n2", 240, 300)], [], []), "Patienter": patienter, "Jamais": doubler()}, nom=nom)
+        ], [wire(nid + "1", (nid + "a", "out"), (nid + "b", "v1"))])], **props)
+    return projet(root, {"Main": ([tache("n1", 40, 3000, name="Lente"), tache("n2", 240, 300)], [], []), "Patienter": patienter, "Jamais": doubler()}, nom=nom)
 
 
 def des_cadres(root, nom="Cadres"):
@@ -268,6 +269,34 @@ def test_le_code_garde_ses_lignes(tmp_path):
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         trouve = [e for liste in pool.map(un, EXEMPLES) for e in liste]
     assert not trouve, "\n".join(trouve[:20])
+
+
+def les_fils(graphe, structure=None):
+    """Les fils d'un diagramme et de ses cadres, chacun nommé par la broche d'où il part : « n4.out », « n5:i » vue de dedans."""
+    noms = {(":" if bloc == structure else ".").join((bloc, broche)) for bloc, broche in (fil["from"] for fil in graphe["wires"])}
+    return noms.union(*(les_fils(cadre, bloc["id"]) for bloc in graphe["nodes"] for cadre in bloc.get("frames", [])))
+
+
+def test_chaque_fil_est_suivi(tmp_path):
+    """Dans les exemples et les projets d'ici, le code de chaque VI garde la valeur de chaque fil de son diagramme, et de rien
+    d'autre : une broche sans fil n'a personne pour la lire."""
+    for exemple in EXEMPLES:
+        shutil.copytree(os.path.join(ROOT, "examples", exemple), tmp_path / exemple, ignore=shutil.ignore_patterns("build"))
+    ici = [os.path.basename(faire(tmp_path)) for faire in (banc, des_tours, des_cadres, des_carres, sans_fin)]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        codes = dict(zip(EXEMPLES + ici, pool.map(lambda nom: generes(str(tmp_path / nom), "--debug"), EXEMPLES + ici)))
+    compares = 0
+    for nom, fichiers in codes.items():
+        suivis = {}                           # un VI que le programme n'appelle pas n'y est pas ; un VI générique, une fois par type
+        for texte in (fichiers[fichier] for fichier in fichiers if fichier != "fl_debug.h"):
+            for vi, fils in re.findall(r'fl::dbg::unit\("([^"]*)", \{[^}]*\}, \{([^}]*)\}\)', texte):
+                suivis.setdefault(vi, set()).update(re.findall('"([^"]+)"', fils))
+        for vi, fils in suivis.items():
+            dossier = tmp_path.joinpath(nom, *(["classes", vi.split(":")[0]] if ":" in vi else []))
+            with open(dossier / (vi.split(":")[-1] + ".vi.json"), encoding="utf-8") as f:
+                assert fils == les_fils(json.load(f)["diagram"]), (nom, vi)
+            compares += len(fils)
+    assert compares > 1500
 
 
 def test_une_expression_sur_deux_lignes(tmp_path):
@@ -587,10 +616,11 @@ def test_une_boucle_parallele(outil):
     dbg = Debogueur(outil, "Carres")
     dbg.reperes([{"vi": "Main", "node": "m1"}])
     dbg.lance()
-    st = dbg.attend("paused")
-    while sum(t["stopped"] for t in st["threads"]) < 8:
-        st = dbg.attend("paused", 10)                     # les autres tours finissent leur attente
+    st, limite = dbg.attend("paused"), time.time() + 20
+    while sum(t["stopped"] for t in st["threads"]) < 8 and time.time() < limite:
+        st = dbg.attend("paused")                         # les autres tours finissent leur attente
     tours = [t for t in st["threads"] if t["stopped"]]
+    assert len(tours) == 8, st
     assert all([c["node"] for c in t["calls"]] == ["m1"] for t in tours)
     lances = {t["id"]: t["from"] for t in tours if "from" in t}
     assert [(f["vi"], f["node"]) for f in lances.values()] == [("Main", "f1")] * 7

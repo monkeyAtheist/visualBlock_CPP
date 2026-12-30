@@ -298,7 +298,7 @@ struct Values {
     std::mutex mu;
     Slot* const slots;
     const Values* over = nullptr;   // celles de ce qui l'a lancé ; nul : un appel
-    std::uint64_t since = 0;        // le numéro de l'appel, ou de ce corps
+    std::uint64_t since = 0;        // et alors le numéro de ce corps
 };
 
 // Un VI compilé : ses blocs, ses fils — chacun désigné par ce qui le remplit, « n1.out », ou « n5:i » pour ce qu'une
@@ -359,7 +359,7 @@ public:
     {
         if (on()) enter(nullptr, -1);
     }
-    Frame(Frame& parent, int node) : unit_(parent.unit_)
+    Frame(Frame& parent, int node, const char* name = nullptr) : unit_(parent.unit_), name_(name)
     {
         if (parent.thread_) enter(&parent, node);
     }
@@ -430,6 +430,7 @@ private:
     void halt(int node, int wire);
 
     Unit& unit_;
+    const char* const name_ = nullptr;     // celui d'une tâche, si elle en a un
     Thread* thread_ = nullptr;             // nul : on ne débogue pas
     Values* values_ = nullptr;
     Frame* up_ = nullptr;                  // l'appelant, dans le même fil d'exécution

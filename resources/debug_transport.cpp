@@ -664,9 +664,7 @@ struct Session {
         Unit* unit = nullptr;
         for (Unit* u : units)
             if (u->vi == vi && (!unit || u->last.load() > unit->last.load())) unit = u;
-        if (unit) return valueJson(*unit, nullptr, wire, unknown);
-        unknown = false;          // ce VI n'a pas encore été appelé
-        return "{\"n\":0}";
+        return unit ? valueJson(*unit, nullptr, wire, unknown) : "{\"n\":0}";   // ce VI n'a pas encore été appelé
     }
 
     // Les valeurs du dernier appel d'un VI, en cours ou fini. À appeler sous u.mu, comme ce qui suit.
@@ -818,6 +816,10 @@ struct Session {
             bool unknown = false;
             const std::string turn = valueJson(u, root->values_, structure + ":i", unknown);
             if (!unknown) out += ",\"i\":" + turn;
+            if (root->name_) {
+                out += ",\"name\":";
+                quote(out, root->name_);
+            }
             out += '}';
         }
         out += ",\"calls\":[";
@@ -1246,7 +1248,6 @@ void Frame::enter(Frame* parent, int node)
             values_ = unit_.idle.back();
             unit_.idle.pop_back();
         }
-        values_->since = call_;
         unit_.active.push_back(values_);
     }
     turn_ = base_;

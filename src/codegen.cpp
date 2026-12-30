@@ -1905,14 +1905,14 @@ private:
         const bool apart = info.kind == NodeKind::Task || (info.kind == NodeKind::For && isParallel(*info.node));
         if (apart) {
             tapFrames_.push_back(here + "_" + id);
-            tap("fl::dbg::Frame " + tapFrames_.back() + "(" + here + ", " + tapNode(owner) + ");");
+            const std::string name = taskName(*info.node);
+            tap("fl::dbg::Frame " + tapFrames_.back() + "(" + here + ", " + tapNode(owner) + (name.empty() ? "" : ", " + cppStringLiteral(name)) + ");");
         } else if (loop) {
             tap("fl::dbg::Turn fl_in_" + id + "(" + here + ", " + tapNode(owner) + ");");
         } else {
             tap("fl::dbg::Scope fl_in_" + id + "(" + here + ");");
         }
-        for (const std::string& pin : wiredFrom(d, owner))
-            if (info.innerUsed.count(pin)) tapValue(owner + ":" + pin);
+        for (const std::string& pin : wiredFrom(d, owner)) tapValue(owner + ":" + pin);
         return apart;
     }
 
@@ -1932,9 +1932,7 @@ private:
     {
         const auto where = frameOf_.find(id);
         if (!debug_ || where == frameOf_.end()) return;
-        const std::set<std::string>& used = va_.nodes.at(id).usedOut;
-        for (const std::string& pin : wiredFrom(*where->second, id))
-            if (used.count(pin)) tapValue(id + "." + pin);
+        for (const std::string& pin : wiredFrom(*where->second, id)) tapValue(id + "." + pin);
     }
 
     // Le débogage nomme-t-il cet identifiant, depuis ce point du corps ?
@@ -1978,7 +1976,6 @@ public:
             const std::size_t first = line.find_first_not_of(' ');
             if (waiting.empty()) woven += line;
             else if (first == std::string::npos) woven += indent + waiting;
-            else if (line[first] == '#') woven += indent + waiting + "\n" + line;   // une directive est seule sur sa ligne
             else woven += line.substr(0, first) + waiting + " " + line.substr(first);
             woven += '\n';
             waiting.clear();

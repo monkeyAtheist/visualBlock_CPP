@@ -4,9 +4,8 @@
 
 import { h } from './util.js';
 import { heldIn } from './held.js';
-import { S, on, isDoc, activeDoc, activeProject, shownProject } from './store.js';
+import { S, on, activeDoc, activeProject, shownProject } from './store.js';
 import { typeLabel } from './types.js';
-import { taskName } from './structures.js';
 import { icon } from './icons.js';
 import { barButton } from './bar.js';
 import { addDockTab, openDockTab } from './dock.js';
@@ -216,12 +215,8 @@ function probesPart(project, probes) {
     rows.length ? rows : [h('p', { class: 'dbg-none' }, 'Clic droit sur un fil : « Poser une sonde ».')]);
 }
 
-// Ce qui a lancé un fil d'exécution : « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition » si elle a un nom.
-function threadName(project, from) {
-  if (from?.i?.n) return `Tour i = ${from.i.v}`;
-  const name = from && taskName(S.tabs.find((d) => isDoc(d) && d.project === project && d.name === from.vi)?.node(from.node));
-  return name && `Tâche ${name}`;
-}
+// Ce qu'un fil d'exécution déroule : « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition », ou « Tâche 2 », sans nom.
+const threadName = (from, rank) => (from?.i?.n ? `Tour i = ${from.i.v}` : `Tâche ${from?.name || rank}`);
 
 function callsPart(run) {
   const body = [];
@@ -230,7 +225,7 @@ function callsPart(run) {
   if (run?.state === 'paused') {
     const several = run.threads.length > 1;
     run.threads.forEach((t, k) => {
-      if (several) body.push(h('div', { class: 'dbg-thread' }, k ? threadName(run.project, t.from) || `Tâche ${k}` : 'Principal', t.stopped ? '' : h('small', {}, 'dans un bloc')));
+      if (several) body.push(h('div', { class: 'dbg-thread' }, k ? threadName(t.from, k) : 'Principal', t.stopped ? '' : h('small', {}, 'dans un bloc')));
       for (let level = t.calls.length - 1; level >= 0; level--) {
         const call = t.calls[level];
         const chosen = run.at?.thread === t.id && run.at.level === level;

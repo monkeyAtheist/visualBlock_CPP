@@ -735,21 +735,41 @@ def test_une_tache_finit_son_bloc(app):  # noqa: F811
 
 def test_le_meme_vi_dans_deux_taches(app):  # noqa: F811
     """Deux tâches sont dans le même VI, l'une arrêtée, l'autre encore dans un bloc qui dure : la valeur d'un fil est celle de
-    l'appel que l'on regarde. À la fin, un fil d'un VI que personne n'a appelé n'a aucune valeur."""
+    l'appel que l'on regarde, sous la souris et sous la sonde, et le reste quand l'autre tâche s'arrête à son tour. À la fin,
+    un fil d'un VI que personne n'a appelé n'a aucune valeur."""
     srv, page = app
     ouvre(srv, page, deux_appels, vi="Patienter")
+    menu_du_fil(page, "w2", "Poser une sonde")
     menu_du_bloc(page, "n3", "Poser un point d'arrêt")
+    sonde = page.locator(".dbg-probe .dbg-val")
     arrete(page, "F5")
     assert ici(page) == [["other", "n2"], ["now", "n3"]]
     appels = page.locator("#pane-debug .dbg-row.call").filter(has=page.locator("b", has_text="Patienter"))
     arretee = [a.get_attribute("aria-current") for a in appels.all()].index("true")
+    noms = page.locator("#pane-debug .dbg-thread")                              # « Lente », même si le VI qui la lance est fermé
+    expect(noms.nth(2 - arretee)).to_have_text("Tâche Lentedans un bloc")
+    expect(noms.nth(1 + arretee)).to_have_text(f"Tâche {1 + arretee}")
     for rang, ms in ((1 - arretee, "3000"), (arretee, "300"), (1 - arretee, "3000")):
         appels.nth(rang).click()
         expect(survole(page, "w2").locator(".dbg-value")).to_have_text(ms)
+        expect(sonde).to_have_text(ms)
+    expect(page.locator("#pane-debug .dbg-thread small")).to_have_count(1)         # l'attente finie, elle s'est arrêtée aussi
+    page.wait_for_timeout(200)
+    expect(sonde).to_have_text("3000")
+    # La valeur d'un appel que l'on ne regarde plus, si elle tarde, ne remplace pas celle de l'autre.
+    tenus = []
+    page.route("**/api/debug/value*", lambda r: tenus.append(r) if not tenus else r.continue_())
+    page.mouse.move(3, 3)
+    appels.nth(arretee).click()
+    appels.nth(1 - arretee).click()
+    page.wait_for_timeout(200)
+    tenus[0].continue_()
+    page.wait_for_timeout(200)
+    expect(sonde).to_have_text("3000")
     arrete(page, "F8")
     page.keyboard.press("F8")
     fini(page)
-    expect(survole(page, "w2").locator(".dbg-value")).to_have_text("3000")
+    expect(survole(page, "w2").locator(".dbg-value")).to_have_text(re.compile("^3000?$"))         # du dernier appel qui a fini
     open_vi(page, "Jamais", "DeuxAppels")
     expect(survole(page, "w3").locator(".dbg-tip-foot")).to_have_text("aucune valeur")
 

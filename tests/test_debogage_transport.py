@@ -524,11 +524,11 @@ def test_tous_s_arretent(lance):
     st = p.attend()
     assert p.ou(st) == [("Tâches", "n2")]
     tache = next(t for t in st["threads"] if t["id"] == st["thread"])
-    assert tache["from"] == {"vi": "Tâches", "node": "n1"}
+    assert tache["from"] == {"vi": "Tâches", "node": "n1", "name": "Mesure"}
     limite = time.time() + 10
     while time.time() < limite:   # l'autre tâche s'arrête à son tour ; le premier fil, lui, attend leur fin dans son bloc
         st = p.etat("")
-        autre = [t for t in st["threads"] if t.get("from", {}).get("node") == "n3"]
+        autre = [t for t in st["threads"] if t.get("from") == {"vi": "Tâches", "node": "n3"}]
         if autre and autre[0]["stopped"]:
             break
         time.sleep(0.01)
@@ -618,6 +618,21 @@ def test_boucle_parallele(lance):
     assert p.ou() == [("Tâches", "n7")]
     assert [(p.valeur("Tâches", fil)["got"]["v"], p.valeur("Tâches", fil)["got"]["n"]) for fil in ("n5:i", "n6.out")] == [(5, 6), ("25", 6)]
     assert p.valeur("Tâches", "n2.out")["got"]["v"] == 3 and p.valeur("Tâches", "n2.out")["got"]["n"] == 4       # d'une tâche finie
+    p.fais("continue")
+    assert p.fin()[0] == 0
+
+
+def test_le_tour_d_a_cote(lance):
+    """L'avant-dernier tour attend, le dernier l'a dépassé : vue de l'avant-dernier, la valeur que le dernier a mise dans un fil
+    compte comme d'avant lui, et non comme la sienne."""
+    p = lance("taches", marques=[("W", "Tâches", "n6.out")])
+    while (st := p.attend()) and p.valeur("Tâches", "n5:i")["got"]["v"] != 5:
+        p.fais("continue")
+    autre = next(t for t in st["threads"] if t["id"] != st["thread"] and t["calls"][-1]["node"] == "n6")
+    assert not autre["stopped"]
+    i, carre = (p.valeur("Tâches", fil, autre["id"], len(autre["calls"]) - 1)["got"] for fil in ("n5:i", "n6.out"))
+    assert (i["v"], carre["v"]) == (4, "25") and carre["turn"] < i["turn"]
+    p.marque([])
     p.fais("continue")
     assert p.fin()[0] == 0
 

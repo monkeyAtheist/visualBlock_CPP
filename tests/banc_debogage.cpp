@@ -246,7 +246,7 @@ static void Taches()
     std::atomic<bool> premiere{false}, seconde{false}, finie{false};
     fl_dbg.out(4, 12); fl_dbg.at(0);
     std::thread a([&] {
-        fl::dbg::Frame fl_dbg_n1(fl_dbg, 0);
+        fl::dbg::Frame fl_dbg_n1(fl_dbg, 0, "Mesure");
         premiere = true;
         while (!seconde) dors(1);
         for (int k = 0; k < 4; ++k) {
