@@ -643,6 +643,7 @@ LineKind classifyMsvc(std::string& text)
 
 // Ce que l'éditeur de liens de g++ écrit devant son message : « C:/…/code/main.cpp:5: » ou « …/code/main.cpp:5:(.text+0xe): »
 // quand l'objet a ses lignes (Débogage), « main.cpp:(.text+0x9): » sinon — le nom de la source, sans son dossier ni sa ligne.
+// Celui de MinGW-w64 met l'objet devant : « ld.exe: obj/release/code_main.o:main.cpp:(.text+0x9): ».
 SourceRef linkerLocation(std::string before)
 {
     SourceRef ref;
@@ -664,6 +665,7 @@ SourceRef linkerLocation(std::string before)
     }
     // « /usr/bin/ld: main.cpp » : le nom de l'éditeur de liens le précède.
     if (const std::size_t tool = before.rfind(": "); tool != std::string::npos) before = before.substr(tool + 2);
+    if (const std::size_t object = before.find(".o:"); object != std::string::npos) before = before.substr(object + 3);
     ref.file = before;
     return ref;
 }
