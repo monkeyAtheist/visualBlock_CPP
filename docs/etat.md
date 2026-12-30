@@ -2064,10 +2064,12 @@ tableur et l'arbre ne disent pas encore au diagramme ». `docs/face-avant.md` ga
 - **un exemple**, `DemoCases` : le relevé de cinq cotes, dont une mesure tapée ne fait contrôler que sa ligne ; un arbre
   de pièces, dont les cotes ne sont lues qu'à la première ouverture.
 
-Deux défauts trouvés en le faisant, plus anciens que lui, et corrigés. La case choisie d'un tableur se perdait quand un
-nœud « Propriétés » lui écrivait un réglage : son dessin refait repartait sans elle. Et, dans l'éditeur, une
-bibliothèque qui s'enregistrait pendant qu'on était revenu au diagramme fermait la case où l'on tapait une valeur, et
-lâchait le bloc qu'on tirait ; c'est ce qui faisait échouer parfois `tests/test_ui_dll.py`.
+Trois défauts trouvés en le faisant, plus anciens que lui, et corrigés. La case choisie d'un tableur se perdait quand un
+nœud « Propriétés » lui écrivait un réglage : son dessin refait repartait sans elle. Dans l'éditeur, une bibliothèque
+qui s'enregistrait pendant qu'on était revenu au diagramme fermait la case où l'on tapait une valeur, et lâchait le bloc
+qu'on tirait ; c'est ce qui faisait échouer parfois `tests/test_ui_dll.py`. Et l'instant d'un événement, calculé au
+moment où le diagramme le prend, pouvait être d'une milliseconde trop grand, et différer d'une case à l'autre d'un même
+collage : il se compte maintenant depuis le départ du compteur.
 
 Vérifié : 54 fautes posées une à une — 24 dans la page, 17 dans l'éditeur, 13 dans la fenêtre de bureau —, toutes vues,
 deux d'entre elles après avoir complété les essais. Un même scénario de 84 gestes, joué dans la page et dans la fenêtre
@@ -2081,7 +2083,10 @@ format de onze autres : 859 essais, 858 passent. Le dernier, une fenêtre de bur
 après certains autres essais : ce Windows gardait l'écran de la première commande qui l'avait fait démarrer, et celle-ci
 n'en avait pas. L'essai le fait maintenant repartir, et passe dans l'ordre qui échouait. Le C++ que Filaire écrit pour
 les 55 exemples d'avant ne change pas, à part les fichiers du runtime copiés à côté. Sous Wine, avec MinGW-w64 :
-`DemoCases` joué comme par sa page. L'exemple a été regardé en clair et en sombre. `tools/controles.sh` : sans remarque.
+`DemoCases` joué comme par sa page. L'exemple a été regardé en clair et en sombre. L'instant des événements, corrigé
+après ces passes, a son essai, mille cases collées d'un geste : il échoue cinq fois sur cinq avec l'ancien calcul. Les
+suites qui se servent de ces événements, rejouées avec le nouveau, 342 essais, sous Linux, sous Wine et dans une fenêtre
+de bureau : tous passent. `tools/controles.sh` : sans remarque.
 
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox ; un écran tactile ; une passe complète des 219 suites
 (`tools/verifier.sh`).

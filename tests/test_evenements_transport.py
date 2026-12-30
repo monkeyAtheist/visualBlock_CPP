@@ -624,6 +624,8 @@ def verifie_beaucoup_de_cases(lance):
     i = lance("--cases", env=VITE)
     assert geste(i, "v2", "cell", at=[[k, 0, "a"] for k in range(1000)]) == {"ok": True}
     assert i.attend_evenements(1000, prefixe="case ")[-1] == "case 8 consigne case changée 999,0 «a» 1.5"
+    # Pris l'un après l'autre, ils ont tous l'instant du geste, à la milliseconde près.
+    assert len({instant(x) for x in i.evenements("case ")[:1000]}) == 1
     assert geste(i, "v2", "cell", at=[[k, 0, "a"] for k in range(1001)]) == {"ok": True}
     assert geste(i, "v2", "pick", at=[[0, 0, "a"]]) == {"ok": True}
     assert i.attend_evenements(1002, prefixe="case ")[1000:] == ["case 8 consigne case changée -1,-1 «» 1.5", "case 8 consigne case choisie 0,0 «a» 1.5"]
@@ -632,8 +634,8 @@ def verifie_beaucoup_de_cases(lance):
 
 
 def test_au_dela_de_mille_cases_un_seul_evenement(lance):
-    """Un geste qui change plus de mille cases n'en fait qu'un événement, sans ligne, sans colonne et sans nom : il n'y a plus
-    qu'à relire la valeur. Rien de ce qui attendait dans la file ne s'y perd."""
+    """Mille cases changées d'un geste font mille événements, du même instant. Au-delà, un seul, sans ligne, sans colonne et
+    sans nom : il n'y a plus qu'à relire la valeur. Rien de ce qui attendait dans la file ne s'y perd."""
     verifie_beaucoup_de_cases(lance)
 
 
@@ -690,7 +692,7 @@ FAUTES = [
      "        e.frame = closing->frame;\n        e.at = at;\n        queue_.clear();\n        push(std::move(e));\n", "fermeture occupée"),
     ("le bouton armé ne retombe pas", RUNTIME, "        if (event_.slot) event_.slot->taken();\n", "        (void)event_;\n", verifie_bouton_arme),
     ("la commande n'apprend pas que son événement est traité", PANNEAU, "        if constexpr (std::is_same_v<T, bool>) (void)static_cast<bool>(*this);\n", "", verifie_bouton_arme),
-    ("l'instant est celui où l'événement est pris", RUNTIME, "static_cast<long long>(tick_ms()) - (age > 0 ? age : 0)", "static_cast<long long>(tick_ms())", "instant"),
+    ("l'instant est celui où l'événement est pris", RUNTIME, "(event_.at - events_detail::tick_origin)", "(std::chrono::steady_clock::now() - events_detail::tick_origin)", "instant"),
     ("l'arrêt demandé ne coupe pas l'attente", RUNTIME, "            if (watched && (slice < 0 || slice > 20)) slice = 20;\n", "", verifie_tache),
     ("le délai n'est pas attendu", RUNTIME, "steady::now() + std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 0);", "steady::now();", verifie_delai),
     ("un geste arrive au cadre d'un autre élément", EVENEMENTS, "            if (w.kind != gesture.kind || w.id != id) continue;\n", "            if (w.kind != gesture.kind) continue;\n", verifie_gestes),

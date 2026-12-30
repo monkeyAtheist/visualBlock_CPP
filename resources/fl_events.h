@@ -50,9 +50,14 @@ constexpr int kEventOpen = fl::panel::kEventOpen;
 constexpr int kEventFold = fl::panel::kEventFold;
 
 namespace events_detail {
-// « Compteur (ms) » compte depuis son premier appel : il est fait ici, avant main, pour que l'instant d'un événement se
-// lise sur le même compteur, même si le diagramme ne l'a encore jamais lu.
-inline const int32_t tick_origin = tick_ms();
+// Le départ de « Compteur (ms) », qui compte depuis son premier appel : il est fait ici, avant main, pour que l'instant d'un
+// événement se lise sur le même compteur, même si le diagramme ne l'a encore jamais lu.
+inline std::chrono::steady_clock::time_point tick_began()
+{
+    const int32_t elapsed = tick_ms();
+    return std::chrono::steady_clock::now() - std::chrono::milliseconds(elapsed);
+}
+inline const std::chrono::steady_clock::time_point tick_origin = tick_began();
 }  // namespace events_detail
 
 // L'événement qu'une structure prend à sa file, le temps du cadre qui le traite.
@@ -141,11 +146,11 @@ public:
     }
 
 private:
-    // L'instant du geste, sur le compteur de « Compteur (ms) » : sa valeur de maintenant, moins l'âge de l'événement.
+    // L'instant du geste, sur le compteur de « Compteur (ms) ». Il se compte depuis le départ de ce compteur, et non depuis
+    // maintenant, dont l'arrondi change d'un événement à l'autre : ceux d'un même geste ont exactement le même.
     void stamp()
     {
-        const long long age = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - event_.at).count();
-        time_ = static_cast<int32_t>(static_cast<long long>(tick_ms()) - (age > 0 ? age : 0));
+        time_ = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(event_.at - events_detail::tick_origin).count());
     }
 
     fl::panel::Event event_;
