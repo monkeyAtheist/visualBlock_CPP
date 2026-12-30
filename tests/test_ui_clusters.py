@@ -35,6 +35,33 @@ def saisit(page, key, text):
     idle(page)
 
 
+def ajoute(page, tid):
+    """Ajoute un champ, ou une valeur à une énumération, par son bouton. Rend l'identifiant pris, lu dans la case de son nom,
+    qui attend la saisie."""
+    page.locator(f'#page [data-key="t-add-field-{tid}"], #page [data-key="t-add-value-{tid}"]').click()
+    idle(page)
+    return page.evaluate("document.activeElement.dataset.key").rsplit("-", 1)[1]
+
+
+def d_un_trait(page, *gestes):
+    """Des gestes qui se suivent avant que la page ait pu se redessiner : (case, texte), une saisie ou un choix dans une liste ; ou
+    un bouton, une case à cocher, par son nom."""
+    page.evaluate("""(gestes) => {
+        for (const [cle, texte] of gestes) {
+            const el = document.querySelector(`#page [data-key="${cle}"]`);
+            if (texte === null) {
+                el.click();
+                continue;
+            }
+            el.focus();
+            el.value = texte;
+            if (el.localName === 'select') el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.blur();
+        }
+    }""", [[g, None] if isinstance(g, str) else list(g) for g in gestes])
+    idle(page)
+
+
 def cree_type(page, tid, nom, champs):
     """Ajoute un type par le bouton de la page, le nomme, puis lui donne ses champs : (nom, type, valeur)."""
     page.locator('#page [data-key="t-add-menu"]').click()   # « Ajouter un type ▾ » (0.44)
@@ -509,3 +536,65 @@ def test_champ_retire_du_type(app):
     expect(pin(page, "n1", "f1")).to_have_count(1)
     expect(pin(page, "n1", "f3")).to_have_count(1)
     expect(faute).to_have_count(0)
+
+
+def test_un_champ_retire_ne_cede_pas_sa_place(app):
+    """Un nœud désigne un champ par son identifiant. « Désassembler » qui montrait « y », retiré, montrait « masse », ajouté
+    ensuite, et l'erreur s'effaçait. Un champ neuf en prend un qui n'a pas servi. Remis sous son nom, « y » retrouve le
+    sien et le nœud ses fils ; ce que l'on fait aussitôt sur sa ligne, au clavier ou d'un clic, n'est pas perdu."""
+    srv, page = app
+    count_requests(page)
+    new_project(page, "Essai")
+    ouvre_types(page, "Essai")
+    cree_type(page, "t1", "Point", [("x", "f64", None), ("y", "f64", None), ("z", "f64", None)])
+    open_vi(page, "Main", project="Essai")
+    place(page, "Désassembler Point", 300, 150)        # n1 : x, y, z
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    faute = page.locator("#dock .diag.error", has_text="n'a pas, ou n'a plus (« f2 »)")
+    champs = lambda: [(f["id"], f["name"], f["type"]) for f in types_du_projet(srv, "Essai")[0]["fields"]]
+
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="f-delete-t1-f2"]').click()
+    expect(faute).to_have_count(1)
+    # Un autre champ ne prend la place de personne.
+    assert ajoute(page, "t1") == "f4"
+    saisit(page, "f-name-t1-f4", "masse")
+    expect(faute).to_have_count(1)
+    # Le même, remis sous son nom : le nœud le retrouve. Le curseur, passé à la case suivante, y reste, et y règle ce champ.
+    assert ajoute(page, "t1") == "f5"
+    saisit(page, "f-name-t1-f5", "y")
+    expect(faute).to_have_count(0)
+    expect(page.locator('#page [data-key="f-type-t1-f2"]')).to_be_focused()
+    page.locator('#page [data-key="f-type-t1-f2"]').select_option("i32")
+    idle(page)
+    assert champs() == [("f1", "x", "f64"), ("f3", "z", "f64"), ("f4", "masse", "f64"), ("f2", "y", "i32")]
+    open_vi(page, "Main", project="Essai")
+    for champ in ("f1", "f2", "f3"):
+        expect(pin(page, "n1", champ)).to_have_count(1)
+    expect(pin(page, "n1", "f4")).to_have_count(0)
+
+    # Le nom saisi, et aussitôt un geste sur la même ligne : c'est elle qui le reçoit, sous l'identifiant qu'elle reprend.
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="f-delete-t1-f2"]').click()
+    idle(page)
+    neuf = ajoute(page, "t1")
+    d_un_trait(page, (f"f-name-t1-{neuf}", "y"), f"f-up-t1-{neuf}")
+    assert champs() == [("f1", "x", "f64"), ("f3", "z", "f64"), ("f2", "y", "f64"), ("f4", "masse", "f64")]
+    # L'identifiant qu'elle avait pris en attendant son nom sert à la suivante, et ce qu'on y règle ne la touche plus.
+    page.locator('#page [data-key="f-delete-t1-f4"]').click()
+    idle(page)
+    assert ajoute(page, "t1") == neuf
+    page.locator(f'#page [data-key="f-type-t1-{neuf}"]').select_option("string")
+    idle(page)
+    assert champs() == [("f1", "x", "f64"), ("f3", "z", "f64"), ("f2", "y", "f64"), (neuf, "champ 4", "string")]
+    # De même son type, puis sa croix.
+    page.locator('#page [data-key="f-delete-t1-f2"]').click()
+    idle(page)
+    d_un_trait(page, (f"f-name-t1-{neuf}", "y"), (f"f-type-t1-{neuf}", "bool"))
+    assert champs() == [("f1", "x", "f64"), ("f3", "z", "f64"), ("f2", "y", "bool")]
+    page.locator('#page [data-key="f-delete-t1-f2"]').click()
+    idle(page)
+    neuf = ajoute(page, "t1")
+    d_un_trait(page, (f"f-name-t1-{neuf}", "y"), f"f-delete-t1-{neuf}")
+    assert champs() == [("f1", "x", "f64"), ("f3", "z", "f64")]
+    expect(faute).to_have_count(1)

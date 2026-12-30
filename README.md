@@ -4045,6 +4045,8 @@ Deux clusters de types différents ne se mélangent pas, même s'ils ont les mê
 
 Un type encore employé ne se retire pas : la page dit par quoi. Un champ se retire toujours ; un nœud qui le montrait le signale, et le « − » de sa fiche (ou sa poignée) retire d'abord ce champ-là. De même pour un sous-champ montré (`limites.min`) dont le champ disparaît, ou cesse d'être un cluster.
 
+Le champ que vous ajoutez ensuite n'en prend pas la place (après la 0.62 ; il la prenait, et le nœud le montrait à la place de l'autre, sans rien dire). Ajouté sous le nom de celui que vous avez retiré, tant que l'éditeur est ouvert, c'est le même qui revient : les nœuds qui le montraient le retrouvent, avec leurs fils. De même un attribut d'une classe.
+
 ### Dans le code C++
 
 `fl_types.h` porte une `struct` par cluster, dans l'espace de noms `flt`, un type après ceux qu'il contient. Pour l'exemple `DemoClusters` :
@@ -4152,7 +4154,7 @@ Deux énumérations différentes ne se mélangent pas, même si elles ont les m�
 
 ### Renommer, retirer
 
-**Renommer une énumération** la renomme partout, comme un cluster. **Renommer une valeur, changer son entier, changer leur ordre** ne défait rien : les constantes, les cas des conditions et les valeurs initiales désignent une valeur par un identifiant, que rien de cela ne change. **Retirer une valeur** est signalé là où elle servait : la constante qui la portait la montre par « ? », un cas de condition demande qu'on la lui retire.
+**Renommer une énumération** la renomme partout, comme un cluster. **Renommer une valeur, changer son entier, changer leur ordre** ne défait rien : les constantes, les cas des conditions et les valeurs initiales désignent une valeur par un identifiant, que rien de cela ne change. **Retirer une valeur** est signalé là où elle servait : la constante qui la portait la montre par « ? », un cas de condition demande qu'on la lui retire. La valeur que vous ajoutez ensuite n'en prend pas la place (après la 0.62 ; elle la prenait, et la constante « Marche » valait « Alarme », sans rien dire). Ajoutée sous le nom de celle que vous avez retirée, tant que l'éditeur est ouvert, c'est la même qui revient, et les erreurs s'en vont.
 
 ### Dans le code C++
 

@@ -11,8 +11,10 @@ import os
 
 from playwright.sync_api import expect
 
+from test_core import node
 from test_ui import activate, app, browser, choose, choose_in, new_project, open_vi, pin, place, run, unfold, wire  # noqa: F401
-from test_ui_clusters import ouvre_types, saisit, types_du_projet
+from test_ui_clusters import ajoute, d_un_trait, ouvre_types, saisit, types_du_projet
+from test_ui_enumerations import avec_types
 from test_ui_structures import save
 from test_ui_variables import count_requests, idle
 
@@ -328,3 +330,71 @@ def test_cases_getter_et_setter(app):
     expect(page.locator('#tree .tree-row.member-row[data-vi="Pompe:get_flux"]')).to_have_count(0)
     idle(page)
     assert sorted(os.listdir(os.path.join(srv.workspace, "Labo", "classes", "Pompe"))) == ["démarrer.vi.json", "set_régime.vi.json"]
+
+
+def test_un_attribut_et_une_classe_retires(app):
+    """« Propriétés » nomme un attribut hérité par sa classe et par lui (« t1/f1 »). Une classe supprimée, puis une autre créée
+    et prise pour base : le nœud lisait l'attribut de celle-ci, sans le dire. Une classe neuve prend un identifiant qui n'a
+    pas servi, comme un attribut. Et un attribut dont le getter est créé avant qu'il ait son nom garde le sien : le getter
+    le nomme."""
+    srv, page = app
+    types = [{"id": "t1", "kind": "class", "name": "Appareil", "fields": [{"id": "f1", "name": "gain", "type": "f64", "access": "public"}]},
+             {"id": "t2", "kind": "class", "name": "Sonde", "base": "Appareil", "fields": [{"id": "f1", "name": "débit", "type": "f64"}]}]
+    avec_types(srv, page, "Essai", {"Main": ([node("n1", "objprop", 200, 100, type="Sonde", items=["t1/f1"])], [])}, types)
+    count_requests(page)
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    faute = page.locator("#dock .diag.error", has_text="n'a pas, ou n'a plus (« t1/f1 »)")
+    expect(page.locator("#dock .diag").first).to_be_visible()
+    expect(faute).to_have_count(0)
+
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="t-base-t2"]').select_option("")
+    expect(faute).to_have_count(1)
+    page.locator('#page [data-key="t-delete-t1"]').click()
+    page.locator(".dialog button[type=submit]").click()
+    idle(page)
+    page.locator('#page [data-key="t-add-menu"]').click()
+    page.locator('.menu [data-key="t-add-class"]').click()
+    expect(page.locator('#page [data-key="t-name-t3"]')).to_be_focused()
+    saisit(page, "t-name-t3", "Moteur")
+    assert ajoute(page, "t3") == "f1"
+    saisit(page, "f-name-t3-f1", "masse")
+    page.locator('#page [data-key="f-scope-t3-f1"]').select_option("public")
+    idle(page)
+    page.locator('#page [data-key="t-base-t2"]').select_option("Moteur")
+    idle(page)
+    expect(faute).to_have_count(1)
+
+    # « débit » retiré, un attribut ajouté, son getter créé, puis le même nom : l'attribut garde le sien, le getter le suit.
+    page.locator('#page [data-key="f-delete-t2-f1"]').click()
+    idle(page)
+    assert ajoute(page, "t2") == "f2"
+    page.locator('#page [data-key="f-get-t2-f2"]').click()
+    expect(page.locator('#page [data-key="f-get-t2-f2-open"]')).to_have_text("get_attribut_1")
+    idle(page)
+    saisit(page, "f-name-t2-f2", "débit")
+    expect(page.locator('#page [data-key="f-get-t2-f2-open"]')).to_have_text("get_débit")
+    assert types_du_projet(srv, "Essai")[0]["fields"] == [{"id": "f2", "name": "débit", "type": "f64"}]
+    lus = lambda: [n["props"]["items"] for n in membre(srv, "Essai", "Sonde", "get_débit")["diagram"]["nodes"] if n["type"] == "objprop"]
+    assert lus() == [["f2"]]
+    # Retirés tous deux, l'attribut remis ; son nom saisi, un clic sur la case du getter : il lit l'attribut, sous
+    # l'identifiant que celui-ci vient de reprendre.
+    page.locator('#page [data-key="f-delete-t2-f2"]').click()
+    page.locator(".dialog button[type=submit]").click()
+    expect(page.locator('#tree .tree-row.member-row[data-vi="Sonde:get_débit"]')).to_have_count(0)
+    idle(page)
+    assert ajoute(page, "t2") == "f3"
+    d_un_trait(page, ("f-name-t2-f3", "débit"), "f-get-t2-f3")
+    expect(page.locator('#page [data-key="f-get-t2-f2-open"]')).to_have_text("get_débit")
+    assert lus() == [["f2"]]
+
+    # Le type « Signal » du même menu ne prend pas non plus l'identifiant de la classe supprimée ; supprimé à son tour, puis
+    # remis, il en prend encore un autre.
+    for signal in ("t4", "t5"):
+        page.locator('#page [data-key="t-add-menu"]').click()
+        page.locator('.menu [data-key="t-add-signal"]').click()
+        idle(page)
+        assert [(t["id"], t["name"]) for t in types_du_projet(srv, "Essai")] == [("t2", "Sonde"), ("t3", "Moteur"), (signal, "Signal")]
+        page.locator(f'#page [data-key="t-delete-{signal}"]').click()
+        page.locator(".dialog button[type=submit]").click()
+        idle(page)

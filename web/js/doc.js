@@ -470,6 +470,36 @@ export function normalizeMacro(m) {
   return out;
 }
 
+// Les identifiants qu'une liste a donnés — les variables d'un VI (« v »), les décors de sa face-avant (« d »), les types d'un
+// projet (« t »), les champs d'un cluster (« f »), les valeurs d'une énumération (« v ») —, chacun avec le dernier nom de ce qu'il
+// désignait, les plus récents à la fin. Celui de ce qui a quitté la liste ne se redonne pas à autre chose : ce qui le nomme encore
+// prendrait la nouvelle venue pour la disparue.
+export class GivenIds {
+  constructor(prefix) {
+    this.prefix = prefix;
+    this.names = new Map();
+  }
+
+  // Retient ce que la liste porte à présent.
+  note(list) {
+    for (const { id, name } of list) {
+      this.names.delete(id);
+      this.names.set(id, name);
+    }
+  }
+
+  // L'identifiant qu'a laissé le dernier de ce nom à partir ; rien s'il n'y en a pas. here : ceux d'à présent.
+  left(name, here) {
+    return [...this.names].filter(([id, said]) => said === name && !here.has(id)).pop()?.[0] || null;
+  }
+
+  // Un identifiant qui n'a pas servi.
+  next(here) {
+    const rank = (id) => (id?.[0] === this.prefix && /^\d+$/.test(id.slice(1)) ? Number(id.slice(1)) : 0);
+    return this.prefix + (1 + Math.max(0, ...[...here, ...this.names.keys()].map(rank)));
+  }
+}
+
 export class Doc {
   constructor(project, name, data) {
     this.project = project;
@@ -496,10 +526,9 @@ export class Doc {
     this.macros = (Array.isArray(data?.macros) ? data.macros : []).filter((m) => m && typeof m === 'object').map(normalizeMacro);
     // Sa face-avant (0.59) : les éléments posés ou réglés ; les autres entrées et sorties s'y placent d'office (face.js).
     this.panel = normalizePanel(data?.panel);
-    // Les identifiants que ce VI a portés depuis qu'il est ouvert — « v », ses variables ; « d », les décors de sa face-avant —,
-    // chacun avec le dernier nom de ce qu'il désignait, les plus récents à la fin (ownId) ; et ce que le dernier geste a créé :
-    // « v:v3 », « d:d2 ».
-    this.given = { v: new Map(), d: new Map() };
+    // Les identifiants que ce VI a portés depuis qu'il est ouvert (ownId) : « v », ses variables ; « d », les décors de sa
+    // face-avant. Et ce que le dernier geste a créé : « v:v3 », « d:d2 ».
+    this.given = { v: new GivenIds('v'), d: new GivenIds('d') };
     this.fresh = null;
     this.noteIds();
     // L'élément d'une globale que le projet n'a plus (un VI venu d'un autre projet, un fichier retouché à la main) en est
@@ -988,15 +1017,13 @@ export class Doc {
     if (left) return left;
     const here = this.idsHere(kind);
     const given = this.given[kind];
-    if (wanted && !here.has(wanted) && (given.get(wanted) ?? name) === name) return wanted;
-    const rank = (id) => (id?.[0] === kind && /^\d+$/.test(id.slice(1)) ? Number(id.slice(1)) : 0);
-    return kind + (1 + Math.max(0, ...[...here, ...given.keys()].map(rank)));
+    if (wanted && !here.has(wanted) && (given.names.get(wanted) ?? name) === name) return wanted;
+    return given.next(here);
   }
 
   // L'identifiant qu'a laissé la dernière variable, le dernier décor de ce nom à quitter le VI ; rien s'il n'y en a pas.
   leftBy(kind, name) {
-    const here = this.idsHere(kind);
-    return [...this.given[kind]].filter(([id, said]) => said === name && !here.has(id)).pop()?.[0] || null;
+    return this.given[kind].left(name, this.idsHere(kind));
   }
 
   idsHere(kind) {
@@ -1005,12 +1032,8 @@ export class Doc {
 
   // Retient les identifiants que le VI porte à présent, avec leur nom.
   noteIds() {
-    for (const [kind, list] of [['v', this.variables], ['d', this.panel.filter((it) => it.id)]]) {
-      for (const { id, name } of list) {
-        this.given[kind].delete(id);
-        this.given[kind].set(id, name);
-      }
-    }
+    this.given.v.note(this.variables);
+    this.given.d.note(this.panel.filter((it) => it.id));
   }
 
   // Nœuds qui accèdent à une variable, à toutes les profondeurs.

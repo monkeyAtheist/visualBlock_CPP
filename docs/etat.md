@@ -24,8 +24,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 62 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 75 fichiers, 45 000 lignes (`web/js/` : 73 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 222 suites pytest, plus de 3 100 essais, 137 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 76 fichiers, 45 000 lignes (`web/js/` : 74 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 222 suites pytest, 3 200 essais, 138 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2239,10 +2239,41 @@ complète des 222 suites (`tools/verifier.sh`).
 **Limites.** Un élément de la vue web garde l'ancienne variable quand elle en rejoint une autre : l'erreur le dit, et
 c'est à lui de choisir l'autre dans la fiche. Le VI fermé, l'éditeur oublie ce qui en est parti : le dernier identifiant
 peut alors resservir.
-**Ouvert** : le même piège attend les champs d'un cluster et les valeurs d'une énumération. Un champ retiré puis un
-autre ajouté, et le nœud qui montrait le premier montre le second ; de même une constante « Marche » devient « Alarme ».
-L'erreur qui le disait s'en va. Essayé le 30 décembre, pas corrigé.
+Le même piège attendait les champs d'un cluster et les valeurs d'une énumération : corrigé ensuite, ci-dessous.
 **Choisi sans lui, et modifiable** : tout, les décisions 385 à 388.
+
+## Après la 0.62, pas encore dans une version : ce qu'on retire d'un type, et le premier clic après une saisie
+
+Le 30 décembre, à la suite des trois défauts ci-dessus. L'un restait à corriger ; l'autre, plus ancien, s'est montré en
+l'essayant, et il ne l'avait pas signalé :
+- **ce qu'on retire d'un type ne cède plus sa place au suivant** (décisions 389 et 390). Une valeur d'une énumération
+  retirée, une autre ajoutée : la constante « Marche » valait « Alarme », sans un mot, parce que la seconde prenait
+  l'identifiant de la première. De même le champ d'un cluster, l'attribut d'une classe, un type. Ce qu'on ajoute en
+  prend maintenant un qui n'a pas servi, et l'erreur reste pour dire ce qui manque ; ce qu'on remet sous le même nom
+  retrouve le sien, et ce qui le montrait avec lui ;
+- **le premier clic après une saisie fait son travail.** Un texte tapé, puis un clic ailleurs : l'appui valide le texte,
+  les panneaux se redessinaient aussitôt, et le bouton que la souris tenait n'y était plus quand elle relâchait.
+  « Exécuter » cliqué sur sa flèche, « Enregistrer » dans la barre d'une vue web, une ligne de l'arborescence, un
+  onglet, une case de la fiche : il fallait cliquer deux fois. Une liste ouverte ainsi se refermait. Un panneau attend
+  maintenant que la souris ait lâché ce qu'elle y tient (`web/js/held.js` ; `docs/architecture.md` § 9).
+
+Tout est dans l'éditeur (`web/js/`) : ni le cœur, ni le runtime, ni un format n'ont changé. L'aide et le mode d'emploi
+disent ce que devient ce qu'on retire.
+
+Vérifié, sous Linux (Chromium) : 17 essais neufs, qui échouent sur l'éditeur d'avant et passent sur celui-ci ; l'un
+appuie, sur sept écrans, sur une chose de chaque sorte qui se clique, après une saisie. 51 fautes posées une à une dans
+les deux corrections : 50 vues, dont six après avoir complété quatre essais et en avoir ajouté un ; la dernière ne
+change rien qu'on puisse voir. Sur une copie figée, avec les ressources embarquées dans l'outil : les 94 suites de
+l'éditeur, 780 essais, un seul échec, dans un essai neuf : il demandait la place d'un bouton qui se redessinait au même
+moment, et échouait douze fois sur dix-huit sur une machine chargée. Il la lit maintenant d'un coup, et passe 21 fois
+sur 21. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows ; Firefox ; un écran tactile ; une passe
+complète des 222 suites (`tools/verifier.sh`).
+**Limites.** L'éditeur relancé oublie ce qui est parti d'un type : le dernier identifiant peut alors resservir. Un
+navigateur sans `:open` (Edge et Chrome d'avant la version 133) ne dit pas qu'une liste est ouverte : elle s'y referme
+comme avant. L'aperçu d'une vue web repart après une saisie même si la souris y tient quelque chose.
+**Choisi sans lui, et modifiable** : les décisions 389 et 390, et qu'un panneau attende la souris.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -2443,8 +2474,11 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 137 à 146) ; ce qui pèse le plus : « Même largeur » et
   « Même hauteur » prennent la plus grande taille ; sur une face-avant, ranger fixe la place de tous les éléments ;
   plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
-- **Les champs d'un cluster, les valeurs d'une énumération** (30 décembre) : retirés, ils cèdent encore leur place au
-  suivant (plus haut, « trois défauts trouvés en relisant l'arbre »). À lui proposer.
+- **Ce qu'on retire d'un type, le premier clic après une saisie** (30 décembre) : corrigés sans attendre sa réponse. À
+  essayer chez lui, dans Edge : une valeur d'énumération retirée, une autre ajoutée, et la constante qui portait la
+  première ; un texte tapé dans une fiche, puis « Exécuter ». Ce qui a été choisi sans lui, à lui dire
+  (`docs/face-avant.md`, décisions 389 et 390) ; ce qui pèse le plus : ce qu'on remet sous le même nom retrouve sa
+  place, tant que l'éditeur reste ouvert.
 - **La structure d'événements** (28 décembre), faite sur son choix par carte, sans autre message de lui. À essayer chez
   lui avec `DemoEvenements`, dans Edge : « Ajouter » pressé vite plusieurs fois, la glissière, la fenêtre fermée par sa
   croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui allait — le nœud « Propriétés »,

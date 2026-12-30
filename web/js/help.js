@@ -843,6 +843,7 @@ const TOPICS = [
       ['« Ajouter un type »', 'un cluster, une énumération, une classe ou une interface ; son nom se saisit aussitôt'],
       ['Nom d\'un type', 'commence par une majuscule : lettres, chiffres, espaces et « _ - \' . » ; il donne son nom C++ au type'],
       ['Une carte par type', 'une ligne par champ, valeur ou attribut : nom, type, forme, valeur initiale, description ; ↑ ↓ déplacent, × retire'],
+      ['Un champ, une valeur, un attribut retirés', 'ce qui les nommait le dit, dans l\'onglet « Erreurs ». Ce que vous ajoutez ensuite n\'en prend pas la place ; ajouté sous le même nom, tant que l\'éditeur est ouvert, il la retrouve, et l\'erreur s\'en va'],
       ['Au pied d\'une carte', 'les VI, les champs et les globales qui emploient le type ; un clic ouvre le VI'],
       ['× d\'une carte', 'retire le type s\'il ne sert plus ; une classe emmène le dossier de ses membres dans la corbeille du workspace'],
       ['Survol d\'un en-tête, d\'une case', 'dit ce que règle la colonne ; le bouton « ? » de la page ouvre ce sujet'],

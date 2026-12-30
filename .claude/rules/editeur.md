@@ -10,6 +10,16 @@ paths:
   modification passe par `doc.change(() => …)`, qui la rend annulable.
 - Les textes de l'interface sont en français, avec ses guillemets (« ») et ses espaces insécables là où il en faut.
   Chaque nouveauté a sa ligne dans l'aide (`help.js`).
+- **Un panneau qui remplace ce qu'il montre demande d'abord à la souris** (`held.js`) : la fonction qui le dessine
+  commence par `if (heldIn(racine, dessine)) return;`, où `dessine` est elle-même, toujours la même fonction. Une saisie
+  se valide quand la souris appuie ailleurs : redessiné avant qu'elle relâche, le bouton qu'elle tient perd son clic.
+  Un bouton gardé dont seul le dessin change laisse la souris traverser ce dessin (`pointer-events: none`).
+  `test_rien_n_est_remplace_sous_la_souris` (`tests/test_ui_interface.py`) trouve l'oubli sur les écrans qu'il
+  parcourt ; un écran neuf s'y ajoute.
+- **L'identifiant de ce qui part ne se redonne pas** : un autre fichier le nomme peut-être encore, et prendrait le
+  nouveau venu pour le disparu. `GivenIds` (`doc.js`) les retient ; `Doc.ownId` en donne aux variables et aux décors
+  d'un VI, `typeIds` (`store.js`) aux types, à leurs champs, à leurs valeurs. Pas de « premier libre » dans une liste
+  que d'autres fichiers nomment.
 - `sheet.js`, `elements.js`, `table.js`, `tree.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`,
   `util.js` sont aussi **la page d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent
   rien importer du reste de l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur

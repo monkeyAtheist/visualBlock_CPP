@@ -1,6 +1,7 @@
 // main.js — démarrage de l'éditeur : barre d'outils, onglets, raccourcis clavier.
 
 import { h, s, wheelSideways } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
@@ -54,6 +55,7 @@ initStatusbar();
 
 function renderTabs() {
   const root = $('tabs');
+  if (heldIn(root, renderTabs)) return;
   root.replaceChildren();
   const severalProjects = new Set(S.tabs.map((d) => d.project)).size > 1;
   S.tabs.forEach((d, i) => {
