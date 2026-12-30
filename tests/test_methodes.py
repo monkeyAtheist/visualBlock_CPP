@@ -234,8 +234,10 @@ def test_format_52_et_modele(tmp_path):
 def test_les_broches_du_noeud(tmp_path):
     """Les entrées du nœud sont celles de sa méthode : la ligne à montrer, un entier. Que rien ne la câble, elle vaut −1, la
     dernière ligne. Une autre méthode n'a pas de broche ; aucune n'a de sortie."""
-    projet(tmp_path, {"Main": ([methode(f"M{k}", 200, 40 + 80 * k, quoi, {"var": "journal"} if quoi == "scroll" else {"var": "mesure"} if quoi == "clear" else
-                                        FENETRE if METHODES[quoi][1][-1] == "window" else {"var": "nom"}) for k, quoi in enumerate(METHODES)], [], [STOP, *VARIABLES], FACE)})
+    cibles = {"scroll": {"var": "journal"}, "clear": {"var": "mesure"}, "show": {"decor": "w1"}}
+    autre = {"id": "w1", "kind": "popup", "name": "Reglage", "x": 700, "y": 40, "w": 240, "h": 120}
+    projet(tmp_path, {"Main": ([methode(f"M{k}", 200, 40 + 80 * k, quoi, cibles.get(quoi, FENETRE if "window" in METHODES[quoi][1] else {"var": "nom"}))
+                                for k, quoi in enumerate(METHODES)], [], [STOP, *VARIABLES], [*FACE, autre])})
     res = analyse(tmp_path)
     assert res["diagnostics"] == [], res["diagnostics"]
     assert res["vis"]["Main"]["pins"] == {"M3.line": "i32"}, res["vis"]["Main"]["pins"]

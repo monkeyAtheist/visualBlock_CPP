@@ -165,8 +165,8 @@ def test_les_broches_du_noeud(tmp_path):
 
 
 def test_ce_que_l_analyse_refuse(tmp_path):
-    """L'entrée « ID » sans fil, ou qui reçoit autre chose qu'un texte ; une sorte d'élément que la table n'a pas ; une méthode de la
-    fenêtre ; un nœud sans ligne, sans méthode. Une erreur par nœud, et pas davantage."""
+    """L'entrée « ID » sans fil, ou qui reçoit autre chose qu'un texte ; une sorte d'élément que la table n'a pas ; un nœud sans
+    ligne, sans méthode. Une erreur par nœud, et pas davantage."""
     nom, nombre = const("k", "string", "Voie1", 20, 20), const("k", "f64", 3, 20, 20)
     cable = lambda n: [wire(1, ("k", "out"), (n, "id"))]  # noqa: E731
     cas = {
@@ -175,7 +175,6 @@ def test_ce_que_l_analyse_refuse(tmp_path):
         "Nombre": ([nombre, vise("P", 200, 20, ["max"])], cable("P"), "P", "chaîne"),
         "Sorte": ([nom, vise("P", 200, 20, ["max"], "licorne")], cable("P"), "P",
                   "Ce nœud attend une sorte d'élément qu'une IHM n'a pas (« licorne ») : choisissez-en une autre dans sa fiche."),
-        "Fenetre": ([nom, fait("M", 200, 20, "close")], cable("M"), "M", "« Fermer la fenêtre » est une méthode de la fenêtre, et ce nœud vise un élément de l'IHM."),
         "SansLigne": ([nom, vise("P", 200, 20, [])], cable("P"), "P", "Ce nœud ne montre aucun réglage : choisissez-en un dans sa fiche."),
         "SansMethode": ([nom, node("M", "ihmcall", 200, 20, **RECU)], cable("M"), "M", "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche."),
     }
@@ -194,7 +193,8 @@ def test_ce_que_l_analyse_signale(tmp_path):
     """Des avertissements, sans empêcher de construire. La constante qui nomme un élément que rien ne porte : câblée sur le nœud, ou
     sur l'appel du sous-VI qui l'y mène, à travers une structure ou dans son cadre. Pas une constante vide, ni celle qui nomme une variable
     que l'IHM ne montre pas mais qu'une autre face-avant montre. Le réglage et la méthode que n'a pas la sorte attendue ; sans
-    sorte, rien n'en est dit : l'élément qui arrivera le dira."""
+    sorte, rien n'en est dit : l'élément qui arrivera le dira. « Fermer la fenêtre » vaut pour une fenêtre de plus, que l'ID peut
+    désigner, pas pour un cadran."""
     def donne(texte, cible="P", noeud=None):
         return [const("k", "string", texte, 20, 20), noeud or vise("P", 300, 20, ["max"])], [wire(1, ("k", "out"), (cible, "id"))], []
     dans = struct("F", "for", 100, 20, 300, 160, tunnels=[("t1", "in", 60)], frames=[([vise("P", 60, 40, ["max"])], [wire(2, ("F", "t1"), ("P", "id"))])])
@@ -208,6 +208,8 @@ def test_ce_que_l_analyse_signale(tmp_path):
         "Sorte": donne("Voie1", noeud=vise("P", 300, 20, ["max", "onText"], "gauge")),
         "Methode": donne("Voie1", cible="M", noeud=fait("M", 300, 20, "clear", "gauge")),
         "SansSorte": donne("Voie1", noeud=vise("P", 300, 20, ["onText"])),
+        "Ferme": donne("Voie1", cible="M", noeud=fait("M", 300, 20, "close", "gauge")),
+        "FermeUneAutre": donne("Voie1", cible="M", noeud=fait("M", 300, 20, "close", "popup")), "FermeSansSorte": donne("Voie1", cible="M", noeud=fait("M", 300, 20, "close")),
     }
     d = projet(tmp_path, {"Main": ([], [], [*VOIES, *AUTRES], FACE), "Regler": REGLER, "Seul": ([], [], [var("j", "jauge", "f64", "out", 0)], [{"var": "j", "x": 1, "y": 1}]), **vis})
     code, lignes = bilan(d)
@@ -216,7 +218,8 @@ def test_ce_que_l_analyse_signale(tmp_path):
         "avertissement [Dedans / k] : " + CONSTANTE.format("Voie6"),
         "avertissement [Sorte / P] : « Texte à vrai » n'est pas un réglage de l'élément reçu (un cadran) : cette ligne ne change rien, et sa lecture rend le réglage absent. Retirez-la, ou "
         "choisissez un autre réglage.",
-        "avertissement [Methode / M] : « Effacer le graphe » n'est pas une méthode de l'élément reçu (un cadran). Ce nœud ne fait rien. Choisissez une autre méthode, ou une autre cible."]), lignes
+        *(f"avertissement [{vi} / M] : « {methode} » n'est pas une méthode de l'élément reçu (un cadran). Ce nœud ne fait rien. Choisissez une autre méthode, ou une autre cible."
+          for vi, methode in (("Methode", "Effacer le graphe"), ("Ferme", "Fermer la fenêtre")))]), lignes
 
 
 # Une vue web dessinée : deux éléments montrent « Voie1 », un texte la décore ; « consigne » y est aussi le nom d'un élément.
