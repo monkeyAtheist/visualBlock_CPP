@@ -5,7 +5,7 @@ import { heldIn } from './held.js';
 import {
   S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
+  build, stopJob, resumeJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
@@ -545,6 +545,7 @@ startPresence();
     setElementTable(await loadElementTable());   // les réglages qu'un nœud « Propriétés » lit et écrit (ihmprops.js)
     await restoreSession();
     if (!S.tabs.length) emit('active');
+    await resumeJob();
     for (const t of S.info.toolchains) {
       if (t.hint) emit('console', { k: 'err', t: t.hint });
     }

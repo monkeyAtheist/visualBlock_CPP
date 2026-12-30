@@ -173,7 +173,7 @@ void plan(const std::string& title, const fl::Toolchain& toolchain, const fl::De
         return;
     }
     for (const fl::CompileStep& step : p.objects)
-        std::printf("%s|%s|%s\n", title.c_str(), step.shared ? "partagé" : "projet", joined(step.command.args).c_str());
+        std::printf("%s|%s|%s\n", title.c_str(), step.shared.empty() ? "projet" : "partagé", joined(step.command.args).c_str());
     std::printf("%s|lien|%s\n", title.c_str(), joined(p.link.args).c_str());
     std::printf("%s|bibliothèques|%s\n", title.c_str(), joined(p.libraries).c_str());
 }

@@ -1179,6 +1179,18 @@ export function showFace(doc, on = !doc.face) {
   saveSession();
 }
 
+// L'éditeur s'ouvre, et le programme que l'on débogue tourne encore : la page a été rechargée. Sans cela, rien ne permettrait de
+// le faire continuer.
+export async function resumeJob() {
+  const st = await api.job(0);
+  if (!st.running || S.job.running) return;
+  const { project } = await api.debugState('');
+  if (!project || !projectInfo(project) || S.job.running) return;
+  S.job = { running: true, next: 0, phase: st.phase, run: true, project, versions: compiledVersions(project), compiled: true };
+  emit('job');
+  pollJob();
+}
+
 async function pollJob() {
   try {
     const st = await api.job(S.job.next);

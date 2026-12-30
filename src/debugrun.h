@@ -45,7 +45,8 @@ public:
     //     { "none": true }                 rien n'est débogué
     //     { "waiting": true }              il se compile, ou n'a pas encore ouvert son serveur
     //     { "state": …, … }                voir debug_transport.cpp
-    //     { "state": "done", "over": true, "vis": { … } }   il a fini : les dernières valeurs de ses fils, s'il les a laissées
+    //     { "state": "done", "over": true, "vis": { … }, "error": { "vi", "node" } }   il a fini : les dernières valeurs de ses
+    //                                      fils, s'il les a laissées, et le bloc d'où est partie l'erreur qui l'a fini
     Json state(const std::string& since, int job, bool running);
     // Une demande pour lui (« /do », « /value »), et sa réponse. « idle » : il ne tourne pas, ou plus.
     Json ask(const std::string& route, const std::string& body, int job);

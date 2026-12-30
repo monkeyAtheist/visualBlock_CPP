@@ -506,7 +506,8 @@ def test_tue_pendant_une_pause(outil):
     [pid] = [int(p) for p in os.listdir("/proc") if p.isdigit() and os.path.realpath(f"/proc/{p}/exe") == exe]
     os.kill(pid, 9)
     fin = dbg.attend("done")
-    assert fin["over"] and fin["vis"]["Main"]["n3.v2"] == {"n": 2, "turn": fin["vis"]["Main"]["n3.v2"]["turn"], "v": 2}
+    assert set(fin) == {"state", "over", "job", "project", "vis"} and fin["over"]          # plus rien de l'arrêt : il a fini
+    assert fin["vis"]["Main"]["n3.v2"] == {"n": 2, "turn": fin["vis"]["Main"]["n3.v2"]["turn"], "v": 2}
     assert outil.wait_job()[0]["exitCode"] != 0
     dbg.reperes()
     dbg.lance()

@@ -188,8 +188,12 @@ Json DebugRun::state(const std::string& since, int job, bool running)
     }
     // Il a fini : ses dernières valeurs sont dans le dossier de l'exécution.
     if (!running) {
-        const auto read = [&](const char* file) { return readFile(run.dir / file, body) && parseObject(body, out); };
-        if (!read(kFinalFile) && !read(kPausedFile)) out = Json::object();
+        Json last = Json::object();
+        const auto read = [&](const char* file) { return readFile(run.dir / file, body) && parseObject(body, last); };
+        const bool left = read(kFinalFile) || read(kPausedFile);
+        out = Json::object();
+        for (const char* key : {"vis", "error"})
+            if (left && last.has(key)) out.set(key, last[key]);
         out.set("state", "done");
         out.set("over", true);
         return named(out);

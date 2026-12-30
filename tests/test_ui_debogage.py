@@ -442,6 +442,32 @@ def test_modifier_pendant_un_arret(app):  # noqa: F811
 
 # --- le menu, la barre ---------------------------------------------------------------------------------------------------------------
 
+def test_la_page_rechargee(app):  # noqa: F811
+    """L'éditeur rechargé pendant un arrêt : il retrouve le programme où il attend, ce qu'il a écrit dans la console, et le
+    fait continuer. Rien ne tourne : il ne reprend rien."""
+    srv, page = app
+    ouvre(srv, page)
+    menu_du_bloc(page, "n5", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    arrete(page, "F5")
+    assert liste(page, "call") == [["Main", "Afficher"]]
+    page.reload()
+    expect(page.locator(LIBELLE)).to_have_text("En pause")
+    expect(page.locator('.dbg-at.now[data-node="n5"]')).to_be_visible()
+    expect(page.locator("#dbg-tools")).to_be_visible()
+    expect(page.locator("#console-out")).to_contain_text("0")
+    assert ici(page) == [["now", "n5"]] and liste(page, "call") == [["Main", "Afficher"]]
+    expect(survole(page, "w14").locator(".dbg-value")).to_have_text("2")
+    menu_du_bloc(page, "n5", "Retirer le point d'arrêt")
+    page.locator("#dbg-continue").click()
+    fini(page)
+    expect(page.locator("#console-out")).to_contain_text("grand")
+    page.reload()
+    page.wait_for_selector(".node")
+    expect(page.locator(LIBELLE)).to_have_text("Exécuter")
+    expect(page.locator("#dbg-tools")).to_be_hidden()
+
+
 def entrees(page):
     """Les entrées du débogage, dans le menu « Exécution » : leur nom, et si on peut les prendre."""
     page.locator("#menus").get_by_text("Exécution", exact=True).click()
