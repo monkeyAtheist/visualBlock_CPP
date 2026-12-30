@@ -4,6 +4,7 @@
 #include "formats.h"
 #include "library.h"
 #include "macros.h"
+#include "textproject.h"
 #include "view.h"
 
 #include <algorithm>
@@ -7261,6 +7262,10 @@ static void checkFaceGlobals(const Project& project, ProjectAnalysis& result)
 ProjectAnalysis analyzeProject(const Project& project)
 {
     ProjectAnalysis result;
+    if (project.text) {   // sans diagramme, rien à analyser : le compilateur lira ses sources
+        checkTextProject(project, result);
+        return result;
+    }
     Analyzer analyzer(project, result);
     analyzer.run();
     checkExports(project, result);

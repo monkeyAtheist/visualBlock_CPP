@@ -50,6 +50,9 @@ struct BuildRequest {
     bool debug = false;
     std::string standard = "c++17";         // norme du C++ du projet : « c++17 » ou « c++20 » (0.28)
     bool conformingPreprocessor = false;    // MSVC : /Zc:preprocessor, pour les macros variadiques (0.28)
+    // Un projet purement textuel (textproject.h) : ses sources se compilent comme partout, sans ce que le code généré attend
+    // de sa compilation — ni -fwrapv, ni FL_DEBUG, ni fonctions cachées dans une bibliothèque.
+    bool plain = false;
     bool threads = false;                   // le projet a des tâches (0.29) : -pthread, hors de Windows
     bool instruments = false;               // il parle à des instruments (0.30) : -lws2_32 sous Windows, -ldl ailleurs
     bool links = false;                     // il a des liaisons (0.35) : -lws2_32 sous Windows
@@ -108,8 +111,11 @@ struct SourceRef {
 // Une erreur ou un avertissement relevé dans la sortie du compilateur ou de l'éditeur de liens.
 struct CompilerMessage {
     bool error = true;                // faux : un avertissement
-    SourceRef at;                     // où il est signalé ; fichier vide quand rien ne le dit (édition de liens)
+    // Où il est signalé ; fichier vide quand rien ne le dit. L'éditeur de liens, sans les lignes du Débogage, ne donne que le
+    // nom de la source (« main.cpp »), ou de l'objet avec MSVC (« main.obj ») : la ligne est alors 0.
+    SourceRef at;
     std::string text;                 // le message seul, sans emplacement ni « error: »
+    bool link = false;                // il vient de l'éditeur de liens
     // Autres emplacements cités à son propos : d'où le code fautif est appelé ou instancié. Une erreur
     // signalée dans un en-tête se rattache par là à la ligne du programme qui la provoque.
     std::vector<SourceRef> related;

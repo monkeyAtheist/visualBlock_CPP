@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 #include <system_error>
@@ -750,7 +751,40 @@ std::vector<std::string> includedVis(const std::string& text)
 
 const char* kindName(CodeKind k)
 {
-    return k == CodeKind::C ? "c" : k == CodeKind::Cpp ? "cpp" : "header";
+    return k == CodeKind::C ? "c" : k == CodeKind::Cpp ? "cpp" : k == CodeKind::Text ? "text" : "header";
+}
+
+// Au-delà, ce n'est plus le code d'un projet : un dossier entier y a été copié par mégarde.
+const std::size_t kMaxCodeFiles = 5000;
+const int kMaxCodeDepth = 12;
+
+// « capteurs/sonde.cpp » : « sonde.cpp » ; et ses dossiers, « capteurs ».
+std::string lastPart(const std::string& path)
+{
+    return path.substr(path.rfind('/') + 1);
+}
+std::string folderOf(const std::string& path)
+{
+    const std::size_t cut = path.rfind('/');
+    return cut == std::string::npos ? std::string() : path.substr(0, cut);
+}
+
+// Le nom d'un dossier ou d'un fichier nouveau, sans son extension connue : ce qu'un #include, une ligne de commande et un
+// système de fichiers acceptent tous. digit : il peut commencer par un chiffre.
+bool plainName(const std::string& name, bool digit, std::string& why)
+{
+    if (name.empty()) why = "un nom est vide";
+    else if (name.size() > 80) why = "ce nom est trop long";
+    else if (!identStart(name[0]) && !(digit && name[0] >= '0' && name[0] <= '9')) why = "le nom commence par une lettre sans accent";
+    else {
+        for (const char c : name)
+            if (!identChar(c) && c != '-' && c != '.') {
+                why = "des lettres sans accent, des chiffres, « _ », « - » ou « . »";
+                return false;
+            }
+        return isValidName(name, &why);
+    }
+    return false;
 }
 
 }  // namespace
@@ -765,14 +799,22 @@ std::string codeBlockId(const std::string& function)
     return id;
 }
 
-CodeKind codeKind(const std::string& fileName)
+CodeKind codeKind(const std::string& fileName, bool textual)
 {
-    const std::string l = toLowerAscii(fileName);
+    const std::string l = toLowerAscii(lastPart(fileName));
     if (endsWith(l, ".c")) return CodeKind::C;
     for (const char* e : {".cpp", ".cc", ".cxx"})
         if (endsWith(l, e)) return CodeKind::Cpp;
     for (const char* e : {".h", ".hpp", ".hxx"})
         if (endsWith(l, e)) return CodeKind::Header;
+    if (!textual) return CodeKind::None;
+    for (const char* e : {".hh", ".inl", ".ipp", ".tpp", ".inc"})
+        if (endsWith(l, e)) return CodeKind::Header;
+    for (const char* e : {".txt", ".md", ".json", ".csv", ".tsv", ".ini", ".cfg", ".conf", ".toml", ".yaml", ".yml", ".xml", ".html", ".css", ".js",
+                          ".py", ".lua", ".sh", ".bat", ".cmake", ".def", ".rc", ".glsl", ".vert", ".frag", ".sql", ".log"})
+        if (endsWith(l, e)) return CodeKind::Text;
+    for (const char* e : {"makefile", "readme", "license", "lisezmoi", "licence"})
+        if (l == e) return CodeKind::Text;
     return CodeKind::None;
 }
 
@@ -781,29 +823,151 @@ std::vector<CodeFunction> readPrototypes(const std::string& text, const std::str
     return Reader(text, file).read();
 }
 
-std::vector<CodeFile> loadCodeFiles(const fs::path& projectDir, std::vector<std::string>& warnings)
+// Une ligne est-elle sous un #if, un #ifdef, un #ifndef ?
+static bool underCondition(const std::string& text, int line)
+{
+    int depth = 0, at = 1;
+    for (const std::string& raw : split(text, '\n')) {
+        if (at++ >= line) break;
+        const std::string l = trim(raw);
+        if (l.empty() || l[0] != '#') continue;
+        const std::string directive = trim(l.substr(1));
+        if (startsWith(directive, "if")) ++depth;
+        else if (startsWith(directive, "endif") && depth > 0) --depth;
+    }
+    return depth > 0;
+}
+
+int entryLine(const std::string& text, bool* sure)
+{
+    if (sure) *sure = false;
+    std::vector<Token> tokens;
+    std::vector<Comment> comments;
+    scan(text, tokens, comments);
+    int depth = 0;
+    std::vector<bool> open;   // chaque accolade ouverte : compte-t-elle ? Celle de extern "C" { … } n'enferme rien
+    const auto is = [&](std::size_t k, const char* what) { return k < tokens.size() && tokens[k].text == what; };
+    for (std::size_t k = 0; k < tokens.size(); ++k) {
+        const std::string& t = tokens[k].text;
+        if (t == "{") {
+            const bool real = !(k >= 2 && tokens[k - 1].text == "\"C\"" && tokens[k - 2].text == "extern");
+            open.push_back(real);
+            depth += real ? 1 : 0;
+        } else if (t == "}" && !open.empty()) {
+            depth -= open.back() ? 1 : 0;
+            open.pop_back();
+        } else if (depth == 0 && (t == "main" || t == "wmain" || t == "WinMain" || t == "wWinMain") && is(k + 1, "(") &&
+                   !(k > 0 && (tokens[k - 1].text == "::" || tokens[k - 1].text == "." || tokens[k - 1].text == "->"))) {
+            std::size_t close = k + 1;
+            for (int nest = 0; close < tokens.size(); ++close) {
+                if (is(close, "(")) ++nest;
+                else if (is(close, ")") && --nest == 0) break;
+            }
+            // Une déclaration finit par « ; » ; une définition a son corps, ou ce qui le précède (noexcept, try, -> int).
+            if (close + 1 < tokens.size() && !is(close + 1, ";") && !is(close + 1, ",") && !is(close + 1, ")")) {
+                if (sure) *sure = !underCondition(text, tokens[k].line);
+                return tokens[k].line;
+            }
+        }
+    }
+    return 0;
+}
+
+int symbolLine(const std::string& text, const std::string& symbol, bool definition)
+{
+    // Le dernier nom avant la parenthèse : « geo::aire(double) » et « int __cdecl aire(int) » donnent « aire ».
+    std::string name = symbol.substr(0, symbol.find('('));
+    while (!name.empty() && !identChar(name.back())) name.pop_back();
+    std::size_t from = name.size();
+    while (from > 0 && identChar(name[from - 1])) --from;
+    name = name.substr(from);
+    if (name.empty()) return 0;
+    std::vector<Token> tokens;
+    std::vector<Comment> comments;
+    scan(text, tokens, comments);
+    int first = 0;
+    for (std::size_t k = 0; k + 1 < tokens.size(); ++k) {
+        if (tokens[k].text != name || tokens[k + 1].text != "(") continue;
+        if (first == 0) first = tokens[k].line;
+        std::size_t before = k;   // ce qui précède le nom, ses espaces de noms compris
+        while (before >= 2 && tokens[before - 1].text == "::") before -= tokens[before - 2].kind == Token::Ident ? 2u : 1u;
+        const bool typed = before > 0 && ((tokens[before - 1].kind == Token::Ident && tokens[before - 1].text != "return" && tokens[before - 1].text != "else" &&
+                                           tokens[before - 1].text != "do" && tokens[before - 1].text != "case") ||
+                                          tokens[before - 1].text == ">");
+        if (!definition) {
+            if (!typed && before > 0) return tokens[k].line;   // sans type devant lui : un appel
+            continue;
+        }
+        std::size_t close = k + 1;
+        for (int nest = 0; close < tokens.size(); ++close) {
+            if (tokens[close].text == "(") ++nest;
+            else if (tokens[close].text == ")" && --nest == 0) break;
+        }
+        while (close + 1 < tokens.size() && (tokens[close + 1].text == "const" || tokens[close + 1].text == "noexcept" || tokens[close + 1].text == "override")) ++close;
+        if (typed && close + 1 < tokens.size() && tokens[close + 1].text == "{") return tokens[k].line;
+    }
+    return first;
+}
+
+std::vector<std::string> codeIncludeDirs(const std::vector<CodeFile>& files)
+{
+    std::set<std::string> dirs;
+    for (const CodeFile& f : files)
+        if (f.kind == CodeKind::Header) dirs.insert(folderOf(f.name));
+    dirs.erase(std::string());
+    std::vector<std::string> out{std::string()};
+    out.insert(out.end(), dirs.begin(), dirs.end());
+    return out;
+}
+
+std::vector<CodeFile> loadCodeFiles(const fs::path& projectDir, std::vector<std::string>& warnings, std::vector<std::string>* folders, bool textual)
 {
     std::vector<CodeFile> out;
     const fs::path dir = projectDir / kCodeDir;
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return out;
-    std::vector<fs::path> paths;
-    for (const auto& entry : fs::directory_iterator(dir, ec)) {
-        const std::string name = fromPath(entry.path().filename());
-        if (entry.is_regular_file(ec) && name[0] != '.' && codeKind(name) != CodeKind::None) paths.push_back(entry.path());
-    }
+    // Le dossier et ses sous-dossiers. Un lien vers un dossier n'est pas suivi : il pourrait ramener au même endroit.
+    std::vector<std::string> paths, dirs;
+    bool more = false;
+    const std::function<void(const fs::path&, const std::string&, int)> walk = [&](const fs::path& at, const std::string& prefix, int depth) {
+        for (const auto& entry : fs::directory_iterator(at, ec)) {
+            const std::string name = fromPath(entry.path().filename());
+            std::error_code one;
+            if (name.empty() || name[0] == '.') continue;
+            if (entry.is_directory(one)) {
+                if (depth >= kMaxCodeDepth || fs::is_symlink(entry.symlink_status(one))) continue;
+                dirs.push_back(prefix + name);
+                walk(entry.path(), prefix + name + "/", depth + 1);
+            } else if (entry.is_regular_file(one) && codeKind(name, textual) != CodeKind::None) {
+                if (paths.size() < kMaxCodeFiles) paths.push_back(prefix + name);
+                else more = true;
+            }
+        }
+    };
+    walk(dir, std::string(), 0);
+    if (more) warnings.push_back(std::string(kCodeDir) + "/ contient plus de " + std::to_string(kMaxCodeFiles) + " fichiers : les suivants sont ignorés");
     std::sort(paths.begin(), paths.end());
+    std::sort(dirs.begin(), dirs.end());
+    if (folders) *folders = dirs;
+    const auto stem = [](const std::string& path) { return path.substr(0, path.rfind('.')); };
     std::map<std::string, std::string> owner;   // fonction → l'en-tête dont elle est un bloc
     std::set<std::string> cStems;
-    for (const fs::path& p : paths)
-        if (codeKind(fromPath(p.filename())) == CodeKind::C) cStems.insert(fromPath(p.stem()));
-    for (const fs::path& p : paths) {
+    for (const std::string& p : paths)
+        if (codeKind(p, textual) == CodeKind::C) cStems.insert(stem(p));
+    for (const std::string& p : paths) {
         CodeFile f;
-        f.name = fromPath(p.filename());
-        f.kind = codeKind(f.name);
+        f.name = p;
+        f.kind = codeKind(p, textual);
+        // Un projet textuel n'a pas de blocs : de ses fichiers, on ne cherche que celui qui définit main.
+        if (textual && !f.compiled()) {
+            out.push_back(std::move(f));
+            continue;
+        }
         std::string text;
-        if (!readFile(p, text)) {
+        if (!readFile(dir / toPath(p), text)) {
             warnings.push_back(std::string(kCodeDir) + "/" + f.name + " : lecture impossible");
+        } else if (textual) {
+            f.entry = entryLine(text, &f.entrySure);
         } else {
             if (startsWith(text, "\xEF\xBB\xBF")) text.erase(0, 3);
             f.viHeaders = includedVis(text);
@@ -816,7 +980,7 @@ std::vector<CodeFile> loadCodeFiles(const fs::path& projectDir, std::vector<std:
                     fn.ok = false;
                     fn.why = "déjà un bloc, d'après " + known.first->second;
                 }
-                if (cStems.count(fromPath(p.stem())) && !f.functions.empty() && text.find("extern \"C\"") == std::string::npos)
+                if (cStems.count(stem(p)) && !f.functions.empty() && text.find("extern \"C\"") == std::string::npos)
                     warnings.push_back(std::string(kCodeDir) + "/" + f.name + " : cet en-tête accompagne un fichier C, mais ne porte pas « extern \"C\" » : "
                                        "l'édition de liens ne trouvera pas ses fonctions. Entourez ses déclarations de #ifdef __cplusplus, extern \"C\" {, #endif.");
             }
@@ -846,6 +1010,7 @@ Json codeFileJson(const CodeFile& file)
     Json j = Json::object();
     j.set("name", file.name);
     j.set("kind", kindName(file.kind));
+    if (file.entry > 0) j.set("entry", file.entry);   // il définit main
     Json fns = Json::array();
     for (const CodeFunction& f : file.functions) {
         Json k = Json::object();
@@ -860,34 +1025,55 @@ Json codeFileJson(const CodeFile& file)
     return j;
 }
 
-bool isCodeFileName(const std::string& name, std::string* why)
+bool isCodeFolderName(const std::string& name, std::string* why)
+{
+    std::string reason;
+    const std::vector<std::string> parts = split(name, '/');
+    if (parts.size() > static_cast<std::size_t>(kMaxCodeDepth) || name.size() > 200) reason = "ces dossiers sont trop nombreux";
+    for (const std::string& part : parts)
+        if (reason.empty()) plainName(part, true, reason);
+    if (reason.empty()) return true;
+    if (why) *why = reason;
+    return false;
+}
+
+bool isCodePath(const std::string& path)
+{
+    const std::vector<std::string> parts = split(path, '/');
+    return path.size() <= 400 && parts.size() <= static_cast<std::size_t>(kMaxCodeDepth) + 1 &&
+           std::all_of(parts.begin(), parts.end(), [](const std::string& part) { return isValidName(part); });
+}
+
+bool isCodeFileName(const std::string& path, std::string* why, bool textual)
 {
     const auto fail = [&](const std::string& text) {
         if (why) *why = text;
         return false;
     };
-    if (codeKind(name) == CodeKind::None) return fail("il faut une extension : .cpp, .c ou .h (ou .cc, .cxx, .hpp, .hxx)");
-    if (name.size() > 80) return fail("ce nom est trop long");
-    if (!identStart(name[0])) return fail("le nom commence par une lettre sans accent");
-    for (const char c : name)
-        if (!identChar(c) && c != '-' && c != '.') return fail("des lettres sans accent, des chiffres, « _ », « - » ou « . »");
     std::string reason;
-    if (!isValidName(name, &reason)) return fail(reason);
+    if (const std::string folder = folderOf(path); path.find('/') != std::string::npos && !isCodeFolderName(folder, &reason)) return fail(reason);
+    const std::string name = lastPart(path);
+    if (codeKind(name, textual) == CodeKind::None)
+        return fail(textual ? "il faut une extension : .cpp, .c, .h, .hpp, ou celle d'un texte (.txt, .md, .json, .csv…)"
+                        : "il faut une extension : .cpp, .c ou .h (ou .cc, .cxx, .hpp, .hxx)");
+    if (!plainName(name, textual, reason)) return fail(reason);
     const std::string low = toLowerAscii(name);
-    for (const char* p : {"vi_", "fl_", "face_"})
-        if (startsWith(low, p)) return fail("les noms en « " + std::string(p) + " » sont ceux des fichiers que Filaire génère");
     const std::string stem = low.substr(0, low.rfind('.'));
-    if (stem == "main") return fail("« main » est le fichier du point d'entrée, que Filaire génère d'après le VI principal");
+    if (!textual) {
+        for (const char* p : {"vi_", "fl_", "face_"})
+            if (startsWith(low, p)) return fail("les noms en « " + std::string(p) + " » sont ceux des fichiers que Filaire génère");
+        if (stem == "main") return fail("« main » est le fichier du point d'entrée, que Filaire génère d'après le VI principal");
+    }
     static const std::set<std::string> standard = {"assert", "complex", "ctype", "errno", "fcntl", "float", "io", "limits", "locale", "malloc", "math", "memory",
                                                    "process", "setjmp", "signal", "stdarg", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string", "strings",
                                                    "time", "unistd", "wchar", "windows", "winsock2"};
-    if (codeKind(name) == CodeKind::Header && standard.count(stem)) return fail("« " + name + " » masquerait l'en-tête du même nom du C ou du système");
+    if (codeKind(name, textual) == CodeKind::Header && standard.count(stem)) return fail("« " + name + " » masquerait l'en-tête du même nom du C ou du système");
     return true;
 }
 
-std::string starterCodeFile(const std::string& name)
+std::string starterCodeFile(const std::string& path)
 {
-    const std::string stem = name.substr(0, name.rfind('.'));
+    const std::string name = lastPart(path);
     switch (codeKind(name)) {
         case CodeKind::Header:
             return "// " + name + " : chaque fonction déclarée ici devient un bloc du projet.\n"

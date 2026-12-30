@@ -41,6 +41,7 @@ add_library(filaire_objets OBJECT
   src/process.cpp
   src/resources.cpp
   src/server.cpp
+  src/textproject.cpp
   src/tiers.cpp
   src/toolchain.cpp
   src/util.cpp
