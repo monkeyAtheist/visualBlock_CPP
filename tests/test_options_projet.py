@@ -318,7 +318,7 @@ def test_ou_en_est_le_projet(tmp_path):
                       run={"args": "--gain 2 \"un deux\""})
         r = rapport(srv, "Page")
         bin_ = os.path.join(d, "build", "bin")
-        assert r == {"output": {"path": os.path.join(bin_, "banc"), "name": "banc", "folder": bin_, "exists": False},
+        assert r == {"output": {"path": os.path.join(bin_, "banc"), "name": "banc", "usual": "Page", "folder": bin_, "exists": False},
                      "run": {"line": 'build/bin/banc --gain 2 "un deux"', "dir": d}, "notes": []}
         # Les lignes de commande d'un mode : une de chaque sorte, dans l'ordre de la compilation ; l'édition de liens à la fin.
         modes = {mode: rapport(srv, "Page", debug=mode, commands=1)["commands"] for mode in (0, 1)}

@@ -2,7 +2,7 @@
 // Les modules d'interface s'abonnent aux événements émis ici ; ils ne se connaissent pas entre eux.
 
 import { api } from './api.js';
-import { clone, splitArgs } from './util.js';
+import { clone } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, GivenIds, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacksProvider, setIdConstantsProvider } from './doc.js';
@@ -112,6 +112,21 @@ export class MacrosPage {
   }
 }
 
+// Page « Options du projet » : ce qu'il produit, comment il se compile, ce qu'il exécute (« build » et « run » de project.json),
+// enregistrés à chaque modification. rubric : la rubrique montrée ; query : le réglage qu'on y cherche ; goto : celui qu'il faut
+// mettre en vue, par sa clé (« run.program »).
+export class OptionsPage {
+  constructor(project) {
+    this.kind = 'options';
+    this.project = project;
+    this.name = 'Options';
+    this.dirty = false;
+    this.rubric = '';
+    this.query = '';
+    this.goto = '';
+  }
+}
+
 // La vue web d'un projet, dans son éditeur (designer.js) : le modèle de la vue (ihm/<vue>/vue.ihm.json), qui se modifie,
 // s'annule et s'enregistre comme un VI. model est ce qu'on voit, saved ce que contient le fichier (en JSON), digest son
 // empreinte sur le disque ; dir et files, le dossier de la vue et ses fichiers ; declared, les variables du VI principal
@@ -169,10 +184,14 @@ export const shownProject = () => activeTab()?.project || null;
 export const activeProject = () => S.info?.active || null;
 export const projectInfo = (name) => S.info?.projects.find((p) => p.name === name) || null;
 
-// Arguments passés au programme : chaque projet garde les siens, d'une session à l'autre.
+// Arguments passés au programme : la ligne de commande que dit le projet (« run.args »), la même dans la console et dans la page
+// de ses options. Ce qu'on tape dans la console s'enregistre peu après, et toujours avant un lancement. Jusqu'à la 0.62, le
+// navigateur les retenait : ceux qu'il a encore valent tant que le projet n'en dit pas, et passent dans project.json au premier
+// lancement ou à la première frappe.
 const argsKey = (project) => `filaire.args\n${S.info?.workspace || ''}\n${project}`;
+const typedArgs = new Map();   // projet -> { text, timer } : ce que project.json ne dit pas encore
 
-export function runArgs(project) {
+function keptArgs(project) {
   try {
     return (project && localStorage.getItem(argsKey(project))) || '';
   } catch {
@@ -180,12 +199,25 @@ export function runArgs(project) {
   }
 }
 
+export const runArgs = (project) => typedArgs.get(project)?.text ?? projectInfo(project)?.options?.run?.args ?? keptArgs(project);
+
 export function setRunArgs(project, text) {
   if (!project) return;
+  clearTimeout(typedArgs.get(project)?.timer);
+  typedArgs.set(project, { text, timer: setTimeout(() => saveRunArgs(project).catch(reportError), 700) });
+}
+
+export async function saveRunArgs(project) {
+  const typed = typedArgs.get(project);
+  const text = typed ? typed.text : projectInfo(project)?.options?.run?.args === undefined ? keptArgs(project) : '';
+  if (!typed && !text) return;
+  clearTimeout(typed?.timer);
   try {
-    if (text) localStorage.setItem(argsKey(project), text);
-    else localStorage.removeItem(argsKey(project));
-  } catch { /* stockage indisponible : les arguments ne seront simplement pas retenus */ }
+    if (text.trim() !== (projectInfo(project)?.options?.run?.args ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
+    localStorage.removeItem(argsKey(project));
+  } finally {
+    if (typedArgs.get(project) === typed) typedArgs.delete(project);
+  }
 }
 
 // Les documents tiennent d'ici les variables globales de leur projet.
@@ -256,6 +288,7 @@ function saveSession() {
       workspace: S.info?.workspace,
       tabs: S.tabs.map((d) => (isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
         : d.kind === 'file' ? [d.project, null, d.kind, d.file]
+        : d.kind === 'options' ? [d.project, null, d.kind, d.rubric]
         : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
       active: S.active,
     }));
@@ -277,6 +310,8 @@ export async function restoreSession() {
       if (projectLibraries(project).some((l) => l.name === vi)) openLibrary(project, vi, false);
     } else if (kind === 'file') {
       if (projectFiles(project).some((f) => f.name === vi)) openFile(project, vi, 0, false);
+    } else if (kind === 'options') {
+      if (projectInfo(project)) openOptions(project, vi, '', false);
     } else if (kind === 'view') {
       if (projectInfo(project)?.ihm === 'web') openView(project, false);
     } else if (kind === 'macros' && vi) {
@@ -352,6 +387,23 @@ export function openTypes(project, activate = true) {
     i = S.tabs.length - 1;
   }
   if (activate) showTab(i);
+}
+
+// La page des options d'un projet, à la rubrique donnée, devant le réglage dont c'est la clé (« run.program »).
+export function openOptions(project, rubric = '', key = '', activate = true) {
+  let i = S.tabs.findIndex((t) => t.kind === 'options' && t.project === project);
+  if (i < 0) {
+    S.tabs.push(new OptionsPage(project));
+    i = S.tabs.length - 1;
+  }
+  if (rubric) Object.assign(S.tabs[i], { rubric, query: '', goto: key });
+  if (activate) showTab(i);
+}
+
+// La rubrique que montre la page a changé : la session la retient, comme ses onglets.
+export function showRubric(page, rubric) {
+  Object.assign(page, { rubric, query: '', goto: '' });
+  saveSession();
 }
 
 // La page d'une bibliothèque (0.49).
@@ -1108,9 +1160,9 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
-// force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation.
-export async function build(run, force = false) {
-  const project = activeProject();
+// force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation. project : le projet actif, ou celui dont
+// on regarde les options.
+export async function build(run, force = false, project = activeProject()) {
   if (S.job.running) return;
   if (!project) {
     toast('Ce workspace ne contient aucun projet à compiler.', 'error');
@@ -1118,11 +1170,11 @@ export async function build(run, force = false) {
   }
   try {
     await saveProject(project);
+    if (run) await saveRunArgs(project);
     emit('console-clear');
     const res = await api.build({
       project,
       run,
-      args: run ? splitArgs(runArgs(project)) : [],
       toolchain: S.info.settings.toolchain || '',
       debug: !!S.info.settings.debug,
       force,
@@ -1309,6 +1361,7 @@ export async function duplicateProject(project, newName) {
 }
 
 export async function renameProject(oldName, newName) {
+  await saveRunArgs(oldName);   // la ligne de commande qu'on vient de taper suit le projet, dans son project.json
   await api.renameProject(oldName, newName);
   // Les onglets ouverts suivent le projet sous son nouveau nom, modifications en cours comprises.
   for (const tab of S.tabs) {
@@ -1320,8 +1373,6 @@ export async function renameProject(oldName, newName) {
     p.name = newName;
     S.projects.set(newName, p);
   }
-  setRunArgs(newName, runArgs(oldName));
-  setRunArgs(oldName, '');
   await loadState();
   emit('active');
   scheduleCheck(newName, 0);
@@ -1515,6 +1566,46 @@ export async function setProjectIhm(project, kind) {
   if (info) info.ihm = kind;    // le menu du projet et la face-avant le disent aussitôt
   await loadState();
   scheduleCheck(project, 0);
+  return res;
+}
+
+// --- Options du projet ---------------------------------------------------------------------------
+// « cstandard », « build » et « run » de project.json. Comme les macros : chaque modification s'enregistre aussitôt, une écriture
+// après l'autre.
+
+// Une option par sa clé, « build.debug.defines » : sa valeur, ou undefined si le projet n'en dit rien.
+export function optionOf(project, key) {
+  let at = projectInfo(project)?.options;
+  for (const part of key.split('.')) at = at?.[part];
+  return at;
+}
+
+// Le programme qui charge la bibliothèque d'un projet, et que lance « Exécuter » ; '' s'il n'en nomme pas.
+export const targetOf = (project) => ((projectInfo(project)?.type || 'exe') === 'exe' ? '' : optionOf(project, 'run.program') || '');
+
+// change : ce qui change, par clé — { 'build.name': 'pilote', 'run.args': null }, null retirant l'option — ou de quoi le calculer
+// sur l'état laissé par l'écriture précédente, avec une fonction qui lit une option par sa clé.
+const optionsQueue = new Map();
+
+export function changeOptions(project, change) {
+  const run = async () => {
+    const set = typeof change === 'function' ? change((key) => optionOf(project, key)) : change;
+    if (!set || !Object.keys(set).length) return;
+    await api.setOptions(project, set);
+    await loadState();
+    scheduleCheck(project, 0);
+  };
+  const next = (optionsQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);
+  optionsQueue.set(project, next);
+  return next;
+}
+
+// « Nettoyer » : retire ce que les compilations ont écrit dans build/. Rend { removed, kept } : combien de fichiers, et ceux de
+// build/bin qui ne sont pas à elles.
+export async function cleanProject(project) {
+  const res = await api.cleanProject(project);
+  if (proj(project).compiled) setCompiled(project, null);
+  emit('cleaned', project);
   return res;
 }
 

@@ -266,6 +266,7 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
     Json product = Json::object();
     product.set("path", nativePath(build.executable));
     product.set("name", fromPath(build.executable.filename()));
+    product.set("usual", projectIdent(project));   // le nom qu'il a quand « build.name » n'en dit pas d'autre
     product.set("folder", nativePath(build.executable.parent_path()));
     const bool exists = fs::is_regular_file(build.executable, ec);
     product.set("exists", exists);
@@ -292,7 +293,11 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
         run.set("dir", shown.cwd);
     } else {
         run.set("error", plan.error);
-        if (!plan.errorKey.empty()) notes.push_back({plan.errorKey, -1, "Rien à exécuter : " + plan.error + "."});
+        if (!plan.errorKey.empty()) {
+            std::string text = plan.error + ".";
+            if (text[0] >= 'a' && text[0] <= 'z') text[0] = static_cast<char>(text[0] - 'a' + 'A');
+            notes.push_back({plan.errorKey, -1, text});
+        }
     }
     out.set("run", run);
 

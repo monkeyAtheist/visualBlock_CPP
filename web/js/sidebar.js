@@ -9,7 +9,7 @@ import { heldIn } from './held.js';
 import {
   S, on, proj, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, openTypes, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
-  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
+  saveDoc, reveal, reportError, saveSettings, gatesOn, setOutput, setExported, openViMacrosByName, classMembers, memberKey, build, openOptions, targetOf,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
   isTextProject, projectIhm, setProjectIhm, openView, calledBy, viewCallbacks,
 } from './store.js';
@@ -19,6 +19,7 @@ import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
 import { operatorOf, OPERATORS } from './blocks.js';
 import { drawCodeTree, dropOn, newFile, newFolder, addFiles, unfoldTo } from './codetree.js';
+import { OUTPUTS, IHMS, cleanUp } from './options.js';
 
 let view = null;
 const expanded = new Set();          // projets dépliés
@@ -110,8 +111,7 @@ const projectNames = () => S.info.projects.map((p) => p.name);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const run = (promise) => promise.catch(reportError);
 
-// Les IHM qu'un programme peut avoir, telles que le menu du projet et la boîte « Nouveau projet » les nomment.
-const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web', 'Vue web']];
+// Ce que dit la boîte « Nouveau projet » de chaque IHM.
 const IHM_HINTS = {
   none: 'Le programme parle dans la console.',
   panel: 'Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.',
@@ -124,7 +124,6 @@ const KINDS = [
   ['cpp', 'C++', 'Des fichiers texte, votre main'],
   ['c', 'C', 'Des fichiers texte, votre main'],
 ];
-const OUTPUTS = [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']];
 
 async function newProject() {
   const made = { kind: '', ihm: 'none', output: 'exe' };
@@ -467,37 +466,50 @@ function projectMenu(p, x, y) {
   showMenu(x, y, projectItems(p));
 }
 
-// Les entrées du menu d'un projet : celui de sa ligne dans l'arborescence, et le menu « Projet » de la barre de menus, qui
-// est celui du projet actif (own) et n'a donc pas à proposer de le rendre actif.
+// Les entrées du menu d'un projet : celui de sa ligne dans l'arborescence, et le menu « Projet » de la barre de menus, qui est
+// celui du projet actif (own) — il n'a pas à proposer de le rendre actif, ni de le compiler : le menu « Exécution » le fait.
 export function projectItems(p, own = false) {
   const isActive = p.name === activeProject();
   const text = isTextProject(p.name);   // ni VI, ni ce qui s'y déclare, ni IHM
+  const busy = !!S.job.running;
+  const key = (hint) => (isActive ? hint : '');   // les touches sont pour le projet actif
   return [
-    own ? null : { label: 'Définir comme projet actif', disabled: isActive, action: () => run(setActiveProject(p.name)) },
-    own ? null : '-',
+    ...(own ? [] : [
+      { label: 'Définir comme projet actif', disabled: isActive, action: () => run(setActiveProject(p.name)) },
+      '-',
+      // Une bibliothèque ne s'exécute pas seule : il lui faut un programme cible.
+      (p.type || 'exe') === 'exe' || targetOf(p.name)
+        ? { label: 'Exécuter', hint: key('F5'), disabled: busy, action: () => build(true, false, p.name) }
+        : { label: 'Choisir un programme cible…', action: () => openOptions(p.name, 'execution', 'run.program') },
+      { label: 'Compiler', hint: key('Ctrl+B'), disabled: busy, action: () => build(false, false, p.name) },
+      { label: 'Tout recompiler', hint: key('Ctrl+Maj+B'), disabled: busy, action: () => build(false, true, p.name) },
+      { label: 'Nettoyer', disabled: busy, action: () => cleanUp(p.name) },
+      '-',
+    ]),
+    {
+      label: 'Ajouter',
+      items: [
+        text ? null : { label: 'Nouveau VI…', action: () => newVi(p.name) },
+        { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name) },
+        text ? { label: 'Nouveau dossier…', action: () => newFolder(p.name) } : null,
+        '-',
+        { label: 'Fichiers C/C++ existants…', action: () => addFiles(p.name) },
+        text ? { label: 'Dossier existant…', action: () => addFiles(p.name, '', true) } : null,
+        text ? null : { label: 'Bibliothèque (DLL)…', action: () => newLibrary(p.name) },   // 0.49
+      ],
+    },
     ...(text ? [] : [
-      { label: 'Nouveau VI…', action: () => newVi(p.name) },
       { label: 'Variables globales', action: () => openGlobals(p.name) },
       { label: 'Types', action: () => openTypes(p.name) },
       { label: 'Macros', action: () => openMacros(p.name) },
-      { label: 'Ajouter une bibliothèque (DLL)…', action: () => newLibrary(p.name) },   // 0.49
     ]),
-    { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name) },
-    text ? { label: 'Nouveau dossier…', action: () => newFolder(p.name) } : null,
-    { label: 'Ajouter des fichiers C/C++…', action: () => addFiles(p.name) },
-    text ? { label: 'Ajouter un dossier existant…', action: () => addFiles(p.name, '', true) } : null,
+    '-',
+    { label: 'Options du projet…', hint: own ? 'Alt+Entrée' : '', action: () => openOptions(p.name) },
     {
       // Ce qu'il produit ; une bibliothèque exporte les VI que leur menu, ou leur fiche, désigne.
       label: 'Sortie',
       items: OUTPUTS.map(([v, label]) => ({
         label: ((p.type || 'exe') === v ? '✓ ' : '') + label, action: () => run(setOutput(p.name, v)),
-      })),
-    },
-    text && !p.files.some((x) => x.kind === 'cpp') ? null : {
-      // La norme du C++ de ses programmes (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
-      label: 'Norme du C++',
-      items: [['c++17', 'C++17'], ['c++20', 'C++20']].map(([v, label]) => ({
-        label: ((p.standard || 'c++17') === v ? '✓ ' : '') + label, action: () => run(setStandard(p.name, v)),
       })),
     },
     text ? null : {

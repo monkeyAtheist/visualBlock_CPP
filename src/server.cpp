@@ -1436,7 +1436,7 @@ private:
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();
             fs::path dir = ws_.root();
-            if (what == "project" || what == "dll" || what == "code" || what == "view") {
+            if (what == "project" || what == "bin" || what == "dll" || what == "code" || what == "view") {
                 const std::string name = body["project"].asString();
                 if (!ws_.hasProject(name)) fail(404, "Projet introuvable : « " + name + " ».");
                 dir = ws_.projectDir(name);
@@ -1445,6 +1445,9 @@ private:
                     std::error_code ec;
                     if (!ws_.load(name, p, err) || !p.hasView() || !fs::is_directory(p.view.dir, ec)) fail(404, "Le projet « " + name + " » n'a pas de vue web.");
                     dir = p.view.dir;
+                } else if (what == "bin") {   // ce que sa dernière compilation a produit ; rien encore : le projet
+                    std::error_code ec;
+                    if (fs::is_directory(dir / "build" / "bin", ec)) dir = dir / "build" / "bin";
                 } else if (what != "project") {   // le dossier de ses bibliothèques (0.49) ou de ses fichiers libres, créé au besoin
                     dir /= what == "dll" ? kDllDir : kCodeDir;
                     std::error_code ec;

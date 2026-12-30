@@ -136,6 +136,12 @@ export const api = {
   codegenMacros: (project, overrides) => request('POST', '/api/codegen', { project, macros: true, overrides }),
   codegenTypes: (project, overrides) => request('POST', '/api/codegen', { project, types: true, overrides }),
   build: (params) => request('POST', '/api/build', params),
+  // Les options d'un projet : en changer (une valeur par clé, null pour la retirer) ; où il en est (ce qu'il produit, ce
+  // qu'« Exécuter » lancerait, ce qui manque à ses options, et les lignes de commande d'un mode si on les demande) ; retirer ce que
+  // ses compilations ont écrit.
+  setOptions: (project, set) => request('POST', '/api/project/options', { project, set }),
+  projectReport: (project, commands = null) => request('GET', '/api/project/options?' + q(commands === null ? { project } : { project, commands: '1', debug: commands ? '1' : '0' })),
+  cleanProject: (project) => request('POST', '/api/project/clean', { project }),
   // La face-avant (0.59) : exécuter un VI seul, lire ce qui a changé sur elle, régler une commande.
   faceRun: (params) => request('POST', '/api/face/run', params),
   faceState: (since) => request('GET', '/api/face/state?' + q({ since })),

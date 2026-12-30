@@ -5,7 +5,7 @@ import { heldIn } from './held.js';
 import {
   S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isTextProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace, openOptions, targetOf, shownProject,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
@@ -18,6 +18,7 @@ import { initMacrosPage } from './macros.js';
 import { initTypesPage } from './typespage.js';
 import { initLibraryPage } from './libpage.js';
 import { initFilePage } from './filepage.js';
+import { initOptionsPage } from './options.js';
 import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
@@ -44,6 +45,7 @@ initMacrosPage();
 initTypesPage();
 initLibraryPage();
 initFilePage();
+initOptionsPage();
 initDesigner();
 initFace();
 initTheme();
@@ -171,6 +173,7 @@ function updateToolbar() {
   $('btn-run').classList.toggle('broken', errors > 0);
   $('btn-run').title = !project ? 'Ce workspace ne contient aucun projet'
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
+      : targetOf(project) ? `Compiler la bibliothèque du projet actif, « ${project} », puis lancer son programme cible, « ${targetOf(project)} » (F5)`
       : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5).${isTextProject(project) ? '' : ' Pour essayer un VI : sa face-avant, « Exécuter ce VI »'}`
         : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
@@ -406,6 +409,12 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (editing || document.querySelector('.backdrop, .menu')) return;
+  // Les options du projet qu'on regarde, comme les propriétés d'un projet sous Windows.
+  if (e.altKey && !mod && !e.shiftKey && e.key === 'Enter' && (shownProject() || activeProject())) {
+    e.preventDefault();
+    openOptions(shownProject() || activeProject());
+    return;
+  }
   // L'éditeur de la vue web a ses raccourcis : annuler, choisir, déplacer, retirer ses éléments.
   if (editedView()) {
     if (designerKey(e)) e.preventDefault();

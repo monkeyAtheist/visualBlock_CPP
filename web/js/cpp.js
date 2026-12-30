@@ -38,7 +38,7 @@ export const PREDEFINED = new Map([
   ['__FILE__', 'le nom du fichier, à l\'endroit de l\'appel'],
   ['__LINE__', 'le numéro de la ligne, à l\'endroit de l\'appel'],
   ['__func__', 'le nom de la fonction où l\'on est'],
-  ['__cplusplus', 'la norme du C++ : 201703L ou 202002L'],
+  ['__cplusplus', 'la norme du C++ : 201703L, 202002L ou 202302L'],
   ['_WIN32', 'défini sous Windows'],
   ['__linux__', 'défini sous Linux'],
   ['__APPLE__', 'défini sous macOS'],

@@ -6,7 +6,7 @@
 import { h, put, scopeGlyph } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
+  S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, openOptions, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
   typeNatures, projectTypes, projectType, openTypes, namedChoices, memberKey, saveDoc, loadState, scheduleCheck,
   viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload, openView,
 } from './store.js';
@@ -35,6 +35,7 @@ import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { foldSheet } from './sections.js';
+import { standardsFor } from './options.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
@@ -162,6 +163,7 @@ function render(root) {
     if (activePage()?.kind === 'globals') renderGlobalsPage(root, activePage().project);
     else if (activePage()?.kind === 'macros') renderMacrosPage(root, activePage());
     else if (activePage()?.kind === 'types') renderTypesPage(root, activePage().project);
+    else if (activePage()?.kind === 'options') renderOptionsPage(root, activePage().project);
     else if (activePage()?.kind === 'view') renderViewInspector(root, activePage(), titleLine);
     else put(root, h('div', { class: 'insp-empty' }, 'Les propriétés du bloc sélectionné s\'affichent ici.'));
     return;
@@ -688,6 +690,16 @@ function renderTypesPage(root, project) {
       .map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label))));
 }
 
+// Page des options d'un projet : ce qu'en dit l'aide.
+function renderOptionsPage(root, project) {
+  put(root,
+    titleLine('Options du projet', 'options-projet', 'les options du projet'),
+    h('p', { class: 'insp-kind' }, `Projet « ${project} »`),
+    h('div', { class: 'insp-sub' }, 'Dans l\'aide'),
+    h('div', { class: 'insp-links' }, [['options-projet', 'Options du projet'], ['bibliotheque', 'Produire une bibliothèque'], ['fichiers', 'Fichiers C/C++']]
+      .map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label))));
+}
+
 // Page des macros d'un projet (0.25), ou d'un VI (0.28) : ce qu'elle compte, à quoi servent ses lignes ;
 // pour le projet, la norme du C++, que demande __VA_OPT__.
 function renderMacrosPage(root, page) {
@@ -709,7 +721,7 @@ function renderMacrosPage(root, page) {
   if (!page.vi) {
     // La norme du C++ des programmes du projet (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
     const info = projectInfo(project);
-    put(root, field('Norme du C++', select('cpp-standard', info?.standard || 'c++17', [['c++17', 'C++17'], ['c++20', 'C++20']],
+    put(root, field('Norme du C++', select('cpp-standard', info?.standard || 'c++17', standardsFor(project),
       (v) => setStandard(project, v).catch(reportError)), 'Celle des programmes du projet. Le C++20 permet __VA_OPT__ dans une macro variadique.'));
   }
 }
@@ -910,7 +922,8 @@ function renderVi(root, doc) {
       h('div', { class: 'insp-sub insp-sub-line' }, 'Sortie du projet', helpButton('bibliotheque', 'la sortie en bibliothèque')),
       field('Produit', select('project-output', info?.type || 'exe',
         [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']],
-        (v) => setOutput(doc.project, v).catch(reportError)), 'Une bibliothèque n\'a pas de VI principal : d\'autres programmes appellent les VI qu\'elle exporte.'));
+        (v) => setOutput(doc.project, v).catch(reportError)), 'Une bibliothèque n\'a pas de VI principal : d\'autres programmes appellent les VI qu\'elle exporte.'),
+      h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'project-options', onclick: () => openOptions(doc.project) }, 'Options du projet…')));
   }
   if (library && !doc.cls) {
     const known = analysis?.exportable?.[doc.name];

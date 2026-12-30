@@ -310,7 +310,7 @@ function macroContext(page, src, k) {
 function definitionsFor(page, src, k, debug, current) {
   const byName = new Map();
   const standard = projectInfo(page.project)?.standard || 'c++17';
-  byName.set('__cplusplus', { name: '__cplusplus', value: standard === 'c++20' ? '202002L' : '201703L' });
+  byName.set('__cplusplus', { name: '__cplusplus', value: { 'c++20': '202002L', 'c++23': '202302L' }[standard] || '201703L' });
   if (debug) byName.set('FL_DEBUG', { name: 'FL_DEBUG', value: '1' });
   const walk = (list, lives, own) => list.forEach((x, j) => {
     const live = lives?.[j];

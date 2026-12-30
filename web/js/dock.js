@@ -3,7 +3,7 @@
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, isTextProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, projectInfo, isTextProject, runArgs, setRunArgs, saveRunArgs, targetOf, openOptions, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -12,6 +12,7 @@ import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
 import { lastPart } from './skeletons.js';
+import { icon } from './icons.js';
 
 let view = null;
 let currentTab = 'console';
@@ -49,7 +50,8 @@ export function initDock(diagramView) {
     showTabs();
     refreshCodeSoon();            // les variables globales ont pu changer
     renderErrors();               // le projet actif aussi
-    if (toolsProject !== activeProject()) renderTools();   // ses arguments ne sont pas ceux d'un autre
+    // Ses arguments ne sont pas ceux d'un autre projet ; et ceux du même ont pu changer dans la page de ses options.
+    if (toolsFor !== launchOf(activeProject()) && !document.activeElement?.matches('#dock-tools .args')) renderTools();
   });
   on('active', () => {
     showTabs();
@@ -85,7 +87,8 @@ function showTabs() {
 }
 
 // Outils propres à chaque onglet, à droite de la barre d'onglets.
-let toolsProject = null;   // projet dont le champ des arguments montre la saisie
+let toolsFor = '';   // ce que montre le champ des arguments : le projet, son programme cible, sa ligne de commande
+const launchOf = (project) => [project, projectInfo(project)?.type, targetOf(project), runArgs(project)].join('\n');
 
 function renderTools() {
   const tools = document.getElementById('dock-tools');
@@ -93,18 +96,25 @@ function renderTools() {
   tools.replaceChildren();
   if (currentTab === 'console') {
     const project = activeProject();
-    toolsProject = project;
+    toolsFor = launchOf(project);
     const text = isTextProject(project);
+    const target = targetOf(project);
+    const library = !target && (projectInfo(project)?.type || 'exe') !== 'exe';   // sans programme cible, rien ne s'exécute
     const args = h('input', {
       type: 'text', class: 'field args', value: runArgs(project), spellcheck: 'false', autocomplete: 'off',
-      placeholder: text ? 'fichier.txt "deux mots" …' : '--nom=valeur …',
+      placeholder: target ? '"%FILAIRE_SORTIE%"' : text ? 'fichier.txt "deux mots" …' : '--nom=valeur …',
       disabled: project ? null : true,
-      title: (project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
-        + (text ? 'Sa fonction main les reçoit dans argv ; des guillemets gardent les espaces.' : 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.'),
+      title: (target ? `Arguments passés à « ${target} », le programme cible du projet actif, « ${project} ». ` : project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
+        + (target || text ? `${target ? '' : 'Sa fonction main les reçoit dans argv. '}Des guillemets gardent les espaces.` : 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.'),
+      oninput: () => setRunArgs(project, args.value),
+      onchange: () => saveRunArgs(project).catch(reportError),
     });
-    args.addEventListener('input', () => setRunArgs(project, args.value));
+    const options = (label, key, tip) => h('button', { type: 'button', class: 'mini' + (typeof label === 'string' ? '' : ' ic'), 'data-key': 'run-options', title: tip, 'aria-label': tip, onclick: () => openOptions(project, 'execution', key) }, label);
     tools.append(
-      h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments du programme'), args),
+      ...(library ? [options('Choisir un programme cible…', 'run.program', 'Une bibliothèque ne s\'exécute pas seule : le programme qui la charge')] : [
+        h('label', { class: 'tool-field', title: args.title }, h('span', {}, target ? 'Arguments du programme cible' : 'Arguments du programme'), args),
+        project ? options(icon('settings', 14), 'run.args', 'Options d\'exécution : dossier de travail, environnement…') : '',
+      ]),
       h('button', {
         class: 'mini',
         onclick: () => {

@@ -14,7 +14,7 @@
 //   name       le nom de la macro (value, body)
 //   params     ses paramètres, « ... » en dernier si elle est variadique (body)
 //   statement  son corps devient do { … } while (0) (body)
-//   standard   'c++17' ou 'c++20'
+//   standard   'c++17', 'c++20' ou 'c++23'
 //   macros     Map des macros connues : nom → { params: null ou [...], variadic }
 
 import { tokenize, significant, bracketPairs, PREDEFINED } from './cpp.js';
@@ -103,7 +103,7 @@ export function problems(text, ctx = {}) {
       if (!variadic) {
         add(t.start, t.end, 'error', `« ${t.text} » ne s'emploie que dans une macro variadique, dont le dernier paramètre est « ... »`);
       } else if (t.text === '__VA_OPT__') {
-        if (ctx.standard !== 'c++20') add(t.start, t.end, 'error', '« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ »)');
+        if (!(ctx.standard >= 'c++20')) add(t.start, t.end, 'error', '« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ »)');
         if (sig[k + 1]?.text !== '(') add(t.start, t.end, 'error', '« __VA_OPT__ » est suivi de ce qu\'il ajoute, entre parenthèses : __VA_OPT__(,)');
       }
     }

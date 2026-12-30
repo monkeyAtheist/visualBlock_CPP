@@ -191,7 +191,7 @@ export function attachEditor(input, pre, opts = {}) {
       for (const p of params) if (p !== '...') out.push(item(p, p, '', 'param', p, 'paramètre'));
       if (params[params.length - 1] === '...') {
         out.push(item('__VA_ARGS__', '__VA_ARGS__', '', 'param', '__VA_ARGS__', 'les arguments de « ... »'));
-        if (c.standard === 'c++20') out.push(item('__VA_OPT__', '__VA_OPT__(', ')', 'param', '__VA_OPT__(…)', 'ce qu\'il entoure, si « ... » a des arguments'));
+        if (c.standard >= 'c++20') out.push(item('__VA_OPT__', '__VA_OPT__(', ')', 'param', '__VA_OPT__(…)', 'ce qu\'il entoure, si « ... » a des arguments'));
       }
     }
     if (mode === 'code') for (const p of c.pins || []) if (p.name) out.push(item(p.name, p.name, '', 'pin', p.name, p.type ? `broche, ${p.type}` : 'broche'));

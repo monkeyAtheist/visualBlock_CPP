@@ -30,7 +30,8 @@ struct RunPlan {
 RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std::string>>& args = std::nullopt, bool dry = false);
 
 // Où en est un projet, pour la page de ses options, sans rien écrire :
-//   output    { path, name, folder, exists, size, time } : ce qu'il produit (time : l'heure Unix de son fichier) ;
+//   output    { path, name, usual, folder, exists, size, time } : ce qu'il produit (usual : le nom qu'il a d'office, sans
+//             extension ; time : l'heure Unix de son fichier) ;
 //   run       { line, dir, error } : ce qu'« Exécuter » lancerait ;
 //   notes     [{ key, index, text }] : ce qui manque à ses options, dans l'un ou l'autre mode ;
 //   commands  { dir, lines: [{ what, line }], error } : une ligne de commande de chaque sorte, pour ce mode et ce compilateur ;
