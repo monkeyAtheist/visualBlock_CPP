@@ -414,7 +414,7 @@ int aire(double r) { return r; }
     'void f() { [[maybe_unused]] const int §n = 1; g(|n); }', 'void f() { int §n __attribute__((unused)) = 1; g(|n); }', 'void f() { unsigned __int64 §n = 1; g(|n); }', 'void f() { decltype(x) §y = x; |y++; }',
     'void f() { auto &[a, §b] = g(); |b++; }', 'void f() { T::Nom §n{1}; |n++; }', 'void f() { Q_UNUSED(a) int §b = 2; |b++; }', 'void f() { Suite<!C> §s; |s++; }',
     'void f() { Suite<(N > 2)> §s; |s++; }', 'void f() { unsigned long §n = 1; |n++; }', 'void f() { const Point &§p{q}; |p.x; }', 'void f() { struct stat §st = { 0 }; |st.x = 1; }', 'int f(std::map<T, int> m, int §n) { return |n; }',
-    'void f() { int a = g<T, b>(x), §c = 2; |c++; }', 'void f() { bool a = x < y, §b = z; |b; }',
+    'void f(const Point &§p) { |p.x; }', 'void f() { int (*g)(int) = h, §b = 2; |b++; }', 'void f() { if (x) { g(); } int §n = 1; |n++; }', 'void f() { int a = g<T, b>(x), §c = 2; |c++; }', 'void f() { bool a = x < y, §b = z; |b; }',
     // Sa place : une instruction, un « for », un « if », un « catch », une lambda, une étiquette, un type écrit là.
     'void f() { for (Node *§n = tete; n; n = n->suite) g(|n); }', 'void f() { for (int i = 0, §j = 1; |j < 3; j++) { } }', 'void f() { for (const auto &[cle, §v] : t) g(|v); }', 'void f() { if (Point *§p = trouve()) |p->x = 1; }',
     'void f() { if (Point §p; lit(p)) |p.x = 1; }', 'void f() { if constexpr (int §n = 2; n) g(|n); }', 'void f() { try { g(); } catch (const Erreur &§e) { h(|e); } }', 'void f() { if (x) [[likely]] { int §n = 1; g(|n); } }',
@@ -427,6 +427,7 @@ int aire(double r) { return r; }
     // Le même nom deux fois : celui qu'on voit d'ici.
     'void f() { for (int i = 0; i < 3; i++) { } for (int §i = 0; i < 3; i++) g(|i); }', 'void f() { int §n = 1; { int n = 2; g(n); } g(|n); }', 'void f() { int n = 1; { int §n = 2; g(|n); } g(n); }',
     'void f() { int §i = 9; for (int i = 0; i < 3; i++) if (i) g(i); else h(i); h(|i); }', 'void f() { int §n = 1; auto g = [](int n) { return n; }; g(|n); }',
+    'void f() { int §i = 9; for (int i = 0; i < 3; i++) { g(i); } h(|i); }',
     // Un nom employé, pas déclaré.
     'void f() { g(a, |b); b++; }', 'void f() { x = a * |b; }', 'void f() { if (a && |b) g(); }', 'void f() { while (a & |b) g(); }', 'void f() { g(a & |b, 1); }', 'int f() { return a * |b; }', 'void f() { t[|i] = 1; }',
     'void f() { ok && |g(); }', 'void f() { for (int i = 0; i < n && j > |m; i++) { } }', 'void f() { Point p = { a * |b, 1 }; }', 'Point f() { return (Point){ a * |b, 1 }; }', 'void f() { g((Point){ a * |b, 1 }); }', 'void f() { x = c ? a * b : d * |e; }', 'void f() { cout << a * |b; }', 'void f() { { int n = 1; } g(|n); }',
@@ -593,6 +594,10 @@ const mis = (avant, ...reste) => {
   assert.equal(inclut('#ifndef A_H\n#define A_H\n', 'map'), '#ifndef A_H\n#define A_H\n\n#include <map>\n');                // pas encore fermée
   assert.equal(inclut('#ifndef TAILLE\n// Des octets.\n#define TAILLE 10\n#endif\nint a;\n', 'map'), '#include <map>\n\n#ifndef TAILLE\n// Des octets.\n#define TAILLE 10\n#endif\nint a;\n');
   assert.equal(inclut('#ifdef _WIN32\n#define _X 1\n#endif\nint a;\n', 'map'), '#include <map>\n\n#ifdef _WIN32\n#define _X 1\n#endif\nint a;\n');
+  // Après le début du code, un #include n'est plus une place : une liste dans une accolade, ce que l'outil moc de Qt écrit, un texte.
+  assert.equal(inclut('#include <stdio.h>\nenum Code {\n#include "codes.def"\n};\n', '"mien.h'), '#include <stdio.h>\n#include "mien.h"\nenum Code {\n#include "codes.def"\n};\n');
+  assert.equal(inclut('#define DIT(x) \\\n    f(x)\n#include <QTimer>\nclass A { };\n#include "main.moc"\n', '"mien.h', 'map'), '#define DIT(x) \\\n    f(x)\n#include <QTimer>\n#include "mien.h"\n#include <map>\nclass A { };\n#include "main.moc"\n');
+  assert.equal(inclut('const char* const t = R"(\n#include <cstdio>\n)";\n', 'map'), '#include <map>\n\nconst char* const t = R"(\n#include <cstdio>\n)";\n');
   // Ce qu'un en-tête regarde se définit avant lui ; une constante du programme, après.
   assert.equal(inclut('// Titre\n#define _USE_MATH_DEFINES\n#define NOMINMAX\nint a;\n', 'cmath'), '// Titre\n#define _USE_MATH_DEFINES\n#define NOMINMAX\n\n#include <cmath>\n\nint a;\n');
   assert.equal(inclut('#define TAILLE 10\nint a;\n', 'map'), '#include <map>\n\n#define TAILLE 10\nint a;\n');
@@ -647,6 +652,9 @@ namespace geo { double aire(const P &, unsigned, long long n); }
         assert.ok(!x.options || (Array.isArray(x.options) && x.options.every(([v]) => typeof v === 'string')), `${e.name} : ${x.name}`);
         assert.ok(!x.when || p.some((y) => y.name === x.when[0]), `${e.name} : ${x.name}`);
       }
+      // Une chaîne ne tient ni un vrai retour à la ligne ni une vraie tabulation ; un tableau s'écrit après son nom.
+      assert.ok(tokenize(vu).every((t) => t.type !== 'string' || /^R"|^<.*>$/.test(t.text) || (/^\S*".*"\S*$/.test(t.text) && !t.text.includes('\t'))), e.name);
+      assert.ok(!/^[^=(/]*\w\[\w+\] (?!__)\w+/m.test(vu.replace(/__declspec\(align\(\d+\)\)/g, '')), e.name);
       // Dans ses remarques, le code est entre ``` : hors d'eux, des phrases.
       const morceaux = (e.more || '').split('```');
       assert.ok(morceaux.length % 2 && !morceaux.some((m, k) => !(k % 2) && /^(#\s*(include|if|ifdef|ifndef|endif|define)\b|\}|\{)/m.test(m)), e.name);

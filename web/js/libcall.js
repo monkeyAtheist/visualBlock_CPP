@@ -4,7 +4,7 @@
 // Une fiche (web/bib/*.json, que fait tools/bibliotheques.py) : { name, kind, returns, sig, insert, header, what, more, params }.
 // Un extrait de code (snippets.js) en est une aussi, dont les champs et le texte peuvent dépendre du fichier où l'on est.
 
-import { includes } from './outline.js';
+import { includes, read } from './outline.js';
 import { lineStart } from './editkeys.js';
 
 // La fiche telle qu'elle vaut là où l'on est (around, snippets.js).
@@ -97,9 +97,11 @@ function toTheEnd(rows, k) {
 const FIRST = /^(_\w+|UNICODE|STRICT|NOMINMAX|WINVER|WIN32_LEAN_AND_MEAN|\w+_IMPLEMENTATION)$/;
 
 // Où écrire des #include de plus : [{ at, text }] ; après le dernier de la même sorte, à défaut après les autres, sinon en tête
-// du fichier, sous son commentaire, son « #pragma once » ou sa garde. Ceux qu'un #if garde ne comptent pas.
+// du fichier, sous son commentaire, son « #pragma once » ou sa garde. Ne comptent ni ceux qu'un #if garde, ni ceux qui suivent
+// la première ligne de code : une liste dans une accolade (« enum { #include "codes.def" }; »), « main.moc » au bout du fichier.
 export function includeEdits(text, headers) {
   const rows = text.split('\n');
+  const code = read(text).find((x) => x.type !== 'directive')?.line ?? Infinity;
   let at = 0;
   let depth = 0;
   let comment = false;       // dans un commentaire de plusieurs lignes
@@ -126,7 +128,7 @@ export function includeEdits(text, headers) {
       }
       if (word === 'include') {
         const [i] = includes(row);
-        if (i && !depth) found.push({ name: i.name, quoted: i.quoted, start: at, end });
+        if (i && !depth && k + 1 < code) found.push({ name: i.name, quoted: i.quoted, start: at, end });
       }
     } else if (opening && (was || bare.startsWith('//') || bare.startsWith('/*'))) head = end;
     else if (bare) opening = false;
