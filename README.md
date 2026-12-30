@@ -2023,7 +2023,7 @@ Dans `vue.ihm.json`, une fenêtre est un élément de sorte `popup`, et ce qu'el
 }
 ```
 
-**Ce qui ne va pas** se lit dans l'onglet « Erreurs », comme pour le reste d'une vue. Un avertissement, qui n'empêche pas de compiler : une fenêtre qui dépend d'une fenêtre absente, ou d'elle-même à travers une autre — elle ne dépend alors d'aucune — ; un bouton ou un article qui mène à une fenêtre que l'IHM n'a pas — il est grisé — ; une fenêtre que rien n'ouvre.
+**Ce qui ne va pas** se lit dans l'onglet « Erreurs », comme pour le reste d'une vue. Un avertissement, qui n'empêche pas de compiler : une fenêtre qui dépend d'une fenêtre absente, ou d'elle-même à travers une autre — elle ne dépend alors d'aucune — ; un bouton ou un article qui mène à une fenêtre que l'IHM n'a pas — il est grisé — ; une fenêtre que rien n'ouvre, ni un bouton, ni un menu, ni le diagramme, ni un script de la vue.
 
 **Ce qui n'y est pas encore.** Deux exemplaires de la même fenêtre ; une fenêtre qui se souvient de sa place d'une exécution à l'autre ; réduire ou agrandir une fenêtre qui en est une autre à l'intérieur ; la face-avant d'un autre VI ouverte comme une fenêtre du programme ; un bouton de fenêtre et un menu qui mène à une fenêtre sur une face-avant, sans passer par le diagramme.
 

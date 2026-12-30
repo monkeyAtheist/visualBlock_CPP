@@ -205,10 +205,20 @@ def test_une_face_avant_met_ses_fenetres_au_propre(tmp_path):
     assert [k for k in range(12) if "parent" not in propre[f"g{k}"]] == [0, 8]                                     # huit au plus, l'une de l'autre
 
 
-def vue_de(racine, elements, nom="P", noeuds=(), fils=(), **modele):
+def vue_de(racine, elements, nom="P", noeuds=(), fils=(), fichiers=None, **modele):
     """Un projet dont l'IHM est la vue dessinée de ces éléments."""
     d = projet(racine, {"Main": (list(noeuds), list(fils), [STOP, var("nom", "nom", "string", "in", "banc")])}, nom=nom)
-    return vue(d, {"format": 12, "window": {"w": 500, "h": 300}, "items": list(elements), **modele}, {})
+    return vue(d, {"format": 12, "window": {"w": 500, "h": 300}, "items": list(elements), **modele}, fichiers or {})
+
+
+def choisit_bureau(d):
+    """La même vue, dans une fenêtre de bureau."""
+    chemin = os.path.join(d, "ihm", "principale", "vue.ihm.json")
+    with open(chemin, encoding="utf-8") as f:
+        modele = json.load(f)
+    modele["window"]["kind"] = "desktop"
+    with open(chemin, "w", encoding="utf-8") as f:
+        json.dump(modele, f)
 
 
 def test_format_12_des_vues(tmp_path):
@@ -283,7 +293,8 @@ def test_ce_que_la_page_recoit(tmp_path):
 
 def test_une_fenetre_que_rien_n_ouvre(tmp_path):
     """Une fenêtre qui n'est pas ouverte au départ, et que ni un bouton, ni un menu, ni le diagramme n'ouvre, se signale : on ne la
-    verrait jamais. Un nœud qui l'ouvre, qui écrit « Ouverte », un nœud dont l'élément arrive sur un fil suffisent."""
+    verrait jamais. Un nœud qui l'ouvre, qui écrit « Ouverte », un nœud dont l'élément arrive sur un fil suffisent ; de même, dans
+    un navigateur, une balise d'un bloc de HTML qui y mène, ou un script qui ouvre des fenêtres : on ne sait pas lesquelles."""
     popup = {"id": "Un", "kind": "popup", "x": 0, "y": 340, "w": 200, "h": 100, "parent": "!main"}
     jamais = VUE + " : rien n'ouvre la fenêtre « Un ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre (nœud « Méthode », « Ouvrir la fenêtre »)."
     ouvre = [{"id": "va", "kind": "goto", "x": 0, "y": 0, "to": "#Un"}, {"id": "Barre", "kind": "menu", "x": 0, "y": 160, "menus": [{"id": "f", "items": [{"id": "h", "to": "#Un"}]}]}]
@@ -299,6 +310,16 @@ def test_une_fenetre_que_rien_n_ouvre(tmp_path):
     for nom, (elements, noeuds) in cas.items():
         d = vue_de(str(tmp_path), elements, nom, noeuds, fils.get(nom, ()))
         assert verifie(d) == (0, [], []), (nom, verifie(d), cli("check", d))
+    # Le HTML et le script de l'utilisateur : ce qu'ils ouvrent, et ce qui ne l'ouvre pas. Une fenêtre de bureau n'a ni l'un ni l'autre.
+    bloc = lambda html: {"id": "b", "kind": "html", "x": 0, "y": 0, "w": 100, "h": 40, "html": html}  # noqa: E731
+    ouvrent = {"Balise": ('<a data-vers="#Un">x</a>', None), "Nue": ("<a class=y data-vers=#Un>x</a>", None), "Clic": ("<a onclick=\"filaire.ouvrir('Un')\">x</a>", None),
+               "Script": ("<p>x</p>", "document.onclick = () => filaire.ouvrir('Un');")}
+    pas = {"Autre": ('<a data-vers="#Une">#Un</a> <b data-vers="Un">x</b>', "filaire.afficher('Un');"), "Fermer": ('<a data-vers="!close">x</a>', "filaire.fermer('Un');")}
+    for nom, (html, script) in {**ouvrent, **pas}.items():
+        d = vue_de(str(tmp_path), [popup, bloc(html)], nom, fichiers={"perso.js": script} if script else {})
+        assert verifie(d) == (0, [], [jamais] if nom in pas else []), (nom, verifie(d))
+        choisit_bureau(d)
+        assert jamais in verifie(d)[2], (nom, verifie(d))
     # Sur la face-avant qui est l'IHM du programme : le message nomme la fenêtre par son nom, et l'éditeur la montre.
     decor = {**popup, "id": "d1", "name": "Reglages"}
     for nom, noeuds, vu in (("Face", [], ["d:d1"]), ("FaceOuvre", [methode("M", 40, 40, "show", {"decor": "d1"})], [])):
@@ -318,9 +339,17 @@ def test_fermer_une_fenetre_dans_un_cadre(tmp_path):
                 {"id": "p", "kind": "panel", "in": "Trois", "x": 0, "y": 0, "w": 100, "h": 80}, {"id": "ferme", "kind": "goto", "in": "p", "x": 0, "y": 0, "to": "!close"},
                 {"id": "Barre", "kind": "menu", "in": "Quatre", "x": 0, "y": 0, "menus": [{"id": "f", "items": [{"id": "h", "to": "!close"}]}]}, {"id": "titre", "kind": "label", "x": 0, "y": 0, "text": "T"}]
     cadres = [cadre([geste("shut", element=ident)], [], []) for ident in ("Un", "Deux", "Trois", "Quatre", "titre")]
-    code, dits = bilan(vue_de(str(tmp_path), elements, noeuds=[tourne([structure([*cadres, cadre([change("stop"), FERMEE], *fin(0))])], [])]))
+    noeuds = [tourne([structure([*cadres, cadre([change("stop"), FERMEE], *fin(0))])], [])]
+    code, dits = bilan(vue_de(str(tmp_path), elements, noeuds=noeuds))
     attend = "avertissement [Main / E] : Un cadre de la structure d'événements attend « fenêtre fermée » de « %s », qui ne viendra jamais : %s."
-    assert code == 0 and [x for x in dits if "attend" in x] == [attend % ("Deux", "cette fenêtre n'a pas de croix, et seul le programme la ferme"), attend % ("titre", "cet élément n'est pas une fenêtre")], dits
+    seul, autre = attend % ("Deux", "cette fenêtre n'a pas de croix, et seul le programme la ferme"), attend % ("titre", "cet élément n'est pas une fenêtre")
+    assert code == 0 and [x for x in dits if "attend" in x] == [seul, autre], dits
+    # Une balise d'un bloc de HTML posé dans elle la ferme aussi, et un script qui ferme des fenêtres : on ne sait pas lesquelles.
+    html = {"id": "b", "kind": "html", "in": "Deux", "x": 0, "y": 0, "w": 100, "h": 40, "html": "<a data-vers='!close'>x</a>"}
+    for nom, (plus, fichiers, vus) in {"Html": ([html], {}, [autre]), "Dehors": ([{**html, "in": "Un"}], {}, [seul, autre]), "Script": ([], {"perso.js": "filaire.fermer('Deux')"}, [autre]),
+                                       "Ouvre": ([], {"perso.js": "filaire.ouvrir('Deux')"}, [seul, autre])}.items():
+        dits = bilan(vue_de(str(tmp_path), [*elements, *plus], nom, noeuds, fichiers=fichiers))[1]
+        assert [x for x in dits if "attend" in x] == vus, (nom, dits)
 
 
 # --- le C++ généré ---------------------------------------------------------------------------------------------------------------

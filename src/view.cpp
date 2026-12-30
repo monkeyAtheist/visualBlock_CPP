@@ -20,14 +20,14 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : réservé à un
-// autre lot, que cette version n'a pas ; 10 : une vue dont un élément en a un pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une
-// vue dont un élément a un VI de rappel pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
-// (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ;
-// 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran,
-// un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »),
-// ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une
-// page écrite à la main.
+// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : réservé
+// à un autre lot, que cette version n'a pas ; 10 : une vue dont un élément a un VI de rappel pour ce qu'on fait dans un
+// tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste (« onClick »,
+// « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ;
+// 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme
+// arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a
+// des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des
+// éléments (« items ») ; 1 : une page écrite à la main.
 const int kViewFormat = 12;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
@@ -1677,9 +1677,36 @@ bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& 
     return true;
 }
 
-// Les fenêtres de plus que rien n'ouvre : ni ouvertes au départ, ni par un bouton ou un menu, ni par le diagramme (un nœud
-// « Méthode » qui l'ouvre, un nœud « Propriétés » qui écrit « Ouverte »). Un nœud dont l'élément arrive sur un fil peut
-// ouvrir n'importe laquelle : rien n'est dit alors.
+// Le script de la vue, ou l'un de ses blocs de HTML, donne-t-il cet ordre à une fenêtre (« ouvrir », « fermer », filaire.js) ? On
+// ne sait pas laquelle : ce que fait un script ne se lit pas, et il suffit qu'il nomme l'ordre. Une fenêtre de bureau n'a ni l'un
+// ni les autres.
+bool pageOrders(const View& view, const std::string& order)
+{
+    if (viewDesktop(view)) return false;
+    std::string script;
+    if (std::any_of(view.files.begin(), view.files.end(), [](const ViewFile& f) { return f.path == kOwnScript; }) && readFile(view.dir / kOwnScript, script) &&
+        script.find(order) != std::string::npos)
+        return true;
+    return std::any_of(view.items.begin(), view.items.end(), [&](const ViewItem& item) { return item.kind == "html" && item.data["html"].asString().find(order) != std::string::npos; });
+}
+
+// Où mènent les balises d'un bloc de HTML (« data-vers="#Reglages" ») : d'un clic, elles ouvrent une fenêtre ou ferment la leur.
+std::vector<std::string> htmlLeads(const View& view, const ViewItem& item)
+{
+    std::vector<std::string> leads;
+    if (item.kind != "html" || viewDesktop(view)) return leads;
+    const std::string html = item.data["html"].asString();
+    const std::string attribute = "data-vers";
+    for (std::size_t at = html.find(attribute); at != std::string::npos; at = html.find(attribute, at + 1)) {
+        const std::size_t from = html.find_first_not_of(" \t\r\n=\"'", at + attribute.size());
+        if (from != std::string::npos) leads.push_back(html.substr(from, html.find_first_of(" \t\r\n\"'>", from) - from));
+    }
+    return leads;
+}
+
+// Les fenêtres de plus que rien n'ouvre : ni ouvertes au départ, ni par un bouton, un menu ou un bloc de HTML, ni par le diagramme
+// (un nœud « Méthode » qui l'ouvre, un nœud « Propriétés » qui écrit « Ouverte »). Un nœud dont l'élément arrive sur un fil, le
+// script de la vue peuvent ouvrir n'importe laquelle : rien n'est dit alors.
 void checkPopups(const Project& project, ProjectAnalysis& result, bool view)
 {
     const auto main = project.vis.find(project.mainVi);
@@ -1724,7 +1751,10 @@ void checkPopups(const Project& project, ProjectAnalysis& result, bool view)
             moves(menu);
             for (const Json& article : menu["items"].items()) moves(article);
         }
+        for (const std::string& to : htmlLeads(project.view, item))
+            if (movesPopup(to)) opened.insert(to.substr(1));
     }
+    if (pageOrders(project.view, "ouvrir")) return;
     for (const ViewItem& item : project.view.items)
         if (item.kind == kPopupKind && never(item.id, item.data))
             warn(label(project.view) + " : rien n'ouvre la fenêtre « " + item.id + " ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
@@ -2089,9 +2119,12 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
     }
     for (const ViewItem& item : project.view.items)
         if (const auto e = out.elements.find(item.id); e != out.elements.end() && e->second.control) holdCommand(out, out.elements, e->second.shown.front(), item.data);
-    // Un bouton, un article de menu qui ferme la fenêtre où il est.
+    // Un bouton, un article de menu, une balise d'un bloc de HTML qui ferme la fenêtre où il est ; le script, n'importe laquelle.
+    const bool scripted = pageOrders(project.view, "fermer");
+    for (auto& kv : out.elements) kv.second.closes = kv.second.closes || (scripted && kv.second.kind == kPopupKind);
     for (const ViewItem& item : project.view.items) {
-        bool closes = item.kind == "goto" && item.data["to"].asString() == kPopupClose;
+        const std::vector<std::string> leads = htmlLeads(project.view, item);
+        bool closes = (item.kind == "goto" && item.data["to"].asString() == kPopupClose) || std::find(leads.begin(), leads.end(), kPopupClose) != leads.end();
         for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
             closes = closes || menu["to"].asString() == kPopupClose;
             for (const Json& article : menu["items"].items()) closes = closes || article["to"].asString() == kPopupClose;
