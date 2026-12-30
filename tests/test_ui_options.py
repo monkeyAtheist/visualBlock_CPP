@@ -417,6 +417,7 @@ def test_rien_ne_depasse(app):
     assert code == 200, res
     page.reload()
     page.wait_for_selector("#tree .tree-row")
+    page.add_style_tag(content=".po-body { border-right: 15px solid transparent; }")   # la place d'une barre de défilement, que Playwright cache
     options(page, "DemoBibliotheque")
     dit = []
     for largeur, hauteur in ((1440, 954), (1280, 860), (1024, 768), (900, 600)):

@@ -271,6 +271,7 @@ function row(page, src, m, k, depth, live, bad) {
   return h('tr', {
     class: ['m-row', d ? 'm-dir' : isFunction(m) ? 'm-fn' : 'm-def', active ? '' : 'off', live && !plain && !debug ? 'dead' : '', bad ? 'bad' : '',
       flash.row === k && Date.now() < flash.until ? 'flash' : ''].filter(Boolean).join(' '),
+    style: `--depth: ${depth}`,
     dataset: { row: String(k), macro: m.name || '' },
   },
   h('td', { class: 'm-active' }, switchable ? h('input', {
@@ -278,9 +279,9 @@ function row(page, src, m, k, depth, live, bad) {
     title: active ? 'Active : écrite dans le code. Décochez pour la désactiver sans la retirer.' : 'Désactivée : écrite en commentaire, elle est sans effet.',
     onchange: (e) => set({ active: e.target.checked }),
   }) : null),
-  h('td', { class: 'm-what', style: `--depth: ${depth}` }, what),
+  h('td', { class: 'm-what' }, what),
   h('td', { class: 'm-value' }, body),
-  h('td', {}, textInput(`m-desc-${k}`, m.description || '', (v) => set({ description: v.trim() }))),
+  h('td', { class: 'm-desc' }, textInput(`m-desc-${k}`, m.description || '', (v) => set({ description: v.trim() }))),
   h('td', { class: 'm-live', title: compiled === 'jamais' ? 'Dans une branche qu\'aucun mode ne compile' : '' }, compiled),
   h('td', { class: 'm-actions' },
     button('m-up', '↑', 'Monter cette ligne', () => move(src, k, -1), k === 0),

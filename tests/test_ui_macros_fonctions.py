@@ -73,7 +73,7 @@ def test_page_des_macros_et_ses_directives(app):
     expect_macros(srv, "Banc", [
         {"name": "SIMULATION"}, {"directive": "ifdef", "name": "SIMULATION"}, {"name": "NB_VOIES", "value": "4"}, {"directive": "else"},
         {"name": "NB_VOIES", "value": "16"}, {"directive": "endif"}], page)
-    depth = page.locator("#page td.m-what").evaluate_all("(els) => els.map((e) => e.style.getPropertyValue('--depth'))")
+    depth = page.locator("#page td.m-what").evaluate_all("(els) => els.map((e) => getComputedStyle(e).getPropertyValue('--depth'))")
     assert depth == ["0", "0", "1", "0", "1", "0"]
     expect(page.locator("#page .m-directive")).to_have_text(["#ifdef", "#else", "#endif"])
     # La colonne « Compilée » suit la dernière vérification.

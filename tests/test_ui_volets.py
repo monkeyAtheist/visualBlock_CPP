@@ -14,15 +14,17 @@ Ce que la suite garde :
 - une section repliée le reste, d'un bloc à l'autre et d'une séance à l'autre ;
 - le « ? » ouvre l'explication, qui se referme à Échap, au clic ailleurs, à un second clic ; le nom d'un réglage mène à sa
   commande ;
-- aucune fiche des exemples n'écrase une commande ni ne dépasse de sa colonne.
+- aucune fiche des exemples n'écrase une commande ni ne dépasse de sa colonne ;
+- aucune page de projet n'est plus large que sa feuille : un tableau trop large se plie.
 """
 import os
 import re
 
 from playwright.sync_api import expect
 
-from test_core import cli, node, wire
+from test_core import cli, make_project, node, wire
 from test_globales_ihm import globales
+from test_macros import write_macros
 from test_ui import app, box_of, browser, open_vi, saved_vi, unfold  # noqa: F401
 from test_ui_execution import select_structure
 from test_ui_extraction import prepared
@@ -640,14 +642,41 @@ def test_un_nom_designe_sa_commande(app):
     expect(tours).to_be_checked()
 
 
+# --- les barres de défilement ------------------------------------------------------------------------------------------------
+
+def test_des_barres_de_defilement_fines(app):
+    """Les volets, les fiches, les menus de l'éditeur ont des barres fines, de la couleur du thème ; ce que montre un programme —
+    une face-avant, le canevas d'une vue web — garde celles du système : elles y prennent la place qu'elles prendront dans sa
+    fenêtre. Un écran qui n'en veut pas (les onglets) n'en a toujours pas."""
+    srv, page = app
+    simple(srv, page)
+    barres = lambda ou: page.evaluate("(ou) => { const s = getComputedStyle(document.querySelector(ou)); return [s.scrollbarWidth, s.scrollbarColor]; }", ou)  # noqa: E731
+    couleur = lambda: page.evaluate("() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--scroll)'; const c = getComputedStyle(e).color; e.remove(); return c; }")  # noqa: E731
+    clair = couleur()
+    for ou in ("#tree", "#palette", "#inspector", "#pane-console", "#page"):
+        assert barres(ou) == ["thin", f"{clair} rgba(0, 0, 0, 0)"], ou
+    assert barres("#tabs")[0] == "none"
+    pal(page, "list", "indicator").click()
+    expect(page.locator("#face .face-sheet .fe-list")).to_be_visible()
+    assert barres("#face .face-sheet .fe-list") == barres("#face .face-sheet") == ["auto", "auto"]
+    page.evaluate("async () => (await import('/js/store.js')).openView('DemoVueTableur')")
+    expect(page.locator(".vd-sheet .vue-item").first).to_be_visible()
+    assert page.evaluate("() => { const s = getComputedStyle(document.querySelector('.vd-page').shadowRoot.querySelector('.vd-sheet')); return [s.scrollbarWidth, s.scrollbarColor]; }") == ["auto", "auto"]
+    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+    assert couleur() != clair and barres("#tree")[1].startswith(couleur())
+
+
 # --- les fiches --------------------------------------------------------------------------------------------------------------
+
+# La place que prend une barre de défilement dans une fenêtre ordinaire : Chromium lancé par Playwright les cache.
+AVEC_LES_BARRES = "#inspector, #page { border-right: 15px solid transparent; }"
 
 # Ce qui ne va pas dans la fiche affichée : une commande écrasée, un nom sur plus de deux lignes, un nom qui désigne le « ? »
 # et non sa commande, une fiche plus large que sa colonne.
 CE_QUI_NE_VA_PAS = """(ou) => {
   const dit = [];
   const fiche = document.querySelector('#inspector');
-  const droite = fiche.getBoundingClientRect().right + 1;
+  const droite = fiche.getBoundingClientRect().left + fiche.clientLeft + fiche.clientWidth + 1;
   for (const c of fiche.querySelectorAll('.insp-field :is(select, textarea, input:not([type=checkbox], [type=radio], [type=color]))')) {
     const r = c.getBoundingClientRect();
     if (r.width && (r.width < 48 || r.right > droite)) dit.push(`${ou} : ${c.dataset.key} fait ${Math.round(r.width)} px`);
@@ -721,6 +750,7 @@ def test_chaque_fiche_tient_dans_sa_colonne(app):
     rien ne dépasse de la colonne. En passant, le diagramme : la feuille de style n'en cache rien (une classe de la page
     qui avait le nom d'une classe d'un bloc, « strip », en effaçait le bandeau)."""
     srv, page = app
+    page.add_style_tag(content=AVEC_LES_BARRES)
     projets = page.locator(".tree-row.project").evaluate_all("(rangees) => rangees.map((r) => r.dataset.project)")
     assert len(projets) > 50
     total, dit, vus = {"blocs": 0, "face": 0, "web": 0}, [], []
@@ -731,3 +761,95 @@ def test_chaque_fiche_tient_dans_sa_colonne(app):
     print(total)
     assert dit == [], "\n".join(dit)
     assert total["blocs"] > 200 and total["face"] > 200 and total["web"] > 100, total
+
+
+# --- les pages d'un projet ---------------------------------------------------------------------------------------------------
+
+# Ouvre l'une après l'autre les pages que les projets ont garnies — leurs types, leurs variables globales, leurs macros, leurs
+# bibliothèques —, et dit lesquelles sont plus larges que leur feuille : ce qui dépasse à droite, ce sont les boutons.
+CHAQUE_PAGE = """async () => {
+  const { S, openTypes, openGlobals, openMacros, openLibrary } = await import('/js/store.js');
+  const image = () => new Promise((fait) => requestAnimationFrame(() => setTimeout(fait, 0)));
+  const feuille = document.querySelector('#page'), vues = { types: 0, globales: 0, macros: 0, bibliotheques: 0 }, dit = [];
+  const regarde = async (sorte, ou, ouvre) => {
+    ouvre();
+    for (let i = 0; i < 300 && (feuille.hidden || !feuille.querySelector('table, .type-card, .lib-section')); i++) await image();
+    vues[sorte]++;
+    if (!feuille.querySelector('table, .type-card, .lib-section')) dit.push(`${ou} ne s'ouvre pas`);
+    if (feuille.scrollWidth > feuille.clientWidth) dit.push(`${ou} : la page dépasse de ${feuille.scrollWidth - feuille.clientWidth} px`);
+    S.tabs.length = 0;
+    feuille.replaceChildren();
+  };
+  for (const p of S.info.projects) {
+    if (p.types.length) await regarde('types', `${p.name}, ses types`, () => openTypes(p.name));
+    if (p.globals.length) await regarde('globales', `${p.name}, ses variables globales`, () => openGlobals(p.name));
+    if (p.macros.length) await regarde('macros', `${p.name}, ses macros`, () => openMacros(p.name));
+    for (const b of p.libraries) await regarde('bibliotheques', `${p.name}, la bibliothèque ${b.name}`, () => openLibrary(p.name, b.name));
+  }
+  return [vues, dit];
+}"""
+
+MACROS = [
+    {"name": "SIMULATION", "description": "Sans le banc : des mesures inventées"},
+    {"directive": "if", "condition": "defined(SIMULATION)"},
+    {"name": "PERIODE_MS", "value": "10"},
+    {"name": "ATTENTE_MS", "value": "PERIODE_MS * 3"},
+    {"directive": "endif"},
+    {"name": "ECRETE", "params": ["x", "bas", "haut"], "value": "((x) < (bas) ? (bas) : (x) > (haut) ? (haut) : (x))", "description": "garde x entre bas et haut"},
+]
+
+
+def test_aucune_page_de_projet_ne_depasse_de_sa_feuille(app):
+    """Les types, les variables globales et les bibliothèques des exemples, les macros d'un projet, dans une fenêtre de 1440
+    pixels aux colonnes ouvertes : aucune page n'est plus large que sa feuille, aucun de ses boutons ne se cache à droite."""
+    srv, page = app
+    write_macros(make_project(srv.workspace, {"Main": ([], [])}, name="Garni"), MACROS)
+    recharge(page)
+    page.add_style_tag(content=AVEC_LES_BARRES)
+    vues, dit = page.evaluate(CHAQUE_PAGE)
+    print(vues)
+    assert dit == [], "\n".join(dit)
+    assert vues["types"] >= 12 and vues["globales"] >= 5 and vues["bibliotheques"] >= 3 and vues["macros"] == 1, vues
+
+
+def test_un_tableau_se_plie_quand_sa_page_se_resserre(app):
+    """Un tableau plus large que sa page se plie, sa tête avec lui : la description d'une macro passe sous son nom — sous sa
+    seule signature quand son corps prend de la hauteur —, avec le cran de la condition qui l'entoure ; un attribut d'une
+    classe prend deux lignes. Une page plus large les remet sur une ligne."""
+    srv, page = app
+    write_macros(make_project(srv.workspace, {"Main": ([], [])}, name="Garni"), MACROS)
+    recharge(page)
+    bouge = lambda quoi: {k: round(v) for k, v in box_of(page.locator(quoi)).items()}  # noqa: E731
+    champ = lambda sorte, k: bouge(f'#page [data-key="m-{sorte}-{k}"]')  # noqa: E731
+    page.evaluate("async () => (await import('/js/store.js')).openMacros('Garni')")
+    expect(page.locator("#page tr.m-row")).to_have_count(6)
+    nom, valeur, dit = champ("name", 0), champ("value", 0), champ("desc", 0)
+    assert dit["y"] >= nom["y"] + nom["height"] and dit["x"] == nom["x"] and dit["x"] + dit["width"] == valeur["x"] + valeur["width"], (nom, valeur, dit)
+    decalee = champ("desc", 2)
+    assert decalee["x"] == champ("name", 2)["x"] == nom["x"] + 18, decalee
+    fonction, corps = champ("desc", 5), champ("value", 5)
+    assert fonction["x"] == nom["x"] and fonction["x"] + fonction["width"] < corps["x"] and fonction["y"] < bouge('#page tr[data-row="5"]')["y"] + 80, (fonction, corps)
+    tete = page.locator("#page table.macros th").all_inner_texts()
+    assert tete[1:4] == ["Macro ou directive", "Valeur, corps ou condition", "À quoi elle sert"]
+    sous, dessus = bouge("#page table.macros th:nth-child(4)"), bouge("#page table.macros th:nth-child(2)")
+    assert sous["x"] == dessus["x"] and sous["y"] > dessus["y"], (sous, dessus)
+    # Le trait d'une condition n'est pas rompu d'une ligne à l'autre, même quand la valeur, dépliée dessous, en écarte deux.
+    expect(page.locator('#page [data-key="m-expands-3"]')).to_have_text("Dépliée : 10 * 3")
+    ligne, haut, bas = page.locator('#page tr[data-row="3"]').evaluate(
+        "(l) => [l, l.querySelector('.m-what'), l.querySelector('.m-desc')].map((e) => [e.getBoundingClientRect().top, e.getBoundingClientRect().bottom])")
+    assert max(abs(haut[0] - ligne[0]), abs(haut[1] - bas[0]), abs(bas[1] - ligne[1])) <= 1, (ligne, haut, bas)
+
+    page.evaluate("async () => (await import('/js/store.js')).openTypes('DemoClasses')")
+    attribut = page.locator("#page tr.t-field").first
+    expect(attribut).to_be_visible()
+    cases = lambda: attribut.locator("> td").evaluate_all("(l) => l.map((c) => Math.round(c.getBoundingClientRect().top))")  # noqa: E731
+    assert len(cases()) == 9 and max(cases()) - min(cases()) > 20, cases()
+
+    # Une fenêtre plus large : tout revient sur une ligne.
+    page.set_viewport_size({"width": 1780, "height": 954})
+    hauteurs = cases()
+    assert max(hauteurs) - min(hauteurs) <= 1, hauteurs
+    page.evaluate("async () => (await import('/js/store.js')).openMacros('Garni')")
+    expect(page.locator("#page tr.m-row")).to_have_count(6)
+    nom, valeur, dit = champ("name", 2), champ("value", 2), champ("desc", 2)
+    assert abs(dit["y"] - nom["y"]) <= 1 and dit["x"] >= valeur["x"] + valeur["width"] and dit["x"] == champ("desc", 0)["x"], (nom, valeur, dit)

@@ -31,7 +31,10 @@ paths:
     ce qui s'y écrase ou s'y coupe ;
   - **chaque commande d'une fiche a sa clé** (`data-key`), un petit bouton comme un champ : une fiche redessinée rend la main
     à celle qui l'avait par cette clé (`rebuild`, `fields.js`) ; sans elle, la main est perdue au milieu d'un geste ;
-  - ce qu'on pose depuis la colonne de gauche prend le clavier (`toSheet`, `designer.js` ; `posing`, `face.js`).
+  - ce qu'on pose depuis la colonne de gauche prend le clavier (`toSheet`, `designer.js` ; `posing`, `face.js`) ;
+  - un tableau plus large que sa page (`#page`) se plie (`@container page`, `style.css`) au lieu de la faire défiler de côté.
+  **Playwright cache les barres de défilement**, qui prennent dix à quinze pixels à l'écran : une mesure de fiche ou de page
+  leur laisse leur place (`AVEC_LES_BARRES`, `tests/test_ui_volets.py`).
   Un essai lit une explication par `aide_de` (`tests/test_ui_vue_ecrans.py`) ou `pourquoi`, les familles d'une palette par
   `familles` (`tests/test_ui_vue_dessinee.py`). Les essais : `tests/test_ui_volets.py`.
 - **L'identifiant de ce qui part ne se redonne pas** : un autre fichier le nomme peut-être encore, et prendrait le
