@@ -185,9 +185,10 @@ def test_pas_a_pas_dans_un_sous_vi(app):  # noqa: F811
     expect(page.locator(".tab.active .tab-name")).to_have_text("Doubler")
     assert ici(page) == [["now", "n2"]]
     assert liste(page, "call") == [["Doubler", "Multiplier"], ["Main", "Doubler"]]
-    page.locator("#pane-debug .dbg-row.call").nth(1).click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
-    assert ici(page) == [["caller", "n3"]]
+    for rang, vi, bloc in ((1, "Main", ["caller", "n3"]), (0, "Doubler", ["now", "n2"]), (1, "Main", ["caller", "n3"])):
+        page.locator("#pane-debug .dbg-row.call").nth(rang).click()
+        expect(page.locator(".tab.active .tab-name")).to_have_text(vi)
+        assert ici(page) == [bloc]
     expect(page.locator("#pane-debug .dbg-row.call").nth(1)).to_have_attribute("aria-current", "true")
     arrete(page, "F10")                            # le pas est celui du programme, pas de l'appel que l'on regarde
     expect(page.locator(".tab.active .tab-name")).to_have_text("Doubler")
