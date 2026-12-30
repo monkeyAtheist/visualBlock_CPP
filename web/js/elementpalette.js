@@ -100,7 +100,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
   const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title} ${r.words || ''}`).includes(query))) : [];
   root.replaceChildren(h('div', { class: 'vd-side' + (off ? ' off' : '') },
     query ? (found.length ? found.map(line) : h('div', { class: 'empty-note' }, 'Aucun élément ne correspond à cette recherche.'))
-      : shown.map((f) => section('pal-' + f.key, f.title, { why: f.why || '', tools: f.tools?.() || [] },
+      : shown.map((f) => section('pal-' + f.key, f.title, { why: f.why, topic: f.topic, tools: f.tools?.() },
         f.rows.length ? f.rows.map(line) : h('p', { class: 'vd-note' }, 'Aucune à montrer.')))));
 }
 

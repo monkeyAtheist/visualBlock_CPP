@@ -11,7 +11,7 @@
 
 import { h, clamp } from './util.js';
 import { api } from './api.js';
-import { field, select, textInput, remark, listTools } from './fields.js';
+import { field, fieldGroup, select, textInput, remark, listTools } from './fields.js';
 import { barGroup, barButton } from './bar.js';
 import { toast } from './dialogs.js';
 import { rangeOf, numberOf, colorOf, fontOf, FONTS, FAMILIES } from './scale.js';
@@ -103,7 +103,7 @@ function colorControl(key, now, first, onPick, again, same = '', mixed = false) 
     if (v !== '~') onPick(v === '#' ? '#808080' : v);
   });
   if (!custom) return pick;
-  return h('span', { class: 'insp-color' }, pick, textInput(key + '-hex', shown, (v) => {
+  return h('span', { class: 'insp-color broad' }, pick, textInput(key + '-hex', shown, (v) => {
     const c = v.trim();
     if (c.startsWith('#') && colorOf(c)) onPick(c);
     else {
@@ -147,8 +147,7 @@ function zonesField(it, prefix, set, again) {
     const from = top === null ? range.from + 0.8 * (range.to - range.from) : (Math.min(top, range.to) + range.to) / 2;
     write([...zones, { from: Number(from.toPrecision(6)), color: 'red' }]);
   };
-  return h('div', { class: 'insp-field', 'data-key': prefix + '-zones' },
-    h('span', { class: 'insp-label has-tip', title: info.hint }, info.name),
+  return fieldGroup(prefix + '-zones', info.name, info.hint,
     rows.length ? h('div', { class: 'insp-zone insp-zone-head' }, h('span', {}, info.of.from.name), h('span', {}, info.of.color.name), h('span', {})) : null,
     rows,
     listTools(barGroup('Ajouter', barButton(prefix + '-zone-add', 'Zone', { icon: 'add', text: true, title: 'en ajouter une, au-dessus de la dernière', onclick: add }))));
