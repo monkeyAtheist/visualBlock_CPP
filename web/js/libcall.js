@@ -69,7 +69,7 @@ export function headersOf(entry) {
 }
 
 // Un même en-tête, écrit à la façon du C ou du C++ : <math.h> et <cmath>.
-const plain = (name) => (/^c[a-z]+$/.test(name) && !name.endsWith('.h') ? name.slice(1) + '.h' : name);
+const plain = (name) => (/^c[a-z]+$/.test(name) ? name.slice(1) + '.h' : name);
 
 // Ceux qui manquent au texte ; reached : ceux qu'il a déjà par un en-tête du projet.
 export function missingHeaders(text, headers, reached = []) {
@@ -82,6 +82,19 @@ export function missingHeaders(text, headers, reached = []) {
   });
 }
 
+// « #ifndef GARDE », à la ligne k, va-t-il jusqu'au bout du fichier ? Celui qui donne une valeur d'office (« #ifndef TAILLE,
+// #define TAILLE 10, #endif ») se ferme avant.
+function toTheEnd(rows, k) {
+  let depth = 0;
+  for (let i = k; i < rows.length; i++) {
+    if (/^\s*#\s*if/.test(rows[i])) depth++;
+    else if (/^\s*#\s*endif\b/.test(rows[i]) && --depth === 0) return !/[^\s]/.test(rows.slice(i + 1).join('\n').replace(/\/\/.*|\/\*[^]*?\*\//g, ''));
+  }
+  return true;     // pas encore fermé : on l'écrit
+}
+// Ce qui se définit avant d'inclure un en-tête, parce qu'il en dépend.
+const FIRST = /^(_\w+|UNICODE|STRICT|NOMINMAX|WINVER|WIN32_LEAN_AND_MEAN|\w+_IMPLEMENTATION)$/;
+
 // Où écrire des #include de plus : [{ at, text }] ; après le dernier de la même sorte, à défaut après les autres, sinon en tête
 // du fichier, sous son commentaire, son « #pragma once » ou sa garde. Ceux qu'un #if garde ne comptent pas.
 export function includeEdits(text, headers) {
@@ -93,7 +106,7 @@ export function includeEdits(text, headers) {
   let opening = true;
   let guard = '';
   const found = [];
-  for (const row of rows) {
+  for (const [k, row] of rows.entries()) {
     const end = Math.min(at + row.length + 1, text.length);
     const bare = row.trim();
     const directive = comment ? null : /^\s*#\s*(\w+)\s*(.*)$/.exec(row);
@@ -101,16 +114,19 @@ export function includeEdits(text, headers) {
     if (comment ? bare.includes('*/') : bare.startsWith('/*') && !bare.includes('*/')) comment = !comment;
     if (directive) {
       const [, word, rest] = directive;
-      if (word === 'ifndef' && opening && !guard) guard = rest.trim();
-      else if (word === 'define' && opening && guard && rest.trim().split(/\s/)[0] === guard && depth === 0) head = end;
-      else if (/^if/.test(word)) depth++;
-      else if (word === 'endif' && depth) depth--;
-      else if (word === 'pragma' && /^once\b/.test(rest) && opening) head = end;
+      const [name] = rest.split(/\s/);
+      if (word === 'ifndef' && opening && !guard && toTheEnd(rows, k)) guard = name;
+      else if (word === 'define' || word === 'pragma') {
+        if (opening && (word === 'pragma' ? name === 'once' : name === guard || FIRST.test(name))) head = end;
+      } else {
+        opening = false;
+        if (/^if/.test(word)) depth++;
+        else if (word === 'endif' && depth) depth--;
+      }
       if (word === 'include') {
         const [i] = includes(row);
         if (i && !depth) found.push({ name: i.name, quoted: i.quoted, start: at, end });
       }
-      if (!['ifndef', 'define', 'pragma'].includes(word)) opening = false;
     } else if (opening && (was || bare.startsWith('//') || bare.startsWith('/*'))) head = end;
     else if (bare) opening = false;
     at = end;
@@ -202,8 +218,9 @@ function settled(body, from, around = '') {
   const pad = /[ \t]*$/.exec(body.slice(0, at))[0];
   const lead = leadOf(around).length;
   const inner = around.split('\n').map((l, k) => (l.trim() ? (k ? pad : '') + l.slice(Math.min(lead, /^[ \t]*/.exec(l)[0].length)) : '')).join('\n');
-  const caret = from + at + inner.length;
-  return { text: body.slice(0, at) + inner + body.slice(at + HOLE.length), a: caret, b: caret };
+  const start = inner.startsWith('\n') ? at - pad.length : at;                // une ligne vide n'a pas de retrait
+  const caret = from + start + inner.length;
+  return { text: body.slice(0, start) + inner + body.slice(at + HOLE.length), a: caret, b: caret };
 }
 
 // Dans un fichier vide, tout s'écrit : ses #include, puis le code.

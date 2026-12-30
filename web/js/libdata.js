@@ -76,7 +76,7 @@ export function entryNamed(entries, word, { qualifier = '', member = false } = {
     if (qualifier) return new RegExp(`(^|::)${qualifier}(<[^<>]*>)?::${word}\\b`).test(e.name) ? 0 : 4;
     return e.name === word ? 0 : e.name.startsWith('std::') ? 1 : 2;
   };
-  return list.map((e) => [score(e), e]).sort((a, b) => a[0] - b[0])[0]?.[1] || null;
+  return list.map((e) => [score(e), e]).sort(([x, a], [y, b]) => x - y || a.name.length - b.name.length)[0]?.[1] || null;      // std::find avant std::ranges::find
 }
 
 // Ce que la complétion propose des bibliothèques : Map(nom → { params, label, what, insert, entry }). Les noms de la
