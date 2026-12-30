@@ -10,7 +10,7 @@
 
 import { h } from './util.js';
 import { heldIn } from './held.js';
-import { S, on, proj, activePage, reportError, viCalls, projectFiles, fileText, fileEdited, reloadFile, saveFile } from './store.js';
+import { S, on, proj, activePage, reportError, viCalls, projectFiles, isTextProject, fileText, fileEdited, reloadFile, saveFile } from './store.js';
 import { attachEditor } from './editor.js';
 import { askConfirm } from './dialogs.js';
 import { helpButton } from './help.js';
@@ -94,7 +94,7 @@ function build(page) {
   }, 'Relire');
   const store = h('button', { class: 'btn', 'data-key': 'fp-save', title: 'Enregistrer (Ctrl+S)', onclick: () => saveFile(page).catch(reportError) }, 'Enregistrer');
   const root = h('div', { class: 'fp' },
-    h('div', { class: 'fp-head' }, h('h1', {}, `code/${page.file}`), h('span', { class: 'fp-kind' }, kindText(page.file)), helpButton('fichiers', 'Fichiers C/C++'), reload, store),
+    h('div', { class: 'fp-head' }, h('h1', {}, `code/${page.file}`), h('span', { class: 'fp-kind' }, kindText(page)), helpButton('fichiers', 'Fichiers C/C++'), reload, store),
     h('div', { class: 'cf multi fp-edit' }, gutter, h('div', { class: 'cf-box' }, pre, input)),
     notes);
   const view = { root, input, gutter, notes, store, lines: 0, top: 0, left: 0, editor: null, refresh: () => refresh(page) };
@@ -125,9 +125,11 @@ function build(page) {
   return view;
 }
 
-function kindText(name) {
+function kindText(page) {
+  const name = page.file;
   if (/\.c$/i.test(name)) return 'C, compilé avec le projet';
-  return /\.(h|hpp|hxx)$/i.test(name) ? 'en-tête : chaque fonction déclarée devient un bloc' : 'C++, compilé avec le projet';
+  if (/\.(h|hh|hpp|hxx|inl)$/i.test(name)) return isTextProject(page.project) ? 'en-tête' : 'en-tête : chaque fonction déclarée devient un bloc';
+  return /\.(cpp|cc|cxx|c\+\+)$/i.test(name) ? 'C++, compilé avec le projet' : 'texte';
 }
 
 // Les messages du compilateur et les fonctions sans bloc, sous le texte ; l'état du bouton.
@@ -141,7 +143,7 @@ function refresh(page) {
   const row = (kind, line, text) => h('li', {}, h('button', { class: 'fp-note ' + kind, onclick: () => goto(page, line) }, h('span', { class: 'lib-line' }, `ligne ${line}`), ' ', text));
   view.notes.replaceChildren(
     ...found.map((d) => row(d.severity, d.line, d.message)),
-    ...(info?.functions || []).filter((f) => f.why).map((f) => row('info', f.line, `« ${f.name} » n'est pas un bloc — ${f.why}`)));
+    ...(isTextProject(page.project) ? [] : info?.functions || []).filter((f) => f.why).map((f) => row('info', f.line, `« ${f.name} » n'est pas un bloc — ${f.why}`)));
   view.notes.hidden = !view.notes.childNodes.length;
 }
 

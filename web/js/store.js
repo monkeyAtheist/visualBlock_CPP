@@ -302,9 +302,10 @@ export async function restoreSession() {
     setActive(Math.min(Math.max(0, session?.active ?? 0), S.tabs.length - 1));
     return;
   }
-  // Première ouverture : le VI principal du projet actif, à défaut celui du premier projet qui a un VI.
-  const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length);
-  if (first) await openVi(first.name, first.vis.includes(first.main) ? first.main : first.vis[0]);
+  // Première ouverture : le VI principal du projet actif (le fichier où commence un projet textuel), à défaut celui du premier
+  // projet qui en a un.
+  const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length || (p?.kind === 'text' && p.files.length));
+  if (first) await openMain(first.name);
 }
 
 export function openMacros(project, activate = true) {
@@ -370,8 +371,13 @@ export const projectLibraries = (project) => projectInfo(project)?.libraries || 
 
 // Les fichiers d'un projet, d'après son état : [{ name, kind, functions: [{ name, text, line, block, why }] }].
 export const projectFiles = (project) => projectInfo(project)?.files || [];
+// Ses sous-dossiers : [{ name: « capteurs/usb », excluded }].
+export const projectFolders = (project) => projectInfo(project)?.folders || [];
+// Un projet purement textuel : ni VI ni bloc, ses sources avec leur propre main.
+export const isTextProject = (project) => projectInfo(project)?.kind === 'text';
 
-const isHeader = (name) => /\.(h|hpp|hxx)$/i.test(name);
+// Un en-tête dont les fonctions deviennent des blocs.
+const isHeader = (project, name) => !isTextProject(project) && /\.(h|hpp|hxx)$/i.test(name);
 
 export function openFile(project, file, line = 0, activate = true) {
   let i = S.tabs.findIndex((t) => t.kind === 'file' && t.project === project && t.file === file);
@@ -392,7 +398,7 @@ export async function reloadFile(page, quiet = false) {
     Object.assign(page, { text, saved: text, digest, dirty: false, loaded: true, error: '' });
     emit('file-loaded', page);
     emit('tabs');
-    if (quiet) await filesChanged(page.project, isHeader(page.file));
+    if (quiet) await filesChanged(page.project, isHeader(page.project, page.file));
   } catch (err) {
     if (quiet) return;
     if (page.loaded) {
@@ -445,7 +451,7 @@ export async function saveFile(page) {
   const p = proj(page.project);
   if (p.compiled) p.compiled.diagnostics = p.compiled.diagnostics.filter((d) => d.file !== page.file);
   emit('tabs');
-  await filesChanged(page.project, isHeader(page.file));
+  await filesChanged(page.project, isHeader(page.project, page.file));
   return true;
 }
 
@@ -785,33 +791,59 @@ async function saveViewText(page, entry) {
   return true;
 }
 
-export async function createFile(project, name, text = undefined, open = true) {
-  await api.createCode(project, name, text);
-  await filesChanged(project, isHeader(name));
-  if (open) openFile(project, name);
+// Crée des fichiers : [{ name, text }], text absent pour ceux que l'outil remplit. Un refus n'arrête pas les suivants. Rend
+// { created: [nom], failed: [{ name, why }] }.
+export async function createFiles(project, files) {
+  const created = [];
+  const failed = [];
+  for (const f of files) {
+    try {
+      await api.createCode(project, f.name, f.text);
+      created.push(f.name);
+    } catch (err) {
+      failed.push({ name: f.name, why: err.message });
+    }
+  }
+  if (created.length) await filesChanged(project, created.some((name) => isHeader(project, name)));
+  return { created, failed };
 }
 
-export async function renameFile(project, name, newName) {
-  await api.renameCode(project, name, newName);
+export async function createFolder(project, name) {
+  await api.createCodeFolder(project, name);
+  await loadState();
+}
+
+// Laisse un fichier ou un dossier d'un projet textuel hors du programme, ou l'y remet.
+export async function setExcluded(project, name, excluded) {
+  await api.excludeCode(project, name, excluded);
+  await filesChanged(project, false);
+}
+
+// Renomme ou déplace un fichier, ou un dossier (folder) avec ce qu'il contient.
+export async function renameFile(project, name, newName, folder = false) {
+  await api.renameCode(project, name, newName, folder);
+  const moved = (file) => (file === name ? newName : folder && file.startsWith(name + '/') ? newName + file.slice(name.length) : null);
   for (const t of S.tabs) {
-    if (t.kind !== 'file' || t.project !== project || t.file !== name) continue;
-    t.file = newName;
+    const to = t.kind === 'file' && t.project === project ? moved(t.file) : null;
+    if (!to) continue;
+    t.file = to;
     if (t.view) {
       t.view.root.remove();
       t.view = null;   // son titre et son modèle suivent son nom ; text garde les modifications en cours
     }
   }
-  await filesChanged(project, isHeader(name) || isHeader(newName));
+  await filesChanged(project, folder ? !isTextProject(project) : isHeader(project, name) || isHeader(project, newName));
   emit('active');
   saveSession();
 }
 
-export async function deleteFile(project, name) {
-  await api.deleteCode(project, name);
+export async function deleteFile(project, name, folder = false) {
+  await api.deleteCode(project, name, folder);
   const wasActive = S.tabs[S.active];
-  S.tabs = S.tabs.filter((t) => !(t.kind === 'file' && t.project === project && t.file === name));
+  const gone = (file) => file === name || (folder && file.startsWith(name + '/'));
+  S.tabs = S.tabs.filter((t) => !(t.kind === 'file' && t.project === project && gone(t.file)));
   S.active = S.tabs.indexOf(wasActive) >= 0 ? S.tabs.indexOf(wasActive) : Math.min(S.active, S.tabs.length - 1);
-  await filesChanged(project, isHeader(name));
+  await filesChanged(project, folder ? !isTextProject(project) : isHeader(project, name));
   emit('active');
   saveSession();
 }
@@ -1231,17 +1263,25 @@ export async function stopJob() {
 
 // --- Projets et VI --------------------------------------------------------------------------------
 
-// Ouvre le VI principal d'un projet, à défaut son premier VI.
+// Ouvre le VI principal d'un projet, à défaut son premier VI ; pour un projet textuel, le fichier où le programme commence, à
+// défaut l'en-tête d'une bibliothèque, puis le premier.
 async function openMain(project) {
   const info = projectInfo(project);
+  if (info?.kind === 'text') {
+    const kept = info.files.filter((f) => !f.excluded);
+    const file = kept.find((f) => f.entry) || kept.find((f) => f.kind === 'header') || kept[0] || info.files[0];
+    if (file) openFile(project, file.name);
+    return;
+  }
   const vi = info?.vis.includes(info.main) ? info.main : info?.vis[0];
   if (vi) await openVi(project, vi);
 }
 
 // Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou copié) devient
-// le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal.
-export async function createProject(name, ihm = 'none') {
-  await api.createProject(name);
+// le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal. kind : « cpp » ou « c » pour un projet
+// textuel, output ce qu'il produit ; ihm, l'IHM d'un projet à diagrammes.
+export async function createProject(name, { ihm = 'none', kind = '', output = 'exe' } = {}) {
+  await api.createProject(name, kind, output);
   // L'IHM du programme, choisie dans la boîte « Nouveau projet » ; rend ce que l'outil en dit (« created » : sa vue web).
   const res = ihm !== 'none' ? await api.setIhm(name, ihm) : null;
   await loadState();
