@@ -36,7 +36,7 @@ function mark() {
 function symbolRow(page, s) {
   const inside = s.member || (s.kind === 'value');
   return h('button', {
-    type: 'button', class: 'sym-row' + (s.decl ? ' decl' : ''), dataset: { at: String(s.at), kind: s.kind }, style: inside ? { paddingLeft: '22px' } : null,
+    type: 'button', class: 'sym-row' + (s.decl ? ' decl' : ''), 'data-key': `sym-${s.at}`, dataset: { at: String(s.at), kind: s.kind }, style: inside ? { paddingLeft: '22px' } : null,
     title: `${s.text}\n${NAME[s.kind]}${s.decl ? ', déclarée ici' : ''}, ligne ${s.line}`,
     onclick: () => page.view?.code.select(s.at, s.at + s.name.length),
   }, h('span', { class: 'sym-kind', 'aria-hidden': 'true' }, GLYPH[s.kind]), h('span', { class: 'sym-name' }, inside ? s.name : s.short), h('span', { class: 'sym-line' }, String(s.line)));
@@ -68,7 +68,7 @@ export function renderFileSheet(root, page, titleLine) {
   draw();
 
   // Les fichiers du projet qu'il inclut ; ceux qui l'incluent.
-  const link = (name) => h('button', { type: 'button', class: 'sym-row file', title: `code/${name}`, onclick: () => openFile(page.project, name) }, h('span', { class: 'sym-name' }, name));
+  const link = (name) => h('button', { type: 'button', class: 'sym-row file', 'data-key': `sym-${name}`, title: `code/${name}`, onclick: () => openFile(page.project, name) }, h('span', { class: 'sym-name' }, name));
   const uses = [...new Set(includes(page.text).map((i) => included(page.project, page.file, i.name)).filter(Boolean))];
   const users = !isHeaderName(page.file) ? [] : [...textsOf(page.project)].filter(([name, text]) => name !== page.file && text.includes(lastPart(page.file))
     && includes(text).some((i) => included(page.project, name, i.name) === page.file)).map(([name]) => name);

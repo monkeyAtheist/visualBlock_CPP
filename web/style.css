@@ -609,6 +609,8 @@ body.no-dock .dock-tabs button.active { border-bottom-color: transparent; font-w
   line-height: 14px;
   color: var(--ink-2);
 }
+/* Ce qu'est un projet sans diagramme, « C » ou « C++ » : à voix basse, pour laisser la place à son nom. */
+.tree-kind { flex: none; color: var(--slate); font: 700 9.5px var(--mono); letter-spacing: -0.3px; }
 .vi-icon { width: 14px; flex: none; color: var(--slate); font-size: 11px; text-align: center; }
 .vi-icon.main { color: var(--ink); }
 

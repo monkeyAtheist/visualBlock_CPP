@@ -119,7 +119,7 @@ def test_un_projet_neuf(atelier, sorte, source, etiquette):
     valide(page)
     expect(page.locator(".tab.active .tab-name")).to_have_text(source)
     expect(projet(page, "Neuf")).to_contain_class("current")
-    expect(projet(page, "Neuf").locator(".tree-tag").first).to_have_text(etiquette)
+    expect(projet(page, "Neuf").locator(".tree-kind")).to_have_text(etiquette)
     assert lignes(page, "Neuf") == [source]
     assert execute(page) == ["Bonjour !\n"]
     expect(page.locator('.dock-tabs button[data-tab="code"]')).to_be_hidden()

@@ -115,13 +115,13 @@ function valueField(page, p, now, redraw) {
   };
   const list = [...(p.options || []), ...(p.presets || []).filter((x) => !p.options?.some(([v]) => v === x)).map((x) => [x, ''])].filter(([v]) => v);
   const more = p.path ? h('button', {
-    type: 'button', class: 'tb ic', title: BROWSE_TIPS[p.path === 'folder' ? 'folder' : 'open'], 'aria-label': 'Parcourir…',
+    type: 'button', class: 'tb ic', 'data-key': `${key}-more`, title: BROWSE_TIPS[p.path === 'folder' ? 'folder' : 'open'], 'aria-label': 'Parcourir…',
     onclick: async () => {
       const path = await pickPath(page.project, { kind: p.path === 'folder' ? 'folder' : 'open' }, input.value.replace(/^"|"$/g, ''));
       if (path) put(`"${path.replace(/\\/g, '\\\\')}"`);
     },
   }, icon('folder', 14)) : list.length ? h('button', {
-    type: 'button', class: 'tb ic', title: 'Les valeurs possibles', 'aria-label': `Valeurs de ${p.label || p.name}`, 'aria-haspopup': 'menu',
+    type: 'button', class: 'tb ic', 'data-key': `${key}-more`, title: 'Les valeurs possibles', 'aria-label': `Valeurs de ${p.label || p.name}`, 'aria-haspopup': 'menu',
     onclick: (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       showMenu(r.right - 240, r.bottom + 2, list.map(([v, what]) => ({ label: v, hint: what || null, action: () => put(v) })), { className: 'values' });

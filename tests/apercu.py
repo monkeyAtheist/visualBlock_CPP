@@ -144,6 +144,10 @@ docs/chemins-navigateur.png : le navigateur de fichiers ouvert par ce petit doss
 fichier écrit dans la constante y est sélectionné, et la case du bas l'écrit depuis le dossier du projet (après la 0.62).
 docs/navigateur.png : le même navigateur pour « Importer un projet » : les emplacements, deux projets et un workspace qui
 portent leur marque, le projet choisi (après la 0.62).
+docs/projet-textuel.png : DemoTextuel, un projet sans diagramme, exécuté : ses fichiers et ses dossiers, une de ses sources, la
+liste de ses fonctions, son histogramme dans la console (après la 0.62).
+docs/explorateur.png : le même fichier, l'explorateur de bibliothèques ouvert sur les algorithmes du C++, la fiche de std::find
+remplie et l'appel tel qu'il s'écrira (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
@@ -1834,4 +1838,39 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         page.keyboard.press("Escape")
     finally:
         srv2.stop()
+
+    # Le code textuel (après la 0.62). DemoTextuel exécuté, son histogramme dans la console ; à gauche, tous ses fichiers.
+    page = browser.new_context(viewport=taille(1440, 900)).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    if page.locator('.tree-row.file-row[data-project="DemoTextuel"]').count() == 0:
+        page.locator('.tree-row.project[data-project="DemoTextuel"] .tree-name').click()
+    page.locator("#sel-project").select_option("DemoTextuel")
+    source = page.locator('.tree-row.file-row[data-project="DemoTextuel"][data-file="mesures/statistiques.cpp"]')
+    source.click()
+    page.locator('.fp [data-key="fp-text"]').wait_for()
+    page.locator("#palette-title").click()                                          # le volet des bibliothèques, replié
+    page.locator('.tree-row.project[data-project="DemoTextuel"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")
+    page.locator(".field.args").fill("code/donnees/temperatures.csv 8")
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.locator(".sym-row", has_text="resumer").first.click()
+    page.wait_for_timeout(400)
+    out = os.path.join(ROOT, "docs", "projet-textuel.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    # L'explorateur de bibliothèques : std::find, sa fiche, un champ par paramètre, et l'appel tel qu'il s'écrira.
+    page.locator("#palette-title").click()
+    page.locator("#tree-panel .panel-title").click()
+    page.locator(".bib-tree .sec-title", has_text="C++").first.click()
+    page.locator(".bib-group", has_text="Algorithmes").first.click()
+    page.locator(".bib-group", has_text="Chercher").first.click()
+    page.locator(".bib-row", has_text="std::find").first.click()
+    for champ, valeur in (("first", "valeurs.begin()"), ("last", "valeurs.end()"), ("value", "0.0")):
+        page.locator(f'[data-key="bib-{champ}"]').fill(valeur)
+    page.locator('[data-key="bib-target"]').fill("const auto zero")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "explorateur.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
     browser.close()
