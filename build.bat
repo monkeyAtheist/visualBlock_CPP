@@ -40,7 +40,7 @@ if not "!GXX!"=="!GXX: =!" (
 if not exist out\obj mkdir out\obj
 
 echo Compilation de Filaire avec !GXX!
-echo ^(une a deux minutes selon la machine^)...
+echo ^(cinq minutes environ, davantage sur une machine lente^)...
 set "OBJECTS="
 for %%F in (src\*.cpp) do (
   echo   %%~nxF

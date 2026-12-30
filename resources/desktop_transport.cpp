@@ -1398,8 +1398,17 @@ bool saidColor(const Palette& c, const std::string& said, ImU32& out)
 struct Face {
     ImFont* font = nullptr;
     std::string path;     // son fichier ; aucun pour la police incluse d'ImGui
-    float ratio = 1.2f;   // la hauteur de ses lignes (ascendante − descendante) pour un corps de 1 : ImGui compte en hauteur, une page en corps
-    float rise = 0.8f;    // la part de l'ascendante dans cette hauteur : où tombe la ligne de base
+    // Ses lignes, pour un corps de 1, comme une page les fait (faceMetrics) : leur hauteur — l'ascendante et la descendante ;
+    // Dear ImGui compte en hauteur, une page en corps —, la part de l'ascendante — où tombe la ligne de base —, et l'interligne
+    // que la police demande en plus (line-height: normal).
+    float ratio = 1.2f;
+    float rise = 0.8f;
+    float gap = 0;
+    // Les mêmes, comme Dear ImGui les lit : toujours dans la table « hhea » de son fichier. Quand ce ne sont pas celles de la
+    // page, la police se charge à une autre échelle, et ses lettres descendent d'autant (shaped) : shift, en centièmes de sa hauteur.
+    float fit = 1.2f;
+    float fitRise = 0.8f;
+    float shift = 0;
     int index = 0;        // sa place dans son fichier, quand c'est une collection (.ttc)
     // Ce qu'on lui a demandé (faceOf) : sa famille — 0, la police de la fenêtre ; 1, sa police à chasse fixe ; au-delà,
     // celle qu'un élément se règle —, sa graisse, sa pente. Quand le poste n'a pas la pente ou la graisse demandée, la face
@@ -1411,40 +1420,9 @@ struct Face {
     float thick = 0;
 };
 
-// (ascendante − descendante) / unités du cadratin, et la part de l'ascendante, lus dans les tables « hhea » et « head » du
-// fichier.
-void fontMetrics(const std::string& path, Face& face)
-{
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return;
-    unsigned char head[12];
-    const auto u16 = [](const unsigned char* p) { return static_cast<unsigned>(p[0]) << 8 | p[1]; };
-    const auto u32 = [](const unsigned char* p) { return static_cast<unsigned long>(p[0]) << 24 | static_cast<unsigned long>(p[1]) << 16 | static_cast<unsigned long>(p[2]) << 8 | p[3]; };
-    if (std::fread(head, 1, 12, f) == 12) {
-        const unsigned tables = u16(head + 4);
-        long hhea = -1;
-        long headAt = -1;
-        for (unsigned k = 0; k < tables && k < 64; ++k) {
-            unsigned char rec[16];
-            if (std::fread(rec, 1, 16, f) != 16) break;
-            if (std::memcmp(rec, "hhea", 4) == 0) hhea = static_cast<long>(u32(rec + 8));
-            if (std::memcmp(rec, "head", 4) == 0) headAt = static_cast<long>(u32(rec + 8));
-        }
-        unsigned char a[8];
-        unsigned char b[20];
-        if (hhea >= 0 && headAt >= 0 && std::fseek(f, hhea, SEEK_SET) == 0 && std::fread(a, 1, 8, f) == 8 && std::fseek(f, headAt, SEEK_SET) == 0 &&
-            std::fread(b, 1, 20, f) == 20) {
-            const int ascent = static_cast<std::int16_t>(u16(a + 4));
-            const int descent = static_cast<std::int16_t>(u16(a + 6));
-            const unsigned em = u16(b + 18);
-            if (em > 0 && ascent > 0 && ascent - descent > 0) {
-                face.ratio = static_cast<float>(ascent - descent) / static_cast<float>(em);
-                face.rise = static_cast<float>(ascent) / static_cast<float>(ascent - descent);
-            }
-        }
-    }
-    std::fclose(f);
-}
+void faceMetrics(const std::string& path, int index, Face& face);
+ImFontConfig shaped(const Face& of, float line, float rise);
+ImFontConfig completing(const std::string& path, const Face& into);
 
 bool readable(const std::string& path)
 {
@@ -1460,15 +1438,16 @@ bool faceFrom(const std::vector<std::string>& paths, const std::vector<std::stri
     ImGuiIO& io = ImGui::GetIO();
     for (const std::string& path : paths) {
         if (!readable(path)) continue;
-        if (ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str())) {
-            Face face;
+        Face face;
+        face.path = path;
+        faceMetrics(path, 0, face);
+        const ImFontConfig config = shaped(face, face.ratio, face.rise);
+        face.shift = config.GlyphOffset.y;
+        if (ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config)) {
             face.font = font;
-            face.path = path;
-            fontMetrics(path, face);
             for (const std::string& extra : extras) {
                 if (!readable(extra)) continue;
-                ImFontConfig merged;
-                merged.MergeMode = true;   // dans la police qui vient d'être ajoutée
+                const ImFontConfig merged = completing(extra, face);
                 io.Fonts->AddFontFromFileTTF(extra.c_str(), 0.0f, &merged);
             }
             out = face;
@@ -1814,12 +1793,29 @@ ImFont* addFont(const std::string& path, int index, ImFontConfig config)
     return font;
 }
 
-// (ascendante − descendante) / unités du cadratin, et la part de l'ascendante, d'une police d'un fichier (fontMetrics, pour
-// une police d'une collection et un chemin en UTF-8).
+// Windows ne donne pas à une page les mêmes mesures d'une police que les autres systèmes (faceMetrics). FILAIRE_BUREAU_MESURES,
+// pour les essais : « windows », ou « hhea ».
+bool windowsMetrics()
+{
+    if (const char* said = std::getenv("FILAIRE_BUREAU_MESURES"); said && *said) return std::string(said) == "windows";
+#if defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+}
+
+// Les mesures d'une police d'un fichier, pour un corps de 1. Dear ImGui la règle sur l'ascendante et la descendante de sa table
+// « hhea » (fit, fitRise). Une page prend celles que le système lui donne (ratio, rise, gap) : les mêmes, sauf sous Windows, qui
+// lit dans la table « OS/2 » la place que ses lettres peuvent prendre (usWinAscent, usWinDescent) et retire de l'interligne ce
+// que cette place a de plus ; et, partout, celles que la police nomme quand elle le demande (sTypoAscender, sTypoDescender :
+// fsSelection, bit 7). Segoe UI a les mêmes des deux côtés ; Consolas, Calibri ou Cambria, non : une ligne de Consolas fait 1,17
+// fois son corps sous Windows, et 1 d'après « hhea ».
 void faceMetrics(const std::string& path, int index, Face& face)
 {
     SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
     if (!io) return;
+    const auto signedAt = [](const unsigned char* p) { return static_cast<float>(static_cast<std::int16_t>(be16(p))); };
     unsigned long start = 0;
     unsigned char head[12];
     unsigned char at4[4];
@@ -1827,18 +1823,73 @@ void faceMetrics(const std::string& path, int index, Face& face)
     std::vector<unsigned char> tables;
     unsigned long at = 0;
     unsigned long length = 0;
-    unsigned char a[8];
+    unsigned char a[10];
     unsigned char b[20];
     if (sfntTables(io, start, tables) && sfntTable(tables, "hhea", at, length) && readAt(io, at, a, sizeof a) && sfntTable(tables, "head", at, length) && readAt(io, at, b, sizeof b)) {
-        const int ascent = static_cast<std::int16_t>(be16(a + 4));
-        const int descent = static_cast<std::int16_t>(be16(a + 6));
-        const unsigned em = be16(b + 18);
-        if (em > 0 && ascent > 0 && ascent - descent > 0) {
-            face.ratio = static_cast<float>(ascent - descent) / static_cast<float>(em);
-            face.rise = static_cast<float>(ascent) / static_cast<float>(ascent - descent);
+        const float em = static_cast<float>(be16(b + 18));
+        const float ascent = signedAt(a + 4);
+        const float descent = -signedAt(a + 6);
+        if (em > 0 && ascent > 0 && ascent + descent > 0) {
+            float up = ascent;
+            float down = descent;
+            float more = signedAt(a + 8);
+            unsigned char o[78];
+            if (sfntTable(tables, "OS/2", at, length) && length >= sizeof o && readAt(io, at, o, sizeof o)) {
+                const float winUp = static_cast<float>(be16(o + 74));
+                const float winDown = std::fabs(signedAt(o + 76));   // des polices l'écrivent négative
+                if ((be16(o + 62) & 0x80u) != 0 && signedAt(o + 68) - signedAt(o + 70) > 0) {
+                    up = signedAt(o + 68);
+                    down = -signedAt(o + 70);
+                    more = signedAt(o + 72);
+                } else if (windowsMetrics() && winUp + winDown > 0) {
+                    more = ascent + descent + more - winUp - winDown;
+                    up = winUp;
+                    down = winDown;
+                }
+            }
+            face.fit = (ascent + descent) / em;
+            face.fitRise = ascent / (ascent + descent);
+            face.ratio = (up + down) / em;
+            face.rise = up / (up + down);
+            face.gap = (std::max)(0.0f, more / em);
         }
     }
     SDL_CloseIO(io);
+}
+
+// De quoi charger une police pour que ses lignes aient cette hauteur (line, pour un corps de 1), leur ligne de base à cette part
+// de leur haut (rise). Dear ImGui donne à une police la hauteur de ses propres mesures, et pose ses lettres sur son ascendante :
+// à une autre hauteur, elles gardent leur corps (ExtraSizeScale) et se décalent (GlyphOffset, dit pour une hauteur de cent
+// pixels, et qui suit les autres). Dear ImGui arrondit cette ascendante par excès : d'un demi-pixel en moyenne, qu'on lui reprend
+// à la hauteur d'une ligne de 13 px. Rien à changer, comme pour Segoe UI : la police se charge telle qu'elle est.
+ImFontConfig shaped(const Face& of, float line, float rise)
+{
+    ImFontConfig config;
+    if (std::fabs(line - of.fit) < 1e-4f && std::fabs(rise - of.fitRise) < 1e-4f) return config;
+    config.ExtraSizeScale = of.fit / line;
+    config.SizePixels = 100;
+    config.GlyphOffset.y = 100 * (rise - of.fitRise) - 0.5f * 100 / (13 * line);
+    return config;
+}
+
+// De quoi compléter une police qu'on vient de charger par une autre, qui a les caractères qu'elle n'a pas : au même corps, sur
+// la même ligne de base, comme dans une page.
+ImFontConfig completing(const std::string& path, const Face& into)
+{
+    Face other;
+    faceMetrics(path, 0, other);
+    ImFontConfig merged;
+    merged.MergeMode = true;
+    merged.DstFont = into.font;
+    merged.ExtraSizeScale = other.fit / into.ratio;
+    merged.GlyphOffset.y = into.shift;
+    return merged;
+}
+
+// Où Dear ImGui pose la ligne de base d'une police de cette hauteur, en pixels sous le haut de sa ligne.
+float footing(const Face& f, float size)
+{
+    return f.font->GetFontBaked(size)->Ascent + std::floor(f.shift * (size / 100) + 0.5f);
 }
 
 constexpr float kSlant = 0.2f;     // une police penchée faute d'italique : ce que ses lettres avancent par pixel de hauteur
@@ -1939,16 +1990,13 @@ Face faceOf(int family, int weight, bool italic)
                 if (loaded) face = *loaded;
                 else {
                     face = Face();
-                    face.font = addFont(file->path, file->index, ImFontConfig());
-                    if (face.font && !book.fallback.empty() && book.fallback != file->path) {
-                        ImFontConfig merged;
-                        merged.MergeMode = true;   // dans la police qui vient d'être ajoutée : les caractères qu'elle n'a pas
-                        merged.DstFont = face.font;
-                        addFont(book.fallback, 0, merged);
-                    }
                     face.path = file->path;
                     face.index = file->index;
-                    if (face.font) faceMetrics(file->path, file->index, face);
+                    faceMetrics(file->path, file->index, face);
+                    const ImFontConfig config = shaped(face, face.ratio, face.rise);
+                    face.shift = config.GlyphOffset.y;
+                    face.font = addFont(file->path, file->index, config);
+                    if (face.font && !book.fallback.empty() && book.fallback != file->path) addFont(book.fallback, 0, completing(book.fallback, face));
                 }
                 if (!face.font) {
                     // Un fichier que Dear ImGui ne lit pas : comme s'il n'y était pas.
@@ -2055,21 +2103,19 @@ int familySaid(const std::string& said)
 
 // La même police dans des lignes plus hautes, celles d'un texte de plusieurs lignes dans une page (line-height). ImGui écrit
 // un tel texte à la hauteur de sa police, sans interligne à régler : cette police-ci a donc la hauteur de la ligne voulue
-// (line, pour un corps de 1), et ses caractères, réduits d'autant, sont remontés au milieu de la ligne.
+// (line, pour un corps de 1), et ses caractères sont au milieu de la ligne.
 Face tallFace(const Face& of, float line)
 {
     Face face = of;
     if (of.path.empty() || of.ratio >= line) return face;
-    const float part = of.ratio / line;
-    ImFontConfig config;
-    config.ExtraSizeScale = part;
-    config.SizePixels = 100;   // la taille pour laquelle le décalage est dit ; il suit les autres
-    config.GlyphOffset.y = 100 * (1 - part) * (0.5f - of.rise) - 0.5f * 100 / (13 * line);
+    const float rise = 0.5f + (of.rise - 0.5f) * (of.ratio / line);
+    const ImFontConfig config = shaped(of, line, rise);
     ImFont* font = addFont(of.path, of.index, config);
     if (!font) return face;
     face.font = font;
+    face.shift = config.GlyphOffset.y;
     face.ratio = line;
-    face.rise = 0.5f + (of.rise - 0.5f) * part;
+    face.rise = rise;
     return face;
 }
 
@@ -2151,7 +2197,14 @@ struct Ctx {
 float textTop(const Face& f, float size, float top, float line)
 {
     const float baseline = std::floor(top + (line - size) / 2) + std::floor(f.rise * size + 0.5f);
-    return baseline - f.font->GetFontBaked(size)->Ascent;
+    return baseline - footing(f, size);
+}
+
+// Ce qui est au-dessus d'un texte de plusieurs lignes que Dear ImGui écrit lui-même : « pad » pixels, et ce que sa ligne de base
+// a de trop haut, ou de trop bas, une fois arrondie comme il l'arrondit — un pixel au plus, le même à chaque ligne.
+float linesPad(const Face& f, float size, float pad)
+{
+    return (std::max)(0.0f, pad + std::floor(f.rise * size + 0.5f) - footing(f, size));
 }
 
 // Comment se dessine ce qu'on dessine en ce moment : tout ce qui se dessine passe par col(), qui le lit. Un élément
@@ -2300,7 +2353,7 @@ void write(ImDrawList* dl, const Face& f, float size, ImVec2 at, ImU32 color, co
     dl->AddText(f.font, size, at, color, begin, end);
     if (f.thick > 0) dl->AddText(f.font, size, {at.x + (std::max)(1.0f, std::floor(size * f.thick + 0.5f)), at.y}, color, begin, end);
     if (f.slant > 0) {
-        const float base = at.y + f.font->GetFontBaked(size)->Ascent;
+        const float base = at.y + footing(f, size);
         for (int k = first; k < dl->VtxBuffer.Size; ++k) dl->VtxBuffer[k].pos.x += (base - dl->VtxBuffer[k].pos.y) * f.slant;
     }
 }
@@ -2387,12 +2440,20 @@ constexpr double kPi = 3.14159265358979323846;
 ImVec2 spot(const Ctx& g, float x, float y) { return {g.o.x + x * g.k, g.o.y + y * g.k}; }
 
 // Le bout arrondi d'un trait (stroke-linecap: round) : un demi-disque autour de ce point de la fenêtre, tourné vers cet
-// angle — en radians, comme Dear ImGui les compte : 0 vers la droite, π/2 vers le bas. Il prolonge le trait sans le
-// recouvrir : sur une commande estompée, le bout ne se voit pas plus que le reste.
+// angle — en radians, comme Dear ImGui les compte : 0 vers la droite, π/2 vers le bas. Il commence un pixel avant le bout du
+// trait : bord à bord, leurs deux lissages laisseraient voir le fond entre eux, en pointillé. Sauf d'une couleur qui n'est pas
+// pleine — une commande estompée —, où ce pixel se verrait deux fois.
 void roundCap(const Ctx& g, ImVec2 at, float radius, float towards, ImU32 color)
 {
+    const ImU32 ink = col(color);
     g.dl->PathArcTo(at, radius, towards - IM_PI / 2, towards + IM_PI / 2, (std::max)(6, static_cast<int>(radius * 2)));
-    g.dl->PathFillConvex(col(color));
+    if ((ink >> 24) == 0xFF) {
+        const float c = std::cos(towards);
+        const float s = std::sin(towards);
+        g.dl->PathLineTo({at.x - s * radius - c, at.y + c * radius - s});
+        g.dl->PathLineTo({at.x + s * radius - c, at.y - c * radius - s});
+    }
+    g.dl->PathFillConvex(ink);
 }
 
 // Un trait d'un point du modèle à un autre, de cette épaisseur ; round : ses bouts sont arrondis.
@@ -2469,7 +2530,7 @@ void textOn(const Ctx& g, const Face& f, float css, float x, float baseline, ImU
     const float size = g.size(f, css);
     const float tw = anchor == 0 ? 0.0f : f.font->CalcTextSizeA(size, FLT_MAX, 0.0f, s.c_str(), s.c_str() + s.size()).x;
     const float px = g.o.x + x * g.k - (anchor == 1 ? tw / 2 : anchor == 2 ? tw : 0.0f);
-    write(g.dl, f, size, {std::floor(px + 0.5f), baseline - f.font->GetFontBaked(size)->Ascent}, col(color), s.c_str(), s.c_str() + s.size());
+    write(g.dl, f, size, {std::floor(px + 0.5f), baseline - footing(f, size)}, col(color), s.c_str(), s.c_str() + s.size());
 }
 
 // --- Ce que l'apparence réglée change à une partie d'un élément. Chacune de ces fonctions est une règle de la feuille de
@@ -3805,6 +3866,8 @@ struct State {
     std::map<std::string, ImVec4> holds;    // … et l'intérieur de chaque conteneur : où se pose ce qu'il contient
     float zoneK = 1;                        // l'échelle de la zone à la dernière image, et son coin
     ImVec2 zoneOrigin{0, 0};
+    bool barX = false;                      // la vue, à sa taille, défile : dans sa largeur, dans sa hauteur
+    bool barY = false;
     int iconW = 0;                          // l'icône donnée à la fenêtre
     int iconH = 0;
     long long drawn = 0;                    // les images dessinées
@@ -4565,7 +4628,7 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
         const float left = a.x + std::floor(padX * g.k + 0.5f);
         g.dl->PushClipRect(a, b, true);
         if (lines) {
-            float top = a.y + std::floor(padY * g.k + 0.5f);
+            float top = a.y + linesPad(face, size, std::floor(padY * g.k + 0.5f));
             for (std::size_t at = 0; at <= buffer.size() && top < b.y; top += size) {
                 const std::size_t end = (std::min)(buffer.find('\n', at), buffer.size());
                 write(g.dl, face, size, {left, top}, col(ink), buffer.c_str() + at, buffer.c_str() + end);
@@ -4581,7 +4644,7 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
     const std::string id = "##" + key;
     const bool written = !lines && (face.slant > 0 || face.thick > 0) && ImGui::GetActiveID() != ImGui::GetID(id.c_str());
     ImGui::PushFont(face.font, size);
-    const float padTop = lines ? std::floor(padY * g.k + 0.5f) : (std::max)(0.0f, textTop(face, size, a.y, b.y - a.y) - a.y);
+    const float padTop = lines ? linesPad(face, size, std::floor(padY * g.k + 0.5f)) : (std::max)(0.0f, textTop(face, size, a.y, b.y - a.y) - a.y);
     pushEditStyle(g, std::floor(padX * g.k + 0.5f), padTop, col(ink));
     if (written) ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
     ImGui::SetCursorScreenPos(a);
@@ -4852,18 +4915,17 @@ std::string lookSeen(const Ctx& g, const Look& look, bool flat)
 constexpr float kLabelLine = 16.8f;   // .fe-label : 12 px, interligne 1,4
 constexpr float kBodyTop = 19.8f;     // le libellé, puis 3 px
 constexpr float kBoxH = 28;           // .fe-box
-constexpr float kBarH = 16;           // une barre : la ligne de son nombre (13 px à chasse fixe), plus haute que ses 14 px ; celle que
-                                      // Cascadia Mono lui donne dans une page — 15 px avec DejaVu Sans Mono
+constexpr float kBarH = 16;           // une barre sans nombre à côté d'elle, dans un groupe ; avec le sien, la ligne de ce nombre (readLine)
 constexpr float kAreaH = 63;          // un champ de plusieurs lignes sans hauteur réglée : trois lignes
 constexpr float kListH = 92;          // une liste sans hauteur réglée (dans un groupe) : cinq lignes
 
 // La hauteur d'une ligne « normale » d'une police pour un corps de « css » pixels : celle qu'une page donne à ce qui n'a pas
-// d'interligne à soi — un bouton, une liste déroulante, la valeur d'une barre. Son ascendante et sa descendante, arrondies
-// chacune, comme un navigateur les compte.
+// d'interligne à soi — un bouton, une liste déroulante, la valeur d'une barre. Son ascendante, sa descendante et l'interligne
+// qu'elle demande, arrondis chacun, comme un navigateur les compte.
 float normalLine(const Face& f, float css)
 {
     const float whole = css * f.ratio;
-    return std::floor(whole * f.rise + 0.5f) + std::floor(whole * (1 - f.rise) + 0.5f);
+    return std::floor(whole * f.rise + 0.5f) + std::floor(whole * (1 - f.rise) + 0.5f) + std::floor(css * f.gap + 0.5f);
 }
 
 // La case d'un élément (.fe-box) avec ce qu'on lui règle : l'épaisseur de son trait, le corps de ses lettres, la hauteur
@@ -4900,9 +4962,9 @@ float midTop(float y, float h, float tall) { return y + (std::max)(0.0f, (h - ta
 // 32px ; une ligne de 1,4 em, 0,2 em dessus et dessous, son trait).
 float keyTall(const Ctx& g) { return g.look.size > 0 || g.look.edgeW >= 0 ? (std::max)(32.0f, 1.8f * sizedOr(g, 13) + 2 * edgeWidth(g, 2)) : 32.0f; }
 
-// La ligne de la valeur écrite à côté d'une barre, d'une glissière (.fe-readout), ou dessous quand elles sont debout : les
-// 16 px de ses 13 px à chasse fixe ; la ligne normale de sa police dès qu'on lui règle un autre corps, ou une autre police.
-float readLine(const Ctx& g, const Face& face, float css) { return g.look.size > 0 || g.look.family >= 0 ? normalLine(face, css) : kBarH; }
+// La ligne de la valeur écrite à côté d'une barre, d'une glissière (.fe-readout), ou dessous quand elles sont debout : la ligne
+// normale de sa police — pour ses 13 px à chasse fixe, 16 px dans Cascadia Mono, 15 dans Consolas ou DejaVu Sans Mono.
+float readLine(const Face& face, float css) { return normalLine(face, css); }
 
 // Où va ce qu'on règle : l'emplacement de la variable, ou le champ d'un cluster, qui repart alors tout entier.
 struct Sink {
@@ -5372,7 +5434,7 @@ void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, f
     // épaisseur et l'arrondi de ses coins, que ce qui la remplit suit en dedans. Sa surface est celle du corps.
     const Face face = lettered(g, g.mono);
     const float css = sizedOr(g, 13);
-    const float line = readLine(g, face, css);
+    const float line = readLine(face, css);
     const ImU32 rim = edgeOf(g, tc);
     const float bw = s.style == "bar" ? edgeWidth(g, 1) : 1.0f;
     const float round = s.style == "bar" ? roundOf(g) : 0.0f;
@@ -5783,7 +5845,7 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
         // Ce qu'on lui règle : les lettres de sa valeur, et son encre ; sa piste est celle d'un navigateur.
         const Face face = lettered(g, g.mono);
         const float css = sizedOr(g, 13);
-        const float line = readLine(g, face, css);
+        const float line = readLine(face, css);
         const float readW = (std::max)(textWidth(g, face, css, "000000"), textWidth(g, face, css, shown));
         const float part = static_cast<float>(to > from && std::isfinite(p.number) ? (std::min)(1.0, (std::max)(0.0, (p.number - from) / (to - from))) : 0);
         // Sa piste : le long de la largeur, ou de la hauteur ; 28 px en travers. Debout, elle laisse au nombre ses lignes.
@@ -6301,7 +6363,7 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
             // La barre et son échelle, ou la ligne de son nombre, plus haute (bodyLevel).
             const float barH = g ? (std::max)(14.0f, 2 * edgeWidth(*g, 1)) : 14.0f;
             const float block = scaleShown(style, props) && !rangeOf(props).flat ? barH + 17 : barH;
-            const float line = !flagOf(props, "readout", true) || !g ? kBarH : readLine(*g, lettered(*g, g->mono), sizedOr(*g, 13));
+            const float line = !flagOf(props, "readout", true) || !g ? kBarH : readLine(lettered(*g, g->mono), sizedOr(*g, 13));
             return (std::max)(block, line);
         }
         if (style == "slider") return kBoxH;
@@ -9051,9 +9113,8 @@ struct TableFrame {
         const float size = g.size(letters, css);
         const float top = lineTop(r);
         const float baseline = std::floor(top + ((rowH - 1) * g.k - size) / 2) + std::floor(letters.rise * size + 0.5f);
-        ImFontBaked* baked = letters.font->GetFontBaked(size);
-        const ImFontGlyph* glyph = baked->FindGlyph('x');
-        const float half = glyph ? (baked->Ascent - glyph->Y0) / 2 : 0.25f * size;
+        const ImFontGlyph* glyph = letters.font->GetFontBaked(size)->FindGlyph('x');
+        const float half = glyph ? (footing(letters, size) - glyph->Y0) / 2 : 0.25f * size;
         const float y = std::floor(baseline - half - side / 2 + 0.5f);
         return {x, y, x + side, y + side};
     }
@@ -9297,7 +9358,7 @@ struct TableFrame {
                 // Sur la ligne de base du bouton, comme deux mots d'une même ligne.
                 const float size = g.size(buttons, 12);
                 const float base = std::floor(foot + (footPx - g.size(buttons, css)) / 2) + std::floor(buttons.rise * g.size(buttons, css) + 0.5f);
-                write(dl, buttons, size, {std::floor(x + 6 * g.k + 0.5f), base - buttons.font->GetFontBaked(size)->Ascent}, col(on.slate), none);
+                write(dl, buttons, size, {std::floor(x + 6 * g.k + 0.5f), base - footing(buttons, size)}, col(on.slate), none);
             }
         }
         if (st.watched) t.drawn = {first, last - 1};
@@ -9448,7 +9509,7 @@ struct TableFrame {
         ImGui::PushFont(own_.font, size);
         // Un nombre est à droite, comme dans sa case.
         const float padX = sideOf(column) == 2 ? (std::max)(pad, at.z - at.x - w + pad) : pad;
-        const float padY = single ? (std::max)(0.0f, textTop(own_, size, at.y, (rowH - 1) * g.k) - at.y) : 0.0f;
+        const float padY = single ? (std::max)(0.0f, textTop(own_, size, at.y, (rowH - 1) * g.k) - at.y) : linesPad(own_, size, 0);
         pushEditStyle(g, padX, padY, col(ink));
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 1.0f);   // il défile sans barre
         for (const ImGuiCol part : {ImGuiCol_ScrollbarBg, ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive}) ImGui::PushStyleColor(part, IM_COL32(0, 0, 0, 0));
@@ -12066,8 +12127,51 @@ void setIcon(SDL_Window* window, State& st, Picture& picture)
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
-// Ce que la vue règle de sa fenêtre et que SDL ne règle pas : sous Windows seulement
+// L'échelle de l'écran (125 %, 150 %…)
 // ----------------------------------------------------------------------------------------------------------------------
+//
+// La fenêtre s'ouvre à la taille de la vue, dans l'échelle de l'écran. Passée sur un écran d'une autre échelle, ou quand on
+// règle celle de l'écran, elle garde sa taille apparente, comme un autre programme : ses pixels suivent l'échelle. Une vue
+// « à l'échelle » suit alors sa fenêtre ; une vue à sa taille, les boîtes de dialogue et la ligne d'état suivent l'échelle.
+
+struct Site {
+    SDL_Window* window = nullptr;
+    float scale = 1;            // les pixels de la fenêtre (ceux où l'on dessine) pour un pixel de la vue à sa taille
+    bool forced = false;        // un essai la donne : celle que dit le système ne compte pas
+#if defined(_WIN32)
+    WNDPROC sdl = nullptr;      // la procédure que SDL a donnée à la fenêtre
+    bool sizing = false;
+#endif
+};
+
+// Une seule fenêtre par programme : la procédure d'une fenêtre de Windows n'a pas d'autre accès à ce qui la concerne.
+Site& site()
+{
+    static Site one;
+    return one;
+}
+
+// Agrandie ou en plein écran, une fenêtre a la taille de son écran ; réduite, elle n'en a pas.
+bool ownSize(SDL_Window* window)
+{
+    return (SDL_GetWindowFlags(window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) == 0;
+}
+
+void resizeBy(SDL_Window* window, float ratio)
+{
+    int w = 0;
+    int h = 0;
+    if (!ownSize(window) || !SDL_GetWindowSize(window, &w, &h)) return;
+    SDL_SetWindowSize(window, static_cast<int>(std::lround(static_cast<float>(w) * ratio)), static_cast<int>(std::lround(static_cast<float>(h) * ratio)));
+}
+
+// Ce que SDL dit de l'échelle. Là où la fenêtre se mesure en points, et non en pixels, c'est la densité qui la porte.
+float systemScale(SDL_Window* window)
+{
+    const float density = SDL_GetWindowPixelDensity(window);
+    const float scale = SDL_GetWindowDisplayScale(window);
+    return scale > 0 && density > 0 ? scale / density : 1.0f;
+}
 
 #if defined(_WIN32)
 HWND nativeWindow(SDL_Window* window)
@@ -12075,6 +12179,134 @@ HWND nativeWindow(SDL_Window* window)
     return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 }
 
+// Les deux messages par lesquels Windows change l'échelle d'une fenêtre ; tous les en-têtes ne les nomment pas.
+constexpr UINT kSizeAtScale = 0x02E4;    // WM_GETDPISCALEDSIZE (Windows 10) : quelle taille aura-t-elle à cette échelle ?
+constexpr UINT kScaleChanged = 0x02E0;   // WM_DPICHANGED (Windows 8.1) : l'échelle a changé, voici sa place
+constexpr float kPlainDpi = 96.0f;       // les points par pouce d'un écran à 100 %
+
+// Le cadre de la fenêtre à cette échelle, que Windows 10 sait donner : ce qui s'ajoute à ce qu'on y dessine. Faux sinon.
+bool frameAt(HWND hwnd, UINT dpi, SIZE& frame)
+{
+    using Adjust = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD, UINT);
+    static const Adjust adjust = [] {
+        const HMODULE user = GetModuleHandleW(L"user32.dll");
+        return user ? reinterpret_cast<Adjust>(reinterpret_cast<void (*)()>(GetProcAddress(user, "AdjustWindowRectExForDpi"))) : nullptr;
+    }();
+    RECT r{0, 0, 0, 0};
+    if (!adjust || !adjust(&r, static_cast<DWORD>(GetWindowLongW(hwnd, GWL_STYLE)), FALSE, static_cast<DWORD>(GetWindowLongW(hwnd, GWL_EXSTYLE)), dpi)) return false;
+    frame = {r.right - r.left, r.bottom - r.top};
+    return true;
+}
+
+// La procédure de la fenêtre, avant celle de SDL. Windows demande sa taille à l'échelle de l'écran où elle arrive, puis lui
+// donne sa place, le pointeur au même endroit de sa barre de titre. SDL répond pour garder le même nombre de pixels : ce qui
+// tient sur un écran à 150 % paraîtrait moitié plus grand sur un autre à 100 %. On répond donc avant elle : ce qu'on dessine
+// suit l'échelle, et le cadre est celui de l'autre écran. Agrandie ou en plein écran, c'est à SDL de répondre.
+LRESULT CALLBACK siteProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    Site& at = site();
+    if (message == kSizeAtScale && lParam != 0 && at.window && ownSize(at.window)) {
+        const UINT to = LOWORD(wParam);
+        SIZE& size = *reinterpret_cast<SIZE*>(lParam);
+        SIZE here{};
+        SIZE there{};
+        if (to > 0 && frameAt(hwnd, static_cast<UINT>(std::lround(at.scale * kPlainDpi)), here) && frameAt(hwnd, to, there)) {
+            const float ratio = static_cast<float>(to) / kPlainDpi / at.scale;
+            size.cx = static_cast<LONG>(std::lround(static_cast<float>(size.cx - here.cx) * ratio)) + there.cx;
+            size.cy = static_cast<LONG>(std::lround(static_cast<float>(size.cy - here.cy) * ratio)) + there.cy;
+            return TRUE;
+        }
+    }
+    if (message == kScaleChanged && at.window && HIWORD(wParam) > 0) {
+        const float scale = static_cast<float>(HIWORD(wParam)) / kPlainDpi;
+        const float ratio = scale / at.scale;
+        at.scale = scale;   // d'abord : SDL change la taille de la fenêtre, et la fait redessiner, avant de rendre la main
+        const LRESULT said = CallWindowProcW(at.sdl, hwnd, message, wParam, lParam);
+        // SDL donne à une fenêtre qu'on peut étirer la taille que Windows propose ; à une fenêtre de taille fixe, la sienne.
+        if (!at.sizing && !(SDL_GetWindowFlags(at.window) & SDL_WINDOW_RESIZABLE)) {
+            at.sizing = true;
+            resizeBy(at.window, ratio);
+            at.sizing = false;
+        }
+        return said;
+    }
+    return CallWindowProcW(at.sdl, hwnd, message, wParam, lParam);
+}
+#else
+void rescale(float scale)
+{
+    Site& at = site();
+    if (!(scale > 0) || scale == at.scale) return;
+    const float ratio = scale / at.scale;
+    at.scale = scale;
+    resizeBy(at.window, ratio);
+}
+#endif
+
+// La fenêtre vient de naître : son échelle, et, sous Windows, ce qui la fait suivre.
+void startSite(SDL_Window* window, float scale, bool forced)
+{
+    Site& at = site();
+    at.window = window;
+    at.scale = scale;
+    at.forced = forced;
+#if defined(_WIN32)
+    if (const HWND hwnd = nativeWindow(window)) {
+        at.sdl = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
+        if (at.sdl) SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&siteProc));
+    }
+#endif
+}
+
+void endSite()
+{
+    Site& at = site();
+#if defined(_WIN32)
+    const HWND hwnd = nativeWindow(at.window);
+    if (hwnd && at.sdl && GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&siteProc)) SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(at.sdl));
+#endif
+    at.window = nullptr;
+}
+
+// Ailleurs que sous Windows, l'échelle se lit à chaque tour, une fois les événements passés : entre deux, elle et la densité
+// peuvent ne pas aller ensemble.
+void followScale()
+{
+#if !defined(_WIN32)
+    const Site& at = site();
+    if (!at.forced) rescale(systemScale(at.window));
+#endif
+}
+
+// Pour les essais : la fenêtre passe sur un écran de cette échelle. Sous Windows, par les messages que Windows lui enverrait.
+void playScale(float scale)
+{
+    Site& at = site();
+#if defined(_WIN32)
+    if (const HWND hwnd = nativeWindow(at.window)) {
+        const UINT dpi = static_cast<UINT>(std::lround(scale * kPlainDpi));
+        RECT r{0, 0, 0, 0};
+        GetWindowRect(hwnd, &r);
+        SIZE size{r.right - r.left, r.bottom - r.top};
+        if (!SendMessageW(hwnd, kSizeAtScale, dpi, reinterpret_cast<LPARAM>(&size))) {
+            size.cx = MulDiv(size.cx, static_cast<int>(dpi), static_cast<int>(std::lround(at.scale * kPlainDpi)));
+            size.cy = MulDiv(size.cy, static_cast<int>(dpi), static_cast<int>(std::lround(at.scale * kPlainDpi)));
+        }
+        r.right = r.left + size.cx;
+        r.bottom = r.top + size.cy;
+        SendMessageW(hwnd, kScaleChanged, MAKEWPARAM(dpi, dpi), reinterpret_cast<LPARAM>(&r));
+    }
+#else
+    at.forced = true;
+    rescale(scale);
+#endif
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Ce que la vue règle de sa fenêtre et que SDL ne règle pas : sous Windows seulement
+// ----------------------------------------------------------------------------------------------------------------------
+
+#if defined(_WIN32)
 // SDL montre ici chaque message de la file avant de le traiter : ceux qui commencent un déplacement de la fenêtre — un
 // appui sur sa barre de titre, « Déplacer » dans son menu — n'en sortent pas.
 bool SDLCALL keepStill(void* userdata, MSG* message)
@@ -12157,6 +12389,7 @@ void alert(const std::string& title, const std::string& message)
 //   touche:<nom>             Entrée, Échap, Tab, Espace, Haut, Bas, Gauche, Droite, Début, Fin, PagePréc, PageSuiv, Inser,
 //                            Suppr, Retour, F2, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
 //   taille:<l>x<h>           la fenêtre prend cette taille
+//   ecran:<échelle>          la fenêtre passe sur un écran de cette échelle (« 1.5 » : 150 %)
 //   exposer                  le système demande de la redessiner, comme il le fait pendant qu'on tire son bord
 //   systeme:<geste>          sous Windows, un message du système : « deplacer » (son menu), « titre » (sa barre de titre)
 //   capture:<fichier.bmp>    l'image de la fenêtre
@@ -12290,7 +12523,8 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
                ",\"moveInMenu\":" + flag(move != static_cast<UINT>(-1)) + "}";
     }
 #endif
-    out += "},\"scale\":" + number(st.zoneK) + ",\"origin\":[" + number(st.zoneOrigin.x) + "," + number(st.zoneOrigin.y) + "]";
+    // L'échelle de la vue, celle de l'écran.
+    out += "},\"scale\":" + number(st.zoneK) + ",\"screenScale\":" + number(site().scale) + ",\"origin\":[" + number(st.zoneOrigin.x) + "," + number(st.zoneOrigin.y) + "],\"bars\":[" + flag(st.barX) + "," + flag(st.barY) + "]";
     // Le menu déroulé d'une barre de menus : son titre, et la boîte de sa liste.
     out += ",\"menu\":";
     if (st.menuBar >= 0) {
@@ -12625,6 +12859,16 @@ bool playScript(Script& s, State& st, SDL_Window* window)
         next(120);
         return true;
     }
+    if (verb == "ecran") {
+        const float scale = static_cast<float>(std::atof(arg.c_str()));
+        if (scale < 0.25f || scale > 8.0f) {
+            missed("une échelle s'écrit 1.5");
+            return false;
+        }
+        playScale(scale);
+        next(120);
+        return true;
+    }
     if (verb == "exposer") {
         if (s.expose) s.expose();
         next(60);
@@ -12782,6 +13026,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         return 3;
     }
     SDL_SetRenderVSync(renderer, 1);
+    startSite(window, scaleForced ? display : systemScale(window), scaleForced);
     if (vue.resizable) SDL_SetWindowMinimumSize(window, 160, 120);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     if (Picture icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
@@ -12848,13 +13093,6 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     const auto palette = [&]() -> const Palette& {
         const bool dark = theme == "dark" || (theme == "system" && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
         return dark ? kDark : kLight;
-    };
-    // Les pixels de la fenêtre (ceux où l'on dessine) pour un pixel de la vue à l'échelle 1.
-    const auto unit = [&]() {
-        if (scaleForced) return display;
-        const float density = SDL_GetWindowPixelDensity(window);
-        const float scale = SDL_GetWindowDisplayScale(window);
-        return scale > 0 && density > 0 ? scale / density : 1.0f;
     };
 
     long long stopMs = 10000;
@@ -12929,7 +13167,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         ImGui_ImplSDL3_NewFrame();
         // Le pointeur d'un scénario, redit après ce que SDL sait de celui du poste : c'est lui qui compte.
         if (script.active() && script.drives && script.pointed) io.AddMousePosEvent(script.pointer.x, script.pointer.y);
-        io.MouseDoubleClickMaxDist = (touched() ? 24.0f : 6.0f) * (std::max)(1.0f, display);   // un doigt ne retombe pas au même point
+        const float one = site().scale;
+        io.MouseDoubleClickMaxDist = (touched() ? 24.0f : 6.0f) * (std::max)(1.0f, one);   // un doigt ne retombe pas au même point
         ImGui::NewFrame();
         st.popup = st.popupNow;
         st.popupNow = false;
@@ -12945,7 +13184,6 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         g.c = &c;
         // La zone : à l'échelle de la fenêtre, ses proportions gardées, et centrée ; ou à sa taille — au centre d'une
         // fenêtre plus grande, et dans une fenêtre plus petite, qui défile alors.
-        const float one = unit();
         g.k = vue.scale ? (std::max)(0.05f * one, (std::min)((std::min)(io.DisplaySize.x / vue.w, io.DisplaySize.y / vue.h), 40.0f * one)) : one;
         g.wide = vue.w;
         g.inert = false;
@@ -12956,7 +13194,10 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         frame |= vue.scale ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_HorizontalScrollbar;
         ImGui::SetNextWindowPos({0, 0});
         ImGui::SetNextWindowSize(io.DisplaySize);
-        ImGui::SetNextWindowContentSize(vue.scale ? io.DisplaySize : zone);
+        // Ouverte à la taille de la vue, ou venue d'un écran d'une autre échelle, la fenêtre a cette taille à un pixel ou deux près :
+        // elle ne défile pas pour si peu.
+        const auto held = [](float wanted, float given) { return wanted > given && wanted <= given + 2 ? given : wanted; };
+        ImGui::SetNextWindowContentSize(vue.scale ? io.DisplaySize : ImVec2(held(zone.x, io.DisplaySize.x), held(zone.y, io.DisplaySize.y)));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -12974,6 +13215,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         }
         st.zoneK = g.k;
         st.zoneOrigin = g.o;
+        st.barX = ImGui::GetCurrentWindow()->ScrollbarX;
+        st.barY = ImGui::GetCurrentWindow()->ScrollbarY;
         // Ce qui dépasse de la zone ne se voit pas, et ne se clique pas.
         ImGui::PushClipRect(g.o, {g.o.x + zone.x, g.o.y + zone.y}, true);
         drawView(g, st);
@@ -13121,6 +13364,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             got = SDL_PollEvent(&event);
         }
         busy = true;
+        followScale();
         if (script.close) {
             script.close = false;
             closeAsked = true;
@@ -13200,6 +13444,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
 #if defined(_WIN32)
     SDL_SetWindowsMessageHook(nullptr, nullptr);
 #endif
+    endSite();
     for (auto& image : st.images) {
         if (image.second.texture) SDL_DestroyTexture(image.second.texture);
         if (image.second.grey) SDL_DestroyTexture(image.second.grey);

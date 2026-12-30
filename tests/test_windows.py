@@ -661,6 +661,19 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     assert (b["window"]["x"], b["window"]["y"], b["ended"]) == (a["window"]["x"], a["window"]["y"], False)
     assert (fin["ended"], fin["window"]["win32"]["closeGreyed"], fin["window"]["win32"]["moveInMenu"]) == (True, False, False)
 
+    # La fenêtre passe sur un écran d'une autre échelle (tests/test_vue_bureau.py) : le pilote lui envoie les deux messages que
+    # Windows lui enverrait. Wine, qui ne connaît qu'une échelle, ne les envoie pas ; et le cadre qu'il dessine n'en change pas :
+    # la taille n'est juste qu'à ce cadre près. Une fenêtre de taille fixe l'a au pixel près ; agrandie, elle le reste.
+    for nom, marge, options in (("echelle", 12, {}), ("echelle_fixe", 0, {"resizable": False, "movable": False})):
+        code, sortie, _, erreurs, dossier = joue(nom, "voir:gain=3\nattendre:200\netat:a.json\necran:1.25\nattendre:200\netat:b.json\necran:1\nattendre:200\netat:c.json\nfermer", **options)
+        assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+        a, b, c = (releve(dossier, x) for x in "abc")
+        assert [(e["window"]["w"], e["window"]["h"], e["screenScale"], e["scale"]) for e in (a, c)] == [(500, 380, 1, 1)] * 2, (nom, a["window"], c["window"])
+        assert (b["window"]["w"], b["window"]["h"]) == pytest.approx((625, 475), abs=marge) and b["screenScale"] == 1.25 and b["scale"] == pytest.approx(1.25, abs=0.03), (nom, b["window"])
+    code, sortie, _, erreurs, dossier = joue("echelle_agrandie", "voir:gain=3\nattendre:200\netat:a.json\necran:1.5\nattendre:200\netat:b.json\nfermer", start="maximized")
+    a, b = releve(dossier, "a"), releve(dossier, "b")
+    assert code == 0 and a["window"]["maximized"] is True and b["window"] == a["window"] and (a["screenScale"], b["screenScale"]) == (1, 1.5), (a["window"], b["window"])
+
     # Une autre vue pour le même programme : un panneau, des onglets, une barre de menus (tests/test_vue_bureau.py en joue le
     # reste). L'intérieur du panneau, un onglet changé d'un clic, un menu déroulé dont un article mène à l'autre écran.
     de = {e["id"]: e for e in decrite["items"]}

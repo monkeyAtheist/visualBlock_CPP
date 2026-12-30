@@ -3170,6 +3170,51 @@ def test_le_theme_et_l_echelle_de_l_ecran(tout, ecran, tmp_path):
     assert etat["items"]["arreter"]["rect"] == [760, 556, 120, 35] and etat["zones"]["arreter"] == pytest.approx([760 * k, 556 * k, 880 * k, 591 * k], abs=1)
 
 
+@a_l_ecran
+def test_la_fenetre_passe_sur_un_ecran_d_une_autre_echelle(tout, ecran, tmp_path):
+    """D'un écran à 150 % à un autre à 100 %, la fenêtre garde sa taille apparente : ses pixels suivent l'échelle, et avec
+    eux ce qu'elle montre — une vue à l'échelle de sa fenêtre, une vue à sa taille, la ligne d'état. Une fenêtre de taille
+    fixe aussi ; agrandie, elle garde la taille de l'écran. Aller et revenir rend la fenêtre du départ. « ecran » joue ce
+    passage : sous Windows par les messages de Windows (tests/test_windows.py), ici en changeant l'échelle que la fenêtre
+    connaît. Vu le 30 décembre sur le PC de l'utilisateur, dont les deux écrans n'ont pas la même échelle : la fenêtre
+    gardait ses pixels, et seules les boîtes de dialogue prenaient l'échelle du second."""
+    def passe(nom, scenario, echelle=None, **reglages):
+        return joue(ecran, tmp_path / nom, tout.exe, scenario, vue=dict(tout.vue, **reglages), env={"FILAIRE_BUREAU_ECHELLE": echelle} if echelle else None)
+
+    def taille(etat):
+        return etat["window"]["w"], etat["window"]["h"], etat["scale"], etat["screenScale"], etat["origin"]
+
+    aller_retour = "voir:v_entier=7\nattendre:200\netat:a\necran:0.75\nattendre:200\netat:b\nclic:marche\nvoir:v_marche=en marche\necran:1.25\nattendre:200\netat:c\necran:1\nattendre:200\netat:d\nfermer"
+    for nom, reglages in (("echelle", {}), ("taille", {"fit": "fixed"}), ("fixe", {"resizable": False}), ("fixe_taille", {"resizable": False, "fit": "fixed"})):
+        p = passe(nom, aller_retour, **reglages)
+        assert p.reglages == ["marche = true", "arrêter = true"], p.erreurs
+        a, b, c, d = (p.etat(x) for x in "abcd")
+        assert [taille(x) for x in (a, b, c, d)] == [(900, 600, 1, 1, [0, 0]), (675, 450, 0.75, 0.75, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (900, 600, 1, 1, [0, 0])], nom
+        for etat in (b, c, d):
+            k = etat["scale"]
+            assert etat["items"] == a["items"] and etat["zones"]["arreter"] == pytest.approx([760 * k, 556 * k, 880 * k, 591 * k], abs=1), nom
+
+    # La fenêtre étirée par l'utilisateur garde la forme qu'il lui a donnée. La ligne d'état suit l'échelle de l'écran, et
+    # non celle de la vue ; agrandie, la fenêtre reste agrandie.
+    p = passe("etiree", "voir:v_entier=7\ntaille:600x600\nvoir:#taille=600x600\nclic:arreter\nvoir:#fin=1\nattendre:200\netat:a\necran:1.25\nattendre:200\netat:b\nfermer")
+    a, b = p.etat("a"), p.etat("b")
+    assert taille(a) == (600, 600, 0.67, 1, [0, 100]) and taille(b) == (750, 750, 0.83, 1.25, [0, 125])
+    hauteurs = [z[3] - z[1] for z in (a["zones"]["etat"], b["zones"]["etat"])]
+    assert hauteurs[1] == pytest.approx(hauteurs[0] * 1.25, abs=1.5) and hauteurs[0] > 15, hauteurs
+    p = passe("agrandie", "voir:v_entier=7\nattendre:200\netat:a\necran:1.25\nattendre:200\netat:b\nfermer", start="maximized")
+    a, b = p.etat("a"), p.etat("b")
+    assert a["window"]["maximized"] is True and b["window"] == a["window"] and (b["scale"], b["screenScale"]) == (a["scale"], 1.25)
+
+    # Une vue à sa taille, dont l'échelle ne fait pas un compte rond de pixels : la fenêtre l'a à un pixel près, et ne
+    # défile pas pour si peu.
+    for echelle in ("1.25", "1.5", "1.75"):
+        p = passe("rond" + echelle, "attendre:500\netat:a\necran:1\nattendre:200\netat:b\necran:" + echelle + "\nattendre:200\netat:c\necran:1.25\nattendre:200\netat:d\nfermer", echelle, fit="fixed", w=333, h=221)
+        for nom, k in (("a", float(echelle)), ("b", 1), ("c", float(echelle)), ("d", 1.25)):
+            etat = p.etat(nom)
+            assert (etat["window"]["w"], etat["window"]["h"]) == pytest.approx((333 * k, 221 * k), abs=1) and etat["scale"] == etat["screenScale"] == k and etat["origin"] == [0, 0], (echelle, nom, etat["window"])
+            assert etat["bars"] == [False, False], (echelle, nom, etat["window"])
+
+
 # --- l'icône de la fenêtre -------------------------------------------------------------------------------------------------
 
 def quartiers(cote):
@@ -3481,18 +3526,18 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     etat = p.etat("depart")
     assert etat["said"]["molette"] == "7" and etat["said"]["libre"] == "? Régime" and etat["said"]["menus"] == "? menubar" and etat["said"]["lampe"] == "faux"
     assert etat["items"]["libre"]["rect"] == [40, 280, 120, 80] and etat["items"]["menus"]["rect"] == [240, 280, 300, 80]
-    # Les formes prises, reconnues à leur hauteur : un champ et ses deux pas, un afficheur, une barre (16 px sous son
-    # libellé), un afficheur encore (une liste de choix ne convient pas à un nombre), un interrupteur (22 px), un bouton.
+    # Les formes prises, reconnues à leur hauteur : un champ et ses deux pas, un afficheur, une barre (15 px sous son
+    # libellé, la ligne de son nombre), un afficheur encore (une liste de choix ne convient pas à un nombre), un interrupteur (22 px), un bouton.
     assert "molette/moins" in etat["zones"] and "molette/plus" in etat["zones"]
     hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse")}
-    assert hauteurs == {"molette": 47.8, "aiguille": 47.8, "citerne": 35.8, "sonde": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
+    assert hauteurs == {"molette": 47.8, "aiguille": 47.8, "citerne": 34.8, "sonde": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
     formes = {nom: etat["items"][nom]["form"] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse", "lampe", "tachy", "libre", "menus")}
     assert formes == {"molette": "field", "aiguille": "field", "citerne": "bar", "sonde": "field", "levier": "switch", "pousse": "button", "lampe": "led", "tachy": "gauge",
                       "libre": "compteur", "menus": "menubar"}, formes
     # Une forme que la fenêtre a apprise depuis peut en remplacer une autre : un cadran, à sa taille d'office, gradué.
     assert etat["items"]["tachy"]["rect"] == [640, 200, 200, 172] and etat["scales"]["tachy"]["texts"] == ["0", "5", "10", "15", "20"]
     # Liée à rien, la forme inconnue qui nomme sa remplaçante en prend le dessin : une barre, à zéro, de sa taille d'office.
-    assert etat["items"]["cuve"] == {"rect": [640, 400, 200, 35.8], "form": "bar"} and etat["said"]["cuve"] == "0"
+    assert etat["items"]["cuve"] == {"rect": [640, 400, 200, 34.8], "form": "bar"} and etat["said"]["cuve"] == "0"
 
 
 # --- les cadrans, les niveaux, les interrupteurs ------------------------------------------------------------------------------
@@ -3773,9 +3818,9 @@ def test_les_cadrans_et_les_niveaux(tout, ecran, tmp_path):
         # Ses chiffres, en gras, à l'encre ; son unité, petite, de la couleur de son type.
         assert compte(image, (90, 230, 60, 24), c["ink"]) > 30 and compte(image, (105, 256, 30, 14), c["t-f64"], 80) > 6 and compte(image, (105, 256, 30, 14), c["ink"], 60) == 0
 
-        # Le réservoir : 6 px de marge, 102 px vides, 34 remplis (le quart de ses 136 px), son fond de 2 px, 6 px de marge ;
+        # Le réservoir : 6 px de marge, 103 px vides, 34 remplis (le quart de ses 137 px), son fond de 2 px, 6 px de marge ;
         # son bord droit, 2 px.
-        assert bandes(image, 120, 270, x=330) == [(c["paper"], 6), (c["surface"], 102), (c["t-f64"], 36), (c["paper"], 6)]
+        assert bandes(image, 120, 271, x=330) == [(c["paper"], 6), (c["surface"], 103), (c["t-f64"], 36), (c["paper"], 6)]
         assert [image.pixel(x, 200) for x in (347, 348, 349, 350)] == [c["surface"], c["t-f64"], c["t-f64"], c["paper"]]
         assert image.pixel(330, 126) == c["surface"]                                    # ouvert en haut : pas de trait
 
@@ -3966,7 +4011,7 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
         voir:v_pct=100
         clic:debout@0.5,0.25
         voir:v_pct=80
-        clic:debout@0.5,0.9
+        clic:debout@0.5,0.93
         voir:v_pct=0
         appuyer:debout@0.5,0.75
         voir:v_pct=20
@@ -3998,7 +4043,7 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
     assert p.code == 0, p.erreurs
     assert p.reglages == ["taux = 50", "taux = 100", "taux = 80", "taux = 0", "taux = 20", "taux = 60", "taux = 100", "taux = 90", "taux = 80", "taux = 90", "taux = 100", "taux = 90", "taux = 0", "taux = 10", "taux = 100", "arrêter = true"], p.reglages
     etat, image = p.etat("depart"), p.image("depart")
-    assert etat["items"]["debout"] == {"rect": [40, 100, 80, 180], "form": "slider"} and etat["zones"]["debout"] == [66, 120, 94, 260]
+    assert etat["items"]["debout"] == {"rect": [40, 100, 80, 180], "form": "slider"} and etat["zones"]["debout"] == [66, 120, 94, 261]
     assert etat["said"]["debout"] == "40" and "debout" in etat["stops"]
     # À 40, son bouton est à 202 px : la piste, 8 px de large, est pleine dessous et vide au-dessus ; le bouton, 16 px, la
     # dépasse. Le reste de la piste est sombre sous une couleur claire, comme dans un navigateur.
@@ -4008,9 +4053,9 @@ def test_la_glissiere_debout(tout, ecran, tmp_path):
     assert [image.pixel(86, y) for y in (150, 202, 240)] == [c["paper"], c["t-f64"], c["paper"]]
     # Sa valeur, dessous : de l'encre, au milieu de l'élément — des chiffres fins, dont aucun point n'est tout à fait noir.
     assert compte(image, (60, 264, 40, 16), c["ink"], 60) > 6 and compte(image, (40, 120, 26, 140), c["ink"], 60) == 0
-    # L'étroite, 44 px : « 2.50 volts » n'y tient pas sur une ligne. Son unité est dessous, et sa piste finit 16 px plus haut.
-    assert etat["said"]["etroite"] == "2.50 volts" and etat["zones"]["etroite"] == [308, 120, 336, 244], (etat["said"]["etroite"], etat["zones"]["etroite"])
-    assert compte(image, (300, 248, 44, 16), c["ink"], 60) > 6 and compte(image, (300, 264, 44, 16), c["ink"], 60) > 6
+    # L'étroite, 44 px : « 2.50 volts » n'y tient pas sur une ligne. Son unité est dessous, et sa piste finit 15 px plus haut.
+    assert etat["said"]["etroite"] == "2.50 volts" and etat["zones"]["etroite"] == [308, 120, 336, 246], (etat["said"]["etroite"], etat["zones"]["etroite"])
+    assert compte(image, (300, 250, 44, 15), c["ink"], 60) > 6 and compte(image, (300, 265, 44, 15), c["ink"], 60) > 6
 
 
 @a_l_ecran
@@ -4766,6 +4811,81 @@ def test_la_police_qu_un_element_nomme(tout, ecran, tmp_path):
     droit, penche, gras = chiffre("saisie"), chiffre("saisie_penchee"), chiffre("saisie_grasse")
     assert len(droit) > 40 and droit != penche and 0.8 * len(droit) < len(penche) < 1.25 * len(droit) and len(gras) > 1.1 * len(droit), (len(droit), len(penche), len(gras))
     assert polices_de("saisie_penchee")[1] == "seule.ttf (penchée)" and polices_de("saisie_grasse")[1] == "seule.ttf (épaissie)"
+
+
+def police_mesuree(source, cible, hhea, windows, typographiques=None):
+    """Une copie d'un fichier de police, aux mêmes lettres, qui annonce d'autres mesures, en unités de son cadratin :
+    l'ascendante, la descendante et l'interligne de sa table « hhea » ; dans sa table « OS/2 », l'ascendante et la descendante
+    de Windows (usWinAscent, usWinDescent), et, si on en dit, les mesures typographiques, qu'elle demande alors de prendre."""
+    with open(source, "rb") as f:
+        d = bytearray(f.read())
+    nombre, = struct.unpack_from(">H", d, 4)
+    tables = {d[12 + 16 * k:16 + 16 * k].decode(): struct.unpack_from(">I", d, 20 + 16 * k)[0] for k in range(nombre)}
+    struct.pack_into(">hhh", d, tables["hhea"] + 4, *hhea)
+    demande, = struct.unpack_from(">H", d, tables["OS/2"] + 62)
+    struct.pack_into(">H", d, tables["OS/2"] + 62, demande | 0x80 if typographiques else demande & ~0x80)
+    if typographiques:
+        struct.pack_into(">hhh", d, tables["OS/2"] + 68, *typographiques)
+    struct.pack_into(">HH", d, tables["OS/2"] + 74, *windows)
+    with open(cible, "wb") as f:
+        f.write(d)
+
+
+@a_l_ecran
+def test_les_mesures_d_une_police_sous_windows(tout, ecran, tmp_path):
+    """Une police annonce la hauteur de ses lignes à deux endroits. Dear ImGui lit la table « hhea » ; une page, sous Windows,
+    la table « OS/2 ». Segoe UI y dit deux fois la même chose, Consolas non — 1 fois son corps d'un côté, 1,17 de l'autre — :
+    vus sur un vrai Windows (30 décembre), les nombres étaient deux pixels trop haut dans leurs cases, et les lignes d'une
+    liste trop serrées. Ici, trois copies d'une police du poste aux mêmes lettres : l'étalon, qui dit partout les mesures de
+    Windows ; une qui les dit comme Consolas ; une qui les donne pour ses mesures typographiques et demande qu'on les prenne,
+    comme toute page le fait, où qu'elle soit. La fenêtre en dessine la même image, au point près, à deux échelles : champs,
+    glissière, barre, liste, textes de plusieurs lignes, tableur. Lue comme sous Linux, la deuxième les pose plus haut."""
+    if not os.path.exists(FIXE):
+        pytest.skip("ce poste n'a pas DejaVu Sans Mono, dont l'essai fait ses copies")
+    os.makedirs(tmp_path, exist_ok=True)
+    polices = {nom: str(tmp_path / f"{nom}.ttf") for nom in ("etalon", "consolas", "typographique")}
+    police_mesuree(FIXE, polices["etalon"], (1884, -514, 0), (1884, 514))
+    police_mesuree(FIXE, polices["consolas"], (1521, -527, 350), (1884, 514))
+    police_mesuree(FIXE, polices["typographique"], (1521, -527, 350), (2100, 700), (1884, -514, 0))
+    elements = [
+        {"id": "entier", "kind": "field", "var": "a_entier", "x": 20, "y": 90, "w": 150},
+        {"id": "v_entier", "kind": "field", "var": "s_entier", "x": 190, "y": 90, "w": 150},
+        {"id": "grand", "kind": "field", "var": "a_entier", "x": 360, "y": 90, "w": 150, "size": 22},
+        {"id": "reel", "kind": "slider", "var": "a_reel", "x": 530, "y": 90, "w": 150, "max": 10},
+        {"id": "v_reel", "kind": "bar", "var": "s_reel", "x": 700, "y": 90, "w": 180, "max": 10, "scale": True},
+        {"id": "debout", "kind": "tank", "var": "s_reel", "x": 770, "y": 160, "w": 110, "h": 180, "max": 10},
+        {"id": "notes", "kind": "text", "var": "a_notes", "x": 20, "y": 160, "w": 150, "lines": 3},
+        {"id": "v_notes", "kind": "text", "var": "s_notes", "x": 190, "y": 160, "w": 150, "lines": 3},
+        {"id": "serie", "kind": "list", "var": "s_serie", "x": 360, "y": 160, "w": 150, "h": 150, "digits": 2},
+        {"id": "points", "kind": "table", "var": "s_pts", "x": 530, "y": 160, "w": 220, "h": 150},
+        {"id": "couleur", "kind": "select", "var": "a_couleur", "x": 20, "y": 330, "w": 150, "size": 18},
+        {"id": "dico", "kind": "table", "var": "a_dico", "x": 190, "y": 330, "w": 320, "h": 150},
+        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 530, "y": 350, "w": 200, "h": 172},
+    ]
+    vue_ = vue_de(tout, elements)
+    scenario = "voir:v_entier=7\nvoir:v_reel~2.5\nvoir:cadran~40\nattendre:200\netat:un\ncapture:un\ntaille:1107x738\nattendre:200\ncapture:deux\nfermer"
+
+    def images(nom, police, env=None):
+        p = joue(ecran, tmp_path / nom, tout.exe, scenario, vue=vue_, env={"FILAIRE_BUREAU_POLICE_FIXE": polices[police], **(env or {})})
+        assert p.code == 0 and p.etat("un")["faces"]["mono"] == police + ".ttf", p.erreurs
+        return p.etat("un"), p.image("un"), p.image("deux")
+
+    etat, un, deux = images("etalon", "etalon")
+    for nom, police, env in (("consolas", "consolas", {"FILAIRE_BUREAU_MESURES": "windows"}), ("typographique", "typographique", None)):
+        autre, *vues = images(nom, police, env)
+        assert autre["items"] == etat["items"], nom
+        for attendue, vue__ in zip((un, deux), vues):
+            ecarts = [(k % un.l, k // un.l) for k in range(attendue.l * attendue.h) if attendue.pixel(k % attendue.l, k // attendue.l) != vue__.pixel(k % attendue.l, k // attendue.l)]
+            assert ecarts == [], (nom, len(ecarts), ecarts[:6])
+    # Lue comme sous Linux, celle de Consolas pose son « 7 » plus haut, dans la même case.
+    _, haut, _ = images("comme_linux", "consolas", {"FILAIRE_BUREAU_MESURES": "hhea"})
+
+    def lignes_d_encre(image):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"]["v_entier"]["rect"])
+        fond = image.pixel(x + largeur // 2, y + 24)
+        return [j for j in range(y + 22, y + hauteur - 3) if any(image.pixel(i, j) != fond for i in range(x + 4, x + 40))]
+
+    assert lignes_d_encre(un)[0] - lignes_d_encre(haut)[0] in (1, 2), (lignes_d_encre(un), lignes_d_encre(haut))
 
 
 # ----------------------------------------------------------------------------------------------------------------------
