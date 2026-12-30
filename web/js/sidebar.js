@@ -1,4 +1,5 @@
-// sidebar.js — colonne de gauche : arborescence workspace / projets / VI, et palette de blocs.
+// sidebar.js — colonne de gauche : arborescence workspace / projets / VI, et les blocs, boîte à outils d'un diagramme
+// (toolbox.js).
 //
 // L'arborescence montre le workspace : ses projets, dont le projet actif (celui que compilent F5 et
 // Ctrl+B), et sous chacun ses variables globales puis ses VI, les sous-VI rangés sous les VI qui les
@@ -20,12 +21,13 @@ import { subgroups } from './pose.js';
 import { operatorOf, OPERATORS } from './blocks.js';
 import { drawCodeTree, dropOn, newFile, newFolder, addFiles, unfoldTo } from './codetree.js';
 import { OUTPUTS, IHMS, cleanUp } from './options.js';
+import { addToolbox, renderToolbox, plain } from './toolbox.js';
+import { section } from './sections.js';
 
 let view = null;
 const expanded = new Set();          // projets dépliés
 const collapsed = new Set();         // VI dont les sous-VI sont repliés : « projet\nVI\nsous-VI… »
 let flat = false;                    // les VI en liste simple, sans rangement par appels
-const collapsedGroups = new Set();   // catégories de palette repliées
 let treeOf = null;                   // workspace dont l'arborescence a été restaurée
 let lastActive = null;               // projet actif au dernier état reçu
 
@@ -42,20 +44,23 @@ export function initSidebar(diagramView) {
     e.preventDefault();
     if (!e.target.closest('.tree-row')) workspaceMenu(e.clientX, e.clientY);
   });
-  document.getElementById('palette-search').addEventListener('input', renderPalette);
   initSplit();
+  // Les blocs se posent sur un diagramme : sa face-avant a les siens (facepalette.js), une page de projet n'en a pas.
+  addToolbox({
+    id: 'blocs', title: 'Blocs', search: 'Rechercher un bloc',
+    when: () => !!activeDoc() && !activeDoc().face,
+    draw: drawBlocks,
+  });
   on('state', () => {
     // Un projet qui devient le projet actif se déplie : c'est avec lui que l'on va travailler.
     if (S.info.active !== lastActive && treeOf === S.info.workspace) expanded.add(S.info.active);
     lastActive = S.info.active;
     renderTree();
-    renderPalette();
   });
   on('active', () => {
     const d = activeDoc() || activePage();
     if (d) expanded.add(d.project);
     renderTree();
-    renderPalette();
   });
   on('doc', renderTree);
   on('doc-saved', renderTree);
@@ -73,7 +78,7 @@ function variablesKey() {
 }
 
 function renderPaletteIfChanged() {
-  if (activeDoc() && variablesKey() !== paletteKey) renderPalette();
+  if (activeDoc() && variablesKey() !== paletteKey) renderToolbox();
 }
 
 // La limite entre l'arborescence et la palette se tire à la souris.
@@ -1111,8 +1116,6 @@ export function renderTree() {
 // Palette
 // ---------------------------------------------------------------------------------------------
 
-const normalize = (str) => String(str).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 function paletteItem(item, doc) {
   return h('div', {
     class: 'pal-item',
@@ -1137,23 +1140,15 @@ function paletteItem(item, doc) {
   h('span', { class: 'pal-name' }, item.label));
 }
 
-export function renderPalette() {
-  const root = document.getElementById('palette');
-  if (heldIn(root, renderPalette)) return;
+// Les blocs que le diagramme affiché peut recevoir ; query : ce qu'on cherche.
+function drawBlocks(root, query) {
   const doc = activeDoc();
   root.replaceChildren();
-  if (!doc) {
-    root.append(h('div', { class: 'empty-note' }, activePage()
-      ? 'Les blocs se posent sur le diagramme d\'un VI.'
-      : 'Ouvrez un VI pour afficher les blocs disponibles.'));
-    return;
-  }
-  const query = normalize(document.getElementById('palette-search').value.trim());
   const items = catalog(doc);
   paletteKey = variablesKey();
 
   if (query) {
-    const found = items.filter((it) => normalize(it.label + ' ' + it.group + ' ' + (it.keywords || '')).includes(query));
+    const found = items.filter((it) => plain(it.label + ' ' + it.group + ' ' + (it.keywords || '')).includes(query));
     if (!found.length) root.append(h('div', { class: 'empty-note' }, 'Aucun bloc ne correspond à cette recherche.'));
     for (const it of found) root.append(paletteItem(it, doc));
     return;
@@ -1168,22 +1163,7 @@ export function renderPalette() {
     }
     g.items.push(it);
   }
-  for (const g of groups) {
-    const open = !collapsedGroups.has(g.name);
-    root.append(h('button', {
-      class: 'pal-group',
-      'aria-expanded': String(open),
-      onclick: () => {
-        if (open) collapsedGroups.add(g.name);
-        else collapsedGroups.delete(g.name);
-        renderPalette();
-      },
-    }, h('span', { class: 'twisty' }, open ? '▾' : '▸'), h('span', {}, g.name), h('span', { class: 'pal-count' }, String(g.items.length))));
-    if (!open) continue;
-    // Les mêmes sous-groupes que dans le menu de pose.
-    for (const sub of subgroups(g.items)) {
-      if (sub.name) root.append(h('div', { class: 'pal-sub' }, sub.name));
-      for (const it of sub.items) root.append(paletteItem(it, doc));
-    }
-  }
+  // Chaque famille se replie ; dedans, les mêmes sous-groupes que dans le menu de pose.
+  root.append(...groups.map((g) => section('blocs-' + g.name, g.name, {}, subgroups(g.items).flatMap((sub) => [
+    sub.name ? h('div', { class: 'pal-sub' }, sub.name) : null, ...sub.items.map((it) => paletteItem(it, doc))]))));
 }

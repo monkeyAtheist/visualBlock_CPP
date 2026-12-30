@@ -33,6 +33,7 @@ from test_ui_vue_dessinee import (
     canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, pose, regle, sur_le_disque, verifie_le_projet,
 )
 from test_ui_vue_dessinee import ouvre_la_vue as ouvre_l_onglet
+from test_ui_vue_ecrans import aide_de
 from test_ui_vue_style import fichier
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_vue_tableur import ELEMENTS, EXEMPLE, TYPES, VOIES, modele, releve, tableurs
@@ -622,7 +623,7 @@ def test_dans_un_onglet_cache(programmes, fenetre):  # noqa: F811
 
 # --- dans l'éditeur, onglet « Vue web » ------------------------------------------------------------------------------------------
 
-LE_CANEVAS = "Le canevas cerne le titre de celle qu'on règle ici ; un clic sur un autre, dans le tableur choisi, la règle."
+LE_CANEVAS = " Le canevas cerne son titre ; un clic sur un autre, dans le tableur choisi, la règle."
 
 
 def ouvre_la_vue(srv, page, elements_, nom="Releve"):
@@ -701,7 +702,8 @@ def test_regler_les_colonnes(atelier):  # noqa: F811
     assert dessine(page, "voies")["titres"] == TITRES                                           # rien n'est choisi : rien n'est cerné
     choisit(page, "voies")
     assert dessine(page, "voies")["titres"] == ["nom ■"] + TITRES[1:] and not canevas(page)["modifie"]
-    assert fiche_lue(page, "vi-cols-hint", "vi-col", "vi-col-title", "vi-col-w", "vi-col-hidden") == [LE_CANEVAS, "nom", "", "", "0"]
+    assert fiche_lue(page, "vi-col", "vi-col-title", "vi-col-w", "vi-col-hidden") == ["nom", "", "", "0"]
+    assert aide_de(page, "vi-col") == "La colonne que règlent les champs qui suivent." + LE_CANEVAS
     assert fiche(page, "vi-col-digits").count() == 0 and eteints(page, "vi-col-first", "vi-col-last") == ["vi-col-first"]
     # Un clic sur un titre règle sa colonne : un flottant a des décimales.
     clique_le_titre(page, "voies", "val")
@@ -739,9 +741,9 @@ def test_regler_les_colonnes(atelier):  # noqa: F811
 
 
 def test_les_colonnes_d_une_grille(atelier):  # noqa: F811
-    """Un tableau à deux dimensions a les colonnes de sa valeur, sous leur rang, et celles que la fiche nomme : « + Colonne »
-    en montre une de plus, même vide, « Retirer la dernière » la reprend. Elles gardent leur rang : la fiche n'offre pas de
-    les déplacer."""
+    """Un tableau à deux dimensions a les colonnes de sa valeur, sous leur rang, et celles que la fiche nomme : « Ajouter une
+    colonne » en montre une de plus, même vide, « Retirer la dernière » la reprend. Elles gardent leur rang : la fiche
+    n'offre pas de les déplacer."""
     srv, page, _ = atelier
     grille = {**ELEMENTS[2], "w": 460}
     d = ouvre_la_vue(srv, page, [grille])
@@ -784,7 +786,7 @@ def test_les_reglages_d_un_tableur(atelier):  # noqa: F811
     fiche_refaite(page, lambda: regle(page, "vi-size", "20"))
     assert vu() == [3, 0, 0, 0, 0, 0, True, 34]
     fiche_refaite(page, lambda: regle(page, "vi-head", "0"))
-    assert vu()[0] == 0 and fiche(page, "vi-cols-hint").count() == 0                            # sans titre, il n'y a rien à cerner
+    assert vu()[0] == 0 and aide_de(page, "vi-col") == "La colonne que règlent les champs qui suivent."            # sans titre, il n'y a rien à cerner
     assert fiche(page, "vi-follow").count() == 0 and fiche(page, "vi-when").count() == 0
     choisit(page, "lue")
     assert fiche(page, "vi-addRows").count() == 0
@@ -922,7 +924,7 @@ def test_regler_un_tableur_sur_la_feuille(app):  # noqa: F811
     assert [t for _, t in options(page, "style")] == ["Saisie", "Tableur"]
     regle_la_face(page, "style", "table")
     assert sur_la_face(page, "voies")["titres"][:3] == ["nom ■", "valeur", "active"]
-    expect(champ(page, "cols-hint")).to_have_text("La feuille cerne le titre de celle qu'on règle ici ; un clic sur un autre, dans le tableur choisi, la règle.")
+    assert aide_de(page, "fa-col").endswith("La feuille cerne son titre ; un clic sur un autre, dans le tableur choisi, la règle.")
     b = boite(page, "v:voies").locator('.ft-th[data-col="val"]').bounding_box()
     page.mouse.click(b["x"] + 8, b["y"] + b["height"] / 2)
     expect(champ(page, "col")).to_have_value("val")

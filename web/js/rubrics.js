@@ -6,8 +6,7 @@
 
 import { h } from './util.js';
 import { icon } from './icons.js';
-
-const plain = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+import { plain } from './toolbox.js';
 
 // De quoi reconnaître ce que l'on cherche : une fonction qui dit si un texte en a tous les mots. Rien de cherché : nul.
 export function finder(query) {

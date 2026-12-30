@@ -13,6 +13,7 @@ import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
 import { lastPart } from './skeletons.js';
 import { icon } from './icons.js';
+import { setPanel } from './panels.js';
 
 let view = null;
 let currentTab = 'console';
@@ -21,11 +22,30 @@ let codeFile = '';
 let codeSeq = 0;
 
 const pane = (name) => document.getElementById('pane-' + name);
+const added = new Map();   // les onglets ajoutés (addDockTab) : nom -> ce qui remplit la place de ses outils, à droite
+
+// Un onglet de plus dans le panneau du bas : son nom (data-tab), son titre ; tools(root) met ses commandes à droite de la
+// rangée, quand il est affiché. Rend le volet à remplir. Repliés, les onglets restent, et rouvrent le panneau.
+export function addDockTab(name, title, tools = null) {
+  const btn = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', dataset: { tab: name } }, title);
+  btn.addEventListener('click', () => openDockTab(name));
+  document.querySelector('.dock-tabs').append(btn);
+  const el = h('div', { id: 'pane-' + name, class: 'pane', hidden: true });
+  document.querySelector('.dock-body').append(el);
+  added.set(name, tools);
+  return el;
+}
+
+// Montre un onglet du panneau du bas, et le panneau s'il était replié.
+export function openDockTab(name) {
+  setPanel('dock', true);
+  showDockTab(name);
+}
 
 export function initDock(diagramView) {
   view = diagramView;
   for (const btn of document.querySelectorAll('.dock-tabs button')) {
-    btn.addEventListener('click', () => showDockTab(btn.dataset.tab));
+    btn.addEventListener('click', () => openDockTab(btn.dataset.tab));
   }
   pane('console').append(
     h('pre', { id: 'console-out', class: 'console', tabindex: '0', 'aria-label': 'Sortie de la compilation et du programme' }),
@@ -71,8 +91,8 @@ export function showDockTab(name) {
     const on_ = btn.dataset.tab === name;
     btn.classList.toggle('active', on_);
     btn.setAttribute('aria-selected', String(on_));
+    pane(btn.dataset.tab).hidden = !on_;
   }
-  for (const n of ['console', 'errors', 'code']) pane(n).hidden = n !== name;
   // Les outils de l'onglet ne sont refaits que s'il change : montrer la console à chaque lancement ne
   // doit pas retirer le clavier au champ des arguments, où l'on est peut-être en train d'écrire.
   if (changed) renderTools();
@@ -90,10 +110,11 @@ function showTabs() {
 let toolsFor = '';   // ce que montre le champ des arguments : le projet, son programme cible, sa ligne de commande
 const launchOf = (project) => [project, projectInfo(project)?.type, targetOf(project), runArgs(project)].join('\n');
 
-function renderTools() {
+export function renderTools() {
   const tools = document.getElementById('dock-tools');
   if (heldIn(tools, renderTools)) return;
   tools.replaceChildren();
+  added.get(currentTab)?.(tools);
   if (currentTab === 'console') {
     const project = activeProject();
     toolsFor = launchOf(project);

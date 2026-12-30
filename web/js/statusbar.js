@@ -7,7 +7,7 @@ import { S, on, proj, activeProject, projectInfo, isTextProject, reveal, reportE
 import { icon } from './icons.js';
 import { showMenu } from './dialogs.js';
 import { baseName } from './workspace.js';
-import { showDockTab } from './dock.js';
+import { openDockTab } from './dock.js';
 import { showInTree } from './sidebar.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs, nextTheme } from './theme.js';
@@ -112,8 +112,7 @@ export function initStatusbar() {
     if (!name) return;
     const analysis = proj(name).analysis;
     if (analysis?.diagnostics.some((d) => d.severity === 'error')) {
-      setPanel('dock', true);
-      showDockTab('errors');
+      openDockTab('errors');
     } else {
       setPanel('left', true);
       showInTree(name, projectInfo(name)?.main || null);

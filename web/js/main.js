@@ -29,6 +29,7 @@ import { setElementTable } from './ihmprops.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
+import { initToolbox } from './toolbox.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
@@ -49,6 +50,7 @@ initOptionsPage();
 initDesigner();
 initFace();
 initTheme();
+initToolbox();
 initPanels();
 initStatusbar();
 
@@ -188,15 +190,15 @@ function updateToolbar() {
 const RUN_LABELS = ['Exécuter', 'Compilation…', 'Exécution…'];
 
 function settleRunLabel() {
-  const label = $('run-label');
-  label.style.minWidth = '';   // une mesure d'avant (une autre police) ne doit pas fausser celle-ci
+  const button = $('btn-run');
+  button.style.minWidth = '';   // une mesure d'avant (une autre police) ne doit pas fausser celle-ci
   let widest = 0;
   for (const text of RUN_LABELS) {
-    label.textContent = text;
-    widest = Math.max(widest, label.getBoundingClientRect().width);
+    $('run-label').textContent = text;
+    widest = Math.max(widest, button.getBoundingClientRect().width);
   }
-  label.textContent = RUN_LABELS[0];
-  label.style.minWidth = Math.ceil(widest) + 'px';
+  $('run-label').textContent = RUN_LABELS[0];
+  button.style.minWidth = Math.ceil(widest) + 'px';
 }
 
 // Le projet actif se choisit aussi dans la barre d'outils, à côté du bouton qui le lance.
@@ -242,7 +244,8 @@ async function saveTab(tab) {
 
 // Les pictogrammes de la barre d'outils : le nom de chaque bouton est dans son infobulle et son aria-label.
 for (const [id, name] of [['btn-save', 'save'], ['btn-undo', 'undo'], ['btn-redo', 'redo'], ['btn-build', 'build'], ['btn-stop', 'stop'],
-  ['btn-instruments', 'instruments'], ['btn-settings', 'settings'], ['btn-help', 'help']]) $(id).replaceChildren(icon(name));
+  ['btn-instruments', 'instruments'], ['btn-settings', 'settings'], ['btn-help', 'help'], ['btn-new-project', 'add-project'], ['btn-workspace-menu', 'more'],
+  ['fold-left', 'fold-left'], ['fold-right', 'fold-right'], ['fold-dock', 'fold-down']]) $(id).replaceChildren(icon(name));
 
 async function saveAll() {
   for (const tab of S.tabs.filter((d) => d.dirty)) await saveTab(tab);
