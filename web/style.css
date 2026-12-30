@@ -55,6 +55,8 @@
   --match: rgba(255, 210, 63, .5);    /* la parenthèse associée, et son filet */
   --match-line: #d9a400;
   --selection: rgba(33, 96, 196, .24);
+  --line-here: rgba(60, 80, 105, .07);  /* la ligne du curseur, dans un fichier ; le mot choisi, partout où il est */
+  --same: rgba(33, 96, 196, .13);
   --shade: 24, 34, 46;                /* l'ombre portée : rgba(var(--shade), α) */
   --veil: 24, 34, 46;                 /* un survol qui fonce (thème clair) ou éclaire (thème sombre) : rgba(var(--veil), α) */
   --backdrop: rgba(24, 34, 46, 0.35); /* le voile derrière une fenêtre */
@@ -192,6 +194,8 @@
   --match: rgba(255, 210, 63, .32);
   --match-line: #b8930f;
   --selection: rgba(110, 165, 253, .34);
+  --line-here: rgba(200, 215, 235, .07);
+  --same: rgba(110, 165, 253, .2);
   --shade: 0, 0, 0;
   --veil: 230, 234, 239;
   --backdrop: rgba(0, 0, 0, 0.55);
@@ -804,16 +808,72 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .kind-card.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .kind-card span { color: var(--slate); font-size: 12px; line-height: 1.3; }
 #page.file { padding: 0; overflow: hidden; }
-.fp { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+.fp { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%; }
 .fp-head { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
 .fp-head h1 { margin: 0; font: 700 13px var(--mono); }
-.fp-kind { margin-right: auto; color: var(--slate); font-size: 12px; }
-.fp-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: var(--sheet); }
+.fp-kind { color: var(--slate); font-size: 12px; white-space: nowrap; }
+.fp-where { flex: 1; min-width: 0; margin-right: auto; overflow: hidden; color: var(--ink-2); font: 12px var(--mono); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.fp-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-row: 3; min-height: 0; background: var(--sheet); }
+.fp-notes { grid-row: 4; }
 .fp-gutter { margin: 0; padding: 5px 8px 5px 14px; overflow: hidden; font: 12.5px/1.45 var(--mono); text-align: right; color: var(--slate); background: var(--paper); border-right: 1px solid var(--line-2); user-select: none; }
+/* La marge et le calque ne contiennent que les lignes en vue (js/codeview.js) : elles sont posées à leur hauteur. */
+.fp-rows { position: relative; }
+.fp-shown { position: absolute; right: 0; left: 0; }
+.fp-line { position: relative; cursor: default; }
+.fp-line.current { color: var(--ink); font-weight: 700; }
+.fp-line.error, .fp-line.warning { color: var(--on-color); }
+.fp-line.error::before, .fp-line.warning::before {
+  content: ''; position: absolute; inset: 1px -5px 1px -4px; z-index: -1; border-radius: 2px; background: var(--err);
+}
+.fp-line.warning:not(.error)::before { background: var(--warn); }
+.fp-shown { z-index: 0; }
+.cf-sheet { position: absolute; top: 0; left: 0; min-width: 100%; will-change: transform; }
+.cf-current { position: absolute; top: 0; right: 0; left: 0; background: var(--line-here); }
+.cf-hl .cf-same { background: var(--same); border-radius: 1px; }
+.cf-hl .cf-find { background: var(--match); border-radius: 1px; }
+.cf-hl .cf-find.on { box-shadow: 0 0 0 1.5px var(--match-line); }
+.cf-probe { display: inline; }
 .fp .cf-box { min-height: 0; }
-.fp .cf-box .cf-hl { height: 100%; max-height: none; }
+.fp .cf-box .cf-hl { height: 100%; max-height: none; background: none; }
 .fp.cf textarea.cf-input, .fp .cf.multi textarea.cf-input, .fp.plain textarea { width: 100%; height: 100%; max-height: none; resize: none; border: 1px solid transparent; }
 .fp.plain textarea { padding: 4px 7px; font: 12.5px/1.45 var(--mono); white-space: pre; }
+/* La barre de recherche d'un fichier ; la recherche dans tout un projet, dans le panneau du bas. */
+.fp-find { grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.find-row { display: flex; align-items: center; gap: 6px; }
+.find-row .field { width: 230px; }
+.find-opts { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.find-opt { min-width: 28px; padding: 3px 7px; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--slate); font: 11.5px var(--mono); cursor: pointer; }
+.find-opt:last-child { border-right: 0; }
+.find-opt[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.find-btn { display: inline-flex; padding: 4px; border: 1px solid transparent; border-radius: 3px; background: none; color: var(--ink-2); cursor: pointer; }
+.find-btn:hover { border-color: var(--line); background: var(--surface); }
+.find-count { min-width: 84px; color: var(--slate); font-size: 12px; white-space: nowrap; }
+.find-count.bad { color: var(--err); }
+#pane-search { display: flex; flex-direction: column; }
+#pane-search[hidden] { display: none; }
+.ps-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border-bottom: 1px solid var(--line-2); }
+.ps-form .field { width: 250px; }
+.ps-results { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
+.ps-name { display: flex; gap: 8px; align-items: baseline; padding: 5px 12px 2px; font: 700 12px var(--mono); }
+.ps-name .tree-count { margin-left: 0; font-weight: 400; }
+.ps-row { display: flex; gap: 10px; width: 100%; padding: 1px 12px; border: 0; background: none; color: var(--ink); font: 12px/1.55 var(--mono); text-align: left; cursor: pointer; }
+.ps-row:hover, .ps-row:focus-visible { background: var(--hover); }
+.ps-line { flex: none; width: 5ch; color: var(--slate); text-align: right; }
+.ps-text { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.ps-text mark { background: var(--match); color: inherit; }
+
+/* La fiche d'un fichier : ce qu'il définit. */
+.sym-find { margin: 8px 0 0; }
+.sym-find .field { width: 100%; }
+.sym-list, .sym-files { margin: 0 -6px; }
+.sym-row { display: flex; align-items: baseline; gap: 7px; width: 100%; padding: 2px 6px; border: 0; border-radius: 3px; background: none; color: var(--ink); font: 12px var(--mono); text-align: left; cursor: pointer; }
+.sym-row:hover, .sym-row:focus-visible { background: var(--hover); }
+.sym-row.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--ink); }
+.sym-row.decl { color: var(--slate); }
+.sym-kind { flex: none; width: 16px; color: var(--slate); font-weight: 700; font-size: 11px; text-align: center; }
+.sym-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym-line { flex: none; color: var(--slate-2); font-size: 11px; }
+
 .fp-notes { list-style: none; margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); font-size: 12px; }
 .fp-note { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--slate); font: inherit; }
 .fp-note.error { color: var(--err); }

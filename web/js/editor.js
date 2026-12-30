@@ -17,16 +17,21 @@
 // La feuille de style, le script et la page d'une vue web s'y écrivent aussi (« language », weblang.js) : mêmes couleurs,
 // même clavier ; la liste propose alors les éléments de la vue, ses variables, ce que « filaire » offre, et l'aide de
 // signature est celle de ses fonctions.
+//
+// Un fichier entier s'écrit de même, sur une feuille à lui (« sheet », codeview.js) : elle ne dessine que les lignes en vue,
+// retient ce qu'on annule, et a ses gestes ; la complétion, l'aide de signature et les fautes restent celles d'ici.
 
-import { h } from './util.js';
-import { tokenize, classify, significant, bracketPairs, PREDEFINED } from './cpp.js';
+import { h, debounce } from './util.js';
+import { tokenize, classify, significant, bracketPairs, mainBranch, textAt, tokenAfter, tokenFrom, PREDEFINED } from './cpp.js';
 import { problems } from './macrocheck.js';
 import { STD, WORDS, stdFunction } from './cppnames.js';
 import { webLanguage } from './weblang.js';
+import { difference } from './edithistory.js';
 
 const TAB = '    ';
 const RANK = { error: 3, warning: 2, info: 1 };
-const KIND_ORDER = { param: 0, pin: 1, macro: 2, fn: 2, pre: 3, word: 4, std: 5, el: 0, var: 0, theme: 1, api: 1, prop: 2, kw: 4 };
+const KIND_ORDER = { head: 0, param: 0, pin: 1, name: 1, macro: 2, fn: 2, pre: 3, word: 4, std: 5, lib: 5, el: 0, var: 0, theme: 1, api: 1, prop: 2, kw: 4 };
+const LAZY = 100000;   // au-delà, une frappe ne relit que les lignes qu'elle change ; le reste, quand la main s'arrête
 
 // Une seule liste et une seule aide ouvertes à la fois, dans toute la page.
 let shown = null;   // { owner, close }
@@ -38,18 +43,24 @@ export function closeEditorPopups() {
 // Branche l'éditeur sur une zone de texte et son calque. opts :
 //   mode        'value', 'body', 'condition', 'name' ou 'code' (voir macrocheck.js)
 //   language    rien : du C++ ; 'css', 'js', 'html', ou le nom d'un fichier qui en est (weblang.js). « mode » ne compte
-//               alors pas, et context() rend ce que ce texte-là peut nommer : { elements, variables, properties, theme }
+//               alors pas, et context() rend ce que ce texte-là peut nommer : { elements, variables, properties, theme }.
+//               Ou une langue toute faite, celle d'un texte sans couleurs (codeview.js)
 //   context()   ce que le texte peut nommer : { params, statement, standard, name, macros (Map nom →
-//               { params, variadic, statement, value, description, of }), pins ([{ name, type }]) }
+//               { params, variadic, statement, value, description, of }), pins ([{ name, type }]), names (Map nom →
+//               { params, what, label, insert } : ce qu'un projet définit), library (Map, de même : les bibliothèques),
+//               c (vrai : du C, sans rien de « std:: »), headers ({ system, project } : [nom, ce qu'il apporte], ce qu'un
+//               #include peut nommer) }
+//   sheet       la feuille d'un fichier entier : { draw(état), typed(e), edit(changement), scrolled(), busy }
 //   multiline   Entrée va à la ligne (sinon elle valide, par la perte du focus)
 //   tabIndents  Tab décale les lignes au lieu de passer au champ suivant
 //   onProblems(list)   les fautes du texte, à chaque changement
 //   onInput()          après chaque frappe, le calque redessiné
 //   onKeyDown(e)       appelé d'abord pour les touches que la liste ne prend pas ; vrai : traitée
-// Rend { paint, recheck, close, destroy, problems }.
+// Rend { paint, recheck, close, destroy, problems, moved, reading, complete, header, shift }.
 export function attachEditor(input, pre, opts = {}) {
   const mode = opts.mode || 'code';
-  const lang = opts.language ? webLanguage(opts.language) : null;
+  const lang = typeof opts.language === 'string' ? webLanguage(opts.language) : opts.language || null;
+  const sheet = opts.sheet || null;
   let found = [];
   let foundFor = null;
   let complete = null;   // { box, items, k, from, to }
@@ -65,65 +76,75 @@ export function attachEditor(input, pre, opts = {}) {
 
   // --- Le calque ---------------------------------------------------------------------------------
 
-  function paint() {
-    const text = input.value;
-    const c = ctx();
+  // Le texte découpé et la classe de chaque morceau : { text, tokens, classes }. Un texte n'est découpé qu'une fois ; déplacer
+  // le curseur ne le relit pas.
+  let last = { text: null };
+  const settle = debounce(() => {
+    last = { text: null };
+    if (input.isConnected) paint();
+  }, 250);
+
+  function classesOf(tokens, c) {
+    if (lang) return tokens.map((t) => t.cls);
     const params = c.params || [];
-    const tokens = lang ? lang.tokens(text) : tokenize(text, { directives: mode === 'code' });
-    const classes = lang ? tokens.map((t) => t.cls) : classify(tokens, {
+    return classify(tokens, {
       params: new Set(params.filter((p) => p !== '...')),
       variadic: params[params.length - 1] === '...',
       pins: new Set((c.pins || []).map((p) => p.name)),
       macros: new Set(macrosOf(c).keys()),
     });
-    if (text !== foundFor) {
-      foundFor = text;
-      found = lang ? lang.problems(text, c) : problems(text, { mode, ...c, macros: macroDefs(macrosOf(c)) });
-      opts.onProblems?.(found);
-    }
+  }
+  const cut = (text) => (lang ? lang.tokens(text) : tokenize(text, { directives: mode === 'code' }));
+
+  function reading() {
+    const text = input.value;
+    if (last.text !== text) {
+      if (sheet && !lang && last.text !== null && text.length > LAZY) {
+        last = carried(last, text, cut, (tokens) => classesOf(tokens, ctx()));
+        settle();
+      } else {
+        const tokens = cut(text);
+        last = { text, tokens, classes: classesOf(tokens, ctx()) };
+      }
+    } else if (!sheet) last.classes = classesOf(last.tokens, ctx());   // une macro, une broche ont pu changer de nom
+    return last;
+  }
+
+  function check(text, c) {
+    foundFor = text;
+    found = lang ? lang.problems(text, c) : problems(text, { mode, ...c, macros: macroDefs(macrosOf(c)) });
+    opts.onProblems?.(found);
+  }
+  // Les fautes d'un fichier entier, une fois la main arrêtée ; d'ici là, les précédentes suivent leur texte.
+  const checkSoon = debounce(() => {
+    if (!input.isConnected || foundFor === input.value) return;
+    check(input.value, ctx());
+    paint();
+  }, 350);
+
+  function paint() {
+    const { text, tokens, classes } = reading();
     const focused = document.activeElement === input;
     const caret = input.selectionStart === input.selectionEnd ? input.selectionEnd : -1;
-    const match = caret < 0 || !focused ? [] : matchingBrackets(tokens, caret);
-    const cuts = new Set([0, text.length]);
-    for (const t of tokens) {
-      cuts.add(t.start);
-      cuts.add(t.end);
+    if (sheet) {
+      if (text !== foundFor) checkSoon();
+      sheet.draw({ text, tokens, classes, found, caret, match: caret < 0 || !focused ? [] : matchingBrackets(last, caret, true) });
+      return;
     }
-    const marks = found.filter((p) => p.to > p.from && p.from < text.length);
-    for (const p of marks) {
-      cuts.add(p.from);
-      cuts.add(Math.min(p.to, text.length));
-    }
-    for (const [a, b] of match) {
-      cuts.add(a);
-      cuts.add(b);
-    }
-    if (caret >= 0) cuts.add(caret);
-    const at = [...cuts].sort((a, b) => a - b);
-    const frag = document.createDocumentFragment();
-    const marker = () => h('span', { class: 'cf-caret' });
-    let ti = 0;
-    for (let n = 0; n + 1 < at.length; n++) {
-      const a = at[n];
-      const b = at[n + 1];
-      if (a === caret) frag.append(marker());
-      while (ti < tokens.length && tokens[ti].end <= a) ti++;
-      const cls = [classes[ti] || ''];
-      let worst = '';
-      for (const p of marks) if (p.from <= a && p.to >= b && RANK[p.severity] > (RANK[worst] || 0)) worst = p.severity;
-      if (worst) cls.push('cf-' + worst);
-      if (match.some(([x, y]) => x <= a && y >= b)) cls.push('cf-match');
-      const piece = text.slice(a, b);
-      const name = cls.filter(Boolean).join(' ');
-      frag.append(name ? h('span', { class: name }, piece) : piece);
-    }
-    if (caret === text.length) frag.append(marker());
-    frag.append('\n');   // la dernière ligne, même vide, a sa hauteur
-    pre.replaceChildren(frag);
+    if (text !== foundFor) check(text, ctx());
+    const match = caret < 0 || !focused ? [] : matchingBrackets(last, caret);
+    // Une fin de ligne de plus : la dernière ligne, même vide, a sa hauteur.
+    pre.replaceChildren(pieces(text, 0, text.length, {
+      tokens, classes, found, marks: match.map(([from, to]) => ({ from, to, cls: 'cf-match' })), carets: caret < 0 ? [] : [{ at: caret, cls: 'cf-caret' }],
+    }), '\n');
     syncScroll();
   }
 
   function syncScroll() {
+    if (sheet) {
+      sheet.scrolled();
+      return;
+    }
     pre.scrollTop = input.scrollTop;
     pre.scrollLeft = input.scrollLeft;
   }
@@ -132,6 +153,10 @@ export function attachEditor(input, pre, opts = {}) {
 
   // Comme si c'était tapé : l'annulation de la zone le défait.
   function insert(text, start = input.selectionStart, end = input.selectionEnd) {
+    if (sheet) {
+      sheet.edit({ from: start, to: end, text, a: start + text.length, b: start + text.length });
+      return;
+    }
     input.focus();
     input.setSelectionRange(start, end);
     if (!document.execCommand?.('insertText', false, text)) {
@@ -168,14 +193,20 @@ export function attachEditor(input, pre, opts = {}) {
   function wordAt() {
     if (lang) return lang.word(input.value, input.selectionStart);
     const at = input.selectionStart;
-    const before = input.value.slice(0, at);
+    const before = input.value.slice(Math.max(0, at - 256), at);
+    const inc = mode === 'code' && /^[ \t]*#[ \t]*include[ \t]*([<"])([^<>"]*)$/.exec(before.slice(before.lastIndexOf('\n') + 1));
+    if (inc) {
+      const rest = /^[\w./-]*[>"]?/.exec(input.value.slice(at, at + 256))[0];
+      return { word: inc[2], from: at - inc[2].length, to: at + rest.length, scoped: false, header: inc[1] };
+    }
     const scoped = /\bstd::([A-Za-z_]\w*)?$/.exec(before);
     if (scoped) return { word: scoped[1] || '', from: at - (scoped[1] || '').length, to: at, scoped: true };
-    const m = /[A-Za-z_]\w*$/.exec(before);
+    const m = /(?<!\w)[A-Za-z_]\w*$/.exec(before);      // « 0xFF » n'est pas un nom
     const word = m ? m[0] : '';
     // Le reste du nom, après le curseur, est remplacé aussi.
-    const after = /^\w*/.exec(input.value.slice(at))[0];
-    return { word, from: at - word.length, to: at + after.length, scoped: false };
+    const after = /^\w*/.exec(input.value.slice(at, at + 256))[0];
+    // Après « . », « -> » ou « :: », ce ne sont ni un mot du langage ni un nom de la bibliothèque standard.
+    return { word, from: at - word.length, to: at + after.length, scoped: false, member: /(\.|->|::)\s*$/.test(before.slice(0, before.length - word.length)) };
   }
 
   function candidates(c, w) {
@@ -183,6 +214,10 @@ export function attachEditor(input, pre, opts = {}) {
     const out = [];
     const params = c.params || [];
     const macros = macrosOf(c);
+    if (w.header) {
+      const [own, close] = w.header === '<' ? ['system', '>'] : ['project', '"'];
+      return (c.headers?.[own] || []).map(([name, what]) => item(name, name + close, '', 'head', name, what));
+    }
     if (w.scoped) {
       for (const [name, p, what] of STD) out.push(item(name, p ? name + '(' : name, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what));
       return out;
@@ -199,6 +234,12 @@ export function attachEditor(input, pre, opts = {}) {
     if (mode === 'code' && c.vis instanceof Map) {
       for (const [name, f] of c.vis) out.push(item(name, (f.insert || name) + '(', f.insert ? ')' : ');', 'fn', `${name}${f.generic ? '<T>' : ''}(${f.params.join(', ')})`, f.what));
     }
+    // Ce que définissent le fichier et le projet (0.63), puis les bibliothèques.
+    if (c.names instanceof Map) {
+      for (const [name, n] of c.names) out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'name', n.label || (n.params ? `${name}(${n.params.join(', ')})` : name), n.what));
+      if (w.member) return out;
+    }
+    if (c.library instanceof Map) for (const [name, n] of c.library) out.push(item(name, (n.insert || name) + (n.params ? '(' : ''), n.params ? ')' : '', 'lib', n.label || name, n.what));
     for (const [name, m] of macros) {
       if (name === c.name && (mode === 'body' || mode === 'value')) continue;
       const fn = Array.isArray(m.params);
@@ -214,8 +255,8 @@ export function attachEditor(input, pre, opts = {}) {
     }
     if (mode === 'condition') out.push(item('defined', 'defined(', ')', 'word', 'defined(MACRO)', 'vrai si la macro est définie'));
     if (mode === 'condition' || mode === 'name') return out;
-    for (const [w2, what] of WORDS) out.push(item(w2, w2, '', 'word', w2, what));
-    for (const [name, p, what] of STD) out.push(item(name, `std::${name}${p ? '(' : ''}`, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what));
+    for (const [w2, what] of WORDS) if (!c.c || !KEYWORDS_CPP.has(w2)) out.push(item(w2, w2, '', 'word', w2, what));
+    if (!c.c) for (const [name, p, what] of STD) out.push(item(name, `std::${name}${p ? '(' : ''}`, p ? ')' : '', 'std', `std::${name}${p ? `(${p.join(', ')})` : ''}`, what));
     return out;
   }
 
@@ -240,7 +281,8 @@ export function attachEditor(input, pre, opts = {}) {
 
   function showComplete(force) {
     const w = wordAt();
-    if (!force && w.word.length < 2 && !w.scoped) {
+    // Dans un commentaire ou une chaîne, rien ne se propose qu'on ne demande.
+    if (!force && !w.header && ((w.word.length < 2 && !w.scoped) || (!lang && textAt(reading().tokens, input.selectionStart)))) {
       closeComplete();
       return;
     }
@@ -313,11 +355,10 @@ export function attachEditor(input, pre, opts = {}) {
 
   // La macro-fonction ou la fonction dont le curseur est entre les parenthèses, et le rang de l'argument.
   function callAt() {
-    const at = input.selectionStart;
-    const toks = significant(tokenize(input.value.slice(0, at), { directives: mode === 'code' }));
+    const toks = signs(reading());
     let depth = 0;
     let arg = 0;
-    for (let k = toks.length - 1; k >= 0; k--) {
+    for (let k = tokenFrom(toks, input.selectionStart) - 1; k >= 0; k--) {
       const t = toks[k];
       if (t.type !== 'punct') continue;
       if (t.text === ')' || t.text === ']' || t.text === '}') depth++;
@@ -353,10 +394,13 @@ export function attachEditor(input, pre, opts = {}) {
     } else if (call) {
       const m = !call.scoped ? macrosOf(ctx()).get(call.name) : null;
       const f = call.std ? stdFunction(call.name) : null;
-      const vi = !call.scoped && ctx().vis instanceof Map ? ctx().vis.get(call.name) : null;   // un VI du projet (0.55)
+      const c = ctx();
+      const vi = !call.scoped && c.vis instanceof Map ? c.vis.get(call.name) : null;   // un VI du projet (0.55)
+      const own = (c.names instanceof Map && c.names.get(call.name)) || (!call.scoped && c.library instanceof Map && c.library.get(call.name)) || null;
       if (m && Array.isArray(m.params)) sig = { name: call.name, params: m.params, what: describe(m) };
       else if (f) sig = { name: 'std::' + call.name, params: f.params, what: f.what };
       else if (vi) sig = { name: call.name, params: vi.params, what: vi.what };
+      else if (own?.params) sig = { name: call.name, params: own.params, what: own.what };
     }
     sigBox?.remove();
     sigBox = null;
@@ -417,15 +461,17 @@ export function attachEditor(input, pre, opts = {}) {
   // --- Événements ----------------------------------------------------------------------------------
 
   const onInput = (e) => {
+    if (sheet?.busy) return;   // la feuille écrit elle-même : elle redessinera
+    sheet?.typed(e);
     paint();
     const typed = e?.data || '';
     if (complete) {
       // La liste ouverte suit le nom que l'on écrit, même d'une lettre ; elle se ferme quand il n'y en a plus.
       const w = wordAt();
-      if (w.word || w.scoped) showComplete(true);
+      if (w.word || w.scoped || w.header) showComplete(true);
       else closeComplete();
-    } else if (lang ? /^[A-Za-z0-9_]$/.test(typed.slice(-1)) || lang.opens(typed.slice(-1))
-      : /^[A-Za-z0-9_]$/.test(typed.slice(-1)) || (typed === ':' && /\bstd::$/.test(input.value.slice(0, input.selectionStart)))) showComplete(false);
+    } else if (/^[A-Za-z0-9_]$/.test(typed.slice(-1)) || (lang ? lang.opens(typed.slice(-1))
+      : (typed === ':' && /\bstd::$/.test(input.value.slice(0, input.selectionStart))) || ('<"/'.includes(typed || ' ') && wordAt().header))) showComplete(false);
     updateSignature();
     opts.onInput?.();
   };
@@ -468,7 +514,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (opts.onKeyDown?.(e)) return;
     // Une parenthèse fermante devant celle que la complétion a posée : on passe dessus, sans la doubler.
     if (!mod && (e.key === ')' || e.key === ']') && input.selectionStart === input.selectionEnd
-        && input.value[input.selectionStart] === e.key && balanced(lang ? lang.tokens(input.value) : tokenize(input.value), e.key)) {
+        && input.value[input.selectionStart] === e.key && balanced(signs(reading()), e.key)) {
       e.preventDefault();
       input.setSelectionRange(input.selectionStart + 1, input.selectionStart + 1);
       onMove();
@@ -531,11 +577,96 @@ export function attachEditor(input, pre, opts = {}) {
       input.removeEventListener('keydown', onKey);
     },
     problems: () => found,
+    moved: onMove,
+    reading,
+    complete: () => showComplete(true),
+    header: () => wordAt().header && showComplete(true),
+    // Les fautes suivent le texte qui change ; celles qu'il touche s'effacent jusqu'à la prochaine lecture.
+    shift({ at, removed, added }) {
+      const by = added - removed;
+      found = found.filter((p) => p.to < at || p.from >= at + removed).map((p) => (p.from >= at + removed ? { ...p, from: p.from + by, to: p.to + by } : p));
+    },
   };
 }
 
+// Un morceau du texte, de from à to, en couleurs. found : les fautes à souligner ; marks : [{ from, to, cls }] ; carets : des
+// marques sans largeur, [{ at, cls }], là où est le curseur.
+export function pieces(text, from, to, { tokens, classes, found = [], marks = [], carets = [] }) {
+  const cuts = new Set([from, to]);
+  const add = (at) => {
+    if (at > from && at < to) cuts.add(at);
+  };
+  let ti = tokenAfter(tokens, from);
+  for (let k = ti; k < tokens.length && tokens[k].start < to; k++) {
+    add(tokens[k].start);
+    add(tokens[k].end);
+  }
+  const wrong = found.filter((p) => p.to > p.from && p.from < to && p.to > from);
+  const over = marks.filter((p) => p.from < to && p.to > from);
+  for (const p of [...wrong, ...over]) {
+    add(p.from);
+    add(p.to);
+  }
+  for (const c of carets) add(c.at);
+  const at = [...cuts].sort((a, b) => a - b);
+  const frag = document.createDocumentFragment();
+  const mark = (place) => {
+    for (const c of carets) if (c.at === place) frag.append(h('span', { class: c.cls }));
+  };
+  for (let n = 0; n + 1 < at.length; n++) {
+    const a = at[n];
+    const b = at[n + 1];
+    mark(a);
+    while (ti < tokens.length && tokens[ti].end <= a) ti++;
+    const cls = [tokens[ti]?.start <= a ? classes[ti] || '' : ''];
+    let worst = '';
+    for (const p of wrong) if (p.from <= a && p.to >= b && RANK[p.severity] > (RANK[worst] || 0)) worst = p.severity;
+    if (worst) cls.push('cf-' + worst);
+    for (const p of over) if (p.from <= a && p.to >= b) cls.push(p.cls);
+    const piece = text.slice(a, b);
+    const name = cls.filter(Boolean).join(' ');
+    frag.append(name ? h('span', { class: name }, piece) : piece);
+  }
+  mark(to);
+  return frag;
+}
+
+// Un grand texte où l'on tape : seules les lignes changées sont relues, le reste est décalé. Ce que la frappe change plus loin
+// (« /* » ouvert) se voit à la relecture entière, peu après.
+function carried(old, text, cut, classesOf) {
+  const d = difference(old.text, text);
+  const by = d.added - d.removed;
+  const lineEnd = (t) => t.type === 'space' && t.text.includes('\n');
+  let first = Math.min(tokenAfter(old.tokens, Math.max(0, d.at - 1)), old.tokens.length);
+  while (first > 0 && !(first < old.tokens.length && lineEnd(old.tokens[first]) && old.tokens[first].end <= d.at)) first--;
+  let stop = tokenFrom(old.tokens, d.at + d.removed);
+  while (stop < old.tokens.length && !(lineEnd(old.tokens[stop]) && old.tokens[stop].start >= d.at + d.removed)) stop++;
+  const from = first < old.tokens.length ? old.tokens[first].start : 0;
+  const to = stop < old.tokens.length ? old.tokens[stop].start + by : text.length;
+  const fresh = cut(text.slice(from, to));
+  const classes = classesOf(fresh);
+  for (const t of fresh) {
+    t.start += from;
+    t.end += from;
+  }
+  const rest = old.tokens.slice(stop);
+  for (const t of rest) {
+    t.start += by;
+    t.end += by;
+  }
+  return { text, tokens: old.tokens.slice(0, first).concat(fresh, rest), classes: old.classes.slice(0, first).concat(classes, old.classes.slice(stop)) };
+}
+
+// Les morceaux qui comptent d'un texte découpé, et ses parenthèses par paires : une fois chacun.
+export const signs = (read) => (read.signs ||= significant(read.tokens));
+// D'un fichier entier, ceux dont les parenthèses se répondent : une seule branche de chaque #if.
+export const live = (read) => (read.live ||= significant(mainBranch(read.tokens)));
+
+const KEYWORDS_CPP = new Set(['auto', 'bool', 'catch', 'class', 'constexpr', 'const_cast', 'decltype', 'delete', 'dynamic_cast', 'explicit', 'false', 'final', 'friend', 'mutable', 'namespace',
+  'new', 'noexcept', 'nullptr', 'operator', 'override', 'private', 'protected', 'public', 'reinterpret_cast', 'static_cast', 'template', 'this', 'throw', 'true', 'try', 'typename', 'using', 'virtual']);
+
 const KIND_LABEL = {
-  param: 'paramètre', pin: 'broche', macro: 'macro', fn: 'macro-fonction', pre: 'prédéfinie', word: 'C++', std: 'std',
+  name: '', head: '', lib: 'bibliothèque', param: 'paramètre', pin: 'broche', macro: 'macro', fn: 'macro-fonction', pre: 'prédéfinie', word: 'C++', std: 'std',
   el: 'élément', var: 'variable', theme: 'thème', api: 'filaire', prop: 'propriété', kw: '',
 };
 const SEVERITY_WORD = { error: 'Faute', warning: 'Attention', info: 'Remarque' };
@@ -560,11 +691,11 @@ function describe(m) {
   return bits.join(' — ');
 }
 
-// Vrai si les parenthèses (ou les crochets) du texte, déjà découpé, se ferment toutes : une fermante de plus serait de trop.
-function balanced(tokens, closer) {
-  const opener = closer === ')' ? '(' : '[';
+// Vrai si les parenthèses (les crochets, les accolades) du texte se ferment toutes : une fermante de plus serait de trop.
+export function balanced(sig, closer) {
+  const opener = closer === ')' ? '(' : closer === ']' ? '[' : '{';
   let depth = 0;
-  for (const t of significant(tokens)) {
+  for (const t of sig) {
     if (t.text === opener) depth++;
     else if (t.text === closer) depth--;
   }
@@ -582,11 +713,14 @@ function macroDefs(map) {
 }
 
 // La parenthèse (crochet, accolade) que touche le curseur, et sa paire : [[début, fin], [début, fin]].
-function matchingBrackets(tokens, caret) {
-  const sig = significant(tokens);
-  const pairs = bracketPairs(sig);
-  for (const k of [sig.findIndex((t) => t.end === caret), sig.findIndex((t) => t.start === caret)]) {
-    if (k < 0 || !pairs.has(k)) continue;
+function matchingBrackets(read, caret, file = false) {
+  const sig = file ? live(read) : signs(read);
+  const next = tokenFrom(sig, caret);
+  const touching = [sig[next - 1]?.end === caret ? next - 1 : -1, sig[next]?.start === caret ? next : -1].filter((k) => k >= 0 && /^[()[\]{}]$/.test(sig[k].text));
+  if (!touching.length) return [];
+  const pairs = read.pairs ||= bracketPairs(sig);
+  for (const k of touching) {
+    if (!pairs.has(k)) continue;
     const other = pairs.get(k);
     if (other < 0) return [];
     return [[sig[k].start, sig[k].end], [sig[other].start, sig[other].end]];
