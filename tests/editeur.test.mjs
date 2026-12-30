@@ -750,7 +750,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
 
 // --- L'échelle d'un élément gradué ----------------------------------------------------------------------
 {
-  const { numberOf, rangeOf, partOf, stepped, divisionsOf, ticksOf, tickText, COLORS, colorOf, zonesOf, zoneAt, SWEEP, angleOf, pointAt, arcPath, partAt } = await import('../web/js/scale.js');
+  const { numberOf, rangeOf, partOf, stepped, divisionsOf, ticksOf, tickText, COLORS, colorOf, zonesOf, zoneAt, stopsOf, SWEEP, angleOf, pointAt, arcPath, partAt } = await import('../web/js/scale.js');
   // Un nombre réglé, ou rien.
   assert.deepEqual([3, '2.5', ' -4 ', '', '  ', 'abc', NaN, Infinity, null, undefined, true].map(numberOf), [3, 2.5, -4, null, null, null, null, null, null, null, null]);
   // Les bornes : 0 et 100 d'office ; un bas au-dessus de 100 pousse le haut ; une échelle à l'envers ou sans étendue est plate.
@@ -810,6 +810,17 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual([zonesOf({}, r(0, 55)), zonesOf({ zones: 'x' }, r(0, 55)), zonesOf({ zones: [{ from: 1, color: 'red' }] }, r(5, 5))], [[], [], []]);
   const deux = zonesOf({ zones: [{ from: 30, color: 'amber' }, { from: 45, color: 'red' }] }, r(0, 55));
   assert.deepEqual([10, 30, 44.9, 45, 99, NaN].map((v) => zoneAt(deux, v)), ['', orange, orange, rouge, rouge, '']);
+  // Ce qui est rempli, peint par ses zones : chacune à sa place, ou fondues ; sous la première, la couleur de l'élément
+  // (vide). Rien quand il n'y a pas de zone, ou que la valeur seule donne la couleur.
+  const arrets = (paint, zones, range = r(0, 100)) => stopsOf({ paint }, zonesOf({ zones }, range), range).map((x) => `${x.at} ${x.color || '-'}`);
+  const jeu = [{ from: 0, color: 'green' }, { from: 60, color: 'amber' }, { from: 85, color: 'red' }];
+  const vert = COLORS.green;
+  assert.deepEqual(arrets('zones', jeu), [`0 ${vert}`, `0.6 ${vert}`, `0.6 ${orange}`, `0.85 ${orange}`, `0.85 ${rouge}`, `1 ${rouge}`]);
+  assert.deepEqual(arrets('blend', jeu), [`0 ${vert}`, `0.6 ${orange}`, `0.85 ${rouge}`, `1 ${rouge}`]);
+  assert.deepEqual(arrets('zones', jeu.slice(1)), ['0 -', '0.6 -', `0.6 ${orange}`, `0.85 ${orange}`, `0.85 ${rouge}`, `1 ${rouge}`]);
+  assert.deepEqual(arrets('blend', jeu.slice(1)), ['0 -', `0.6 ${orange}`, `0.85 ${rouge}`, `1 ${rouge}`]);
+  assert.deepEqual(arrets('blend', [{ from: 50, color: 'red' }], r(-50, 150)), ['0 -', `0.5 ${rouge}`, `1 ${rouge}`]);
+  assert.deepEqual([arrets('value', jeu), arrets(undefined, jeu), arrets('arc-en-ciel', jeu), arrets('zones', []), arrets('blend', jeu, r(5, 5)), stopsOf(null, deux, r(0, 55))], [[], [], [], [], [], []]);
   // Un cadran : 240° autour du haut ; un point, un arc, et la part que désigne un point autour du centre.
   assert.deepEqual([SWEEP, angleOf(0), angleOf(0.5), angleOf(1)], [240, -120, 0, 120]);
   const rond = ([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100];

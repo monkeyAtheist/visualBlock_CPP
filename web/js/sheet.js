@@ -15,7 +15,7 @@
 // réglages que le diagramme lui a écrits, format 47).
 
 import { h, snap } from './util.js';
-import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
+import { createElement, onPanel, styleOf, defaultSize, takesHeight, clusterDefault, applyLook, styleLabel } from './elements.js';
 import { plotStyles, newTrail, feedTrail, wipeTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
 import { lookOf } from './scale.js';
@@ -1197,7 +1197,7 @@ export function fillSheet(sheet, items, o) {
     if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
-      if (size.h || it.decor === 'frame') box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
+      if (it.decor ? size.h || it.decor === 'frame' : takesHeight(it.style, it.props)) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
     made.push([it, box]);
     const e = { handle, it, box, sources: sourcesOf(it, handle, list, o) };

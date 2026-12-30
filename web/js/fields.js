@@ -85,7 +85,11 @@ let fields = 0;   // les réglages dessinés depuis l'ouverture : de quoi donner
 export function field(label, control, hint, shown = false) {
   const tip = hint && !shown && typeof hint === 'string' ? hint : null;
   const el = control && control.nodeType === 1 ? control : null;
-  if (tip && el && !el.title) el.title = tip;
+  // Un choix par images (gallery) est fait de plusieurs boutons, chacun son nom au survol : le libellé n'est celui d'aucun, il
+  // nomme leur groupe.
+  const many = !!el && el.matches('.insp-gallery');
+  if (many) el.setAttribute('aria-label', label);
+  else if (tip && el && !el.title) el.title = tip;
   // Le nom désigne la commande, pas le « ? » qui la précède : un clic sur le nom y mène, et c'est lui qu'annonce un lecteur
   // d'écran ; avec ce que dit la case, si c'en est une (« Condition », « Continuer si vrai »).
   const own = el && (el.matches(FILLED) ? el : el.querySelector(FILLED));
@@ -97,7 +101,7 @@ export function field(label, control, hint, shown = false) {
     if (check) check.id = own.id + '-check';
     if (!own.getAttribute('aria-label')) own.setAttribute('aria-labelledby', own.id + '-name' + (check ? ' ' + check.id : ''));
   }
-  return h('label', { class: 'insp-field' + (broad ? ' broad' : ''), for: own?.id },
+  return h(many ? 'div' : 'label', { class: 'insp-field' + (broad ? ' broad' : ''), for: own?.id },
     h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), id: own ? own.id + '-name' : null, title: tip }, label),
       tip ? ask(tip, { label, quiet: true }) : null), control,
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
@@ -164,6 +168,32 @@ export function select(key, value, options, onCommit) {
   el.value = value;
   el.addEventListener('change', () => onCommit(el.value));
   return el;
+}
+
+// Un choix par images : un bouton par valeur, son dessin dessus, son nom au survol et pour un lecteur d'écran. choices :
+// [[valeur, nom, dessin (un nœud)]] ; value : celle du moment, ou rien de ce qui est proposé. Au clavier, comme des boutons
+// d'option : Tab s'arrête sur un seul, les flèches passent de l'un à l'autre. Chaque bouton a sa clé, « clé-valeur ».
+export function gallery(key, value, choices, onCommit) {
+  const known = choices.some(([v]) => v === value);
+  const root = h('div', { class: 'insp-gallery', role: 'radiogroup', 'data-key': key });
+  choices.forEach(([v, name, drawing], k) => {
+    root.append(h('button', {
+      type: 'button', role: 'radio', class: v === value ? 'on' : '', 'data-key': `${key}-${v || 'none'}`, title: name, 'aria-label': name,
+      'aria-checked': String(v === value), tabindex: v === value || (!known && k === 0) ? '0' : '-1',
+      onclick: () => {
+        if (v !== value) onCommit(v);
+      },
+      onkeydown: (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const next = root.children[(k + step + choices.length) % choices.length];
+        next.focus();   // la fiche redessinée rend le clavier au bouton qui l'avait : celui qu'on vient de choisir
+        next.click();
+      },
+    }, drawing));
+  });
+  return root;
 }
 
 // Champ adapté au type d'une valeur (constante, valeur initiale d'une variable, paramètre).

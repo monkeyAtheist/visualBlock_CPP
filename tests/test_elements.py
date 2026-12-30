@@ -102,13 +102,22 @@ def test_la_table_se_tient():
             assert cles[cle]["type"] != "bool" or isinstance(valeur, bool), (nom, cle)
     assert servent == set(cles), sorted(set(cles) ^ servent)
     for nom, cle in cles.items():
-        assert set(cle) <= {"name", "type", "min", "max", "above", "values", "of", "default", "live", "hint"} and cle["name"] and cle["hint"].endswith("."), nom
+        assert set(cle) <= {"name", "type", "min", "max", "above", "values", "of", "sets", "default", "live", "hint"} and cle["name"] and cle["hint"].endswith("."), nom
         assert cle.get("live", False) is False, nom        # « live » ne se dit que pour refuser : un réglage fixé quand la fenêtre se dessine
         assert cle["type"] in ("bool", "number", "int", "string", "text", "choice", "color", "list", "vars"), nom
         assert ("values" in cle) == (cle["type"] == "choice") and ("of" in cle) == (cle["type"] == "list"), nom
         if cle["type"] == "choice":
             assert cle["default"] in [v for v, _ in cle["values"]] and all(texte for _, texte in cle["values"]), nom
     assert set(cles["zones"]["of"]) == {"from", "color"} and set(cles["pages"]["of"]) == {"id", "title"}
+    # Les jeux de couleurs tout faits (« sets ») : ceux des zones, et d'elles seules. Le titre de chacun dit ses couleurs ; ses
+    # zones partent du bas de l'échelle et montent, en parts de sa hauteur.
+    assert [nom for nom, cle in cles.items() if "sets" in cle] == ["zones"]
+    jeux, dites = cles["zones"]["sets"], dict(TABLE["colors"])
+    assert [nom for nom, _, _ in jeux] == ["rise", "fall", "cold", "band"]
+    for nom, titre, zones in jeux:
+        parts = [part for part, _ in zones]
+        assert titre.lower() == ", ".join(dites[couleur] for _, couleur in zones).lower(), nom
+        assert parts[0] == 0 and parts[-1] < 1 and all(a < b for a, b in zip(parts, parts[1:])), nom
     assert set(cles["menus"]["of"]) == {"id", "title", "dimmed", "to", "items"} and set(cles["menus"]["of"]["items"]["of"]) == {"id", "title", "dimmed", "to", "sep"}
     # Ce qui convient à quoi : des formes de la table, sans redite ; et chaque forme convient à quelque chose.
     assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "list", "other"]
