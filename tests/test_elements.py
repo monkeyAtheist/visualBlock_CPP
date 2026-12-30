@@ -65,8 +65,9 @@ def test_la_table_se_tient():
     qui ne sait pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait
     l'utilisateur d'un élément, et la clé qui nomme alors son VI de rappel ; un geste dit aussi sa sorte (« event »), celle
     des événements d'une structure, et son nom court (« said ») ; ce n'est pas un réglage, et aucune clé ne porte le nom d'un
-    réglage."""
-    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "forms", "decors", "fits"}
+    réglage. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
+    entrées, chacune avec ce qu'elle vaut sans fil (la liste en entier : tests/test_methodes.py)."""
+    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "methods", "forms", "decors", "fits"}
     gestes = dict(TABLE["events"])
     assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur"]
     assert gestes.pop("on") == {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
@@ -78,6 +79,11 @@ def test_la_table_se_tient():
     assert not set(TABLE["events"]) & (set(TABLE["keys"]) | set(TABLE["common"]) | {"id", "kind", "var", "global", "role", "style"})
     assert TABLE["colors"] == [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]]
     cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]
+    for nom, methode in TABLE["methods"].items():
+        assert set(methode) <= {"name", "of", "hint", "inputs"} and methode["name"] and methode["hint"].endswith("."), nom
+        assert methode["of"] and set(methode["of"]) <= {"keyboard", "value", "window", *formes, *decors}, nom
+        for entree in methode.get("inputs", {}).values():
+            assert set(entree) == {"name", "type", "default", "hint"} and entree["type"] in ("bool", "number", "int", "string") and entree["hint"].endswith("."), nom
     assert not set(formes) & set(decors)
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():

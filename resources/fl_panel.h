@@ -468,7 +468,7 @@ enum class PanelScope { Vi, Project };
 template <typename T>
 class PanelValue : public fl::panel::Slot {
 public:
-    PanelValue(const char* id_, const char* name_, bool control_, T initial, PanelScope scope = PanelScope::Vi) : value_(std::move(initial))
+    PanelValue(const char* id_, const char* name_, bool control_, T initial, PanelScope scope = PanelScope::Vi) : initial_(std::move(initial)), value_(initial_)
     {
         id = id_;
         name = name_;
@@ -614,6 +614,17 @@ public:
         if constexpr (std::is_same_v<T, bool>) (void)static_cast<bool>(*this);
     }
 
+    // Sa valeur initiale, celle de la fiche de sa variable : une écriture du diagramme (une méthode, format 52 des VI).
+    void reset() override { *this = initial_; }
+
+    std::uint64_t clearTrail() override
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        first_ = 0;
+        count_ = 0;
+        return total_;
+    }
+
     void release() override
     {
         const std::lock_guard<std::mutex> lock(mu_);
@@ -660,6 +671,7 @@ private:
         read_ = false;
     }
 
+    const T initial_;
     mutable std::mutex mu_;
     mutable T value_;
     mutable std::uint64_t changed_ = 0;
@@ -908,6 +920,30 @@ inline std::string property_color(const std::string& v, std::initializer_list<co
     }
     return v;
 }
+
+// ----------------------------------------------------------------------------------------
+// Les méthodes de l'IHM (format 52 des VI)
+// ----------------------------------------------------------------------------------------
+//
+// Ce que le nœud « Méthode » fait faire à un élément, ou à la fenêtre (panel_transport.h, « Les méthodes de l'IHM ») :
+//
+//     flrt::method_focus("v2");              // donner le clavier à l'élément qui montre la variable v2
+//     flrt::method_scroll("#Journal", -1);   // montrer la dernière ligne de l'élément « Journal »
+//     flrt::method_clear("v5", {"v5", "v6"});   // effacer le graphe de v5, où v6 se trace aussi
+//     flrt::method_reset({"v1", "g2"});      // rendre à ces variables leur valeur initiale
+//
+// Rien n'attend que ce soit fait : un ordre part avec le prochain état de la fenêtre.
+
+inline void method_focus(const char* id) { fl::panel::order(id, "focus", std::string()); }
+// Un rang négatif montre la dernière ligne.
+inline void method_scroll(const char* id, int32_t line)
+{
+    fl::panel::order(id, "scroll", "\"line\":" + std::to_string(line < 0 ? -1 : line));
+}
+inline void method_clear(const char* id, const std::vector<std::string>& traced) { fl::panel::clearTrails(id, traced); }
+inline void method_reset(const std::vector<std::string>& ids) { fl::panel::resetValues(ids); }
+inline void method_front() { fl::panel::raiseWindow(); }
+inline void method_close() { fl::panel::closeWindow(); }
 
 // Le point d'entrée d'un VI exécuté depuis sa face-avant : avant de créer ses commandes ; avant de l'appeler ; après lui.
 inline bool panel_open(int& argc, char** argv)

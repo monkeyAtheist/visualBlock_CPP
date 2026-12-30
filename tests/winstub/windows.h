@@ -369,12 +369,16 @@ typedef BOOL(CALLBACK* WNDENUMPROC)(HWND, LPARAM);
 #define SW_SHOW 5
 #define SW_MINIMIZE 6
 #define SW_RESTORE 9
+#define GW_OWNER 4
 #define SWP_NOSIZE 0x0001
 #define SWP_NOMOVE 0x0002
 #define SWP_NOZORDER 0x0004
 #define SWP_NOACTIVATE 0x0010
 #define SWP_ASYNCWINDOWPOS 0x4000
+#define HWND_TOPMOST reinterpret_cast<HWND>(static_cast<LONG_PTR>(-1))
+#define HWND_NOTOPMOST reinterpret_cast<HWND>(static_cast<LONG_PTR>(-2))
 #define GWL_EXSTYLE (-20)
+#define WS_EX_TOPMOST 0x00000008L
 #define WS_EX_TOOLWINDOW 0x00000080L
 #define WM_SETTEXT 0x000C
 #define WM_CLOSE 0x0010
@@ -404,6 +408,8 @@ BOOL GetWindowRect(HWND, LPRECT);
 BOOL PostMessageW(HWND, UINT, WPARAM, LPARAM);
 LRESULT SendMessageTimeoutW(HWND, UINT, WPARAM, LPARAM, UINT, UINT, PDWORD_PTR);
 DWORD GetWindowThreadProcessId(HWND, LPDWORD);
+DWORD GetProcessId(HANDLE);
+HWND GetWindow(HWND, UINT);
 BOOL QueryFullProcessImageNameW(HANDLE, DWORD, LPWSTR, PDWORD);
 BOOL AttachThreadInput(DWORD, DWORD, BOOL);
 DWORD GetCurrentThreadId();

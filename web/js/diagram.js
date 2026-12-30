@@ -47,6 +47,7 @@ import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
 import { IHM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
+import { CALL_SORTS, isIhmCall, ihmCallDef, ihmCallFor, ihmMethods, callTargets } from './ihmcalls.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -312,8 +313,9 @@ export class DiagramView {
     ctx.choices = (node, type) => constantChoices(doc, ctx, node, type);
     // Le chemin qu'attendent les entrées où une constante ou la lecture d'une variable est câblée (paths.js).
     ctx.paths = (node) => sourcePath(doc, ctx, node);
-    // « Propriétés » d'un élément de l'IHM (format 47) : sa cible et ses lignes, vues comme un bloc (ihmprops.js).
-    ctx.ihm = (node) => ihmPropDef(node, doc);
+    // « Propriétés » d'un élément de l'IHM (format 47) : sa cible et ses lignes, vues comme un bloc (ihmprops.js) ; de même
+    // « Méthode » (format 52, ihmcalls.js).
+    ctx.ihm = (node) => (isIhmCall(node) ? ihmCallDef(node, doc) : ihmPropDef(node, doc));
     // Le nom de ce qu'écoutent les cadres d'une structure d'événements (formats 46 et 51).
     ctx.nameOf = (id, sort) => doc.nameOf(id, sort);
     return ctx;
@@ -399,7 +401,7 @@ export class DiagramView {
     if (isCode(node)) return this.measure(node).title;
     const g = this.measure(node);
     if (g.kind === 'member') return g.title;
-    if (g.kind === 'ihmprop') return g.name;   // « Propriétés de « jauge » » : son en-tête n'en écrit que l'ID (format 47)
+    if (g.kind === 'ihmprop' || g.kind === 'ihmcall') return g.name;   // « Propriétés de « jauge » » : son en-tête n'en écrit que l'ID (format 47)
     if (g.kind === 'macro') return g.full ? `macro ${g.full}` : 'valeur d\'une macro';   // 0.25
     if (g.kind === 'macrocall') return g.full ? `appel de ${g.full}` : 'appel d\'une macro';   // 0.28
     if (node.type === 'toenum') return g.title;   // « Vers État » (0.39)
@@ -828,9 +830,11 @@ export class DiagramView {
         this.drawPinNames(el, g);
         break;
       case 'ihmprop':
+      case 'ihmcall':
         // « Propriétés » d'un élément de l'IHM (format 47) : un onglet plein dit ce qu'il vise, par son pictogramme et par
         // sa couleur — celle du type de la variable, le gris d'un décor —, puis l'ID de la cible, seul. Le survol le dit en
-        // toutes lettres.
+        // toutes lettres. « Méthode » (format 52) a le même onglet ; sa première rangée dit ce qu'il fait faire, derrière
+        // une flèche.
         if (!g.type) el.classList.add('decor');
         el.append(
           s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
@@ -838,7 +842,10 @@ export class DiagramView {
           s('path', { class: 'aim-tab', d: 'M0 20V2a2 2 0 0 1 2-2H20V20z' }),
           s('path', { class: 'aim-sign', 'data-sign': g.sign, transform: 'translate(4.5 4.5)', d: IHM_SIGNS[g.sign] }),
           s('text', { class: 'nt-title', x: 27, y: 14, text: g.title }),
-          s('title', { text: g.name + (g.missing ? ' : cible à choisir' : '') }));
+          s('title', { text: g.name + (!g.missing ? '' : g.kind === 'ihmcall' ? ' : à compléter dans sa fiche' : ' : cible à choisir') }));
+        if (g.kind === 'ihmcall') {
+          el.append(s('path', { class: 'call-sign', d: 'M8 26l6 4-6 4z' }), s('text', { class: 'nt-call', x: 18, y: 34, text: g.method }));
+        }
         this.drawPinNames(el, g);
         break;
       case 'comment':
@@ -4376,13 +4383,15 @@ export class DiagramView {
       // De même « Propriétés » d'un élément de l'IHM (format 47), qui choisit d'abord ce qu'il vise.
       const objprop = !many && (node.type === 'objprop' || isIhmProp(node));
       const shownLine = !many ? this.lineItems(node, this.lineIndexAt(node, w)) : [];
-      const aim = !many && isIhmProp(node) ? this.ihmAimItems(node) : null;
+      const aim = !many && (isIhmProp(node) || isIhmCall(node)) ? this.ihmAimItems(node) : null;
+      const does = !many && isIhmCall(node) ? this.ihmMethodItems(node) : null;
       // Une constante ou une variable qu'attend un chemin (paths.js) : le navigateur de fichiers, comme par son petit dossier.
       const browsed = !many ? this.measure(node).browse : null;
       showMenu(e.clientX, e.clientY, [
         browsed ? { label: browseLabel(browsed.kind), action: () => this.browsePathSoon(id) } : null,
         browsed ? '-' : null,
         aim,
+        does,
         aim ? '-' : null,
         ...shownLine,
         objprop ? { label: 'Tout changer en lecture', action: () => this.objPropAll(node, false) } : null,
@@ -4789,29 +4798,52 @@ export class DiagramView {
     this.tellDropped(lost);
   }
 
-  // Le menu « Viser » de « Propriétés » d'un élément de l'IHM (format 47) : ce que le nœud peut viser, sorte par sorte.
+  // Le menu « Viser » de « Propriétés » et de « Méthode » d'un élément de l'IHM (formats 47 et 52) : ce que le nœud peut
+  // viser, sorte par sorte ; la fenêtre, d'un seul geste.
   ihmAimItems(node) {
-    const targets = ihmTargets(this.doc);
+    const call = isIhmCall(node);
+    const targets = call ? callTargets(this.doc) : ihmTargets(this.doc);
     const now = ihmTarget(node);
-    const sorts = IHM_SORTS.filter(([sort]) => targets[sort].length).map(([sort, label]) => ({
-      label,
-      items: targets[sort].map(([id, name]) => ({
-        label: (now?.sort === sort && now.id === id ? '✓ ' : '') + name,
-        action: () => this.setIhmTarget(node.id, sort, id),
-      })),
-    }));
+    const item = (sort, [id, name]) => ({
+      label: (now?.sort === sort && now.id === id ? '✓ ' : '') + name,
+      action: () => this.setIhmTarget(node.id, sort, id),
+    });
+    const sorts = (call ? CALL_SORTS : IHM_SORTS).filter(([sort]) => targets[sort].length)
+      .map(([sort, label]) => (sort === 'window' ? item(sort, targets[sort][0]) : { label, items: targets[sort].map((one) => item(sort, one)) }));
     return { label: 'Viser', items: sorts.length ? sorts : [{ label: 'Rien à viser : ni variable, ni vue web, ni décor', disabled: true }] };
   }
 
+  // Le menu « Faire » de « Méthode » (format 52) : les méthodes de ce que le nœud vise.
+  ihmMethodItems(node) {
+    const offered = ihmMethods(node, this.doc);
+    return {
+      label: 'Faire',
+      items: offered.length
+        ? offered.map((m) => ({ label: (m.id === node.props.method ? '✓ ' : '') + m.name, action: () => this.setIhmMethod(node.id, m.id) }))
+        : [{ label: ihmTarget(node) ? 'Rien à faire faire à cette cible' : 'Choisissez d\'abord ce qu\'il vise', disabled: true }],
+    };
+  }
+
   // « Propriétés » d'un élément de l'IHM vise autre chose : ses lignes que la nouvelle cible offre aussi restent, avec
-  // leurs fils ; les fils des broches qui disparaissent tombent.
+  // leurs fils ; les fils des broches qui disparaissent tombent. De même « Méthode », et sa méthode.
   setIhmTarget(id, sort, target) {
-    const doc = this.doc;
-    const node = doc.node(id);
+    const node = this.doc.node(id);
     const now = ihmTarget(node);
-    if (!node || !isIhmProp(node) || (now && now.sort === sort && now.id === target)) return;
-    const props = ihmPropsFor(node, sort, target, doc);
-    const def = ihmPropDef({ ...node, props }, doc);
+    if (!node || !(isIhmProp(node) || isIhmCall(node)) || (now && now.sort === sort && now.id === target)) return;
+    this.setIhmProps(node, (isIhmCall(node) ? ihmCallFor : ihmPropsFor)(node, sort, target, this.doc));
+  }
+
+  // « Méthode » fait faire autre chose à ce qu'il vise (format 52) : les fils des entrées que la nouvelle méthode a aussi
+  // restent.
+  setIhmMethod(id, method) {
+    const node = this.doc.node(id);
+    if (isIhmCall(node) && node.props.method !== method) this.setIhmProps(node, { ...node.props, method });
+  }
+
+  setIhmProps(node, props) {
+    const doc = this.doc;
+    const { id } = node;
+    const def = (this.ctx || this.context()).ihm({ ...node, props });
     const pins = { ins: new Set(def.inputs.map((p) => p.id)), outs: new Set(def.outputs.map((p) => p.id)) };
     let lost = 0;
     doc.change(() => {

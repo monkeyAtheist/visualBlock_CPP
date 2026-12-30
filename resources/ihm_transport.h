@@ -61,6 +61,11 @@ bool openWindow(const Browser& browser, const WindowSettings& settings, std::fun
 // fenêtre elle-même. Sans effet sinon.
 void closeWindow();
 
+// Met au premier plan la fenêtre du navigateur lancé par openWindow, réduite ou non. Sous Windows : le système ne l'accorde
+// qu'au programme que l'utilisateur vient de servir ; le bouton de la fenêtre clignote sinon dans la barre des tâches. Rend
+// faux si la fenêtre n'a pas été trouvée. Ailleurs, sans effet : faux.
+bool raiseWindow();
+
 // Ouvre l'adresse dans le navigateur par défaut du système. Faux s'il n'y a rien pour l'ouvrir.
 bool openDefault(const std::string& url);
 

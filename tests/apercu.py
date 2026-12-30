@@ -117,6 +117,9 @@ la 0.62).
 docs/proprietes-ihm.png : DemoProprietes, son premier nœud « Propriétés » choisi : ses trois écritures câblées, le nœud qui écrit
 le texte d'un décor, celui qui lit le maximum ; et sa fiche — ce qu'il vise, une rangée par ligne, lue ou écrite (le nœud
 « Propriétés » de l'IHM, après la 0.62).
+docs/methodes-ihm.png : DemoMethodes, le cadre « remarque » de sa structure d'événements, dont trois nœuds « Méthode » se suivent :
+remettre le champ, montrer la dernière ligne du carnet, donner le clavier au champ ; et la fiche du deuxième — ce qu'il vise, ce
+qu'il fait, ce que vaut son entrée sans fil (le nœud « Méthode » de l'IHM, après la 0.62).
 docs/rappels.png : la face-avant du VI principal de DemoRappels, en mode « Modifier », le bouton « Marche » choisi : sa fiche, et
 son VI de rappel, « Commuter », au champ « Au changement » ; à gauche, les VI de rappel rangés sous le VI principal (les VI de
 rappel de l'IHM, après la 0.62).
@@ -1543,6 +1546,23 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "proprietes-ihm.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Le nœud « Méthode » de l'IHM (format 52 des VI, après la 0.62) : DemoMethodes, le cadre « remarque » de sa structure
+    # d'événements, où trois nœuds se suivent ; celui qui montre une ligne du carnet est choisi, et sa fiche dit ce qu'il vise, ce
+    # qu'il fait, ce que vaut son entrée sans fil. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoMethodes")
+    show(editeur, "DemoMethodes")
+    editeur.locator(".tab.active", has_text="DemoMethodes").wait_for()
+    editeur.locator('.node[data-id="M1"] .nt-title').click()
+    editeur.locator('#inspector [data-key="ihmcall-method"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "methodes-ihm.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Les VI de rappel de l'IHM (format 50 des VI, après la 0.62) : la face-avant du VI principal de DemoRappels, en mode

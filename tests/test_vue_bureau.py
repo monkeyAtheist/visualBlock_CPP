@@ -55,6 +55,7 @@ from test_arrays import strict
 from test_core import cli, node, wire
 from test_evenements import cadre, ecoute
 from test_gestes import AVERTIS, attentif, avertit, banc_dessine, geste, principal as principal_des_gestes, rappel as rappel_des_gestes
+from test_methodes import ELEMENTS_A_L_ECRAN, FENETRE, ORDRES_A_L_ECRAN, banc as banc_des_methodes, banc_a_l_ecran, methode, repart
 from test_proprietes import prop, tourne as tourne_des_proprietes
 from test_rappels import BARRE, CHOISIES, EN_COMMANDE, FEUILLETS, GLOBALES, PAGES, banc as banc_des_rappels, dessin, execute as execute_l_ihm, quitter
 from test_structures import struct as cadres
@@ -692,9 +693,23 @@ class Lance:
         assert r.returncode == 0, (args, r.stderr)
         return r.stdout.strip()
 
+    def visibles(self, titre):
+        """Les identifiants, pour le système, des fenêtres de ce titre qui sont à l'écran : une fenêtre réduite n'y est pas."""
+        return self.x("search", "--onlyvisible", "--name", f"^{titre}$").split()
+
     def fenetre(self, titre):
         """L'identifiant, pour le système, de la fenêtre qui porte ce titre."""
-        return self.x("search", "--onlyvisible", "--name", f"^{titre}$").split()[-1]
+        return self.visibles(titre)[-1]
+
+    def devant(self, est, sinon, delai=20):
+        """Attend que la fenêtre de devant, celle à qui le système donne le clavier, soit la bonne : est(son identifiant)."""
+        limite = time.time() + delai
+        while True:                                # entre deux fenêtres, aucune n'est devant : xdotool rend une erreur
+            r = subprocess.run(["xdotool", "getactivewindow"], env=dict(os.environ, **self.ecran), capture_output=True, text=True, timeout=30)
+            if r.returncode == 0 and est(r.stdout.strip()):
+                return
+            assert time.time() < limite, (sinon, r.stdout, r.stderr)
+            time.sleep(0.05)
 
     def clic(self, fenetre, etat, zone, fx=0.5, fy=0.5):
         """Un vrai clic dans une zone de la fenêtre, là où le relevé la situe."""
@@ -2517,6 +2532,353 @@ def test_l_etat_et_l_apparence_que_le_diagramme_ecrit(poste, ecran, tmp_path):
     assert repliee["looks"] == {"choix": absent} and rangs(repliee) == [] and repliee["focus"] == "" and repliee["said"]["choix"] == "Vert", (repliee["looks"], rangs(repliee))
     assert compte(p.image("avant"), (160, 270, 140, 130), papier) < 140 * 130 == compte(p.image("repliee"), (160, 270, 140, 130), papier)   # ni elle, ni sa liste
     assert re.search(r"^tours = \d+$", p.sortie, re.M) and "écho = 12\n" in p.sortie, p.sortie
+
+
+# --- les méthodes : ce que le diagramme fait faire à un élément, à la fenêtre ---------------------------------------------------
+
+# Un bouton de la vue par ordre : la méthode, sa cible, la ligne à montrer.
+ORDRES = {"clavier": ("focus", {"var": "nom"}), "ligne": ("scroll", {"element": "journal"}, 5), "bas": ("scroll", {"var": "valeurs"}), "rang": ("scroll", {"element": "tableau"}, 3),
+          "fin": ("scroll", {"element": "journal"}), "efface": ("clear", {"var": "mesure"}), "remet": ("reset", {"var": "niveau"}), "tout": ("reset", FENETRE), "ferme": ("close", FENETRE)}
+
+
+def programme_des_methodes(poste, racine, nom, **fenetre):
+    """Le banc des méthodes (tests/test_methodes.py) dans une fenêtre de bureau : un bouton par ordre, et ce que les ordres
+    visent — un champ, un journal de trente lignes, une liste et un tableur des mêmes quarante valeurs, deux graphes
+    déroulants de la même variable, l'un compté en écritures, l'autre en secondes."""
+    noeuds, fils, variables, _ = banc_des_methodes(ORDRES, variables=[var("valeurs", "valeurs", "i32[]", "out", list(range(40)))], autres={"repart": repart("mesure")})
+    variables = [dict(v, default="\n".join(f"ligne {k}" for k in range(30))) if v["id"] == "journal" else v for v in variables]
+    elements = [{"id": "b_" + ordre, "kind": "button", "var": ordre, "x": 20, "y": 14 + 44 * k, "w": 110, "text": ordre} for k, ordre in enumerate([*ORDRES, "repart"])]
+    elements += [{"id": "champ", "kind": "text", "var": "nom", "x": 150, "y": 20}, {"id": "niveau", "kind": "field", "var": "niveau", "x": 150, "y": 90, "w": 120},
+                 {"id": "journal", "kind": "text", "var": "journal", "x": 150, "y": 160, "w": 180, "lines": 4},
+                 {"id": "liste", "kind": "list", "var": "valeurs", "x": 150, "y": 290, "w": 150, "h": 120},
+                 {"id": "tableau", "kind": "table", "var": "valeurs", "x": 350, "y": 240, "w": 220, "h": 160},
+                 {"id": "courbe", "kind": "chart", "var": "mesure", "x": 350, "y": 14, "w": 270, "h": 200},
+                 {"id": "temps", "kind": "chart", "var": "mesure", "xMode": "time", "x": 640, "y": 14, "w": 270, "h": 200}]
+    return programme_de(poste, racine, nom, (noeuds, fils, variables), elements, w=930, h=470, stop="stop", **fenetre)[1]
+
+
+@a_l_ecran
+def test_ce_que_le_diagramme_fait_faire(poste, ecran, tmp_path):
+    """Le nœud « Méthode » (format 52 des VI) dans une fenêtre de bureau, comme dans la page d'un navigateur
+    (tests/test_ui_methodes.py). « Donner le clavier » : le champ le prend, tout son texte choisi, et ce qu'on tape le
+    remplace. « Montrer une ligne » : la ligne demandée d'un texte de plusieurs lignes vient en haut, ou la dernière en bas ;
+    visée par sa variable, la dernière ligne d'une liste et d'un tableur, tous deux ; par son nom, une ligne du seul tableur.
+    Elle se montre une fois : la liste remontée à la molette reste où elle est. « Effacer le graphe » : la courbe perd ses
+    points, et ce que le diagramme écrit ensuite la recommence, au rang 0, à l'instant de l'effacement ; écrit, effacé et écrit
+    d'un seul trait, le graphe ne garde que ce qui a suivi. « Remettre à la valeur initiale » : une commande, puis toutes ; ce
+    n'est pas un geste, aucun événement n'en part. « Fermer la fenêtre » : comme la croix, même quand la vue la dit inactive
+    — la commande d'arrêt passe à vrai, le diagramme finit de lui-même, écrit ses sorties, et le programme rend son code."""
+    exe = programme_des_methodes(poste, tmp_path, "Methodes", closable=False)
+    p = joue(ecran, tmp_path / "methodes", exe, """
+        voir:niveau=7
+        etat:avant
+        clic:b_clavier
+        voir:#clavier=champ
+        taper:été
+        touche:Entrée
+        voir:champ=été
+        clic:niveau
+        taper:3
+        touche:Entrée
+        voir:courbe~, 2 points
+        touche:Ctrl+A
+        taper:4
+        touche:Entrée
+        voir:courbe~, 3 points
+        clic:b_ligne
+        attendre:200
+        etat:ligne
+        clic:b_bas
+        attendre:200
+        etat:bas
+        survol:liste
+        molette:-3
+        attendre:200
+        etat:remonte
+        clic:b_rang
+        attendre:200
+        etat:rang
+        clic:b_fin
+        attendre:200
+        etat:fin
+        clic:b_efface
+        voir:courbe~, 0 point
+        etat:efface
+        clic:niveau
+        taper:9
+        touche:Entrée
+        voir:courbe~, 1 point
+        clic:b_remet
+        voir:niveau=7
+        attendre:200
+        etat:remet
+        clic:b_tout
+        voir:champ=banc
+        etat:tout
+        clic:b_repart
+        attendre:200
+        voir:courbe~, 1 point
+        etat:repart
+        clic:b_ferme
+    """)
+    assert p.code == 0, p.erreurs
+    avant, ligne, bas, remonte, rang, fin, efface, remet, tout_, reparti = (p.etat(nom) for nom in ("avant", "ligne", "bas", "remonte", "rang", "fin", "efface", "remet", "tout", "repart"))
+    arme = lambda ordre: f"{ordre} = true (armé)"
+    assert p.reglages == [arme("clavier"), 'nom = "été"', "niveau = 3", "niveau = 4", arme("ligne"), arme("bas"), arme("rang"), arme("fin"), arme("efface"), "niveau = 9", arme("remet"),
+                          arme("tout"), arme("repart"), arme("ferme"), "stop = true"], p.reglages
+    # Rien n'a défilé, puis le journal seul, de cinq lignes ; puis la liste et le tableur, jusqu'en bas ; puis le tableur seul.
+    assert avant["scrolled"] == {"journal": 0, "liste": 0} and avant["tables"]["tableau"]["scroll"] == [0, 0], (avant["scrolled"], avant["tables"])
+    assert ligne["scrolled"]["journal"] > 0 and ligne["scrolled"]["journal"] % 5 == 0 and ligne["scrolled"]["liste"] == 0 and ligne["tables"]["tableau"]["scroll"] == [0, 0], ligne["scrolled"]
+    assert bas["scrolled"]["journal"] == ligne["scrolled"]["journal"] and bas["scrolled"]["liste"] > 0 and bas["tables"]["tableau"]["rows"][1] == 39, (bas["scrolled"], bas["tables"])
+    assert 0 < remonte["scrolled"]["liste"] < bas["scrolled"]["liste"], (bas["scrolled"], remonte["scrolled"])
+    assert rang["scrolled"] == remonte["scrolled"] and rang["tables"]["tableau"]["scroll"] == [0, 3 * 24], (rang["scrolled"], rang["tables"])
+    assert fin["scrolled"]["journal"] >= (30 - 4) * ligne["scrolled"]["journal"] / 5 and fin["tables"] == rang["tables"], (ligne["scrolled"], fin["scrolled"])
+    # Effacé : plus un point, et la dernière valeur écrite n'est pas perdue pour autant.
+    assert graphe_dit(efface["said"]["courbe"]).points == 0 and efface["said"]["niveau"] == "4", efface["said"]
+    # Remis : la commande seule ; la valeur que le diagramme écrit à chaque changement de « niveau » n'a pas bougé.
+    assert (remet["said"]["niveau"], remet["said"]["champ"]) == ("7", "été") and graphe_dit(remet["said"]["courbe"]).points == 1, remet["said"]
+    assert (tout_["said"]["niveau"], tout_["said"]["champ"]) == ("7", "banc") and graphe_dit(tout_["said"]["courbe"]).points == 1, tout_["said"]
+    # Un graphe d'un seul point le montre au milieu : au rang 0 ; en secondes, à ce qui le sépare de l'effacement.
+    assert [graphe_dit(e["said"]["courbe"]).vue for e in (remet, reparti)] == [[-0.5, 0.5, 8, 10], [-0.5, 0.5, 6, 8]], (remet["said"], reparti["said"])
+    instant = lambda etat: sum(graphe_dit(etat["said"]["temps"]).vue[:2]) / 2
+    assert 0 <= instant(reparti) < instant(remet), (remet["said"], reparti["said"])
+    assert "mesure = 7\n" in p.sortie and p.duree < 20, (p.sortie, p.duree)
+
+
+@pytest.fixture(scope="module")
+def banc_de_la_page(poste, tmp_path_factory):
+    """Le banc de la page (tests/test_ui_methodes.py) dans une fenêtre de bureau, compilé une fois : ses éléments, un bouton par
+    ordre, « rang » — la ligne à montrer — et une barre de menus."""
+    ordres = [*ORDRES_A_L_ECRAN, "demande", "tard", "leve", "barre"]
+    elements = [*ELEMENTS_A_L_ECRAN,
+                *[{"id": "b_" + ordre, "kind": "button", "var": ordre, "x": 650, "y": 10 + 44 * k, "w": 110, "text": ordre} for k, ordre in enumerate(ordres)],
+                {"id": "rang", "kind": "field", "var": "rang", "x": 650, "y": 14 + 44 * len(ordres), "w": 110, "hideLabel": True},
+                {"id": "menus", "kind": "menu", "x": 0, "y": 540, "w": 770, "h": 30, "menus": [{"id": menu, "title": menu, "items": [{"id": article, "title": article}]}
+                                                                                              for menu, article in (("fichier", "ouvrir"), ("aide", "sommaire"))]}]
+    modele = {"format": 8, "window": {"title": "Banc", "w": 770, "h": 570, "kind": "desktop", "stop": "stop"}, "items": elements}
+    barre = [const("mb", "i32", 1500, 40, 40), node("ab", "time.wait", 140, 40), methode("Mb", 260, 40, "focus", {"element": "menus"})], [wire(180, ("mb", "out"), ("ab", "ms"))]
+    d = vue(projet(str(tmp_path_factory.mktemp("banc")), {"Main": banc_a_l_ecran("element", {"barre": barre})}, nom="Banc"), modele, {})
+    return types.SimpleNamespace(exe=construit(poste, d), vue=vue_json(d))
+
+
+@a_l_ecran
+def test_a_qui_le_diagramme_donne_le_clavier(banc_de_la_page, ecran, tmp_path):
+    """« Donner le clavier », sur le banc de la page (tests/test_ui_methodes.py), et comme elle : d'un panneau, d'onglets, au
+    premier de ce qu'ils contiennent qui le prend ; un élément d'un onglet qu'on ne montre pas, un élément grisé ne le prennent
+    pas, et il reste où il est, l'onglet montré ensuite ; celui dont le diagramme lève le grisé d'un même trait le prend. Donné
+    avant une question, il attend la réponse. Donné pendant qu'un menu est déroulé, il quitte la barre, et le menu se referme ;
+    donné à la barre, il va à son premier titre, et le menu se referme aussi."""
+    p = joue(ecran, tmp_path / "clavier", banc_de_la_page.exe, """
+        voir:nom=banc
+        clic:b_clavier
+        voir:#clavier=nom
+        clic:b_panneau
+        voir:#clavier=consigne
+        clic:b_onglets
+        voir:#clavier=feuillets/un
+        clic:b_bloque
+        attendre:300
+        etat:bloque
+        clic:b_cache
+        attendre:300
+        etat:cache
+        clic:feuillets/deux
+        attendre:300
+        etat:montre
+        clic:b_cache
+        voir:#clavier=loin
+        clic:b_leve
+        voir:#clavier=bloquee
+        clic:b_demande
+        voir:#boite~Continuer ?
+        attendre:300
+        etat:question
+        touche:Entrée
+        voir:#clavier=nom
+        etat:reponse
+        taper:vent
+        touche:Entrée
+        voir:nom=vent
+        clic:b_tard
+        clic:menus/fichier
+        attendre:100
+        etat:deroule
+        voir:#clavier=nom
+        etat:referme
+        clic:b_barre
+        clic:menus/aide
+        attendre:100
+        etat:aide
+        voir:#clavier=menus/fichier
+        etat:barre
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    e = {nom: p.etat(nom) for nom in ("cache", "bloque", "montre", "question", "reponse", "deroule", "referme", "aide", "barre")}
+    assert [e[nom]["focus"] for nom in ("bloque", "cache", "montre")] == ["b_bloque", "b_cache", "feuillets/deux"], [e[nom]["focus"] for nom in ("bloque", "cache", "montre")]
+    assert e["question"]["focus"] != "nom" and (e["question"]["dialog"] is None, e["reponse"]["dialog"]) == (False, None), (e["question"]["focus"], e["question"]["dialog"], e["reponse"]["dialog"])
+    assert (e["deroule"]["menu"]["title"], e["referme"]["menu"]) == ("menus/fichier", None), (e["deroule"]["menu"], e["referme"]["menu"])
+    assert (e["aide"]["menu"]["title"], e["barre"]["menu"]) == ("menus/aide", None), (e["aide"]["menu"], e["barre"]["menu"])
+    assert 'nom = "vent"' in p.reglages, p.reglages                          # tout son texte était choisi : la frappe l'a remplacé
+
+
+@a_l_ecran
+def test_montrer_une_ligne_hors_de_vue(banc_de_la_page, ecran, tmp_path):
+    """Un texte affiché, un texte saisi, une liste, un tableur dans un onglet qu'on n'a pas encore ouvert, ou qu'on a quitté :
+    ils montrent la ligne demandée dès qu'on y vient, à la même place que si on les avait sous les yeux ; de deux demandes, la
+    dernière. Ils ne la montrent qu'une fois : remontés à la molette, ils restent en haut, l'onglet quitté puis repris."""
+    ailleurs = {"journal": (10, 5), "notes": (200, 5), "liste": (10, 150), "tableau": (200, 150)}
+    autres = {**{nom: {"in": "feuillets", "page": "deux", "x": x, "y": y, "w": 170} for nom, (x, y) in ailleurs.items()},
+              "feuillets": {"x": 240, "y": 10, "w": 390, "h": 340}, "onde": {"y": 370}}
+    modele = dict(banc_de_la_page.vue, items=[{**e, **autres.get(e["id"], {})} for e in banc_de_la_page.vue["items"]])
+    demande = lambda rang: f"clic:rang\ntouche:Ctrl+A\ntaper:{rang}\ntouche:Entrée\nvoir:rang={rang}\nattendre:200\n"
+    molette = "".join(f"survol:#fenetre@{(240 + x + 85) / 770:.3f},{(10 + 34 + y + 65) / 570:.3f}\nmolette:-40\n" for x, y in ailleurs.values())
+    p = joue(ecran, tmp_path / "ailleurs", banc_de_la_page.exe, "voir:nom=banc\n" + demande(12) + demande(3) + "clic:feuillets/deux\nattendre:200\netat:montre\n"
+             + molette + "attendre:200\netat:remonte\nclic:feuillets/un\nattendre:200\nclic:feuillets/deux\nattendre:200\netat:revenu\n"
+             + demande(20) + "etat:vingt\n" + demande(3) + "etat:trois\nclic:feuillets/un\nattendre:200\n" + demande(20) + "clic:feuillets/deux\nattendre:200\netat:quitte\nfermer", vue=modele)
+    assert p.code == 0, p.erreurs
+
+    def places(nom):
+        e = p.etat(nom)
+        return {**{qui: e["scrolled"][qui] for qui in ("journal", "notes", "liste")}, "tableau": e["tables"]["tableau"]["scroll"][1]}
+    vingt, trois = places("vingt"), places("trois")
+    assert all(vingt[nom] > trois[nom] > 0 for nom in ailleurs), (vingt, trois)
+    assert (places("montre"), places("quitte")) == (trois, vingt), (places("montre"), places("quitte"), trois, vingt)
+    assert places("remonte") == places("revenu") == dict.fromkeys(ailleurs, 0), (places("remonte"), places("revenu"))
+
+
+def guette(*fichiers):
+    """Un VI qui, à chaque tour, supprime des fichiers du dossier où il s'exécute, et qui donne à la fenêtre, pour chacun qu'il
+    y trouve, l'ordre du même nom : (fichier, méthode). Un fichier déposé, un ordre. L'essai dit ainsi au diagramme quand le
+    donner, sans un geste dans la fenêtre."""
+    noeuds, fils = [], []
+    for k, (fichier, quoi) in enumerate(fichiers):
+        y = 40 + 140 * k
+        noeuds += [const(f"f{k}", "string", fichier, 20, y), node(f"d{k}", "file.delete", 160, y),
+                   cadres(f"C{k}", "case", 320, y, 220, 110, frames=[([methode(f"M{k}", 40, 40, quoi, FENETRE)], []), ([], [])])]
+        fils += [wire(10 + k, (f"f{k}", "out"), (f"d{k}", "p")), wire(20 + k, (f"d{k}", "out"), (f"C{k}", "sel"))]
+    return [tourne_des_proprietes(noeuds, fils)], [], [var("stop", "arrêter", "bool", "in", False), var("tours", "tours", "i32", "out", 0),
+                                                      var("niveau", "niveau", "i32", "in", 7)]
+
+
+@a_l_ecran
+def test_ce_que_le_diagramme_fait_faire_a_la_fenetre(poste, ecran, tmp_path):
+    """« Mettre au premier plan » : la fenêtre du programme passe devant celle qui la couvrait, et se rouvre si elle était
+    réduite. Un ordre suffit chaque fois. L'ordre n'est donné qu'une fois la fenêtre couverte, ou réduite."""
+    exe = programme_de(poste, tmp_path, "Devant", guette(("devant", "front"), ("fermer", "close")),
+                       [{"id": "niveau", "kind": "field", "var": "niveau", "x": 20, "y": 20, "w": 120}], stop="stop")[1]
+    dessous = Lance(ecran, tmp_path / "dessous", exe, "voir:niveau=7\netat:pret")
+    dessous.etat("pret")
+    ici = dessous.fenetre("Devant")
+    dessus = Lance(ecran, tmp_path / "dessus", exe, "voir:niveau=7\netat:pret")
+    try:
+        dessus.etat("pret")
+        dessous.devant(lambda f: f != ici, "la seconde fenêtre devrait être devant")
+        (tmp_path / "dessous" / "devant").touch()
+        dessous.devant(lambda f: f == ici, "couverte, elle devait passer devant")
+        dessous.x("windowminimize", ici)
+        dessous.devant(lambda f: f != ici, "la fenêtre devrait être réduite")
+        assert ici not in dessous.visibles("Devant")
+        (tmp_path / "dessous" / "devant").touch()
+        dessous.devant(lambda f: f == ici, "réduite, elle devait se rouvrir")
+        assert ici in dessous.visibles("Devant")
+        (tmp_path / "dessous" / "fermer").touch()
+        assert dessous.finit().code == 0
+    finally:
+        dessous.tue()
+        dessus.tue()
+
+
+@a_l_ecran
+def test_un_champ_montre_ce_que_le_programme_y_met(poste, ecran, tmp_path):
+    """Un champ montre la valeur que le programme lui donne, même s'il a le clavier, comme dans la page d'un navigateur
+    (tests/test_ui_methodes.py) : elle n'attend que la fin de ce qu'on y tape. Tout son texte était choisi : le nouveau l'est
+    aussi, la frappe le remplace ; sinon le curseur va à sa fin. Ce qu'on tape reste, et vaut une fois validé ; de même d'un pas
+    au clavier, il suit alors de nouveau le programme, sans que le clavier l'ait quitté. Une frappe reprise, puis le champ
+    quitté : rien n'est réglé, et la valeur venue entre-temps se montre. Un champ pris à chaque frappe garde ce qu'on y tape
+    comme on le tape, « 1. » compris. Chaque remise à la valeur initiale vient une seconde après son bouton : le temps de rendre
+    le clavier au champ."""
+    ordres = {"niveau_remis": ("reset", {"var": "niveau"}), "nom_remis": ("reset", {"var": "nom"}), "rien": ("scroll", {"var": "journal"})}
+    noeuds, fils, variables, _ = banc_des_methodes(ordres, variables=[var("pas", "pas", "f64", "in", 0)], attentes={"niveau_remis": 1000, "nom_remis": 1000})
+    elements = [{"id": "b_" + ordre, "kind": "button", "var": ordre, "x": 20, "y": 14 + 44 * k, "w": 140, "text": ordre} for k, ordre in enumerate(ordres)]
+    elements += [{"id": "niveau", "kind": "field", "var": "niveau", "x": 200, "y": 20, "w": 120}, {"id": "nom", "kind": "text", "var": "nom", "x": 200, "y": 90},
+                 {"id": "journal", "kind": "text", "var": "journal", "x": 380, "y": 20, "w": 120, "lines": 3},
+                 {"id": "pas", "kind": "field", "var": "pas", "when": "input", "x": 200, "y": 160, "w": 120}]
+    exe = programme_de(poste, tmp_path, "Suivre", (noeuds, fils, variables), elements, w=520, h=230, stop="stop")[1]
+    p = joue(ecran, tmp_path / "suivre", exe, """
+        voir:niveau=7
+        clic:niveau
+        taper:30
+        touche:Entrée
+        clic:b_niveau_remis
+        clic:niveau
+        voir:#clavier=niveau
+        etat:choisi
+        voir:niveau=7
+        etat:suivi
+        taper:5
+        voir:niveau=5
+        touche:Entrée
+        clic:b_niveau_remis
+        clic:niveau
+        touche:Fin
+        voir:niveau=7
+        taper:1
+        touche:Entrée
+        clic:b_niveau_remis
+        clic:niveau
+        taper:12
+        attendre:1300
+        etat:tape
+        touche:Entrée
+        touche:Entrée
+        clic:b_niveau_remis
+        clic:niveau
+        taper:30
+        touche:Entrée
+        voir:niveau=7
+        clic:b_niveau_remis
+        clic:niveau
+        touche:Haut
+        voir:niveau=8
+        voir:niveau=7
+        clic:pas
+        taper:1.
+        attendre:200
+        etat:point
+        taper:5
+        touche:Entrée
+        clic:nom
+        taper:vent
+        touche:Entrée
+        voir:nom=vent
+        clic:b_nom_remis
+        clic:nom
+        touche:Fin
+        taper:x
+        touche:Retour
+        attendre:1300
+        etat:reprise
+        clic:b_rien
+        voir:nom=banc
+        clic:nom
+        touche:Fin
+        taper:s
+        touche:Échap
+        voir:nom=banc
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    choisi, suivi, tape, reprise, point = (p.etat(nom) for nom in ("choisi", "suivi", "tape", "reprise", "point"))
+    assert (choisi["said"]["niveau"], suivi["said"]["niveau"]) == ("30", "7") and choisi["focus"] == suivi["focus"] == "niveau", (choisi["said"], suivi["said"])
+    assert (tape["said"]["niveau"], tape["focus"]) == ("12", "niveau") and (reprise["said"]["nom"], reprise["focus"]) == ("vent", "nom"), (tape["said"], reprise["said"])
+    assert (point["said"]["pas"], point["focus"]) == ("1.", "pas"), point["said"]
+    arme = lambda ordre: f"{ordre} = true (armé)"
+    remis = arme("niveau_remis")
+    assert p.reglages == ["niveau = 30", remis, "niveau = 5", remis, "niveau = 71", remis, "niveau = 12", remis, "niveau = 30", remis, "niveau = 8", "pas = 1", "pas = 1.5",
+                          'nom = "vent"', arme("nom_remis"), arme("rien"), "stop = true"], p.reglages
+
+
 # --- la fenêtre : sa taille, ses options, son thème, de vrais événements ---------------------------------------------------------
 
 @a_l_ecran

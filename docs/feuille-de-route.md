@@ -137,8 +137,8 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 | 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` depuis le 29, sans numéro de version encore** (`DemoEvenements`) |
 | 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée ; puis, sur ses retours du même jour, un ID pour chaque élément, un nœud réduit à celui de sa cible, une croix par ligne | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoProprietes`) ; ses retours, **faits et dans `main` le même jour** |
 | 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur règle une commande | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoRappels`) |
-| | La suite du « lot C » : les gestes sur un élément — clic, double clic, touche, focus —, pour la structure d'événements comme pour les VI de rappel | **fait le 29 décembre, sans numéro de version encore** (`DemoGestes`) |
-| | La fin du « lot C » : le nœud « Méthode » | à faire |
+| | La suite du « lot C » : les gestes sur un élément — clic, double clic, touche, focus —, pour la structure d'événements comme pour les VI de rappel | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoGestes`) |
+| | La fin du « lot C » : le nœud « Méthode » — donner le clavier à un élément, le remettre à sa valeur initiale, effacer un graphe, montrer une ligne, mettre la fenêtre au premier plan, la fermer | **fait le 30 décembre, sans numéro de version encore** (`DemoMethodes`) |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
 
 **Contenu.**
@@ -175,8 +175,12 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   page », § 9), ce qui a été tranché dans `docs/face-avant.md` (décisions 344 à 358). Il en reste, s'il les demande : le
   clic droit, avec un menu à dérouler ; la souris qui entre, qui sort, qui passe ; la molette ; un VI de rappel pour
   toute la fenêtre.
-- La fin du 4.3 : le nœud « Méthode » — donner le clavier à un champ, effacer un graphe, fermer la fenêtre, la mettre au
-  premier plan — demande un canal d'ordres vers la fenêtre, sur le modèle des boîtes de dialogue.
+- 4.3, le nœud « Méthode », fait : le mode d'emploi est dans `README.md` (« Faire agir un élément depuis le
+  diagramme »), la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Les méthodes de l'IHM », § 9), ce qui a été
+  tranché dans `docs/face-avant.md` (décisions 400 à 417). Six méthodes, dans la table des éléments ; les ordres partent
+  avec l'état que lit la fenêtre, une fois chacun. Avec lui, un champ qui a le clavier montre ce que le programme y
+  écrit, dans toutes les IHM. Il en reste, s'il les demande : choisir une ligne ou une branche, montrer un article,
+  dérouler un menu, poser le curseur dans un texte ; une sortie qui dise que c'est fait.
 - 4.4, la suite : les propriétés et les événements des contrôles du lot 5. Les onglets, les panneaux, les menus, le
   tableur et l'arbre ont déjà les leurs : leurs réglages par le nœud « Propriétés », sauf ceux qui sont des listes ;
   l'onglet changé, l'article et la branche choisis, la valeur d'un tableur par leur variable, en « valeur changée ».
@@ -192,19 +196,20 @@ pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 47 d
 (`flrt::Callbacks`, au bas de `resources/fl_events.h`), le cœur (`ihmCallbacks`, `src/view.cpp` ; `callbacksFile`,
 `src/codegen.cpp`), `web/js/callbacks.js` pour les deux fiches ; le format 50 des VI et le format 7 des vues ; et, pour
 les gestes, `resources/panel_events.h` (`userGesture`, `listened`), `web/js/gestures.js` pour les pages, `tellGestures`
-(`resources/desktop_transport.cpp`) pour la fenêtre de bureau ; le format 51 des VI et le format 9 des vues. Pour le
-nœud « Méthode » : `resources/fl_panel.h`, `panel_transport.cpp`, `desktop_transport.cpp` et les pages, à côté des
-boîtes de dialogue.
+(`resources/desktop_transport.cpp`) pour la fenêtre de bureau ; le format 51 des VI et le format 9 des vues ; et, pour
+le nœud « Méthode », les fonctions `flrt::method_…` de `resources/fl_panel.h`, les ordres de `panel_transport.h`, le
+nœud `ihmcall` du cœur (`ihmDoes`, `src/view.cpp` ; `emitIhmCall`, `src/codegen.cpp`), `web/js/ihmcalls.js` pour
+l'éditeur, `obey` pour les pages et pour la fenêtre de bureau ; le format 52 des VI.
 
 **À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
 « Propriétés » dans son nouvel aspect. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de rappel : il ne l'a
 pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages de la fiche — la
 valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur hors bornes doit être
-une erreur plutôt qu'une valeur ramenée. Ce qu'il dit des VI de rappel, une fois `DemoRappels` essayé chez lui, et des
-gestes, une fois `DemoGestes` essayé ; s'il lui faut aussi le clic droit, la souris qui passe, la molette. Si la
-fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur ne le permet pas, une
-fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui (`docs/face-avant.md`, décisions 117 à
-136, 170 à 189, 194 à 199), et 4.3 après eux (320 à 358).
+une erreur plutôt qu'une valeur ramenée. Ce qu'il dit des VI de rappel, une fois `DemoRappels` essayé chez lui, des
+gestes, une fois `DemoGestes` essayé, et du nœud « Méthode », une fois `DemoMethodes` essayé ; s'il lui faut aussi le
+clic droit, la souris qui passe, la molette. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme :
+une fenêtre de navigateur ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi
+sans lui (`docs/face-avant.md`, décisions 117 à 136, 170 à 189, 194 à 199), et 4.3 après eux (320 à 358, 400 à 417).
 
 ### Lot 5 — les éléments avancés et les graphes
 

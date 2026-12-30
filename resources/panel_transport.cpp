@@ -337,9 +337,11 @@ struct Registry {
     bool answered = false;
     Answer answer;
     std::string error;                     // l'erreur qui a arrêté le diagramme
+    Orders orders;                         // ce que le diagramme fait faire aux éléments (sous mu)
     std::mutex askMu;                      // une boîte de dialogue à la fois ; pris avant mu
     std::atomic<bool> dialogs{false};      // une page sait montrer les boîtes de dialogue
     std::atomic<bool> closing{false};      // la fenêtre doit se fermer
+    std::atomic<long long> closingAt{0};   // l'instant où le diagramme l'a demandé (closeWindow) ; zéro : il ne l'a pas fait
     std::atomic<bool> windowGone{false};   // elle est fermée
     std::thread watcher;
 };
@@ -551,6 +553,16 @@ std::string hears()
     return out.empty() ? out : ",\"hears\":{" + out + "}";
 }
 
+// Ce que le diagramme a fait faire à ses éléments depuis la version « since » (Orders, panel_transport.h).
+std::string calls(Registry& r, std::uint64_t since, std::uint64_t version)
+{
+    std::string out;
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (const Order& order : r.orders.since(since, version))
+        out += (out.empty() ? "" : ",") + ("{\"id\":" + quoted(order.id)) + ",\"do\":" + quoted(order.method) + (order.args.empty() ? "" : "," + order.args) + "}";
+    return out.empty() ? out : ",\"calls\":[" + out + "]";
+}
+
 std::string collect(std::uint64_t since, bool final)
 {
     Registry& r = registry();
@@ -596,6 +608,7 @@ std::string collect(std::uint64_t since, bool final)
         if (r.closing) more += ",\"closing\":true";
     }
     if (since == 0) more += hears();
+    more += calls(r, since, version);
     return "{\"version\":" + std::to_string(version) + ",\"done\":" + (final ? "true" : "false") + ",\"code\":" + std::to_string(code) +
            ",\"values\":{" + values + "}" + (trails.empty() ? "" : ",\"trails\":{" + trails + "}") + more + "}";
 }
@@ -908,42 +921,61 @@ void shutServer(Registry& r)
     if (r.workers.load() == 0) r.listener.reset();   // un fil encore là s'en sert peut-être : l'écoute se fermera avec le programme
 }
 
-// Le fil qui surveille la fenêtre pendant que le diagramme tourne. Quand elle se ferme : la commande d'arrêt, s'il y en a
-// une, passe à vrai — comme si l'utilisateur l'avait pressée : son événement part aussi —, les structures d'événements
-// qui l'attendent reçoivent « fenêtre fermée » (après la 0.62), et le diagramme a dix secondes pour finir de lui-même ;
-// sans commande d'arrêt ni structure qui l'attende, ou passé ce délai, le programme s'arrête là — comme le fait la
-// fermeture de la face-avant d'un VI qui tourne.
+// La fenêtre se ferme, le diagramme tourne encore : la commande d'arrêt, s'il y en a une, passe à vrai — comme si
+// l'utilisateur l'avait pressée : son événement part aussi —, les structures d'événements qui l'attendent reçoivent
+// « fenêtre fermée » (après la 0.62), et le diagramme a dix secondes pour finir de lui-même. Rend faux s'il ne l'a pas fait :
+// sans commande d'arrêt ni structure qui l'attende, ou passé ce délai.
+bool endsByItself(Registry& r)
+{
+    bool pressed = false;
+    if (!r.stop.empty()) {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        for (Slot* slot : r.slots) {
+            if (slot->id != r.stop || !slot->control) continue;
+            std::string ignored;
+            pressed = userAssign(*slot, "true", false, false, ignored);
+        }
+    }
+    if (windowClosing()) pressed = true;
+    if (!pressed) return false;
+    const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.stopMs);
+    while (!r.done && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return r.done;
+}
+
+// Le programme s'arrête là, sans attendre son diagramme.
+[[noreturn]] void quitNow()
+{
+    std::fflush(stdout);
+    std::fflush(stderr);
+    std::_Exit(0);
+}
+
+// Le fil qui surveille la fenêtre pendant que le diagramme tourne. Quand elle se ferme, le programme finit (endsByItself), ou
+// s'arrête là — comme le fait la fermeture de la face-avant d'un VI qui tourne. Le diagramme peut aussi l'avoir demandé
+// (closeWindow) : la page se ferme alors d'elle-même ; au bout de trois secondes, son navigateur est arrêté ; au bout de cinq,
+// la fenêtre est tenue pour fermée, comme à la fin d'un programme (closeIhm) : une page qu'on a ouverte à la main, dans un
+// onglet de son navigateur, ne se laisse pas fermer.
 void watchWindow()
 {
     Registry& r = registry();
+    bool forced = false;
     for (;;) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         if (r.stopping) return;
+        const long long waited = r.closingAt == 0 ? 0 : nowMs() - r.closingAt;
+        if (!forced && waited > (r.fullscreen ? 1000 : 3000)) {
+            forced = true;
+            fl::ihm::closeWindow();
+        }
         {
             const std::lock_guard<std::mutex> lock(r.mu);
-            if (!windowClosed(r)) continue;
+            if (!windowClosed(r) && waited <= 5000) continue;
         }
         r.windowGone = true;
         ++r.version;   // ce qui attend un changement le voit
-        if (r.done) return;   // le diagramme a fini : closeIhm rend la main
-        bool pressed = false;
-        if (!r.stop.empty()) {
-            const std::lock_guard<std::mutex> lock(r.mu);
-            for (Slot* slot : r.slots) {
-                if (slot->id != r.stop || !slot->control) continue;
-                std::string ignored;
-                pressed = userAssign(*slot, "true", false, false, ignored);
-            }
-        }
-        if (windowClosing()) pressed = true;
-        if (pressed) {
-            const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.stopMs);
-            while (!r.done && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            if (r.done) return;
-        }
-        std::fflush(stdout);
-        std::fflush(stderr);
-        std::_Exit(0);
+        if (r.done || endsByItself(r)) return;   // le diagramme a fini : closeIhm rend la main
+        quitNow();
     }
 }
 
@@ -1431,6 +1463,82 @@ bool ask(const Dialog& dialog, Answer& answer)
     }
     ++r.version;
     return true;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les méthodes de l'IHM (format 52 des VI)
+// ------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Donne un ordre, sous le verrou du registre.
+void give(Registry& r, const std::string& id, const std::string& method, const std::string& args)
+{
+    Order order;
+    order.id = id;
+    order.method = method;
+    order.args = args;
+    order.version = ++r.version;
+    r.orders.give(std::move(order));
+}
+
+}  // namespace
+
+void order(const std::string& id, const std::string& method, const std::string& args)
+{
+    Registry& r = registry();
+    if (!r.listener) return;   // sans fenêtre, personne ne le lira
+    const std::lock_guard<std::mutex> lock(r.mu);
+    give(r, id, method, args);
+}
+
+void resetValues(const std::vector<std::string>& ids)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (Slot* slot : r.slots)
+        if (std::find(ids.begin(), ids.end(), slot->id) != ids.end()) slot->reset();
+}
+
+void clearTrails(const std::string& id, const std::vector<std::string>& traced)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    // Le rang de la prochaine écriture de chacune, et l'instant : la page oublie ce qui est d'avant, et repart de zéro.
+    std::string ranks;
+    for (const std::string& name : traced) {
+        std::uint64_t next = 0;
+        for (Slot* slot : r.slots)
+            if (slot->id == name) next = slot->clearTrail();
+        ranks += (ranks.empty() ? "" : ",") + quoted(name) + ":" + std::to_string(next);
+    }
+    if (r.listener) give(r, id, "clear", "\"trails\":{" + ranks + "},\"t\":" + numberText(elapsed()));
+}
+
+void raiseWindow()
+{
+    Registry& r = registry();
+    if (r.ihm && !r.windowGone) fl::ihm::raiseWindow();
+}
+
+void closeWindow()
+{
+    Registry& r = registry();
+    if (!r.listener || r.done || r.closing.exchange(true)) return;
+    if (r.ihm) {
+        r.closingAt = nowMs();
+        ++r.version;   // la page le lit, et se ferme ; watchWindow fait le reste
+        return;
+    }
+    // La face-avant d'un VI exécuté dans l'éditeur n'a pas de fenêtre à elle : le programme finit comme si elle se fermait.
+    fl::ihm::launchDetached([] {
+        Registry& reg = registry();
+        if (endsByItself(reg)) return;
+        reg.done = true;
+        ++reg.version;
+        writeWhole(reg.dir + "/final.json", collect(0, true));
+        quitNow();
+    });
 }
 
 }  // namespace fl::panel

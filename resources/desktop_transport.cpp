@@ -118,6 +118,9 @@ struct Registry {
     std::atomic<bool> done{false};              // le diagramme a fini
     std::atomic<int> code{0};
     std::string error;                          // l'erreur qui l'a arrêté (sous mu)
+    Orders orders;                              // ce que le diagramme fait faire aux éléments (sous mu)
+    std::atomic<bool> raising{false};           // … et à la fenêtre : la mettre au premier plan,
+    std::atomic<bool> closing{false};           //   la fermer
     // Le réveil de la fenêtre : elle attend un événement tant que rien ne change ; un changement lui en envoie un, et un
     // seul tant qu'elle ne l'a pas lu.
     std::atomic<bool> listening{false};
@@ -207,6 +210,60 @@ void finish(int) {}
 int port() { return 0; }
 bool openIhm(const Ihm&) { return false; }
 int closeIhm(int code, const std::string&) { return code; }
+
+// Les méthodes de l'IHM (format 52 des VI) : la fenêtre lit ces ordres avec les valeurs (pull, plus bas), et les exécute dans son
+// fil (obey).
+void order(const std::string& id, const std::string& method, const std::string& args)
+{
+    Registry& r = registry();
+    if (!r.open) return;   // sans fenêtre, personne ne le lira
+    const std::lock_guard<std::mutex> lock(r.mu);
+    Order given;
+    given.id = id;
+    given.method = method;
+    given.args = args;
+    given.version = bump(r);
+    r.orders.give(std::move(given));
+}
+
+void resetValues(const std::vector<std::string>& ids)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (Slot* slot : r.slots)
+        if (std::find(ids.begin(), ids.end(), slot->id) != ids.end()) slot->reset();
+}
+
+void clearTrails(const std::string& id, const std::vector<std::string>& traced)
+{
+    Registry& r = registry();
+    std::string ranks;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        for (const std::string& name : traced) {
+            std::uint64_t next = 0;
+            for (Slot* slot : r.slots)
+                if (slot->id == name) next = slot->clearTrail();
+            ranks += (ranks.empty() ? "\"" : ",\"") + name + "\":" + std::to_string(next);
+        }
+    }
+    order(id, "clear", "\"trails\":{" + ranks + "},\"t\":" + std::to_string(elapsed()));
+}
+
+void raiseWindow()
+{
+    Registry& r = registry();
+    r.raising = true;
+    bump(r);
+}
+
+void closeWindow()
+{
+    Registry& r = registry();
+    if (r.done) return;   // le diagramme a fini : la fenêtre reste, ou se ferme, comme le projet le dit
+    r.closing = true;
+    bump(r);
+}
 
 bool asks()
 {
@@ -3558,6 +3615,7 @@ struct Trail {
     std::uint64_t count = 0;
     std::uint64_t seen = 0;
     std::size_t limit = kTrail;
+    double from = 0;            // l'instant d'où son temps repart : celui où le diagramme l'a effacée
 };
 
 struct Shown {
@@ -3570,7 +3628,10 @@ struct Shown {
 // Ce qu'une partie d'élément qui se règle garde d'une image à la suivante : un bouton, un champ, une glissière.
 struct Part {
     std::string text;           // la saisie en cours
+    std::string known;          // la valeur que le champ connaît : la dernière que le programme lui a donnée, ou qu'il a donnée
     bool active = false;        // le champ a le clavier
+    bool typing = false;        // … et ce qu'on y tape n'est pas encore pris
+    std::string start;          // … le texte qu'il montrait quand on a commencé de taper
     bool invalid = false;       // ce qui y est écrit ne convient pas
     bool down = false;          // un bouton tenu
     bool byKey = false;         // … par le clavier
@@ -3725,6 +3786,7 @@ struct State {
     std::map<std::string, std::string> said;   // ce que chaque élément montre, pour les essais
     std::map<std::string, std::string> scales; // ce que chaque élément gradué montre de son échelle, en JSON, pour eux aussi
     std::map<std::string, std::string> looks;  // l'état et l'apparence que chaque élément se règle, en JSON, pour eux encore
+    std::map<std::string, float> scrolled;     // de combien un texte de plusieurs lignes et une liste ont défilé, pour eux de même
     std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
     std::string faces;                      // les fichiers des quatre polices, en JSON, pour eux encore
     std::map<std::string, ImVec4> zones;    // où se trouve chaque partie qui se règle : là où les essais cliquent
@@ -3757,6 +3819,11 @@ struct State {
     bool popup = false;                     // une liste déroulante était dépliée à l'image d'avant : le clavier est à elle
     bool popupNow = false;                  // … et l'est à cette image
     bool clickTaken = false;                // le clic de cette image est allé à un arrêt de la touche Tab
+    // Ce que le diagramme fait faire à un élément (les méthodes, format 52 des VI) : lu avec les valeurs, fait à l'image suivante.
+    std::vector<Order> orders;
+    std::vector<int> focusTo;               // ceux à qui donner le clavier : au premier d'entre eux qui le prend
+    int focusTries = 0;                     // … et les images qui restent pour l'y trouver
+    std::map<std::string, int> scrollTo;    // la ligne à montrer, par élément ; -1 : la dernière. Elle attend qu'il se montre
     // Ce qu'on fait d'un élément sans rien y régler (tellGestures). Un élément est ici son rang dans la vue ; une liste va
     // de l'intérieur vers le dehors : lui, puis ses conteneurs.
     std::set<std::pair<std::string, int>> hears;   // ce que le programme en attend : une cible, une sorte (panel_events.h)
@@ -3810,6 +3877,18 @@ void redrawIn(State& st, double seconds)
     if (st.redrawAt == Clock::time_point{} || at < st.redrawAt) st.redrawAt = at;
 }
 
+// Le diagramme a effacé une trace : at, le rang de la prochaine écriture ; t, l'instant. Elle repart de rien, ses numéros et son
+// temps aussi.
+void wipe(Trail& trail, std::uint64_t at, double t)
+{
+    trail.n.clear();
+    trail.t.clear();
+    trail.v.clear();
+    trail.count = 0;
+    trail.seen = at;
+    trail.from = t;
+}
+
 void feed(Trail& trail, std::uint64_t at, const std::vector<Sample>& samples)
 {
     std::size_t skip = 0;
@@ -3824,7 +3903,7 @@ void feed(Trail& trail, std::uint64_t at, const std::vector<Sample>& samples)
     }
     for (std::size_t k = skip; k < samples.size(); ++k) {
         trail.n.push_back(static_cast<double>(trail.count++));
-        trail.t.push_back(samples[k].t);
+        trail.t.push_back(samples[k].t - trail.from);
         trail.v.push_back(samples[k].v);
     }
     trail.seen = (std::max)(trail.seen, at + samples.size());
@@ -3834,6 +3913,68 @@ void feed(Trail& trail, std::uint64_t at, const std::vector<Sample>& samples)
         trail.n.erase(trail.n.begin(), trail.n.begin() + extra);
         trail.t.erase(trail.t.begin(), trail.t.begin() + extra);
         trail.v.erase(trail.v.begin(), trail.v.begin() + extra);
+    }
+}
+
+// Un nombre dans les paramètres d'un ordre ; « otherwise » s'il n'y est pas.
+double numberIn(const JsonValue& args, const char* name, double otherwise)
+{
+    const JsonValue* v = member(args, name);
+    return v && v->kind == JsonKind::Number ? v->number : otherwise;
+}
+JsonValue argsOf(const Order& order)
+{
+    try {
+        return flrt::JsonReader("{" + order.args + "}").document();
+    } catch (const flrt::JsonFault&) {
+        return JsonValue();
+    }
+}
+
+// Les traces qu'un ordre efface : la variable, le rang de sa prochaine écriture, l'instant.
+struct Cleared {
+    std::string id;
+    std::uint64_t at = 0;
+    double t = 0;
+};
+std::vector<Cleared> clearedBy(const Order& order)
+{
+    std::vector<Cleared> out;
+    const JsonValue args = argsOf(order);
+    if (const JsonValue* trails = member(args, "trails"))
+        for (const flrt::JsonMember& m : trails->members) out.push_back({m.name, static_cast<std::uint64_t>(m.value.number), numberIn(args, "t", 0)});
+    return out;
+}
+
+// La ligne que le diagramme veut voir de cet élément, s'il en a demandé une (obey) : il défile jusqu'à elle, une fois.
+bool takeLine(State& st, const std::string& key, int& line)
+{
+    const auto wanted = st.scrollTo.find(key);
+    if (wanted == st.scrollTo.end()) return false;
+    line = wanted->second;
+    st.scrollTo.erase(wanted);
+    st.frames = (std::max)(st.frames, 3);
+    return true;
+}
+const float kLowest = 1e9f;   // tout en bas : Dear ImGui borne le défilement à ce qu'il y a
+
+// Un ordre du diagramme pour un élément : lui donner le clavier, montrer une de ses lignes. Il se fait à l'image suivante, quand
+// l'élément est là, avec les valeurs et les réglages écrits avant lui.
+void obey(State& st, const Order& order)
+{
+    std::vector<int> aimed;   // celui de cet ID (« #Texte1 »), ou ceux qui montrent cette variable
+    for (std::size_t k = 0; k < st.vue.items.size(); ++k) {
+        const Item& it = st.vue.items[k];
+        if (order.id[0] == '#' ? it.id == order.id.substr(1) : !it.decor && !it.loose && it.v->id == order.id) aimed.push_back(static_cast<int>(k));
+    }
+    if (aimed.empty()) return;
+    st.frames = (std::max)(st.frames, 3);
+    if (order.method == "focus") {
+        st.focusTo = aimed;
+        st.focusTries = 4;
+    } else if (order.method == "scroll") {
+        const int line = static_cast<int>(numberIn(argsOf(order), "line", -1));
+        for (const int rank : aimed) st.scrollTo[st.vue.items[static_cast<std::size_t>(rank)].id] = line;
     }
 }
 
@@ -3853,6 +3994,12 @@ bool pull(State& st)
         done = r.done.load();
         std::string json;
         std::vector<Sample> samples;
+        // Ce que le diagramme fait faire aux éléments : un graphe s'efface avant de recevoir ce qui suit ; le reste attend les
+        // valeurs, et les réglages écrits avant lui (obey).
+        for (const Order& order : r.orders.since(st.seen, version)) {
+            if (order.method != "clear") st.orders.push_back(order);
+            else for (const auto& [id, at, t] : clearedBy(order)) wipe(st.shown[id].trail, at, t);
+        }
         for (const Slot* slot : r.slots) {
             samples.clear();
             std::uint64_t before = 0;
@@ -3911,6 +4058,7 @@ bool pull(State& st)
             // une valeur qui ne se lit pas garde la précédente
         }
     }
+    for (const Order& order : std::exchange(st.orders, {})) obey(st, order);
     st.seen = version;
     return true;
 }
@@ -4002,6 +4150,9 @@ bool keyWaits()
     return std::any_of(events.begin(), events.end(), [](const ImGuiInputEvent& e) { return e.Type == ImGuiInputEventType_Key && e.Key.Down && ImGui::IsKeyboardKey(e.Key.Key) && !ImGui::IsLRModKey(e.Key.Key); });
 }
 
+std::vector<int> outward(const State& st, int rank);
+void closeMenu(State& st);
+
 // La touche Tab, avant de dessiner : ce qui a un rang d'abord, du plus petit au plus grand, puis le reste dans l'ordre
 // du dessin ; après le dernier, le premier. Sans rien qui ait le clavier, Tab prend le premier arrêt, Maj+Tab le dernier.
 void tabbing(State& st)
@@ -4018,6 +4169,24 @@ void tabbing(State& st)
     if (!st.focus.empty() && !st.dialogShown && keyed()) st.focusVisible = true;
     if (!st.entry.empty() && st.focus == st.entry) return;   // elle valide la saisie, et passe à la case d'à côté
     const ImGuiIO& io = ImGui::GetIO();
+    // Le diagramme donne le clavier à un élément (obey) : au premier arrêt qui est à lui, ou à ce qu'il contient. Une boîte de
+    // dialogue le garde jusqu'à sa réponse ; un élément qui ne le prend pas, grisé ou caché, n'a rien au bout de quelques images.
+    if (!st.focusTo.empty() && !st.dialogShown) {
+        const auto theirs = [&](const Stop& stop) {
+            const std::string owner = stop.key.substr(0, stop.key.find('/'));
+            const auto at = std::find_if(st.vue.items.begin(), st.vue.items.end(), [&](const Item& it) { return it.id == owner; });
+            const std::vector<int> all = outward(st, at == st.vue.items.end() ? -1 : static_cast<int>(at - st.vue.items.begin()));
+            return std::any_of(all.begin(), all.end(), [&](int rank) { return std::find(st.focusTo.begin(), st.focusTo.end(), rank) != st.focusTo.end(); });
+        };
+        const auto stop = std::find_if(st.order.begin(), st.order.end(), theirs);
+        if (stop != st.order.end()) {
+            closeMenu(st);
+            focusTo(st, *stop);
+        } else {
+            st.frames = (std::max)(st.frames, 2);
+        }
+        if (stop != st.order.end() || --st.focusTries <= 0) st.focusTo.clear();
+    }
     if (st.dialogShown || st.order.empty()) return;   // une liste dépliée se replie sur Tab, et le clavier passe au suivant
     if (!ImGui::IsKeyPressed(ImGuiKey_Tab, true) || io.KeyCtrl || io.KeyAlt || io.KeySuper) return;
     std::ptrdiff_t at = -1;
@@ -4405,6 +4574,16 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
     }
     if (lines) {
         e.entered = ImGui::InputTextMultiline(id.c_str(), buffer.data(), buffer.capacity() + 1, {b.x - a.x, b.y - a.y}, flags, readOnly ? nullptr : editCallback, &hooks);
+        // Le diagramme en montre une ligne : à l'image suivante, quand Dear ImGui saura la hauteur de ce qui vient d'y être écrit.
+        ImGuiWindow* const parent = ImGui::GetCurrentWindow();
+        if (!parent->DC.ChildWindows.empty()) {
+            ImGuiWindow* const inside = parent->DC.ChildWindows.back();
+            st.scrolled[key] = inside->Scroll.y;
+            if (int line = 0; takeLine(st, key, line)) {
+                const auto count = 1 + std::count(buffer.begin(), buffer.end(), '\n');
+                ImGui::SetScrollY(inside, line < 0 || line >= count ? kLowest : size * static_cast<float>(line));
+            }
+        }
     } else {
         ImGui::SetNextItemWidth(b.x - a.x);
         e.entered = ImGui::InputText(id.c_str(), buffer.data(), buffer.capacity() + 1, flags, readOnly ? nullptr : editCallback, &hooks);
@@ -4753,6 +4932,53 @@ void sayTo(State& st, Part& p, const Sink& sink, const std::string& wire, bool l
     if (sink.say && !sink.say(wire, latch, held, why)) p.refusal = why.empty() ? std::string("refusé") : why;
     else p.refusal.clear();
     st.frames = 3;
+}
+
+// Un champ où l'on écrit garde ce qu'on y tape jusqu'à ce que ce soit pris, qu'on y renonce ou qu'on le quitte. Le reste du
+// temps, qu'il ait le clavier ou non, il montre la valeur du programme : celle que le diagramme vient d'écrire, ou de remettre à
+// sa valeur initiale (typedIn, web/js/elements.js). cur : cette valeur ; words : comme elle s'y écrit.
+void follow(Part& p, const std::string& key, const std::string& cur, std::string words)
+{
+    const bool news = p.known != cur;
+    p.known = cur;
+    if (p.active && (p.typing || !news)) return;   // la même, et le clavier ici : ce qu'on y lit est ce qu'on vient d'y taper
+    p.invalid = false;
+    if (p.text == words) return;
+    p.text = std::move(words);
+    // Le texte d'un champ qui a le clavier est à ImGui : il faut lui dire de relire le nôtre. Tout l'ancien était choisi, la
+    // frappe allait le remplacer : le nouveau l'est aussi ; sinon, le curseur va à sa fin.
+    const ImGuiID id = ImGui::GetID(("##" + key).c_str());
+    ImGuiInputTextState* const at = p.active && ImGui::GetActiveID() == id ? ImGui::GetInputTextState(id) : nullptr;
+    if (!at) return;
+    const int from = (std::min)(at->GetSelectionStart(), at->GetSelectionEnd());
+    const int to = (std::max)(at->GetSelectionStart(), at->GetSelectionEnd());
+    if (from == 0 && to == at->TextLen) at->ReloadUserBufAndSelectAll();
+    else at->ReloadUserBufAndMoveToEnd();
+}
+
+// before : le texte du champ avant cette image. S'il a changé, on y tape.
+void typeInto(Part& p, const std::string& before)
+{
+    if (p.text == before) return;
+    if (!p.typing) p.start = before;
+    p.typing = true;
+}
+
+// Prend-on à cette image ce que montre le champ ? Quand on l'y valide ; à chaque frappe, si on le veut (live) ; quand on
+// quitte le champ après y avoir tapé, sauf si on a repris sa frappe et qu'il est comme il était.
+bool taking(const Part& p, const Edit& e, bool live)
+{
+    return e.entered || (p.typing && (live || (e.left && p.text != p.start)));
+}
+
+// Ce qu'on a tapé dans un champ est pris : wire, dit au programme si ce n'est pas la valeur qu'il a déjà. S'il le refuse, le
+// champ reprend à l'image suivante la valeur que le programme garde.
+void take(State& st, Part& p, const Sink& sink, const std::string& cur, const std::string& wire)
+{
+    p.typing = false;
+    if (wire == cur) return;
+    sayTo(st, p, sink, wire);
+    p.known = wire;
 }
 
 // Un afficheur : la boîte d'un indicateur, au milieu de la hauteur du corps [y, h], son texte en chasse fixe. dashed : une
@@ -5626,13 +5852,11 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
         }
         return true;
     };
-    if (!p.active) {
-        p.text = written(value);
-        p.invalid = false;
-    }
+    follow(p, s.key, cur, written(value));
     const bool refused = !p.refusal.empty();
     box(g, x, boxTop, inputW, b.h, p.invalid ? g.c->invalid : fillOf(g, mix(tc, g.c->surface, 0.09f)), p.invalid || refused ? g.c->err : edgeOf(g, tc), b.bw, roundOf(g));
     // Un pas de plus ou de moins, à partir de ce qui est écrit si c'est un nombre, sinon de la valeur ; dans les bornes.
+    bool stepped = false;
     const auto nudged = [&](int direction, std::string& shown) {
         std::string wire;
         double typed = 0;
@@ -5649,22 +5873,28 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
         const JsonValue v = jsonOf(got);
         shown = written(&v);
         p.invalid = false;
-        if (got != cur) sayTo(st, p, sink, got);
+        take(st, p, sink, cur, got);
+        stepped = true;
         st.frames = 3;
         return true;
     };
+    const std::string before = p.text;
     const Edit e = editBox(g, st, s.key, s.tab, x, boxTop, inputW, b.h, face, b.css, b.bw + 7, 0, p.text, p.invalid ? g.c->ink : g.written().ink, false, false, true, nudged);
+    if (!stepped) typeInto(p, before);
     std::string wire;
     double typed = 0;
     const bool ok = read(p.text, wire, typed);
     if (e.active) p.invalid = !ok;
     const bool live = textOf(props, "when") == "input";
-    if (ok && (e.entered || e.left || (live && e.active)) && wire != cur) sayTo(st, p, sink, wire);
-    if (e.left && ok) {
-        const JsonValue v = jsonOf(wire);
-        p.text = written(&v);
+    if (ok && taking(p, e, live)) {
+        take(st, p, sink, cur, wire);
+        if (!e.active || e.entered) {
+            const JsonValue v = jsonOf(wire);
+            p.text = written(&v);
+        }
     }
     p.active = e.active;
+    if (!e.active) p.typing = false;
     if (e.active) focusRing(g, x, boxTop, inputW, b.h);
     // Les pas : un clic ajoute ou retire le pas, dans les bornes.
     int nudge = 0;
@@ -6240,6 +6470,8 @@ void bodyList(const Ctx& g, State& st, const Spec& s, const JsonValue* value, fl
                 }
             }
         }
+        st.scrolled[s.key] = ImGui::GetScrollY();
+        if (int line = 0; takeLine(st, s.key, line)) ImGui::SetScrollY(line < 0 || line >= static_cast<int>(shown) ? kLowest : rowH * static_cast<float>(line));
     }
     ImGui::EndChild();
     popScrollStyle();
@@ -6296,10 +6528,7 @@ void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
 
     const std::string cur = value ? dumped(*value) : defaultWire(types, s.type);
     const auto written = [&](const JsonValue* v) { return s.type == "string" ? (v && v->kind == JsonKind::String ? v->text : std::string()) : valueText(types, s.type, v, s.base); };
-    if (!p.active) {
-        p.text = written(value);
-        p.invalid = false;
-    }
+    follow(p, s.key, cur, written(value));
     const BoxLook b = boxLook(g, 2, BoxSort::Input, face);
     const float by = tall ? y : midTop(y, h, b.h);
     const float bh = tall ? h : b.h;
@@ -6307,15 +6536,18 @@ void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     const ImU32 ink = p.invalid ? g.c->ink : g.written().ink;
     box(g, x, by, w, bh, p.invalid ? g.c->invalid : fillOf(g, mix(tc, g.c->surface, 0.09f)), p.invalid || refused ? g.c->err : edgeOf(g, tc), b.bw, roundOf(g));
     if (tall) pushScrollStyle(g);
+    const std::string before = p.text;
     const Edit e = tall ? editBox(g, st, s.key, s.tab, x + b.bw, by + b.bw, w - 2 * b.bw, bh - 2 * b.bw, tallOf(face), b.css, 7, 3, p.text, ink, true) : editBox(g, st, s.key, s.tab, x, by, w, bh, face, b.css, b.bw + 7, 0, p.text, ink);
     if (tall) popScrollStyle();
+    typeInto(p, before);
     std::string wire;
     const bool ok = parseValue(types, s.type, p.text, wire);
     if (e.active) p.invalid = !ok;
     const bool live = textOf(props, "when") == "input";
-    if (ok && (e.entered || e.left || (live && e.active)) && dumped(jsonOf(wire)) != cur) sayTo(st, p, sink, wire);
+    if (ok && taking(p, e, live)) take(st, p, sink, cur, dumped(jsonOf(wire)));
     if (tall && e.entered) st.focusAsk = s.key;   // Ctrl+Entrée valide, et la saisie continue
     p.active = e.active;
+    if (!e.active) p.typing = false;
     if (e.active) focusRing(g, x, by, w, bh);
     st.said[s.key] = p.text;
 }
@@ -9187,6 +9419,7 @@ struct TableFrame {
         measure();
         // La dernière ligne reste en vue quand le programme en ajoute (« follow »), tant qu'on n'a pas fait défiler vers le haut.
         if (!first && !t.editing && t.atEnd && t.lines != rows.size() && flagOf(props, "follow", false)) scrollTo(t.sx, static_cast<float>(tall));
+        if (int line = 0; takeLine(st, s.key, line)) scrollTo(t.sx, line < 0 || line >= static_cast<int>(rows.size()) ? static_cast<float>(tall) : rowH * g.k * static_cast<float>(line));
 
         if (live) st.stops.push_back({s.key, s.tab, false});
         // Le clavier arrive sur la grille : il y a une case choisie, la première si l'on n'en avait pas.
@@ -11722,6 +11955,24 @@ void pinWindow(SDL_Window* window)
 #endif
 }
 
+// La fenêtre passe devant les autres, rouverte si elle était réduite, et prend le clavier. Windows ne le prend pas à la fenêtre où
+// l'on travaille, et fait alors clignoter le bouton de celle-ci dans la barre des tâches ; mais il laisse un programme ranger ses
+// fenêtres : un instant au-dessus de toutes, puis de nouveau une fenêtre ordinaire, la première (raiseWindow, ihm_transport.cpp).
+// top : la vue la garde au-dessus des autres.
+void raiseWindow(SDL_Window* window, bool top)
+{
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
+#if defined(_WIN32)
+    if (const HWND hwnd = nativeWindow(window); hwnd && !top) {
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+#else
+    (void)top;
+#endif
+    SDL_RaiseWindow(window);
+}
+
 // Ce qu'on ne sait dire à personne : sur la sortie d'erreur, et, pour un programme lancé d'un double-clic sous Windows —
 // il n'en a pas —, dans une boîte (comme fl::ihm::alert, ihm_transport.cpp).
 void alert(const std::string& title, const std::string& message)
@@ -11925,6 +12176,13 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     first = true;
     for (const auto& entry : st.looks) {
         out += (first ? "" : ",") + quoted(entry.first) + ":" + entry.second;
+        first = false;
+    }
+    // Le défilement d'un texte de plusieurs lignes, d'une liste.
+    out += "},\"scrolled\":{";
+    first = true;
+    for (const auto& entry : st.scrolled) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + number(entry.second);
         first = false;
     }
     // Ce qu'un tableur et un arbre ont de choisi, d'ouvert, et leur défilement.
@@ -12712,6 +12970,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             script.close = false;
             closeAsked = true;
         }
+        // Ce que le diagramme fait faire à la fenêtre (les méthodes, format 52 des VI). Il la ferme même quand la croix est inactive.
+        if (r.raising.exchange(false)) raiseWindow(window, vue.top);
+        if (r.closing.exchange(false)) closing = true;
         if (closeAsked) {
             // La croix : sans effet tant que le diagramme tourne, si la vue le veut ainsi.
             closeAsked = false;

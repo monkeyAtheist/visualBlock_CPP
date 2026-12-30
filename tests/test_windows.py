@@ -50,6 +50,7 @@ from test_core import cli, make_project, node, wire
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
+from test_methodes import FENETRE, banc as banc_des_methodes
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
@@ -1421,6 +1422,38 @@ def test_les_gestes_sur_un_element(tmp_path, prefixe, lance):
     assert (code, err) == (0, "") and out.splitlines() == ["cible x = 160", "cible y = 125", "touche = ", "dernier geste = "], (code, out, err)
 
 
+def test_le_noeud_methode(tmp_path, prefixe, lance):
+    """Le nœud « Méthode » (format 52 des VI, après la 0.62) : le programme de DemoMethodes, compilé pour Windows. Les ordres de
+    son diagramme arrivent à la page avec l'état : le carnet montre sa dernière ligne, le champ reprend le clavier, le graphe
+    s'efface. « Quitter » ferme la fenêtre : la page l'apprend, et le programme finit. En programme de console, sans fenêtre,
+    il finit aussitôt."""
+    d = str(tmp_path / "DemoMethodes")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoMethodes"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True, "traced": {"v6": 200}}) == (200, OUI)
+    p.attend(lambda q: "v6" in q.valeurs)
+    regle = lambda ident, valeur, **k: p.demande("POST", "/set", {"id": ident, "value": valeur, **k})[1]["ok"]     # noqa: E731
+    assert regle("v1", "ça chauffe") is True
+    p.attend(lambda q: "calls" in q.dernier)
+    assert [(o["id"], o["do"], o.get("line")) for o in p.dernier["calls"]] == [("v7", "scroll", -1), ("v1", "focus", None)], p.dernier
+    p.attend(lambda q: (q.valeurs["v1"], q.valeurs["v7"]) == ("", "ça chauffe\n"))
+    assert regle("v3", True, latch=True) is True                    # un bouton armé, comme le suivant
+    p.attend(lambda q: "calls" in q.dernier)
+    assert [(o["id"], o["do"]) for o in p.dernier["calls"]] == [("v6", "clear")] and p.dernier["calls"][0]["trails"]["v6"] > 1, p.dernier
+    assert regle("v5", True, latch=True) is True
+    p.attend(lambda q: q.dernier.get("closing") is True)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d)
+    assert (code, err) == (0, "") and out.splitlines() == ["carnet = ", "mesure = 0"], (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")
@@ -1568,3 +1601,182 @@ def test_fenetre(tmp_path, prefixe, lance, navigateur):
     p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="Z:\\nulle\\part\\nav.exe", FILAIRE_IHM_FIRST_MS="1500")
     assert p.sortie(delai=40) == 3
     assert any("La fenêtre du programme ne s'ouvre pas" in x or "sa page ne s'est pas présentée" in x for x in p.erreurs), p.erreurs
+
+
+FAUX_NAVIGATEUR_A_FENETRES = r"""
+// Un faux navigateur qui a des fenêtres, comme un vrai : une cachée, celle de la page, et une bulle qui appartient à
+// celle-ci. Il lance un autre programme (lui-même, avec --autre=<son processus>), dont la fenêtre couvre la sienne. Il ajoute
+// au fichier que dit FAUX_NAV_JOURNAL sa ligne de commande, puis ce que devient sa fenêtre, une ligne à la fois : « couverte »
+// par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre : il finit.
+//
+// Avec --temoin, il n'est que l'autre programme, et c'est lui qui écrit : « couvre » quand sa fenêtre est devant, « couvert »
+// quand une autre passe devant ; il finit.
+#include <windows.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <string>
+
+static void dit(const wchar_t* ce)
+{
+    const int n = WideCharToMultiByte(CP_UTF8, 0, ce, -1, nullptr, 0, nullptr, nullptr);
+    std::string utf8(static_cast<size_t>(n > 0 ? n : 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, ce, -1, &utf8[0], n, nullptr, nullptr);
+    utf8.back() = '\n';
+    if (FILE* f = std::fopen(std::getenv("FAUX_NAV_JOURNAL"), "ab")) {
+        std::fwrite(utf8.data(), 1, utf8.size(), f);
+        std::fclose(f);
+    }
+}
+
+static HWND ouvre(const wchar_t* titre, DWORD style, HWND a = nullptr)
+{
+    static const wchar_t classe[] = L"FauxNavigateur";
+    static const ATOM faite = [] {
+        WNDCLASSW c{};
+        c.lpfnWndProc = DefWindowProcW;
+        c.hInstance = GetModuleHandleW(nullptr);
+        c.lpszClassName = classe;
+        return RegisterClassW(&c);
+    }();
+    return faite ? CreateWindowExW(0, classe, titre, style, 60, 60, 320, 240, a, nullptr, GetModuleHandleW(nullptr), nullptr) : nullptr;
+}
+
+// La première des fenêtres du bureau qui se voit et n'appartient à aucune autre : celle que rien ne couvre.
+static BOOL CALLBACK premiere(HWND h, LPARAM p)
+{
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    *reinterpret_cast<HWND*>(p) = h;
+    return FALSE;
+}
+
+// Elle est la première, elle a le clavier, et c'est une fenêtre ordinaire : une autre pourra passer devant.
+static bool devant(HWND h)
+{
+    HWND haut = nullptr;
+    EnumWindows(premiere, reinterpret_cast<LPARAM>(&haut));
+    return haut == h && !IsIconic(h) && GetForegroundWindow() == h && !(GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOPMOST);
+}
+
+static void vit(DWORD ms)
+{
+    MSG m;
+    while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+    Sleep(ms);
+}
+
+int main()
+{
+    if (const wchar_t* de = std::wcsstr(GetCommandLineW(), L"--autre=")) {
+        const HANDLE lui = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(std::wcstoul(de + 8, nullptr, 10)));
+        SetForegroundWindow(ouvre(L"un autre programme", WS_OVERLAPPEDWINDOW | WS_VISIBLE));
+        while (lui && WaitForSingleObject(lui, 0) == WAIT_TIMEOUT) vit(10);
+        return 0;
+    }
+    if (std::wcsstr(GetCommandLineW(), L"--temoin")) {
+        const HWND temoin = ouvre(L"un autre programme", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        SetForegroundWindow(temoin);
+        while (!devant(temoin)) vit(10);
+        dit(L"couvre");
+        while (devant(temoin)) vit(10);
+        dit(L"couvert");
+        return 0;
+    }
+    dit(GetCommandLineW());
+    ouvre(L"cachée", WS_OVERLAPPEDWINDOW);
+    const HWND page = ouvre(L"la page", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    ouvre(L"une bulle", WS_POPUP | WS_VISIBLE, page);
+    wchar_t moi[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, moi, MAX_PATH);
+    std::wstring autre = L"\"" + std::wstring(moi) + L"\" --autre=" + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, &autre[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return 1;
+    const auto la_sienne = [&] {
+        DWORD qui = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &qui);
+        return qui == pi.dwProcessId;
+    };
+    while (devant(page) || !la_sienne()) vit(10);
+    dit(L"couverte");
+    while (!devant(page)) vit(10);
+    dit(L"devant");
+    ShowWindow(page, SW_MINIMIZE);
+    while (!IsIconic(page)) vit(10);
+    dit(L"réduite");
+    while (!devant(page)) vit(10);
+    dit(L"rouverte");
+    return 0;
+}
+"""
+
+
+def lit_le_journal(journal, attendu, programme, delai=30):
+    """Les lignes du journal d'un faux navigateur, dès que la dernière est celle qu'on attend."""
+    limite, lignes_ = time.time() + delai, []
+    while time.time() < limite and programme.p.poll() is None:
+        if os.path.exists(journal):
+            with open(journal, encoding="utf-8") as f:
+                lignes_ = f.read().splitlines()
+            if lignes_ and re.fullmatch(attendu, lignes_[-1]):
+                return lignes_
+        time.sleep(0.02)
+    raise AssertionError((f"le navigateur n'a pas dit « {attendu} »", lignes_, programme.p.poll()))
+
+
+def faux_navigateur_a_fenetres(tmp_path):
+    source, nav = tmp_path / "nav.cpp", str(tmp_path / "nav.exe")
+    source.write_text(FAUX_NAVIGATEUR_A_FENETRES, encoding="utf-8")
+    r = subprocess.run([GXX, "-static", "-O1", "-Wall", "-Wextra", "-Werror", "-o", nav, str(source)], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:2000]
+    return nav
+
+
+@a_l_ecran
+def test_la_fenetre_passe_devant(tmp_path, prefixe, lance, ecran):  # noqa: F811
+    """« Mettre au premier plan » (le nœud « Méthode »), pour un programme dont la fenêtre est celle d'un navigateur : elle passe
+    devant celle d'un autre programme qui la couvrait, prend le clavier et reste une fenêtre ordinaire ; réduite, elle se
+    rouvre. Les autres fenêtres du navigateur — une cachée, une bulle — n'y sont pour rien. Le navigateur est un faux qui a de
+    vraies fenêtres, dans un bureau virtuel de Wine ; Windows, le vrai, peut garder le clavier à la fenêtre où l'on travaille
+    (tests/test_fenetre.py joue ce refus)."""
+    nav = faux_navigateur_a_fenetres(tmp_path)
+    d = avec_ihm(projet(tmp_path, {"Main": banc_des_methodes({"devant": ("front", FENETRE)})}), IHM)
+    genere(d)
+    exe, journal = croise(d), str(tmp_path / "journal.txt")
+    p = lance("explorer", "/desktop=essai,1000x700", windows(exe), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav), FAUX_NAV_JOURNAL=windows(journal), FILAIRE_IHM_GONE_MS="400")
+    # Lancé par l'explorateur, le programme n'a pas de sortie : son adresse est dans la ligne de commande du navigateur.
+    lignes_ = lit_le_journal(journal, "couverte", p)
+    p.adresse(re.search(r" --app=(\S+)", lignes_[0]).group(1))
+    assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+    p.attend(lambda q: "devant" in q.valeurs)
+    for k, dit in enumerate(("réduite", "rouverte")):
+        assert p.demande("POST", "/set", {"id": "devant", "value": k == 0})[1]["ok"] is True
+        assert lit_le_journal(journal, dit, p)[1:] == ["couverte", "devant", "réduite", "rouverte"][:3 + k]
+        assert "calls" not in p.etat()                              # cet ordre-là n'est pas pour la page
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)  # le navigateur a fini : la fenêtre est fermée
+    assert p.sortie() == 0
+
+
+@a_l_ecran
+def test_la_fenetre_de_bureau_passe_devant(tmp_path, outil, lance, ecran):  # noqa: F811
+    """La même méthode, pour une fenêtre de bureau : couverte par celle d'un autre programme, elle passe devant, et reste une
+    fenêtre ordinaire, qu'une autre pourra couvrir à son tour. L'ordre est donné une seconde et demie après son bouton : le
+    temps, pour l'autre programme, d'ouvrir sa fenêtre."""
+    nav, journal = faux_navigateur_a_fenetres(tmp_path), str(tmp_path / "journal.txt")
+    noeuds, fils, variables, _ = banc_des_methodes({"tard": ("front", FENETRE)}, attentes={"tard": 1500})
+    d = projet(tmp_path, {"Main": (noeuds, fils, variables)}, nom="Devant")
+    vue(d, bureau({"format": 2, "window": {"title": "Devant", "w": 420, "h": 260, "stop": "stop"}, "items": [
+        {"id": "b_tard", "kind": "button", "var": "tard", "x": 20, "y": 20, "w": 110}, {"id": "niveau", "kind": "field", "var": "niveau", "x": 150, "y": 20, "w": 120}]}), {})
+    code, out = filaire(outil, "build", "Devant", cwd=tmp_path, delai=1200)
+    assert code == 0, out[-3000:]
+    (tmp_path / "scenario.txt").write_text("voir:niveau=7\netat:pret.json\nclic:b_tard\nattendre:4000\netat:fin.json\nfermer", encoding="utf-8")
+    p = lance("explorer", "/desktop=essai,1000x700", windows(os.path.join(d, "build", "bin", "Devant.exe")), cwd=str(tmp_path), **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt")
+    releve(tmp_path, "pret", p.p)
+    temoin = lance("explorer", "/desktop=essai,1000x700", windows(nav), "--temoin", cwd=str(tmp_path), **ecran, FAUX_NAV_JOURNAL=windows(journal))
+    assert temoin.sortie() == 0
+    with open(journal, encoding="utf-8") as f:
+        assert f.read().splitlines() == ["couvre", "couvert"]
+    fin = releve(tmp_path, "fin", p.p)
+    assert not fin["window"]["win32"]["exstyle"] & WS_EX_TOPMOST and fin["ended"] is False, fin["window"]
+    assert p.sortie() == 0

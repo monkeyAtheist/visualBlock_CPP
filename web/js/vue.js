@@ -23,8 +23,8 @@
 // menus, dont chaque article choisi se dit au diagramme (« Les barres de menus »).
 
 import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
-import { newTrail, startTrail, feedTrail } from './plot.js';
-import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle } from './sheet.js';
+import { newTrail, startTrail, feedTrail, wipeTrail } from './plot.js';
+import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle, wiped, obey } from './sheet.js';
 import { viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu } from './viewsheet.js';
 import { listenGestures } from './gestures.js';
 
@@ -618,6 +618,19 @@ async function start() {
   }) : null;
   gate.attendus((said) => gestures?.hear(said));
 
+  // Ce que le diagramme fait faire à un élément (le nœud « Méthode », format 52 des VI) : effacer un graphe, avant les écritures
+  // qui suivent ; le reste, une fois les valeurs en place. La cible se nomme comme celle d'un geste.
+  const aimed = (id) => [...els.values()].filter((e) => (e.it.decor || e.it.loose ? '#' + e.it.key === id : id === '#' + e.it.key || id === e.it.v.id));
+  if (drawn) {
+    gate.ordres((calls) => {
+      for (const [id, at, t] of wiped(calls)) {
+        if (!trails.has(id)) continue;
+        wipeTrail(trails.get(id), at, t);
+        refresh(id);
+      }
+    }, (calls, dialog) => obey(calls, aimed, dialog));
+  }
+
   // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme une
   // face-avant, la fenêtre le dit — sauf si elle se ferme, ou si filaire.js vient d'y écrire l'erreur du programme.
   window.filaire.fini.then(({ code, erreur }) => {
@@ -630,7 +643,7 @@ async function start() {
     }
     screens?.release();
     tabs?.release();
-    if (!erreur && vue.end !== 'close') gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
+    if (!erreur && !gate.ferme()) gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
   });
 
   await loadOwn(vue.own);

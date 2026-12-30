@@ -528,6 +528,16 @@ export function describeNode(node, ctx) {
     ins = (def?.inputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
     outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
     resizable = !!def && !def.missing;
+  } else if (node.type === 'ihmcall') {
+    // « Méthode » d'un élément de l'IHM (format 52) : le même onglet et le même en-tête ; la première rangée dit la
+    // méthode, les suivantes ses entrées (ihmcalls.js).
+    const def = ctx.ihm ? ctx.ihm(node) : null;
+    title = truncate(def ? def.title : 'à choisir', 'nt-title', 220);
+    style = 'ihmcall';
+    aim = { sign: def?.sign || 'var', type: def ? def.type : 'unknown', name: def?.name || 'Méthode', method: def?.method || '' };
+    missing = !def || def.missing;
+    ins = (def?.inputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
+    outs = [];
   } else if (node.type === 'toenum') {
     // « Vers l'énumération » (0.39) : un bloc fait d'après une énumération du projet.
     const def = enumDef(node, ctx.types);
@@ -685,12 +695,14 @@ export function describeNode(node, ctx) {
   const rows = Math.max(1, ...ins.map((p) => p.row + 1), ...outs.map((p) => p.row + 1));
   const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
-  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || style === 'ihmprop' ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
+  const ihm = style === 'ihmprop' || style === 'ihmcall';   // un nœud de l'IHM : son en-tête commence par un onglet
+  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || ihm ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
   // La légende (0.30), dans une bande sous le titre comme le format d'un « Formater » : la commande
   // d'un bloc d'instrument. Les broches descendent d'autant.
   const shownCaption = caption ? truncate(caption, 'nt-format', 300) : '';
   const top = shownCaption ? FORMAT_TOP : 20;
-  const w = Math.max(style === 'ihmprop' ? 60 : 80, ceil10(Math.max(titleW, inW + outW + (style === 'ihmprop' && !(inW && outW) ? 22 : 36), shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
+  const methodW = style === 'ihmcall' ? textWidth(aim.method, 'nt-call') + 28 : 0;
+  const w = Math.max(ihm ? 60 : 80, ceil10(Math.max(titleW, methodW, inW + outW + (ihm && !(inW && outW) ? 22 : 36), shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
   ins.forEach((p) => {
     p.x = 0;
     p.y = top + 10 + p.row * 20;
@@ -703,7 +715,9 @@ export function describeNode(node, ctx) {
     // Le chevron du titre ouvre la liste des macros-fonctions, comme celui d'une valeur de macro.
     return { kind: 'macrocall', title, full: String(props.name ?? '').trim(), w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable, pickX: w - 12 };
   }
-  if (style === 'ihmprop') return { kind: 'ihmprop', title, name: aim.name, sign: aim.sign, type: aim.type, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
+  if (ihm) {
+    return { kind: style, title, name: aim.name, sign: aim.sign, type: aim.type, method: aim.method, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
+  }
   return {
     kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: top + rows * 20, inputs: ins, outputs: outs, missing, resizable,
     caption: shownCaption, fullCaption: caption,

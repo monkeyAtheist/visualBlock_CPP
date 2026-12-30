@@ -18,6 +18,8 @@
 //                                 la variable que cet élément montre.
 //                                 Rend {"ok":true}, ou {"ok":false,"error":"…"}.
 // L'état complet (since=0) dit aussi « hears », ce que le programme attend des éléments : {"v3":["click"],"#Texte1":["key"]}.
+// Et un état porte « calls », ce que le diagramme fait faire aux éléments, une fois : [{"id":"#Texte1","do":"scroll","line":12},
+// {"id":"v1","do":"focus"}, {"id":"v5","do":"clear","trails":{"v5":40},"t":3.2}].
 //
 // L'IHM d'un programme (0.61). Un programme construit avec une IHM montre la face-avant de son VI principal dans une
 // fenêtre à lui : il sert lui-même la page, l'ouvre dans une fenêtre d'application (ihm_transport.h), attend qu'elle s'y
@@ -76,6 +78,10 @@ public:
     // L'événement de sa dernière écriture venue de la fenêtre a été traité par une structure d'événements
     // (panel_events.h, après la 0.62) : un bouton armé retombe, comme s'il avait été lu. Sans effet sur le reste.
     virtual void taken() {}
+    // Reprend sa valeur initiale, comme si le diagramme l'écrivait (une méthode de l'IHM, format 52 des VI).
+    virtual void reset() {}
+    // Oublie ses écritures tracées. Rend leur nombre depuis le début, gardées ou non : c'est le rang de la prochaine.
+    virtual std::uint64_t clearTrail() { return 0; }
 
     std::string id;         // l'identifiant de sa variable dans le VI : « v1 » ; celui d'une variable globale : « g1 »
     std::string name;       // son nom, pour les messages
@@ -113,6 +119,63 @@ void finish(int code);
 
 // Le port du serveur ; zéro s'il n'est pas ouvert.
 int port();
+
+// --- Les méthodes de l'IHM (format 52 des VI) : ce que le diagramme fait faire à un élément, ou à la fenêtre ---
+//
+// Un ordre part avec le prochain état, après les valeurs et les réglages écrits avant lui ; le diagramme n'attend pas qu'il
+// soit fait. Sa cible est nommée comme celle d'un geste (panel_events.h) : « v3 », « g1 », tous les éléments qui montrent la
+// variable ; « #Texte1 », un élément.
+
+// Un ordre pour la fenêtre.
+struct Order {
+    std::string id;                 // sa cible
+    std::string method;             // « focus », « scroll », « clear »
+    std::string args;               // ses paramètres, des membres JSON : « "line":12 » ; vide : aucun
+    std::uint64_t version = 0;      // quand il a été donné
+};
+
+// Les ordres que la fenêtre n'a pas forcément lus. Le même ordre à la même cible remplace celui d'avant, et passe après les
+// autres : une boucle qui le redonne à chaque tour n'en fait pas une file, et c'est toujours le dernier qui compte. À tenir
+// sous un verrou.
+class Orders {
+public:
+    void give(Order order)
+    {
+        for (std::size_t k = 0; k < all_.size(); ++k) {
+            if (all_[k].id != order.id || all_[k].method != order.method) continue;
+            all_.erase(all_.begin() + static_cast<std::ptrdiff_t>(k));
+            break;
+        }
+        all_.push_back(std::move(order));
+    }
+    // Ceux des versions since < v <= upto, du plus ancien au plus récent. Une page qui arrive (since : 0) n'a que ceux que
+    // personne n'a encore reçus : un ordre se fait une fois.
+    std::vector<Order> since(std::uint64_t since, std::uint64_t upto)
+    {
+        const std::uint64_t from = since == 0 ? given_ : since;
+        std::vector<Order> out;
+        for (const Order& order : all_)
+            if (order.version > from && order.version <= upto) out.push_back(order);
+        if (upto > given_) given_ = upto;
+        return out;
+    }
+
+private:
+    std::vector<Order> all_;
+    std::uint64_t given_ = 0;       // la version du dernier état rendu
+};
+
+// Donne un ordre à la fenêtre. Sans effet sans fenêtre.
+void order(const std::string& id, const std::string& method, const std::string& args);
+// Ces variables reprennent leur valeur initiale.
+void resetValues(const std::vector<std::string>& ids);
+// Efface les courbes d'un graphe déroulant : ce que ces variables ont gardé de leurs écritures, ici et dans la fenêtre. id : la
+// cible.
+void clearTrails(const std::string& id, const std::vector<std::string>& traced);
+// Met la fenêtre au premier plan, si le système le permet.
+void raiseWindow();
+// Ferme la fenêtre comme le ferait l'utilisateur : sa commande d'arrêt, son événement, puis la fin du programme.
+void closeWindow();
 
 // --- L'IHM d'un programme (0.61) ---
 

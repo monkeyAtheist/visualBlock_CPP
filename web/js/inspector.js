@@ -36,6 +36,7 @@ import { renderViewInspector } from './designer.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { IHM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets } from './ihmprops.js';
+import { CALL_SORTS, ihmCallDef, ihmMethod, ihmMethods, callTargets } from './ihmcalls.js';
 
 // La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
 const choiceValue = (type, text) => (isRealBase(type) ? Number(text) : type === 'bool' ? text === 'true' : text);
@@ -99,6 +100,7 @@ function nodeTopic(node, def) {
   if (node.type === 'specialize') return 'specialisation';   // 0.57
   if (node.type === 'event') return 'evenements';   // format 46
   if (node.type === 'ihmprop') return 'proprietesihm';   // format 47
+  if (node.type === 'ihmcall') return 'methodesihm';   // format 52
   if (node.type === 'case' || node.type === 'sequence' || node.type === 'disable') return 'ordre';
   if (isStructure(node)) return 'structures';
   return GROUP_TOPIC[def?.group] || FAMILY_TOPIC[def?.category] || 'blocs';
@@ -1192,25 +1194,34 @@ const IHM_AIMED = {
   element: 'L\'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».',
   decor: 'Le texte, le cadre, le panneau ou les onglets de la face-avant de ce VI qui ont cet ID : celui de leur fiche.',
 };
-function ihmPropSheet(doc, node) {
-  const { said } = ihmPropDef(node, doc);
-  const { target, found } = said;
-  const targets = ihmTargets(doc);
+// Ce que vise un nœud de l'IHM : la sorte de sa cible, puis la cible. key : « ihmprop », « ihmcall » ; sorts : les sortes
+// qu'il admet ; targets : ce que chacune offre ici.
+function ihmTargetFields(node, { target, found }, key, sorts, targets) {
   const fields = [];
-  const sorts = IHM_SORTS.filter(([sort]) => sort === target?.sort || targets[sort].length);
-  if (!sorts.length) {
-    fields.push(h('p', { class: 'insp-hint', 'data-key': 'ihmprop-none' },
+  const offered = sorts.filter(([sort]) => sort === target?.sort || targets[sort].length);
+  if (!offered.length) {
+    fields.push(h('p', { class: 'insp-hint', 'data-key': key + '-none' },
       'Rien à viser ici : ce VI n\'a ni variable ni décor sur sa face-avant, et le projet ni variable globale ni vue web dessinée. Posez une variable, puis choisissez-la ici.'));
   } else {
-    fields.push(field('Vise', select('ihmprop-sort', target?.sort || '', target ? sorts : [['', 'Choisir…'], ...sorts], (v) => {
+    fields.push(field('Vise', select(key + '-sort', target?.sort || '', target ? offered : [['', 'Choisir…'], ...offered], (v) => {
       if (v && v !== target?.sort && targets[v].length) view.setIhmTarget(node.id, v, targets[v][0][0]);
-    }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.'));
+    }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.'
+      + (targets.window ? ' La fenêtre : celle du programme, quel que soit le VI d\'où il part.' : '')));
   }
-  if (target) {
+  if (target && target.sort !== 'window') {
     const list = [...targets[target.sort]];
     // Une cible perdue : seul l'ID d'un élément de la vue dit quelque chose, les autres identifiants ne se voient nulle part.
     if (!list.some(([id]) => id === target.id)) list.unshift([target.id, found ? target.id : target.sort === 'element' ? `${target.id} (introuvable)` : '(introuvable)']);
-    fields.push(field('ID', select('ihmprop-target', target.id, list, (v) => view.setIhmTarget(node.id, target.sort, v)), IHM_AIMED[target.sort]));
+    fields.push(field('ID', select(key + '-target', target.id, list, (v) => view.setIhmTarget(node.id, target.sort, v)), IHM_AIMED[target.sort]));
+  }
+  return fields;
+}
+
+function ihmPropSheet(doc, node) {
+  const { said } = ihmPropDef(node, doc);
+  const { target, found } = said;
+  const fields = ihmTargetFields(node, said, 'ihmprop', IHM_SORTS, ihmTargets(doc));
+  if (target) {
     // Une rangée par ligne : le réglage, puis le sens. Une ligne déjà présente ne se répète pas ; un réglage qui se lit
     // sans s'écrire (son rang de tabulation) n'offre pas l'écriture.
     const items = node.props.items || [];
@@ -1238,6 +1249,31 @@ function ihmPropSheet(doc, node) {
     kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : `${IHM_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
     description: 'Règle un élément de l\'IHM pendant que le programme tourne. Une ligne par réglage, lu ou écrit, de haut en bas ; une écriture tient jusqu\'à la fin du '
       + 'programme, et la fiche de l\'élément ne change pas.',
+    fields,
+  };
+}
+
+// La fiche de « Méthode » d'un élément de l'IHM (format 52) : ce que le nœud vise, puis ce qu'il lui fait faire. Les entrées
+// de la méthode sont ses broches ; sa fiche dit ce que vaut celle que rien ne câble.
+function ihmCallSheet(doc, node) {
+  const { said } = ihmCallDef(node, doc);
+  const { target, found } = said;
+  const fields = ihmTargetFields(node, said, 'ihmcall', CALL_SORTS, callTargets(doc));
+  const chosen = ihmMethod(node.props.method);
+  if (target) {
+    const list = ihmMethods(node, doc).map((m) => [m.id, m.name]);
+    const now = node.props.method || '';
+    if (!list.some(([id]) => id === now)) list.unshift([now, !now ? 'Choisir…' : chosen ? `${chosen.name} (pas une méthode de cette cible)` : `${now} (inconnue)`]);
+    fields.push(field('Fait', select('ihmcall-method', now, list, (v) => v && view.setIhmMethod(node.id, v)), chosen?.description));
+    for (const input of chosen?.inputs || []) {
+      fields.push(h('p', { class: 'insp-hint', 'data-key': 'ihmcall-' + input.id }, `Entrée « ${input.name} » : ${input.description} Sans fil : ${String(input.default).replace('-', '−')}.`));
+    }
+  }
+  return {
+    title: 'Méthode',
+    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : target.sort === 'window' ? 'La fenêtre du programme'
+      : `${CALL_SORTS.find(([sort]) => sort === target.sort)[1]} « ${said.title} »`,
+    description: 'Fait faire quelque chose à un élément de l\'IHM, ou à la fenêtre, pendant que le programme tourne. Sans fil entre eux, les nœuds s\'exécutent de gauche à droite.',
     fields,
   };
 }
@@ -1419,6 +1455,11 @@ function renderNode(root, doc, node) {
   } else if (node.type === 'ihmprop') {
     // « Propriétés » d'un élément de l'IHM (format 47) : ce que le nœud vise, puis une rangée par réglage.
     const sheet = ihmPropSheet(doc, node);
+    ({ title, kind, description } = sheet);
+    fields.push(...sheet.fields);
+  } else if (node.type === 'ihmcall') {
+    // « Méthode » d'un élément de l'IHM (format 52) : ce que le nœud vise, puis ce qu'il lui fait faire.
+    const sheet = ihmCallSheet(doc, node);
     ({ title, kind, description } = sheet);
     fields.push(...sheet.fields);
   } else if (isClassNode(node)) {

@@ -221,6 +221,19 @@ Json livesJson(const std::vector<std::pair<bool, bool>>& lives)
     }
     return out;
 }
+
+// Ce que chaque cible d'un nœud de l'IHM offre : { cible : [sortes, ou méthodes] }. Une cible qui n'offre rien n'y est pas.
+Json offeredJson(const std::map<std::string, std::vector<std::string>>& offered)
+{
+    Json out = Json::object();
+    for (const auto& kv : offered) {
+        if (kv.second.empty()) continue;
+        Json list = Json::array();
+        for (const std::string& one : kv.second) list.push(Json(one));
+        out.set(kv.first, list);
+    }
+    return out;
+}
 }  // namespace
 
 Json ProjectAnalysis::toJson() const
@@ -395,19 +408,16 @@ Json ProjectAnalysis::toJson() const
         if (!va.conditions.empty()) vj.set("conditions", conditions);
         if (!va.macroLive.empty()) vj.set("macroLive", livesJson(va.macroLive));
         // Ce que les IHM montrent de ses variables et de ses décors (format 47) : les sortes de leurs éléments, d'où
-        // l'éditeur tire les réglages qu'un nœud « Propriétés » offre.
+        // l'éditeur tire les réglages qu'un nœud « Propriétés » offre ; et leurs méthodes, qu'offre un nœud « Méthode »
+        // (format 52).
         if (!va.ihmVars.empty() || !va.ihmDecors.empty()) {
-            Json shownVars = Json::object();
-            for (const auto& sk : va.ihmVars) {
-                Json kinds = Json::array();
-                for (const std::string& kind : sk.second) kinds.push(Json(kind));
-                shownVars.set(sk.first, kinds);
-            }
+            const Json shownVars = offeredJson(va.ihmVars);
             Json decors = Json::object();
             for (const auto& dk : va.ihmDecors) decors.set(dk.first, Json(dk.second));
             Json ij = Json::object();
             ij.set("vars", shownVars);
             ij.set("decors", decors);
+            ij.set("methods", offeredJson(va.ihmMethods));
             vj.set("ihm", ij);
         }
         visJson.set(kv.first, vj);
@@ -438,12 +448,7 @@ Json ProjectAnalysis::toJson() const
     out.set("globals", globalsJson);
     // De même pour les variables globales, et les éléments de la vue web dessinée du projet (format 47).
     if (!ihmGlobals.empty() || !ihmElements.empty()) {
-        Json shownGlobals = Json::object();
-        for (const auto& sk : ihmGlobals) {
-            Json kinds = Json::array();
-            for (const std::string& kind : sk.second) kinds.push(Json(kind));
-            shownGlobals.set(sk.first, kinds);
-        }
+        const Json shownGlobals = offeredJson(ihmGlobals);
         Json elements = Json::array();
         for (const IhmNamed& e : ihmElements) {
             Json ej = Json::object();
@@ -461,6 +466,7 @@ Json ProjectAnalysis::toJson() const
         Json ij = Json::object();
         ij.set("globals", shownGlobals);
         ij.set("elements", elements);
+        ij.set("methods", offeredJson(ihmMethods));
         out.set("ihm", ij);
     }
     // Les types du projet (0.38) : le nom C++ de chaque struct et de chacun de ses membres, par nom de type et
@@ -3054,6 +3060,8 @@ private:
             describeObjProp(vi, info);
         } else if (n.type == kNodeIhmProp) {
             describeIhmProp(vi, info);
+        } else if (n.type == kNodeIhmCall) {
+            describeIhmCall(vi, info);
         } else if (n.type == kNodeParent) {
             describeParent(vi, info);
         } else if (n.type == kNodeEnum || n.type == kNodeToEnum) {
@@ -3533,6 +3541,60 @@ private:
         info.outputs = b->outputs;
     }
 
+    // Les nœuds de l'IHM : « Propriétés » et « Méthode » d'un élément, plus bas. Chacun est décrit par un bloc fait pour lui.
+    static std::shared_ptr<BlockDef> ihmBlock(NodeInfo& info)
+    {
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        b->category = "IHM";
+        b->id = info.node->type;
+        return b;
+    }
+
+    static bool ihmAims(const Node& n)
+    {
+        const char* const sorts[] = {kIhmPropVar, kIhmPropGlobal, kIhmPropElement, kIhmPropDecor};
+        return std::any_of(std::begin(sorts), std::end(sorts), [&](const char* sort) { return !n.props[sort].asString().empty(); });
+    }
+
+    // L'élément que vise un tel nœud, comme son nom le dit après « Propriétés » (« de « pas » », « du décor « Titre » »).
+    // Une cible qui n'existe pas, ou plus, est une erreur du nœud.
+    std::string ihmTarget(const Vi& vi, const Node& n)
+    {
+        const std::string var = n.props[kIhmPropVar].asString();
+        const std::string global = n.props[kIhmPropGlobal].asString();
+        const std::string element = n.props[kIhmPropElement].asString();
+        const std::string decor = n.props[kIhmPropDecor].asString();
+        const std::string choose = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le.";
+        if (!var.empty()) {
+            if (const Variable* v = vi.findVariable(var)) return " de « " + v->name + " »";
+            error(vi.name, n.id, "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« " + var + " »)." + choose);
+        } else if (!global.empty()) {
+            const auto g = std::find_if(project_.globals.begin(), project_.globals.end(), [&](const Variable& x) { return x.id == global; });
+            if (g != project_.globals.end()) return " de « " + g->name + " »";
+            error(vi.name, n.id, "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« " + global + " »)." + choose);
+        } else if (!element.empty()) {
+            // Le projet a une vue dessinée : elle a cet élément, ou le nœud est en erreur. Sans vue dessinée, le nœud ne fait
+            // rien, et checkIhmProps le dit.
+            if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
+                std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == element; }))
+                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément « " + element + " »." + choose +
+                                         " Ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
+            return " de l'élément « " + element + " »";
+        } else if (!decor.empty()) {
+            const auto d = std::find_if(vi.panel.begin(), vi.panel.end(), [&](const PanelItem& item) { return item.var.empty() && item.global.empty() && item.id == decor; });
+            if (d != vi.panel.end()) return " du décor « " + faceDecorSaid(vi, decor) + " »";
+            error(vi.name, n.id, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + choose);
+        } else {
+            error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "
+                                 "de la vue web, un décor de la face-avant" + std::string(n.type == kNodeIhmCall ? ", la fenêtre." : "."));
+        }
+        return std::string();
+    }
+
     // Le nœud « Propriétés » d'un élément de l'IHM (format 47), à la façon du nœud de propriétés d'un contrôle de LabVIEW.
     // Sa cible, l'une de quatre : une variable du VI (« var ») ou une variable globale du projet (« global ») — tous les
     // éléments qui la montrent —, un élément de la vue web dessinée du projet par son nom (« element »), un décor de la
@@ -3548,45 +3610,8 @@ private:
     void describeIhmProp(const Vi& vi, NodeInfo& info)
     {
         const Node& n = *info.node;
-        auto b = std::make_shared<BlockDef>();
-        info.kind = NodeKind::Block;
-        info.own = b;
-        info.block = b.get();
-        b->library = "core";
-        b->category = "IHM";
-        b->id = n.type;
-        b->name = "Propriétés";
-        const std::string var = n.props[kIhmPropVar].asString();
-        const std::string global = n.props[kIhmPropGlobal].asString();
-        const std::string element = n.props[kIhmPropElement].asString();
-        const std::string decor = n.props[kIhmPropDecor].asString();
-        const std::string choose = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le.";
-        if (!var.empty()) {
-            if (const Variable* v = vi.findVariable(var)) b->name += " de « " + v->name + " »";
-            else error(vi.name, n.id, "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« " + var + " »)." + choose);
-        } else if (!global.empty()) {
-            const auto g = std::find_if(project_.globals.begin(), project_.globals.end(), [&](const Variable& x) { return x.id == global; });
-            if (g != project_.globals.end()) b->name += " de « " + g->name + " »";
-            else error(vi.name, n.id, "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« " + global + " »)." + choose);
-        } else if (!element.empty()) {
-            b->name += " de l'élément « " + element + " »";
-            // Le projet a une vue dessinée : elle a cet élément, ou le nœud est en erreur. Sans vue dessinée, le nœud ne fait
-            // rien, et checkIhmProps le dit.
-            if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
-                std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == element; }))
-                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément « " + element + " »." + choose +
-                                         " Ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
-        } else if (!decor.empty()) {
-            const auto d = std::find_if(vi.panel.begin(), vi.panel.end(), [&](const PanelItem& item) { return item.var.empty() && item.global.empty() && item.id == decor; });
-            if (d != vi.panel.end()) {
-                b->name += " du décor « " + faceDecorSaid(vi, decor) + " »";
-            } else {
-                error(vi.name, n.id, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + choose);
-            }
-        } else {
-            error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "
-                                 "de la vue web, un décor de la face-avant.");
-        }
+        const std::shared_ptr<BlockDef> b = ihmBlock(info);
+        b->name = "Propriétés" + ihmTarget(vi, n);
         std::set<std::string> seen;
         for (const Json& item : n.props["items"].items()) {
             const std::string s = item.asString();
@@ -3615,10 +3640,43 @@ private:
             }
         }
         // Sans cible, il n'y a pas encore de réglage à choisir : une faute suffit.
-        const bool aims = !var.empty() || !global.empty() || !element.empty() || !decor.empty();
-        if (aims && n.props["items"].size() == 0) error(vi.name, n.id, "Ce nœud ne montre aucun réglage : choisissez-en un dans sa fiche.");
+        if (ihmAims(n) && n.props["items"].size() == 0) error(vi.name, n.id, "Ce nœud ne montre aucun réglage : choisissez-en un dans sa fiche.");
         info.inputs = b->inputs;
         info.outputs = b->outputs;
+    }
+
+    // Le nœud « Méthode » d'un élément de l'IHM (format 52), à la façon de l'Invoke Node d'un contrôle de LabVIEW : il fait
+    // faire quelque chose à ce qu'il vise, l'une des quatre cibles de « Propriétés » ou la fenêtre du programme (« window »).
+    // La méthode (« method ») est l'une de celles de la table des éléments (ihmMethod, view.h) ; ses entrées sont les
+    // broches du nœud, chacune avec une valeur d'office. Il n'a pas de sortie, ni de broche d'ordre. Ici, ce qui le met en
+    // erreur ; ce qu'aucune IHM ne montre et la méthode qu'aucun élément visé n'a sont des avertissements (checkIhmProps).
+    void describeIhmCall(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const std::shared_ptr<BlockDef> b = ihmBlock(info);
+        const bool window = n.props[kIhmCallWindow].asBool(false);
+        const std::string of = window ? std::string(" de la fenêtre") : ihmTarget(vi, n);
+        const std::string id = n.props[kIhmCallMethod].asString();
+        const std::string choose = " Choisissez une autre méthode dans sa fiche, ou une autre cible.";
+        IhmMethod method;
+        const bool known = ihmMethod(id, method);
+        b->name = "Méthode" + (known ? " « " + method.name + " »" : std::string()) + of;
+        if (!known) {
+            // Sans cible, il n'y a pas encore de méthode à choisir : une faute suffit.
+            if (!id.empty()) error(vi.name, n.id, "Ce nœud appelle une méthode que les éléments d'une IHM n'ont pas (« " + id + " »)." + choose);
+            else if (window || ihmAims(n)) error(vi.name, n.id, "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche.");
+        } else if (window && !ihmForWindow(method)) {
+            error(vi.name, n.id, "« " + method.name + " » est une méthode d'un élément de l'IHM, et ce nœud vise la fenêtre." + choose);
+        } else if (!window && ihmAims(n) && !ihmForElements(method)) {
+            error(vi.name, n.id, "« " + method.name + " » est une méthode de la fenêtre, et ce nœud vise un élément de l'IHM." + choose);
+        }
+        for (const IhmMethod::Input& input : method.inputs) {
+            PinDef p = makePin(input.id, input.name, input.type);
+            p.hasDefault = true;
+            p.def = input.init;
+            b->inputs.push_back(p);
+        }
+        info.inputs = b->inputs;
     }
 
     // Les nœuds d'une classe du projet (0.41), chacun décrit par un bloc fait pour lui ; le générateur les écrit à sa

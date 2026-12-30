@@ -1,0 +1,120 @@
+{
+  "format": 52,
+  "description": "Un banc d'essai et son carnet, dont le diagramme commande les éléments : une remarque tapée part au carnet, qui défile jusqu'à elle ; le champ se vide et garde le clavier. « Nouvel essai » efface le graphe et remet le réglage à sa valeur initiale.\nChaque fois, c'est un nœud « Méthode » : il fait faire quelque chose à l'élément qu'il vise, ou à la fenêtre. Sa face-avant (Ctrl+E) est l'IHM du programme : F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "remarque", "type": "string", "scope": "in", "default": ""},
+    {"id": "v2", "name": "amplitude", "type": "f64", "scope": "in", "default": 1},
+    {"id": "v3", "name": "nouvel essai", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "revenir devant", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v6", "name": "mesure", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v7", "name": "carnet", "type": "string", "scope": "out", "default": ""},
+    {"id": "v8", "name": "attente", "type": "i32", "scope": "local", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 360, "h": 390, "text": "L'essai"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 400, "y": 20, "w": 260, "h": 390, "text": "Le carnet"},
+    {"var": "v6", "x": 40, "y": 46, "w": 320, "h": 230, "style": "chart", "history": 200, "yMin": -3, "yMax": 3},
+    {"var": "v2", "x": 40, "y": 290, "w": 320, "style": "slider", "min": 0, "max": 3, "step": 0.1, "digits": 1, "unit": "V"},
+    {"var": "v3", "x": 40, "y": 360, "w": 320, "style": "button", "action": "latch-release", "text": "Nouvel essai"},
+    {"var": "v1", "x": 420, "y": 46, "w": 220, "label": "remarque, puis Entrée"},
+    {"var": "v7", "x": 420, "y": 116, "w": 220, "h": 176, "lines": 8},
+    {"var": "v4", "x": 420, "y": 306, "w": 220, "style": "button", "action": "latch-release", "text": "Revenir devant dans 3 s"},
+    {"var": "v5", "x": 420, "y": 360, "w": 220, "style": "button", "action": "latch-release", "text": "Quitter"}
+  ], "ihm": {"on": true, "title": "Un essai et son carnet", "zone": {"x": 10, "y": 10, "w": 660, "h": 410}, "end": "close", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "c0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Un nœud « Méthode » fait faire quelque chose à un élément : il porte la couleur de ce qu'il vise, et n'a rien à rendre."}},
+      {"id": "c1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Les flèches de la légende montrent les six cadres de la structure ; ses propriétés disent ce que chacun attend."}},
+      {"id": "L", "type": "while", "x": 40, "y": 80, "w": 920, "h": 440, "tunnels": [], "frames": [
+        {"nodes": [
+          {"id": "d", "type": "const.i32", "x": 30, "y": 60, "props": {"value": 50}},
+          {"id": "E", "type": "event", "x": 130, "y": 40, "w": 700, "h": 340, "tunnels": [{"id": "t1", "kind": "out", "y": 60}, {"id": "t2", "kind": "in", "y": 140}], "frames": [
+            {"values": [{"event": "value", "var": "v1"}], "nodes": [
+              {"id": "a0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Une remarque tapée s'ajoute au carnet, qui défile jusqu'à elle ; le champ se vide et garde le clavier."}},
+              {"id": "a1", "type": "var", "x": 80, "y": 70, "props": {"var": "v7", "access": "read"}},
+              {"id": "a2", "type": "str.newline", "x": 150, "y": 170},
+              {"id": "a3", "type": "str.concat", "x": 220, "y": 70, "props": {"repeat": 2}},
+              {"id": "a4", "type": "var", "x": 400, "y": 90, "props": {"var": "v7", "access": "write"}},
+              {"id": "M1", "type": "ihmcall", "x": 540, "y": 80, "props": {"var": "v7", "method": "scroll"}},
+              {"id": "M2", "type": "ihmcall", "x": 400, "y": 190, "props": {"var": "v1", "method": "reset"}},
+              {"id": "M3", "type": "ihmcall", "x": 540, "y": 260, "props": {"var": "v1", "method": "focus"}}
+            ], "wires": [
+              {"id": "w10", "from": ["a1", "out"], "to": ["a3", "a"]},
+              {"id": "w11", "from": ["E", "value"], "to": ["a3", "b"]},
+              {"id": "w12", "from": ["a2", "out"], "to": ["a3", "b2"]},
+              {"id": "w13", "from": ["a3", "out"], "to": ["a4", "in"]}
+            ]},
+            {"values": [{"event": "value", "var": "v3"}], "nodes": [
+              {"id": "n0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Nouvel essai » : le graphe repart de rien, et l'amplitude reprend sa valeur initiale."}},
+              {"id": "M4", "type": "ihmcall", "x": 220, "y": 90, "props": {"var": "v6", "method": "clear"}},
+              {"id": "M5", "type": "ihmcall", "x": 220, "y": 180, "props": {"var": "v2", "method": "reset"}}
+            ], "wires": []},
+            {"values": [{"event": "value", "var": "v4"}], "nodes": [
+              {"id": "r0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Revenir devant dans 3 s » : soixante tours de 50 ms. Mettez une autre fenêtre devant celle-ci."}},
+              {"id": "r1", "type": "const.i32", "x": 220, "y": 90, "props": {"value": 60}},
+              {"id": "r2", "type": "var", "x": 340, "y": 90, "props": {"var": "v8", "access": "write"}}
+            ], "wires": [
+              {"id": "w20", "from": ["r1", "out"], "to": ["r2", "in"]}
+            ]},
+            {"values": [{"event": "value", "var": "v5"}], "nodes": [
+              {"id": "q0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Quitter » ferme la fenêtre, comme sa croix : la suite est dans le cadre « fenêtre fermée »."}},
+              {"id": "M6", "type": "ihmcall", "x": 220, "y": 90, "props": {"window": true, "method": "close"}}
+            ], "wires": []},
+            {"values": [{"event": "closed"}], "nodes": [
+              {"id": "f0", "type": "comment", "x": 70, "y": 16, "props": {"text": "La fenêtre fermée, par la croix ou par « Quitter » : la boucle finit."}},
+              {"id": "f1", "type": "const.bool", "x": 560, "y": 50, "props": {"value": true}}
+            ], "wires": [
+              {"id": "w30", "from": ["f1", "out"], "to": ["E", "t1"]}
+            ]},
+            {"values": [{"event": "timeout"}], "nodes": [
+              {"id": "m0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Vingt fois par seconde, une mesure ; et, si on l'a demandé, l'attente avant de revenir devant."}},
+              {"id": "m1", "type": "num.to_f64", "x": 80, "y": 60},
+              {"id": "m2", "type": "const.f64", "x": 80, "y": 120, "props": {"value": 0.1}},
+              {"id": "m3", "type": "num.mul", "x": 180, "y": 70},
+              {"id": "m4", "type": "num.sin", "x": 270, "y": 70},
+              {"id": "m5", "type": "var", "x": 250, "y": 130, "props": {"var": "v2", "access": "read"}},
+              {"id": "m6", "type": "num.mul", "x": 380, "y": 80},
+              {"id": "m7", "type": "var", "x": 480, "y": 90, "props": {"var": "v6", "access": "write"}},
+              {"id": "m8", "type": "var", "x": 80, "y": 200, "props": {"var": "v8", "access": "read"}},
+              {"id": "K", "type": "case", "x": 250, "y": 180, "w": 380, "h": 130, "props": {"shown": 0}, "tunnels": [], "frames": [
+                {"values": [], "default": true, "nodes": [
+                  {"id": "k1", "type": "var", "x": 40, "y": 50, "props": {"var": "v8", "access": "read"}},
+                  {"id": "k2", "type": "num.dec", "x": 170, "y": 40},
+                  {"id": "k3", "type": "var", "x": 250, "y": 50, "props": {"var": "v8", "access": "write"}}
+                ], "wires": [
+                  {"id": "w40", "from": ["k1", "out"], "to": ["k2", "x"]},
+                  {"id": "w41", "from": ["k2", "out"], "to": ["k3", "in"]}
+                ]},
+                {"values": [1], "nodes": [
+                  {"id": "M7", "type": "ihmcall", "x": 40, "y": 40, "props": {"window": true, "method": "front"}},
+                  {"id": "k4", "type": "const.i32", "x": 190, "y": 50, "props": {"value": 0}},
+                  {"id": "k5", "type": "var", "x": 250, "y": 50, "props": {"var": "v8", "access": "write"}}
+                ], "wires": [
+                  {"id": "w42", "from": ["k4", "out"], "to": ["k5", "in"]}
+                ]},
+                {"values": [0], "nodes": [
+                  {"id": "k0", "type": "comment", "x": 40, "y": 40, "props": {"text": "Rien n'a été demandé."}}
+                ], "wires": []}
+              ]}
+            ], "wires": [
+              {"id": "w50", "from": ["E", "t2"], "to": ["m1", "x"]},
+              {"id": "w51", "from": ["m1", "out"], "to": ["m3", "x"]},
+              {"id": "w52", "from": ["m2", "out"], "to": ["m3", "y"]},
+              {"id": "w53", "from": ["m3", "out"], "to": ["m4", "x"]},
+              {"id": "w54", "from": ["m4", "out"], "to": ["m6", "x"]},
+              {"id": "w55", "from": ["m5", "out"], "to": ["m6", "y"]},
+              {"id": "w56", "from": ["m6", "out"], "to": ["m7", "in"]},
+              {"id": "w57", "from": ["m8", "out"], "to": ["K", "sel"]}
+            ]}
+          ]}
+        ], "wires": [
+          {"id": "w1", "from": ["d", "out"], "to": ["E", "timeout"]},
+          {"id": "w2", "from": ["E", "t1"], "to": ["L", "stop"]},
+          {"id": "w3", "from": ["L", "i"], "to": ["E", "t2"]}
+        ]}
+      ]}
+    ],
+    "wires": []
+  }
+}

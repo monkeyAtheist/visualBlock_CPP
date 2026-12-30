@@ -1681,6 +1681,17 @@ bool ihmKey(const std::string& id, IhmKey& out)
     return true;
 }
 
+namespace {
+
+// L'élément prend-il le clavier, lui ou ce qu'il contient ? Une commande, toujours ; un indicateur, un décor, si la table le
+// dit (« focus ») : une liste qui défile, un graphe et sa légende, un panneau.
+bool typesInto(const IhmElement& e)
+{
+    return e.control || kindLine(e.kind)["focus"].asBool(false);
+}
+
+}  // namespace
+
 std::vector<std::string> ihmKeys(const std::string& kind)
 {
     std::vector<std::string> keys;
@@ -1711,6 +1722,92 @@ Json ihmDesigned(const IhmElement& element, const IhmKey& key)
     return Json();
 }
 
+bool ihmMethod(const std::string& id, IhmMethod& out)
+{
+    const Json& line = elementTable().json["methods"][id];
+    if (!line.isObject()) return false;
+    IhmMethod method;
+    method.id = id;
+    method.name = line["name"].asString(id);
+    for (const Json& of : line["of"].items()) method.of.push_back(of.asString());
+    for (const Json::Member& m : line["inputs"].members()) {
+        IhmMethod::Input input;
+        input.id = m.first;
+        input.name = m.second["name"].asString(m.first);
+        const std::string type = m.second["type"].asString();
+        input.type = type == "int" ? Type(Type::I32) : type == "number" ? Type(Type::F64) : type == "bool" ? Type(Type::Bool) : Type(Type::String);
+        input.init = m.second["default"];
+        method.inputs.push_back(std::move(input));
+    }
+    out = std::move(method);
+    return true;
+}
+
+std::vector<std::string> ihmMethods()
+{
+    std::vector<std::string> ids;
+    for (const Json::Member& m : elementTable().json["methods"].members()) ids.push_back(m.first);
+    return ids;
+}
+
+bool ihmForWindow(const IhmMethod& method)
+{
+    return among(method.of, "window");
+}
+
+bool ihmForElements(const IhmMethod& method)
+{
+    return std::any_of(method.of.begin(), method.of.end(), [](const std::string& of) { return of != "window"; });
+}
+
+bool ihmDoes(const IhmElement& element, const IhmMethod& method)
+{
+    return std::any_of(method.of.begin(), method.of.end(), [&](const std::string& of) {
+        if (of == "keyboard") return typesInto(element);
+        if (of == "value") return !element.shown.empty() || holdsItems(element.kind);
+        return of == element.kind;
+    });
+}
+
+std::vector<const IhmElement*> ihmTargets(const Node& n, const IhmShown& shown, bool root)
+{
+    std::vector<const IhmElement*> aimed;
+    const auto several = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id) {
+        if (const auto it = where.find(id); it != where.end())
+            for (const IhmElement& e : it->second) aimed.push_back(&e);
+    };
+    const auto single = [&](const std::map<std::string, IhmElement>& where, const std::string& id) {
+        if (const auto it = where.find(id); it != where.end()) aimed.push_back(&it->second);
+    };
+    // Une seule cible (normalizeIhmTarget, model.cpp) : les autres clés sont vides, et rien ne s'appelle ainsi.
+    if (root) several(shown.vars, n.props[kIhmPropVar].asString());
+    several(shown.globals, n.props[kIhmPropGlobal].asString());
+    single(shown.elements, n.props[kIhmPropElement].asString());
+    if (root) single(shown.decors, n.props[kIhmPropDecor].asString());
+    return aimed;
+}
+
+std::vector<std::string> ihmTouched(const Node& n, const IhmShown& shown, bool root)
+{
+    std::vector<std::string> ids;
+    const std::string id = n.props[kIhmCallMethod].asString();
+    const bool traced = id == "clear";
+    IhmMethod method;
+    if (!(traced || id == "reset") || !ihmMethod(id, method)) return ids;
+    const auto add = [&](const std::vector<std::string>& more) {
+        for (const std::string& one : more)
+            if (!among(ids, one)) ids.push_back(one);
+    };
+    if (n.props[kIhmCallWindow].asBool(false)) add(shown.commands);
+    for (const IhmElement* e : ihmTargets(n, shown, root)) {
+        if (!ihmDoes(*e, method)) continue;
+        if (traced) add(e->shown);
+        else if (e->shown.empty()) add(e->holds);
+        else add({e->shown.front()});
+    }
+    return ids;
+}
+
 std::string faceDecorSaid(const Vi& vi, const std::string& id)
 {
     for (const PanelItem& item : vi.panel) {
@@ -1718,6 +1815,26 @@ std::string faceDecorSaid(const Vi& vi, const std::string& id)
     }
     return id;
 }
+
+namespace {
+
+// L'élément que décrit « data » montre cette commande : elle compte parmi celles de la fenêtre, et de chaque conteneur qui
+// tient l'élément, du plus proche au plus lointain. holders : les décors, par identifiant. La variable qui dit l'onglet ou
+// l'écran montrés, l'article choisi dans une barre de menus n'en sont pas, à moins qu'un élément la montre : ce ne sont pas
+// des valeurs qu'on règle, et remettre les réglages à leur valeur initiale ne fait pas changer d'onglet.
+void holdCommand(IhmShown& shown, std::map<std::string, IhmElement>& holders, const std::string& id, const Json& data)
+{
+    if (!among(shown.commands, id)) shown.commands.push_back(id);
+    std::string in = data["in"].asString();
+    for (int depth = 0; !in.empty() && depth < 100; ++depth) {
+        const auto holder = holders.find(in);
+        if (holder == holders.end()) break;
+        if (!among(holder->second.holds, id)) holder->second.holds.push_back(id);
+        in = holder->second.data["in"].asString();
+    }
+}
+
+}  // namespace
 
 IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
 {
@@ -1727,46 +1844,60 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
     if (found == project.vis.end() || analysed == analysis.vis.end()) return out;
     const Vi& vi = found->second;
     const ViAnalysis& va = analysed->second;
+    const LiveGlobals globals = vi.hasPanelGlobals() ? faceGlobals(project, analysis, viName).bound : LiveGlobals();
     // La forme d'un élément : celle qu'il demande (« style ») si elle convient à sa variable, sinon celle d'office — comme
     // l'éditeur (styleOf, web/js/elements.js).
-    const auto element = [&](Type type, bool control, const PanelItem* item, IhmElement& e) {
+    const auto element = [&](const std::string& id, Type type, bool control, const PanelItem* item, IhmElement& e) {
         const std::vector<std::string> forms = viewForms(type, control, analysis);
         if (forms.empty()) return false;
         const std::string wanted = item ? item->data["style"].asString() : std::string();
         e.kind = among(forms, wanted) ? wanted : forms.front();
         e.data = item ? item->data : Json::object();
         e.control = control;
+        e.type = type;
+        e.shown.push_back(id);
+        if (e.kind == "chart")
+            for (const Json& more : e.data["more"].items())
+                if (const std::string other = more.asString(); (va.vars.count(other) || globals.count(other)) && !among(e.shown, other)) e.shown.push_back(other);
         return true;
     };
     const auto hidden = [](const PanelItem* item) { return item && item->data["hidden"].asBool(false); };
     for (const auto& kv : faceBindings(vi, va)) {
         const PanelItem* item = vi.panelItem(kv.first);
         IhmElement e;
-        if (!hidden(item) && element(va.vars.at(kv.first).type, kv.second, item, e)) out.vars[kv.first].push_back(std::move(e));
+        if (!hidden(item) && element(kv.first, va.vars.at(kv.first).type, kv.second, item, e)) out.vars[kv.first].push_back(std::move(e));
     }
-    const LiveGlobals globals = vi.hasPanelGlobals() ? faceGlobals(project, analysis, viName).bound : LiveGlobals();
     for (const PanelItem& item : vi.panel) {
         if (hidden(&item)) continue;
         if (!item.global.empty()) {
             const auto bound = globals.find(item.global);
             IhmElement e;
-            if (bound != globals.end() && !out.globals.count(item.global) && element(analysis.globals.at(item.global).type, bound->second, &item, e))
+            if (bound != globals.end() && !out.globals.count(item.global) && element(item.global, analysis.globals.at(item.global).type, bound->second, &item, e))
                 out.globals[item.global].push_back(std::move(e));
         } else if (item.var.empty() && !item.id.empty()) {
-            out.decors[item.id] = IhmElement{faceDecorKind(item), item.data};
+            IhmElement e;
+            e.kind = faceDecorKind(item);
+            e.data = item.data;
+            out.decors[item.id] = std::move(e);
         }
     }
+    for (const auto* where : {&out.vars, &out.globals})
+        for (const auto& kv : *where)
+            if (kv.second.front().control) holdCommand(out, out.decors, kv.first, kv.second.front().data);
     return out;
 }
 
 IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links)
 {
     IhmShown out;
-    if (!project.hasView() || !project.view.drawn()) return out;
+    if (!project.hasView()) return out;
     const auto main = analysis.vis.find(project.mainVi);
     for (const ViewItem& item : project.view.items) {
+        if (!project.view.drawn()) break;
         if (item.id.empty() || !kindLine(item.kind).isObject()) continue;
-        IhmElement e{item.kind, item.data};
+        IhmElement e;
+        e.kind = item.kind;
+        e.data = item.data;
         const auto shown = links.shown.find(item.id);
         if (shown == links.shown.end()) {
             out.elements[item.id] = std::move(e);
@@ -1785,9 +1916,22 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
         const std::vector<std::string> forms = viewForms(type, role->second, analysis);
         if (!forms.empty() && !among(forms, e.kind)) e.kind = forms.front();
         e.control = role->second;
+        e.type = type;
+        e.shown.push_back(shown->second);
+        if (const auto more = links.more.find(item.id); e.kind == "chart" && more != links.more.end()) e.shown.insert(e.shown.end(), more->second.begin(), more->second.end());
         out.elements[item.id] = e;
         (local ? out.vars : out.globals)[shown->second].push_back(std::move(e));
     }
+    for (const ViewItem& item : project.view.items)
+        if (const auto e = out.elements.find(item.id); e != out.elements.end() && e->second.control) holdCommand(out, out.elements, e->second.shown.front(), item.data);
+    if (project.view.drawn()) return out;
+    // Une page de l'utilisateur ne dit pas ce qu'elle montre : toutes les commandes liées sont à la fenêtre.
+    std::vector<std::string> moves{links.screen};
+    for (const auto* where : {&links.paged, &links.picked})
+        for (const auto& kv : *where) moves.push_back(kv.second);
+    for (const auto* where : {&links.bound, &links.globals})
+        for (const auto& kv : *where)
+            if (kv.second && !among(out.commands, kv.first) && !among(moves, kv.first)) out.commands.push_back(kv.first);
     return out;
 }
 
@@ -1799,6 +1943,24 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
         for (const IhmElement& e : list)
             if (!among(kinds, e.kind)) kinds.push_back(e.kind);
     };
+    std::vector<IhmMethod> methods(1);
+    for (const std::string& id : ihmMethods())
+        if (ihmMethod(id, methods.back())) methods.emplace_back();
+    methods.pop_back();
+    // Dans l'ordre de la table, quelle que soit l'IHM qui montre l'élément.
+    const auto doneBy = [&](const std::vector<IhmElement>& list, std::vector<std::string>& ids) {
+        std::vector<std::string> all;
+        for (const IhmMethod& method : methods)
+            if (among(ids, method.id) || std::any_of(list.begin(), list.end(), [&](const IhmElement& e) { return ihmDoes(e, method); })) all.push_back(method.id);
+        ids = std::move(all);
+    };
+    using Offered = std::map<std::string, std::vector<std::string>>;
+    const auto offer = [&](const std::map<std::string, std::vector<IhmElement>>& shown, Offered& kinds, Offered& does) {
+        for (const auto& kv : shown) {
+            kindsOf(kv.second, kinds[kv.first]);
+            doneBy(kv.second, does[kv.first]);
+        }
+    };
     std::map<std::string, IhmShown> faces;
     for (const auto& kv : project.vis) {
         const auto analysed = result.vis.find(kv.first);
@@ -1806,29 +1968,32 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
         ViAnalysis& va = analysed->second;
         IhmShown& face = faces[kv.first];
         face = faceShown(project, result, kv.first);
-        for (const auto& shown : face.vars) kindsOf(shown.second, va.ihmVars[shown.first]);
-        if (kv.first == project.mainVi)
-            for (const auto& shown : view.vars) kindsOf(shown.second, va.ihmVars[shown.first]);
-        for (const auto& decor : face.decors) va.ihmDecors[decor.first] = decor.second.kind;
-        for (const auto& shown : face.globals) kindsOf(shown.second, result.ihmGlobals[shown.first]);
+        offer(face.vars, va.ihmVars, va.ihmMethods);
+        if (kv.first == project.mainVi) offer(view.vars, va.ihmVars, va.ihmMethods);
+        for (const auto& decor : face.decors) {
+            va.ihmDecors[decor.first] = decor.second.kind;
+            doneBy({decor.second}, va.ihmMethods["#" + decor.first]);
+        }
+        offer(face.globals, result.ihmGlobals, result.ihmMethods);
     }
-    for (const auto& shown : view.globals) kindsOf(shown.second, result.ihmGlobals[shown.first]);
+    offer(view.globals, result.ihmGlobals, result.ihmMethods);
     if (links) {
         for (const ViewItem& item : project.view.items) {
             const auto e = view.elements.find(item.id);
             if (e == view.elements.end()) continue;
             const auto shown = links->shown.find(item.id);
             result.ihmElements.push_back({item.id, e->second.kind, shown == links->shown.end() ? std::string() : shown->second, {}});
+            doneBy({e->second}, result.ihmMethods["#" + item.id]);
         }
     }
 
-    // Les nœuds : ce qu'aucune IHM ne montre, le réglage qu'aucun des éléments visés n'a. Ce qui met un nœud en erreur
-    // — une cible qui n'existe plus, un réglage inconnu — est dit par l'analyse de son VI (describeIhmProp, analysis.cpp).
-    const std::string nothing = " Ce nœud ne change rien, et ses lectures rendent le réglage absent.";
+    // Les nœuds « Propriétés » et « Méthode » : ce qu'aucune IHM ne montre, le réglage qu'aucun des éléments visés n'a, la
+    // méthode qu'aucun ne connaît. Ce qui met un nœud en erreur — une cible qui n'existe plus, un réglage inconnu — est dit
+    // par l'analyse de son VI (describeIhmProp et describeIhmCall, analysis.cpp).
     const bool desk = links && project.view.drawn() && viewDesktop(project.view);
     for (const auto& kv : project.vis) {
         const Vi& vi = kv.second;
-        if (!vi.hasIhmProperties() || !result.vis.count(kv.first)) continue;
+        if (!(vi.hasIhmProperties() || vi.hasIhmMethods()) || !result.vis.count(kv.first)) continue;
         const bool main = kv.first == project.mainVi;
         const auto warn = [&](const Node& n, const std::string& message) {
             Diagnostic d;
@@ -1839,7 +2004,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             result.diagnostics.push_back(d);
         };
         forEachNode(vi.diagram, [&](const Node& n) {
-            if (n.type != kNodeIhmProp) return;
+            const bool call = n.type == kNodeIhmCall;
+            if (n.type != kNodeIhmProp && !call) return;
+            const std::string nothing = call ? " Ce nœud ne fait rien." : " Ce nœud ne change rien, et ses lectures rendent le réglage absent.";
             std::vector<const IhmElement*> aimed;
             std::vector<std::string> onDesktop;   // les sortes de ceux que montre une fenêtre de bureau
             std::string named;   // la cible, telle qu'on la dit
@@ -1884,8 +2051,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 }
                 // Une vue dessinée qui n'a pas cet élément : l'analyse du VI l'a refusé. Ici, le projet sans vue dessinée.
                 else if (!(links && project.view.drawn()))
-                    warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le "
-                            "réglage absent. Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
+                    warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : " +
+                                (call ? std::string("il ne fait rien.") : std::string("il ne change rien, et ses lectures rendent le réglage absent.")) +
+                                " Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
             } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
                 if (const auto it = faces[kv.first].decors.find(decor); it != faces[kv.first].decors.end()) {
                     aimed.push_back(&it->second);
@@ -1900,6 +2068,21 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             std::vector<std::string> said;
             const bool decor = !n.props[kIhmPropDecor].asString().empty();
             for (const std::string& kind : kinds) said.push_back(decor ? std::string("un décor de face-avant") : viewKindName(kind));
+            if (call) {
+                IhmMethod method;
+                if (!ihmMethod(n.props[kIhmCallMethod].asString(), method) || !ihmForElements(method)) return;
+                std::vector<const IhmElement*> able;
+                for (const IhmElement* e : aimed)
+                    if (ihmDoes(*e, method)) able.push_back(e);
+                IhmKey lines;
+                if (able.empty())
+                    warn(n, "« " + method.name + " » n'est pas une méthode " + of + " (" + join(said, ", ") + ")." + nothing + " Choisissez une autre méthode, ou une autre cible.");
+                // Un texte d'une ligne n'a rien à faire défiler.
+                else if (method.id == "scroll" && ihmKey("lines", lines) &&
+                         std::all_of(able.begin(), able.end(), [&](const IhmElement* e) { return e->kind == "text" && ihmDesigned(*e, lines).asInt(1) <= 1; }))
+                    warn(n, "Ce qui montre " + named + " est un texte d'une ligne : il n'a rien à faire défiler." + nothing + " Donnez-lui plusieurs lignes dans sa fiche.");
+                return;
+            }
             std::set<std::string> seen;
             for (const Json& item : n.props["items"].items()) {
                 const std::string s = item.asString();
@@ -1938,13 +2121,6 @@ namespace {
 bool takesKeys(const std::string& event)
 {
     return event == "key" || event == "focus" || event == "blur";
-}
-
-// L'élément prend-il le clavier, lui ou ce qu'il contient ? Une commande, toujours ; un indicateur, un décor, si la table le
-// dit (« focus ») : une liste qui défile, un graphe et sa légende, un panneau.
-bool typesInto(const IhmElement& e)
-{
-    return e.control || kindLine(e.kind)["focus"].asBool(false);
 }
 
 }  // namespace

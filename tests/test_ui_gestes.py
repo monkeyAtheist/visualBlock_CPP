@@ -373,7 +373,7 @@ def test_un_geste_tient_la_variable(app):  # noqa: F811
     assert panneau_du_vi(srv) == {"niveau": {"onClick": "Noter"}, "stop": {}, "d1": {}, "d2": {}, "autre": {"onKey": "Noter", "onBlur": "Vide"}}, panneau_du_vi(srv)
 
     # Le geste retiré, « autre » n'a plus que son accès et ses VI de rappel ; l'accès de « niveau » supprimé, son clic le garde.
-    for noeud in ("rm", "ra"):
+    for noeud in ("ra", "rm"):                                                                  # « rm » vient d'être cliqué : l'autre d'abord, de même
         page.locator(f'.node[data-id="{noeud}"]').click()
         page.keyboard.press("Delete")
         expect(page.locator(f'.node[data-id="{noeud}"]')).to_have_count(0)

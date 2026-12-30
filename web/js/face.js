@@ -42,7 +42,7 @@ import {
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
   holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
   innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller, pageTeller,
-  faceTargets, decorKey,
+  faceTargets, decorKey, shownOf, obey,
 } from './sheet.js';
 import { listenGestures, pendingPosts } from './gestures.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
@@ -942,6 +942,7 @@ export function stopFace(doc) {
 async function watch(doc) {
   let since = 0;
   let first = true;
+  let held = [];
   const turn = doc.faceRun;
   try {
     for (;;) {
@@ -949,13 +950,14 @@ async function watch(doc) {
       const st = await api.faceState(since);
       if (st.values) {
         since = st.version;
-        apply(doc, st.values, st.version, st.trails);
+        apply(doc, st.values, st.version, st.trails, st.calls);
         if (first && !st.done) {
           flush(doc);   // le programme répond : ce qu'on a réglé pendant sa compilation lui part
           gestures.hear(st.hears);
         }
         first = false;
         setDialog(doc, st.done ? null : st.dialog || null);
+        held = orders(doc, [...held, ...(st.calls || [])], !!st.dialog);
         if (st.done) {
           finish(doc, 'done', st.code);
           return;
@@ -980,8 +982,18 @@ function flush(doc) {
 }
 
 // Ce que l'état du programme (à sa version) dit de la face-avant.
-function apply(doc, values, version, trails = null) {
-  applyState(doc, values, version, trails, liveOf(doc));
+function apply(doc, values, version, trails = null, calls = null) {
+  applyState(doc, values, version, trails, liveOf(doc), calls);
+}
+
+// Ce que le diagramme fait faire à un élément (le nœud « Méthode ») : montrer une de ses lignes, lui donner le clavier — à
+// moins qu'on ne dispose cette face-avant, ou qu'on n'écrive ailleurs dans l'éditeur. asking : une boîte de dialogue du
+// programme attend sa réponse. Rend ce qui l'attend avec elle.
+function orders(doc, calls, asking) {
+  if (shownDoc !== doc || !calls.length) return [];
+  const at = document.activeElement;
+  const busy = doc.faceMode === 'edit' || (at && !sheet.contains(at) && at.matches('input, textarea, select, [contenteditable]'));
+  return obey(busy ? calls.filter((c) => c.do !== 'focus') : calls, (id) => shownOf(id, faceItems(doc), els), asking);
 }
 
 function finish(doc, state, code) {

@@ -128,6 +128,13 @@ extern const char* const kIhmPropVar;      // "var"
 extern const char* const kIhmPropGlobal;   // "global"
 extern const char* const kIhmPropElement;  // "element"
 extern const char* const kIhmPropDecor;    // "decor"
+// « Méthode » d'un élément de l'IHM (format 52), comme l'Invoke Node d'un contrôle de LabVIEW : il fait faire quelque chose à
+// un élément, ou à la fenêtre du programme, pendant qu'il tourne. Sa cible est l'une des quatre de « Propriétés », ou la
+// fenêtre (« window » : vrai). « method » : la méthode, l'une de celles de la table des éléments (« methods »,
+// resources/ihm.elements.json) ; ses entrées sont les broches du nœud.
+extern const char* const kNodeIhmCall;     // "ihmcall"
+extern const char* const kIhmCallWindow;   // "window"
+extern const char* const kIhmCallMethod;   // "method"
 // Le VI de rappel d'un élément de l'IHM (format 50 des VI, format 7 des vues), comme la fonction de rappel d'un contrôle
 // de LabWindows/CVI : la clé « on » d'un élément lié à une commande — sur une face-avant (PanelItem), sur une vue web
 // dessinée (ViewItem, view.h) — nomme un VI du projet, que le programme appelle quand l'utilisateur règle la commande
@@ -567,6 +574,7 @@ struct Vi {
     bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
     bool hasCallbacks() const;      // VI de rappel d'un élément de la face-avant (format 50)
     bool hasGestures() const;       // geste sur un élément : dans une structure d'événements, ou son VI de rappel (format 51)
+    bool hasIhmMethods() const;     // nœud « Méthode » d'un élément de l'IHM (format 52)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

@@ -985,6 +985,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .nt-title { font: 600 12px var(--font); fill: var(--ink); }
 .nt-pin { font: 400 11px var(--font); fill: var(--slate); }
 .nt-pin.end { text-anchor: end; }
+.nt-call { font: 600 11px var(--font); fill: var(--ink); }
 .nt-comment { font: italic 400 12px var(--font); fill: var(--slate); }
 
 .nt-legend { font: 600 11px var(--font); fill: var(--ink-2); letter-spacing: 0.02em; }
@@ -1051,13 +1052,14 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .k-member > .body { fill: var(--member); }
 .k-member > .head { fill: var(--member-head); }
 /* « Propriétés » d'un élément de l'IHM (format 47) : un onglet plein, à la couleur du type de la variable visée ; un décor
-   n'en a pas, il est gris. */
-.k-ihmprop.decor { --tc: var(--slate); }
-.k-ihmprop > .body { stroke: var(--tc); stroke-width: 1.5; }
-.k-ihmprop > .head { fill: var(--panel-2); fill: color-mix(in srgb, var(--tc) 16%, var(--surface)); }
-.k-ihmprop > .aim-tab { fill: var(--tc); }
-.k-ihmprop > .aim-sign { fill: none; stroke: var(--on-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.k-ihmprop.missing > .nt-title { fill: var(--err); }
+   n'en a pas, il est gris. « Méthode » (format 52) a le même, et sa méthode derrière une flèche de cette couleur. */
+.k-ihmprop.decor, .k-ihmcall.decor { --tc: var(--slate); }
+.k-ihmprop > .body, .k-ihmcall > .body { stroke: var(--tc); stroke-width: 1.5; }
+.k-ihmprop > .head, .k-ihmcall > .head { fill: var(--panel-2); fill: color-mix(in srgb, var(--tc) 16%, var(--surface)); }
+.k-ihmprop > .aim-tab, .k-ihmcall > .aim-tab { fill: var(--tc); }
+.k-ihmprop > .aim-sign, .k-ihmcall > .aim-sign { fill: none; stroke: var(--on-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.k-ihmprop.missing > .nt-title, .k-ihmcall.missing > .nt-title { fill: var(--err); }
+.k-ihmcall > .call-sign { fill: var(--tc); }
 .member-glyph { font: 700 13px var(--font); fill: var(--ink-2); }
 .member-glyph.cluster-glyph { font: 700 11px var(--mono); fill: var(--t-cluster); }
 .member-glyph.object-glyph { fill: var(--t-object); }

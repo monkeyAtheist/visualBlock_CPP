@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 51 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 52 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 54 (`examples/`) |
-| Sujets de l'aide | 53 (`web/js/help.js`) |
+| Exemples | 55 (`examples/`) |
+| Sujets de l'aide | 54 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 61 fichiers, 54 000 lignes (`resources/`) |
+| Runtime des programmes | 61 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 74 fichiers, 45 000 lignes (`web/js/` : 72 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 214 suites pytest, un peu plus de 3 000 essais, 131 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 75 fichiers, 45 000 lignes (`web/js/` : 73 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 217 suites pytest, près de 3 100 essais, 135 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -125,6 +125,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **Les gestes sur un élément** (après la 0.62.0, pas encore dans une version livrée) : un clic, un double clic, une
   touche, le clavier qui vient à un élément ou s'en va, sur n'importe quel élément d'une IHM, reçus par une structure
   d'événements ou par un VI de rappel. Essayés sous Linux ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Le nœud « Méthode » de l'IHM** (après la 0.62.0, pas encore dans une version livrée) : le diagramme fait faire
+  quelque chose à un élément — lui donner le clavier, le remettre à sa valeur initiale, effacer un graphe, montrer une
+  ligne — ou à la fenêtre — passer au premier plan, se fermer (`DemoMethodes`). C'est l'autre moitié des « noeud de
+  propriétés / invoke nodes » de sa demande du 28 décembre. Essayé sous Linux, et sous Wine pour les programmes ; ni
+  dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -1215,10 +1220,10 @@ se lit −1, pas ses pixels. Un réglage écrit ne s'enregistre nulle part : le 
 lancement, et « En continu » à chaque exécution. Une page web écrite à la main n'applique aucun réglage, et l'aperçu
 d'une vue sans compiler ne joue pas le diagramme. Un nœud qui vise une variable ou un décor d'un VI appelé comme un
 sous-VI ne règle rien dans le programme, où cette face-avant ne se voit pas : l'outil le signale à l'analyse, pas à
-l'exécution. Pas de réglage de la fenêtre elle-même — son titre, sa taille. Pas de nœud « Méthode »,
-ni de référence à un élément qu'on passerait d'un VI à l'autre. La fenêtre de bureau (SDL) lit les réglages écrits
-depuis que les deux lots sont réunis ; aucun exemple ne le montre encore. L'outil d'avant ce lot dit trop récent un VI
-qui a un nœud « Propriétés », plutôt que de l'ouvrir sans lui.
+l'exécution. Pas de réglage de la fenêtre elle-même — son titre, sa taille. Pas de référence à un élément qu'on
+passerait d'un VI à l'autre ; le nœud « Méthode » est venu ensuite (plus bas). La fenêtre de bureau (SDL) lit les
+réglages écrits depuis que les deux lots sont réunis ; aucun exemple ne le montre encore. L'outil d'avant ce lot dit
+trop récent un VI qui a un nœud « Propriétés », plutôt que de l'ouvrir sans lui.
 **Choisi sans lui, et modifiable** : tout, au-delà de sa phrase — les décisions 170 à 189 de `docs/face-avant.md`. Ce
 qui pèse le plus : ce nœud fait avant les VI de rappel ; les propriétés sont les réglages de la fiche, sans propriété
 « Valeur » ; le nœud nomme sa cible, sans référence de contrôle qu'on câblerait ; viser une variable règle tous les
@@ -1980,6 +1985,58 @@ une page écrite à la main, l'aperçu d'une vue non plus. L'accent en attente d
 `docs/face-avant.md`. Ce qui pèse le plus : un geste qui vaut aussi pour ce qui contient l'élément ; les touches que le
 programme prend au navigateur ; un texte qui prend la souris dès qu'on en attend un clic.
 
+## Après la 0.62, pas encore dans une version : le nœud « Méthode » de l'IHM
+
+La fin du lot 4.3 de `docs/feuille-de-route.md`, sur la même phrase du 28 décembre — « l'équivalent d'un noeud de
+propriétés / invoke nodes » — et dans l'annonce du 29 à 9 h 33 : « puis le nœud « Méthode » ». `docs/face-avant.md`
+garde ce qui a été tranché (décisions 400 à 417). Fait le 30 décembre, sans changer le numéro de version :
+- **un nœud**, « Méthode d'un élément », famille « IHM » : il vise ce que vise « Propriétés », ou la fenêtre, et lui
+  fait faire une chose — « Donner le clavier », « Remettre à la valeur initiale », « Effacer le graphe », « Montrer une
+  ligne », « Mettre au premier plan », « Fermer la fenêtre » ;
+- **dans le programme** : un ordre part avec l'état que lit la fenêtre, après les valeurs et les réglages écrits avant
+  lui, une fois. La page d'une face-avant, celle d'une vue dessinée, la fenêtre de bureau et la face-avant d'un VI
+  exécuté dans l'éditeur lui obéissent de même ;
+- **un champ qui a le clavier suit le programme**, dans toutes les IHM, avec ou sans ce nœud : il montre la valeur que
+  le diagramme y écrit, sauf ce qu'on est en train d'y taper. Il gardait jusque-là son ancien texte tant qu'il avait le
+  clavier. De même, une glissière et un bouton rotatif qu'on lâche montrent la valeur que le diagramme y a mise pendant
+  qu'on les tenait ;
+- **la fenêtre** : le diagramme la ferme par le chemin de la croix ; sous Windows, il la remet devant les autres, même
+  réduite, sans l'y épingler. Une page que le navigateur ne laisse pas se fermer ne retient pas le programme ;
+- **dans le cœur** : le format 52 des VI, pour qui a ce nœud et pour lui seul ; ce que l'analyse refuse et ce qu'elle
+  signale. La table des éléments (`resources/ihm.elements.json`) dit les méthodes, leurs entrées et à quoi elles
+  s'adressent ;
+- **un exemple**, `DemoMethodes` : une remarque tapée s'ajoute à un carnet, qui montre sa dernière ligne ; le champ se
+  vide et garde le clavier ; un bouton efface le graphe, un autre remet la fenêtre devant après trois secondes, un autre
+  la ferme.
+
+Vérifié : 151 fautes posées une à une — 63 dans l'éditeur et la page, 39 dans le cœur, 37 dans la fenêtre de bureau, 12
+dans ce qui ne vaut que sous Windows. Les essais en ont d'abord vu 102. Les autres ont fait compléter les essais, qui
+ont montré deux défauts de la page, corrigés : une glissière ou un bouton rotatif tenus pendant que le diagramme y
+écrivait gardaient, une fois lâchés, l'ancienne valeur ; « Montrer une ligne » se perdait pour un tableur d'un onglet
+qu'on avait quitté. Reposées, avec quinze de plus sur le code corrigé, elles sont toutes vues, sauf quatre : deux ne
+changent rien, deux font attendre un ordre une demi-seconde au plus à la fenêtre de bureau.
+
+Sur des copies figées : les 92 suites de l'éditeur, 729 essais, avant ces deux corrections ; 726 passent. Deux des trois
+autres tenaient à l'essai, corrigés ; le troisième (`tests/test_ui_dll.py`, une fonction glissée de l'arbre) échoue
+parfois, dans `main` aussi. Après elles, les 24 suites de l'éditeur qu'elles touchent, avec les essais complétés, et
+celle des ressources embarquées : 368 essais, tous passent. Trente suites du cœur, du runtime et de la fenêtre de
+bureau, 835 essais : 829 passent ; les six autres tenaient à l'essai, et passent une fois corrigés. Le C++ que Filaire
+écrit pour les 54 exemples d'avant est celui de `main` ; seuls changent les fichiers du runtime copiés à côté. Sous
+Wine, avec MinGW-w64 : `DemoMethodes` joué comme par sa page, et la fenêtre du navigateur, puis celle de bureau, qui
+repassent devant celle d'un autre programme. Le nœud, sa fiche et l'exemple ont été regardés en clair et en sombre.
+`tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge ; un vrai Windows, et le refus qu'il peut opposer à un programme qui demande le clavier, joué
+seulement contre un faux ; MSVC ; Firefox ; un écran tactile ; une passe complète des 217 suites (`tools/verifier.sh`).
+**Limites.** Six méthodes : ni choisir une ligne ou une branche, ni montrer un article, ni dérouler un menu, ni poser le
+curseur dans un texte. Le diagramme ne sait pas quand la fenêtre a obéi. Une page écrite à la main ne se vise que comme
+fenêtre ; l'aperçu d'une vue ne joue pas le diagramme. La fenêtre d'un navigateur ne se met au premier plan que sous
+Windows, et pas quand sa page s'est ouverte dans le navigateur par défaut. L'outil d'avant ce lot dit trop récent un VI
+qui a ce nœud.
+**Choisi sans lui, et modifiable** : tout, au-delà de sa phrase — les décisions 400 à 417 de `docs/face-avant.md`. Ce
+qui pèse le plus : un champ qui a le clavier et suit le programme, dans toutes les IHM ; un nœud sans sortie, qui
+n'attend pas ; remettre un panneau sans changer d'onglet.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2328,13 +2385,13 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Seize suites écrivent un VI « au format à venir » (52 aujourd'hui) :
+  pas reste lisible par la version d'avant. Dix-sept suites écrivent un VI « au format à venir » (53 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 91
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 92
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

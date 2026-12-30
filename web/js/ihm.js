@@ -11,7 +11,7 @@
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail } from './plot.js';
-import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceTargets, decorKey } from './sheet.js';
+import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceTargets, decorKey, shownOf, obey } from './sheet.js';
 import { openBox, programBox } from './dialogbox.js';
 import { listenGestures, pendingPosts } from './gestures.js';
 
@@ -260,6 +260,7 @@ async function start() {
 
   let since = 0;
   let missed = 0;
+  let held = [];      // ce que le diagramme fait faire à un élément, et qui attend la fin d'une boîte de dialogue
   for (;;) {
     if (departed) return;
     let st = null;
@@ -279,18 +280,19 @@ async function start() {
     }
     missed = 0;
     since = st.version;
-    applyState(live, st.values, st.version, st.trails, ctx);
+    applyState(live, st.values, st.version, st.trails, ctx, st.calls);
     if (!online) {
       online = true;
       flushInputs(live, ctx);   // ce qu'on a réglé avant sa première réponse
       gestures.hear(st.hears);
     }
     if (!st.error || !ended) showDialog(st.dialog || null);
+    held = obey([...held, ...(st.calls || [])], (id) => shownOf(id, items, els), !!box);
     if (st.done && !ended) {
       gestures.hear({});        // le diagramme n'attend plus rien
       end(st);
     }
-    if (st.closing) closeWindow('Le programme a fini.');
+    if (st.closing) closeWindow(st.done ? 'Le programme a fini.' : 'Le programme ferme cette fenêtre.');
   }
 }
 

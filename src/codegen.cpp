@@ -973,8 +973,8 @@ public:
             if (local.scope != "local") continue;
             const VarInfo& v = va_.vars.at(local.id);
             // Aucun accès câblé : rien ne s'en sert — sauf une commande dont une structure d'événements (format 46) ou un VI
-            // de rappel (format 50) attend les changements, ou la variable d'un élément dont on attend un geste (format 51),
-            // qui en rend la valeur.
+            // de rappel (format 50) attend les changements, ou qu'une méthode remet à sa valeur initiale (format 52), ou la
+            // variable d'un élément dont on attend un geste (format 51), qui en rend la valeur.
             if (v.liveReads + v.liveWrites == 0 && !(listened_.count(v.id) && live(v) && controlOf(v)) && !(gestured_.count(v.id) && live(v))) continue;
             if (fresh_) line("// Variables locales");
             if (live(v)) {
@@ -1053,11 +1053,13 @@ public:
     // La face-avant (0.59) : ce VI est exécuté seul, depuis elle. bound : ses variables qui y sont posées, par leur
     // identifiant ; vrai pour une commande, faux pour un indicateur. Leurs lectures prennent toujours une copie, et la
     // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. callbacks : les VI de rappel de l'IHM, qui attendent
-    // les changements de certaines (format 50), ou lisent celle d'un élément (format 51). À dire avant writeBody.
-    void setFace(std::map<std::string, bool> bound, const std::vector<IhmCallback>& callbacks)
+    // les changements de certaines (format 50), ou lisent celle d'un élément (format 51). touched : celles qu'un VI du
+    // programme remet à leur valeur initiale (format 52). À dire avant writeBody.
+    void setFace(std::map<std::string, bool> bound, const std::vector<IhmCallback>& callbacks, const std::set<std::string>& touched)
     {
         face_ = std::move(bound);
         faced_ = true;
+        listened_.insert(touched.begin(), touched.end());
         for (const IhmCallback& row : callbacks)
             if (!row.global) (row.event == kEventValue ? listened_ : gestured_).insert(row.id);
     }
@@ -2690,6 +2692,36 @@ private:
         if (!classWide) vars_[n.id + ".out"] = object;
     }
 
+    // La cible d'un nœud « Propriétés » ou « Méthode » de l'IHM, et les éléments de l'IHM du programme qui la montrent. Une
+    // variable du VI et un décor de sa face-avant ne se voient que si le programme part de ce VI : dans sa variante
+    // « face-avant ».
+    struct IhmAim {
+        std::vector<const IhmElement*> elements;
+        std::string slot;   // l'identifiant de la cible, pour le runtime : « v2 », « #e3 »
+        std::string of;     // ce que le nœud vise, dans le nom de ses propriétés : « de « pas » »
+    };
+    IhmAim ihmAim(const Node& n) const
+    {
+        IhmAim aim;
+        if (props_) aim.elements = ihmTargets(n, props_->shown, faced_);
+        if (const std::string var = n.props[kIhmPropVar].asString(); !var.empty()) {
+            aim.slot = var;
+            const Variable* v = vi_.findVariable(var);
+            aim.of = "de « " + (v ? v->name : var) + " »";
+        } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
+            aim.slot = global;
+            const auto g = analysis_.globals.find(global);
+            aim.of = "de « " + (g == analysis_.globals.end() ? global : g->second.name) + " »";
+        } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
+            aim.slot = "#" + element;
+            aim.of = "de l'élément « " + element + " »";
+        } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
+            aim.slot = "#" + decor;
+            aim.of = "du décor « " + faceDecorSaid(vi_, decor) + " »";
+        }
+        return aim;
+    }
+
     // Le nœud « Propriétés » d'un élément de l'IHM (format 47) : ses lignes, dans l'ordre. Là où l'IHM du programme montre
     // sa cible, chaque réglage est une propriété du runtime (flrt::property, fl_panel.h), que la fenêtre reçoit avec les
     // valeurs des variables une fois que le diagramme l'a écrite ; avant, une lecture rend le réglage de la fiche, celui du
@@ -2703,38 +2735,8 @@ private:
     {
         const Node& n = *info.node;
         const BlockDef& b = *info.block;
-        // La cible, et les éléments de l'IHM du programme qui la montrent. Une variable du VI et un décor de sa face-avant ne
-        // se voient que si le programme part de ce VI : dans sa variante « face-avant ».
-        std::vector<const IhmElement*> aimed;
-        std::string slot;   // le début de l'identifiant de ses propriétés : « v2 », « #e3 »
-        std::string of;     // ce que le nœud vise, dans le nom de ses propriétés : « de « pas » »
-        const auto several = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id) {
-            if (const auto it = where.find(id); it != where.end())
-                for (const IhmElement& e : it->second) aimed.push_back(&e);
-        };
-        const auto single = [&](const std::map<std::string, IhmElement>& where, const std::string& id) {
-            if (const auto it = where.find(id); it != where.end()) aimed.push_back(&it->second);
-        };
-        if (const std::string var = n.props[kIhmPropVar].asString(); !var.empty()) {
-            slot = var;
-            const Variable* v = vi_.findVariable(var);
-            of = "de « " + (v ? v->name : var) + " »";
-            if (props_ && faced_) several(props_->shown.vars, var);
-        } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
-            slot = global;
-            const auto g = analysis_.globals.find(global);
-            of = "de « " + (g == analysis_.globals.end() ? global : g->second.name) + " »";
-            if (props_) several(props_->shown.globals, global);
-        } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
-            slot = "#" + element;
-            of = "de l'élément « " + element + " »";
-            if (props_) single(props_->shown.elements, element);
-        } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
-            slot = "#" + decor;
-            of = "du décor « " + faceDecorSaid(vi_, decor) + " »";
-            if (props_ && faced_) single(props_->shown.decors, decor);
-        }
-        const bool shown = !aimed.empty();
+        const IhmAim aim = ihmAim(n);
+        const bool shown = !aim.elements.empty();
         heading(b.name, n);
         if (!shown) line("// L'IHM de ce programme ne montre pas sa cible : rien ne voyage.");
         else usesProps_ = true;
@@ -2748,7 +2750,7 @@ private:
             const std::string type = cppType(key.type);
             // Le réglage de la fiche : celui du premier élément visé qui l'a ; sinon le réglage absent.
             Json designed;
-            for (const IhmElement* e : aimed) {
+            for (const IhmElement* e : aim.elements) {
                 if (!ihmHas(e->kind, id)) continue;
                 designed = ihmDesigned(*e, key);
                 break;
@@ -2757,7 +2759,7 @@ private:
                                         : key.type == Type::String ? cppStringLiteral(designed.asString())
                                         : key.type == Type::I32    ? std::to_string(designed.isNumber() ? static_cast<int>(std::lround(designed.asNumber())) : -1)
                                                                    : cppDoubleLiteral(designed.isNumber() ? designed.asNumber() : std::numeric_limits<double>::quiet_NaN());
-            const std::string property = "flrt::property<" + type + ">(" + cppStringLiteral(slot + "." + id) + ", " + cppStringLiteral(key.name + " " + of) + ", " + initial + ")";
+            const std::string property = "flrt::property<" + type + ">(" + cppStringLiteral(aim.slot + "." + id) + ", " + cppStringLiteral(key.name + " " + aim.of) + ", " + initial + ")";
             if (write) {
                 const std::string value = unparenthesized(operand(info, *b.input(s)));
                 if (!shown) {
@@ -2782,6 +2784,46 @@ private:
             line("const " + type + " " + var + " = " + (shown ? property + ".get()" : key.type == Type::String ? "std::string()" : initial) + ";");
             vars_[n.id + "." + id] = var;
         }
+    }
+
+    // Le nœud « Méthode » d'un élément de l'IHM (format 52) : un appel du runtime (flrt::method_…, fl_panel.h), là où l'IHM
+    // du programme montre sa cible sous une forme qui a cette méthode ; ailleurs, rien ne voyage.
+    //   flrt::method_focus("v2");
+    //   flrt::method_scroll("#Journal", -1);
+    //   flrt::method_clear("v5", {"v5", "v6"});   // un graphe, et ce qu'il trace
+    //   flrt::method_reset({"v1", "g2"});         // une commande ; celles d'un panneau, d'onglets, de la fenêtre
+    void emitIhmCall(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        IhmMethod method;
+        if (!ihmMethod(n.props[kIhmCallMethod].asString(), method)) return;
+        const bool window = n.props[kIhmCallWindow].asBool(false);
+        const IhmAim aim = window ? IhmAim() : ihmAim(n);
+        const bool able = window ? props_ != nullptr : std::any_of(aim.elements.begin(), aim.elements.end(), [&](const IhmElement* e) { return ihmDoes(*e, method); });
+        heading(b.name, n);
+        const auto value = [&](const IhmMethod::Input& input) { return unparenthesized(operand(info, *b.input(input.id))); };
+        if (!able) {
+            line(window ? "// Ce programme n'a pas d'IHM : rien à faire." : "// L'IHM de ce programme ne montre pas sa cible : rien à faire.");
+            for (const IhmMethod::Input& input : method.inputs) line("(void)(" + value(input) + ");");
+            return;
+        }
+        std::string call = "flrt::method_" + method.id + "(";
+        if (method.id == "clear" || method.id == "reset") {
+            const std::vector<std::string> ids = ihmTouched(n, props_->shown, faced_);
+            if (ids.empty()) {
+                line("// Aucune commande ne s'y trouve : rien à remettre.");
+                return;
+            }
+            if (method.id == "clear") call += cppStringLiteral(aim.slot) + ", ";
+            for (std::size_t k = 0; k < ids.size(); ++k) call += (k ? ", " : "{") + cppStringLiteral(ids[k]);
+            call += "}";
+        } else if (!window) {
+            call += cppStringLiteral(aim.slot);
+            for (const IhmMethod::Input& input : method.inputs) call += ", " + value(input);
+        }
+        usesProps_ = true;
+        line(call + ");");
     }
 
     void emitBlock(const NodeInfo& info)
@@ -2882,6 +2924,10 @@ private:
         }
         if (n.type == kNodeIhmProp) {
             emitIhmProp(info);
+            return;
+        }
+        if (n.type == kNodeIhmCall) {
+            emitIhmCall(info);
             return;
         }
 
@@ -4321,7 +4367,7 @@ private:
     bool usesGlobals_ = false;                  // le VI lit ou écrit une variable globale
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
-    std::set<std::string> listened_;            // celles dont une structure d'événements, un VI de rappel attend les changements
+    std::set<std::string> listened_;            // celles dont une structure d'événements, un VI de rappel attend les changements, ou qu'une méthode remet
     std::set<std::string> gestured_;            // celles que montre un élément dont un VI de rappel attend un geste
     const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
     // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
@@ -5954,6 +6000,15 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         props.types = faceMain.types;
     }
     const PanelProps* panelProps = faced ? &props : nullptr;
+    // Les variables que ses VI remettent à leur valeur initiale (format 52) : la commande que l'utilisateur règle existe dans le
+    // programme, que le diagramme la lise ou non.
+    std::set<std::string> touched;
+    if (faced)
+        for (const std::string& vi : needed)
+            forEachNode(project.vis.at(vi).diagram, [&](const Node& n) {
+                if (n.type != kNodeIhmCall) return;
+                for (const std::string& id : ihmTouched(n, props.shown, vi == root)) touched.insert(id);
+            });
     // Les VI d'abord : le point d'entrée dépend de ce qu'ils emploient (SSH, 0.37). Il reste le premier fichier.
     std::vector<GeneratedFile> viFiles;
     for (const std::string& vi : needed) {
@@ -5967,7 +6022,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         for (const PanelItem& item : project.vis.at(root).panel)
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
         ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel, panelProps);
-        gen.setFace(faceMain.bound, callbacks.rows);
+        gen.setFace(faceMain.bound, callbacks.rows, touched);
         gen.writeBody();
         for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
     }

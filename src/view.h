@@ -253,6 +253,12 @@ struct IhmElement {
     std::string kind;
     Json data;
     bool control = false;           // lié à une commande : l'utilisateur le règle, et il prend le clavier
+    // Pour le nœud « Méthode » (plus bas) : le type de sa variable ; les variables qu'il montre, la sienne puis celles qu'un
+    // graphe déroulant trace avec elle — aucune d'un décor ; d'un panneau, d'onglets, les commandes que montrent les éléments
+    // qu'ils tiennent, à toute profondeur.
+    Type type = Type::Unknown;
+    std::vector<std::string> shown;
+    std::vector<std::string> holds;
 };
 // Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
 std::vector<std::string> ihmKeys(const std::string& kind);
@@ -269,6 +275,7 @@ struct IhmShown {
     std::map<std::string, std::vector<IhmElement>> globals;   // les variables globales du projet, de même
     std::map<std::string, IhmElement> elements;               // les éléments d'une vue dessinée, par leur nom
     std::map<std::string, IhmElement> decors;                 // les décors d'une face-avant, par leur identifiant
+    std::vector<std::string> commands;                        // les commandes qu'on y règle, par identifiant
 };
 // Le nom sous lequel on dit le décor « id » de la face-avant d'un VI — sur le nœud qui le vise, dans les messages, dans
 // le nom de ses propriétés : son ID (PanelItem::name). Son texte ne le nomme pas : c'est ce que le nœud change.
@@ -279,11 +286,48 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
 // Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
 IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
 
-// Ce que l'analyse dit des nœuds « Propriétés » du projet, une fois les VI analysés : des avertissements — la cible
-// qu'aucune IHM ne montre, le réglage qu'aucun de ses éléments n'a —, et, pour l'éditeur, les sortes des éléments qui
-// montrent chaque cible possible (ViAnalysis::ihmVars…, ProjectAnalysis::ihmGlobals…). links : les liaisons de la vue du
-// projet, s'il en a une qui se lit.
+// Ce que l'analyse dit des nœuds « Propriétés » et « Méthode » du projet, une fois les VI analysés : des avertissements — la
+// cible qu'aucune IHM ne montre, le réglage ou la méthode qu'aucun de ses éléments n'a —, et, pour l'éditeur, les sortes des
+// éléments qui montrent chaque cible possible (ViAnalysis::ihmVars…, ProjectAnalysis::ihmGlobals…). links : les liaisons
+// de la vue du projet, s'il en a une qui se lit.
 void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
+
+// --- Ce que le diagramme fait faire à un élément (format 52 des VI) -----------------------------------------------------
+//
+// Un nœud « Méthode » (kNodeIhmCall, model.h) fait faire quelque chose à un élément de l'IHM, ou à sa fenêtre : lui donner le
+// clavier, effacer un graphe, fermer la fenêtre. Les méthodes sont celles de la table des éléments (« methods »), qui dit à
+// qui chacune s'adresse et ses entrées, les broches du nœud ; ce que chacune fait est écrit dans le runtime (fl_panel.h, « Les
+// méthodes de l'IHM ») et dans le générateur, qui l'appelle (emitIhmCall).
+struct IhmMethod {
+    struct Input {
+        std::string id;             // « line »
+        std::string name;           // « ligne »
+        Type type = Type::Unknown;
+        Json init;                  // ce que vaut la broche que rien ne câble
+    };
+    std::string id;                 // « scroll »
+    std::string name;               // « Montrer une ligne »
+    // À qui : « keyboard », ce qui prend le clavier ; « value », ce qui montre une variable, et ce qui contient des commandes ;
+    // « window », la fenêtre ; ou l'une des formes de la table.
+    std::vector<std::string> of;
+    std::vector<Input> inputs;
+};
+// La méthode « id » de la table ; faux si elle n'y est pas.
+bool ihmMethod(const std::string& id, IhmMethod& out);
+// Toutes, dans l'ordre de la table.
+std::vector<std::string> ihmMethods();
+// Cette méthode s'adresse-t-elle à la fenêtre ; à des éléments ; à celui-ci ? « Remettre à la valeur initiale » s'adresse à
+// l'une et aux autres.
+bool ihmForWindow(const IhmMethod& method);
+bool ihmForElements(const IhmMethod& method);
+bool ihmDoes(const IhmElement& element, const IhmMethod& method);
+// Les éléments que vise un nœud « Propriétés » ou « Méthode », parmi ceux que montre l'IHM du programme. root : son VI est
+// celui d'où part le programme, le seul dont les variables et les décors s'y voient.
+std::vector<const IhmElement*> ihmTargets(const Node& n, const IhmShown& shown, bool root);
+// Les variables qu'un nœud « Méthode » remet à leur valeur initiale ou dont il efface la trace, chacune une fois : celle de
+// l'élément visé ; celles qu'un graphe trace ; les commandes d'un panneau, d'onglets, de la fenêtre. Une autre méthode n'en a
+// aucune.
+std::vector<std::string> ihmTouched(const Node& n, const IhmShown& shown, bool root);
 
 // --- Ce que l'utilisateur fait d'un élément (format 51 des VI, format 9 des vues) ---------------------------------------
 //

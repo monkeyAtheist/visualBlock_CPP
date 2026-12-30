@@ -29,7 +29,8 @@ export const IHM_SORTS = [
 
 // Les pictogrammes de l'onglet du nœud, au trait, sur 11 × 11 comme ceux des portées (util.js) : ce qu'il vise se lit sans
 // un mot. Des curseurs pour une variable, le globe d'une variable globale, une fenêtre pour un élément de la vue web qui en
-// montre une ; pour un décor, ce qu'il est.
+// montre une ; pour un décor, ce qu'il est. Et une fenêtre et sa croix pour celle du programme, qu'un nœud « Méthode » peut
+// viser (ihmcalls.js).
 export const IHM_SIGNS = {
   var: SCOPE_GLYPHS.settings,
   global: SCOPE_GLYPHS.global,
@@ -42,6 +43,7 @@ export const IHM_SIGNS = {
   image: 'M0.5 1.2h10v8.6H0.5zM0.9 9l2.9-3.4 2.1 2.2 1.4-1.4 2.7 2.6M7.4 3.7h0.01',
   html: 'M3.6 2.2L0.7 5.5l2.9 3.3M7.4 2.2l2.9 3.3-2.9 3.3',
   screens: 'M0.5 3.6h6.9v6.6H0.5zM3.4 3.6V0.8h7.1v6.8H7.4',
+  window: 'M0.5 1h10v9H0.5zM0.5 3.8h10M7.4 1.7l1.4 1.4M8.8 1.7L7.4 3.1',
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
 const DECOR_SIGNS = {
@@ -53,6 +55,7 @@ let table = null;
 export function setElementTable(t) {
   table = t && typeof t === 'object' ? t : null;
 }
+export const elementTable = () => table;
 
 // Le type d'un réglage sur un fil : un entier, un nombre, un booléen, ou un texte — un choix et une couleur en sont un.
 // Une liste (les zones de couleur) et des variables (« Tracer aussi ») ne se lisent pas depuis un diagramme.
@@ -81,8 +84,9 @@ const kindKeys = (kind) => [...(table?.common || []), ...((table?.forms?.[kind] 
 // Le nom d'une sorte : « Cadran », « Texte ».
 const ihmKindName = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.name || kind;
 
-// La cible d'un nœud : { sort, id } ; rien s'il n'en a pas.
+// La cible d'un nœud : { sort, id } ; rien s'il n'en a pas. Celle d'un nœud « Méthode » peut être la fenêtre, sans identifiant.
 export function ihmTarget(node) {
+  if (node?.props?.window === true) return { sort: 'window', id: '' };
   for (const [sort] of IHM_SORTS) {
     const id = node?.props?.[sort];
     if (typeof id === 'string' && id) return { sort, id };
@@ -98,14 +102,15 @@ const decorKind = (it) => (it && it.kind !== 'text' && table?.decors?.[it.kind] 
 const decorName = (it) => it.name || it.id;   // son ID, que le cœur donne à qui n'en a pas (nameDecors, src/model.cpp)
 
 // Ce que l'analyse dit des IHM du projet, pour ce VI : { vars, decors } (ce que montre sa face-avant, et la vue web s'il
-// est le VI principal), { globals, elements }. Rien tant qu'elle n'a pas répondu.
-function shownBy(doc) {
+// est le VI principal), { globals, elements } ; chacun avec les méthodes de ses cibles (« methods », ihmcalls.js). Rien
+// tant qu'elle n'a pas répondu.
+export function shownBy(doc) {
   const a = proj(doc.project).analysis;
   return { vi: a?.vis?.[doc.name]?.ihm || null, project: a?.ihm || null };
 }
 
 // Les sortes des éléments que vise une cible, d'après l'analyse ; aucune si rien ne la montre, ou si on ne le sait pas.
-function kindsOf(target, doc) {
+export function kindsOf(target, doc) {
   const { vi, project } = shownBy(doc);
   if (target.sort === 'var') return vi?.vars?.[target.id] || [];
   if (target.sort === 'global') return project?.globals?.[target.id] || [];
@@ -116,7 +121,7 @@ function kindsOf(target, doc) {
 
 // Les sortes qu'une cible pourrait prendre, quand aucune IHM ne la montre encore : les formes qui conviennent au type
 // d'une variable, toutes les formes et tous les décors pour un élément qu'on ne connaît pas.
-function possibleKinds(target, doc) {
+export function possibleKinds(target, doc) {
   if (target.sort === 'decor') return [decorKind(decorOf(doc, target.id))];
   if (target.sort === 'element') return [...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})];
   const v = doc.resolve(target.id);
@@ -157,9 +162,10 @@ function typeOf(doc, vi, id, declared) {
 // cœur — « de « jauge » », « de l'élément « titre » », « du décor « Texte1 » ». sign et type : son pictogramme, et le type
 // de sa variable, qui colore l'onglet — rien pour un décor. found : elle existe. Qu'aucune IHM ne la montre, c'est
 // l'analyse qui le dit, sur le nœud.
-function ihmTargetSaid(node, doc) {
+export function ihmTargetSaid(node, doc) {
   const target = ihmTarget(node);
   if (!target) return { title: 'à choisir', of: '', sign: 'var', type: 'unknown', found: false, target: null };
+  if (target.sort === 'window') return { title: 'Fenêtre', of: 'de la fenêtre', sign: 'window', type: null, found: true, target };
   if (target.sort === 'var') {
     const v = doc.variable(target.id);
     const name = v?.name || 'sans nom';
@@ -270,15 +276,20 @@ export function ihmItemRange(node, doc) {
   };
 }
 
-// Les réglages du nœud qu'on pose : il vise la première variable du VI que l'IHM montre — à défaut la première variable
-// globale montrée, le premier élément de la vue web, la première variable du VI, le premier décor —, et en lit un
-// réglage. Sans rien à viser, il est posé nu : sa fiche fait choisir.
-export function ihmFirstProps(doc) {
+// Ce que vise un nœud qu'on pose : la première variable du VI que l'IHM montre — à défaut la première variable globale
+// montrée, le premier élément de la vue web, la première variable du VI, le premier décor. Rien s'il n'y a rien à viser.
+export function firstTarget(doc) {
   const { vi, project } = shownBy(doc);
   const v = doc.variables.find((x) => vi?.vars?.[x.id]);
   const g = doc.globals().find((x) => !doc.variable(x.id) && project?.globals?.[x.id]);
   const e = (project?.elements || [])[0];
   const d = doc.panel.find(isDecor);
-  const target = v ? ['var', v.id] : g ? ['global', g.id] : e ? ['element', e.id] : doc.variables[0] ? ['var', doc.variables[0].id] : d ? ['decor', d.id] : null;
+  return v ? ['var', v.id] : g ? ['global', g.id] : e ? ['element', e.id] : doc.variables[0] ? ['var', doc.variables[0].id] : d ? ['decor', d.id] : null;
+}
+
+// Les réglages du nœud qu'on pose : il lit un réglage de ce qu'il vise. Sans rien à viser, il est posé nu : sa fiche fait
+// choisir.
+export function ihmFirstProps(doc) {
+  const target = firstTarget(doc);
   return target ? ihmPropsFor({ props: { items: [] } }, target[0], target[1], doc) : { items: [] };
 }

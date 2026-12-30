@@ -1,7 +1,8 @@
 // banc_fenetre_windows.cpp — la branche Windows de ihm_transport.cpp (la fenêtre d'un programme à IHM, 0.61), exécutée
 // sous Linux contre un faux Windows : son registre (« App Paths », où l'installateur d'un navigateur l'inscrit), ses
-// fichiers et ses dossiers, ses variables d'environnement, CreateProcessW et le navigateur lancé, ShellExecuteW (le
-// navigateur par défaut), MessageBoxW (l'erreur dite à qui a lancé le programme d'un double-clic).
+// fichiers et ses dossiers, ses variables d'environnement, CreateProcessW et le navigateur lancé, ses fenêtres et celles
+// des autres (EnumWindows), ShellExecuteW (le navigateur par défaut), MessageBoxW (l'erreur dite à qui a lancé le programme
+// d'un double-clic).
 //
 // Les doublures reproduisent ce que la documentation de Windows dit de ces fonctions : GetEnvironmentVariableW rend la
 // longueur sans le zéro final, ou la taille qu'il faut, zéro compris, quand le tampon est trop court ; CreateDirectoryW
@@ -59,6 +60,22 @@ std::vector<std::pair<std::wstring, std::wstring>> boxes;   // les boîtes de me
 bool console = false;
 bool errorsHandle = false;
 int tags[8];
+const DWORD kBrowser = 4242;                     // le numéro du processus du navigateur lancé
+// Une fenêtre du système, de la plus proche de l'utilisateur à la plus lointaine.
+struct Window {
+    int id = 0;
+    DWORD process = 0;
+    bool visible = true;
+    bool owned = false;                          // elle appartient à une autre : une boîte de dialogue, une bulle
+    bool iconic = false;
+    bool topmost = false;                        // on la garde au-dessus des autres
+};
+std::vector<Window> windows;
+std::string raised;                              // ce qu'on a fait aux fenêtres, dans l'ordre : « rouverte 4 », « clavier 4 »
+
+HWND handleOf(Window& w) { return reinterpret_cast<HWND>(&w); }
+Window& windowOf(HWND h) { return *reinterpret_cast<Window*>(h); }
+void did(const char* what, HWND h) { raised += (raised.empty() ? "" : ", ") + std::string(what) + " " + std::to_string(windowOf(h).id); }
 
 void* handle()
 {
@@ -140,6 +157,8 @@ void reset()
     shellResult = 42;
     console = false;
     errorsHandle = false;
+    windows.clear();
+    raised.clear();
 }
 
 }  // namespace faux
@@ -246,6 +265,52 @@ BOOL TerminateProcess(HANDLE, UINT)
     ++faux::terminated;
     faux::exited = true;
     faux::cv.notify_all();
+    return TRUE;
+}
+
+DWORD GetProcessId(HANDLE h)
+{
+    const std::lock_guard<std::mutex> lock(faux::openMu);
+    return faux::open.count(h) ? faux::kBrowser : 0;   // un handle déjà refermé ne dit plus rien
+}
+
+BOOL EnumWindows(WNDENUMPROC proc, LPARAM data)
+{
+    for (faux::Window& w : faux::windows)
+        if (!proc(faux::handleOf(w), data)) return FALSE;
+    return TRUE;
+}
+
+DWORD GetWindowThreadProcessId(HWND h, LPDWORD process)
+{
+    if (process) *process = faux::windowOf(h).process;
+    return 1;
+}
+
+BOOL IsWindowVisible(HWND h) { return faux::windowOf(h).visible ? TRUE : FALSE; }
+BOOL IsIconic(HWND h) { return faux::windowOf(h).iconic ? TRUE : FALSE; }
+HWND GetWindow(HWND h, UINT which) { return which == GW_OWNER && faux::windowOf(h).owned ? faux::handleOf(faux::windows.front()) : nullptr; }
+
+BOOL ShowWindowAsync(HWND h, int how)
+{
+    faux::did(how == SW_RESTORE ? "rouverte" : "?", h);
+    faux::windowOf(h).iconic = false;
+    return TRUE;
+}
+
+LONG GetWindowLongW(HWND h, int what) { return what == GWL_EXSTYLE && faux::windowOf(h).topmost ? WS_EX_TOPMOST : 0; }
+
+BOOL SetWindowPos(HWND h, HWND after, int, int, int, int, UINT how)
+{
+    // Ni sa place, ni sa taille ne changent, elle ne prend pas le clavier, et le navigateur qui ne répondrait plus n'est pas attendu.
+    const bool quiet = how == (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    faux::did(!quiet ? "?" : after == HWND_TOPMOST ? "au-dessus" : after == HWND_NOTOPMOST ? "ordinaire" : "?", h);
+    return TRUE;
+}
+
+BOOL SetForegroundWindow(HWND h)
+{
+    faux::did("clavier", h);
     return TRUE;
 }
 
@@ -383,12 +448,30 @@ int main()
         faux::cv.wait(lock, [] { return faux::waiting > 0; });
     }
     say("avant_arret", lifetime.load() < 0 ? "rien" : "déjà dit");
+    // La mettre au premier plan (le nœud « Méthode », format 52 des VI) : sa fenêtre n'est pas encore là ; puis parmi celles
+    // d'un autre programme, une cachée, une qui appartient à une autre ; réduite, elle se rouvre d'abord.
+    const auto front = [](const char* what) {
+        faux::raised.clear();
+        const bool found = fl::ihm::raiseWindow();
+        say(what, std::string(found ? "trouvée" : "pas trouvée") + (faux::raised.empty() ? "" : " : " + faux::raised));
+    };
+    front("devant_trop_tot");
+    faux::windows = {{1, 77}, {2, faux::kBrowser, false}, {3, faux::kBrowser, true, true}};
+    front("devant_sans_la_sienne");
+    faux::windows.push_back({4, faux::kBrowser, true, false, true});
+    faux::windows.push_back({5, faux::kBrowser});
+    front("devant_reduite");
+    front("devant");
+    faux::windows.erase(faux::windows.begin() + 3);
+    faux::windows.back().topmost = true;
+    front("devant_epinglee");
     // Le dernier recours : arrêter le navigateur lancé. Une fois arrêté, plus rien à arrêter.
     fl::ihm::closeWindow();
     for (int k = 0; k < 2000 && lifetime.load() < 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     say("arret_dit", lifetime.load() >= 0 ? "oui" : "non");
     fl::ihm::closeWindow();
     say("arrets", std::to_string(faux::terminated));
+    front("devant_arretee");
     for (int k = 0; k < 2000 && faux::opened() > 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     say("handles_ouverts", std::to_string(faux::opened()));
 
