@@ -171,7 +171,6 @@ extern const char* const kIhmDir;         // "ihm" : les vues du projet, un doss
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
 extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 12 (une fenêtre de plus)
-extern const int kViewReserved;           // … sauf celui-ci, qu'un autre lot a pris
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -186,10 +185,11 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (12 s'il a une fenêtre de plus, 10 si l'un de ses éléments a un VI de rappel pour une case ou une branche, 9 si l'un
-// de ses éléments en a un pour un geste, 8 s'il a un tableur ou un arbre, 7 si l'un de ses
-// éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se
-// sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (12 s'il a une fenêtre de plus, 11 s'il a un afficheur 7 segments, une horloge ou l'image d'une variable, 10 si l'un
+// de ses éléments a un VI de rappel pour une case ou une branche, 9 si l'un d'eux en a un pour un geste, 8 s'il a un tableur
+// ou un arbre, 7 si l'un de ses éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau
+// ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des
+// éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :

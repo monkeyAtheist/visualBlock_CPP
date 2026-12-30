@@ -136,7 +136,7 @@ def test_formes_selon_le_type(app):
     ecrit(srv, page, "Formes", {"Main": echos(types)}, types=[SIGNAL, POINT])
     face(page)
     modifier(page)
-    nombre = ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    nombre = ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     voulu = {
         "s0": nombre, "s1": nombre,
         "s2": ["Liste", "Texte", "Tableur", "Graphe"], "s3": ["Texte", "Tableur", "Graphe", "Graphe XY"], "s4": ["Texte", "Tableur", "Graphe", "Graphe XY"],

@@ -35,6 +35,7 @@ export function zeroOf(shape) {
   if (shape === 's') return '';
   if (shape === 'c') return [0, 0];
   if (shape === 'm') return [];
+  if (shape === 'i') return { w: 320, h: 240, v: 1 };   // la mire de l'aperçu (previewbridge.js)
   if (!shape || typeof shape !== 'object') return null;
   if (shape.t) return [];
   if (shape.d) return {};
@@ -132,8 +133,8 @@ const sampled = (wire) => (typeof wire === 'boolean' ? Number(wire) : typeof wir
 const traceable = (shape) => shape === 'b' || shape === 'n' || shape === 'g';
 
 // Le programme simulé d'une vue. vue : ce que la page sait d'elle (vue.json). o : { initial(v) — la valeur de départ d'une
-// variable, telle qu'elle voyage ; rien : celle de sa forme —, range(v) — entre quoi varie un nombre : [bas, haut] —,
-// now() — l'heure, en millisecondes }.
+// variable, telle qu'elle voyage ; rien : celle de sa forme —, range(v) — entre quoi varie un nombre : [bas, haut] ; ou
+// 'clock', l'instant que montre une horloge : c'est l'heure qu'il est —, now() — l'heure, en millisecondes }.
 export function newProgram(vue, o = {}) {
   const now = o.now || (() => Date.now());
   const started = now();
@@ -342,7 +343,8 @@ export function newProgram(vue, o = {}) {
       if (!done) {
         for (const slot of slots.values()) {
           if (!slot.animated) continue;
-          const wire = wave(slot.shape, slot.type, (t - started) / 1000, slot.rank, slot.range);
+          const wire = slot.range === 'clock' ? (INTEGER.test(slot.type) ? Math.floor(t / 1000) : round3(t / 1000))
+            : wave(slot.shape, slot.type, (t - started) / 1000, slot.rank, slot.range);
           if (wire !== undefined) write(slot.id, wire);
         }
       }

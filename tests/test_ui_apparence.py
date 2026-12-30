@@ -55,10 +55,10 @@ def a_la_classe(classe):
 # Un VI qui n'a que des variables, une par sorte de forme ; et la variable de chaque forme.
 VARIABLES = [var("cb", "marche", "bool", "in", False), var("ib", "alarme", "bool", "out", False), var("cn", "consigne", "f64", "in", 5), var("in", "mesure", "f64", "out", 0),
              var("ce", "teinte", "Couleur", "in"), var("cp", "point", "Point", "in"), var("cs", "nom", "string", "in", "abc"), var("il", "courbe", "f64[]", "out", [1.5, 2.5, 4]),
-             var("ix", "points", "Point[]", "out")]
+             var("ix", "points", "Point[]", "out"), var("ii", "photo", "image", "out")]
 VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "toggle": "cb", "lit": "cb", "led": "ib", "field": "cn", "slider": "cn", "knob": "cn", "bar": "in",
             "gauge": "in", "tank": "in", "thermo": "in", "big": "in", "chart": "in", "select": "ce", "group": "cp", "text": "cs", "list": "il", "graph": "il", "xy": "ix",
-            "table": "il", "tree": "cs"}
+            "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii"}
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},

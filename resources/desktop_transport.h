@@ -21,14 +21,14 @@
 namespace fl::panel {
 
 // Une image décodée : quatre octets par pixel (rouge, vert, bleu, opacité), ligne après ligne.
-struct Picture {
+struct Decoded {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba;
 };
 // De quoi décoder une image (PNG, BMP, JPEG) ; faux si elle ne se lit pas. Le programme le donne s'il en a besoin
 // (fl_desktop.h) : les codecs du runtime ne sont pas dans tous les programmes.
-using Decoder = bool (*)(const unsigned char* data, std::size_t size, Picture& out);
+using Decoder = bool (*)(const unsigned char* data, std::size_t size, Decoded& out);
 
 struct Desktop {
     std::string app;                 // le nom du programme : le titre de sa fenêtre si la vue n'en dit pas

@@ -224,7 +224,7 @@ def choisit_bureau(d):
 def test_format_12_des_vues(tmp_path):
     """Une vue s'enregistre au format 12 dès qu'elle a une autre fenêtre, ou un bouton, un article de menu qui en ouvre une ou
     referme la sienne : un outil plus ancien refuse de la lire, au lieu d'en poser le contenu dans la fenêtre du programme. Les
-    autres gardent leur format. Ni le format qu'un autre lot a pris ni un format à venir ne se lisent."""
+    autres gardent leur format. Un format à venir ne se lit pas."""
     d = vue_de(str(tmp_path), [])
     fenetre = {"id": "Reglages", "kind": "popup", "x": 0, "y": 340, "w": 200, "h": 100, "parent": "!main", "at": [10, 20], "shown": True}
     menu = lambda **article: {"id": "Barre", "kind": "menu", "x": 0, "y": 0, "w": 500, "h": 30, "menus": [{"id": "f", "title": "F", "items": [{"id": "a", "title": "A", **article}]}]}  # noqa: E731
@@ -240,10 +240,9 @@ def test_format_12_des_vues(tmp_path):
         assert [format_([{**aller, "to": to}], **ecrans) for to in ("#Reglages", "!close", "deux", "+1")] == [12, 12, 3, 3]
         assert [format_([menu(to=to)], **ecrans) for to in ("#Reglages", "!close", "deux")] == [12, 12, 6]
         assert format_([{"id": "t", "kind": "label", "x": 0, "y": 0, "onClose": "Main"}]) == 12
-        for autre in (11, 13):
-            assert srv.post("/api/view/save", {"project": "P", "model": {"format": autre, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-            vue(d, {"format": autre, "window": {}, "items": []}, {})
-            assert verifie(d)[:2] == (1, [MODELE + " : format plus récent que cette version de l'outil."])
+        assert srv.post("/api/view/save", {"project": "P", "model": {"format": 13, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        vue(d, {"format": 13, "window": {}, "items": []}, {})
+        assert verifie(d)[:2] == (1, [MODELE + " : format plus récent que cette version de l'outil."])
 
 
 # --- ce que l'outil écarte, ce qu'il signale -------------------------------------------------------------------------------------

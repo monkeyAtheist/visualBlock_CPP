@@ -17,7 +17,7 @@
 // de l'UTF-8 : {"hex":"0a1b…"}), un complexe [réel, imaginaire], un tableau, un dictionnaire (un objet, les clés entières
 // en chiffres), une matrice (ses rangées). Une énumération voyage par son entier, un cluster en objet, un champ par
 // identifiant : leurs fonctions sont écrites avec les types du projet (fl_panel_types.h). Une image et un son ne
-// donnent que leurs dimensions.
+// donnent que leurs dimensions ; les pixels d'une image, l'élément qui la montre les demande à part (picture).
 //
 // Les propriétés des éléments (format 47 des VI) : un réglage de la fiche d'un élément, que le diagramme lit et écrit
 // pendant que le programme tourne (flrt::Property<T>, flrt::property, plus bas), voyage de même.
@@ -538,8 +538,27 @@ public:
             copy = value_;
         }
         panel_put(json, copy);   // hors du verrou : un grand tableau prend son temps
+#if defined(FLRT_PANEL_IMAGE)
+        // Une image de la même taille en est une autre : son numéro le dit à la page, qui en redemande les pixels.
+        if constexpr (std::is_same_v<T, Image>) json.insert(json.size() - 1, ",\"v\":" + std::to_string(changed));
+#endif
         return true;
     }
+
+#if defined(FLRT_PANEL_IMAGE)
+    bool picture(fl::panel::Picture& out) const override
+    {
+        if constexpr (std::is_same_v<T, Image>) {
+            const std::lock_guard<std::mutex> lock(mu_);
+            out.width = value_.width();
+            out.height = value_.height();
+            out.pixels = value_.pixels();
+            return true;
+        } else {
+            return fl::panel::Slot::picture(out);
+        }
+    }
+#endif
 
     bool assign(const std::string& json, bool latch, bool held, std::string& error) override
     {

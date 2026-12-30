@@ -60,8 +60,9 @@ LabWindows/CVI : faites ce soir-là aussi.
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 | Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
-| La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, deuxième lot : une horloge, à aiguilles, en chiffres ou en 7 segments, qui montre l'heure du PC ou un instant du programme ; un afficheur 7 segments ; un afficheur d'image, qui montre l'image qu'écrit le diagramme. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Le format 11 des vues | après la 0.62.0, sans numéro encore | 30 décembre |
+| La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
@@ -693,7 +694,7 @@ design d'un élément neuf, d'après l'image jointe » :
 
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
 ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
-avant (décisions 391 à 399).
+avant (décisions 391 à 399), et le deuxième aussi (décisions 450 à 460).
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -827,6 +828,8 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
 - Plusieurs fenêtres dans une IHM (30 décembre, le même message) : « plusieurs ecran distinct à la façon d'un CVI (en
   plus des ecran/onglets) », chacun « indépendant » et qui « peut etre appeler », un panel qui « peut en dépendre d'un
   autre ou non (panel parent) » ; et « naviguer vers le bas sur les vue web et ui designer ».
+- La suite des éléments d'une IHM, deuxième lot (30 décembre, la même demande) : « un indicateur pour les images », « un
+  indicateur horloge, 7segment », dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -839,11 +842,10 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : une horloge, un afficheur à 7 segments, une image donnée par le diagramme
-  (deuxième lot) ; le petit dossier au bout d'un champ de texte, un explorateur de fichiers à poser (troisième) ; des
-  décorations de plusieurs styles (quatrième) ; les familles de design, un élément neuf naissant en « Moderne »
-  (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu estimes que l'on doit le
-  faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04 : le petit dossier au bout d'un champ de texte, un explorateur de fichiers à
+  poser (troisième lot) ; des décorations de plusieurs styles (quatrième) ; les familles de design, un élément neuf
+  naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu
+  estimes que l'on doit le faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2633,6 +2635,36 @@ ceci près que ce qui avait une hauteur réglée la prend enfin.
      sans rien bouger. Dans les deux fiches, le réglage d'un champ de texte qui s'appelait aussi « Hauteur » — une ligne
      ou plusieurs — s'appelle « Lignes ».
 
+La suite des éléments d'une IHM, deuxième lot, le 30 décembre au soir : l'horloge, l'afficheur 7 segments, l'image. Tout
+est choisi sans lui, hors les trois mots de sa demande, et vaut dans une vue web, sur la face-avant d'un VI et dans la
+fenêtre de bureau.
+
+450. **Une horloge montre l'heure du PC, ou celle que dit le programme.** Posée seule sur une vue, elle n'attend pas de
+     variable : c'est le seul élément dans ce cas. Liée à un nombre, elle montre l'instant qu'il dit, en secondes depuis
+     1970 — ce que rend le bloc « Horodatage » — : l'heure d'une mesure, d'un arrêt.
+451. **Sur une face-avant, elle arrive avec sa variable**, comme toute forme (décision 551), et dit « --:-- » tant que
+     le diagramme n'y a rien écrit. Une horloge sans variable y viendra avec les décorations du quatrième lot.
+452. **Elle est à aiguilles, en chiffres ou en 7 segments.** L'aiguille des secondes d'office ; la date et les chiffres
+     du cadran, sur demande. La date est en français ; l'heure, dans le fuseau du PC.
+453. **Un afficheur 7 segments ne montre jamais une partie d'un nombre.** Ce qui ne tient pas dans ses cases, et ce qui
+     n'est pas un nombre, est un tiret dans chacune, comme sur un appareil de mesure hors de sa plage. Sans nombre de
+     chiffres réglé, il a autant de cases que la valeur en demande.
+454. **Les segments éteints se devinent**, comme sur un vrai afficheur ; « Segments éteints : Non » les retire. L'écran
+     n'est pas noir d'office : il a la surface des autres éléments, et prend le fond et la couleur qu'on lui règle.
+455. **Une image se montre entière, sans se déformer.** « Ajustement » la fait remplir son cadre, l'étire, ou la garde à
+     sa taille ; « Pixels nets » montre ses pixels quand on l'agrandit, pour une image de mesure.
+456. **Une face-avant déjà faite ne change pas.** L'image d'une variable s'y lisait en toutes lettres — « image 640 ×
+     480 » —, et s'y lit encore ; sa fiche propose « Afficheur d'image ». Une image qu'on pose maintenant arrive
+     montrée.
+457. **La dernière image reste** quand le VI a fini, et pendant qu'on le relance, comme la dernière valeur d'un
+     indicateur.
+458. **Dans « Aperçu », une mire tient lieu d'image** : huit bandes de couleur, un dégradé de gris. Une variable que
+     montre une horloge y reçoit l'heure qu'il est.
+459. **Le format 11 des vues**, pour qui pose un de ces trois éléments, et pour lui seul. Sur une face-avant, ce sont
+     des styles : le VI garde son format.
+460. **Ce qui n'y est pas**, et qu'il peut demander : agrandir une image à la molette, y lire un point sous la souris, y
+     dessiner ; une horloge d'un autre fuseau ; un chronomètre.
+
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.
 
@@ -2759,6 +2791,10 @@ face-avant d'un VI, sauf ce qui dit le contraire.
   n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable
   locale créée avec la forme (décision 551), quand la vue web n'en crée pas (décision 552) ; les noms courts (décision
   557).
+- L'horloge, les 7 segments, l'image (décisions 450 à 460), à lui montrer sous son Windows et dans Edge, puis dans une
+  fenêtre de bureau : les trois à la fois, une image qui change à chaque tour. Rien de cela n'a été vu ailleurs que dans
+  Chromium et sur un écran virtuel. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : l'écran d'un
+  afficheur, clair comme le reste (décision 454) ; la date en français (décision 452).
 - Ses retours sur le nœud « Propriétés » (décisions 190 à 199), à lui montrer sous son Windows : le bloc et son onglet,
   l'ID dans les fiches, la croix ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et
   qu'il peut vouloir autrement : l'ID d'un élément lié à une variable, qui est le nom de sa variable (décision 194) ; un

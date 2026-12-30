@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 59 (`examples/`) |
 | Sujets de l'aide | 60 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 59 000 lignes (`resources/`) |
+| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 111 fichiers, 57 000 lignes (`web/js/` : 109 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 241 suites pytest, 3 601 essais, 152 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 243 suites pytest, 3 645 essais, 155 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2357,6 +2357,46 @@ sont donnés, on n'en enregistre pas d'autre. Un cadran n'a pas de « Remplissag
 
 **Choisi sans lui, et modifiable** : les décisions 391 à 399 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, deuxième lot
+
+Trois indicateurs, demandés dans le même message : « avoir un indicateur pour les images etc... avoir un indicateur
+horloge, 7segment ». Ils valent dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Une vue qui a
+l'un des trois passe au format 11 ; le format des VI ne monte pas.
+
+- **L'afficheur 7 segments** : ses cases, de 1 à 16, des zéros devant, les segments éteints qu'on devine ou qu'on cache,
+  les décimales, l'unité, la base d'un entier ; des tirets pour un nombre qui n'y tient pas.
+- **L'horloge** : des aiguilles, l'heure en chiffres ou en 7 segments ; les secondes, la date, les chiffres du cadran.
+  L'heure du poste, sans variable, dans une vue web ; ou l'instant que porte un nombre.
+- **L'afficheur d'image** : ce que porte une variable de type image, dont l'IHM ne disait que les dimensions ; entière,
+  coupée, étirée ou à sa taille ; ses pixels nets ou fondus. La page demande au programme l'image qu'elle montre
+  (`/picture`), une fois par version ; l'éditeur, celle d'une face-avant (`/api/face/picture`). Pour une page écrite à la
+  main : `filaire.image`.
+- **Trouvé au passage, et corrigé** : dans une fenêtre de bureau, un entier de plus de seize chiffres tapé dans un champ
+  perdait le dernier (2⁵³ + 1 devenait 2⁵³). Et, plus grave, **sous Windows, tout programme qui se sert du micro, du
+  haut-parleur ou de la caméra s'arrêtait à leur premier bloc**, depuis la 0.51 et la 0.52 : g++, à l'optimisation dont
+  l'outil se sert, appelait dans le vide les interfaces de Windows. Reproduit sous Wine, corrigé, et gardé par deux essais
+  (`docs/architecture.md` § 12, « Les interfaces de Windows ») ; jamais essayé avec une vraie carte son ni une vraie caméra.
+
+**Vérifié**, sous Linux. 27 essais neufs : treize dans la page d'un programme compilé, sur la face-avant et dans
+l'éditeur — Chromium —, quatorze dans la fenêtre de bureau, dessinée sans carte graphique, puis avec OpenGL. Les deux
+dessins ont été comparés point par point : trente éléments, dans les deux thèmes ; les différences tiennent aux bords
+des traits et au dessin des lettres, et aux images agrandies quand il n'y a pas de carte graphique. 108 fautes ont été
+posées une à une dans le dessin, l'éditeur et la feuille de style ; les essais, complétés pour les 35 qu'ils laissaient
+passer d'abord, voient les autres, sauf trois sans effet visible — et une règle de style en trop, retirée. Les suites
+voisines : 484 essais, dont cinq échecs, compris et corrigés ; puis, sur la version réunie avec la nouvelle disposition
+des pages, 223 essais sans échec. `tools/controles.sh` : sans remarque (avertissements de g++ et de clang++, branches
+Windows contre un faux Windows, ESLint, node, MinGW).
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une vraie
+caméra ; une passe complète des 239 suites (`tools/verifier.sh`).
+
+**Limites.** Une horloge est à l'heure du poste, sans autre fuseau, sa date en français ; sur une face-avant, il lui faut
+une variable. Une heure d'avant 1970 peut ne pas se montrer dans la fenêtre de bureau sous Windows. Une image ne
+s'agrandit pas à la souris, et ne dit pas où l'on a cliqué ; dans un cluster, elle se lit toujours en toutes lettres ;
+sans carte graphique, la fenêtre de bureau montre les pixels d'une image agrandie.
+
+**Choisi sans lui, et modifiable** : les décisions 450 à 460 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -3078,7 +3118,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 103
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
@@ -3140,6 +3180,10 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   rejoué par un script qui imite le navigateur (`tests/test_ui_fenetres.py`, `COMME_UNE_VRAIE`, `QUI_AGIT`). Deux
   pièges : `page.evaluate` compte pour un geste de l'utilisateur, `Runtime.evaluate` avec `userGesture: false` non ; et
   une fenêtre naît sur `about:blank`, où le script d'essai passe déjà.
+- **Une faute posée dans un en-tête se compile avec ses voisins.** `#include "…"` cherche d'abord à côté du fichier qui
+  le porte. Un `panel_transport.h` fautif, copié seul dans un dossier à part, y côtoyait l'original, que
+  `panel_events.h` prenait à côté de lui : deux fois les mêmes types, et un programme qui ne se compile plus. L'essai
+  copie maintenant tous les en-têtes à côté de celui qu'il change (`test_fautes_vues`, `tests/test_panel_transport.py`).
 - **Une règle qui change laisse des essais qui la tenaient.** Deux essais attendaient encore qu'une vue web refuse une
   variable globale, hors des suites du lot : avant de dire qu'une règle a changé, chercher son ancien message dans
   `tests/` (`grep`).

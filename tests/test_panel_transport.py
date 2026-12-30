@@ -5,7 +5,8 @@ petit « VI » écrit à la main dont chaque commande se recopie dans un indicat
 Ce que la page voit : l'état (/state, qui attend un changement), le réglage d'une commande (/set), le jeton et l'hôte ;
 chaque type, aller et retour, et ce qui est refusé ; l'armement d'un bouton ; la fin du programme et ses dernières
 valeurs ; une variable qui disparaît. Depuis la 0.60, la trace d'un indicateur : chacune de ses écritures, gardée par le
-programme pour un graphe déroulant. Puis des requêtes mal formées et des valeurs tirées au hasard contre un modèle, sous
+programme pour un graphe déroulant. Depuis le 30 décembre, les pixels d'une image (/picture), entiers ou réduits, pendant
+que le programme les récrit, et quand il a fini. Puis des requêtes mal formées et des valeurs tirées au hasard contre un modèle, sous
 ASan et UBSan ; enfin des fautes posées dans la source, que ces essais doivent voir.
 
     python3 -m pytest tests/test_panel_transport.py
@@ -15,6 +16,7 @@ import json
 import math
 import os
 import random
+import shutil
 import socket
 import struct
 import subprocess
@@ -111,6 +113,21 @@ class Essai:
         texte = r.read().decode("utf-8")
         c.close()
         return r.status, json.loads(texte)
+
+    def octets(self, chemin, methode="GET"):
+        """Une réponse telle qu'elle vient : (code, type annoncé, octets)."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request(methode, chemin)
+        r = c.getresponse()
+        corps = r.read()
+        c.close()
+        return r.status, r.getheader("Content-Type"), corps
+
+    def image(self, ident, k=None):
+        """Les pixels que porte une variable : (largeur, hauteur, quatre octets par pixel)."""
+        code, genre, corps = self.octets(f"/picture?id={ident}{'' if k is None else f'&k={k}'}&t={self.token}")
+        assert (code, genre) == (200, "application/octet-stream"), (code, genre, corps[:200])
+        return image_lue(corps)
 
     def etat(self, since=None):
         """Demande l'état (ce qui a changé depuis le dernier lu), et le range."""
@@ -555,6 +572,122 @@ def test_variable_qui_disparait(banc, tmp_path):
     finally:
         code, _, err = e.finit()
     assert code == 0 and err == ""
+
+
+# --- les pixels d'une image -----------------------------------------------------------------------------------------------
+
+def image_lue(corps):
+    """Une image telle qu'elle voyage : sa largeur et sa hauteur, sur quatre octets chacune, celui de poids faible d'abord ;
+    puis quatre octets par pixel, rangée par rangée depuis le haut."""
+    largeur, hauteur = struct.unpack_from("<II", corps)
+    assert len(corps) == 8 + 4 * largeur * hauteur, (largeur, hauteur, len(corps))
+    return largeur, hauteur, corps[8:]
+
+
+def dessinee(motif):
+    """L'image d'un motif, comme le banc la dessine (tests/banc_panel.cpp, drawn)."""
+    if motif <= 0:
+        return 0, 0, b""
+    largeur, hauteur = 3 * motif + 2, 2 * motif + 1
+    return largeur, hauteur, bytes(v & 255 for y in range(hauteur) for x in range(largeur) for v in (
+        x * 37 + y * 11 + motif * 5, x * 7 + y * 53 + motif * 3, x * y + motif, 0 if (x + y) % 4 == 0 else x * 29 + y * 17 + motif * 41))
+
+
+def reduite(image, k):
+    """La même, k fois plus petite : chaque pixel fait la moyenne de ceux qu'il remplace, chacun compté pour ce qu'il a
+    d'opaque ; il ne reste rien d'un carré qui ne se voyait pas. Toute l'image y passe, jusqu'à son bord."""
+    largeur, hauteur, p = image
+    if k < 2 or not largeur:
+        return image
+    l, h = max(1, largeur // k), max(1, hauteur // k)
+    rendu = bytearray()
+    for y in range(h):
+        for x in range(l):
+            carre = [p[4 * (j * largeur + i):4 * (j * largeur + i) + 4] for j in range(y * hauteur // h, (y + 1) * hauteur // h) for i in range(x * largeur // l, (x + 1) * largeur // l)]
+            opaque = sum(q[3] for q in carre)
+            rendu += bytes((sum(q[c] * q[3] for q in carre) + opaque // 2) // opaque for c in range(3)) + bytes([(opaque + len(carre) // 2) // len(carre)]) if opaque else bytes(4)
+    return l, h, bytes(rendu)
+
+
+def test_images(banc, tmp_path):
+    """L'état ne dit d'une image que sa taille, et un numéro qui avance quand elle change, même de la même taille ; ses pixels
+    se demandent à part (/picture), entiers ou k fois plus petits. Une image vide n'en a pas ; une variable qui n'est pas une
+    image, ou qui n'existe pas, n'en donne pas. Une image qui a disparu avec sa variable se lit encore ; à la fin, chacune
+    reste dans le dossier de l'exécution, telle qu'elle voyageait."""
+    e = Essai(banc, tmp_path / "f", "--images", "--local")
+    try:
+        t = e.token
+        e.attend(lambda v: v.get("tours", 0) >= 1)
+        assert e.values["photo"] == {"w": 0, "h": 0, "v": e.values["photo"]["v"]} and e.image("photo") == (0, 0, b"")
+        numeros = [e.values["photo"]["v"]]
+        for motif in (1, 5, 12):
+            e.regle("motif", motif)
+            voulue = dessinee(motif)
+            e.attend(lambda v: (v["photo"]["w"], v["photo"]["h"]) == voulue[:2])
+            assert e.image("photo") == e.image("photo", 1) == voulue, motif
+            numeros.append(e.values["photo"]["v"])
+        assert numeros == sorted(set(numeros)), numeros
+        # Un tour qui récrit la même image ne la change pas : la page n'a rien à redemander.
+        tours = e.values["tours"]
+        e.attend(lambda v: v["tours"] >= tours + 20)
+        assert e.values["photo"]["v"] == numeros[-1]
+        # k fois plus petite : jusqu'à un pixel. Un k qui n'est pas un nombre, nul, négatif ou démesuré : l'image entière.
+        for k in (2, 3, 4, 7, 24, 25, 38, 5000):
+            assert e.image("photo", k) == reduite(voulue, k), k
+        for k in ("0", "-3", "x", "", "2.5", "100000", "99999999999999999999"):
+            assert e.image("photo", k) == voulue, k
+        # Deux images de la même taille : le numéro les distingue, d'un tour à l'autre.
+        avant = e.values["film"]
+        e.attend(lambda v: v["film"]["v"] > avant["v"])
+        assert (e.values["film"]["w"], e.values["film"]["h"]) == (160, 120)
+        assert e.image("passage") == dessinee(3) and e.values["passage"] == {"w": 11, "h": 7, "v": e.values["passage"]["v"]}
+        # Ce qui n'en donne pas ; le jeton, l'hôte, la méthode.
+        for ident in ("tours", "e_s", "zz", ""):
+            assert e.demande("GET", f"/picture?id={ident}&t={t}") == (404, {"ok": False, "error": "cette variable ne porte pas d'image"}), ident
+        assert e.demande("GET", "/picture?id=photo") == (403, {"ok": False, "error": "jeton refusé"})
+        assert e.demande("GET", f"/picture?id=photo&t={t}", hote="evil.example") == (403, {"ok": False, "error": "hôte refusé"})
+        assert e.demande("POST", f"/picture?id=photo&t={t}", {}) == (405, {"ok": False, "error": "méthode non permise"})
+        assert e.demande("POST", f"/set?t={t}", {"id": "photo", "value": 1}) == (200, {"ok": False, "error": "« photo » est un indicateur : il ne se règle pas"})
+    finally:
+        code, _, err = e.finit()
+    assert code == 0 and err == ""
+    assert sorted(os.listdir(e.dir)) == ["film.image", "final.json", "init.json", "passage.image", "photo.image"]
+    restes = {}
+    for nom in ("photo", "passage", "film"):
+        with open(os.path.join(e.dir, nom + ".image"), "rb") as f:
+            restes[nom] = image_lue(f.read())
+    assert restes["photo"] == voulue and restes["passage"] == dessinee(3) and restes["film"][:2] == (160, 120)
+    with open(os.path.join(e.dir, "final.json"), encoding="utf-8") as f:
+        assert json.load(f)["values"]["photo"] == {"w": 38, "h": 25, "v": numeros[-1]}
+    # Une image vide ne laisse pas de fichier.
+    e = Essai(banc, tmp_path / "g", "--images", "--tours=2")
+    e.finit(commande="")
+    assert sorted(os.listdir(e.dir)) == ["film.image", "final.json", "init.json"]
+
+
+def test_image_lue_pendant_que_le_programme_l_ecrit(banc_asan, tmp_path):
+    """Le programme remplit la même image d'un autre gris à chaque tour pendant que la page en demande les pixels, entiers
+    et réduits : chacune des images reçues est d'un seul gris — celle d'un tour, jamais un peu de deux —, et rien ne sort
+    de la mémoire de l'image, sous ASan et UBSan."""
+    e = Essai(banc_asan, tmp_path / "f", "--images", "--vite")
+    try:
+        e.attend(lambda v: v.get("film", {}).get("w") == 160)
+        vus = set()
+        limite = time.time() + 4
+        while time.time() < limite or len(vus) < 5:
+            assert time.time() < limite + 20, vus
+            for k in (1, 3):
+                largeur, hauteur, p = e.image("film", k)
+                assert (largeur, hauteur) in ((0, 0), (160 // k, 120 // k))   # vide, entre deux tours
+                if largeur:
+                    gris = p[0]
+                    # Une image réduite garde le gris des pixels qu'on voit : celui dont l'opacité est nulle n'en a pas.
+                    assert p == bytes([gris]) * len(p), (k, sorted(set(p))[:8])
+                    vus.add(gris)
+    finally:
+        code, _, err = e.finit(delai=60)
+    propre(err)
+    assert code == 0, err[-2000:]
 
 
 # --- des requêtes mal formées ---------------------------------------------------------------------------------------------
@@ -1216,6 +1349,13 @@ MUTANTS = [
     ("panel_transport.cpp", "shown && *shown == \"true\") r.dialogs = true;", "shown && *shown == \"vrai\") r.dialogs = true;", "boite_init"),
     ("panel_transport.cpp", "    if (r.ihm || r.dialogs) {\n", "    if (r.ihm) {\n", "boite_etat"),
     ("panel_transport.cpp", "((r.ihm || r.dialogs) && req.path == \"/answer\")", "(r.ihm && req.path == \"/answer\")", "boite_reponse"),
+    # Les pixels d'une image (après la 0.62) : son numéro ; la moyenne pesée par l'opacité ; la dernière colonne, la dernière
+    # rangée ; l'image d'une variable qui a disparu ; ce qui en reste à la fin.
+    ("fl_panel.h", "json.insert(json.size() - 1, \",\\\"v\\\":\" + std::to_string(changed));", "json.insert(json.size() - 1, \",\\\"v\\\":1\");", "image_numero"),
+    ("panel_transport.h", "red += static_cast<std::uint64_t>(p[0]) * p[3];", "red += static_cast<std::uint64_t>(p[0]) * 255;", "image_reduite"),
+    ("panel_transport.h", "return static_cast<int>(static_cast<long long>(i) * size / count);", "return i * (size / count);", "image_reduite"),
+    ("panel_transport.cpp", "    last.drawn = slot.picture(last.picture);\n", "", "image_passage"),
+    ("panel_transport.cpp", "    leavePictures(r);\n    writeWhole", "    writeWhole", "image_fin"),
 ]
 # Les essais de la trace lancent le banc autrement : quarante tours où il écrit « onde » et « fixe » ; ou sa partie locale,
 # dont l'indicateur disparaît avant la fin.
@@ -1244,6 +1384,19 @@ def essai_du_mutant(e, quoi):
     if quoi == "depuis":
         e.etat(0)
         return set(e.etat()["values"]) <= {"tours"}
+    if quoi.startswith("image_"):
+        e.attend(lambda v: v.get("tours", 0) >= 1)
+        if quoi == "image_passage":
+            return e.octets(f"/picture?id=passage&t={t}")[0] == 200
+        avant = e.values["film"]["v"]
+        e.regle("motif", 6)
+        e.attend(lambda v: v["photo"]["w"] == 20)
+        if quoi == "image_reduite":
+            return e.image("photo", 3) == reduite(dessinee(6), 3)
+        if quoi == "image_numero":
+            return e.values["film"]["v"] > avant
+        e.finit()
+        return os.path.exists(os.path.join(e.dir, "photo.image"))
     if quoi.startswith("boite_"):
         try:
             return boites(e) == ["banc : boîtes : non, « Zoé »"]
@@ -1282,9 +1435,15 @@ def test_fautes_vues(banc, tmp_path, numero):
     assert source.count(ancien) == 1, (fichier, ancien, source.count(ancien))
     d = tmp_path / "src"
     d.mkdir()
+    # Le dossier du mutant passe avant celui des ressources : son fl_panel.h, ou son panel_transport.cpp, est pris. Un en-tête
+    # se cherche d'abord à côté de qui l'inclut : celui du transport, que d'autres en-têtes incluent, y amène tout le monde.
+    if fichier == "panel_transport.h":
+        for nom in os.listdir(RESOURCES):
+            if nom.endswith(".h") or nom == "panel_transport.cpp":
+                shutil.copy(os.path.join(RESOURCES, nom), d)
     (d / fichier).write_text(source.replace(ancien, nouveau), encoding="utf-8")
-    # Le dossier du mutant passe avant celui des ressources : son fl_panel.h, ou son panel_transport.cpp, est pris.
-    mutant = compile_(tmp_path, "mutant", "-O0", transport=str(d / fichier) if fichier.endswith(".cpp") else TRANSPORT, includes=(str(d), RESOURCES))
+    transport = d / "panel_transport.cpp"
+    mutant = compile_(tmp_path, "mutant", "-O0", transport=str(transport) if transport.exists() else TRANSPORT, includes=(str(d), RESOURCES))
     for exe, voulu in ((banc, True), (mutant, False)):
         if quoi.startswith("trace_"):
             options, traced = LANCEMENTS.get(quoi, TRACES)
@@ -1292,10 +1451,12 @@ def test_fautes_vues(banc, tmp_path, numero):
         elif quoi.startswith("boite_"):
             # Sans boîte montrée, le banc pose ses questions dans la console : on y répond aussi, pour qu'il finisse.
             e = Essai(exe, tmp_path / ("f" + str(voulu)), "--boites", "--tours=3", dialogs=True, entree="o\n\n")
+        elif quoi.startswith("image_"):
+            e = Essai(exe, tmp_path / ("f" + str(voulu)), "--images", "--local")
         else:
             e = Essai(exe, tmp_path / ("f" + str(voulu)))
         try:
-            if not quoi.startswith("trace_") and not quoi.startswith("boite_"):
+            if not quoi.startswith(("trace_", "boite_", "image_")):
                 e.etat(0)
             assert essai_du_mutant(e, quoi) is voulu, (quoi, voulu)
         finally:

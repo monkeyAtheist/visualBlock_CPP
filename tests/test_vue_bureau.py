@@ -4545,7 +4545,7 @@ def test_les_reglages_d_apparence_que_la_fenetre_lit():
     dessinees = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", lit(ROOT, "src", "view.cpp"), re.S).group(1))
     dites = {nom: " ".join(k for k in forme["keys"] if k in APPARENCE) for sorte in ("forms", "decors") for nom, forme in table[sorte].items() if nom in dessinees}
     assert lues == {nom: cles for nom, cles in dites.items() if cles}, "kLookKeys (resources/desktop_transport.cpp) et « keys » (resources/ihm.elements.json) ne disent pas la même chose"
-    assert len(lues) == 33 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
+    assert len(lues) == 36 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
     # Les bornes des nombres.
     for cle in ("size", "borderWidth", "radius"):
         assert f'wholeSaid(props, "{cle}", {table["keys"][cle]["min"]}, {table["keys"][cle]["max"]}, ' in runtime, cle

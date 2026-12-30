@@ -1183,6 +1183,7 @@ function bodyOf(it, list, o, els) {
     more: () => moreOf(it, list, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
     trails: () => trailsOf(o.live, it, list, o.fields),
     view: viewOf(o.live, it.key),
+    picture: o.picture ? (by) => o.picture(it, by) : null,
   });
   handle.set(currentOf(o.live, it, o.fields), !it.control && !o.live.faceFresh.has(it.v.id) && !o.idle);
   return { node: handle.root, handle };

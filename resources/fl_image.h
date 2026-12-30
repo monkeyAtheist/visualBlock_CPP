@@ -52,7 +52,13 @@ public:
     {
         if (!data_) data_ = std::make_shared<fl::img::Raster>();
         else if (data_.use_count() > 1) data_ = std::make_shared<fl::img::Raster>(*data_);
+        else std::atomic_thread_fence(std::memory_order_acquire);   // l'IHM a pu les lire, d'un autre fil, jusqu'à l'instant
         return *data_;
+    }
+    // Les pixels, tels qu'ils sont, pour qui les montre pendant que le diagramme continue (fl_panel.h) : quatre octets par pixel.
+    std::shared_ptr<const std::uint8_t> pixels() const
+    {
+        return data_ ? std::shared_ptr<const std::uint8_t>(data_, data_->rgba.data()) : std::shared_ptr<const std::uint8_t>();
     }
     bool shares(const Image& other) const { return data_ == other.data_; }
 

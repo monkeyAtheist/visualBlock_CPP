@@ -527,6 +527,7 @@ async function start() {
     html: (node, text) => {
       node.innerHTML = text;
     },
+    picture: gate.image,
     onGesture: (it, event, at) => gestures?.tell(event, it.key, at),
     onInput: (it, message) => {
       const e = els.get(it.key);

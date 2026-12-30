@@ -21,6 +21,7 @@ import {
 import { openBox, programBox } from './dialogbox.js';
 import { listenGestures, postsInTurn } from './gestures.js';
 import { startWindows, standWindow } from './windows.js';
+import { pictureOf } from './elements.js';
 
 const asked = new URLSearchParams(location.search);
 const token = asked.get('t') || '';
@@ -40,6 +41,12 @@ const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 't=' + enc
 async function request(path, body) {
   const res = await fetch(withToken(path), body === undefined ? { cache: 'no-store' } : { method: 'POST', body: JSON.stringify(body), cache: 'no-store' });
   return res.json();
+}
+
+// Les pixels d'une image du programme, by fois plus petite.
+async function picture(id, by) {
+  const res = await fetch(withToken(`/picture?id=${encodeURIComponent(id)}&k=${by}`), { cache: 'no-store' });
+  return res.ok ? pictureOf(await res.arrayBuffer()) : null;
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -301,6 +308,7 @@ async function start() {
       if (online) sendInput(live, it, message, ctx);
     },
     onGesture: (it, event, cells) => gestures.tell(event, it.key, cells),
+    picture: (it, by) => picture(it.v.id, by),
     leave,
     popupIn: (it, table) => windows.popupIn(it, table),
   });

@@ -271,6 +271,8 @@ struct Gone {
     std::uint64_t changed = 0;
     std::vector<Sample> trail;      // ce qu'il avait gardé de ses écritures (0.60) : la page les lira encore
     std::uint64_t before = 0;       // les écritures faites avant la première gardée
+    bool drawn = false;             // il portait une image : ses pixels, que la page demandera encore
+    Picture picture;
 };
 
 struct Registry {
@@ -613,6 +615,31 @@ std::string collect(std::uint64_t since, bool final)
            ",\"values\":{" + values + "}" + (trails.empty() ? "" : ",\"trails\":{" + trails + "}") + more + "}";
 }
 
+// L'image que porte cette variable, ou portait (Slot::picture). Faux : ce n'est pas une image, ou cette variable n'existe pas.
+bool pictureOf(Registry& r, const std::string& id, Picture& picture)
+{
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (const Slot* slot : r.slots)
+        if (slot->id == id) return slot->picture(picture);
+    const auto gone = r.gone.find(id);
+    if (gone == r.gone.end() || !gone->second.drawn) return false;
+    picture = gone->second.picture;
+    return true;
+}
+
+// Une image telle qu'elle voyage : sa largeur, sa hauteur, ses pixels (/picture, panel_transport.h).
+std::string pictureBytes(const Picture& picture)
+{
+    const bool seen = picture.pixels && picture.width > 0 && picture.height > 0;
+    const std::size_t size = seen ? static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height) * 4 : 0;
+    std::string out;
+    out.reserve(8 + size);
+    for (const int side : {seen ? picture.width : 0, seen ? picture.height : 0})
+        for (int shift = 0; shift < 32; shift += 8) out += static_cast<char>((static_cast<unsigned>(side) >> shift) & 255u);
+    if (seen) out.append(reinterpret_cast<const char*>(picture.pixels.get()), size);
+    return out;
+}
+
 // Écrit un fichier d'un seul tenant : sous un autre nom, puis renommé.
 bool writeWhole(const std::string& path, const std::string& text)
 {
@@ -623,6 +650,27 @@ bool writeWhole(const std::string& path, const std::string& text)
     }
     std::remove(path.c_str());
     return std::rename((path + ".tmp").c_str(), path.c_str()) == 0;
+}
+
+// Les images que les variables portent à la fin, dans le dossier de l'exécution, chacune à son nom : « v2.image ». Une image
+// vide n'en laisse pas.
+void leavePictures(Registry& r)
+{
+    std::vector<std::pair<std::string, Picture>> all;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        for (const Slot* slot : r.slots) {
+            Picture picture;
+            if (slot->picture(picture)) all.emplace_back(slot->id, std::move(picture));
+        }
+        for (const auto& entry : r.gone)
+            if (entry.second.drawn) all.emplace_back(entry.first, entry.second.picture);
+    }
+    for (const auto& one : all) {
+        // L'identifiant fait un nom de fichier : des lettres, des chiffres, « - » et « _ », rien d'autre.
+        const bool plain = !one.first.empty() && std::all_of(one.first.begin(), one.first.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '-' || c == '_'; });
+        if (plain && one.second.pixels) writeWhole(r.dir + "/" + one.first + ".image", pictureBytes(one.second));
+    }
 }
 
 // L'état : ce qui a changé depuis « since ». Attend un changement, la fin du VI ou l'arrêt du serveur.
@@ -1063,7 +1111,7 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1110,6 +1158,19 @@ void serve(std::unique_ptr<link::Stream> stream)
                 return;
             }
             respond(*stream, 200, set(req.body));
+        } else if (req.path == "/picture") {
+            if (req.method != "GET") {
+                respond(*stream, 405, failure("méthode non permise"));
+                return;
+            }
+            Picture picture;
+            if (!pictureOf(r, req.query["id"], picture)) {
+                respond(*stream, 404, failure("cette variable ne porte pas d'image"));
+                return;
+            }
+            const long long times = rankOf(req.query["k"]);
+            picture = reduced(picture, times > 1 && times < 100000 ? static_cast<int>(times) : 1);
+            respond(*stream, 200, pictureBytes(picture), "application/octet-stream");
         } else {
             respond(*stream, 404, failure("adresse inconnue"));
         }
@@ -1242,6 +1303,7 @@ void remove(Slot& slot)
     if (r.dir.empty() && !r.ihm) return;   // sans face-avant, personne ne la lira
     Gone last;
     slot.trail(0, ~std::uint64_t{0}, last.trail, last.before);   // toute sa trace : elle reste lisible jusqu'au dernier état
+    last.drawn = slot.picture(last.picture);
     if (slot.snapshot(0, last.json, last.changed)) {
         last.changed = ++r.version;   // la page la relit une dernière fois : elle ne changera plus
         r.gone[slot.id] = std::move(last);
@@ -1329,7 +1391,9 @@ void finish(int code)
     r.done = true;
     ++r.version;
     // Les dernières valeurs, dans le dossier de l'exécution : un VI qui finit avant que la page ait demandé son état (la
-    // plupart : un calcul) les lui laisse là, où l'éditeur les lit quand le programme ne répond plus.
+    // plupart : un calcul) les lui laisse là, où l'éditeur les lit quand le programme ne répond plus. Les images d'abord : quand
+    // final.json est là, elles y sont.
+    leavePictures(r);
     writeWhole(r.dir + "/final.json", collect(0, true));
     // La page attend l'état, ou vient de le demander : on lui laisse le temps de lire le dernier. Sinon personne n'écoute.
     const Clock::time_point until = Clock::now() + std::chrono::milliseconds(2000);

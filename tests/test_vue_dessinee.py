@@ -50,14 +50,14 @@ FICHIERS = {"logo.png": POINT_PNG, "perso.css": "#titre { color: #18222e; }\n", 
 # La page d'une vue dessinée : ce que le programme sert, et la ressource de l'outil dont c'est la copie.
 PAGE_DESSINEE = [("index.html", "web/vue.html", "text/html; charset=utf-8"), ("filaire/style.css", "web/style.css", "text/css; charset=utf-8"),
                  ("filaire/vue.css", "web/vue.css", "text/css; charset=utf-8")] + [
-    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "elements", "table", "tree", "graph", "plot", "scale", "types", "util")]
+    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "util")]
 FORMES = ["button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-          "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree"]
+          "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture"]
 NOMS = {"button": "un bouton", "switch": "un interrupteur", "check": "une case à cocher", "led": "un voyant", "field": "un champ", "slider": "une glissière", "bar": "une barre",
         "select": "une liste déroulante", "text": "un texte", "list": "une liste", "group": "un groupe", "chart": "un graphe déroulant", "graph": "un graphe", "xy": "un graphe XY",
         "rocker": "un interrupteur à bascule", "toggle": "un interrupteur à levier", "lit": "un bouton lumineux", "knob": "un bouton rotatif",
         "gauge": "un cadran", "tank": "un réservoir", "thermo": "un thermomètre", "big": "un grand afficheur",
-        "table": "un tableur", "tree": "un arbre"}
+        "table": "un tableur", "tree": "un arbre", "seven": "un afficheur 7 segments", "clock": "une horloge", "picture": "un afficheur d'image"}
 VUE = "La vue web « principale »"
 
 
@@ -382,7 +382,7 @@ def test_les_formes_qui_conviennent(tmp_path):
     if not shutil.which("node"):
         pytest.skip("node n'est pas installé")
     editeur = formes_de_l_editeur()
-    assert editeur["f64"] == {"control": ["field", "slider", "knob"], "indicator": ["field", "bar", "gauge", "tank", "thermo", "big", "chart"]}
+    assert editeur["f64"] == {"control": ["field", "slider", "knob"], "indicator": ["field", "bar", "gauge", "tank", "thermo", "big", "seven", "clock", "chart"]}
     assert editeur["bool"] == {"control": ["button", "switch", "check", "rocker", "toggle", "lit"], "indicator": ["led", "check"]} and editeur["Signal"]["indicator"] == ["group", "graph"]
     assert editeur["string"] == {"control": ["text", "tree"], "indicator": ["text", "tree"]} and editeur["Point[]"] == {"control": ["text", "table"], "indicator": ["list", "text", "table", "xy"]}
     variables, items = [], []

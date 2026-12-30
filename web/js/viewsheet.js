@@ -47,8 +47,8 @@ export const FORMS = {
   button: 'Bouton', switch: 'Interrupteur', check: 'Case à cocher', led: 'Voyant', field: 'Champ', slider: 'Glissière', bar: 'Barre',
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
   rocker: 'Interrupteur à bascule', toggle: 'Interrupteur à levier', lit: 'Bouton lumineux', knob: 'Bouton rotatif',
-  gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur',
-  table: 'Tableur', tree: 'Arbre',
+  gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur', seven: 'Afficheur 7 segments', clock: 'Horloge',
+  picture: 'Afficheur d\'image', table: 'Tableur', tree: 'Arbre',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; trois contiennent
 // d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu »).
@@ -100,9 +100,11 @@ const SAMPLES = {
   text: ['string', false], list: ['f64[]', false],
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
   rocker: ['bool', true], toggle: ['bool', true], lit: ['bool', true], knob: ['f64', true],
-  gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false],
-  table: ['f64[][]', true], tree: ['string', true],
+  gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false], seven: ['f64', false], clock: ['f64', false],
+  picture: ['image', false], table: ['f64[][]', true], tree: ['string', true],
 };
+// Les formes qui vivent sans variable (« alone », resources/ihm.elements.json) : une horloge montre alors l'heure du PC.
+const ALONE = new Set(['clock']);
 // Le type que montre cette forme sans variable : celui de la variable qu'une face-avant lui crée quand on l'y pose (face.js).
 export const sampleType = (kind) => SAMPLES[kind]?.[0] || null;
 
@@ -150,8 +152,9 @@ export const formsFor = (type, control, fields) => stylesFor(type, control, fiel
 // { id, name, scope, type, role ('control' ou 'indicator'), default, base }, et « const » pour une constante du projet ;
 // fields(nom) : les champs d'un cluster du projet.
 // Un décor : { key, item, props, decor }. Un élément : { key, item, props, v, type, control, style } — et, s'il n'est lié
-// à rien, « loose » : v n'est alors que de quoi le dessiner ; « missing » dit qu'il nomme une variable qu'on n'a pas, ou
-// qui ne se montre pas ; « unfit », que sa forme ne convient pas à sa variable : il prend la forme d'office.
+// à rien, « loose » : v n'est alors que de quoi le dessiner ; « alone », qu'il n'en attend pas ; « missing » dit qu'il nomme
+// une variable qu'on n'a pas, ou qui ne se montre pas ; « unfit », que sa forme ne convient pas à sa variable : il prend la
+// forme d'office.
 export function viewItems(items, variables, fields) {
   const list = [];
   for (const item of Array.isArray(items) ? items : []) {
@@ -171,7 +174,7 @@ export function viewItems(items, variables, fields) {
     const sample = SAMPLES[item.kind];
     const control = item.role ? item.role === 'control' : !!sample?.[1];
     list.push({
-      key: item.id, item, props: item, loose: true, missing: !!item.var, control,
+      key: item.id, item, props: item, loose: true, alone: ALONE.has(item.kind) && !item.var, missing: !!item.var, control,
       v: { id: '', name: item.label || nameOf(item.kind, control), scope: 'local' },
       type: sample ? sample[0] : null, style: item.kind,
     });
@@ -294,13 +297,14 @@ function bodyOf(it, o) {
   // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
   if (!it.type) return { node: h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable')), handle: null };
   const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
+  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global', loose: it.loose }, {
     fields: o.fields,
     onInput: (message) => o.onInput?.(it, message),
     onGesture: (event, at) => o.onGesture?.(it, event, at),
     more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: v.role === 'control' }) })),
     trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
     view: o.viewOf ? o.viewOf(it.key) : {},
+    picture: o.picture && !it.loose ? (by) => o.picture(it.v.id, by) : null,
   });
   handle.set(o.value(it), false);
   return { node: handle.root, handle };
@@ -378,7 +382,7 @@ export function drawView(sheet, list, o) {
   sheet.replaceChildren();
   for (const it of list) {
     const { node, handle } = bodyOf(it, o);
-    const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose ? ' loose' : ''), dataset: { key: it.key } }, node);
+    const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose && !it.alone ? ' loose' : ''), dataset: { key: it.key } }, node);
     boxes.add(box);
     if (o.ids) box.id = it.key;
     if (it.item.screen && !inside.has(it.key)) box.dataset.ecran = String(it.item.screen);

@@ -709,9 +709,10 @@ private:
 // Windows : Media Foundation
 // ------------------------------------------------------------------------------------------------------------------
 
+}  // namespace
+
 // Les types de COM, tels que Windows les passe : un HRESULT, un DWORD, un ULONG ont 32 bits.
 using Hr = std::int32_t;
-inline bool ok(Hr h) { return h >= 0; }
 
 struct Guid {
     std::uint32_t d1;
@@ -758,6 +759,8 @@ constexpr std::uint32_t kFlagError = 0x1, kFlagEnd = 0x2, kFlagTypeChanged = 0x2
 constexpr Hr kNoMoreTypes = static_cast<Hr>(0xC00D36B9u);   // MF_E_NO_MORE_TYPES
 
 // Les interfaces, méthode par méthode dans l'ordre de leur table (mfobjects.idl, mfidl.idl, mfreadwrite.idl).
+// Elles restent hors de l'espace anonyme : le compilateur y verrait que rien, dans ce fichier, ne les réalise, et g++ -O2
+// remplacerait leurs appels par celui d'une méthode qui n'existe pas (__cxa_pure_virtual) : le programme s'arrête au premier.
 struct Unknown {
     virtual Hr __stdcall QueryInterface(const Guid& iid, void** out) = 0;
     virtual std::uint32_t __stdcall AddRef() = 0;
@@ -863,6 +866,10 @@ struct SourceReader : Unknown {
     virtual Hr __stdcall GetServiceForStream(std::uint32_t, const Guid&, const Guid&, void**) = 0;
     virtual Hr __stdcall GetPresentationAttribute(std::uint32_t, const Guid&, PropVariant*) = 0;
 };
+
+namespace {
+
+inline bool ok(Hr h) { return h >= 0; }
 
 // Un pointeur COM, rendu à sa destruction.
 template <class T>

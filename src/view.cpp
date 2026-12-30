@@ -20,19 +20,18 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : réservé
-// à un autre lot, que cette version n'a pas ; 10 : une vue dont un élément a un VI de rappel pour ce qu'on fait dans un
-// tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste (« onClick »,
-// « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ;
-// 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme
-// arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a
-// des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des
-// éléments (« items ») ; 1 : une page écrite à la main.
+// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : un
+// afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément
+// a un VI de rappel pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément
+// en a un pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un
+// élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ;
+// 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table
+// des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 :
+// une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
 const int kViewFormat = 12;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
-const int kViewReserved = 11;
 const int kViewPopups = 12;     // celui où arrivent les fenêtres de plus
 
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
@@ -64,7 +63,7 @@ const int kMaxItemSide = 10000;
 
 // Les fichiers que le programme sert lui-même sous ces noms, et les adresses de son serveur (panel_transport.h) : un
 // fichier du dossier ne peut pas les porter.
-const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer"};
+const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer", "picture"};
 // Le dossier où le programme sert la page qui dessine une vue, sa feuille de style et ses modules.
 const char* const kDrawnDir = "filaire/";
 
@@ -85,6 +84,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/graph.js", "web/js/graph.js", "text/javascript; charset=utf-8"},
     {"filaire/js/plot.js", "web/js/plot.js", "text/javascript; charset=utf-8"},
     {"filaire/js/scale.js", "web/js/scale.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/shapes.js", "web/js/shapes.js", "text/javascript; charset=utf-8"},
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
@@ -152,8 +152,8 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu",
-                                     "popup"};
+                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto",
+                                     "panel", "tabs", "menu", "popup"};
 
 bool desktopDraws(const std::string& kind)
 {
@@ -222,6 +222,7 @@ const char* fitClass(Type t, bool control)
     if (t.base == Base::Enum && t.rank == 0) return "enum";
     if (t.base == Base::Cluster && t.rank == 0) return "cluster";
     if (t.base == Base::String && t.rank == 0) return "string";
+    if (t.base == Base::Image && t.rank == 0) return "image";
     if (t.rank == 1 && !control) return "list";
     return "other";
 }
@@ -1229,7 +1230,7 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
         return view;
     }
     view.format = j["format"].asInt(1);
-    if (view.format > kViewFormat || view.format == kViewReserved) {
+    if (view.format > kViewFormat) {
         view.problems.push_back(model + " : format plus récent que cette version de l'outil.");
         return view;
     }
@@ -1473,7 +1474,8 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             if (isViewDecor(item.kind)) continue;
             const std::string said = label(view) + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
             if (item.var.empty()) {
-                links.warnings.push_back(said + " n'est lié à aucune variable : il est dessiné, et ne fait rien.");
+                // Une horloge vit sans variable : elle montre l'heure du poste.
+                if (!kindLine(item.kind)["alone"].asBool(false)) links.warnings.push_back(said + " n'est lié à aucune variable : il est dessiné, et ne fait rien.");
                 continue;
             }
             std::string why;

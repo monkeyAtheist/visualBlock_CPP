@@ -118,6 +118,9 @@ l'exemple dont la fenêtre est réglée « de bureau », que le programme dessin
 fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
 docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran sur
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
+docs/indicateurs.png : la fenêtre du programme d'un projet écrit pour la capture, « Poste de contrôle », pendant qu'il tourne :
+deux afficheurs 7 segments, une tension et un compte ; une horloge à aiguilles et l'heure en chiffres, à dix heures huit d'où
+que se fasse la capture ; l'image d'une caméra simulée, une cible sur un fond bleu (les indicateurs, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -181,6 +184,7 @@ from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
 from test_variables import const, rd, var, wr
 from test_vue_bureau import SDL, Image
+from test_vue_web import vue
 
 workspace = "/tmp/filaire/workspace"
 shutil.rmtree("/tmp/filaire", ignore_errors=True)
@@ -240,6 +244,53 @@ def atelier():
         {"id": "d3", "kind": "text", "in": "d2", "page": "aide", "x": 20, "y": 20, "text": "Réglez la consigne : la courbe la suit."},
     ]
     return [boucle], [], variables, elements
+
+
+# L'image que voit la caméra simulée de « Poste de contrôle » : une cible claire, son point orange, sur un fond bleu.
+CIBLE = """fl::img::Raster vue;
+vue.width = 320;
+vue.height = 240;
+for (int32_t y = 0; y < vue.height; ++y)
+    for (int32_t x = 0; x < vue.width; ++x) {
+        const double dx = std::abs(x - 159.5), dy = std::abs(y - 119.5), rayon = std::sqrt(dx * dx + dy * dy);
+        const double anneaux = (std::max)(2.0 - std::abs(rayon - 45.0), 2.0 - std::abs(rayon - 85.0));
+        const double croix = rayon < 105.0 ? 1.2 - (std::min)(dx, dy) : 0.0;
+        const double trait = (std::min)((std::max)((std::max)(anneaux, croix), 0.0), 1.0), point = (std::min)((std::max)(9.0 - rayon, 0.0), 1.0);
+        const double fond[3] = {30.0 + 0.10 * y, 72.0 + 0.20 * y, 140.0 + 0.25 * y}, orange[3] = {244.0, 162.0, 97.0};
+        for (int c = 0; c < 3; ++c) {
+            const double clair = fond[c] + (235.0 - fond[c]) * trait;
+            vue.rgba.push_back(static_cast<std::uint8_t>(clair + (orange[c] - clair) * point));
+        }
+        vue.rgba.push_back(255);
+    }
+photo = flrt::Image(std::move(vue));
+"""
+
+
+def poste_de_controle():
+    """Le VI de la capture des indicateurs : à chaque tour, une tension, un compte de pièces et l'image d'une caméra
+    simulée ; l'horloge de sa vue n'a pas de variable, elle montre l'heure du poste."""
+    interieur = ([
+        node("u", "const.f64", 40, 40, value=12.47), wr("wu", "v1", 200, 40), node("n", "const.i32", 40, 100, value=318), wr("wn", "v2", 200, 100),
+        {**node("cam", "code", 40, 160, title="Caméra simulée", text=CIBLE, inputs=[], outputs=[{"id": "photo", "name": "photo", "type": "image"}]), "w": 420, "h": 300},
+        wr("wp", "v3", 520, 200), rd("ra", "v4", 40, 500), node("c", "const.i32", 40, 560, value=50), node("at", "time.wait", 200, 560),
+    ], [
+        wire(1, ("u", "out"), ("wu", "in")), wire(2, ("n", "out"), ("wn", "in")), wire(3, ("cam", "photo"), ("wp", "in")),
+        wire(4, ("ra", "out"), ("L", "stop")), wire(5, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 760, "h": 680, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "tension", "f64", "out", 0), var("v2", "pièces", "i32", "out", 0), var("v3", "caméra", "image", "out"), var("v4", "arrêter", "bool", "in", False)]
+    return [boucle], [], variables
+
+
+INDICATEURS = {"format": 11, "window": {"title": "Poste de contrôle", "w": 860, "h": 350, "stop": "arrêter", "end": "close"}, "items": [
+    {"id": "tension", "kind": "seven", "var": "tension", "x": 24, "y": 24, "w": 230, "h": 92, "label": "Tension", "unit": "V", "digits": 2, "places": 5, "color": "red", "fill": "#101418"},
+    {"id": "pieces", "kind": "seven", "var": "pièces", "x": 24, "y": 136, "w": 230, "h": 92, "label": "Pièces", "places": 6, "zeros": True, "color": "green", "fill": "#101418"},
+    {"id": "arreter", "kind": "button", "var": "arrêter", "x": 24, "y": 272, "w": 230, "h": 44, "text": "Arrêter"},
+    {"id": "cadran", "kind": "clock", "x": 284, "y": 24, "w": 200, "h": 220, "numerals": True, "date": True, "hideLabel": True},
+    {"id": "heure", "kind": "clock", "x": 284, "y": 262, "w": 200, "h": 56, "dial": "digits", "hideLabel": True},
+    {"id": "camera", "kind": "picture", "var": "caméra", "x": 514, "y": 24, "w": 322, "h": 292, "label": "Caméra", "fit": "cover"},
+]}
 
 
 def sans_cartouche(page):
@@ -1573,16 +1624,16 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         print("capture sautée : docs/tableau-de-bord-bureau.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
     else:
         dossier = "/tmp/filaire/tableau-bureau"
-        projet = os.path.join(dossier, "DemoTableauDeBord")
-        if os.path.isdir(projet):
-            shutil.rmtree(projet)
-        shutil.copytree(os.path.join(ROOT, "examples", "DemoTableauDeBord"), projet)
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+        copie = os.path.join(dossier, "DemoTableauDeBord")
+        if os.path.isdir(copie):
+            shutil.rmtree(copie)
+        shutil.copytree(os.path.join(ROOT, "examples", "DemoTableauDeBord"), copie)
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
             modele = json.load(f)
         modele["window"]["kind"] = "desktop"
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
             json.dump(modele, f, ensure_ascii=False, indent=2)
-        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, projet], capture_output=True, text=True, timeout=900)
+        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, copie], capture_output=True, text=True, timeout=900)
         assert compile_.returncode == 0, compile_.stdout + compile_.stderr
         with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join([
@@ -1591,7 +1642,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
                 "capture:" + os.path.join(dossier, "fenetre.bmp"),
                 "clic:arreter"]) + "\n")                                                                   # la boucle finit, et la fenêtre se ferme
         joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
-                               os.path.join(projet, "build", "bin", "DemoTableauDeBord")], capture_output=True, text=True, timeout=180,
+                               os.path.join(copie, "build", "bin", "DemoTableauDeBord")], capture_output=True, text=True, timeout=180,
                               env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
         assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
         out = os.path.join(ROOT, "docs", "tableau-de-bord-bureau.png")
@@ -1618,6 +1669,36 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "elements.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # Les indicateurs (après la 0.62) : la fenêtre du programme d'un projet écrit pour la capture, « Poste de contrôle », pendant
+    # qu'il tourne — deux afficheurs 7 segments, une horloge à aiguilles, l'heure en chiffres, l'image d'une caméra simulée.
+    # L'heure du navigateur est arrêtée à dix heures huit, celle de Paris : la capture est la même d'une fois à l'autre. Le
+    # projet s'en va ensuite. Deux pixels par point.
+    poste = vue(projet(srv.workspace, {"Main": poste_de_controle()}, nom="PosteDeControle"), INDICATEURS, {})
+    code, res = srv.post("/api/build", {"project": "PosteDeControle", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(poste, "build", "bin", "PosteDeControle" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 860, "height": 350}, device_scale_factor=2, timezone_id="Europe/Paris").new_page()
+        fenetre.clock.set_fixed_time("2026-12-30T09:08:36Z")
+        fenetre.goto(adresse)
+        fenetre.locator('#pieces svg[aria-label="000318"], #pieces svg[aria-label="318"]').wait_for()
+        fenetre.locator('#heure .fe-clock-time', has_text="10:08:36").wait_for()
+        fenetre.locator("#camera .fe-picture-image:not([hidden])").wait_for()
+        fenetre.mouse.move(850, 344)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "indicateurs.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+        shutil.rmtree(poste)
     # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
     # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
     # et sa fiche : le cadre affiché, les événements qu'il traite, une case par commande, puis ceux de la fenêtre. Deux

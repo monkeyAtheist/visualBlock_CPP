@@ -17,6 +17,10 @@
 //                                 "event":"click","x":12,"y":5}, {"id":"v3","event":"key","key":"Ctrl+S"} ; "shown":"v3",
 //                                 la variable que cet élément montre.
 //                                 Rend {"ok":true}, ou {"ok":false,"error":"…"}.
+//   GET /picture?id=v2&k=3&t=jeton   les pixels de l'image que porte cette variable (après la 0.62) : sa largeur et sa hauteur,
+//                                 chacune sur quatre octets, celui de poids faible d'abord ; puis quatre octets par pixel —
+//                                 rouge, vert, bleu, alpha —, rangée par rangée depuis le haut. k : la montrer k fois plus
+//                                 petite. L'état ne dit d'une image que sa taille et son numéro, {"w":640,"h":480,"v":12}.
 // L'état complet (since=0) dit aussi « hears », ce que le programme attend des éléments : {"v3":["click"],"#Texte1":["key"]}.
 // Et un état porte « calls », ce que le diagramme fait faire aux éléments, une fois : [{"id":"#Texte1","do":"scroll","line":12},
 // {"id":"v1","do":"focus"}, {"id":"v5","do":"clear","trails":{"v5":40},"t":3.2}].
@@ -43,9 +47,12 @@
 // bibliothèque standard ; le réseau est celui des liaisons (link_transport.cpp), la fenêtre celle d'ihm_transport.cpp.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fl::panel {
@@ -56,6 +63,58 @@ struct Sample {
     double t = 0;
     double v = 0;
 };
+
+// Les pixels d'une image du programme (après la 0.62), pour l'élément qui la montre : quatre octets par pixel — rouge, vert,
+// bleu, alpha —, rangée par rangée depuis le haut. Ce sont ceux de l'image, qu'on ne recopie pas : « pixels » les garde tant
+// qu'on s'en sert, et le diagramme qui la change en fait une autre. Une image vide n'en a pas.
+struct Picture {
+    int width = 0;
+    int height = 0;
+    std::shared_ptr<const std::uint8_t> pixels;
+};
+
+// La même, k fois plus petite : de quoi la montrer dans un cadre bien plus petit qu'elle. Chaque pixel fait la moyenne de ceux
+// qu'il remplace, pondérée par leur opacité : ce qui ne se voit pas n'a pas de couleur.
+inline Picture reduced(const Picture& from, int k)
+{
+    if (k < 2 || !from.pixels || from.width < 1 || from.height < 1) return from;
+    Picture out;
+    out.width = (std::max)(1, from.width / k);
+    out.height = (std::max)(1, from.height / k);
+    const auto data = std::make_shared<std::vector<std::uint8_t>>(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 4);
+    // Où commence, dans l'image, ce que remplace la i-ième colonne ou rangée : toute l'image y passe, jusqu'à son bord.
+    const auto start = [](int i, int size, int count) { return static_cast<int>(static_cast<long long>(i) * size / count); };
+    std::uint8_t* to = data->data();
+    for (int y = 0; y < out.height; ++y) {
+        const int y0 = start(y, from.height, out.height);
+        const int y1 = start(y + 1, from.height, out.height);
+        for (int x = 0; x < out.width; ++x, to += 4) {
+            const int x0 = start(x, from.width, out.width);
+            const int x1 = start(x + 1, from.width, out.width);
+            std::uint64_t red = 0;
+            std::uint64_t green = 0;
+            std::uint64_t blue = 0;
+            std::uint64_t alpha = 0;
+            for (int row = y0; row < y1; ++row) {
+                const std::uint8_t* p = from.pixels.get() + (static_cast<std::size_t>(row) * static_cast<std::size_t>(from.width) + static_cast<std::size_t>(x0)) * 4;
+                for (int column = x0; column < x1; ++column, p += 4) {
+                    red += static_cast<std::uint64_t>(p[0]) * p[3];
+                    green += static_cast<std::uint64_t>(p[1]) * p[3];
+                    blue += static_cast<std::uint64_t>(p[2]) * p[3];
+                    alpha += p[3];
+                }
+            }
+            if (alpha == 0) continue;   // rien à voir : des zéros
+            const std::uint64_t count = static_cast<std::uint64_t>(y1 - y0) * static_cast<std::uint64_t>(x1 - x0);
+            to[0] = static_cast<std::uint8_t>((red + alpha / 2) / alpha);
+            to[1] = static_cast<std::uint8_t>((green + alpha / 2) / alpha);
+            to[2] = static_cast<std::uint8_t>((blue + alpha / 2) / alpha);
+            to[3] = static_cast<std::uint8_t>((alpha + count / 2) / count);
+        }
+    }
+    out.pixels = std::shared_ptr<const std::uint8_t>(data, data->data());
+    return out;
+}
 
 class Slot {
 public:
@@ -83,6 +142,8 @@ public:
     virtual void reset() {}
     // Oublie ses écritures tracées. Rend leur nombre depuis le début, gardées ou non : c'est le rang de la prochaine.
     virtual std::uint64_t clearTrail() { return 0; }
+    // L'image qu'il porte, telle qu'elle est à présent (après la 0.62). Faux : il ne porte pas d'image.
+    virtual bool picture(Picture&) const { return false; }
 
     std::string id;         // l'identifiant de sa variable dans le VI : « v1 » ; celui d'une variable globale : « g1 »
     std::string name;       // son nom, pour les messages
@@ -115,7 +176,7 @@ bool open(int& argc, char** argv);
 // Ouvre le serveur, et écrit son port dans le fichier « port » du dossier de l'exécution. Sans effet sans face-avant.
 void start();
 // Le VI a fini, avec ce code de sortie : la page le saura. Écrit les dernières valeurs dans le fichier « final.json » du
-// dossier de l'exécution, attend, deux secondes au plus, que la page les ait lues si elle écoute, puis ferme le serveur.
+// dossier de l'exécution, et ses dernières images à côté (« v2.image » : ce que rendrait /picture), attend, deux secondes au plus, que la page les ait lues si elle écoute, puis ferme le serveur.
 void finish(int code);
 
 // Le port du serveur ; zéro s'il n'est pas ouvert.

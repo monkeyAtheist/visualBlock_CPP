@@ -28,9 +28,9 @@ export const DRAG = 'application/x-filaire-vue';
 // se dresse y a deux lignes.
 export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
   ['slider', 'control', { dir: 'h' }], ['slider', 'control', { dir: 'v' }], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
-export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
-  ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
-  ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
+export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['seven', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
+  ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'], ['clock', 'indicator', { hideLabel: true }],
+  ['text', 'indicator'], ['picture', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Ce qu'est un décor, au survol de sa ligne.
 const DECOR_HINTS = {
   label: 'un titre, une légende', frame: 'réunit des éléments sous un titre', image: 'une image du dossier de la vue', html: 'écrit à la main, à sa place dans la fenêtre',
