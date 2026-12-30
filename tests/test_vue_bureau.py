@@ -13,7 +13,9 @@ sorte d'élément et de valeur, les écrans, le clavier, les boîtes de dialogue
 de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas ; la
 fenêtre redessinée hors de sa boucle pendant que le diagramme écrit. Les cadrans, les barres et les interrupteurs du
 28 décembre : leurs échelles, comparées à celles que web/js/scale.js calcule sous Node, leur dessin là où un pixel est sûr,
-leurs gestes, leurs polices. Enfin l'exemple DemoTableauDeBord réglé « de bureau », et l'exemple DemoVueBureau.
+leurs gestes, leurs polices. Ce qu'un vrai Windows a montré le 30 décembre : la hauteur d'une police telle qu'il la lit, la
+fenêtre qui passe sur un écran d'une autre échelle. Enfin l'exemple DemoTableauDeBord réglé « de bureau », et l'exemple
+DemoVueBureau.
 
 Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de fenêtres ; sans eux, les essais qui compilent
 ou lancent un programme sont sautés :
@@ -3204,6 +3206,18 @@ def test_la_fenetre_passe_sur_un_ecran_d_une_autre_echelle(tout, ecran, tmp_path
     p = passe("agrandie", "voir:v_entier=7\nattendre:200\netat:a\necran:1.25\nattendre:200\netat:b\nfermer", start="maximized")
     a, b = p.etat("a"), p.etat("b")
     assert a["window"]["maximized"] is True and b["window"] == a["window"] and (b["scale"], b["screenScale"]) == (a["scale"], 1.25)
+
+    # Agrandie, envoyée sur l'autre écran, puis rendue à sa taille : celle qu'elle avait, à l'échelle de l'écran où elle est.
+    p = passe("rendue", "voir:v_entier=7\nattendre:300\netat:a\nagrandir\nattendre:300\netat:b\necran:1.25\nattendre:200\netat:c\nrendre\nattendre:900\netat:d\nagrandir\nattendre:300\nrendre\nattendre:900\netat:e\necran:1\nattendre:200\netat:f\nfermer")
+    a, b, c, d, e, f_ = (p.etat(x) for x in "abcdef")
+    assert b["window"]["maximized"] is True and b["window"]["w"] > 1000 and c["window"] == b["window"] and c["screenScale"] == 1.25
+    assert [taille(x) for x in (a, d, e, f_)] == [(900, 600, 1, 1, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (1125, 750, 1.25, 1.25, [0, 0]), (900, 600, 1, 1, [0, 0])]
+
+    # Ouverte agrandie, elle n'a encore jamais eu sa taille : c'est celle de la vue. Tirée ensuite par son bord, elle garde celle
+    # qu'on lui donne.
+    p = passe("ouverte", "voir:v_entier=7\nattendre:300\necran:1.25\nattendre:200\netat:a\nrendre\nattendre:900\netat:b\ntaille:900x600\nattendre:900\netat:c\nfermer", start="maximized")
+    a, b, c = (p.etat(x) for x in "abc")
+    assert a["window"]["maximized"] is True and taille(b) == (1125, 750, 1.25, 1.25, [0, 0]) and (c["window"]["w"], c["window"]["h"]) == (900, 600)
 
     # Une vue à sa taille, dont l'échelle ne fait pas un compte rond de pixels : la fenêtre l'a à un pixel près, et ne
     # défile pas pour si peu.

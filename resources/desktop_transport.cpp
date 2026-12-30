@@ -37,9 +37,10 @@
 // FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE, FILAIRE_BUREAU_POLICE_GRAS et
 // FILAIRE_BUREAU_POLICE_FIXE (un fichier de police ; « aucune » : la police incluse de Dear ImGui, celle d'un poste qui
 // n'a aucune des polices cherchées), FILAIRE_BUREAU_POLICES (un dossier de polices de plus, lu avant ceux du poste quand
-// un élément nomme la sienne), FILAIRE_BUREAU_VIRGULE (« 1 » : l'ordinateur écrit ses nombres avec une virgule, pour ce
-// qu'un tableur copie ; « 0 » : avec un point), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir quand on
-// ferme la fenêtre), comme la fenêtre web.
+// un élément nomme la sienne), FILAIRE_BUREAU_MESURES (« windows » : la hauteur des polices telle que Windows la lit dans
+// leurs fichiers ; « hhea » : comme ailleurs), FILAIRE_BUREAU_VIRGULE (« 1 » : l'ordinateur écrit ses nombres avec une
+// virgule, pour ce qu'un tableur copie ; « 0 » : avec un point), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour
+// finir quand on ferme la fenêtre), comme la fenêtre web.
 
 #include "desktop_transport.h"
 
@@ -86,6 +87,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dwrite.h>
 #endif
 
 namespace fl::panel {
@@ -1720,6 +1722,74 @@ std::vector<std::string> fontFolders()
     return dirs;
 }
 
+// Les fichiers d'une famille que Windows montre aux programmes sans qu'elle soit dans ses dossiers de polices : une application
+// l'apporte avec elle, comme le Terminal de Windows 11 apporte Cascadia Mono. Une page s'en sert ; DirectWrite, qui les connaît
+// toutes, dit où elles sont. Ailleurs que sous Windows, aucun.
+#if defined(_WIN32)
+template <class T>
+struct Lent {   // ce que DirectWrite prête, et qu'il faut lui rendre
+    T* it = nullptr;
+    Lent() = default;
+    Lent(const Lent&) = delete;
+    Lent& operator=(const Lent&) = delete;
+    ~Lent()
+    {
+        if (it) it->Release();
+    }
+};
+
+constexpr DWORD kSystemOnly = 0x0800;   // LOAD_LIBRARY_SEARCH_SYSTEM32 : tous les en-têtes ne le nomment pas
+
+// Le chemin du fichier d'une de ces polices ; vide si elle n'est pas dans un fichier du poste, ou si Windows l'imite d'une autre.
+std::string suppliedPath(IDWriteFont& font)
+{
+    Lent<IDWriteFontFace> face;
+    Lent<IDWriteFontFile> file;
+    Lent<IDWriteFontFileLoader> loader;
+    Lent<IDWriteLocalFontFileLoader> local;
+    UINT32 count = 1;   // toutes ont un seul fichier, sauf d'anciennes que Dear ImGui ne lit pas
+    const void* key = nullptr;
+    UINT32 size = 0;
+    UINT32 length = 0;
+    if (font.GetSimulations() != DWRITE_FONT_SIMULATIONS_NONE || FAILED(font.CreateFontFace(&face.it)) || FAILED(face.it->GetFiles(&count, &file.it)) || !file.it) return {};
+    if (FAILED(file.it->GetReferenceKey(&key, &size)) || FAILED(file.it->GetLoader(&loader.it))) return {};
+    if (FAILED(loader.it->QueryInterface(__uuidof(IDWriteLocalFontFileLoader), reinterpret_cast<void**>(&local.it)))) return {};
+    if (FAILED(local.it->GetFilePathLengthFromKey(key, size, &length))) return {};
+    std::vector<wchar_t> wide(length + 1, L'\0');
+    if (FAILED(local.it->GetFilePathFromKey(key, size, wide.data(), length + 1))) return {};
+    std::vector<char> path(3 * wide.size(), '\0');   // un signe d'UTF-16 fait trois octets d'UTF-8 au plus
+    return WideCharToMultiByte(CP_UTF8, 0, wide.data(), -1, path.data(), static_cast<int>(path.size()), nullptr, nullptr) ? std::string(path.data()) : std::string();
+}
+
+std::vector<std::string> suppliedFonts(const std::string& family)
+{
+    using Create = HRESULT(WINAPI*)(DWRITE_FACTORY_TYPE, REFIID, IUnknown**);
+    static const Create create = [] {
+        const HMODULE library = LoadLibraryExW(L"dwrite.dll", nullptr, kSystemOnly);
+        return library ? reinterpret_cast<Create>(reinterpret_cast<void (*)()>(GetProcAddress(library, "DWriteCreateFactory"))) : nullptr;
+    }();
+    std::vector<std::string> paths;
+    std::vector<wchar_t> name(family.size() + 1, L'\0');   // il n'a jamais plus de signes en UTF-16 qu'en UTF-8
+    if (!create || !MultiByteToWideChar(CP_UTF8, 0, family.c_str(), -1, name.data(), static_cast<int>(name.size()))) return paths;
+    Lent<IDWriteFactory> factory;
+    Lent<IDWriteFontCollection> all;
+    Lent<IDWriteFontFamily> fonts;
+    UINT32 at = 0;
+    BOOL there = FALSE;
+    if (FAILED(create(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&factory.it))) || FAILED(factory.it->GetSystemFontCollection(&all.it, FALSE))) return paths;
+    if (FAILED(all.it->FindFamilyName(name.data(), &at, &there)) || !there || FAILED(all.it->GetFontFamily(at, &fonts.it))) return paths;
+    for (UINT32 k = 0; k < fonts.it->GetFontCount(); ++k) {
+        Lent<IDWriteFont> font;
+        if (FAILED(fonts.it->GetFont(k, &font.it))) continue;
+        const std::string path = suppliedPath(*font.it);
+        if (!path.empty() && std::find(paths.begin(), paths.end(), path) == paths.end()) paths.push_back(path);
+    }
+    return paths;
+}
+#else
+std::vector<std::string> suppliedFonts(const std::string&) { return {}; }
+#endif
+
 // Ce qu'il en coûte de prendre une graisse pour une autre, comme une page choisit (CSS, font-weight) : pour une graisse
 // normale, celles qui la suivent jusqu'à 500, puis les plus légères, puis les plus grasses ; pour une légère, les plus
 // légères d'abord ; pour une grasse, les plus grasses d'abord.
@@ -1900,6 +1970,7 @@ constexpr float kThick = 0.045f;   // une police épaissie faute de gras : l'éc
 // éléments se règlent (familySaid). Le fil de la fenêtre seul s'en sert.
 struct FontBook {
     std::vector<FontFile> files;                      // les polices du poste, lues la première fois qu'il en faut une
+    std::set<std::string> asked;                      // les familles demandées à Windows, faute d'être dans ses dossiers (suppliedFonts)
     bool listed = false;
     bool named = false;                               // les deux familles de la fenêtre ont leurs noms
     std::vector<std::vector<std::string>> families;   // par rang : les noms cherchés, dans l'ordre
@@ -1982,6 +2053,8 @@ Face faceOf(int family, int weight, bool italic)
             for (const auto& pair : kFontStandIns)
                 if (tried[t] == pair[0] && std::find(tried.begin(), tried.end(), pair[1]) == tried.end()) tried.emplace_back(pair[1]);
         for (std::size_t t = 0; t < tried.size() && !got; ++t) {
+            if (!fontMatch(book.files, tried[t], weight, italic) && book.asked.insert(tried[t]).second)
+                for (const std::string& path : suppliedFonts(tried[t])) fontsOf(path, book.files);
             while (const FontFile* file = fontMatch(book.files, tried[t], weight, italic)) {
                 // Son fichier est-il déjà chargé pour une autre demande ?
                 const Face* loaded = nullptr;
@@ -2132,6 +2205,25 @@ std::vector<std::string> fontPaths(const std::vector<const char*>& windows, cons
     (void)windows;
 #endif
     return out;
+}
+
+// Les fichiers de la police à chasse fixe, dans l'ordre de la page (--mono, web/style.css) : Cascadia Mono, puis Cascadia Code —
+// le Terminal de Windows 11 les garde chez lui —, puis Consolas.
+std::vector<std::string> fixedPaths()
+{
+    std::vector<std::string> paths = fontPaths({"CascadiaMono.ttf"}, {});
+    bool found = !paths.empty() && readable(paths.front());
+    for (const char* family : {"cascadia mono", "cascadia code"}) {
+        if (found) break;
+        std::vector<FontFile> files;
+        for (const std::string& path : suppliedFonts(family)) fontsOf(path, files);
+        const FontFile* file = fontMatch(files, family, 400, false);
+        found = file != nullptr;
+        if (file) paths.push_back(file->path);
+    }
+    const std::vector<std::string> others = fontPaths({"consola.ttf", "cour.ttf"}, {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"});
+    paths.insert(paths.end(), others.begin(), others.end());
+    return paths;
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -4963,7 +5055,7 @@ float midTop(float y, float h, float tall) { return y + (std::max)(0.0f, (h - ta
 float keyTall(const Ctx& g) { return g.look.size > 0 || g.look.edgeW >= 0 ? (std::max)(32.0f, 1.8f * sizedOr(g, 13) + 2 * edgeWidth(g, 2)) : 32.0f; }
 
 // La ligne de la valeur écrite à côté d'une barre, d'une glissière (.fe-readout), ou dessous quand elles sont debout : la ligne
-// normale de sa police — pour ses 13 px à chasse fixe, 16 px dans Cascadia Mono, 15 dans Consolas ou DejaVu Sans Mono.
+// normale de sa police — pour ses 13 px à chasse fixe, 15 px dans Cascadia Mono, Consolas ou DejaVu Sans Mono.
 float readLine(const Face& face, float css) { return normalLine(face, css); }
 
 // Où va ce qu'on règle : l'emplacement de la variable, ou le champ d'un cluster, qui repart alors tout entier.
@@ -12138,6 +12230,10 @@ struct Site {
     SDL_Window* window = nullptr;
     float scale = 1;            // les pixels de la fenêtre (ceux où l'on dessine) pour un pixel de la vue à sa taille
     bool forced = false;        // un essai la donne : celle que dit le système ne compte pas
+    int w = 0;                  // la taille qu'elle a quand elle n'est ni agrandie, ni en plein écran, ni réduite, …
+    int h = 0;
+    float made = 1;             // … l'échelle pour laquelle elle l'a, …
+    Uint64 back = 0;            // … et depuis quand elle l'a retrouvée ; 0 : elle ne l'a pas en ce moment
 #if defined(_WIN32)
     WNDPROC sdl = nullptr;      // la procédure que SDL a donnée à la fenêtre
     bool sizing = false;
@@ -12220,6 +12316,7 @@ LRESULT CALLBACK siteProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     if (message == kScaleChanged && at.window && HIWORD(wParam) > 0) {
         const float scale = static_cast<float>(HIWORD(wParam)) / kPlainDpi;
         const float ratio = scale / at.scale;
+        if (ownSize(at.window)) at.made = scale;
         at.scale = scale;   // d'abord : SDL change la taille de la fenêtre, et la fait redessiner, avant de rendre la main
         const LRESULT said = CallWindowProcW(at.sdl, hwnd, message, wParam, lParam);
         // SDL donne à une fenêtre qu'on peut étirer la taille que Windows propose ; à une fenêtre de taille fixe, la sienne.
@@ -12238,17 +12335,20 @@ void rescale(float scale)
     Site& at = site();
     if (!(scale > 0) || scale == at.scale) return;
     const float ratio = scale / at.scale;
+    if (ownSize(at.window)) at.made = scale;
     at.scale = scale;
     resizeBy(at.window, ratio);
 }
 #endif
 
-// La fenêtre vient de naître : son échelle, et, sous Windows, ce qui la fait suivre.
-void startSite(SDL_Window* window, float scale, bool forced)
+// La fenêtre vient de naître : sa taille, son échelle, et, sous Windows, ce qui la fait suivre.
+void startSite(SDL_Window* window, int w, int h, float scale, bool forced)
 {
     Site& at = site();
     at.window = window;
-    at.scale = scale;
+    at.w = w;
+    at.h = h;
+    at.scale = at.made = scale;
     at.forced = forced;
 #if defined(_WIN32)
     if (const HWND hwnd = nativeWindow(window)) {
@@ -12268,14 +12368,31 @@ void endSite()
     at.window = nullptr;
 }
 
-// Ailleurs que sous Windows, l'échelle se lit à chaque tour, une fois les événements passés : entre deux, elle et la densité
-// peuvent ne pas aller ensemble.
+// À chaque tour, une fois les événements passés. Ailleurs que sous Windows, l'échelle se lit ici : entre deux événements, elle
+// et la densité peuvent ne pas aller ensemble. Partout, une fenêtre agrandie, en plein écran ou réduite quand l'échelle a changé
+// peut reprendre ensuite la taille qu'elle avait pour l'autre : elle suit alors l'échelle à son tour. Le système la lui rend
+// parfois en deux fois ; passé une demi-seconde, la taille qu'elle a est celle qu'il a choisie, ou celle qu'on lui a donnée.
 void followScale()
 {
+    Site& at = site();
 #if !defined(_WIN32)
-    const Site& at = site();
     if (!at.forced) rescale(systemScale(at.window));
 #endif
+    int w = 0;
+    int h = 0;
+    if (!ownSize(at.window) || !SDL_GetWindowSize(at.window, &w, &h)) {
+        at.back = 0;
+        return;
+    }
+    const Uint64 now = SDL_GetTicks() + 1;
+    if (at.back == 0) at.back = now;
+    if (at.made != at.scale) {
+        if (w == at.w && h == at.h) resizeBy(at.window, at.scale / at.made);
+        if (now >= at.back + 500) at.made = at.scale;
+        return;
+    }
+    at.w = w;
+    at.h = h;
 }
 
 // Pour les essais : la fenêtre passe sur un écran de cette échelle. Sous Windows, par les messages que Windows lui enverrait.
@@ -12390,6 +12507,7 @@ void alert(const std::string& title, const std::string& message)
 //                            Suppr, Retour, F2, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
 //   taille:<l>x<h>           la fenêtre prend cette taille
 //   ecran:<échelle>          la fenêtre passe sur un écran de cette échelle (« 1.5 » : 150 %)
+//   agrandir   rendre        la fenêtre agrandie, puis rendue à sa taille
 //   exposer                  le système demande de la redessiner, comme il le fait pendant qu'on tire son bord
 //   systeme:<geste>          sous Windows, un message du système : « deplacer » (son menu), « titre » (sa barre de titre)
 //   capture:<fichier.bmp>    l'image de la fenêtre
@@ -12869,6 +12987,17 @@ bool playScript(Script& s, State& st, SDL_Window* window)
         next(120);
         return true;
     }
+    if (verb == "agrandir" || verb == "rendre") {
+        const bool grow = verb == "agrandir";
+#if defined(_WIN32)
+        if (const HWND hwnd = nativeWindow(window)) PostMessageW(hwnd, WM_SYSCOMMAND, grow ? SC_MAXIMIZE : SC_RESTORE, 0);
+#else
+        if (grow) SDL_MaximizeWindow(window);
+        else SDL_RestoreWindow(window);
+#endif
+        next(150);
+        return true;
+    }
     if (verb == "exposer") {
         if (s.expose) s.expose();
         next(60);
@@ -13016,7 +13145,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     if (vue.start == 1) flags |= SDL_WINDOW_MAXIMIZED;
     if (vue.start == 2) flags |= SDL_WINDOW_FULLSCREEN;
     if (vue.top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
-    SDL_Window* window = SDL_CreateWindow(title.c_str(), static_cast<int>(wantedW + 0.5f), static_cast<int>(wantedH + 0.5f), flags);
+    const int openW = static_cast<int>(wantedW + 0.5f);
+    const int openH = static_cast<int>(wantedH + 0.5f);
+    SDL_Window* window = SDL_CreateWindow(title.c_str(), openW, openH, flags);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!renderer) {
         const std::string reason = SDL_GetError();
@@ -13026,7 +13157,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         return 3;
     }
     SDL_SetRenderVSync(renderer, 1);
-    startSite(window, scaleForced ? display : systemScale(window), scaleForced);
+    startSite(window, openW, openH, scaleForced ? display : systemScale(window), scaleForced);
     if (vue.resizable) SDL_SetWindowMinimumSize(window, 160, 120);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     if (Picture icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
@@ -13071,8 +13202,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         faceFrom(fontPaths({"segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
                            {"/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
                  fontPaths({"seguisym.ttf"}, {}), g.heavy);
-    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE",
-                      fontPaths({"CascadiaMono.ttf", "consola.ttf", "cour.ttf"}, {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"}), {});
+    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE", fixedPaths(), {});
     // Ce que chacune vaut pour qui en demandera une autre graisse, une autre pente (faceOf) : sa famille, sa graisse.
     g.regular.weight = 400;
     g.bold.weight = 600;

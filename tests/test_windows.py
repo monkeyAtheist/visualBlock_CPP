@@ -576,7 +576,9 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
 
     Les polices : un élément qui nomme la sienne (« font ») la reçoit des dossiers de polices de Windows — celui du
     système, %WINDIR%\\Fonts, et celui que l'utilisateur garnit, %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts — et du dossier
-    que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine.
+    que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine. Et une police qui n'est
+    dans aucun, que Windows montre pourtant aux programmes — sous Windows 11, Cascadia Mono, que le Terminal garde chez lui ;
+    ici, une de celles de la machine, que Wine montre aux siens — est trouvée par DirectWrite.
 
     Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
     titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
@@ -673,6 +675,11 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     code, sortie, _, erreurs, dossier = joue("echelle_agrandie", "voir:gain=3\nattendre:200\netat:a.json\necran:1.5\nattendre:200\netat:b.json\nfermer", start="maximized")
     a, b = releve(dossier, "a"), releve(dossier, "b")
     assert code == 0 and a["window"]["maximized"] is True and b["window"] == a["window"] and (a["screenScale"], b["screenScale"]) == (1, 1.5), (a["window"], b["window"])
+    # Rendue ensuite à sa taille : celle qu'elle avait sur l'autre écran, à l'échelle de celui-ci.
+    code, sortie, _, erreurs, dossier = joue("echelle_rendue", "voir:gain=3\nattendre:200\nagrandir\nattendre:300\necran:1.25\nattendre:200\netat:a.json\nrendre\nattendre:900\netat:b.json\nfermer")
+    a, b = releve(dossier, "a"), releve(dossier, "b")
+    assert code == 0 and "scénario" not in erreurs and (a["window"]["maximized"], b["window"]["maximized"]) == (True, False), (a["window"], b["window"], erreurs)
+    assert (b["window"]["w"], b["window"]["h"]) == pytest.approx((625, 475), abs=12) and b["screenScale"] == 1.25, b["window"]
 
     # Une autre vue pour le même programme : un panneau, des onglets, une barre de menus (tests/test_vue_bureau.py en joue le
     # reste). L'intérieur du panneau, un onglet changé d'un clic, un menu déroulé dont un article mène à l'autre écran.
@@ -728,7 +735,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         police_renommee(source, os.path.join(systeme, "essai-systeme.ttf"), "Essai Système")
         police_renommee(source, os.path.join(perso, "essai-perso.ttf"), "Essai Perso")
         police_renommee(source, str(ajoute / ajoutee), "Essai Ajoutée")
-        nommees = {"titre": {"font": "Essai Système", "italic": True}, "produit": {"font": "essai perso"}, "seuil": {"font": "Inconnue de tous, 'Essai Ajoutée'"}}
+        nommees = {"titre": {"font": "Essai Système", "italic": True}, "produit": {"font": "essai perso"}, "seuil": {"font": "Inconnue de tous, 'Essai Ajoutée'"}, "gain": {"font": "dejavu serif"}}
         code, sortie, reglages, erreurs, dossier = joue("polices", "voir:gain=3\nattendre:200\netat:a.json\nfermer",
                                                        milieu={"FILAIRE_BUREAU_POLICES": windows(str(ajoute)), **({"LC_ALL": "C.UTF-8"} if accent else {})},
                                                        items=[dict(e, **nommees.get(e["id"], {})) for e in decrite["items"]])
@@ -736,6 +743,10 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         vues = {nom: releve(dossier, "a")["looks"][nom] for nom in nommees}
         # Le titre, gras d'office et penché : la seule face de sa famille, épaissie et penchée faute de mieux.
         assert vues["titre"]["title"] == "essai-systeme.ttf (penchée) (épaissie)" and vues["produit"]["sans"] == "essai-perso.ttf" and vues["seuil"]["sans"] == ajoutee, vues
+        # Celle que Wine tient de la machine : dans aucun de ces dossiers, DirectWrite dit où elle est.
+        if os.path.exists("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"):
+            assert not any("serif" in f.lower() for d in (systeme, perso, str(ajoute)) for f in os.listdir(d))
+            assert vues["gain"]["sans"] == "DejaVuSerif.ttf" and vues["gain"]["title"].startswith("DejaVuSerif"), vues["gain"]
 
     # Un geste appelle le VI de rappel de sa commande (tests/test_vue_bureau.py, test_les_vi_de_rappel : le même projet), et
     # « Quitter l'IHM », dans l'un d'eux, finit « Exécuter l'IHM » : le programme se termine avec sa fenêtre.
