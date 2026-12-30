@@ -13,8 +13,10 @@ import re
 
 from playwright.sync_api import expect
 
-from test_debogage import banc, des_cadres, des_carres, des_tours, deux_appels, en_panne, sans_fin, une_attente
-from test_ui import app, box_of, browser, open_vi, unfold  # noqa: F401
+from test_debogage import avec_un_hote, banc, des_cadres, des_carres, des_pannes, des_tours, deux_appels, en_panne, sans_fin, une_attente
+from test_options_projet import regle
+from test_projet_textuel import pose
+from test_ui import activate, app, box_of, browser, open_vi, unfold  # noqa: F401
 from test_ui_face_avant import face
 from test_ui_structures import save
 
@@ -807,6 +809,50 @@ def test_une_erreur_que_rien_n_attrape(app):  # noqa: F811
     assert ici(page) == [["failed", "n7"]]
 
 
+def test_une_erreur_partie_d_une_tache(app):  # noqa: F811
+    """L'erreur est sortie d'une boucle parallèle, puis d'une tâche : le bloc montré est celui d'où elle est partie, et non celui
+    qui a attendu les autres. Son cas était caché : il se montre."""
+    srv, page = app
+    regle(des_pannes(srv.workspace), run={"args": "--cas=2"})
+    ouvre(srv, page, lambda racine: os.path.join(racine, "Pannes"))
+    page.locator("#chk-debug").check()
+    expect(page.locator('.node[data-id="n12r"]')).to_have_count(0)
+    for bloc, suivant in (("n12r", "--cas=0"), ("n10r", "")):
+        page.keyboard.press("F5")
+        expect(page.locator(f'.dbg-at.failed[data-node="{bloc}"]')).to_be_visible(timeout=60000)
+        fini(page)
+        assert ici(page) == [["failed", bloc]] and page.locator(f'.node[data-id="{bloc}"]').count() == 1
+        page.locator('.dock-tabs [data-tab="console"]').click()
+        page.locator("#dock-tools input.args").fill(suivant)
+        page.locator("#canvas").focus()
+
+
+def test_une_dll_dans_son_programme_cible(app):  # noqa: F811
+    """F5 dans une bibliothèque lance son programme cible. Tant qu'il n'en a appelé aucun VI, l'onglet le dit ; chaque appel
+    s'arrête ensuite au point d'arrêt, et les fils du VI y ont leur valeur."""
+    srv, page = app
+    ouvre(srv, page, lambda racine: avec_un_hote(racine, "attends"), vi="Doubler")
+    menu_du_bloc(page, "n4", "Poser un point d'arrêt")
+    page.keyboard.press("F5")
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    appels = page.locator("#pane-debug .dbg-part-of", has_text="Appels")
+    expect(appels).to_contain_text("Compilation…")
+    expect(appels).to_contain_text("« hote » n'a encore appelé aucun VI.", timeout=60000)
+    expect(page.locator(LIBELLE)).to_have_text("Exécution…")
+    page.locator('.dock-tabs [data-tab="console"]').click()
+    page.locator("#console-in").fill("va")
+    arrete(page, "Enter")
+    for x in ("1", "2", "3"):
+        assert ici(page) == [["now", "n4"]] and liste(page, "call") == [["Doubler", "double (écriture)"]]
+        expect(survole(page, "w1").locator(".dbg-value")).to_have_text(x)
+        if x != "3":
+            arrete(page, "F8")
+    page.keyboard.press("F8")
+    fini(page)
+    page.locator('.dock-tabs [data-tab="console"]').click()
+    expect(page.locator("#console-out")).to_contain_text("6")
+
+
 def test_compile_sans_debogage(app):  # noqa: F811
     """Un programme lancé sans « Débogage » ne s'arrête pas : poser un point d'arrêt le dit, et vaudra au prochain
     lancement."""
@@ -973,3 +1019,27 @@ def test_l_aide(app):  # noqa: F811
     expect(page.locator(".help-topic.active")).to_have_attribute("data-topic", "debogage")
     expect(page.locator(".help-body")).to_contain_text("Poser une sonde")
     page.keyboard.press("Escape")
+
+
+def test_un_projet_sans_diagramme(app):  # noqa: F811
+    """Un projet en C++ n'a ni bloc ni fil à montrer : pas d'onglet « Débogage », ses commandes grisées, F10 sans effet. Un
+    diagramme sous les yeux, l'onglet revient."""
+    srv, page = app
+    pose(os.path.join(srv.workspace, "Texte"), {"main.cpp": "int main()\n{\n    return 0;\n}\n"})
+    ouvre(srv, page)
+    onglet = page.locator('.dock-tabs [data-tab="debug"]')
+    onglet.click()
+    activate(page, "Texte")
+    unfold(page, "Texte")
+    page.locator('.tree-row.file-row[data-project="Texte"][data-file="main.cpp"]').click()
+    expect(onglet).to_be_hidden()
+    expect(page.locator("#pane-debug")).to_be_hidden()
+    assert [cle for cle, (_, oui) in entrees(page).items() if oui] == []
+    page.keyboard.press("F10")
+    page.keyboard.press("F11")
+    page.wait_for_timeout(300)
+    expect(page.locator(LIBELLE)).to_have_text("Exécuter")
+    page.keyboard.press("F5")
+    expect(page.locator("#console-out")).to_contain_text("Programme terminé", timeout=60000)
+    open_vi(page, "Main", "Banc")
+    expect(onglet).to_be_visible()

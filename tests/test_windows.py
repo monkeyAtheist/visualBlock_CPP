@@ -47,7 +47,7 @@ from harness import ROOT, Server, ecrit
 from test_code import code as noeud_de_code
 from test_code import diagnostics
 from test_core import cli, make_project, node, wire
-from test_debogage import SORTIE as SORTIE_DU_BANC, Debogueur, banc as banc_du_debogage, sans_fin
+from test_debogage import SORTIE as SORTIE_DU_BANC, Debogueur, banc as banc_du_debogage, bibliotheque as bibliotheque_a_deboguer, doubler, sans_fin
 from test_debogage_transport import BANC as BANC_DEBOGAGE, LIAISON, RESOURCES, TRANSPORT as TRANSPORT_DEBOGAGE, Programme as ProgrammeDebogue
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
@@ -1455,6 +1455,61 @@ def test_deboguer(tmp_path, outil):
         assert srv.post("/api/job/stop", {})[0] == 200
         fin = dbg.attend("done")
         assert fin["over"] and fin["vis"]["Main"]["n2w:i"]["v"] >= compte
+
+
+HOTE_DE_LIB = r"""// Un programme cible : il charge la DLL, l'appelle trois fois, puis la rend. Un argument de plus : il se lance d'abord une fois.
+#include <windows.h>
+#include <process.h>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+int main()
+{
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argc > 2) {
+        wchar_t moi[1024];
+        GetModuleFileNameW(nullptr, moi, 1024);
+        const std::wstring chemin = L"\"" + std::wstring(argv[1]) + L"\"";
+        if (_wspawnl(_P_WAIT, moi, L"hote", chemin.c_str(), nullptr) != 0) return 5;
+    }
+    const HMODULE dll = LoadLibraryW(argv[1]);
+    const auto doubler = dll ? reinterpret_cast<int32_t (*)(int32_t, int32_t*)>(reinterpret_cast<void*>(GetProcAddress(dll, "Lib_Doubler"))) : nullptr;
+    int32_t y = 0;
+    for (int32_t k = 1; k <= 3; ++k) {
+        if (!doubler || doubler(k, &y) != 0) return 1;
+        std::printf("%d\n", static_cast<int>(y));
+        std::fflush(stdout);
+    }
+    return FreeLibrary(dll) ? 0 : 6;
+}
+"""
+
+
+def test_deboguer_une_dll(tmp_path, outil):
+    """F5 dans une bibliothèque, avec l'outil de Windows : la DLL est compilée, son programme cible lancé, et chacun de ses
+    appels s'arrête dans le VI. Il se lance d'abord une seconde fois : des deux programmes qui chargent la DLL, le premier à
+    l'appeler est débogué, l'autre va jusqu'au bout sans attendre. Il rend la DLL avant de finir ; il finit bien."""
+    ws = tmp_path / "débogage d'été"
+    ws.mkdir()
+    d = bibliotheque_a_deboguer(ws, {"Doubler": doubler()}, ["Doubler"])
+    os.makedirs(os.path.join(d, "banc"))
+    ecrit(str(tmp_path / "hote.cpp"), HOTE_DE_LIB)
+    r = subprocess.run([GXX, "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "hote.cpp"), "-o", os.path.join(d, "banc", "hote.exe")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+    regle(d, run={"program": "banc\\hote", "args": '"%FILAIRE_SORTIE%" deux'})
+    with ServeurWindows(outil, str(ws)) as srv:
+        dbg = Debogueur(srv, "Lib")
+        dbg.reperes([{"vi": "Doubler", "node": "n4"}])
+        dbg.lance()
+        dbg.attend("paused", 300)
+        for k in (1, 2, 3):
+            assert dbg.ou() == [("Doubler", "n4")] and (dbg.valeur("Doubler", "n1.out")["v"], dbg.valeur("Doubler", "n2.out")["v"]) == (k, 2 * k)
+            assert dbg.fais("continue")["ok"]
+        fin = dbg.attend("done")
+        etat, sortie = srv.wait_job(180)
+        assert etat["exitCode"] == 0 and "".join(e["t"] for e in sortie if e["k"] == "out").split() == ["2", "4", "6"] * 2, sortie
+        assert list(fin["vis"]) == ["Doubler"] and fin["vis"]["Doubler"]["n2.out"]["v"] == 6
 
 
 def test_ce_que_windows_cache(tmp_path, outil):

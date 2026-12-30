@@ -105,7 +105,13 @@ Json loadDebugMarks(const fs::path& projectDir)
 
 bool saveDebugMarks(const fs::path& projectDir, const Json& marks, std::string& err)
 {
-    return writeFile(marksPath(projectDir), debugMarks(marks).dump(1), &err);
+    const Json kept = debugMarks(marks);
+    if (kept["breaks"].items().empty() && kept["probes"].items().empty()) {   // plus aucun : pas de fichier pour cela
+        std::error_code ec;
+        fs::remove(marksPath(projectDir), ec);
+        if (!fs::exists(marksPath(projectDir), ec)) return true;
+    }
+    return writeFile(marksPath(projectDir), kept.dump(1), &err);
 }
 
 void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, const std::string& newVi)

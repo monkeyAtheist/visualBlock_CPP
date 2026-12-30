@@ -680,6 +680,15 @@ def test_une_erreur_et_le_destructeur_d_un_objet(lance, cas, attendu):
     assert code == 1 and fin["error"] == dict(zip(("vi", "node"), attendu))
 
 
+@pytest.mark.parametrize("scene,cas,attendu", [("tours", 0, "n2"), ("tours", 1, "n2"), ("tours", 2, "n3"), ("attendues", 0, "n4")])
+def test_plusieurs_erreurs_a_la_fois(lance, scene, cas, attendu):
+    """Deux tours d'une boucle parallèle échouent : l'erreur qu'elle relance est celle du tour parti le premier, qu'il finisse avant
+    l'autre ou après, et même si l'autre a tourné dans le fil d'exécution qui attend. Une erreur attrapée, ou celle d'une tâche que
+    personne n'a apprise, ne compte plus la fois suivante."""
+    code, fin = lance(scene, cas).fin()
+    assert code == 1 and fin["error"] == {"vi": scene.capitalize(), "node": attendu}
+
+
 @pytest.mark.parametrize("rate", [0, 1])
 def test_le_dernier_appel_d_une_dll_decide(lance, rate):
     """Un programme appelle plusieurs VI d'une DLL : une erreur qu'il a prise pour lui, et suivie d'appels qui réussissent, n'est pas

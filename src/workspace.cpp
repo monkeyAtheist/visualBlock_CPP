@@ -3078,10 +3078,12 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         else if (copied.count(name) || (it.depth() == 0 && produced(name))) gone.push_back(it->path());
         else kept.push_back(name);
     }
-    for (const char* folder : {"gen", "obj", "face"})
+    // De build/debug, ce que les programmes débogués ont laissé, un dossier chacun : les points d'arrêt et les sondes, à côté, restent.
+    const std::vector<std::string> written{"gen", "obj", "face", "debug"};
+    for (const std::string& folder : written)
         for (fs::recursive_directory_iterator it(build / folder, ec), end; !ec && it != end; it.increment(ec)) {
             if (it->is_directory(ec)) folders.push_back(it->path());
-            else gone.push_back(it->path());
+            else if (it.depth() > 0 || folder != "debug") gone.push_back(it->path());
         }
     for (const fs::path& path : gone) {
         fs::remove(path, ec);
@@ -3091,7 +3093,7 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         }
         ++removed;
     }
-    for (const char* folder : {"gen", "obj", "face"}) folders.push_back(build / folder);
+    for (const std::string& folder : written) folders.push_back(build / folder);
     folders.push_back(build);
     // Les plus profonds d'abord ; un dossier où il reste quelque chose ne se laisse pas retirer, et c'est bien ainsi.
     std::sort(folders.begin(), folders.end(), [](const fs::path& a, const fs::path& b) { return a.native().size() > b.native().size(); });

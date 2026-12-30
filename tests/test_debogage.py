@@ -550,6 +550,24 @@ def test_les_reperes(outil):
     assert outil.post("/api/debug/marks", {"project": "Absent", "breaks": [], "probes": []})[0] == 404
 
 
+def test_nettoyer_garde_les_reperes(outil):
+    """« Nettoyer » retire ce que les programmes débogués ont laissé dans build/debug, pas les points d'arrêt ni les sondes. Le dernier
+    repère retiré, il n'en reste rien."""
+    d = banc(outil.workspace)
+    dbg = Debogueur(outil, "Banc")
+    marques = dbg.reperes([{"vi": "Main", "node": "n4", "off": True}], [{"vi": "Main", "wire": "n4.out"}])
+    dbg.lance()
+    assert dbg.attend("done")["vis"]["Main"]["n4.out"]["v"] == 6
+    outil.wait_job()
+    assert sorted(os.listdir(os.path.join(d, "build", "debug"))) == ["Banc", "reperes.json"]
+    code, res = outil.post("/api/project/clean", {"project": "Banc"})
+    assert code == 200 and res["kept"] == []
+    assert [os.path.join(r, f) for r, _, fs in os.walk(os.path.join(d, "build")) for f in fs] == [os.path.join(d, "build", "debug", "reperes.json")]
+    assert dbg.appelle("GET", "/api/debug/marks?project=Banc") == marques and dbg.appelle("GET", "/api/debug/state?since=")["over"]
+    assert dbg.reperes() == {"breaks": [], "probes": []}
+    assert outil.post("/api/project/clean", {"project": "Banc"})[1]["removed"] == 0 and not os.path.exists(os.path.join(d, "build"))
+
+
 def test_les_reperes_d_une_classe(outil):
     """Ceux des membres d'une classe suivent la classe que l'on renomme, et ceux d'une méthode le nom qu'elle prend dans chaque
     classe qui la redéfinit. Un projet sans repère n'a pas de fichier pour cela."""

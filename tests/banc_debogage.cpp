@@ -3,11 +3,14 @@
 // programme écrit sur sa sortie dit où il en est vraiment.
 #include "fl_debug.h"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -373,6 +376,74 @@ static void Hote(bool rate)
     }
 }
 
+// Une boucle parallèle (n1) dont deux tours échouent, chacun à son bloc : n2 dans un autre fil d'exécution, n3 dans celui qui a
+// lancé la boucle. Elle relance l'erreur du tour parti le premier, celui de n2, qu'il finisse le premier (cas 0) ou le dernier
+// (cas 1). Cas 2 : cette erreur attrapée, la boucle recommence, et n3 échoue seul.
+static void Tours(int cas)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Tours", {"n1", "n2", "n3", "n4"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    std::atomic<int> pas{0};
+    const auto tour = [&](int bloc, int part, int casse) {   // le pas où il part, celui où il échoue ; il en fait un chaque fois
+        std::exception_ptr erreur;
+        while (pas < part) dors(1);
+        try {
+            fl::dbg::Frame fl_dbg_n1(fl_dbg, 0); fl_dbg_n1.at(bloc);
+            ++pas;
+            while (pas < casse) dors(1);
+            throw std::runtime_error("le tour a échoué");
+        } catch (...) {
+            erreur = std::current_exception();
+        }
+        ++pas;
+        return erreur;
+    };
+    const auto boucle = [&](bool seul, bool dernier) {
+        pas = seul ? 1 : 0;
+        std::exception_ptr a;
+        std::thread autre([&] {
+            if (!seul) a = tour(1, 0, dernier ? 3 : 2);
+        });
+        const std::exception_ptr b = tour(2, 1, dernier ? 2 : 3 - (seul ? 1 : 0));
+        autre.join();
+        std::rethrow_exception(a ? a : b);
+    };
+    if (cas == 2) {
+        fl_dbg.at(3);
+        try {
+            fl_dbg.at(0); fl_dbg.relay(0);
+            boucle(false, false);
+        } catch (const std::exception&) {
+            fl_dbg.caught(3);
+        }
+    }
+    fl_dbg.at(0); fl_dbg.relay(0);
+    boucle(cas == 2, cas == 1);
+}
+
+// Deux tâches (n1, n2), attendues l'une après l'autre. Les deux échouent, à n3 : l'erreur de la première sort et est attrapée,
+// personne n'apprend celle de la seconde. Relancée, la seconde échoue ailleurs, à n4.
+static void Attendues()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Banc", "Attendues", {"n1", "n2", "n3", "n4", "n5"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    const auto tache = [&](int structure, int bloc) {
+        fl_dbg.at(structure);
+        return std::async(std::launch::async, [&fl_dbg, structure, bloc] {
+            fl::dbg::Frame fl_dbg_t(fl_dbg, structure, nullptr); fl_dbg_t.at(bloc);
+            throw std::runtime_error("la tâche a échoué");
+        });
+    };
+    try {
+        std::future<void> a = tache(0, 2);
+        const std::future<void> b = tache(1, 2);
+        b.wait();
+        fl_dbg.relay(0); a.get();
+    } catch (const std::exception&) {
+        fl_dbg.caught(4);
+    }
+    std::future<void> b = tache(1, 3);
+    fl_dbg.relay(1); b.get();
+}
+
 // Beaucoup d'appels et de tours, sur plusieurs fils à la fois : ce que coûte le débogage, et les courses (TSan).
 static void Cadence(int fils, int tours)
 {
@@ -411,9 +482,11 @@ int main(int argc, char** argv)
         const auto debut = std::chrono::steady_clock::now();
         Cadence(argc > 3 ? std::atoi(argv[3]) : 1, n);
         dit("durée " + std::to_string(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - debut).count()));
-    } else if (scene == "erreur" || scene == "objet") {
+    } else if (scene == "erreur" || scene == "objet" || scene == "tours" || scene == "attendues") {
         try {
             if (scene == "objet") Objet(n);
+            else if (scene == "tours") Tours(n);
+            else if (scene == "attendues") Attendues();
             else Fautif(2);
         } catch (const std::exception& e) {
             dit(std::string("Erreur : ") + e.what());
