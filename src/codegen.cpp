@@ -4637,11 +4637,12 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
     for (const CodeFile& f : project.codeFiles)
-        if (f.kind != CodeKind::Header) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
+        if (f.compiled()) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
     s += ")\n";
     s += "target_include_directories(" + gen.exeName + " PRIVATE .";
     if (project.hasUserBlocksDir) s += " ../../blocs";
-    if (!project.codeFiles.empty()) s += " ../../" + std::string(kCodeDir);
+    if (!project.codeFiles.empty())
+        for (const std::string& folder : codeIncludeDirs(project.codeFiles)) s += " \"../../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder) + "\"";
     s += ")\n" + options;
     if (gen.output != "exe") {
         s += "set_target_properties(" + gen.exeName + " PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)\n";

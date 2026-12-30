@@ -11,13 +11,14 @@ import {
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
   saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
-  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm, openView, calledBy, viewCallbacks,
+  isTextProject, projectIhm, setProjectIhm, openView, calledBy, viewCallbacks,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickProject, pickWorkspace, pickNewWorkspace, askExample, freeName, baseName } from './workspace.js';
 import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
 import { operatorOf, OPERATORS } from './blocks.js';
+import { drawCodeTree, dropOn, newFile, newFolder, addFiles, unfoldTo } from './codetree.js';
 
 let view = null;
 const expanded = new Set();          // projets dépliés
@@ -117,27 +118,44 @@ const IHM_HINTS = {
   web: 'Le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se dessine dans l\'éditeur : « Vue web », sous le projet.',
 };
 
+// Ce qu'un projet peut être : des diagrammes de blocs, ou des fichiers texte avec leur propre main.
+const KINDS = [
+  ['', 'Diagramme', 'Des blocs reliés par des fils'],
+  ['cpp', 'C++', 'Des fichiers texte, votre main'],
+  ['c', 'C', 'Des fichiers texte, votre main'],
+];
+const OUTPUTS = [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']];
+
 async function newProject() {
-  let ihm = 'none';
+  const made = { kind: '', ihm: 'none', output: 'exe' };
   const input = h('input', { type: 'text', class: 'field', value: '', spellcheck: 'false', autocomplete: 'off', dataset: { key: 'np-name' } });
   const message = h('div', { class: 'field-error', role: 'alert' });
-  const hint = h('span', { class: 'insp-hint', dataset: { key: 'np-ihm-hint' } }, IHM_HINTS[ihm]);
-  const choice = h('select', {
-    class: 'field', dataset: { key: 'np-ihm' },
-    onchange: (e) => {
-      ihm = e.target.value;
-      hint.textContent = IHM_HINTS[ihm];
-    },
-  }, IHMS.map(([v, label]) => h('option', { value: v }, label)));
-  const made = await askForm({
+  const list = (key, options, value, onchange) => h('select', { class: 'field', dataset: { key }, onchange: (e) => onchange(e.target.value) },
+    options.map(([v, label]) => h('option', { value: v, selected: v === value ? true : null }, label)));
+  const done = await askForm({
     title: 'Nouveau projet',
     okLabel: 'Créer le projet',
-    build: () => [
-      h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet (ce sera aussi le nom de son dossier et de l\'exécutable)'), input),
-      message,
-      // L'IHM du programme : elle se change ensuite par le menu du projet.
-      h('label', { class: 'dialog-label' }, h('span', {}, 'IHM du programme'), choice, hint),
-    ],
+    build: (refresh) => {
+      const hint = h('span', { class: 'insp-hint', dataset: { key: 'np-ihm-hint' } }, IHM_HINTS[made.ihm]);
+      return [
+        h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet (ce sera aussi le nom de son dossier et de l\'exécutable)'), input),
+        message,
+        h('div', { class: 'kind-cards', role: 'radiogroup', 'aria-label': 'Sorte de projet' }, KINDS.map(([kind, label, what]) => h('button', {
+          type: 'button', class: 'kind-card' + (made.kind === kind ? ' on' : ''), role: 'radio', 'aria-checked': String(made.kind === kind), dataset: { key: 'np-kind-' + (kind || 'vi') },
+          onclick: () => {
+            made.kind = kind;
+            refresh();
+          },
+        }, h('b', {}, label), h('span', {}, what)))),
+        // L'IHM du programme : elle se change ensuite par le menu du projet, comme ce qu'il produit.
+        made.kind ? h('label', { class: 'dialog-label' }, h('span', {}, 'Ce qu\'il produit'), list('np-output', OUTPUTS, made.output, (v) => {
+          made.output = v;
+        })) : h('label', { class: 'dialog-label' }, h('span', {}, 'IHM du programme'), list('np-ihm', IHMS, made.ihm, (v) => {
+          made.ihm = v;
+          hint.textContent = IHM_HINTS[v];
+        }), hint),
+      ];
+    },
     submit: () => {
       const v = input.value.trim();
       const err = nameError(v) || (projectNames().some((n) => sameName(n, v)) ? 'Un projet porte déjà ce nom.' : null);
@@ -146,10 +164,10 @@ async function newProject() {
         input.focus();
         return undefined;
       }
-      return { name: v, ihm };
+      return { name: v };
     },
   });
-  if (made) viewCreated(await run(createProject(made.name, made.ihm)));
+  if (done) viewCreated(await run(createProject(done.name, made.kind ? { kind: made.kind, output: made.output } : { ihm: made.ihm })));
 }
 
 // La vue web, choisie pour la première fois, est créée vide : on dit où elle se dessine.
@@ -453,31 +471,36 @@ function projectMenu(p, x, y) {
 // est celui du projet actif (own) et n'a donc pas à proposer de le rendre actif.
 export function projectItems(p, own = false) {
   const isActive = p.name === activeProject();
+  const text = isTextProject(p.name);   // ni VI, ni ce qui s'y déclare, ni IHM
   return [
     own ? null : { label: 'Définir comme projet actif', disabled: isActive, action: () => run(setActiveProject(p.name)) },
     own ? null : '-',
-    { label: 'Nouveau VI…', action: () => newVi(p.name) },
-    { label: 'Variables globales', action: () => openGlobals(p.name) },
-    { label: 'Types', action: () => openTypes(p.name) },
-    { label: 'Macros', action: () => openMacros(p.name) },
-    { label: 'Ajouter une bibliothèque (DLL)…', action: () => newLibrary(p.name) },   // 0.49
+    ...(text ? [] : [
+      { label: 'Nouveau VI…', action: () => newVi(p.name) },
+      { label: 'Variables globales', action: () => openGlobals(p.name) },
+      { label: 'Types', action: () => openTypes(p.name) },
+      { label: 'Macros', action: () => openMacros(p.name) },
+      { label: 'Ajouter une bibliothèque (DLL)…', action: () => newLibrary(p.name) },   // 0.49
+    ]),
     { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name) },
+    text ? { label: 'Nouveau dossier…', action: () => newFolder(p.name) } : null,
     { label: 'Ajouter des fichiers C/C++…', action: () => addFiles(p.name) },
+    text ? { label: 'Ajouter un dossier existant…', action: () => addFiles(p.name, '', true) } : null,
     {
       // Ce qu'il produit ; une bibliothèque exporte les VI que leur menu, ou leur fiche, désigne.
       label: 'Sortie',
-      items: [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']].map(([v, label]) => ({
+      items: OUTPUTS.map(([v, label]) => ({
         label: ((p.type || 'exe') === v ? '✓ ' : '') + label, action: () => run(setOutput(p.name, v)),
       })),
     },
-    {
+    text && !p.files.some((x) => x.kind === 'cpp') ? null : {
       // La norme du C++ de ses programmes (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
       label: 'Norme du C++',
       items: [['c++17', 'C++17'], ['c++20', 'C++20']].map(([v, label]) => ({
         label: ((p.standard || 'c++17') === v ? '✓ ' : '') + label, action: () => run(setStandard(p.name, v)),
       })),
     },
-    {
+    text ? null : {
       // Ce que le programme montre : rien (la console), la face-avant de son VI principal, ou la vue web du projet.
       label: 'IHM du programme',
       items: [
@@ -557,82 +580,6 @@ function libraryMenu(p, lib, x, y) {
           danger: true,
         });
         if (yes) await run(deleteLibrary(p.name, lib.name));
-      },
-    },
-  ]);
-}
-
-// Les fichiers C et C++ libres (code/). Le serveur a le dernier mot sur leur nom.
-function fileNameError(project, name, except = '') {
-  if (!name) return 'Saisissez un nom.';
-  if (!/\.(c|cc|cpp|cxx|h|hpp|hxx)$/i.test(name)) return 'Il faut une extension : .cpp, .c ou .h.';
-  if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name)) return 'Des lettres sans accent, des chiffres, « _ », « - » ou « . », une lettre d\'abord.';
-  return projectFiles(project).some((f) => f.name !== except && sameName(f.name, name)) ? 'Le projet a déjà un fichier de ce nom.' : null;
-}
-
-async function newFile(project) {
-  const name = await askText({
-    title: 'Nouveau fichier C/C++',
-    label: 'Son nom : « outils.cpp », « outils.c », ou « outils.h » dont les fonctions deviennent des blocs',
-    okLabel: 'Créer',
-    validate: (v) => fileNameError(project, v),
-  });
-  if (name) await run(createFile(project, name));
-}
-
-// Copie dans code/ des fichiers choisis sur le disque. Ceux qui ne conviennent pas sont dits ; les autres sont ajoutés.
-function addFiles(project) {
-  const input = h('input', { type: 'file', multiple: true, accept: '.c,.cc,.cpp,.cxx,.h,.hpp,.hxx', hidden: true, 'data-key': 'add-files' });
-  input.addEventListener('cancel', () => input.remove());
-  input.addEventListener('change', async () => {
-    const added = [];
-    const refused = [];
-    for (const file of input.files) {
-      try {
-        const why = fileNameError(project, file.name);
-        if (why) throw new Error(why);
-        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
-        await createFile(project, file.name, text, false);
-        added.push(file.name);
-      } catch (err) {
-        refused.push(`${file.name} : ${err instanceof TypeError ? 'ce n\'est pas un texte en UTF-8.' : err.message}`);
-      }
-    }
-    input.remove();
-    if (added.length) openFile(project, added[0]);
-    if (refused.length) toast(`Pas ajouté : ${refused.join(' ')}`, 'error');
-    else if (added.length) toast(`${added.length === 1 ? 'Fichier ajouté' : added.length + ' fichiers ajoutés'} dans code/.`);
-  });
-  document.body.append(input);
-  input.click();
-}
-
-function fileMenu(p, file, x, y) {
-  showMenu(x, y, [
-    { label: 'Ouvrir', action: () => openFile(p.name, file.name) },
-    { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name) },
-    { label: 'Ouvrir le dossier code', action: () => run(reveal('code', p.name)) },
-    '-',
-    {
-      label: 'Renommer…',
-      action: async () => {
-        const name = await askText({
-          title: `Renommer « ${file.name} »`, label: 'Nouveau nom. Les #include qui le citent sont à corriger vous-même', value: file.name, okLabel: 'Renommer',
-          validate: (v) => fileNameError(p.name, v, file.name),
-        });
-        if (name && name !== file.name) await run(renameFile(p.name, file.name, name));
-      },
-    },
-    {
-      label: 'Supprimer…', danger: true,
-      action: async () => {
-        const yes = await askConfirm({
-          title: `Supprimer « ${file.name} » ?`,
-          message: 'Le fichier va dans la corbeille du workspace. Les blocs de ses fonctions signaleront une erreur.',
-          okLabel: 'Supprimer',
-          danger: true,
-        });
-        if (yes) await run(deleteFile(p.name, file.name));
       },
     },
   ]);
@@ -769,6 +716,7 @@ function rootsOf(p, calls) {
 // ligne vient à l'écran et clignote une fois.
 export function showInTree(project, vi = null, pageKind = 'globals', file = null) {
   expanded.add(project);
+  if (file) unfoldTo(project, file);
   for (const key of [...collapsed]) if (key.startsWith(project + '\n')) collapsed.delete(key);
   saveTree();
   renderTree();
@@ -809,9 +757,21 @@ export function renderTree() {
     return;
   }
 
+  // Ce que l'arborescence prête aux lignes des fichiers (codetree.js).
+  const codeRows = {
+    page, collapsed, more: moreButton, redraw: renderTree,
+    refold: (key) => {
+      if (collapsed.has(key)) collapsed.delete(key);
+      else collapsed.add(key);
+      saveTree();
+      renderTree();
+    },
+  };
+
   for (const p of S.info.projects) {
     const open = expanded.has(p.name);
     const isActive = p.name === current;
+    const text = isTextProject(p.name);
     const toggle = () => {
       if (open) expanded.delete(p.name);
       else expanded.add(p.name);
@@ -827,21 +787,29 @@ export function renderTree() {
         e.preventDefault();
         projectMenu(p, e.clientX, e.clientY);
       },
+      ...dropOn(p.name, ''),
     },
     h('span', { class: 'twisty' }, open ? '▾' : '▸'),
     h('span', { class: 'tree-name' }, p.name),
+    text ? h('span', { class: 'tree-tag', title: 'Projet textuel : des fichiers, sans diagramme' }, p.files.some((f) => f.kind === 'cpp') || !p.files.some((f) => f.kind === 'c') ? 'C++' : 'C') : null,
     isActive ? h('span', { class: 'tree-tag' }, 'actif') : null,
     h('button', {
       class: 'row-action new-vi',
-      title: `Créer un VI dans « ${p.name} »`,
+      title: text ? `Créer un fichier dans « ${p.name} »` : `Créer un VI dans « ${p.name} »`,
+      'aria-label': text ? `Créer un fichier dans « ${p.name} »` : null,
       onclick: (e) => {
         e.stopPropagation();
-        newVi(p.name);
+        if (text) newFile(p.name);
+        else newVi(p.name);
       },
-    }, '+ VI'),
+    }, text ? '+' : '+ VI'),
     moreButton(`Actions sur le projet « ${p.name} »`, (x, y) => projectMenu(p, x, y))));
     if (!open) continue;
     if (p.error) root.append(h('div', { class: 'empty-note bad' }, p.error));
+    if (text) {   // rien que ses fichiers : ni VI, ni ce qui se déclare pour eux
+      drawCodeTree(root, p, codeRows);
+      continue;
+    }
 
     // Les déclarations du projet d'abord : ses variables globales, sur une page à elles.
     const count = (p.globals || []).length;
@@ -966,53 +934,8 @@ export function renderTree() {
       }
     }
 
-    // Ses fichiers C et C++ libres : une ligne chacun ; sous un en-tête, les fonctions qui se glissent comme des blocs.
-    for (const file of projectFiles(p.name)) {
-      const key = [p.name, '#code', file.name].join('\n');
-      const fns = (file.functions || []).filter((f) => f.block);
-      const fileOpen = !collapsed.has(key);
-      root.append(h('div', {
-        class: 'tree-row vi file-row' + (page?.kind === 'file' && page.project === p.name && page.file === file.name ? ' active' : ''),
-        dataset: { project: p.name, file: file.name },
-        title: `code/${file.name}, ${file.kind === 'header' ? 'un en-tête : ses fonctions se glissent sur un diagramme' : 'compilé avec le projet'}`,
-        onclick: () => openFile(p.name, file.name),
-        oncontextmenu: (e) => {
-          e.preventDefault();
-          fileMenu(p, file, e.clientX, e.clientY);
-        },
-      },
-      h('span', {
-        class: 'twisty' + (fns.length ? ' fold' : ''),
-        title: fns.length ? (fileOpen ? 'Replier ses fonctions' : 'Montrer ses fonctions') : null,
-        onclick: fns.length ? (e) => {
-          e.stopPropagation();
-          if (fileOpen) collapsed.add(key);
-          else collapsed.delete(key);
-          saveTree();
-          renderTree();
-        } : null,
-      }, fns.length ? (fileOpen ? '▾' : '▸') : ''),
-      h('span', { class: 'vi-icon file-icon' }, file.kind === 'header' ? 'H' : file.kind === 'c' ? 'C' : 'C++'),
-      h('span', { class: 'tree-name' }, file.name),
-      moreButton('Actions sur le fichier', (x, y) => fileMenu(p, file, x, y))));
-      if (!fileOpen) continue;
-      for (const fn of fns) {
-        root.append(h('div', {
-          class: 'tree-row vi member-row dll-fn-row code-fn-row',
-          dataset: { project: p.name, codefile: file.name, fn: fn.name },
-          draggable: 'true',
-          title: `${fn.text}\nGlissez-la sur un diagramme`,
-          onclick: () => openFile(p.name, file.name, fn.line),
-          ondragstart: (e) => {
-            e.dataTransfer.setData('application/x-filaire', JSON.stringify({ type: fn.block, project: p.name }));
-            e.dataTransfer.effectAllowed = 'copy';
-          },
-        },
-        h('span', { class: 'twisty' }),
-        h('span', { class: 'vi-icon member-icon' }, 'ƒ'),
-        h('span', { class: 'tree-name' }, fn.name)));
-      }
-    }
+    // Ses fichiers C et C++ libres, rangés dans leurs dossiers ; sous un en-tête, les fonctions qui se glissent comme des blocs.
+    drawCodeTree(root, p, codeRows);
 
     // Ses classes (0.41) : une ligne chacune, ses membres dessous, qui s'ouvrent comme des VI. Glissé sur un diagramme,
     // un membre pose ce qui l'exécute : « Méthode » pour une méthode, « Instancier » pour le constructeur, « Détruire »

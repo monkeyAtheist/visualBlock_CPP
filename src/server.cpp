@@ -29,6 +29,7 @@
 #include "launch.h"
 #include "process.h"
 #include "resources.h"
+#include "textproject.h"
 #include "toolchain.h"
 #include "view.h"
 #include "workspace.h"
@@ -55,6 +56,8 @@ namespace {
 const std::size_t kMaxInputBytes = 64 * 1024;
 // Ce que le navigateur de fichiers montre d'un dossier, au plus : au-delà, la liste est dite tronquée.
 const std::size_t kMaxListed = 5000;
+// Les textes d'un projet rendus d'un coup à l'éditeur (/api/code/texts), au plus : au-delà, la recherche se dit incomplète.
+const std::size_t kMaxTexts = 24 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Tâche de fond : compilation puis, éventuellement, exécution du programme
@@ -366,6 +369,9 @@ private:
         }
         std::string chunk, carry;
         while (proc->read(chunk)) {
+            // Un programme qui écrit lettre par lettre : un court répit laisse les suivantes s'assembler dans le tube, et la
+            // console reçoit des mots plutôt que des milliers de morceaux.
+            if (chunk.size() < 64) std::this_thread::sleep_for(std::chrono::milliseconds(2));
             if (capture && capture->size() < kMaxOutputBytes) *capture += chunk;
             chunk = carry + chunk;
             carry = takeIncompleteUtf8Tail(chunk);
@@ -475,10 +481,13 @@ private:
         if (compiled) {
             Json list = Json::array();
             int placed = 0;   // erreurs rendues à un bloc du diagramme
+            int lines = 0;    // … à la ligne d'un fichier d'un projet textuel
             for (const Diagnostic& d : compileDiagnostics(build, said)) {
                 list.push(d.toJson());
                 placed += d.severity == "error" && !d.node.empty() ? 1 : 0;
+                lines += build.request.plain && d.severity == "error" && !d.file.empty() ? 1 : 0;
             }
+            if (lines > 0) add("info", lines == 1 ? "L'onglet Erreurs mène à la ligne de l'erreur." : "L'onglet Erreurs mène à la ligne de chaque erreur.");
             if (placed > 0)
                 add("info", placed == 1 ? "L'erreur du compilateur est signalée sur son bloc : voir l'onglet Erreurs."
                                         : "Les erreurs du compilateur sont signalées sur leurs blocs : voir l'onglet Erreurs.");
@@ -520,7 +529,8 @@ private:
 
         RunPlan launch = planRun(build, order.args);
         if (launch.host && build.options.program.empty()) {
-            add("info", "Une bibliothèque ne s'exécute pas seule : donnez-lui un programme cible (Options du projet, Exécution), ou essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI ».");
+            add("info", std::string("Une bibliothèque ne s'exécute pas seule : donnez-lui un programme cible (Options du projet, Exécution)") +
+                            (build.request.plain ? "." : ", ou essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI »."));
             finish(true, 0);
             return;
         }
@@ -1133,8 +1143,21 @@ private:
                 for (const std::shared_ptr<const DllLibrary>& lib : p.libraries) libraries.push(libraryJson(*lib, false));
                 pj.set("libraries", libraries);
                 Json files = Json::array();   // ses fichiers C et C++ libres
-                for (const CodeFile& file : p.codeFiles) files.push(codeFileJson(file));
+                for (const CodeFile& file : p.codeFiles) {
+                    Json fj = codeFileJson(file);
+                    if (p.isExcluded(file.name)) fj.set("excluded", true);
+                    files.push(fj);
+                }
                 pj.set("files", files);
+                Json folders = Json::array();
+                for (const std::string& folder : p.codeFolders) {
+                    Json fj = Json::object();
+                    fj.set("name", folder);
+                    if (p.isExcluded(folder)) fj.set("excluded", true);
+                    folders.push(fj);
+                }
+                pj.set("folders", folders);
+                if (p.text) pj.set("kind", kProjectText);
                 Json vis = Json::array();
                 // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI, et des VI de rappel (format 50).
                 Json calls = Json::object();
@@ -1389,8 +1412,9 @@ private:
             out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
+            // kind : « cpp » ou « c » pour un projet purement textuel, qui peut produire autre chose qu'un programme (output).
             const std::string name = body["name"].asString();
-            if (!ws_.createProject(name, err) || !ws_.setActiveProject(name, err)) fail(400, err);
+            if (!ws_.createProject(name, err, body["kind"].asString(), body["output"].asString("exe")) || !ws_.setActiveProject(name, err)) fail(400, err);
         } else if (post && path == "/api/project/example") {
             const std::string example = body["example"].asString();
             const std::string name = body.has("name") ? body["name"].asString() : example;
@@ -1532,9 +1556,36 @@ private:
             const std::string text = body["text"].asString();
             if (!ws_.createCode(body["project"].asString(), body["name"].asString(), body.has("text") ? &text : nullptr, err)) fail(400, err);
         } else if (post && path == "/api/code/rename") {
-            if (!ws_.renameCode(body["project"].asString(), body["name"].asString(), body["newName"].asString(), err)) fail(400, err);
+            // Un fichier, ou un dossier (folder) ; un autre dossier dans le nouveau nom le déplace.
+            const std::string project = body["project"].asString(), name = body["name"].asString(), newName = body["newName"].asString();
+            if (!(body["folder"].asBool(false) ? ws_.renameCodeFolder(project, name, newName, err) : ws_.renameCode(project, name, newName, err))) fail(400, err);
         } else if (post && path == "/api/code/delete") {
-            if (!ws_.deleteCode(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+            const std::string project = body["project"].asString(), name = body["name"].asString();
+            if (!(body["folder"].asBool(false) ? ws_.deleteCodeFolder(project, name, err) : ws_.deleteCode(project, name, err))) fail(400, err);
+        } else if (post && path == "/api/code/folder") {
+            if (!ws_.createCodeFolder(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/code/exclude") {
+            if (!ws_.setExcluded(body["project"].asString(), body["name"].asString(), body["excluded"].asBool(true), err)) fail(400, err);
+        } else if (get && path == "/api/code/texts") {
+            // Le texte de chaque fichier du projet, pour y chercher et y trouver une définition. Ce que l'éditeur n'ouvrirait pas
+            // (trop long, pas en UTF-8) n'y est pas.
+            const std::string project = req.param("project");
+            Project p;
+            if (!ws_.load(project, p, err)) fail(404, err);
+            Json files = Json::array();
+            std::size_t total = 0;
+            for (const CodeFile& file : p.codeFiles) {
+                std::string text, digest, ignored;
+                if (total > kMaxTexts || !ws_.readCode(project, file.name, text, digest, ignored)) continue;
+                total += text.size();
+                Json fj = Json::object();
+                fj.set("name", file.name);
+                fj.set("text", text);
+                fj.set("digest", digest);
+                files.push(fj);
+            }
+            out.set("files", files);
+            out.set("complete", total <= kMaxTexts);
         } else if (post && path == "/api/class/accessor") {
             // Le getter ou le setter d'un attribut (0.43), créé d'un clic sur la carte de la classe.
             const std::string kind = body["kind"].asString();
@@ -1740,6 +1791,7 @@ private:
             if (job_.running()) fail(409, "Une compilation ou une exécution est déjà en cours.");
             Project p;
             if (!ws_.load(body["project"].asString(), p, err)) fail(404, err);
+            if (p.text) fail(400, "Un projet textuel n'a pas de VI : il s'exécute tout entier.");
             const std::string vi = body["vi"].asString();
             const ProjectAnalysis analysis = analyzeProject(p);
             const bool debug = body.has("debug") ? body["debug"].asBool() : ws_.settings()["debug"].asBool(false);

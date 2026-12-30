@@ -33,7 +33,9 @@ public:
     fs::path trashDir() const;
     bool load(const std::string& project, Project& out, std::string& err) const;
 
-    bool createProject(const std::string& name, std::string& err);
+    // kind : vide, un projet à diagrammes, avec un VI « Main » ; « cpp » ou « c », un projet purement textuel (textproject.h), avec
+    // son main ; output, pour lui : « exe », « dll » ou « lib ».
+    bool createProject(const std::string& name, std::string& err, const std::string& kind = std::string(), const std::string& output = "exe");
     // Renomme le dossier du projet ; le projet actif suit s'il s'agit de lui.
     bool renameProject(const std::string& oldName, const std::string& newName, std::string& err);
     // Copie un projet sous un autre nom, sans son dossier build (tout s'y régénère).
@@ -122,14 +124,21 @@ public:
     // Déplace sa définition et son en-tête dans la corbeille du workspace ; sa DLL reste.
     bool deleteLibrary(const std::string& project, const std::string& name, std::string& err);
 
-    // Les fichiers C et C++ libres, dans code/. readCode rend le texte (UTF-8, fins de ligne « \n ») et l'empreinte du fichier ;
-    // saveCode refuse (conflict) si le fichier n'a plus cette empreinte, sauf digest vide, et rend la nouvelle. Il garde les
-    // fins de ligne du fichier. createCode : text nul, un modèle.
+    // Les fichiers C et C++ libres, dans code/ ; name est un chemin dans ce dossier, « capteurs/sonde.cpp ». readCode rend le
+    // texte (UTF-8, fins de ligne « \n ») et l'empreinte du fichier ; saveCode refuse (conflict) si le fichier n'a plus cette
+    // empreinte, sauf digest vide, et rend la nouvelle. Il garde les fins de ligne du fichier. createCode : text nul, un
+    // modèle ; les dossiers du chemin sont créés avec lui. renameCode déplace aussi, d'un dossier à l'autre.
     bool readCode(const std::string& project, const std::string& name, std::string& text, std::string& digest, std::string& err) const;
     bool saveCode(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool& conflict, std::string& err);
     bool createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err);
     bool renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err);
     bool deleteCode(const std::string& project, const std::string& name, std::string& err);   // dans la corbeille
+    // Un sous-dossier de code/ : le créer, le renommer ou le déplacer, le mettre à la corbeille avec ce qu'il contient.
+    bool createCodeFolder(const std::string& project, const std::string& name, std::string& err);
+    bool renameCodeFolder(const std::string& project, const std::string& name, const std::string& newName, std::string& err);
+    bool deleteCodeFolder(const std::string& project, const std::string& name, std::string& err);
+    // Laisse une source d'un projet textuel, ou un dossier entier, hors du programme (« exclude » de project.json), ou l'y remet.
+    bool setExcluded(const std::string& project, const std::string& name, bool excluded, std::string& err);
 
     // Texte du VI dans le format courant : un VI d'un format antérieur est converti à la lecture.
     bool readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const;
@@ -155,7 +164,12 @@ public:
 private:
     bool checkProject(const std::string& project, std::string& err) const;
     bool codePath(const std::string& project, const std::string& name, bool exists, fs::path& path, std::string& err) const;
+    bool codeFolderPath(const std::string& project, const std::string& name, fs::path& path, std::string& err) const;
     bool freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
+    bool freeCodeEntry(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
+    bool isText(const std::string& project) const;   // un projet purement textuel
+    // Un fichier ou un dossier de code/ a changé de nom (to vide : il a disparu) : « exclude » le suit.
+    bool followExcluded(const std::string& project, const std::string& from, const std::string& to, std::string& err);
     // Un nouveau projet ne prend pas le nom d'un dossier déjà présent, à la casse près.
     bool checkFreeName(const std::string& name, std::string& err) const;
     fs::path viPath(const std::string& project, const std::string& vi) const;

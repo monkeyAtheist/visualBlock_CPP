@@ -7,6 +7,7 @@
 #include <system_error>
 
 #include "options.h"
+#include "textproject.h"
 #include "util.h"
 
 namespace fl {
@@ -157,6 +158,7 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
     const auto expand = [&](const std::string& text) { return expandVariables(text, build.variables, &unknown); };
     std::error_code ec;
 
+    plan.command.env.push_back({kConsoleVariable, "1"});   // un projet textuel : sa sortie passe par Filaire, et part aussitôt
     fs::path dir = build.projectDir;
     plan.host = build.request.output != "exe";
     if (plan.host) {
@@ -195,7 +197,8 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
         const std::string host = machineOf(program), library = machineOf(build.executable);
         if (!host.empty() && !library.empty() && host != library)
             plan.warnings.push_back("Le programme cible est en " + host + ", et « " + file + " » en " + library + " : il ne pourra pas la charger.");
-        plan.command.env = build.variables;   // FILAIRE_SORTIE : le chemin de la DLL, pour qui la charge par son chemin
+        // FILAIRE_SORTIE : le chemin de la DLL, pour qui la charge par son chemin.
+        plan.command.env.insert(plan.command.env.end(), build.variables.begin(), build.variables.end());
     } else {
         plan.command.exe = nativePath(build.executable);
     }

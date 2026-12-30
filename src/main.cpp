@@ -20,6 +20,7 @@
 #include "process.h"
 #include "resources.h"
 #include "server.h"
+#include "textproject.h"
 #include "toolchain.h"
 #include "util.h"
 #include "workspace.h"
@@ -188,9 +189,13 @@ int commandProject(const std::string& command, const Options& opt)
         for (const std::string& name : kept) std::printf("Gardé : build/bin/%s\n", name.c_str());
         return 0;
     }
+    if (project.text && !opt.face.empty()) {
+        std::fprintf(stderr, "Erreur : « %s » est un projet textuel : il n'a pas de VI.\n", project.name.c_str());
+        return 1;
+    }
     if (command == "run" && project.isLibrary() && opt.face.empty() && project.options.program.empty()) {
-        std::fprintf(stderr, "Erreur : ce projet produit une bibliothèque, qui ne s'exécute pas seule. --face <VI> exécute un VI, --sortie exe le VI principal ; "
-                             "un programme cible (« run » : { « program » : … }, dans project.json) la chargerait.\n");
+        std::fprintf(stderr, "Erreur : ce projet produit une bibliothèque, qui ne s'exécute pas seule. %sn programme cible (« run » : { « program » : … }, dans project.json) la chargerait.\n",
+                     project.text ? "U" : "--face <VI> exécute un VI, --sortie exe le VI principal ; u");
         return 1;
     }
     const ProjectAnalysis analysis = analyzeProject(project);
@@ -198,6 +203,13 @@ int commandProject(const std::string& command, const Options& opt)
 
     if (command == "check") {
         if (anyError(analysis)) return 1;
+        if (project.text) {
+            // Rien n'est compilé ici : dire « aucune erreur » serait trop dire.
+            const auto sources = std::count_if(project.codeFiles.begin(), project.codeFiles.end(),
+                                               [&](const CodeFile& f) { return f.compiled() && !project.isExcluded(f.name); });
+            std::printf("Projet textuel « %s » : %d source%s à compiler.\n", project.name.c_str(), static_cast<int>(sources), sources > 1 ? "s" : "");
+            return 0;
+        }
         std::printf("Projet « %s » : %d VI, aucune erreur.\n", project.name.c_str(), static_cast<int>(project.vis.size()));
         return 0;
     }
@@ -209,6 +221,10 @@ int commandProject(const std::string& command, const Options& opt)
         if (opt.positional.size() != 2) {
             std::fprintf(stderr, "Usage : filaire diagnose <projet> <fichier de la sortie du compilateur>\n");
             return 2;
+        }
+        if (project.text) {
+            std::fprintf(stderr, "Erreur : un projet textuel n'a pas de code généré : son compilateur cite déjà ses fichiers.\n");
+            return 1;
         }
         if (!generateProject(project, analysis, build.generated, err, opt.face, !opt.noIhm)) {
             std::fprintf(stderr, "Erreur : %s\n", err.c_str());
@@ -224,6 +240,10 @@ int commandProject(const std::string& command, const Options& opt)
     if (!prepareBuild(project, analysis, opt.debug, build, err, opt.face, !opt.noIhm)) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return 1;
+    }
+    if (command == "gen" && project.text) {
+        std::printf("Un projet textuel n'a pas de code à générer : ses sources sont dans %s.\n", nativePath(project.dir / kCodeDir).c_str());
+        return 0;
     }
     if (command == "gen") {
         std::printf("Code généré dans %s :\n", nativePath(build.request.buildDir / "gen").c_str());
@@ -314,7 +334,7 @@ int commandProject(const std::string& command, const Options& opt)
         if (!steps(build.after, "après")) return 1;
         recordBuild(build, fingerprint, *toolchain, said);
     }
-    std::printf("%s : %s\n", build.header.empty() ? "Exécutable" : "Bibliothèque", nativePath(build.executable).c_str());
+    std::printf("%s : %s\n", project.isLibrary() && opt.face.empty() ? "Bibliothèque" : "Exécutable", nativePath(build.executable).c_str());
     if (!build.header.empty()) std::printf("En-tête : %s\n", nativePath(build.header).c_str());
     std::string copied;
     if (!deliver(build, copied, err)) {

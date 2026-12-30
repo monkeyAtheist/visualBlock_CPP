@@ -917,6 +917,33 @@ LineKind classifyMsvc(std::string& text)
     return kind;
 }
 
+// Ce que l'éditeur de liens de g++ écrit devant son message : « C:/…/code/main.cpp:5: » ou « …/code/main.cpp:5:(.text+0xe): »
+// quand l'objet a ses lignes (Débogage), « main.cpp:(.text+0x9): » sinon — le nom de la source, sans son dossier ni sa ligne.
+SourceRef linkerLocation(std::string before)
+{
+    SourceRef ref;
+    before = trim(before);
+    if (before.empty() || before.back() != ':') return ref;
+    before.pop_back();
+    const bool section = !before.empty() && before.back() == ')';
+    if (section) {
+        const std::size_t open = before.rfind(":(");
+        if (open == std::string::npos) return ref;
+        before.resize(open);
+    }
+    const std::size_t colon = before.rfind(':');
+    if (colon != std::string::npos && allDigits(before.substr(colon + 1))) {
+        ref.line = std::atoi(before.c_str() + colon + 1);
+        before.resize(colon);
+    } else if (!section) {
+        return ref;
+    }
+    // « /usr/bin/ld: main.cpp » : le nom de l'éditeur de liens le précède.
+    if (const std::size_t tool = before.rfind(": "); tool != std::string::npos) before = before.substr(tool + 2);
+    ref.file = before;
+    return ref;
+}
+
 }  // namespace
 
 std::vector<CompilerMessage> parseCompilerOutput(const std::string& output)
@@ -952,14 +979,19 @@ std::vector<CompilerMessage> parseCompilerOutput(const std::string& output)
             for (const char* key : {"undefined reference to ", "multiple definition of ", "référence indéfinie vers ", "définitions multiples de "})
                 if (at == std::string::npos) at = line.find(key);
             if (at != std::string::npos) {
-                add(LineKind::Error, SourceRef(), line.substr(at));
+                add(LineKind::Error, linkerLocation(line.substr(0, at)), line.substr(at));
+                messages.back().link = true;
                 continue;
             }
             for (const char* key : {" : fatal error LNK", " : error LNK"}) {
                 const std::size_t pos = line.find(key);
                 if (pos == std::string::npos) continue;
                 std::string text = line.substr(pos + 3);
-                if (classifyMsvc(text) == LineKind::Error) add(LineKind::Error, SourceRef(), text);
+                SourceRef from;
+                from.file = line.substr(0, pos);   // « sonde.obj » : l'objet fautif
+                if (classifyMsvc(text) != LineKind::Error) break;
+                add(LineKind::Error, from, text);
+                messages.back().link = true;
                 break;
             }
         }

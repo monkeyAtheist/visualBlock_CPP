@@ -580,7 +580,9 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
             {
                 const std::lock_guard<std::mutex> lock(mu);
                 while (next < count && slots[next].state != Slot::Pending) ++next;
-                if (next >= count || failed || impl_->isCancelled()) return;
+                // Une source du code généré en faute suffit : les autres diraient la même chose. Celles d'un projet textuel ont
+                // chacune les leurs, que l'on corrige ensemble.
+                if (next >= count || (failed && !build.request.plain) || impl_->isCancelled()) return;
                 i = next++;
                 slots[i].state = Slot::Running;
             }

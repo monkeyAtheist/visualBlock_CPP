@@ -3,7 +3,7 @@
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, isTextProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -11,6 +11,7 @@ import { editElement } from './face.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
+import { lastPart } from './skeletons.js';
 
 let view = null;
 let currentTab = 'console';
@@ -45,11 +46,13 @@ export function initDock(diagramView) {
     refreshCodeSoon();
   });
   on('state', () => {
+    showTabs();
     refreshCodeSoon();            // les variables globales ont pu changer
     renderErrors();               // le projet actif aussi
     if (toolsProject !== activeProject()) renderTools();   // ses arguments ne sont pas ceux d'un autre
   });
   on('active', () => {
+    showTabs();
     renderErrors();
     refreshCodeSoon();
   });
@@ -74,6 +77,13 @@ export function showDockTab(name) {
   if (name === 'code') refreshCode();
 }
 
+// Un projet textuel (0.63) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer.
+function showTabs() {
+  const text = isTextProject(shownProject());
+  document.querySelector('.dock-tabs button[data-tab="code"]').hidden = text;
+  if (text && currentTab === 'code') showDockTab('console');
+}
+
 // Outils propres à chaque onglet, à droite de la barre d'onglets.
 let toolsProject = null;   // projet dont le champ des arguments montre la saisie
 
@@ -84,12 +94,13 @@ function renderTools() {
   if (currentTab === 'console') {
     const project = activeProject();
     toolsProject = project;
+    const text = isTextProject(project);
     const args = h('input', {
       type: 'text', class: 'field args', value: runArgs(project), spellcheck: 'false', autocomplete: 'off',
-      placeholder: '--nom=valeur …',
+      placeholder: text ? 'fichier.txt "deux mots" …' : '--nom=valeur …',
       disabled: project ? null : true,
       title: (project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
-        + 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.',
+        + (text ? 'Sa fonction main les reçoit dans argv ; des guillemets gardent les espaces.' : 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.'),
     });
     args.addEventListener('input', () => setRunArgs(project, args.value));
     tools.append(
@@ -320,7 +331,9 @@ function renderProjectErrors(root, project, titled) {
     return;
   }
   if (!diags.length) {
-    root.append(h('div', { class: 'dock-note good' }, `Aucune erreur dans le projet « ${project} » : il peut être compilé.`));
+    // Un projet textuel n'est lu en entier que par le compilateur.
+    root.append(h('div', { class: 'dock-note good' }, isTextProject(project) ? `Rien de signalé dans le projet « ${project} ». Ctrl+B le compile : ce que le compilateur y trouve s'affiche ici, à sa ligne.`
+      : `Aucune erreur dans le projet « ${project} » : il peut être compilé.`));
     return;
   }
   // Les erreurs d'abord, puis les avertissements ; à l'intérieur, le VI affiché en premier.
@@ -373,7 +386,7 @@ function renderProjectErrors(root, project, titled) {
     },
     h('span', { class: 'diag-sev' }, d.severity === 'error' ? 'Erreur' : 'Avertissement'),
     // Un membre de classe (0.41) : « mesurer (Capteur) » plutôt que sa clé.
-    h('span', { class: 'diag-vi' }, d.vi ? (d.vi.includes(':') ? `${d.vi.slice(d.vi.indexOf(':') + 1)} (${d.vi.slice(0, d.vi.indexOf(':'))})` : d.vi) : 'Projet'),
+    h('span', { class: 'diag-vi' }, d.vi ? (d.vi.includes(':') ? `${d.vi.slice(d.vi.indexOf(':') + 1)} (${d.vi.slice(0, d.vi.indexOf(':'))})` : d.vi) : d.file ? lastPart(d.file) : 'Projet'),
     h('span', { class: 'diag-msg' }, d.message)));
   }
 }
@@ -388,16 +401,10 @@ async function refreshCode() {
   const page = activePage();
   const doc = activeDoc() || pageDoc(page);   // les macros d'un VI (0.28) : le code de ce VI, qui les définit
   const root = pane('code');
+  const seq = ++codeSeq;
   if (!doc && page?.kind !== 'globals' && page?.kind !== 'macros' && page?.kind !== 'types') {
     codeFiles = [];
-    root.replaceChildren(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
-    renderTools();
-    return;
-  }
-  const seq = ++codeSeq;
-  if (page?.kind === 'file') {
-    codeFiles = [];
-    root.replaceChildren(h('div', { class: 'dock-note' }, 'Ce fichier est compilé tel que vous l\'écrivez : rien n\'est généré à partir de lui.'));
+    root.replaceChildren(h('div', { class: 'dock-note' }, page?.kind === 'file' ? 'Ce fichier est compilé tel que vous l\'écrivez : rien n\'est généré à partir de lui.' : 'Aucun VI ouvert.'));
     renderTools();
     return;
   }

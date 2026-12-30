@@ -70,7 +70,8 @@ export const api = {
   deleteVi: (project, vi) => request('POST', '/api/vi/delete', { project, vi }),
   renameVi: (project, vi, newName) => request('POST', '/api/vi/rename', { project, vi, newName }),
   duplicateVi: (project, vi, newName) => request('POST', '/api/vi/duplicate', { project, vi, newName }),
-  createProject: (name) => request('POST', '/api/project/create', { name }),
+  // kind : « cpp » ou « c » pour un projet textuel, qui produit ce que dit output ; rien pour un projet à diagrammes.
+  createProject: (name, kind = '', output = 'exe') => request('POST', '/api/project/create', kind ? { name, kind, output } : { name }),
   renameProject: (project, newName) => request('POST', '/api/project/rename', { project, newName }),
   duplicateProject: (project, newName) => request('POST', '/api/project/duplicate', { project, newName }),
   deleteProject: (project) => request('POST', '/api/project/delete', { project }),
@@ -109,8 +110,11 @@ export const api = {
   code: (project, name) => request('GET', '/api/code?' + q({ project, name })),
   saveCode: (project, name, text, digest) => request('POST', '/api/code/save', { project, name, text, digest }),
   createCode: (project, name, text) => request('POST', '/api/code/create', { project, name, text }),   // text absent : un modèle
-  renameCode: (project, name, newName) => request('POST', '/api/code/rename', { project, name, newName }),
-  deleteCode: (project, name) => request('POST', '/api/code/delete', { project, name }),
+  renameCode: (project, name, newName, folder = false) => request('POST', '/api/code/rename', { project, name, newName, folder }),   // un fichier, ou un dossier
+  deleteCode: (project, name, folder = false) => request('POST', '/api/code/delete', { project, name, folder }),
+  createCodeFolder: (project, name) => request('POST', '/api/code/folder', { project, name }),
+  excludeCode: (project, name, excluded) => request('POST', '/api/code/exclude', { project, name, excluded }),   // hors du programme (projet textuel)
+  codeTexts: (project) => request('GET', '/api/code/texts?' + q({ project })),   // tous les textes d'un projet, pour y chercher
   // view : le modèle de la vue web, ouvert et pas encore enregistré.
   check: (project, overrides, view) => request('POST', '/api/check', view ? { project, overrides, view } : { project, overrides }),
   // La vue web d'un projet, pour son éditeur : son modèle et l'empreinte de son fichier, à rendre pour l'enregistrer ; la

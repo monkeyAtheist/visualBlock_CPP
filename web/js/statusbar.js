@@ -3,7 +3,7 @@
 // Chaque élément se clique : il mène à ce qu'il nomme.
 
 import { h } from './util.js';
-import { S, on, proj, activeProject, projectInfo, reveal, reportError, saveSettings } from './store.js';
+import { S, on, proj, activeProject, projectInfo, isTextProject, reveal, reportError, saveSettings } from './store.js';
 import { icon } from './icons.js';
 import { showMenu } from './dialogs.js';
 import { baseName } from './workspace.js';
@@ -45,7 +45,8 @@ function renderProject() {
     state = errors === 1 ? '1 erreur' : `${errors} erreurs`;
     kind = 'bad';
   } else {
-    state = (library ? 'compilable' : 'exécutable') + (warnings ? (warnings === 1 ? ', 1 avertissement' : `, ${warnings} avertissements`) : '');
+    // D'un projet textuel, seul le compilateur sait dire s'il est exécutable.
+    state = [isTextProject(name) ? '' : library ? 'compilable' : 'exécutable', warnings ? (warnings === 1 ? '1 avertissement' : `${warnings} avertissements`) : ''].filter(Boolean).join(', ');
     kind = 'good';
   }
   el.className = 'sb-item ' + kind;

@@ -3,7 +3,7 @@
 import { h, s, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isTextProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   saveView, undoView,
   build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
@@ -31,6 +31,7 @@ import { initPanels } from './panels.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
+import { lastPart } from './skeletons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,9 +81,11 @@ function renderTabs() {
         tabMenu(d, e.clientX, e.clientY);
       },
     },
-    h('span', { class: 'tab-name' }, shown ? shown.name : d.name, shown?.sig ? h('span', { class: 'tab-sig' }, ' ' + shown.sig) : null),
+    h('span', { class: 'tab-name' }, shown ? shown.name : d.kind === 'file' ? lastPart(d.name) : d.name, shown?.sig ? h('span', { class: 'tab-sig' }, ' ' + shown.sig) : null),
     member !== null ? h('span', { class: 'tab-proj tab-class' }, d.cls) : null,
-    severalProjects || page ? h('span', { class: 'tab-proj' }, d.project) : null,
+    // Un fichier d'un sous-dossier : son nom, et ce dossier en petit.
+    d.kind === 'file' && d.name.includes('/') ? h('span', { class: 'tab-proj tab-folder' }, d.name.slice(0, d.name.lastIndexOf('/'))) : null,
+    severalProjects || (page && !isTextProject(d.project)) ? h('span', { class: 'tab-proj' }, d.project) : null,
     !page && d.face ? h('span', { class: 'tab-face', title: 'Sa face-avant est affichée (Ctrl+E : son diagramme)' }, 'face-avant') : null,
     d.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
     h('button', {
@@ -168,7 +171,7 @@ function updateToolbar() {
   $('btn-run').classList.toggle('broken', errors > 0);
   $('btn-run').title = !project ? 'Ce workspace ne contient aucun projet'
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
-      : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5). Pour essayer un VI : sa face-avant, « Exécuter ce VI »`
+      : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5).${isTextProject(project) ? '' : ' Pour essayer un VI : sa face-avant, « Exécuter ce VI »'}`
         : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
     : 'Compiler sans exécuter (Ctrl+B)';

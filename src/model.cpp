@@ -18,7 +18,8 @@ namespace fl {
 
 const char* const kViExt = ".vi.json";
 const char* const kProjectFile = "project.json";
-const int kProjectFormat = 3;   // 3 : il dit des options (« build », « run »…, options.h) ; 2 : il choisit une vue web (« ihm ») ; 1 sinon
+const int kProjectFormat = 3;   // 3 : il dit des options (« build », « run »…, options.h), ou il est purement textuel (« kind ») ; 2 : il choisit une vue web (« ihm ») ; 1 sinon
+const char* const kProjectText = "text";
 const char* const kGlobalsFile = "globals.json";
 const char* const kMacrosFile = "macros.json";
 const char* const kTypesFile = "types.json";
@@ -1754,6 +1755,11 @@ const Variable* Project::findGlobal(const std::string& id) const
     return nullptr;
 }
 
+bool Project::isExcluded(const std::string& codeFile) const
+{
+    return std::any_of(excluded.begin(), excluded.end(), [&](const std::string& e) { return codeFile == e || startsWith(codeFile, e + "/"); });
+}
+
 const TypeDef* Project::findType(const std::string& typeName) const
 {
     for (const TypeDef& t : types)
@@ -2366,6 +2372,9 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
         out.standard = "c++17";
     }
     out.options = readOptions(manifest, out.warnings);
+    if (const std::string kind = manifest["kind"].asString(); kind == kProjectText) out.text = true;
+    else if (!kind.empty() && kind != "diagram")
+        out.warnings.push_back("project.json : la sorte de projet « " + kind + " » n'est pas connue (diagram ou text) : c'est un projet à diagrammes qui est retenu");
     // L'IHM du programme que le projet choisit : une vue web, lue avec lui (view.h). Sans cette clé, c'est la face-avant du
     // VI principal qui dit si elle est l'IHM du programme.
     if (const Json& ihm = manifest["ihm"]; ihm.isObject()) {
@@ -2377,6 +2386,18 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     // options. Une version qui ne les connaît pas le dit, plutôt que de construire le programme sans elles.
     if (manifest["format"].asInt(1) > kProjectFormat)
         out.warnings.push_back("project.json : format plus récent que cette version de l'outil. Ce qu'elle n'y connaît pas est ignoré.");
+
+    // Un projet purement textuel : ses fichiers, et rien d'autre.
+    if (out.text) {
+        out.mainVi.clear();
+        out.exports.clear();
+        out.ihmKind.clear();
+        out.view = View();
+        for (const Json& e : manifest["exclude"].items())
+            if (e.isString() && !e.asString().empty()) out.excluded.push_back(e.asString());
+        out.codeFiles = loadCodeFiles(dir, out.warnings, &out.codeFolders, true);
+        return true;
+    }
 
     // Variables globales : le fichier dédié, ou à défaut la liste d'un project.json d'avant la 0.5.
     std::string globalsRaw;
@@ -2466,7 +2487,7 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     }
 
     // Les fichiers C et C++ libres, dans code/ : les fonctions de leurs en-têtes deviennent des blocs.
-    out.codeFiles = loadCodeFiles(dir, out.warnings);
+    out.codeFiles = loadCodeFiles(dir, out.warnings, &out.codeFolders);
     out.blocks.addFromJson(codeBlocks(out.codeFiles), std::string(kCodeDir) + "/", out.warnings);
 
     // VI : tous les fichiers *.vi.json du dossier du projet.
