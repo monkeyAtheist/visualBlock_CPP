@@ -49,6 +49,7 @@ import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
 import { AIM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
 import { CALL_SORTS, isIhmCall, ihmCallDef, ihmCallFor, ihmMethods, callTargets } from './ihmcalls.js';
+import { nodeItems, wireItems } from './debugsheet.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -595,6 +596,7 @@ export class DiagramView {
     if (!doc) {
       this.gOver.replaceChildren();
       this.updateChrome();
+      this.drawn?.();
       return;
     }
 
@@ -626,6 +628,7 @@ export class DiagramView {
     this.applyView();
     this.renderOverlay();
     this.updateChrome();
+    this.drawn?.();   // les repères du débogage (debugsheet.js)
   }
 
   // Le fil câblé au clic suppose le VI et la broche d'où il part : un autre VI affiché, ou une
@@ -4468,6 +4471,7 @@ export class DiagramView {
         },
         { label: 'Désactiver ce code', action: () => this.wrapSelection('disable') },
         { label: many ? 'Créer un sous-VI à partir de la sélection…' : 'Créer un sous-VI à partir de ce bloc…', action: () => this.extractSubVi().catch(reportError) },
+        ...nodeItems(doc),
         '-',
         { label: 'Dupliquer', hint: 'Ctrl+D', action: () => this.duplicate() },
         { label: 'Copier', hint: 'Ctrl+C', action: () => this.copy() },
@@ -4503,6 +4507,7 @@ export class DiagramView {
             for (const wire of chosen) delete wire.route;
           }),
         },
+        ...wireItems(doc, id),
         '-',
         { label: many ? 'Supprimer les fils' : 'Supprimer le fil', hint: 'Suppr', danger: true, action: () => this.deleteSelection() },
       ]);

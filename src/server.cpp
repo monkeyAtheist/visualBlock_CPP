@@ -1319,10 +1319,7 @@ private:
             std::vector<std::pair<std::string, std::string>> moved;
             if (!ws_.renameVi(body["project"].asString(), body["vi"].asString(), body["newName"].asString(), err, &moved)) fail(400, err);
             Json mj = Json::object();
-            for (const auto& m : moved) {
-                mj.set(m.first, m.second);
-                renameDebugMarks(ws_.projectDir(body["project"].asString()), m.first, m.second);   // ses points d'arrêt le suivent
-            }
+            for (const auto& m : moved) mj.set(m.first, m.second);
             out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
@@ -1763,7 +1760,7 @@ private:
                 std::string err;
                 if (!ws_.hasProject(project)) fail(404, "Projet introuvable : « " + project + " ».");
                 if (post && !saveDebugMarks(ws_.projectDir(project), body, err)) fail(500, err);
-                marks = loadDebugMarks(ws_.projectDir(project));
+                marks = ws_.debugMarks(project);
             }
             if (post) debug_.marksChanged(project, marks, job_.id());
             return marks;

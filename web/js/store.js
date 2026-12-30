@@ -1077,7 +1077,8 @@ function setCompiled(project, diagnostics, versions) {
 // --- Compilation et exécution -------------------------------------------------------------------
 
 // force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation.
-export async function build(run, force = false) {
+// pause : le programme, compilé avec « Débogage », s'arrête à son premier bloc.
+export async function build(run, force = false, pause = false) {
   const project = activeProject();
   if (S.job.running) return;
   if (!project) {
@@ -1094,6 +1095,7 @@ export async function build(run, force = false) {
       toolchain: S.info.settings.toolchain || '',
       debug: !!S.info.settings.debug,
       force,
+      pause,
     });
     if (!res.ok) {
       emit('console', { k: 'err', t: res.error });

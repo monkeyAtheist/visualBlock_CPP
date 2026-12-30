@@ -107,13 +107,15 @@ bool saveDebugMarks(const fs::path& projectDir, const Json& marks, std::string& 
 void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, const std::string& newVi)
 {
     const Json marks = loadDebugMarks(projectDir);
+    const bool whole = !oldVi.empty() && oldVi.back() == ':';   // tous les membres d'une classe
     Json out = Json::object();
     bool changed = false;
     for (const char* list : {"breaks", "probes"}) {
         Json renamed = Json::array();
         for (Json mark : marks[list].items()) {
-            if (mark["vi"].asString() == oldVi) {
-                mark.set("vi", newVi);
+            const std::string vi = mark["vi"].asString();
+            if (whole ? startsWith(vi, oldVi) : vi == oldVi) {
+                mark.set("vi", newVi + vi.substr(oldVi.size()));
                 changed = true;
             }
             renamed.push(std::move(mark));

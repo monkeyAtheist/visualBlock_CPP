@@ -24,7 +24,8 @@ namespace fl {
 Json debugMarks(const Json& given);
 Json loadDebugMarks(const fs::path& projectDir);
 bool saveDebugMarks(const fs::path& projectDir, const Json& marks, std::string& err);
-// Un VI renommé garde les siens. Sans repères, ou sans rien de ce VI, le dossier du projet n'est pas touché.
+// Un VI renommé garde les siens, et les membres d'une classe renommée (« Capteur: », « Sonde: »). Sans repères, ou sans rien de
+// ce VI, le dossier du projet n'est pas touché.
 void renameDebugMarks(const fs::path& projectDir, const std::string& oldVi, const std::string& newVi);
 
 // L'exécution en cours, ou la dernière. Chaque fonction peut s'appeler de plusieurs fils à la fois ; aucune ne garde son

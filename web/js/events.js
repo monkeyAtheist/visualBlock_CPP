@@ -10,6 +10,8 @@
 // console    : nouvelle entrée de console { k, t } ; console-clear : effacement
 // prefs      : une préférence de l'utilisateur a changé (theme.js) ; theme : le thème ou la police affichés ont changé
 // panels     : un panneau a été replié ou déplié (panels.js)
+// debug      : les points d'arrêt, les sondes ou l'état du programme débogué ont changé (debug.js)
+// debug-place : montrer un bloc ou un fil d'un VI ouvert (argument : { doc, node, wire, select })
 
 const handlers = {};
 

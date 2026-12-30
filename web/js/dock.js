@@ -11,6 +11,7 @@ import { editElement } from './face.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
+import { renderDebug } from './debugpanel.js';
 
 let view = null;
 let currentTab = 'console';
@@ -67,11 +68,12 @@ export function showDockTab(name) {
     btn.classList.toggle('active', on_);
     btn.setAttribute('aria-selected', String(on_));
   }
-  for (const n of ['console', 'errors', 'code']) pane(n).hidden = n !== name;
+  for (const n of ['console', 'errors', 'code', 'debug']) pane(n).hidden = n !== name;
   // Les outils de l'onglet ne sont refaits que s'il change : montrer la console à chaque lancement ne
   // doit pas retirer le clavier au champ des arguments, où l'on est peut-être en train d'écrire.
   if (changed) renderTools();
   if (name === 'code') refreshCode();
+  if (name === 'debug') renderDebug();
 }
 
 // Outils propres à chaque onglet, à droite de la barre d'onglets.

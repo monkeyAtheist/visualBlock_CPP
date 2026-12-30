@@ -9,6 +9,7 @@
 #include <system_error>
 #include <thread>
 
+#include "debugrun.h"
 #include "dll.h"
 #include "library.h"
 #include "resources.h"
@@ -1523,6 +1524,7 @@ bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::s
             err = "Impossible de renommer le dossier de la classe « " + r.first + " » : un de ses fichiers est peut-être ouvert dans un autre programme.";
             return false;
         }
+        renameDebugMarks(projectDir(project), memberKey(r.first, ""), memberKey(r.second, ""));
     }
 
     // Les accesseurs suivent leur attribut (0.43) : le membre renommé comme par renameVi, les nœuds « Méthode » qui
@@ -2247,12 +2249,14 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
         err = "Impossible de renommer le fichier du VI.";
         return false;
     }
+    renameDebugMarks(projectDir(project), oldName, newName);   // ses points d'arrêt et ses sondes le suivent
     for (const std::string& owner : overriders) {
         fs::rename(viPath(project, memberKey(owner, member)), viPath(project, memberKey(owner, newMember)), ec);
         if (ec) {
             err = "Impossible de renommer « " + member + " » de la classe « " + owner + " », qui redéfinit celle de « " + cls + " ».";
             return false;
         }
+        renameDebugMarks(projectDir(project), memberKey(owner, member), memberKey(owner, newMember));
         if (moved) moved->push_back({memberKey(owner, member), memberKey(owner, newMember)});
     }
 
@@ -2306,6 +2310,20 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
         if (changed) return writeManifest(project, manifest, err);
     }
     return true;
+}
+
+Json Workspace::debugMarks(const std::string& project) const
+{
+    const Json known = loadDebugMarks(projectDir(project));
+    Json marks = Json::object();
+    for (const char* list : {"breaks", "probes"}) {
+        Json kept = Json::array();
+        std::error_code ec;
+        for (const Json& mark : known[list].items())
+            if (fs::is_regular_file(viPath(project, mark["vi"].asString()), ec)) kept.push(mark);
+        marks.set(list, std::move(kept));
+    }
+    return marks;
 }
 
 Json Workspace::settings() const

@@ -60,13 +60,15 @@
     <button id="btn-build" class="tb ic" title="Compiler sans exécuter (Ctrl+B)" aria-label="Compiler"></button>
     <button id="btn-stop" class="tb ic" title="Arrêter la compilation ou le programme" aria-label="Arrêter" disabled></button>
   </div>
+  <!-- Pendant qu'un programme se débogue : continuer, avancer bloc par bloc (js/debugpanel.js). -->
+  <div id="dbg-tools" class="tb-group" role="group" aria-label="Débogage" hidden></div>
 
   <div class="tb-group">
     <label class="tb-field" title="Compilateur C++ utilisé pour produire l'exécutable">
       <span>Compilateur</span>
       <select id="sel-toolchain"></select>
     </label>
-    <label class="tb-check" title="Compile sans optimisation, avec les symboles de débogage">
+    <label class="tb-check" title="Points d'arrêt, sondes, valeur des fils au survol. Compile sans optimisation, avec les symboles">
       <input type="checkbox" id="chk-debug"> Débogage
     </label>
   </div>
@@ -129,6 +131,7 @@
           <button data-tab="console" class="active" role="tab">Console</button>
           <button data-tab="errors" role="tab">Erreurs <span id="err-count" class="count" hidden></span></button>
           <button data-tab="code" role="tab">Code C++</button>
+          <button data-tab="debug" role="tab">Débogage <span id="dbg-dot" title="Le programme attend" hidden></span></button>
         </div>
         <div id="dock-tools"></div>
       </div>
@@ -136,6 +139,7 @@
         <div id="pane-console" class="pane"></div>
         <div id="pane-errors" class="pane" hidden></div>
         <div id="pane-code" class="pane" hidden></div>
+        <div id="pane-debug" class="pane" hidden></div>
       </div>
     </section>
   </main>

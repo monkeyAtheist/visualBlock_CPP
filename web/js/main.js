@@ -31,6 +31,9 @@ import { initPanels } from './panels.js';
 import { initMenubar } from './menubar.js';
 import { initStatusbar } from './statusbar.js';
 import { showSettings } from './settings.js';
+import { initDebugSheet } from './debugsheet.js';
+import { initDebugPanel, debugKey, debugStatus } from './debugpanel.js';
+import { paused } from './debug.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -48,6 +51,8 @@ initFace();
 initTheme();
 initPanels();
 initStatusbar();
+initDebugSheet(view);
+initDebugPanel(view, showDockTab);
 
 // ---------------------------------------------------------------------------------------------
 // Onglets
@@ -172,7 +177,7 @@ function updateToolbar() {
         : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
     : 'Compiler sans exécuter (Ctrl+B)';
-  $('run-label').textContent = !running ? RUN_LABELS[0] : S.job.phase === 'run' ? RUN_LABELS[2] : RUN_LABELS[1];
+  $('run-label').textContent = !running ? RUN_LABELS[0] : S.job.phase !== 'run' ? RUN_LABELS[1] : paused() ? 'En pause' : RUN_LABELS[2];
 }
 
 // Le bouton d'exécution change de libellé pendant qu'il travaille. Sa largeur, elle, ne change pas :
@@ -335,11 +340,18 @@ on('state', () => {
 on('job', () => {
   updateToolbar();
   renderProjects();
-  if (S.job.running) setStatus(S.job.phase === 'run' ? 'Exécution en cours' : 'Compilation en cours', 'busy');
+  if (S.job.running) setStatus(S.job.phase === 'run' ? debugStatus() || 'Exécution en cours' : 'Compilation en cours', 'busy');
   else setStatus(S.job.ok ? (S.job.run ? 'Programme terminé' : 'Compilation réussie') : 'Terminé avec une erreur', S.job.ok ? 'good' : 'bad');
 });
 
 on('build-refused', () => setStatus('Le projet contient des erreurs', 'bad'));
+
+// Le programme que l'on débogue s'est arrêté, ou est reparti.
+on('debug', () => {
+  if (!S.job.running || S.job.phase !== 'run') return;
+  $('run-label').textContent = paused() ? 'En pause' : RUN_LABELS[2];
+  setStatus(debugStatus() || 'Exécution en cours', 'busy');
+});
 
 // La police de l'interface a changé (Paramètres) : les blocs se mesurent à nouveau, la feuille se redessine.
 on('theme', () => {
@@ -364,6 +376,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (editing && !editedFile()) t.blur();   // valide le champ en cours avant d'enregistrer
     setTimeout(save, 0);
+    return;
+  }
+  // Le débogage : F8, F9, F10, F11, et F5 quand le programme attend.
+  if (/^F(5|8|9|1[01])$/.test(e.key) && !document.querySelector('.backdrop') && debugKey(e, editing)) {
+    e.preventDefault();
     return;
   }
   if (e.key === 'F5') {
