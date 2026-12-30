@@ -3,7 +3,7 @@
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, projectInfo, isTextProject, projectFiles, runArgs, setRunArgs, saveRunArgs, targetOf, openOptions, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -11,7 +11,10 @@ import { editElement } from './face.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
+import { lastPart } from './skeletons.js';
+import { icon } from './icons.js';
 import { setPanel } from './panels.js';
+import { openPane } from './searchpane.js';
 
 let view = null;
 let currentTab = 'console';
@@ -20,17 +23,18 @@ let codeFile = '';
 let codeSeq = 0;
 
 const pane = (name) => document.getElementById('pane-' + name);
-const added = new Map();   // les onglets ajoutés (addDockTab) : nom -> ce qui remplit la place de ses outils, à droite
+const added = new Map();   // les onglets ajoutés (addDockTab) : nom -> { tools, serves }
 
 // Un onglet de plus dans le panneau du bas : son nom (data-tab), son titre ; tools(root) met ses commandes à droite de la
-// rangée, quand il est affiché. Rend le volet à remplir. Repliés, les onglets restent, et rouvrent le panneau.
-export function addDockTab(name, title, tools = null) {
+// rangée, quand il est affiché ; serves(project), faux : il n'a rien à montrer de ce projet, et se cache. Rend le volet à
+// remplir. Repliés, les onglets restent, et rouvrent le panneau.
+export function addDockTab(name, title, tools = null, serves = null) {
   const btn = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', dataset: { tab: name } }, title);
   btn.addEventListener('click', () => openDockTab(name));
   document.querySelector('.dock-tabs').append(btn);
   const el = h('div', { id: 'pane-' + name, class: 'pane', hidden: true });
   document.querySelector('.dock-body').append(el);
-  added.set(name, tools);
+  added.set(name, { tools, serves });
   return el;
 }
 
@@ -65,11 +69,17 @@ export function initDock(diagramView) {
     refreshCodeSoon();
   });
   on('state', () => {
+    showTabs();
     refreshCodeSoon();            // les variables globales ont pu changer
     renderErrors();               // le projet actif aussi
-    if (toolsProject !== activeProject()) renderTools();   // ses arguments ne sont pas ceux d'un autre
+    // Ses arguments ne sont pas ceux d'un autre projet. Ceux du même ont pu changer dans la page de ses options : le champ les
+    // montre, à moins qu'on n'y écrive.
+    const now = launchOf(activeProject());
+    const writing = document.activeElement?.matches('#dock-tools .args') && toolsFor.split('\n')[0] === now.split('\n')[0];
+    if (toolsFor !== now && !writing) renderTools();
   });
   on('active', () => {
+    showTabs();
     renderErrors();
     refreshCodeSoon();
   });
@@ -92,29 +102,49 @@ export function showDockTab(name) {
   // doit pas retirer le clavier au champ des arguments, où l'on est peut-être en train d'écrire.
   if (changed) renderTools();
   if (name === 'code') refreshCode();
+  if (name === 'search' && changed) openPane();
+}
+
+// Un projet textuel (après la 0.62) ne génère rien : l'onglet « Code C++ » n'a rien à y montrer. « Rechercher » cherche dans les
+// fichiers de code : il lui en faut.
+function showTabs() {
+  const project = shownProject();
+  const hidden = { code: isTextProject(project), search: !projectFiles(project).length };
+  for (const [name, { serves }] of added) if (serves) hidden[name] = !serves(project);
+  for (const [name, off] of Object.entries(hidden)) document.querySelector(`.dock-tabs button[data-tab="${name}"]`).hidden = off;
+  if (hidden[currentTab]) showDockTab('console');
 }
 
 // Outils propres à chaque onglet, à droite de la barre d'onglets.
-let toolsProject = null;   // projet dont le champ des arguments montre la saisie
+let toolsFor = '';   // ce que montre le champ des arguments : le projet, son programme cible, sa ligne de commande
+const launchOf = (project) => [project, projectInfo(project)?.type, targetOf(project), runArgs(project)].join('\n');
 
 export function renderTools() {
   const tools = document.getElementById('dock-tools');
   if (heldIn(tools, renderTools)) return;
   tools.replaceChildren();
-  added.get(currentTab)?.(tools);
+  added.get(currentTab)?.tools?.(tools);
   if (currentTab === 'console') {
     const project = activeProject();
-    toolsProject = project;
+    toolsFor = launchOf(project);
+    const text = isTextProject(project);
+    const target = targetOf(project);
+    const library = !target && (projectInfo(project)?.type || 'exe') !== 'exe';   // sans programme cible, rien ne s'exécute
     const args = h('input', {
       type: 'text', class: 'field args', value: runArgs(project), spellcheck: 'false', autocomplete: 'off',
-      placeholder: '--nom=valeur …',
+      placeholder: target ? '"%FILAIRE_SORTIE%"' : text ? 'fichier.txt "deux mots" …' : '--nom=valeur …',
       disabled: project ? null : true,
-      title: (project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
-        + 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.',
+      title: (target ? `Arguments passés à « ${target} », le programme cible du projet actif, « ${project} ». ` : project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
+        + (target || text ? `${target ? '' : 'Sa fonction main les reçoit dans argv. '}Des guillemets gardent les espaces.` : 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.'),
+      oninput: () => setRunArgs(project, args.value),
+      onchange: () => saveRunArgs(project).catch(reportError),
     });
-    args.addEventListener('input', () => setRunArgs(project, args.value));
+    const options = (label, key, tip) => h('button', { type: 'button', class: 'mini' + (typeof label === 'string' ? '' : ' ic'), 'data-key': 'run-options', title: tip, 'aria-label': tip, onclick: () => openOptions(project, 'execution', key) }, label);
     tools.append(
-      h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments du programme'), args),
+      ...(library ? [options('Choisir un programme cible…', 'run.program', 'Une bibliothèque ne s\'exécute pas seule : le programme qui la charge')] : [
+        h('label', { class: 'tool-field', title: args.title }, h('span', {}, target ? 'Arguments du programme cible' : 'Arguments du programme'), args),
+        project ? options(icon('settings', 14), 'run.args', 'Options d\'exécution : dossier de travail, environnement…') : '',
+      ]),
       h('button', {
         class: 'mini',
         onclick: () => {
@@ -341,7 +371,9 @@ function renderProjectErrors(root, project, titled) {
     return;
   }
   if (!diags.length) {
-    root.append(h('div', { class: 'dock-note good' }, `Aucune erreur dans le projet « ${project} » : il peut être compilé.`));
+    // Un projet textuel n'est lu en entier que par le compilateur.
+    root.append(h('div', { class: 'dock-note good' }, isTextProject(project) ? `Rien de signalé dans le projet « ${project} ». Ctrl+B le compile : ce que le compilateur y trouve s'affiche ici, à sa ligne.`
+      : `Aucune erreur dans le projet « ${project} » : il peut être compilé.`));
     return;
   }
   // Les erreurs d'abord, puis les avertissements ; à l'intérieur, le VI affiché en premier.
@@ -394,7 +426,7 @@ function renderProjectErrors(root, project, titled) {
     },
     h('span', { class: 'diag-sev' }, d.severity === 'error' ? 'Erreur' : 'Avertissement'),
     // Un membre de classe (0.41) : « mesurer (Capteur) » plutôt que sa clé.
-    h('span', { class: 'diag-vi' }, d.vi ? (d.vi.includes(':') ? `${d.vi.slice(d.vi.indexOf(':') + 1)} (${d.vi.slice(0, d.vi.indexOf(':'))})` : d.vi) : 'Projet'),
+    h('span', { class: 'diag-vi' }, d.vi ? (d.vi.includes(':') ? `${d.vi.slice(d.vi.indexOf(':') + 1)} (${d.vi.slice(0, d.vi.indexOf(':'))})` : d.vi) : d.file ? lastPart(d.file) : 'Projet'),
     h('span', { class: 'diag-msg' }, d.message)));
   }
 }
@@ -409,16 +441,10 @@ async function refreshCode() {
   const page = activePage();
   const doc = activeDoc() || pageDoc(page);   // les macros d'un VI (0.28) : le code de ce VI, qui les définit
   const root = pane('code');
+  const seq = ++codeSeq;
   if (!doc && page?.kind !== 'globals' && page?.kind !== 'macros' && page?.kind !== 'types') {
     codeFiles = [];
-    root.replaceChildren(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
-    renderTools();
-    return;
-  }
-  const seq = ++codeSeq;
-  if (page?.kind === 'file') {
-    codeFiles = [];
-    root.replaceChildren(h('div', { class: 'dock-note' }, 'Ce fichier est compilé tel que vous l\'écrivez : rien n\'est généré à partir de lui.'));
+    root.replaceChildren(h('div', { class: 'dock-note' }, page?.kind === 'file' ? 'Ce fichier est compilé tel que vous l\'écrivez : rien n\'est généré à partir de lui.' : 'Aucun VI ouvert.'));
     renderTools();
     return;
   }

@@ -26,6 +26,7 @@ add_library(filaire_objets OBJECT
   src/codefiles.cpp
   src/codegen.cpp
   src/compile.cpp
+  src/debugrun.cpp
   src/dll.cpp
   src/embedded_assets.cpp
   src/formats.cpp
@@ -35,12 +36,16 @@ add_library(filaire_objets OBJECT
   src/instrument_transport.cpp
   src/instruments.cpp
   src/json.cpp
+  src/launch.cpp
   src/library.cpp
   src/main.cpp
   src/model.cpp
+  src/options.cpp
   src/process.cpp
   src/resources.cpp
   src/server.cpp
+  src/snippets.cpp
+  src/textproject.cpp
   src/tiers.cpp
   src/toolchain.cpp
   src/util.cpp

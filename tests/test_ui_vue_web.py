@@ -1112,13 +1112,14 @@ def test_nouveau_projet_avec_sa_vue_web(atelier):
     srv, page, _ = atelier
     page.locator("#btn-new-project").click()
     choix = page.locator('.dialog [data-key="np-ihm"]')
-    indice = page.locator('.dialog [data-key="np-ihm-hint"]')
     assert choix.locator("option").all_inner_texts() == ["Aucune", "Face avant du VI principal", "Vue web"] and choix.input_value() == "none"
-    expect(indice).to_have_text("Le programme parle dans la console.")
-    choix.select_option("panel")
-    expect(indice).to_have_text("Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.")
+    page.get_by_role("button", name="Explication : IHM du programme").click()
+    expect(page.locator(".ask-bubble > p")).to_have_text(
+        "Aucune : le programme parle dans la console. Face avant du VI principal : le programme ouvre la face-avant de son VI principal dans "
+        "une fenêtre à lui. Vue web : le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se "
+        "dessine dans l'éditeur : « Vue web », sous le projet.")
+    page.keyboard.press("Escape")
     choix.select_option("web")
-    expect(indice).to_have_text("Le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se dessine dans l'éditeur : « Vue web », sous le projet.")
     page.locator(".dialog button[type=submit]").click()                 # sans nom
     expect(page.locator(".dialog .field-error")).not_to_have_text("")
     page.locator('.dialog [data-key="np-name"]').fill("DemoIHM")

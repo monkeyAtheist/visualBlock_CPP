@@ -20,9 +20,9 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée ; plusieurs fenêtres dans une IHM) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
-| 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
+| 8 | Code textuel | presque (0.10, 0.31, fichiers libres, puis projets sans diagramme, éditeur de code et bibliothèques) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
 | 10 | Application sans navigateur | faite pour l'éditeur (0.13) ; pour un programme à vue dessinée, par sa fenêtre de bureau (28 décembre : lot 6) | la vue web du système, pour la face-avant et une page écrite à la main : voir lot 2 |
 | 11 | Image et son | faite (0.50 à 0.52) | — |
@@ -439,6 +439,14 @@ avec ce qui lui a été annoncé à 18 h 06.
    seulement. `docs/face-avant.md`, décisions 99 à 114. Depuis le 29 décembre, dans la même pull request : les cadrans,
    les barres et les interrupteurs du lot 5.1 y sont dessinés comme dans la page, et un défaut du premier jet est
    corrigé — tirer la fenêtre pendant que le diagramme écrivait pouvait figer le programme (décisions 200 à 210).
+6. **Plusieurs fenêtres, à la façon des panels de LabWindows/CVI : fait le 30 décembre, sans numéro de version encore**
+   (`src/model.cpp`, `src/view.cpp`, `web/js/windows.js`, `web/js/popupedit.js`, `resources/desktop_transport.cpp`,
+   l'exemple `DemoVueFenetres`). C'est sa demande du jour : « pouvoir poser plusieurs ecran distinct à la façon d'un CVI
+   (en plus des ecran/onglets) ». Une vue, ou la face-avant d'un VI, a d'autres fenêtres que celle du programme
+   (`popup` ; les formats 12 des vues et 56 des VI), chacune avec ses éléments, qu'un bouton, un menu ou le diagramme
+   ouvre et ferme. Celle qui dépend d'une autre s'affiche à l'intérieur d'elle, d'après sa carte (« Dans son parent,
+   comme CVI ») ; celle qui ne dépend d'aucune est une vraie fenêtre. Dans l'éditeur, une planche qui défile les montre
+   toutes. `docs/face-avant.md`, décisions 500 à 520.
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -454,10 +462,9 @@ demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une
 
 **Ce que les trois étapes laissent.** Un programme lancé que l'on verrait changer sans le recompiler (la vue est compilée
 dedans ; « Aperçu » la joue sans compiler, mais devant un programme simulé) ; un aperçu qui jouerait aussi le diagramme et
-ses boîtes de dialogue ; plusieurs fenêtres à la fois et des vues au choix — les deux autres sens de « plusieurs vues »,
-qu'il jugera « à l'usage », les écrans d'une même fenêtre étant faits — ; un élément sur quelques écrans d'une vue, et non
-sur un seul ou sur tous ; une vue pour un VI exécuté
-seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
+ses boîtes de dialogue ; des vues au choix — le dernier sens de « plusieurs vues », qu'il jugera « à l'usage », les écrans
+et les fenêtres étant faits — ; un élément sur quelques écrans d'une vue, et non sur un seul ou sur tous ; une vue pour un
+VI exécuté seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
 variable »
 pour une entrée, une sortie ou une variable globale (elle crée une variable locale) ; « Importer une image… », qui passe
 par la boîte du navigateur web et non par le navigateur de fichiers de Filaire, arrivé dans `main` pendant la deuxième
@@ -491,7 +498,7 @@ sert à une autre adresse de la boucle locale ce que le programme servirait (`vi
 page qui en montre un à la fois (`web/js/vue.js`), et la variable de l'écran montré est une variable liée comme une autre.
 
 **À lui demander.** Pour les écrans d'une vue, faits le 27 décembre : ce qu'il en dit « à l'usage », et s'il veut
-ensuite plusieurs fenêtres à la fois, ou des vues au choix ; si les règles prises sans lui lui conviennent
+ensuite des vues au choix ; si les règles prises sans lui lui conviennent
 (`docs/face-avant.md`, « Ouvert »). Pour les variables globales, faites
 le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
 qui écrit une globale que la fenêtre règle est averti et non refusé. Pour la fenêtre de bureau, faite le 28 décembre :
@@ -504,7 +511,11 @@ l'icône dans l'exécutable, une fenêtre sans barre de titre.
 ### Lot 7 — le build avancé
 
 Voir « Notes de conception : build avancé et bibliothèques », `docs/architecture.md` § 12.
-- Des configurations nommées par projet (Release, Debug, celles de l'utilisateur), et un menu de build.
+- **Les options d'un projet, et le programme cible d'une DLL : faits le 30 décembre, pull request 35, sans numéro de version
+  encore** (`docs/options-projet.md`), sur sa demande du jour et le modèle de son application CPM : ce qui est produit, les
+  options du compilateur et de l'éditeur de liens pour les deux modes, les bibliothèques et leurs dossiers, des étapes avant et
+  après, l'icône et la version, ce qu'« Exécuter » lance. Restent, si l'usage les demande : des projets à compiler d'abord, un
+  programme cible pris dans un autre projet, une console à part, l'export des options, des configurations nommées.
 - Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
 - La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
   **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/library.cpp`, `resources/fl_export.h`,
@@ -522,22 +533,35 @@ la vue graphique doit pouvoir servir d'aide au codage textuel.
 - **Fait** (26 décembre, après la 0.62.0) : des fichiers `.c`, `.cpp` et `.h` libres dans le dossier `code/`, ouverts dans des
   onglets, compilés avec le projet ; ils appellent les VI, et chaque fonction déclarée dans un en-tête est un bloc
   (`src/codefiles.cpp`, `web/js/filepage.js`, exemple `DemoFichiers`).
-- La suite de ces blocs : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les surcharges,
-  les sous-dossiers de `code/` ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets.
-- Un projet dont le point d'entrée est un `main.cpp` écrit à la main.
-- Son extension VS Code « CPM » (une bibliothèque des fonctions du langage et de leurs prototypes) : un panneau
-  de référence d'où l'on insère dans le code. Son contenu est à lui demander.
+- **Fait** (30 décembre, après la 0.62.0), à sa demande de 17 h 04 et sur sa carte de 17 h 26 (`docs/code-textuel.md`) : un
+  projet sans diagramme, dont le point d'entrée est un `main` écrit à la main ; les sous-dossiers de `code/` ; un éditeur de
+  code complet pour ces fichiers ; de son extension VS Code « CPM », l'explorateur de bibliothèques et les aides à l'écriture.
+- Reste, si l'usage le demande :
+  - la suite des blocs d'un en-tête : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les
+    surcharges ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets ;
+  - le pas à pas et les points d'arrêt dans un fichier : la marge sait porter une marque par ligne et dire celle qu'on clique
+    (`onMark`, `web/js/codeview.js`) ; il manque un débogueur derrière — `gdb`, qui vient avec MinGW-w64, est le candidat ;
+  - mettre en forme un fichier entier ; les fautes pendant la frappe, par le compilateur (`-fsyntax-only`) ;
+  - de CPM : les deux concepteurs (tables de vérité et machines à états ; filtres numériques) et les modules, qu'il a laissés de
+    côté ; les fiches de SDL, d'OpenCV et de Windows, qui n'étaient pas dans son zip.
+- À lui demander : si les textes des fiches, en anglais, doivent passer en français.
 
 ### Lot 9 — le confort de l'éditeur
 
-Des sondes sur les fils (la valeur qui passe, pendant l'exécution : le serveur de la face-avant sait déjà tracer) ;
-l'alignement ; les blocs favoris du menu de pose ; l'apparence des blocs VI (couleur, titre, dessin, forme) ;
+L'alignement ; les blocs favoris du menu de pose ; l'apparence des blocs VI (couleur, titre, dessin, forme) ;
 un bloc inséré sur un fil ; une entrée ajoutée au milieu d'un bloc ; les comparateurs annotés.
 Fait en 0.62 : la liste de complétion d'un champ de code suit le champ quand il défile (elle se fermait, et ne tenait
 pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande du 26 décembre : le navigateur de fichiers
 (importer un projet, ouvrir ou créer un workspace, choisir le chemin qu'attend l'entrée d'un bloc). Il en reste, s'il le
 demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
+
+**Fait le 30 décembre, pull request 34, sans numéro de version encore** — à sa demande du jour, « du debug à la façon de
+labview » (`docs/debogage.md`) : les points d'arrêt sur un bloc, une structure, un fil ; le pas à pas ; les sondes ; la
+valeur d'un fil sous la souris ; une DLL suivie dans son programme cible. **Annoncé comme second lot, pas commencé** : la
+« lampe » (chaque bloc s'allume, chaque valeur se voit passer, au ralenti), les points d'arrêt à condition, l'historique
+d'une sonde, la pause sur une erreur. **À lui demander** : le pas à pas dans du C++ écrit à la main — un nœud de code, un
+projet textuel — demande gdb, à trouver ou à installer sur son poste.
 
 **Fait le 30 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : les
 colonnes et leurs volets qui se replient, la même palette d'éléments à gauche sur la face-avant et dans la vue web, les

@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "toolchain.h"
 #include "workspace.h"
@@ -24,8 +25,9 @@ namespace fl {
 // L'empreinte de ce qu'une compilation consomme : le compilateur, sa version et sa cible, ses lignes de
 // commande (options, sources, mode Débogage), et le contenu de chaque fichier du projet qu'elle lit (le code
 // généré et le runtime de build/gen, les blocs C++ de blocs/). Deux empreintes égales : l'exécutable déjà
-// produit est celui que la compilation referait. Ne sont pas vus : les en-têtes et les bibliothèques
-// qu'un bloc C++ irait chercher hors du projet (« Compiler » avec Maj, ou --rebuild, recompile alors).
+// produit est celui que la compilation referait. Les en-têtes et les bibliothèques que le projet prend hors de lui comptent
+// s'il les nomme dans ses options (options.h). Ne sont pas vus : ceux que le compilateur trouve de lui-même (« Compiler »
+// avec Maj, ou --rebuild, recompile alors).
 std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolchain, const CompilePlan& plan);
 
 // L'exécutable est-il à jour ? Il existe, et la dernière compilation réussie a laissé cette empreinte.
@@ -35,7 +37,8 @@ bool buildUpToDate(const PreparedBuild& build, const std::string& fingerprint, s
 
 // Avant de compiler : la marque de la compilation précédente est retirée, pour qu'une compilation
 // ratée ou interrompue ne laisse pas croire l'exécutable à jour. Après une compilation réussie : la
-// marque est écrite, avec ce que le compilateur a dit.
+// marque est écrite, avec ce que le compilateur a dit. Dans les deux cas elle garde les anciens noms du
+// programme, s'il en a changé : cleanProject les reconnaît (workspace.h).
 void forgetBuild(const PreparedBuild& build);
 void recordBuild(const PreparedBuild& build, const std::string& fingerprint, const Toolchain& toolchain, const std::string& output);
 
@@ -67,7 +70,12 @@ public:
 
     // Compile ce qui doit l'être, puis lie. force : tout refaire, sans reprendre aucun objet.
     CompileResult run(const Toolchain& toolchain, const PreparedBuild& build, const CompilePlan& plan, bool force, const CompileSink& sink);
-    // Arrête les compilateurs en cours, et n'en lance plus. Depuis un autre fil que run().
+    // Les commandes que les options du projet placent avant ou après la compilation (build.before, build.after), l'une après
+    // l'autre. Chacune est une ligne pour l'interpréteur du poste (cmd sous Windows, sh ailleurs), lancée dans le dossier du
+    // projet, avec le compilateur dans le PATH et build.variables dans l'environnement. Une ligne vide, ou qui commence par
+    // « # », est passée. La première qui échoue arrête tout : code est le sien.
+    CompileResult steps(const std::vector<std::string>& commands, const Toolchain& toolchain, const PreparedBuild& build, const CompileSink& sink);
+    // Arrête ce qui est en cours, et ne lance plus rien. Depuis un autre fil que run() et steps().
     void cancel();
 
 private:

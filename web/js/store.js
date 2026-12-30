@@ -2,7 +2,7 @@
 // Les modules d'interface s'abonnent aux événements émis ici ; ils ne se connaissent pas entre eux.
 
 import { api } from './api.js';
-import { clone, splitArgs } from './util.js';
+import { clone } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, GivenIds, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacksProvider, setIdConstantsProvider } from './doc.js';
@@ -112,6 +112,21 @@ export class MacrosPage {
   }
 }
 
+// Page « Options du projet » : ce qu'il produit, comment il se compile, ce qu'il exécute (« build » et « run » de project.json),
+// enregistrés à chaque modification. rubric : la rubrique montrée ; query : le réglage qu'on y cherche ; goto : celui qu'il faut
+// mettre en vue, par sa clé (« run.program »).
+export class OptionsPage {
+  constructor(project) {
+    this.kind = 'options';
+    this.project = project;
+    this.name = 'Options';
+    this.dirty = false;
+    this.rubric = '';
+    this.query = '';
+    this.goto = '';
+  }
+}
+
 // La vue web d'un projet, dans son éditeur (designer.js) : le modèle de la vue (ihm/<vue>/vue.ihm.json), qui se modifie,
 // s'annule et s'enregistre comme un VI. model est ce qu'on voit, saved ce que contient le fichier (en JSON), digest son
 // empreinte sur le disque ; dir et files, le dossier de la vue et ses fichiers ; declared, les variables du VI principal
@@ -171,10 +186,14 @@ export const shownProject = () => activeTab()?.project || null;
 export const activeProject = () => S.info?.active || null;
 export const projectInfo = (name) => S.info?.projects.find((p) => p.name === name) || null;
 
-// Arguments passés au programme : chaque projet garde les siens, d'une session à l'autre.
+// Arguments passés au programme : la ligne de commande que dit le projet (« run.args »), la même dans la console et dans la page
+// de ses options. Ce qu'on tape dans la console s'enregistre peu après, et toujours avant un lancement. Jusqu'à la 0.62, le
+// navigateur les retenait : ceux qu'il a encore valent tant que le projet n'en dit pas, et passent dans project.json au premier
+// lancement ou à la première frappe.
 const argsKey = (project) => `filaire.args\n${S.info?.workspace || ''}\n${project}`;
+const typedArgs = new Map();   // projet -> { text, timer, saving } : ce que project.json ne dit pas encore
 
-export function runArgs(project) {
+function keptArgs(project) {
   try {
     return (project && localStorage.getItem(argsKey(project))) || '';
   } catch {
@@ -182,12 +201,30 @@ export function runArgs(project) {
   }
 }
 
+export const runArgs = (project) => typedArgs.get(project)?.text ?? optionOf(project, 'run.args') ?? keptArgs(project);
+
 export function setRunArgs(project, text) {
   if (!project) return;
-  try {
-    if (text) localStorage.setItem(argsKey(project), text);
-    else localStorage.removeItem(argsKey(project));
-  } catch { /* stockage indisponible : les arguments ne seront simplement pas retenus */ }
+  clearTimeout(typedArgs.get(project)?.timer);
+  typedArgs.set(project, { text, timer: setTimeout(() => saveRunArgs(project).catch(reportError), 700) });
+}
+
+export async function saveRunArgs(project) {
+  const typed = typedArgs.get(project);
+  if (typed?.saving) return typed.saving;   // déjà en route : qui lance le programme aussitôt l'attend
+  const text = typed ? typed.text : optionOf(project, 'run.args') === undefined ? keptArgs(project) : '';
+  if (!typed && !text) return undefined;
+  clearTimeout(typed?.timer);
+  const saving = (async () => {
+    try {
+      if (text.trim() !== (optionOf(project, 'run.args') ?? '')) await changeOptions(project, { 'run.args': text.trim() || null });
+      localStorage.removeItem(argsKey(project));
+    } finally {
+      if (typedArgs.get(project) === typed) typedArgs.delete(project);
+    }
+  })();
+  if (typed) typed.saving = saving;
+  return saving;
 }
 
 // Les documents tiennent d'ici les variables globales de leur projet.
@@ -258,6 +295,7 @@ function saveSession() {
       workspace: S.info?.workspace,
       tabs: S.tabs.map((d) => (isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
         : d.kind === 'file' ? [d.project, null, d.kind, d.file]
+        : d.kind === 'options' ? [d.project, null, d.kind, d.rubric]
         : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
       active: S.active,
     }));
@@ -279,6 +317,8 @@ export async function restoreSession() {
       if (projectLibraries(project).some((l) => l.name === vi)) openLibrary(project, vi, false);
     } else if (kind === 'file') {
       if (projectFiles(project).some((f) => f.name === vi)) openFile(project, vi, 0, false);
+    } else if (kind === 'options') {
+      if (projectInfo(project)) openOptions(project, vi, '', false);
     } else if (kind === 'view') {
       if (projectInfo(project)?.ihm === 'web') openView(project, false);
     } else if (kind === 'macros' && vi) {
@@ -304,9 +344,10 @@ export async function restoreSession() {
     setActive(Math.min(Math.max(0, session?.active ?? 0), S.tabs.length - 1));
     return;
   }
-  // Première ouverture : le VI principal du projet actif, à défaut celui du premier projet qui a un VI.
-  const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length);
-  if (first) await openVi(first.name, first.vis.includes(first.main) ? first.main : first.vis[0]);
+  // Première ouverture : le VI principal du projet actif (le fichier où commence un projet textuel), à défaut celui du premier
+  // projet qui en a un.
+  const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length || (p?.kind === 'text' && p.files.length));
+  if (first) await openMain(first.name);
 }
 
 export function openMacros(project, activate = true) {
@@ -355,6 +396,23 @@ export function openTypes(project, activate = true) {
   if (activate) showTab(i);
 }
 
+// La page des options d'un projet, à la rubrique donnée, devant le réglage dont c'est la clé (« run.program »).
+export function openOptions(project, rubric = '', key = '', activate = true) {
+  let i = S.tabs.findIndex((t) => t.kind === 'options' && t.project === project);
+  if (i < 0) {
+    S.tabs.push(new OptionsPage(project));
+    i = S.tabs.length - 1;
+  }
+  if (rubric) Object.assign(S.tabs[i], { rubric, query: '', goto: key });
+  if (activate) showTab(i);
+}
+
+// La rubrique que montre la page a changé : la session la retient, comme ses onglets.
+export function showRubric(page, rubric) {
+  Object.assign(page, { rubric, query: '', goto: '' });
+  saveSession();
+}
+
 // La page d'une bibliothèque (0.49).
 export function openLibrary(project, library, activate = true) {
   let i = S.tabs.findIndex((t) => !isDoc(t) && t.kind === 'library' && t.project === project && t.library === library);
@@ -372,8 +430,13 @@ export const projectLibraries = (project) => projectInfo(project)?.libraries || 
 
 // Les fichiers d'un projet, d'après son état : [{ name, kind, functions: [{ name, text, line, block, why }] }].
 export const projectFiles = (project) => projectInfo(project)?.files || [];
+// Ses sous-dossiers : [{ name: « capteurs/usb », excluded }].
+export const projectFolders = (project) => projectInfo(project)?.folders || [];
+// Un projet purement textuel : ni VI ni bloc, ses sources avec leur propre main.
+export const isTextProject = (project) => projectInfo(project)?.kind === 'text';
 
-const isHeader = (name) => /\.(h|hpp|hxx)$/i.test(name);
+// Un en-tête dont les fonctions deviennent des blocs.
+const isHeader = (project, name) => !isTextProject(project) && /\.(h|hpp|hxx)$/i.test(name);
 
 export function openFile(project, file, line = 0, activate = true) {
   let i = S.tabs.findIndex((t) => t.kind === 'file' && t.project === project && t.file === file);
@@ -394,7 +457,7 @@ export async function reloadFile(page, quiet = false) {
     Object.assign(page, { text, saved: text, digest, dirty: false, loaded: true, error: '' });
     emit('file-loaded', page);
     emit('tabs');
-    if (quiet) await filesChanged(page.project, isHeader(page.file));
+    if (quiet) await filesChanged(page.project, isHeader(page.project, page.file));
   } catch (err) {
     if (quiet) return;
     if (page.loaded) {
@@ -417,10 +480,7 @@ export function fileEdited(page, text) {
   const was = page.dirty;
   page.text = text;
   page.dirty = text !== page.saved;
-  if (was !== page.dirty) {
-    emit('tabs');
-    if (page.view) page.view.store.disabled = !page.dirty;
-  }
+  if (was !== page.dirty) emit('tabs');
 }
 
 // Enregistre un fichier. S'il a changé sur le disque depuis, il demande avant de l'écraser. Rend vrai s'il est enregistré.
@@ -442,12 +502,11 @@ export async function saveFile(page) {
     res = await api.saveCode(page.project, page.file, text, '');
   }
   Object.assign(page, { saved: text, digest: res.digest, dirty: page.text !== text });
-  if (page.view) page.view.store.disabled = !page.dirty;
   // Ce que le compilateur y avait signalé ne vaut plus.
   const p = proj(page.project);
   if (p.compiled) p.compiled.diagnostics = p.compiled.diagnostics.filter((d) => d.file !== page.file);
   emit('tabs');
-  await filesChanged(page.project, isHeader(page.file));
+  await filesChanged(page.project, isHeader(page.project, page.file));
   return true;
 }
 
@@ -787,33 +846,59 @@ async function saveViewText(page, entry) {
   return true;
 }
 
-export async function createFile(project, name, text = undefined, open = true) {
-  await api.createCode(project, name, text);
-  await filesChanged(project, isHeader(name));
-  if (open) openFile(project, name);
+// Crée des fichiers : [{ name, text }], text absent pour ceux que l'outil remplit. Un refus n'arrête pas les suivants. Rend
+// { created: [nom], failed: [{ name, why }] }.
+export async function createFiles(project, files) {
+  const created = [];
+  const failed = [];
+  for (const f of files) {
+    try {
+      await api.createCode(project, f.name, f.text);
+      created.push(f.name);
+    } catch (err) {
+      failed.push({ name: f.name, why: err.message });
+    }
+  }
+  if (created.length) await filesChanged(project, created.some((name) => isHeader(project, name)));
+  return { created, failed };
 }
 
-export async function renameFile(project, name, newName) {
-  await api.renameCode(project, name, newName);
+export async function createFolder(project, name) {
+  await api.createCodeFolder(project, name);
+  await loadState();
+}
+
+// Laisse un fichier ou un dossier d'un projet textuel hors du programme, ou l'y remet.
+export async function setExcluded(project, name, excluded) {
+  await api.excludeCode(project, name, excluded);
+  await filesChanged(project, false);
+}
+
+// Renomme ou déplace un fichier, ou un dossier (folder) avec ce qu'il contient.
+export async function renameFile(project, name, newName, folder = false) {
+  await api.renameCode(project, name, newName, folder);
+  const moved = (file) => (file === name ? newName : folder && file.startsWith(name + '/') ? newName + file.slice(name.length) : null);
   for (const t of S.tabs) {
-    if (t.kind !== 'file' || t.project !== project || t.file !== name) continue;
-    t.file = newName;
+    const to = t.kind === 'file' && t.project === project ? moved(t.file) : null;
+    if (!to) continue;
+    t.file = to;
     if (t.view) {
       t.view.root.remove();
       t.view = null;   // son titre et son modèle suivent son nom ; text garde les modifications en cours
     }
   }
-  await filesChanged(project, isHeader(name) || isHeader(newName));
+  await filesChanged(project, folder ? !isTextProject(project) : isHeader(project, name) || isHeader(project, newName));
   emit('active');
   saveSession();
 }
 
-export async function deleteFile(project, name) {
-  await api.deleteCode(project, name);
+export async function deleteFile(project, name, folder = false) {
+  await api.deleteCode(project, name, folder);
   const wasActive = S.tabs[S.active];
-  S.tabs = S.tabs.filter((t) => !(t.kind === 'file' && t.project === project && t.file === name));
+  const gone = (file) => file === name || (folder && file.startsWith(name + '/'));
+  S.tabs = S.tabs.filter((t) => !(t.kind === 'file' && t.project === project && gone(t.file)));
   S.active = S.tabs.indexOf(wasActive) >= 0 ? S.tabs.indexOf(wasActive) : Math.min(S.active, S.tabs.length - 1);
-  await filesChanged(project, isHeader(name));
+  await filesChanged(project, folder ? !isTextProject(project) : isHeader(project, name));
   emit('active');
   saveSession();
 }
@@ -1078,24 +1163,41 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
-// force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation.
-export async function build(run, force = false) {
-  const project = activeProject();
-  if (S.job.running) return;
+// Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers ; ce qu'on vient d'y changer et
+// qui s'écrit encore, options, variables globales, types ou macros ; et ce que d'autres modules envoient (les points d'arrêt
+// que l'on vient de poser, debug.js).
+async function readyToRun(project) {
+  await saveProject(project);
+  const waits = [optionsQueue, globalsQueue, typesQueue, macrosQueue].map((queue) => queue.get(project)?.catch(() => {}));
+  emit('before-run', { project, waits });
+  await Promise.all(waits);
+}
+
+// Un programme se compile ou tourne, ou va partir : d'un lancement demandé à la réponse de l'outil, un second ne compte pas (F10
+// pressé deux fois de suite).
+let asking = false;
+export const launching = () => S.job.running || asking;
+
+// force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation. project : le projet actif, ou celui dont
+// on regarde les options. pause : le programme, compilé avec « Débogage », s'arrête à son premier bloc.
+export async function build(run, force = false, project = activeProject(), pause = false) {
+  if (launching()) return;
   if (!project) {
     toast('Ce workspace ne contient aucun projet à compiler.', 'error');
     return;
   }
+  asking = true;
   try {
-    await saveProject(project);
+    if (run) await saveRunArgs(project);
+    await readyToRun(project);
     emit('console-clear');
     const res = await api.build({
       project,
       run,
-      args: run ? splitArgs(runArgs(project)) : [],
       toolchain: S.info.settings.toolchain || '',
       debug: !!S.info.settings.debug,
       force,
+      pause,
     });
     if (!res.ok) {
       emit('console', { k: 'err', t: res.error });
@@ -1110,6 +1212,8 @@ export async function build(run, force = false) {
   } catch (err) {
     emit('console', { k: 'err', t: err.message });
     reportError(err);
+  } finally {
+    asking = false;
   }
 }
 
@@ -1117,10 +1221,11 @@ export async function build(run, force = false) {
 // de ses commandes (values, par identifiant de variable ; latched : les boutons armés ; traced : les indicateurs dont il
 // garde chaque écriture, pour un graphe déroulant, et combien). Rend vrai s'il est parti.
 export async function buildFace(doc, values, latched, traced = {}, force = false) {
-  if (S.job.running) return false;
+  if (launching()) return false;
   const project = doc.project;
+  asking = true;
   try {
-    await saveProject(project);
+    await readyToRun(project);
     emit('console-clear');
     const res = await api.faceRun({
       project,
@@ -1148,6 +1253,8 @@ export async function buildFace(doc, values, latched, traced = {}, force = false
     emit('console', { k: 'err', t: err.message });
     reportError(err);
     return false;
+  } finally {
+    asking = false;
   }
 }
 
@@ -1177,6 +1284,18 @@ export function showFace(doc, on = !doc.face) {
   doc.face = on;
   emit('active');
   saveSession();
+}
+
+// L'éditeur s'ouvre, et le programme que l'on débogue tourne encore : la page a été rechargée. Sans cela, rien ne permettrait de
+// le faire continuer.
+export async function resumeJob() {
+  const st = await api.job(0);
+  if (!st.running || S.job.running) return;
+  const { project } = await api.debugState('');
+  if (!project || !projectInfo(project) || S.job.running) return;
+  S.job = { running: true, next: 0, phase: st.phase, run: true, project, versions: compiledVersions(project), compiled: true };
+  emit('job');
+  pollJob();
 }
 
 async function pollJob() {
@@ -1233,17 +1352,25 @@ export async function stopJob() {
 
 // --- Projets et VI --------------------------------------------------------------------------------
 
-// Ouvre le VI principal d'un projet, à défaut son premier VI.
+// Ouvre le VI principal d'un projet, à défaut son premier VI ; pour un projet textuel, le fichier où le programme commence, à
+// défaut l'en-tête d'une bibliothèque, puis le premier.
 async function openMain(project) {
   const info = projectInfo(project);
+  if (info?.kind === 'text') {
+    const kept = info.files.filter((f) => !f.excluded);
+    const file = kept.find((f) => f.entry) || kept.find((f) => f.kind === 'header') || kept[0] || info.files[0];
+    if (file) openFile(project, file.name);
+    return;
+  }
   const vi = info?.vis.includes(info.main) ? info.main : info?.vis[0];
   if (vi) await openVi(project, vi);
 }
 
 // Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou copié) devient
-// le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal.
-export async function createProject(name, ihm = 'none') {
-  await api.createProject(name);
+// le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal. kind : « cpp » ou « c » pour un projet
+// textuel, output ce qu'il produit ; ihm, l'IHM d'un projet à diagrammes.
+export async function createProject(name, { ihm = 'none', kind = '', output = 'exe' } = {}) {
+  await api.createProject(name, kind, output);
   // L'IHM du programme, choisie dans la boîte « Nouveau projet » ; rend ce que l'outil en dit (« created » : sa vue web).
   const res = ihm !== 'none' ? await api.setIhm(name, ihm) : null;
   await loadState();
@@ -1271,19 +1398,28 @@ export async function duplicateProject(project, newName) {
 }
 
 export async function renameProject(oldName, newName) {
-  await api.renameProject(oldName, newName);
+  await saveRunArgs(oldName);   // la ligne de commande qu'on vient de taper suit le projet, dans son project.json
+  // Une vérification prévue ou en route porte l'ancien nom : l'outil ne trouverait plus ce projet.
+  const p = S.projects.get(oldName);
+  if (p) {
+    clearTimeout(p.timer);
+    p.seq++;
+  }
+  try {
+    await api.renameProject(oldName, newName);
+  } catch (err) {
+    scheduleCheck(oldName, 0);
+    throw err;
+  }
   // Les onglets ouverts suivent le projet sous son nouveau nom, modifications en cours comprises.
   for (const tab of S.tabs) {
     if (tab.project === oldName) tab.project = newName;
   }
-  const p = S.projects.get(oldName);
   if (p) {
     S.projects.delete(oldName);
     p.name = newName;
     S.projects.set(newName, p);
   }
-  setRunArgs(newName, runArgs(oldName));
-  setRunArgs(oldName, '');
   await loadState();
   emit('active');
   scheduleCheck(newName, 0);
@@ -1477,6 +1613,67 @@ export async function setProjectIhm(project, kind) {
   if (info) info.ihm = kind;    // le menu du projet et la face-avant le disent aussitôt
   await loadState();
   scheduleCheck(project, 0);
+  return res;
+}
+
+// --- Options du projet ---------------------------------------------------------------------------
+// « cstandard », « build » et « run » de project.json. Comme les macros : chaque modification s'enregistre aussitôt, une écriture
+// après l'autre.
+
+// Une option par sa clé, « build.debug.defines » : sa valeur, ou undefined si le projet n'en dit rien. Un changement compte dès
+// qu'on l'a fait, avant que l'outil ne l'ait écrit : l'écran ne remontre pas un instant l'ancienne valeur, et le changement
+// suivant part de ce qu'on voit.
+const underWay = new Map();   // projet -> les changements qui partent, dans l'ordre
+
+export function optionOf(project, key) {
+  let options = projectInfo(project)?.options;
+  for (const set of underWay.get(project) || []) options = withChange(options, set);
+  return key.split('.').reduce((at, part) => at?.[part], options);
+}
+
+function withChange(options, set) {
+  const out = structuredClone(options || {});
+  for (const [key, value] of Object.entries(set)) {
+    const path = key.split('.');
+    const last = path.pop();
+    const at = path.reduce((obj, part) => (obj[part] ??= {}), out);
+    if (value === null || value === '' || (typeof value === 'object' && !Object.keys(value).length)) delete at[last];
+    else at[last] = value;
+  }
+  return out;
+}
+
+// Le programme qui charge la bibliothèque d'un projet, et que lance « Exécuter » ; '' s'il n'en nomme pas.
+export const targetOf = (project) => ((projectInfo(project)?.type || 'exe') === 'exe' ? '' : optionOf(project, 'run.program') || '');
+
+// change : ce qui change, par clé — { 'build.name': 'pilote', 'run.args': null }, null retirant l'option — ou de quoi le calculer,
+// avec une fonction qui lit une option par sa clé.
+const optionsQueue = new Map();
+
+export function changeOptions(project, change) {
+  const set = typeof change === 'function' ? change((key) => optionOf(project, key)) : change;
+  if (!set || !Object.keys(set).length) return Promise.resolve();
+  underWay.set(project, [...(underWay.get(project) || []), set]);
+  const run = async () => {
+    try {
+      await api.setOptions(project, set);
+      await loadState();
+    } finally {
+      underWay.set(project, underWay.get(project).filter((s) => s !== set));
+    }
+    scheduleCheck(project, 0);
+  };
+  const next = (optionsQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);
+  optionsQueue.set(project, next);
+  return next;
+}
+
+// « Nettoyer » : retire ce que les compilations ont écrit dans build/. Rend { removed, kept } : combien de fichiers, et ceux de
+// build/bin qui ne sont pas à elles.
+export async function cleanProject(project) {
+  const res = await api.cleanProject(project);
+  if (proj(project).compiled) setCompiled(project, null);
+  emit('cleaned', project);
   return res;
 }
 

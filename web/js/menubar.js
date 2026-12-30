@@ -7,7 +7,7 @@
 import { h } from './util.js';
 import {
   S, activeDoc, activeTab, activeProject, projectInfo, editedDoc, build, stopJob, saveSettings, setActiveProject, reportError,
-  closeTab, closeTabs, showFace, gatesOn, loadState,
+  closeTab, closeTabs, showFace, gatesOn, loadState, openOptions, targetOf,
 } from './store.js';
 import { api } from './api.js';
 import { showMenu, closeMenu } from './dialogs.js';
@@ -16,9 +16,12 @@ import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
 import { runFace, faceEdit } from './face.js';
 import { showSettings } from './settings.js';
+import { cleanUp } from './options.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
 import { designerEdit, designerPanes, designerPreview } from './designer.js';
+import { debugMenu } from './debugpanel.js';
+import { fileEditMenu } from './filepage.js';
 
 let view = null;      // la vue du diagramme
 let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
@@ -62,6 +65,8 @@ const arrangeMenus = (edit, key) => [
 ];
 
 function editMenu() {
+  const file = fileEditMenu();   // un fichier de code est affiché : ses commandes
+  if (file) return file;
   const undoable = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros
   const on = diagramShown();
   // La vue web d'un projet, dans son éditeur : les mêmes entrées, sur ses éléments, par les gestes de son clavier. Une
@@ -152,7 +157,7 @@ function runMenu() {
   const project = activeProject();
   const running = !!S.job.running;
   const doc = activeDoc();
-  const library = (projectInfo(project)?.type || 'exe') !== 'exe';
+  const library = (projectInfo(project)?.type || 'exe') !== 'exe' && !targetOf(project);   // elle ne s'exécute pas seule
   const chains = S.info?.toolchains || [];
   const wanted = S.info?.settings?.toolchain;
   const current = chains.some((t) => t.id === wanted) ? wanted : chains[0]?.id;
@@ -161,11 +166,14 @@ function runMenu() {
     { key: 'm-run', label: library ? 'Compiler la bibliothèque' : 'Exécuter', hint: 'F5', disabled: !project || running, action: () => build(true) },
     { key: 'm-build', label: 'Compiler sans exécuter', hint: 'Ctrl+B', disabled: !project || running, action: () => build(false) },
     { key: 'm-rebuild', label: 'Tout recompiler', hint: 'Ctrl+Maj+B', disabled: !project || running, action: () => build(false, true) },
+    { key: 'm-clean', label: 'Nettoyer', disabled: !project || running, action: () => cleanUp(project) },
     { key: 'm-stop', label: 'Arrêter', disabled: !running, action: () => stopJob() },
     '-',
     { key: 'm-run-vi', label: 'Exécuter ce VI seul', hint: 'Ctrl+R', disabled: !doc, action: () => runFace(doc) },
     // La vue web montrée, jouée sans compiler : son sous-onglet « Aperçu », qui repart si on y est déjà.
     { key: 'm-preview', label: 'Aperçu de la vue web, sans compiler', disabled: !preview, action: () => preview() },
+    '-',
+    ...debugMenu(),
     '-',
     {
       key: 'm-toolchain',
@@ -176,6 +184,7 @@ function runMenu() {
         { label: 'Rechercher à nouveau…', action: () => run(api.refreshToolchains().then(loadState)) },
       ],
     },
+    { key: 'm-run-options', label: library ? 'Choisir un programme cible…' : 'Options d\'exécution…', disabled: !project, action: () => openOptions(project, 'execution', library ? 'run.program' : 'run.args') },
     { key: 'm-debug', label: 'Débogage', checked: !!S.info?.settings?.debug, action: () => run(saveSettings({ debug: !S.info?.settings?.debug })) },
   ];
 }

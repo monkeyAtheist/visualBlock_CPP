@@ -60,8 +60,8 @@ LabWindows/CVI : faites ce soir-là aussi.
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 | Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
-| La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
@@ -695,8 +695,7 @@ Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque
 ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
 avant (décisions 391 à 399).
 
-**30 décembre, 17 h 04 (temps universel)** — dans un long message du chat de son projet Claude, dont `docs/interface.md`
-garde ce qui touche au reste de l'éditeur :
+Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
 > Améliorer par exemple le design des face-avant car contrairement à la vue web on a pas de bandeau à gauche pour déposer
 > des items (il faudrait uniformiser les vues de design dans la mesure du possible).
@@ -2697,13 +2696,15 @@ face-avant d'un VI, sauf ce qui dit le contraire.
      apprend la réponse ; la boîte « Question », elle, le fait attendre. Une fois le diagramme fini, une modale ne
      retient plus rien : on peut toujours fermer le programme.
 509. **Le clavier va à la fenêtre qui s'ouvre**, à sa première commande ; Tab y tourne sans en sortir ; refermée, elle
-     le rend à ce qui l'avait. Au départ, il reste à la fenêtre du programme.
+     le rend à ce qui l'avait. Au départ, il reste à la fenêtre du programme — sauf dans un navigateur, où une fenêtre à
+     part ouverte d'emblée le prend, comme toute fenêtre neuve.
 510. **Dans un navigateur, une fenêtre à part est une vraie fenêtre d'Edge ou de Chrome**, que la page du programme
      ouvre. Filaire lance pour cela le navigateur avec une option de plus (`--disable-popup-blocking`), sans laquelle il
      refuse une fenêtre que le diagramme ouvre sans clic. S'il refuse quand même, et quand le programme est en plein
      écran, elle s'affiche à l'intérieur de celle du programme : elle n'est jamais perdue. Sa croix, sa taille, sa
      place, le premier plan sont l'affaire du navigateur, comme pour la fenêtre du programme : sa fiche ne les propose
-     pas.
+     pas. « Mettre au premier plan » n'y vaut qu'à la suite d'un clic ou d'une touche ; sinon le programme s'en charge,
+     sous Windows. « Agrandie » ne vaut que pour la fenêtre du programme, les autres gardent leur taille.
 511. **Un programme de bureau crée autant de fenêtres qu'il en faut**, chacune à l'échelle de l'écran où elle est, et
      tous les réglages y valent.
 512. **Les écrans restent ceux de la fenêtre du programme** : une autre fenêtre se voit quel que soit l'écran montré, et

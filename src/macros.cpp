@@ -492,8 +492,8 @@ std::vector<std::string> macroEntryErrors(const Macro& m, const std::string& sta
                 if (!vaSaid) out.push_back("« " + pc.text + " » ne s'emploie que dans une macro variadique, dont le dernier paramètre est « ... »");
                 vaSaid = true;
             } else if (pc.text == "__VA_OPT__") {
-                if (standard != "c++20" && !vaOptSaid) {
-                    out.push_back("« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ », dans son menu ou sur la page des macros)");
+                if (standardYear(standard) < 20 && !vaOptSaid) {
+                    out.push_back("« __VA_OPT__ » demande le C++20 : choisissez-le pour le projet (« Norme du C++ », dans ses options ou sur la page des macros)");
                     vaOptSaid = true;
                 }
                 if (k + 1 >= body.size() || body[k + 1].kind != Piece::Open) out.push_back("« __VA_OPT__ » est suivi de ce qu'il ajoute, entre parenthèses : __VA_OPT__(,)");
@@ -647,7 +647,8 @@ MacroSet predefinedMacros(const std::string& standard, bool debug)
         def.predefined = true;
         out[name] = def;
     };
-    define("__cplusplus", standard == "c++20" ? "202002L" : "201703L");
+    const int year = standardYear(standard);
+    define("__cplusplus", year >= 23 ? "202302L" : year >= 20 ? "202002L" : "201703L");
 #if defined(_WIN32)
     define("_WIN32", "1");
 #if defined(_WIN64)
@@ -665,11 +666,46 @@ MacroSet predefinedMacros(const std::string& standard, bool debug)
     return out;
 }
 
+MacroSet startMacros(const Project& project, bool debug)
+{
+    MacroSet out = predefinedMacros(project.standard, debug);
+    for (const std::string& define : project.options.forMode(debug).defines) {
+        const std::size_t equal = define.find('=');
+        const std::string name = define.substr(0, equal);
+        const std::size_t open = name.find('(');
+        MacroDef def;
+        def.value = equal == std::string::npos ? "1" : define.substr(equal + 1);
+        def.predefined = true;
+        if (open != std::string::npos) {
+            def.function = true;
+            for (const std::string& p : split(name.substr(open + 1, name.find(')', open) - open - 1), ','))
+                if (!trim(p).empty()) def.params.push_back(trim(p));
+        }
+        out[name.substr(0, open)] = def;
+    }
+    return out;
+}
+
 std::set<std::string> macroNames(const std::vector<Macro>& list)
 {
     std::set<std::string> out;
     for (const Macro& m : list)
         if (m.isDefine() && m.active && !m.name.empty()) out.insert(m.name);
+    return out;
+}
+
+std::set<std::string> optionMacroNames(const Project& project)
+{
+    std::set<std::string> out;
+    for (const std::vector<std::string>* list : {&project.options.both.defines, &project.options.debug.defines, &project.options.release.defines})
+        for (const std::string& define : *list) out.insert(define.substr(0, define.find_first_of("(=")));
+    return out;
+}
+
+std::set<std::string> projectMacroNames(const Project& project)
+{
+    std::set<std::string> out = macroNames(project.macros);
+    for (const std::string& name : optionMacroNames(project)) out.insert(name);
     return out;
 }
 

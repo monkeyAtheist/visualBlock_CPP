@@ -396,7 +396,8 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
     banc = str(tmp_path / "banc")
     src = os.path.join(ROOT, "src")
     r = subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-DFL_FAKE_WINDOWS", "-I", os.path.join(ROOT, "tests", "winstub"), "-I", src,
-                        os.path.join(ROOT, "tests", "banc_bureau_windows.cpp"), os.path.join(src, "tiers.cpp"), os.path.join(src, "toolchain.cpp"), os.path.join(src, "util.cpp"),
+                        os.path.join(ROOT, "tests", "banc_bureau_windows.cpp"),
+                        *[os.path.join(src, source) for source in ("tiers.cpp", "toolchain.cpp", "options.cpp", "json.cpp", "util.cpp")],
                         "-Wl,--unresolved-symbols=ignore-all", "-o", banc], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     lignes = subprocess.run([banc, TIERS], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
@@ -486,8 +487,8 @@ def construit(poste, d, *options):
 
 
 def objets_du_cache(poste):
-    """Les objets que le poste garde, et leur date : {nom: date}."""
-    dossiers = os.listdir(poste.cache)
+    """Les objets de la fenêtre que le poste garde, et leur date : {nom: date}. Ceux du débogage ont leur dossier à eux."""
+    dossiers = [x for x in os.listdir(poste.cache) if not os.path.exists(os.path.join(poste.cache, x, "debug_transport.o"))]
     assert len(dossiers) == 1 and re.fullmatch(r"(gcc|clang)-linux-" + MACHINE + r"-[0-9a-f]{16}", dossiers[0]), dossiers
     ou = os.path.join(poste.cache, dossiers[0])
     return {nom: os.stat(os.path.join(ou, nom)).st_mtime_ns for nom in sorted(os.listdir(ou))}

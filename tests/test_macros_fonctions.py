@@ -252,8 +252,8 @@ def test_variadique_en_cpp20(tmp_path):
         assert srv.post("/api/project/standard", {"project": "P", "standard": "c++20"})[0] == 200
         code_, state = srv.get("/api/state")
         assert next(p for p in state["projects"] if p["name"] == "P")["standard"] == "c++20"
-        code_, res = srv.post("/api/project/standard", {"project": "P", "standard": "c++23"})
-        assert code_ == 400 and "c++23" in json.dumps(res, ensure_ascii=False)
+        code_, res = srv.post("/api/project/standard", {"project": "P", "standard": "c++98"})
+        assert code_ == 400 and "c++98" in json.dumps(res, ensure_ascii=False)
     code_, out = cli("run", d)
     assert code_ == 0, out[-3000:]
     assert sorted(program_output(out)) == ["avec 7", "seul"]

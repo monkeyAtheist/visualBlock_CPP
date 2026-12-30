@@ -8,7 +8,7 @@
 // élément — sa police, l'encre qui se lit sur son fond, les classes et les variables qu'elle pose — (web/js/scale.js) ;
 // ce que l'éditeur retient d'une face-avant : l'ID d'un élément, les onglets d'un décor (web/js/doc.js) ; les lignes et
 // les colonnes d'un tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre
-// (web/js/tree.js).
+// (web/js/tree.js) ; la valeur d'un fil, telle qu'un programme débogué la donne (web/js/debugvalue.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -44,6 +44,9 @@ assert.deepEqual(types('#include <vector>'), ['directive:#include', 'string:<vec
 assert.equal(tokenize('"abc').find((t) => t.type === 'string').open, true);
 assert.equal(tokenize('/* x').find((t) => t.type === 'comment').open, true);
 assert.equal(tokenize('"a\\"b"').find((t) => t.type === 'string').text, '"a\\"b"');
+// « \ » au bout d'une ligne prolonge une chaîne, et un commentaire, sur la suivante.
+assert.deepEqual(['f("a\\\nb");', 'f("a\\\r\nb");', '// a \\\nb\nc', '// a\nb', '"a\nb"', '"a\\\\\nb"'].map((t) => tokenize(t).filter((x) => x.type !== 'space' && x.type !== 'punct').map((x) => x.text)),
+  [['f', '"a\\\nb"'], ['f', '"a\\\r\nb"'], ['// a \\\nb', 'c'], ['// a', 'b'], ['"a', 'b', '"'], ['"a\\\\', 'b', '"']]);
 
 const cls = (text, ctx) => {
   const toks = tokenize(text);
@@ -1191,4 +1194,53 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual([formStart('tree', {}), formStart('tree', fiche), formStart('tree', { more: ['v1'] }), formStart('tree', { nodes: [{ title: 'x' }] }), formStart('text', {})], [{ nodes: firstBranches() }, {}, {}, { nodes: firstBranches() }, {}]);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, le tableur, l'arbre, contrôles`);
+// --- La valeur d'un fil, dans un programme que l'on débogue ------------------------------------------
+{
+  const { valueLine, valueRows, valueSize, hasParts } = await import('../web/js/debugvalue.js');
+  const { setNamedTypes } = await import('../web/js/types.js');
+  const mesure = [{ id: 'f1', name: 'tension', type: 'f64' }, { id: 'f2', name: 'voie', type: 'string' }, { id: 'f3', name: 'relevés', type: 'f64[]' }];
+  const essai = [{ id: 'f1', name: 'mesure', type: 'Mesure' }, { id: 'f2', name: 'bon', type: 'bool' }];
+  const fieldsOf = (name) => ({ Mesure: mesure, Essai: essai })[name] || null;
+  const types = [{ kind: 'enum', name: 'Feu', values: [{ id: 0, name: 'Rouge' }, { id: 1, name: 'Vert' }] }];
+  setNamedTypes(() => types);
+  const dit = (type, v, o) => valueLine(type, v, { fieldsOf, ...o });
+  // Une valeur sans parties.
+  assert.deepEqual([dit('f64', 12.5), dit('f64', 1 / 3, { digits: 6 }), dit('f64', 3, { digits: 6 }), dit('f64', 'NaN'), dit('f32', '-Infinity'), dit('i64', '9007199254740993')],
+    ['12.5', '0.333333', '3', 'NaN', '-Inf', '9007199254740993']);
+  assert.deepEqual([dit('bool', true), dit('bool', false), dit('string', 'a\nb'), dit('string', ''), dit('string', '12'), dit('any', '12')], ['VRAI', 'FAUX', '"a↵b"', '""', '"12"', '"12"']);
+  assert.deepEqual([dit('Feu', 1), dit('Feu', 9)], ['Vert', '? (9)']);
+  assert.deepEqual([dit('c64', [1.5, -2]), dit('c64', [0, 3]), dit('c64', ['NaN', '-Infinity'])], ['1.5-2i', '0+3i', 'NaN-Infi']);
+  assert.deepEqual([dit('image', { w: 640, h: 480 }), dit('image', { w: 0, h: 0 }), dit('sound', { n: 44100, fe: 22050, voies: 2 }), dit('sound', { n: 0, fe: 0, voies: 0 })],
+    ['image 640 × 480', 'image vide', 'son : 2 s, 2 voies, 22\u202f050 Hz', 'son vide']);
+  assert.deepEqual([dit('queue<f64>', { '~r': 'File « mesures » (3)' }), dit('string', { hex: '01ff00' }), dit('string', { '~n': 9000, hex: '01ff' })], ['File « mesures » (3)', '01 FF 00', '01 FF …']);
+  // Des parties, en une ligne : autant que la place en laisse.
+  assert.deepEqual([dit('f64[]', [1, 2.5, 3]), dit('f64[]', []), dit('bool[]', [true, false]), dit('i32[][]', [[1, 2], [], [3]]), dit('mat', [[1, 0], [0, 1]])],
+    ['[1; 2.5; 3]', '[ ]', '[V; F]', '[[1; 2] [ ] [3]]', '[[1; 0] [0; 1]]']);
+  assert.equal(dit('i32[]', { '~n': 1000000, '~': [0, 1, 2] }), '[0; 1; 2; …]');
+  const long = dit('i32[]', Array.from({ length: 500 }, (_, k) => k), { max: 30 });
+  assert.ok(long.length <= 32 && long.startsWith('[0; 1; 2;') && long.endsWith('; …]'), long);
+  const m = { f1: 4.5, f2: 'U1', f3: [1, 2] };
+  assert.equal(dit('Mesure', m), '{tension = 4.5; voie = "U1"; relevés = [1; 2]}');
+  assert.equal(dit('Essai', { f1: m, f2: true }), '{mesure = {tension = 4.5; voie = "U1"; relevés = [1; 2]}; bon = VRAI}');
+  assert.equal(dit('any', m), '{f1 = 4.5; f2 = "U1"; f3 = [1; 2]}');     // un fil générique : ses champs n'ont pas de nom ici
+  assert.equal(dit('dict<string,f64>', { U_alim: 5, I_alim: 0.25 }), '{U_alim = 5; I_alim = 0.25}');
+  assert.equal(dit('string', { '~n': 5000, '~s': 'x'.repeat(400) }, { max: 20 }).length, 20);
+  // Sa taille.
+  assert.deepEqual([valueSize('f64', 3), valueSize('f64[]', [1]), valueSize('f64[]', { '~n': 1000000, '~': [1, 2] }), valueSize('mat', [[1, 2, 3], [4, 5, 6]]), valueSize('i32[][]', [])],
+    ['', '1 élément', '1\u202f000\u202f000 éléments', '2 × 3', '0 élément']);
+  assert.deepEqual([valueSize('string', 'été'), valueSize('string', ''), valueSize('string', { '~n': 5000, '~s': 'xx' }), valueSize('dict<string,f64>', { a: 1, b: 2 }), valueSize('string', { hex: '01ff' })],
+    ['3 caractères', '', '5\u202f000 octets', '2 entrées', '2 octets']);
+  // Ligne par ligne : une bulle, une sonde ouverte.
+  const lignes = (type, v, o) => {
+    const { rows, more } = valueRows(type, v, { fieldsOf, ...o });
+    return [rows.map((r) => `${'  '.repeat(r.depth)}${r.name}${r.name && r.text ? ' = ' : ''}${r.text}`), more];
+  };
+  assert.deepEqual(lignes('f64[]', { '~n': 1000, '~': [1, 2, 3, 4] }, { limit: 3 }), [['[0] = 1', '[1] = 2', '[2] = 3'], 997]);
+  assert.deepEqual(lignes('Essai', { f1: m, f2: true }), [['mesure', '  tension = 4.5', '  voie = "U1"', '  relevés = [1; 2]', 'bon = VRAI'], 0]);
+  assert.deepEqual(lignes('string', 'une\ndeux\ntrois', { limit: 2 }), [['une', 'deux'], 1]);
+  assert.deepEqual(lignes('f64', 2), [['2'], 0]);
+  assert.deepEqual([hasParts('f64', 1), hasParts('f64[]', []), hasParts('f64[]', [1]), hasParts('string', 'a'), hasParts('string', 'a\nb'), hasParts('Mesure', m)], [false, false, true, false, true, true]);
+  setNamedTypes(() => null);
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, le tableur, l'arbre, la valeur d'un fil, contrôles`);

@@ -11,21 +11,27 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
 #include "compile.h"
+#include "debugrun.h"
 #include "dll.h"
 #include "http.h"
 #include "instrument_console.h"
 #include "instruments.h"
+#include "launch.h"
 #include "process.h"
 #include "resources.h"
+#include "snippets.h"
+#include "textproject.h"
 #include "toolchain.h"
 #include "view.h"
 #include "workspace.h"
@@ -52,6 +58,8 @@ namespace {
 const std::size_t kMaxInputBytes = 64 * 1024;
 // Ce que le navigateur de fichiers montre d'un dossier, au plus : au-delà, la liste est dite tronquée.
 const std::size_t kMaxListed = 5000;
+// Les textes d'un projet rendus d'un coup à l'éditeur (/api/code/texts), au plus : au-delà, la recherche se dit incomplète.
+const std::size_t kMaxTexts = 24 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Tâche de fond : compilation puis, éventuellement, exécution du programme
@@ -186,6 +194,16 @@ private:
     bool browserGone_ = false;
 };
 
+// Ce qu'on demande à une tâche.
+struct JobOrder {
+    bool run = false;     // lancer le programme, une fois compilé
+    bool force = false;   // recompiler même si rien n'a changé depuis la dernière compilation (0.34.1)
+    std::optional<std::vector<std::string>> args;            // la ligne de commande, à la place de celle du projet
+    std::vector<std::pair<std::string, std::string>> env;    // des variables d'environnement de plus, pour le programme
+    // Relire le projet, après ses étapes d'avant la compilation (prepareAgain).
+    std::function<bool(PreparedBuild&, std::string&)> again;
+};
+
 class JobRunner {
 public:
     ~JobRunner()
@@ -207,9 +225,7 @@ public:
         return id_;
     }
 
-    // force : recompiler même si rien n'a changé depuis la dernière compilation (0.34.1).
-    int start(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+    int start(const PreparedBuild& build, const Toolchain& toolchain, const JobOrder& order)
     {
         if (thread_.joinable()) thread_.join();   // la tâche précédente est terminée
         int id;
@@ -229,7 +245,7 @@ public:
             diagnostics_ = Json::array();
             id = ++id_;
         }
-        thread_ = std::thread([this, build, toolchain, run, args, runDir, force] { work(build, toolchain, run, args, runDir, force); });
+        thread_ = std::thread([this, build, toolchain, order] { work(build, toolchain, order); });
         return id;
     }
 
@@ -355,6 +371,9 @@ private:
         }
         std::string chunk, carry;
         while (proc->read(chunk)) {
+            // Un programme qui écrit lettre par lettre : un court répit laisse les suivantes s'assembler dans le tube, et la
+            // console reçoit des mots plutôt que des milliers de morceaux.
+            if (chunk.size() < 64) std::this_thread::sleep_for(std::chrono::milliseconds(2));
             if (capture && capture->size() < kMaxOutputBytes) *capture += chunk;
             chunk = carry + chunk;
             carry = takeIncompleteUtf8Tail(chunk);
@@ -369,43 +388,88 @@ private:
         return true;
     }
 
-    void work(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+    // Ce que la compilation et les étapes du projet disent, dans la console. carry : la fin d'un morceau peut couper un
+    // caractère en deux.
+    CompileSink console(std::string& carry)
+    {
+        CompileSink sink;
+        sink.command = [this](const std::string& text) { add("cmd", text); };
+        sink.note = [this](const std::string& text) { add("info", text); };
+        sink.output = [this, &carry](const std::string& text) {
+            std::string chunk = carry + text;
+            carry = takeIncompleteUtf8Tail(chunk);
+            add("out", chunk);
+        };
+        return sink;
+    }
+
+    // Une compilation que « Arrêter » peut arrêter, le temps qu'elle travaille.
+    CompileResult compiling(const std::function<CompileResult(Compilation&, const CompileSink&)>& what)
+    {
+        const std::shared_ptr<Compilation> compilation = std::make_shared<Compilation>();
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            compilation_ = compilation;
+            if (cancelled_) compilation->cancel();
+        }
+        std::string carry;
+        const CompileResult result = what(*compilation, console(carry));
+        add("out", carry);
+        std::lock_guard<std::mutex> lock(mu_);
+        compilation_.reset();
+        return result;
+    }
+
+    // Les étapes du projet, avant ou après la compilation. Faux si l'une échoue, ou si on les arrête : la tâche est finie.
+    bool steps(const std::vector<std::string>& commands, const std::string& when, const Toolchain& toolchain, const PreparedBuild& build)
+    {
+        if (commands.empty()) return true;
+        add("info", "Étapes d'" + when + " la compilation…");
+        const CompileResult result = compiling([&](Compilation& compilation, const CompileSink& sink) { return compilation.steps(commands, toolchain, build, sink); });
+        if (cancelled()) {
+            add("err", "Compilation arrêtée.");
+            finish(false, -1);
+        } else if (!result.started) {
+            add("err", "Erreur : " + result.error + ".");
+            finish(false, -1);
+        } else if (result.code != 0) {
+            add("err", "Une étape d'" + when + " la compilation a échoué (code " + std::to_string(result.code) + ").");
+            finish(false, result.code);
+        } else {
+            return true;
+        }
+        return false;
+    }
+
+    void work(PreparedBuild build, const Toolchain& toolchain, const JobOrder& order)
     {
         const auto t0 = std::chrono::steady_clock::now();
+        if (!build.before.empty()) {
+            if (!steps(build.before, "avant", toolchain, build)) return;
+            PreparedBuild again;
+            std::string err;
+            if (order.again && !order.again(again, err)) {
+                add("err", "Erreur : " + err);
+                finish(false, -1);
+                return;
+            }
+            if (order.again) build = std::move(again);
+        }
         const CompilePlan plan = compilePlan(toolchain, build.request);
         int code = 0;
         std::string said;
         // Rien n'a changé depuis la dernière compilation réussie (0.34.1) : l'exécutable est celui qu'elle
         // referait. Ce que le compilateur avait dit alors (ses avertissements) est rendu aux blocs de même.
         const std::string fingerprint = buildFingerprint(build, toolchain, plan);
-        const bool fresh = !force && buildUpToDate(build, fingerprint, said);
+        const bool fresh = !order.force && buildUpToDate(build, fingerprint, said);
         bool compiled = true;
         if (!fresh) {
             forgetBuild(build);
             add("info", "Compilation avec " + toolchain.name + "…");
+            for (const OptionNote& note : build.notes) add("warn", note.text);
+            for (const std::string& note : plan.notes) add("warn", note);
             // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
-            std::string carry;   // la fin d'un morceau peut couper un caractère en deux
-            CompileSink sink;
-            sink.command = [this](const std::string& text) { add("cmd", text); };
-            sink.note = [this](const std::string& text) { add("info", text); };
-            sink.output = [this, &carry](const std::string& text) {
-                std::string chunk = carry + text;
-                carry = takeIncompleteUtf8Tail(chunk);
-                add("out", chunk);
-            };
-            const std::shared_ptr<Compilation> compilation = std::make_shared<Compilation>();
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                compilation_ = compilation;
-                if (cancelled_) compilation->cancel();
-            }
-            const CompileResult result = compilation->run(toolchain, build, plan, force, sink);
-            add("out", carry);
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                compilation_.reset();
-            }
+            const CompileResult result = compiling([&](Compilation& compilation, const CompileSink& sink) { return compilation.run(toolchain, build, plan, order.force, sink); });
             said = result.output;
             code = result.code;
             compiled = result.started;
@@ -419,10 +483,13 @@ private:
         if (compiled) {
             Json list = Json::array();
             int placed = 0;   // erreurs rendues à un bloc du diagramme
+            int lines = 0;    // … à la ligne d'un fichier d'un projet textuel
             for (const Diagnostic& d : compileDiagnostics(build, said)) {
                 list.push(d.toJson());
                 placed += d.severity == "error" && !d.node.empty() ? 1 : 0;
+                lines += build.request.plain && d.severity == "error" && !d.file.empty() ? 1 : 0;
             }
+            if (lines > 0) add("info", lines == 1 ? "L'onglet Erreurs mène à la ligne de l'erreur." : "L'onglet Erreurs mène à la ligne de chaque erreur.");
             if (placed > 0)
                 add("info", placed == 1 ? "L'erreur du compilateur est signalée sur son bloc : voir l'onglet Erreurs."
                                         : "Les erreurs du compilateur sont signalées sur leurs blocs : voir l'onglet Erreurs.");
@@ -442,31 +509,50 @@ private:
         }
         if (fresh) {
             add("ok", "Déjà compilé, rien n'a changé depuis : " + nativePath(build.executable));
-            if (!run) add("info", "Pour recompiler quand même : « Compiler » en tenant Maj.");
+            if (!order.run) add("info", "Pour recompiler quand même : « Compiler » en tenant Maj.");
         } else {
+            // Une étape d'après la compilation peut changer ce qu'elle a produit (le signer) : la marque s'écrit après elles.
+            if (!steps(build.after, "après", toolchain, build)) return;
             recordBuild(build, fingerprint, toolchain, said);
             add("ok", "Compilation réussie en " + seconds(std::chrono::steady_clock::now() - t0) + " : " + nativePath(build.executable));
         }
-        if (!build.header.empty()) {
-            add("info", "Son en-tête, pour les programmes qui l'appellent : " + nativePath(build.header));
-            if (run) add("info", "Une bibliothèque ne s'exécute pas seule : essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI ».");
+        if (!build.header.empty()) add("info", "Son en-tête, pour les programmes qui l'appellent : " + nativePath(build.header));
+        std::string copied, err;
+        if (!deliver(build, copied, err)) {
+            add("err", "Erreur : " + err + ".");
+            finish(false, -1);
+            return;
         }
-        if (!run || !build.header.empty()) {
+        add("ok", copied);
+        if (!order.run) {
             finish(true, 0);
             return;
         }
 
+        RunPlan launch = planRun(build, order.args);
+        if (launch.host && build.options.program.empty()) {
+            add("info", std::string("Une bibliothèque ne s'exécute pas seule : donnez-lui un programme cible (Options du projet, Exécution)") +
+                            (build.request.plain ? "." : ", ou essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI »."));
+            finish(true, 0);
+            return;
+        }
+        for (const std::string& note : launch.notes) add("info", note);
+        for (const OptionNote& warning : launch.warnings) add("warn", warning.text);
+        if (!launch.error.empty()) {
+            add("err", "Erreur : " + launch.error + ".");
+            finish(false, -1);
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(mu_);
             phase_ = "run";
             ran_ = true;
         }
-        Command program;
-        program.exe = nativePath(build.executable);
-        program.args = args;
-        program.cwd = runDir;
+        Command& program = launch.command;
+        program.env.insert(program.env.end(), order.env.begin(), order.env.end());
         program.input = Command::Input::Pipe;   // ce qui est saisi dans la console de l'éditeur
-        add("info", "Exécution de " + fromPath(build.executable.filename()) + (args.empty() ? "" : " " + join(args, " ")) + "…");
+        add("info", "Exécution de " + fromPath(toPath(program.exe).filename()) + (program.args.empty() ? "" : " " + join(program.args, " ")) +
+                        (program.cwd == nativePath(build.projectDir) ? "" : ", dans " + program.cwd) + "…");
         const auto t1 = std::chrono::steady_clock::now();
         const bool started = runProcess(program, code);
         if (cancelled()) {
@@ -480,6 +566,7 @@ private:
         }
         add(code == 0 ? "ok" : "err",
             "Programme terminé (code " + std::to_string(code) + ") en " + seconds(std::chrono::steady_clock::now() - t1) + ".");
+        add("info", explainExit(code));
         finish(code == 0, code);
     }
 
@@ -874,15 +961,10 @@ private:
             double size;      // octets, pour un fichier
             double mtime;     // secondes depuis 1970 ; 0 si le système ne la donne pas
         };
-        // C++17 n'a pas de conversion entre l'horloge des fichiers et celle du système : leur écart, pris une fois.
-        const auto skew = std::chrono::system_clock::now().time_since_epoch()
-            - std::chrono::duration_cast<std::chrono::system_clock::duration>(fs::file_time_type::clock::now().time_since_epoch());
-        const auto stamp = [&skew](const fs::directory_entry& e) {
+        const auto stamp = [](const fs::directory_entry& e) {
             std::error_code e3;
             const fs::file_time_type t = e.last_write_time(e3);
-            if (e3) return 0.0;
-            const auto sys = std::chrono::duration_cast<std::chrono::system_clock::duration>(t.time_since_epoch()) + skew;
-            return static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(sys).count());
+            return e3 ? 0.0 : unixTime(t);
         };
         std::vector<Found> found;
         bool truncated = false;
@@ -1031,6 +1113,7 @@ private:
             if (ws_.load(name, p, err)) {
                 pj.set("main", p.mainVi);
                 pj.set("standard", p.standard);   // norme du C++ (0.28)
+                pj.set("options", p.options.json);   // ses options de compilation et d'exécution (options.h)
                 pj.set("type", p.type);           // ce qu'il produit : exe, dll ou lib
                 Json exported = Json::array();    // les VI qu'une bibliothèque exporte
                 for (const std::string& vi : p.exports) exported.push(Json(vi));
@@ -1057,8 +1140,21 @@ private:
                 for (const std::shared_ptr<const DllLibrary>& lib : p.libraries) libraries.push(libraryJson(*lib, false));
                 pj.set("libraries", libraries);
                 Json files = Json::array();   // ses fichiers C et C++ libres
-                for (const CodeFile& file : p.codeFiles) files.push(codeFileJson(file));
+                for (const CodeFile& file : p.codeFiles) {
+                    Json fj = codeFileJson(file);
+                    if (p.isExcluded(file.name)) fj.set("excluded", true);
+                    files.push(fj);
+                }
                 pj.set("files", files);
+                Json folders = Json::array();
+                for (const std::string& folder : p.codeFolders) {
+                    Json fj = Json::object();
+                    fj.set("name", folder);
+                    if (p.isExcluded(folder)) fj.set("excluded", true);
+                    folders.push(fj);
+                }
+                pj.set("folders", folders);
+                if (p.text) pj.set("kind", kProjectText);
                 Json vis = Json::array();
                 // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI, et des VI de rappel (format 50).
                 Json calls = Json::object();
@@ -1165,6 +1261,7 @@ private:
             return;
         }
         if (post && path == "/api/job/stop") {
+            if (job_.running()) debug_.snapshot(job_.id());
             job_.stop();
             res.body = "{\"ok\":true}";
             return;
@@ -1193,6 +1290,12 @@ private:
         }
         if (post && path == "/api/face/answer") {
             res.body = faceAnswer(req.body).dump();
+            return;
+        }
+
+        // Le programme que l'on débogue (debugrun.h) : de même.
+        if (startsWith(path, "/api/debug/")) {
+            res.body = debugApi(req, path.substr(11)).dump();
             return;
         }
 
@@ -1277,6 +1380,15 @@ private:
             else
                 deleteInstrumentProfile(ws_.root(), body["id"].asString());
             out = instrumentCatalog(ws_.root());
+        } else if (get && path == "/api/snippets") {
+            // Les extraits de code de l'utilisateur, et ce que retiennent les champs d'un en-tête de fichier.
+            out = snippetStore();
+        } else if (post && startsWith(path, "/api/snippets/")) {
+            if (path == "/api/snippets/save") saveSnippet(body["snippet"], body["was"].asString());
+            else if (path == "/api/snippets/delete") deleteSnippet(body["name"].asString());
+            else if (path == "/api/snippets/values") keepSnippetValues(body["values"]);
+            else fail(404, "route inconnue : " + path);
+            out = snippetStore();
         } else if (get && path == "/api/blocks") {
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);
@@ -1313,8 +1425,9 @@ private:
             out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
+            // kind : « cpp » ou « c » pour un projet purement textuel, qui peut produire autre chose qu'un programme (output).
             const std::string name = body["name"].asString();
-            if (!ws_.createProject(name, err) || !ws_.setActiveProject(name, err)) fail(400, err);
+            if (!ws_.createProject(name, err, body["kind"].asString(), body["output"].asString("exe")) || !ws_.setActiveProject(name, err)) fail(400, err);
         } else if (post && path == "/api/project/example") {
             const std::string example = body["example"].asString();
             const std::string name = body.has("name") ? body["name"].asString() : example;
@@ -1341,7 +1454,7 @@ private:
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();
             fs::path dir = ws_.root();
-            if (what == "project" || what == "dll" || what == "code" || what == "view") {
+            if (what == "project" || what == "bin" || what == "dll" || what == "code" || what == "view") {
                 const std::string name = body["project"].asString();
                 if (!ws_.hasProject(name)) fail(404, "Projet introuvable : « " + name + " ».");
                 dir = ws_.projectDir(name);
@@ -1350,6 +1463,9 @@ private:
                     std::error_code ec;
                     if (!ws_.load(name, p, err) || !p.hasView() || !fs::is_directory(p.view.dir, ec)) fail(404, "Le projet « " + name + " » n'a pas de vue web.");
                     dir = p.view.dir;
+                } else if (what == "bin") {   // ce que sa dernière compilation a produit ; rien encore : le projet
+                    std::error_code ec;
+                    if (fs::is_directory(dir / "build" / "bin", ec)) dir = dir / "build" / "bin";
                 } else if (what != "project") {   // le dossier de ses bibliothèques (0.49) ou de ses fichiers libres, créé au besoin
                     dir /= what == "dll" ? kDllDir : kCodeDir;
                     std::error_code ec;
@@ -1456,9 +1572,36 @@ private:
             const std::string text = body["text"].asString();
             if (!ws_.createCode(body["project"].asString(), body["name"].asString(), body.has("text") ? &text : nullptr, err)) fail(400, err);
         } else if (post && path == "/api/code/rename") {
-            if (!ws_.renameCode(body["project"].asString(), body["name"].asString(), body["newName"].asString(), err)) fail(400, err);
+            // Un fichier, ou un dossier (folder) ; un autre dossier dans le nouveau nom le déplace.
+            const std::string project = body["project"].asString(), name = body["name"].asString(), newName = body["newName"].asString();
+            if (!(body["folder"].asBool(false) ? ws_.renameCodeFolder(project, name, newName, err) : ws_.renameCode(project, name, newName, err))) fail(400, err);
         } else if (post && path == "/api/code/delete") {
-            if (!ws_.deleteCode(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+            const std::string project = body["project"].asString(), name = body["name"].asString();
+            if (!(body["folder"].asBool(false) ? ws_.deleteCodeFolder(project, name, err) : ws_.deleteCode(project, name, err))) fail(400, err);
+        } else if (post && path == "/api/code/folder") {
+            if (!ws_.createCodeFolder(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/code/exclude") {
+            if (!ws_.setExcluded(body["project"].asString(), body["name"].asString(), body["excluded"].asBool(true), err)) fail(400, err);
+        } else if (get && path == "/api/code/texts") {
+            // Le texte de chaque fichier du projet, pour y chercher et y trouver une définition. Ce que l'éditeur n'ouvrirait pas
+            // (trop long, pas en UTF-8) n'y est pas.
+            const std::string project = req.param("project");
+            Project p;
+            if (!ws_.load(project, p, err)) fail(404, err);
+            Json files = Json::array();
+            std::size_t total = 0;
+            for (const CodeFile& file : p.codeFiles) {
+                std::string text, digest, ignored;
+                if (total > kMaxTexts || !ws_.readCode(project, file.name, text, digest, ignored)) continue;
+                total += text.size();
+                Json fj = Json::object();
+                fj.set("name", file.name);
+                fj.set("text", text);
+                fj.set("digest", digest);
+                files.push(fj);
+            }
+            out.set("files", files);
+            out.set("complete", total <= kMaxTexts);
         } else if (post && path == "/api/class/accessor") {
             // Le getter ou le setter d'un attribut (0.43), créé d'un clic sur la carte de la classe.
             const std::string kind = body["kind"].asString();
@@ -1484,6 +1627,27 @@ private:
             if (!ws_.setStandard(body["project"].asString(), body["standard"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/project/output") {
             if (!ws_.setOutput(body["project"].asString(), body["type"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/project/options") {
+            // Une ou plusieurs options du projet (options.h) : { "build.debug.optimize": "g", "run.args": null }.
+            if (!ws_.setOptions(body["project"].asString(), body["set"], err)) fail(400, err);
+        } else if (get && path == "/api/project/options") {
+            // Où en est le projet, pour la page de ses options : ce qu'il produit, ce qu'« Exécuter » lancerait, ce qui manque à
+            // ses options et, si on les demande (« commands »), les lignes de commande d'un mode.
+            Project p;
+            if (!ws_.load(req.param("project"), p, err)) fail(404, err);
+            const bool debug = req.param("debug").empty() ? ws_.settings()["debug"].asBool(false) : req.param("debug") == "1";
+            out = optionsReport(p, debug, req.param("commands") == "1" ? &pickToolchain(std::string()) : nullptr);
+        } else if (post && path == "/api/project/clean") {
+            if (job_.running()) fail(409, "Une compilation ou une exécution est en cours : arrêtez-la d'abord.");
+            Project p;
+            if (!ws_.load(body["project"].asString(), p, err)) fail(404, err);
+            int removed = 0;
+            std::vector<std::string> kept;
+            if (!cleanProject(p, removed, kept, err)) fail(409, err);
+            Json names = Json::array();
+            for (const std::string& name : kept) names.push(Json(name));
+            out.set("removed", removed);
+            out.set("kept", names);
         } else if (post && path == "/api/project/export") {
             if (!ws_.setExported(body["project"].asString(), body["vi"].asString(), body["exported"].asBool(true), err)) fail(400, err);
         } else if (post && path == "/api/project/ihm") {
@@ -1632,9 +1796,18 @@ private:
                 out.set("diagnostics", analysis.toJson()["diagnostics"]);
             } else {
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
-                std::vector<std::string> args;
-                for (const Json& a : body["args"].items()) args.push_back(a.asString());
-                out.set("job", job_.start(build, toolchain, body["run"].asBool(false), args, nativePath(p.dir), body["force"].asBool(false)));
+                JobOrder order;
+                order.run = body["run"].asBool(false);
+                order.force = body["force"].asBool(false);
+                if (body["args"].isArray()) {
+                    order.args.emplace();
+                    for (const Json& a : body["args"].items()) order.args->push_back(a.asString());
+                }
+                order.env = debugEnv(p, build, order.run, body["pause"].asBool(false));
+                order.again = [p, debug](PreparedBuild& fresh, std::string& why) { return prepareAgain(p, debug, fresh, why); };
+                const int job = job_.start(build, toolchain, order);
+                if (!order.env.empty()) debug_.started(job);
+                out.set("job", job);
                 out.set("toolchain", toolchain.name);
             }
         } else if (post && path == "/api/face/run") {
@@ -1644,6 +1817,7 @@ private:
             if (job_.running()) fail(409, "Une compilation ou une exécution est déjà en cours.");
             Project p;
             if (!ws_.load(body["project"].asString(), p, err)) fail(404, err);
+            if (p.text) fail(400, "Un projet textuel n'a pas de VI : il s'exécute tout entier.");
             const std::string vi = body["vi"].asString();
             const ProjectAnalysis analysis = analyzeProject(p);
             const bool debug = body.has("debug") ? body["debug"].asBool() : ws_.settings()["debug"].asBool(false);
@@ -1670,7 +1844,14 @@ private:
                 if (body["dialogs"].asBool(false)) init.set("dialogs", Json(true));
                 if (!writeFile(dir / "init.json", init.dump(), &err)) fail(500, err);
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
-                const int job = job_.start(build, toolchain, true, {"--filaire-face=" + relative}, nativePath(p.dir), body["force"].asBool(false));
+                JobOrder order;
+                order.run = true;
+                order.force = body["force"].asBool(false);
+                order.args = std::vector<std::string>{"--filaire-face=" + relative};
+                order.env = debugEnv(p, build, true, body["pause"].asBool(false));
+                order.again = [p, debug, vi](PreparedBuild& fresh, std::string& why) { return prepareAgain(p, debug, fresh, why, vi); };
+                const int job = job_.start(build, toolchain, order);
+                if (!order.env.empty()) debug_.started(job);
                 {
                     std::lock_guard<std::mutex> faceLock(faceMu_);
                     face_ = FaceRun();
@@ -1700,6 +1881,61 @@ private:
         std::string token;
         for (int i = 0; i < 32; ++i) token.push_back(hex[gen() & 15]);
         return token;
+    }
+
+    // Un programme compilé avec « Débogage » se débogue sur ses diagrammes : ce qu'il doit trouver dans son environnement — ou
+    // celui de son programme cible, pour une bibliothèque. pause : il s'arrête au premier bloc. Rien pour un programme compilé
+    // sans, ou que l'on ne lance pas.
+    std::vector<std::pair<std::string, std::string>> debugEnv(const Project& p, const PreparedBuild& build, bool run, bool pause)
+    {
+        std::vector<std::pair<std::string, std::string>> env;
+        std::string err;
+        const bool launched = run && (build.request.output == "exe" || !build.options.program.empty());
+        if (launched && build.generated.debug && !debug_.prepare(p.name, p.dir, build.request.exeName, freshToken(), pause, env, err)) fail(500, err);
+        return env;
+    }
+
+    // Les demandes de l'éditeur à propos du programme qu'il débogue. L'état attend un changement, dix secondes au plus.
+    //     GET  /api/debug/marks?project=…                    ses points d'arrêt et ses sondes
+    //     POST /api/debug/marks { project, breaks, probes }  les mêmes, changés : gardés, et dits au programme
+    //     GET  /api/debug/state?since=…                      où il en est
+    //     POST /api/debug/do { what, thread }                continue, pause, into, over, out
+    //     POST /api/debug/value { vi, wire, thread, level }  la dernière valeur passée dans un fil
+    Json debugApi(const HttpRequest& req, const std::string& what)
+    {
+        const bool post = req.method == "POST";
+        if (!post && what == "state") {
+            const std::string since = req.param("since");
+            if (since.size() > 40 || since.find_first_not_of("0123456789.") != std::string::npos) fail(400, "« since » n'est pas un nombre");
+            const bool running = job_.running();
+            return debug_.state(since, job_.id(), running);
+        }
+        const Json body = post ? Json::parse(req.body.empty() ? "{}" : req.body) : Json::object();
+        // Un champ d'une demande au programme : une ligne de champs séparés par des tabulations.
+        const auto field = [&](const char* key) {
+            const std::string text = body[key].isNumber() ? std::to_string(body[key].asInt()) : body[key].asString();
+            if (text.find_first_of("\t\r\n") != std::string::npos) fail(400, std::string("« ") + key + " » n'est pas un nom");
+            return text;
+        };
+        if (what == "marks") {
+            const std::string project = post ? body["project"].asString() : req.param("project");
+            Json marks;
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                std::string err;
+                if (!ws_.hasProject(project)) fail(404, "Projet introuvable : « " + project + " ».");
+                if (post && !saveDebugMarks(ws_.projectDir(project), body, err)) fail(500, err);
+                marks = ws_.debugMarks(project);
+            }
+            if (post) debug_.marksChanged(project, marks, job_.id());
+            return marks;
+        }
+        if (post && what == "do") return debug_.ask("/do", field("what") + (body.has("thread") ? "\t" + field("thread") : std::string()), job_.id());
+        if (post && what == "value") {
+            const std::string where = body.has("thread") ? "\t" + field("thread") + "\t" + field("level") : std::string();
+            return debug_.ask("/value", field("vi") + "\t" + field("wire") + where, job_.id());
+        }
+        fail(404, "route inconnue : " + req.path);
     }
 
     // L'exécution d'un VI depuis sa face-avant (0.59) : la tâche qui le compile et le lance, le dossier de l'exécution, le
@@ -1822,6 +2058,7 @@ private:
     int port_ = 0;
     std::mutex mu_;
     JobRunner job_;
+    DebugRun debug_;                 // le programme que l'on débogue ; il a son verrou
     std::mutex faceMu_;              // l'exécution d'un VI depuis sa face-avant (0.59)
     FaceRun face_;
     std::mutex consoleMu_;           // la console des instruments (0.30) : une opération à la fois

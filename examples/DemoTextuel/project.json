@@ -1,0 +1,7 @@
+{
+  "format": 3,
+  "kind": "text",
+  "name": "DemoTextuel",
+  "type": "exe",
+  "description": "Un projet sans diagramme : du C++ et du C écrits à la main, rangés dans des dossiers, avec leur propre main(). Il lit des températures dans un fichier CSV, les résume et en dessine l'histogramme dans la console."
+}

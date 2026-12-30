@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <map>
@@ -913,6 +914,17 @@ struct PanelProps {
 };
 
 class ViGenerator {
+    // Ce que le débogage pose dans le corps (tap, weave), et un morceau du corps mis de côté avec ce qu'il y a posé (take, put).
+    struct Tap {
+        std::size_t at;       // le début d'une ligne du corps, ou sa fin
+        std::string indent;   // devant lui, s'il y est seul
+        std::string code;
+    };
+    struct Piece {
+        std::string text;
+        std::vector<Tap> taps;
+    };
+
 public:
     // instance (0.55) : l'analyse d'une instance d'un VI générique, à la place de celle du VI. panel : les variables
     // globales que l'IHM du programme montre, s'il en a une. props : ce que cette IHM montre, pour les nœuds « Propriétés ».
@@ -1012,7 +1024,7 @@ public:
             outputs = true;
             line(t.ident + " = " + unparenthesized(literal(t.def, t.type, t.base)) + ";");
         }
-        emitScope(va_.order, std::string());
+        emitScope(va_.order, std::string(), vi_.diagram);
         emitVariadicTail();
         if (returned) {
             gap();
@@ -1205,8 +1217,10 @@ public:
         // classe de base s'exécute d'abord, de lui-même, comme en C++.
         if (!va_.baseConstructor.empty()) {
             const ViInterface& bi = analysis_.vis.at(va_.baseConstructor).iface;
-            body_ = "    // Le constructeur de « " + commentText(project_.vis.at(va_.baseConstructor).cls) + " », sa classe de base, s'exécute d'abord.\n" +
-                    "    flt::" + bi.owner + "::fl_construire();\n" + (body_.empty() ? "" : "\n") + body_;
+            const std::string first = "    // Le constructeur de « " + commentText(project_.vis.at(va_.baseConstructor).cls) + " », sa classe de base, s'exécute d'abord.\n" +
+                                      "    flt::" + bi.owner + "::fl_construire();\n" + (body_.empty() ? "" : "\n");
+            body_ = first + body_;
+            for (Tap& t : taps_) t.at += first.size();
         }
         std::string functions, body = body_;
         if (!functions_.empty() && !pack) functions = "namespace {\n\n" + functions_ + "}  // namespace\n\n";
@@ -1217,7 +1231,8 @@ public:
                 inlined += (startsWith(l, kCodeHead + std::string(kCodePrefix)) ? "inline " + l : l) + "\n";
             if (!inlined.empty()) inlined.pop_back();
             functions = "namespace " + ns + " {\n\n" + inlined + "}  // namespace " + ns + "\n\n";
-            body = "    using namespace " + ns + ";   // les fonctions des nœuds de code\n" + body_;
+            lead_ = "    using namespace " + ns + ";   // les fonctions des nœuds de code\n";
+            body = lead_ + body_;
         }
         const std::string definition = signature(iface, true, body, vd_) + "\n{\n" + body + "}\n";
         // Macros du VI (0.25) : définies après les inclusions, si bien que les en-têtes ne les voient pas.
@@ -1793,8 +1808,204 @@ private:
             if (!read) marks.push_back(typeStart);
         }
         std::sort(marks.begin(), marks.end());
-        for (std::size_t k = marks.size(); k-- > 0;) body_.insert(marks[k], mark);
+        for (std::size_t k = marks.size(); k-- > 0;) {
+            body_.insert(marks[k], mark);
+            for (Tap& t : taps_)
+                if (t.at > marks[k]) t.at += mark.size();
+        }
     }
+
+    // Le corps se retouche par ces fonctions seulement : ce que le débogage y pose (taps_) suit son texte.
+
+    // Retire ce qui a été écrit depuis start.
+    void cut(std::size_t start)
+    {
+        body_.erase(start);
+        while (!taps_.empty() && taps_.back().at > start) taps_.pop_back();
+    }
+
+    // Remplace un morceau.
+    void swap(std::size_t start, std::size_t size, const std::string& text)
+    {
+        body_.replace(start, size, text);
+        std::vector<Tap> kept;
+        for (Tap& t : taps_) {
+            if (t.at > start && t.at < start + size) continue;
+            if (t.at > start) t.at = t.at - size + text.size();
+            kept.push_back(std::move(t));
+        }
+        taps_ = std::move(kept);
+    }
+
+    // Met de côté ce qui a été écrit depuis start, pour le remettre plus loin (put).
+    Piece take(std::size_t start)
+    {
+        Piece piece;
+        piece.text = body_.substr(start);
+        for (const Tap& t : taps_)
+            if (t.at > start) piece.taps.push_back({t.at - start, t.indent, t.code});
+        cut(start);
+        return piece;
+    }
+
+    void put(const Piece& piece)
+    {
+        for (const Tap& t : piece.taps) taps_.push_back({t.at + body_.size(), t.indent, t.code});
+        body_ += piece.text;
+    }
+
+    // --- Le débogage (docs/debogage.md) ---
+    // Avec « Débogage », le code d'un VI s'arrête où on le lui demande et garde la valeur de chaque fil (fl_debug.h). Ce qu'il
+    // porte pour cela n'est pas dans body_ : c'est une liste à part (taps_), avec l'endroit où cela va, que weave pose dans le
+    // fichier fini, au début de la ligne qui commence là. Le reste du générateur n'a pas à le connaître, le fichier a le même
+    // nombre de lignes avec et sans, et ses repères valent pour les deux.
+
+    void tap(const std::string& code) { taps_.push_back({body_.size(), std::string(static_cast<std::size_t>(depth_) * 4, ' '), code}); }
+
+    // Le rang d'un bloc, d'un fil, dans les listes que la fonction donne à fl::dbg::unit.
+    static std::string rankOf(std::vector<std::string>& list, std::map<std::string, std::size_t>& ranks, const std::string& name)
+    {
+        const auto placed = ranks.emplace(name, list.size());
+        if (placed.second) list.push_back(name);
+        return std::to_string(placed.first->second);
+    }
+    std::string tapNode(const std::string& id) { return rankOf(tapNodes_, tapNodeRanks_, id); }
+
+    // Les sorties d'un nœud d'où part un fil dans ce diagramme, dans l'ordre des fils.
+    const std::vector<std::string>& wiredFrom(const Diagram& d, const std::string& node)
+    {
+        const auto known = wired_.find(&d);
+        std::map<std::string, std::vector<std::string>>& from = known != wired_.end() ? known->second : wired_[&d];
+        if (known == wired_.end()) {
+            for (const Wire& w : d.wires) {
+                std::vector<std::string>& pins = from[w.from.node];
+                if (std::find(pins.begin(), pins.end(), w.from.pin) == pins.end()) pins.push_back(w.from.pin);
+            }
+        }
+        return from[node];
+    }
+
+    // La valeur d'un fil, là où son expression vient d'être connue.
+    void tapValue(const std::string& key)
+    {
+        const auto value = vars_.find(key);
+        if (value == vars_.end() || value->second.find('\n') != std::string::npos) return;
+        tap(tapFrames_.back() + ".out(" + rankOf(tapWires_, tapWireRanks_, key) + ", " + unparenthesized(value->second) + ");");
+    }
+
+    // À l'entrée d'un cadre : le pas à pas sait qu'on y est, et ce que la structure lui donne est gardé. Un tour de boucle a
+    // ses valeurs. Une tâche, un tour d'une boucle parallèle se déroulent dans un autre fil d'exécution, qui a son propre
+    // suivi : vrai, et le reste du cadre s'en sert.
+    bool tapEntry(const std::string& owner, const Diagram& d)
+    {
+        if (!debug_ || owner.empty()) return false;
+        const NodeInfo& info = va_.nodes.at(owner);
+        const std::string here = tapFrames_.back();
+        const std::string id = cppIdent(owner, "n");
+        const bool loop = info.kind == NodeKind::While || info.kind == NodeKind::For || info.kind == NodeKind::Timed;
+        const bool apart = info.kind == NodeKind::Task || (info.kind == NodeKind::For && isParallel(*info.node));
+        if (apart) {
+            tapFrames_.push_back(here + "_" + id);
+            const std::string name = taskName(*info.node);
+            const std::string named = info.kind != NodeKind::Task ? "" : name.empty() ? ", nullptr" : ", " + cppStringLiteral(name);
+            tap("fl::dbg::Frame " + tapFrames_.back() + "(" + here + ", " + tapNode(owner) + named + ");");
+        } else if (loop) {
+            tap("fl::dbg::Turn fl_in_" + id + "(" + here + ", " + tapNode(owner) + ");");
+        } else {
+            tap("fl::dbg::Scope fl_in_" + id + "(" + here + ");");
+        }
+        for (const std::string& pin : wiredFrom(d, owner)) tapValue(owner + ":" + pin);
+        return apart;
+    }
+
+    // Avant un nœud : le programme peut s'y arrêter. Une constante n'est pas un pas : elle n'a pas de code. Une lecture de
+    // variable non plus, mais on peut y poser un point d'arrêt.
+    void tapBefore(const NodeInfo& info)
+    {
+        if (!debug_ || info.kind == NodeKind::Invalid || info.kind == NodeKind::Comment) return;
+        const bool silent = info.kind == NodeKind::VarRead || info.kind == NodeKind::CallSite || info.kind == NodeKind::ArgText || info.kind == NodeKind::ArgCount ||
+                            info.node->type == kNodeSelf;
+        if (info.kind == NodeKind::Block && info.block && (info.block->isInline || info.block->isConstant)) return;
+        tap(tapFrames_.back() + (silent ? ".pass(" : ".at(") + tapNode(info.node->id) + ");");
+    }
+
+    // Après lui : ce qui part dans ses fils.
+    void tapAfter(const std::string& id)
+    {
+        const auto where = frameOf_.find(id);
+        if (!debug_ || where == frameOf_.end()) return;
+        for (const std::string& pin : wiredFrom(*where->second, id)) tapValue(id + "." + pin);
+    }
+
+    // Avant ce qui attend une structure, ou relance l'erreur qu'elle a attrapée : une erreur qui sort de là est la sienne (relay).
+    // Au début de ce qui l'attrape : d'où elle part est retenu (caught).
+    void tapError(const char* what, const std::string& id)
+    {
+        if (debug_) tap(tapFrames_.back() + "." + what + "(" + tapNode(id) + ");");
+    }
+
+    // Le débogage nomme-t-il cet identifiant, depuis ce point du corps ?
+    bool tapped(std::size_t from, const std::string& ident) const
+    {
+        for (const Tap& t : taps_)
+            if (t.at >= from && namedInCode(t.code, ident)) return true;
+        return false;
+    }
+
+public:
+    // À dire avant writeBody.
+    void setDebug(bool on) { debug_ = on; }
+
+    // Pose dans le fichier fini, celui qui porte le corps de ce VI, ce que le débogage y ajoute. limit : où chercher, au plus
+    // loin ; il recule, pour un fichier qui a plusieurs corps (les instances d'un VI générique, de la dernière à la première).
+    void weave(std::string& content, std::size_t& limit) const
+    {
+        if (taps_.empty()) return;   // un VI sans rien à suivre
+        const std::string plain = "{\n" + lead_ + body_ + "}\n";
+        const std::size_t found = content.rfind(plain, limit);
+        if (found == std::string::npos) return;
+        const auto listed = [](const std::vector<std::string>& names) {
+            std::vector<std::string> quoted;
+            for (const std::string& name : names) quoted.push_back(cppStringLiteral(name));
+            return "{" + join(quoted, ", ") + "}";
+        };
+        std::string waiting = "static fl::dbg::Unit& fl_unit = fl::dbg::unit(" + cppStringLiteral(project_.name) + ", " + cppStringLiteral(vi_.name) + ", " +
+                              listed(tapNodes_) + ", " + listed(tapWires_) + "); fl::dbg::Frame fl_dbg(fl_unit);";
+        std::string woven = "{\n";
+        std::size_t next = 0;   // la prochaine de taps_
+        const std::string text = lead_ + body_;
+        for (std::size_t at = 0; at < text.size();) {
+            const std::size_t end = text.find('\n', at);
+            std::string indent = "    ";
+            for (; next < taps_.size() && taps_[next].at + lead_.size() <= at; ++next) {
+                indent = taps_[next].indent;
+                waiting += (waiting.empty() ? "" : " ") + taps_[next].code;
+            }
+            const std::string line = text.substr(at, end - at);
+            const std::size_t first = line.find_first_not_of(' ');
+            if (waiting.empty()) woven += line;
+            else if (first == std::string::npos) woven += indent + waiting;
+            else woven += line.substr(0, first) + waiting + " " + line.substr(first);
+            woven += '\n';
+            waiting.clear();
+            at = end + 1;
+        }
+        for (; next < taps_.size(); ++next) waiting += (waiting.empty() ? "" : " ") + taps_[next].code;
+        woven += waiting.empty() ? std::string("}\n") : "    " + waiting + " }\n";
+        content.replace(found, plain.size(), woven);
+        limit = found == 0 ? 0 : found - 1;
+        includeDebug(content);
+    }
+
+    // fl_debug.h, avant tout le reste d'un fichier généré : à la place de la seconde ligne de son titre, qui le suit.
+    static void includeDebug(std::string& content)
+    {
+        const std::string line = "#include \"fl_debug.h\"";
+        const std::size_t second = content.find('\n') + 1;
+        if (content.compare(second, line.size(), line) != 0) content.insert(second, line + "   ");
+    }
+
+private:
 
     // --- Variables ---
 
@@ -2001,20 +2212,24 @@ private:
     // Une tâche (0.29) y part à son rang ; elle est attendue juste avant le premier nœud qui lit l'une de
     // ses sorties, et au plus tard à la fin du diagramme, avant ce que la structure propriétaire fait de
     // ses tunnels de sortie et de ses registres.
-    void emitScope(const std::vector<std::string>& order, const std::string& owner)
+    void emitScope(const std::vector<std::string>& order, const std::string& owner, const Diagram& d)
     {
         const std::string outer = owner_;
         owner_ = owner;
         pendingTasks_.emplace_back();
+        const bool apart = tapEntry(owner, d);
         for (const std::string& id : order) {
             const NodeInfo& info = va_.nodes.at(id);
             std::set<std::string> needed;
             for (const auto& in : info.in)
                 if (in.second.connected) needed.insert(in.second.source.node);
             joinTasks(needed);
+            tapBefore(info);
             emitNode(info);
+            if (info.kind != NodeKind::Task) tapAfter(id);   // ce que donne une tâche n'est là qu'une fois qu'on l'a attendue
         }
         joinTasks(std::set<std::string>(), true);
+        if (apart) tapFrames_.pop_back();
         pendingTasks_.pop_back();
         owner_ = outer;
     }
@@ -2031,7 +2246,9 @@ private:
             }
             if (first) gap();
             first = false;
+            tapError("relay", it->first);
             line(it->second + ".join();   // attend la fin de la tâche [" + it->first + "], et relance son erreur");
+            tapAfter(it->first);
             it = pending.erase(it);
         }
     }
@@ -3468,7 +3685,7 @@ private:
                 fresh_ = true;
                 elseEnd = body_.size();
             }
-            emitScope(info.frameOrder[f], n.id);
+            emitScope(info.frameOrder[f], n.id, n.frames[f]);
 
             // Fin du cadre : ses lectures se font avec la structure comme propriétaire.
             const std::string outerOwner = owner_;
@@ -3487,10 +3704,10 @@ private:
             // Un cas qui ne fait rien ne s'écrit pas : pas de « else » vide, et « if (!condition) »
             // quand seul le cas Faux fait quelque chose.
             if (body_.size() == elseEnd) {
-                body_.erase(elseStart);
+                cut(elseStart);
             } else if (elseStart == ifEnd) {
                 const std::string indent(static_cast<std::size_t>(depth_ - 1) * 4, ' ');
-                body_.replace(ifStart, elseEnd - ifStart, indent + "if (" + negated(selector) + ") {\n");
+                swap(ifStart, elseEnd - ifStart, indent + "if (" + negated(selector) + ") {\n");
             }
         }
         close("}");
@@ -3588,6 +3805,7 @@ private:
         vars_[inner(kPinIndex)] = index;
         const std::string name = cppStringLiteral("un tour de la boucle For " + n.id + " du " + placeName());
         const std::string head = "flrt::parallel_for(" + count + ", " + std::to_string(parallelWorkers(n)) + ", " + name + ", [&](const int32_t";
+        tapError("relay", n.id);
         const std::size_t openAt = body_.size();
         open(head + " " + index + ") {");
         const std::size_t inside = body_.size();
@@ -3599,7 +3817,7 @@ private:
             line("const " + cppType(info.innerOut.at(x.tunnel->id)) + " " + var + " = flrt::at(" + x.array + ", " + index + ");");
             vars_[inner(x.tunnel->id)] = var;
         }
-        emitScope(info.frameOrder[0], n.id);
+        emitScope(info.frameOrder[0], n.id, n.frames[0]);
 
         // Fin du tour : ses lectures se font avec la structure comme propriétaire.
         const std::string outerOwner = owner_;
@@ -3613,9 +3831,9 @@ private:
         }
         owner_ = outerOwner;
         // Un tour qui ne lit pas son numéro : le paramètre reste sans nom, pour ne pas en être un inutilisé.
-        if (!namedInCode(body_.substr(inside), index)) {
+        if (!namedInCode(body_.substr(inside), index) && !tapped(inside, index)) {
             const std::string indent(static_cast<std::size_t>(depth_ - 1) * 4, ' ');
-            body_.replace(openAt, inside - openAt, indent + head + ") {\n");
+            swap(openAt, inside - openAt, indent + head + ") {\n");
         }
         close("});");
         for (const Output& out : outputs)
@@ -3773,7 +3991,7 @@ private:
     void emitFrame(const NodeInfo& info, std::size_t f, const std::vector<Register>& outputs)
     {
         const Node& n = *info.node;
-        emitScope(info.frameOrder[f], n.id);
+        emitScope(info.frameOrder[f], n.id, n.frames[f]);
         const std::string outerOwner = owner_;
         owner_ = n.id;
         const std::map<std::string, InputInfo>& sinks = info.innerIn[f];
@@ -3823,10 +4041,9 @@ private:
         const std::size_t lastAt = body_.size();
         const bool lastFresh = fresh_;
         emitBlockFrame(info, kTryFinally, outputs, "dans tous les cas");
-        const std::string last = body_.substr(lastAt);
-        body_.erase(lastAt);
+        const Piece last = take(lastAt);
         fresh_ = lastFresh;
-        const bool always = !last.empty();
+        const bool always = !last.text.empty();
 
         const std::size_t guardAt = body_.size();
         const bool guardFresh = fresh_;
@@ -3841,14 +4058,14 @@ private:
         emitFrame(info, kTryBody, outputs);
         if (body_.size() == inside) {
             // Rien à essayer : aucune erreur ne peut être levée ici. Reste ce qui se fait dans tous les cas.
-            body_.erase(guardAt);
+            cut(guardAt);
             depth_ = depth;
             fresh_ = guardFresh;
             if (always) {
-                body_ += last;
+                put(last);
                 fresh_ = false;
             } else if (body_.size() == before) {
-                body_.erase(start);
+                cut(start);
                 fresh_ = wasFresh;
             }
             return;
@@ -3859,6 +4076,7 @@ private:
             ++depth_;
             fresh_ = true;
             const std::size_t handler = body_.size();
+            tapError("caught", n.id);
             if (info.innerUsed.count(kPinErrorCode) || info.innerUsed.count(kPinErrorMessage)) {
                 const std::string caught = newVar("erreur_" + n.id);
                 line("const flrt::Error " + caught + " = flrt::current_error();");
@@ -3874,6 +4092,7 @@ private:
                 const std::string value = valueOf(again->second.source);
                 owner_ = outerOwner;
                 if (value != "false" && body_.size() != handler) gap();
+                if (value != "false") tapError("relay", n.id);
                 if (value == "true") line("throw;");
                 else if (value != "false") line("if (" + value + ") throw;");
             }
@@ -3884,10 +4103,12 @@ private:
             close("} catch (...) {");
             ++depth_;
             fresh_ = true;
+            tapError("caught", n.id);
             line(pending + " = std::current_exception();");
             close("}");
-            body_ += last;
+            put(last);
             fresh_ = false;
+            tapError("relay", n.id);
             line("if (" + pending + ") std::rethrow_exception(" + pending + ");");
         } else if (!info.catches) {
             close("}");
@@ -3904,7 +4125,7 @@ private:
         const std::size_t inside = body_.size();
         emitFrame(info, f, outputs);
         if (body_.size() == inside) {
-            body_.erase(start);
+            cut(start);
             --depth_;
             fresh_ = wasFresh;
             return false;
@@ -3933,7 +4154,7 @@ private:
         }
         for (std::size_t f = 0; f < n.frames.size(); ++f) emitBlockFrame(info, f, outputs, "cadre " + std::to_string(f + 1));
         if (body_.size() == before) {   // des cadres vides : la séquence ne laisse aucune trace
-            body_.erase(start);
+            cut(start);
             fresh_ = wasFresh;
         }
     }
@@ -3988,7 +4209,7 @@ private:
         const std::size_t inside = body_.size();
         emitFrame(info, 0, outputs);
         if (body_.size() == inside) {   // une tâche vide ne part pas
-            body_.erase(start);
+            cut(start);
             --depth_;
             fresh_ = wasFresh;
             return;
@@ -4036,7 +4257,7 @@ private:
         const std::size_t inside = body_.size();
         emitFrame(info, 0, outputs);
         if (body_.size() == inside) {   // une section vide ne prend pas le verrou
-            body_.erase(start);
+            cut(start);
             --depth_;
             fresh_ = wasFresh;
             return;
@@ -4093,7 +4314,7 @@ private:
         line(title);
         const std::vector<Register> outputs = declareOutputs(info);
         if (!emitBlockFrame(info, f, outputs, "spécialisation") && outputs.empty()) {
-            body_.erase(titleAt);
+            cut(titleAt);
             line(title + ", rien à exécuter");
         }
     }
@@ -4112,7 +4333,7 @@ private:
             const std::vector<Register> outputs = declareOutputs(info);
             if (!emitBlockFrame(info, f, outputs, f == 0 ? "actif" : "inactif") && outputs.empty()) {
                 // Rien à exécuter : c'est du code désactivé, et le C++ le dit.
-                body_.erase(titleAt);
+                cut(titleAt);
                 line(title + (f == 0 ? "rien à exécuter" : "code désactivé"));
             }
             return;
@@ -4150,20 +4371,21 @@ private:
             const std::size_t start = body_.size();
             const bool wasFresh = fresh_;
             emitBlockFrame(info, f, outputs, note);
-            const std::string text = body_.substr(start);
-            body_.erase(start);
+            const Piece piece = take(start);
             fresh_ = wasFresh;
-            return text;
+            return piece;
         };
-        const std::string active = capture(0, "actif");
-        const std::string inactive = capture(1, "inactif");
-        if (active.empty() && inactive.empty()) return;
+        const Piece active = capture(0, "actif");
+        const Piece inactive = capture(1, "inactif");
+        if (active.text.empty() && inactive.text.empty()) return;
         // Selon le mode Débogage, les directives de toujours ; selon une condition, #ifdef X, #ifndef X ou #if.
         const std::string open = state == kDisableMacro ? conditionDirective(condition, false) : std::string("#if defined(FL_DEBUG)");
         const std::string openNot = state == kDisableMacro ? conditionDirective(condition, true) : std::string("#if !defined(FL_DEBUG)");
-        if (!active.empty() && !inactive.empty()) body_ += open + "\n" + active + "#else\n" + inactive + "#endif\n";
-        else if (!active.empty()) body_ += open + "\n" + active + "#endif\n";
-        else body_ += openNot + "\n" + inactive + "#endif\n";
+        body_ += (active.text.empty() ? openNot : open) + "\n";
+        put(active);
+        if (!active.text.empty() && !inactive.text.empty()) body_ += "#else\n";
+        put(inactive);
+        body_ += "#endif\n";
         fresh_ = false;
     }
 
@@ -4310,7 +4532,7 @@ private:
             emitFrame(info, k, outputs);
             if (body_.size() == declared) {
                 // Rien à exécuter : une ligne, qui dit quand même ce que le cadre attend.
-                body_.erase(start);
+                cut(start);
                 --depth_;
                 fresh_ = wasFresh;
                 line("case " + std::to_string(k) + ": break;   // " + labels[k] + " : rien à faire");
@@ -4401,7 +4623,7 @@ private:
         fresh_ = true;
         const std::size_t elseEnd = body_.size();
         emitFrame(info, fallback, outputs);
-        if (body_.size() == elseEnd) body_.erase(elseStart);
+        if (body_.size() == elseEnd) cut(elseStart);
         close("}");
     }
 
@@ -4456,6 +4678,14 @@ private:
     bool dicts_ = false;                        // le projet emploie des dictionnaires : FLRT_DICT (0.56)
     bool tasks_ = false;                        // le projet a des tâches : FLRT_TASKS (0.29)
     bool stops_ = false;                        // le projet a des jetons d'arrêt : les boucles s'en enquièrent (0.33)
+    // Le débogage (tap, weave) : ce qu'il pose, dans l'ordre du corps ; les blocs et les fils du VI, dans l'ordre où il les nomme.
+    bool debug_ = false;
+    std::vector<Tap> taps_;
+    std::vector<std::string> tapNodes_, tapWires_;
+    std::map<std::string, std::size_t> tapNodeRanks_, tapWireRanks_;
+    std::vector<std::string> tapFrames_{"fl_dbg"};   // le suivi de chaque fil d'exécution, du VI au corps le plus profond
+    std::map<const Diagram*, std::map<std::string, std::vector<std::string>>> wired_;   // voir wiredFrom
+    std::string lead_;                          // ce que l'assemblage met devant le corps (un modèle variadique)
     // Tâches parties dans chaque diagramme en cours d'émission, du VI au cadre le plus profond, et pas
     // encore attendues : leur nœud, et le nom de leur flrt::Task.
     std::vector<std::vector<std::pair<std::string, std::string>>> pendingTasks_;
@@ -4503,6 +4733,107 @@ std::string argReader(Type t)
     return t.rank == 1 ? name + "_array" : name;
 }
 
+// Un texte des options du projet, pour CMakeLists.txt : ses variables d'environnement s'y écrivent $ENV{NOM}.
+std::string cmakeText(const std::string& text)
+{
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool dollar = text.compare(i, 2, "${") == 0;
+        const std::size_t from = i + (dollar ? 2 : 1);
+        const std::size_t to = dollar || text[i] == '%' ? text.find(dollar ? '}' : '%', from) : std::string::npos;
+        if (to != std::string::npos && isPlainIdent(text.substr(from, to - from))) {
+            out += "$ENV{" + text.substr(from, to - from) + "}";
+            i = to;
+        } else {
+            if (text[i] == '"' || text[i] == '\\') out += '\\';
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+// Un chemin des options du projet : entier, ou depuis son dossier, à deux pas de build/gen.
+std::string cmakePath(const std::string& text)
+{
+    const bool whole = !text.empty() && (text.find_first_of("/\\%$") == 0 || (text.size() > 1 && text[1] == ':'));
+    return (whole ? "" : "${CMAKE_CURRENT_SOURCE_DIR}/../../") + cmakeText(replaceAll(text, "\\", "/"));
+}
+
+// Les choix d'un mode, en options de g++ et de clang++, ou de MSVC (toolchain.cpp fait de même).
+std::string cmakeFlags(const CompileOptions& o, bool msvc)
+{
+    std::vector<std::string> flags;
+    const auto add = [&](const char* gnu, const char* cl) { flags.push_back(msvc ? cl : gnu); };
+    if (o.warnings == "none") add("-w", "/w");
+    if (o.warnings == "all") add("-Wall", "/W3");
+    if (o.warnings == "extra") add("-Wall;-Wextra", "/W4");
+    if (o.warnings == "strict") add("-Wall;-Wextra;-Wpedantic;-Wshadow", "/W4;/permissive-");
+    if (o.werror.value_or(false)) add("-Werror", "/WX");
+    if (o.optimize == "fast") add("-O3;-ffast-math", "/fp:fast");
+    else if (!o.optimize.empty() && !msvc) flags.push_back("-O" + o.optimize);   // MSVC : CMake a déjà les siennes
+    if (!o.symbols.empty() && !msvc) flags.push_back(o.symbols == "none" ? "-g0" : o.symbols == "full" ? "-g3" : "-g");
+    return join(flags, ";");
+}
+
+// Les options du projet (options.h), pour qui compile sans Filaire : les mêmes drapeaux, dossiers et bibliothèques, et
+// l'icône. Ce qui ne vaut que pour un mode est sous $<CONFIG:Debug>. Vide pour un projet qui n'en a pas.
+std::string cmakeOptions(const Project& project, const GeneratedProject& gen)
+{
+    const ProjectOptions& o = project.options;
+    const std::string target = "(" + gen.exeName + " PRIVATE";
+    const std::string onlyDebug = "$<CONFIG:Debug>", onlyRelease = "$<NOT:$<CONFIG:Debug>>";
+    std::string s;
+    using List = std::vector<std::string> CompileOptions::*;
+    using Write = std::function<std::string(const std::string&)>;
+    const auto same = [](const std::string& value) { return value; };
+    // Une commande de CMake et ses valeurs : celles des deux modes, puis celles d'un seul.
+    const auto command = [&](const char* name, List list, const Write& write, const Write& around) {
+        std::string values;
+        for (const auto& mode : {std::make_pair(&o.both, std::string()), std::make_pair(&o.debug, onlyDebug), std::make_pair(&o.release, onlyRelease)})
+            for (const std::string& text : mode.first->*list) {
+                const std::string value = around(write(text));
+                values += " \"" + (mode.second.empty() ? value : "$<" + mode.second + ":" + value + ">") + "\"";
+            }
+        if (!values.empty()) s += name + target + values + ")\n";
+    };
+    const auto line = [](const std::string& text) {
+        std::vector<std::string> args;
+        for (const std::string& a : splitArguments(text)) args.push_back(cmakeText(a));
+        return join(args, ";");
+    };
+    const auto language = [](const char* name) { return [name](const std::string& value) { return "$<$<COMPILE_LANGUAGE:" + std::string(name) + ">:" + value + ">"; }; };
+
+    for (const bool msvc : {true, false}) {
+        const std::string debug = cmakeFlags(o.forMode(true), msvc), release = cmakeFlags(o.forMode(false), msvc);
+        if (debug.empty() && release.empty()) continue;
+        s += msvc ? "if(MSVC)\n" : "if(NOT MSVC)\n";
+        if (debug == release) s += "  target_compile_options" + target + " \"" + debug + "\")\n";
+        if (debug != release && !debug.empty()) s += "  target_compile_options" + target + " \"$<" + onlyDebug + ":" + debug + ">\")\n";
+        if (debug != release && !release.empty()) s += "  target_compile_options" + target + " \"$<" + onlyRelease + ":" + release + ">\")\n";
+        s += "endif()\n";
+    }
+    command("target_compile_definitions", &CompileOptions::defines, cmakeText, same);
+    command("target_include_directories", &CompileOptions::includes, cmakePath, same);
+    command("target_compile_options", &CompileOptions::flags, line, same);
+    command("target_compile_options", &CompileOptions::cflags, line, language("C"));
+    command("target_compile_options", &CompileOptions::cxxflags, line, language("CXX"));
+    if (gen.output != "lib") {
+        command("target_link_directories", &CompileOptions::libdirs, cmakePath, same);
+        command("target_link_libraries", &CompileOptions::libs, [](const std::string& lib) { return lib.find_first_of("/\\") == std::string::npos ? cmakeText(lib) : cmakePath(lib); }, same);
+        command("target_link_options", &CompileOptions::ldflags, line, same);
+        if (hasResources(o)) s += "if(WIN32)\n  target_sources" + target + " ressources.rc)\nendif()\n";
+    }
+    for (const std::string& file : o.files)
+        s += "file(GLOB FILAIRE_COPIES \"" + cmakePath(file) + "\")\nfile(COPY ${FILAIRE_COPIES} DESTINATION \"${CMAKE_CURRENT_BINARY_DIR}\")\n";
+    if (!o.copy.empty())
+        s += "add_custom_command(TARGET " + gen.exeName + " POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory \"" + cmakePath(o.copy) + "\"\n" +
+             "  COMMAND ${CMAKE_COMMAND} -E copy_if_different \"$<TARGET_FILE:" + gen.exeName + ">\" \"" + cmakePath(o.copy) + "\")\n";
+    for (const auto& steps : {std::make_pair(&o.before, "avant"), std::make_pair(&o.after, "après")})
+        for (const std::string& step : *steps.first)
+            if (step[0] != '#') s += "# À lancer " + std::string(steps.second) + " la compilation, dans le dossier du projet : " + step + "\n";
+    return s.empty() ? s : "# Les options du projet (project.json, « build »).\n" + s;
+}
+
 std::string cmakeLists(const Project& project, const GeneratedProject& gen)
 {
     bool hasC = false;
@@ -4514,16 +4845,19 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += "# Généré par Filaire " + std::string(kVersion) + " — projet « " + project.name + " ».\n";
     s += "# Permet de compiler le code généré sans l'outil :\n";
     s += "#   cmake -S . -B out && cmake --build out\n";
-    // La norme du projet (0.28) : le C++20 demande CMake 3.12 ; MSVC, son préprocesseur conforme pour les
-    // macros variadiques, comme la compilation par Filaire (toolchain.cpp).
-    const bool cxx20 = project.standard == "c++20";
-    bool variadic = cxx20;
+    // La norme du projet (0.28) : le C++20 demande CMake 3.12, le C++23 et les options du projet davantage ; MSVC, son
+    // préprocesseur conforme pour les macros variadiques, comme la compilation par Filaire (toolchain.cpp).
+    const int year = standardYear(project.standard);
+    const std::string options = cmakeOptions(project, gen);
+    bool variadic = year >= 20;
     for (const Macro& m : project.macros) variadic = variadic || m.variadic();
     for (const auto& kv : project.vis)
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
-    s += std::string("cmake_minimum_required(VERSION ") + (cxx20 ? "3.12" : "3.10") + ")\n";
+    const bool cstandard = hasC && project.options.cstandard != "c11";
+    s += std::string("cmake_minimum_required(VERSION ") + (cstandard ? "3.21" : year >= 23 ? "3.20" : !options.empty() ? "3.13" : year >= 20 ? "3.12" : "3.10") + ")\n";
     s += "project(" + gen.exeName + " LANGUAGES " + (hasC ? "C CXX" : "CXX") + ")\n\n";
-    s += std::string("set(CMAKE_CXX_STANDARD ") + (cxx20 ? "20" : "17") + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
+    s += "set(CMAKE_CXX_STANDARD " + std::to_string(year) + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
+    if (cstandard) s += "set(CMAKE_C_STANDARD " + (project.options.cstandard == "c89" ? "90" : project.options.cstandard.substr(1)) + ")\n";
     // -fwrapv (0.39) : un entier signé qui déborde reboucle, comme la compilation par Filaire le demande (toolchain.cpp).
     s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nelse()\n  add_compile_options(-fwrapv)\nendif()\n\n";
     // Une bibliothèque : CMake nomme lui-même ses fichiers ; sous Windows, la DLL prend le nom que lui donne Filaire, sans « lib ».
@@ -4533,12 +4867,13 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
     for (const CodeFile& f : project.codeFiles)
-        if (f.kind != CodeKind::Header) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
+        if (f.compiled()) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
     s += ")\n";
     s += "target_include_directories(" + gen.exeName + " PRIVATE .";
     if (project.hasUserBlocksDir) s += " ../../blocs";
-    if (!project.codeFiles.empty()) s += " ../../" + std::string(kCodeDir);
-    s += ")\n";
+    if (!project.codeFiles.empty())
+        for (const std::string& folder : codeIncludeDirs(project.codeFiles)) s += " \"../../" + std::string(kCodeDir) + (folder.empty() ? "" : "/" + folder) + "\"";
+    s += ")\n" + options;
     if (gen.output != "exe") {
         s += "set_target_properties(" + gen.exeName + " PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)\n";
         s += "if(WIN32)\n  set_target_properties(" + gen.exeName + " PROPERTIES PREFIX \"\")\nendif()\n";
@@ -4547,17 +4882,19 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
     const bool desktop = !gen.desktop.empty();
-    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || desktop) {
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || gen.debug || desktop) {
         // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
         // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
         // les boîtes de dialogue (0.61), celui du serveur de la fenêtre ; une fenêtre de bureau garde le premier fil, et le
-        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre.
+        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre. Le
+        // débogage a un serveur local, lui aussi.
         s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
              : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
              : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
              : desktop          ? "# La fenêtre de bureau garde le premier fil : le diagramme s'exécute dans le sien.\n"
              : gen.panel        ? "# La fenêtre du programme est servie par un fil à elle.\n"
-                                : "# Les structures d'événements attendent sous un verrou.\n";
+             : gen.events       ? "# Les structures d'événements attendent sous un verrou.\n"
+                                : "# Le débogage sur les diagrammes : un serveur local, dans un fil à lui.\n";
         s += "find_package(Threads REQUIRED)\n";
         s += "target_link_libraries(" + gen.exeName + " PRIVATE Threads::Threads)\n";
     }
@@ -4567,10 +4904,14 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         s += "# La face-avant : sa fenêtre cherche Edge ou Chrome dans le registre, et sait ouvrir le navigateur par défaut.\n";
         s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE user32 advapi32 shell32)\nendif()\n";
     }
-    if (gen.window) {
+    if (gen.window && project.options.window.value_or(true)) {
         // L'IHM (0.61) : sous Windows, un programme sans console. Avec MSVC, main.cpp demande lui-même son point d'entrée.
         s += "# L'IHM : la face-avant du VI principal dans la fenêtre du programme, sans console sous Windows.\n";
         s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+    } else if (project.options.window.value_or(false) && gen.output == "exe") {
+        s += "# Le projet le veut sans console sous Windows.\n";
+        s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+        s += "if(MSVC)\n  target_link_options(" + gen.exeName + " PRIVATE /ENTRY:mainCRTStartup)\nendif()\n";
     }
     if (desktop) {
         // La fenêtre de bureau : Dear ImGui se compile avec le programme, SDL3 se lie. Les deux sont dans le dossier « tiers »
@@ -4647,6 +4988,11 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         // Le son (0.52) : WASAPI, par COM, que sound_transport.cpp charge lui-même sous Windows ; ailleurs, ALSA chargée à
         // la demande (dlopen).
         s += "# Le son : WASAPI sous Windows, ALSA chargée à la demande ailleurs.\n";
+        s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+    }
+    if (gen.debug) {
+        // Le débogage (debug_transport.cpp) reste en mémoire jusqu'à la fin du programme : dladdr et dlopen (libdl).
+        s += "# Le débogage sur les diagrammes : une bibliothèque qui le porte reste chargée.\n";
         s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
     }
     if (gen.dll) {
@@ -4829,6 +5175,26 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
 // (« flt::Mesure m{}; ») et se lit membre par membre, comme on l'écrirait à la main. « == » compare ses
 // champs un à un ; to_string en donne le texte, « {valeur: 1.5, unité: "V"} », que le runtime trouve pour
 // « Afficher » et pour le texte d'un tableau de clusters.
+// Ce que le débogage montre d'un cluster : ses champs, par leur identifiant (fl_show, que fl_debug.h appelle). À la fin des
+// deux fichiers des types : leurs lignes ne bougent pas.
+static void showTypes(const ProjectAnalysis& analysis, std::vector<GeneratedFile>& files)
+{
+    std::string h, c;
+    for (const TypeInfo& t : analysis.types) {
+        if (t.isClass || t.isEnum) continue;
+        h += "void fl_show(fl::dbg::Writer& w, const " + t.ident + "& v);\n";
+        c += "\nvoid fl_show(fl::dbg::Writer& w, const " + t.ident + "&" + (t.fields.empty() ? "" : " v") + ")\n{\n    w.beginObject(" + std::to_string(t.fields.size()) + ");\n";
+        for (const FieldInfo& f : t.fields) c += "    w.key(" + cppStringLiteral(f.id) + ", " + std::to_string(f.id.size()) + ");\n    fl::dbg::show(w, v." + f.ident + ");\n";
+        c += "    w.endObject();\n}\n";
+    }
+    if (h.empty()) return;
+    for (GeneratedFile& f : files) {
+        const std::string& more = f.name == "fl_types.h" ? h : c;
+        f.content += "\n// Le débogage : ce que montre un fil d'un type du projet (fl_debug.h).\nnamespace flt {\n" + more + "\n}  // namespace flt\n";
+        ViGenerator::includeDebug(f.content);
+    }
+}
+
 std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAnalysis& analysis)
 {
     bool complexes = false, matrices = false, classes = false, images = false, sounds = false, dicts = false;
@@ -5100,16 +5466,21 @@ SourcePlace locate(const GeneratedProject& generated, const std::string& file, i
     return place;
 }
 
-std::string executableName(const Project& project)
+std::string projectIdent(const Project& project)
 {
     const std::string id = asciiIdent(project.name);
     return id.empty() ? std::string("programme") : id;
 }
 
+std::string executableName(const Project& project)
+{
+    return project.options.name.empty() ? projectIdent(project) : project.options.name;
+}
+
 // Un VI générique (0.55) : le corps de chaque instance que le programme exécute, T écrit « T » là où l'instance a son type.
 // Le même texte pour toutes : un seul modèle ; sinon, une spécialisation par type, chaque corps écrit avec ses types.
 static std::vector<GeneratedFile> generateGeneric(const Project& project, const ProjectAnalysis& analysis, const Vi& vi,
-                                                  std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props)
+                                                  std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props, bool debug)
 {
     std::vector<const ViInstance*> live;
     if (const auto it = analysis.instances.find(vi.name); it != analysis.instances.end())
@@ -5118,6 +5489,7 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
     std::vector<std::unique_ptr<ViGenerator>> parts;
     for (const ViInstance* inst : live) {
         parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel, props));
+        parts.back()->setDebug(debug);
         const TypeParamScope param(inst->param);
         parts.back()->writeBody();
     }
@@ -5127,6 +5499,7 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
         parts.clear();
         for (const ViInstance* inst : live) {
             parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel, props));
+            parts.back()->setDebug(debug);
             parts.back()->writeBody();
         }
     }
@@ -5134,18 +5507,33 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
     for (const auto& p : parts) bodies.push_back(p.get());
     ViGenerator own(project, analysis, vi, nullptr, panel, props);
     std::vector<GeneratedFile> files = own.assembleGeneric(bodies, live, single);
+    std::size_t limit = std::string::npos;
+    for (std::size_t k = single && !parts.empty() ? 1 : parts.size(); debug && k-- > 0;) parts[k]->weave(files[1].content, limit);
     if (values && !parts.empty()) *values = parts[0]->values();
     return files;
 }
 
-// panel : les variables globales que l'IHM du programme montre, s'il en a une (generateProject) ; props : ce qu'elle
-// montre, pour les nœuds « Propriétés ».
-static std::vector<GeneratedFile> generateViWith(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
-                                                 std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props = nullptr)
+// Le fichier qui porte le code du VI reçoit ce que le débogage y pose.
+static void weaveInto(const ViGenerator& gen, std::vector<GeneratedFile>& files)
 {
-    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values, panel, props);
+    for (GeneratedFile& f : files) {
+        std::size_t limit = std::string::npos;
+        if (!f.vi.empty()) gen.weave(f.content, limit);
+    }
+}
+
+// panel : les variables globales que l'IHM du programme montre, s'il en a une (generateProject) ; props : ce qu'elle
+// montre, pour les nœuds « Propriétés ». debug : le code s'arrête où on le lui demande et garde la valeur de chaque fil
+// (fl_debug.h).
+static std::vector<GeneratedFile> generateViWith(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
+                                                 std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props = nullptr,
+                                                 bool debug = false)
+{
+    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values, panel, props, debug);
     ViGenerator gen(project, analysis, project.vis.at(viName), nullptr, panel, props);
+    gen.setDebug(debug);
     std::vector<GeneratedFile> files = gen.run();
+    if (debug) weaveInto(gen, files);
     if (values) *values = gen.values();
     return files;
 }
@@ -5308,11 +5696,13 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "#include \"fl_desktop.h\"\n";
     }
     s += "\n";
-    if (window) {
+    if (window && project.options.window.value_or(true)) {   // le projet peut garder sa console (options.h)
         s += "#if defined(_MSC_VER)\n";
         s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa vue web. (MinGW : -mwindows, à l'édition de liens.)\n"
                   : "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
         s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
+    }
+    if (window) {
         if (desktop) {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : vue.json, et les images que la vue nomme\n}\n\n";
         } else if (view) {
@@ -6045,7 +6435,7 @@ static bool elementsFile(const Project& project, const ProjectAnalysis& analysis
     return true;
 }
 
-bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err, const std::string& face, bool ihm)
+bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err, const std::string& face, bool ihm, bool debug)
 {
     out = GeneratedProject();
     // Le VI d'où part le programme : le VI principal, ou celui qu'on exécute seul depuis sa face-avant (0.59).
@@ -6188,7 +6578,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         // Exécuté seul, le VI n'est appelé par personne (un appel en rond est refusé) : sa fonction ordinaire ne sert pas.
         // Sauf pour un fichier libre qui inclut son en-tête.
         if (faced && vi == root && !fromCode.count(vi)) continue;
-        for (GeneratedFile& f : generateViWith(project, analysis, vi, nullptr, globalsPanel, panelProps)) viFiles.push_back(std::move(f));
+        for (GeneratedFile& f : generateViWith(project, analysis, vi, nullptr, globalsPanel, panelProps, debug)) viFiles.push_back(std::move(f));
     }
     // La variante du VI exécuté depuis sa face-avant (0.59), à la place de sa fonction ordinaire.
     if (faced) {
@@ -6196,8 +6586,11 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
         ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel, panelProps);
         gen.setFace(faceMain.bound, callbacks.rows, touched);
+        gen.setDebug(debug);
         gen.writeBody();
-        for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
+        std::vector<GeneratedFile> files = gen.assembleFace(faceMain.defines, faceMain.types);
+        if (debug) weaveInto(gen, files);
+        for (GeneratedFile& f : files) viFiles.push_back(std::move(f));
     }
     if (view) {
         // La fenêtre d'une vue web : ses réglages sont dans le modèle de la vue, pas dans le VI.
@@ -6265,7 +6658,9 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     if (!project.macros.empty()) out.files.push_back(generateMacros(project));
     // Les types du projet (0.38), dès qu'il en a : fl_types.h et fl_types.cpp.
     if (!analysis.types.empty()) {
-        for (GeneratedFile& f : generateTypes(project, analysis)) {
+        std::vector<GeneratedFile> files = generateTypes(project, analysis);
+        if (debug) showTypes(analysis, files);
+        for (GeneratedFile& f : files) {
             if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
             out.files.push_back(std::move(f));
         }
@@ -6458,6 +6853,14 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     out.events = includes("fl_events.h");
     if (out.events && !bring({"fl_events.h"})) return false;
     if (out.events && !out.panel && !desktop && !bring({"panel_transport.h", "panel_events.h"})) return false;
+    // Le débogage : un fichier qui inclut fl_debug.h (tous ceux des VI, avec « Débogage ») amène l'arrêt et le serveur local
+    // que l'éditeur interroge (debug_transport.cpp), qui écoute par les liaisons.
+    out.debug = includes("fl_debug.h");
+    if (out.debug) {
+        if (!bring({"fl_debug.h", "debug_transport.cpp"})) return false;
+        out.sources.push_back("debug_transport.cpp");
+        out.links = true;
+    }
     // Les liaisons (0.35), de même : un fichier qui inclut fl_link.h amène link_transport.cpp.
     for (const GeneratedFile& f : out.files) out.links = out.links || f.content.find("#include \"fl_link.h\"") != std::string::npos;
     if (out.links) {
@@ -6481,8 +6884,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         if (out.system || out.panel || out.image) windows.push_back("-luser32");
         if (out.system || out.panel) windows.push_back("-ladvapi32");
         if (out.panel || out.image) windows.push_back("-lshell32");
-        if (usesTasks(project) || out.video || out.sound || out.panel || out.events) other.push_back("-pthread");
-        if (out.instruments || out.web || out.dll || out.sound) other.push_back("-ldl");
+        if (usesTasks(project) || out.video || out.sound || out.panel || out.events || out.debug) other.push_back("-pthread");
+        if (out.instruments || out.web || out.dll || out.sound || out.debug) other.push_back("-ldl");
         if (!bring({"fl_export.h"})) return false;
         out.files.push_back(libraryHeader(project, analysis, join(windows, " "), join(other, " ")));
     }

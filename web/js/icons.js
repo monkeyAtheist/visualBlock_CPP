@@ -16,6 +16,12 @@ const ICONS = {
   run: [{ d: 'M1.5 6h7V3.2L14.6 8l-6.1 4.8V10h-7z', fill: true }],
   loop: ['M3.1 7A5 5 0 0 1 12 4.9', 'M12.6 2.3v3H9.6', 'M12.9 9A5 5 0 0 1 4 11.1', 'M3.4 13.7v-3h3'],
   bug: ['M5.5 6.5a2.5 2.5 0 0 1 5 0v3a2.5 2.5 0 0 1-5 0z', 'M6.3 4.6 5 3M9.7 4.6 11 3M5.5 8H3M13 8h-2.5M5.7 10.6 3.8 12.5M10.3 10.6l1.9 1.9M8 7v5'],
+  // Débogage : attendre, repartir ; par-dessus un bloc, dedans, dehors ; vider une liste
+  'dbg-pause': [{ d: 'M4 3.5h2.6v9H4zM9.4 3.5H12v9H9.4z', fill: true }],
+  'dbg-continue': [{ d: 'M3 3.2h1.8v9.6H3zM6.6 3.2 13.6 8l-7 4.8z', fill: true }],
+  'dbg-over': ['M2.6 8.6a5.4 5.4 0 0 1 10.4-1.4', 'M13.4 3.6v3.9H9.6', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
+  'dbg-into': ['M8 1.8v6.4', 'M5 5.4l3 3 3-3', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
+  'dbg-out': ['M8 8.6V2.2', 'M5 5l3-3 3 3', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
   // Outils
   instruments: ['M2.5 3.5h11v9h-11z', 'M4.5 8c.8-2.6 1.6-2.6 2.4 0s1.6 2.6 2.4 0 1.5-2.4 2.2-.6'],
   settings: [
@@ -39,11 +45,18 @@ const ICONS = {
   warning: ['M8 2.2 14.3 13.2H1.7z', 'M8 6.4v3.2', { d: 'M8 10.6a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4z', fill: true }],
   // Barres et volets
   caret: ['M4.5 6.5 8 10l3.5-3.5'],
+  'go-back': ['M9.8 3.5 5.3 8l4.5 4.5'],
   more: [{ d: 'M3.5 6.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM8 6.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12.5 6.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z', fill: true }],
   add: ['M8 3v10M3 8h10'],
   'add-project': ['M14.2 8.2V5.7H7.4L6.1 4.2H1.8v8.6h6', 'M11.8 9.6v5M9.3 12.1h5'],
   'fold-left': ['M9.5 4 5.5 8l4 4', 'M3 3.5v9'],
   'fold-right': ['M6.5 4l4 4-4 4', 'M13 3.5v9'],
+  // Les rubriques d'un projet : la vue d'ensemble, ce qu'il produit, la liaison, les étapes, les commandes
+  overview: ['M2.5 2.5h4.6v6H2.5zM9 2.5h4.5v3.6H9zM9 8.2h4.5v5.3H9zM2.5 10.6h4.6v2.9H2.5z'],
+  output: ['M2.5 5.2 8 2.3l5.5 2.9v5.6L8 13.7l-5.5-2.9z', 'M2.5 5.2 8 8l5.5-2.8M8 8v5.7'],
+  link: ['M6.7 9.3a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-1 1', 'M9.3 6.7a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l1-1'],
+  steps: ['M6.5 4h7M6.5 8h7M6.5 12h7', 'M2.4 4.1l.9.9 1.6-1.9M2.4 8.1l.9.9 1.6-1.9M2.4 12.1l.9.9 1.6-1.9'],
+  terminal: ['M2 3h12v10H2z', 'M4.6 6.2 6.6 8l-2 1.8M8.2 10h3'],
   'fold-down': ['M4 6.5l4 4 4-4', 'M3.5 13h9'],
   // Un écran qu'on dessine : poser, ranger, l'ordre de tabulation, les valeurs, la fenêtre du programme
   'pose-all': ['M7 2.5h6.5v11H7z', 'M1.5 5.5h3.7M3.6 3.8l1.7 1.7-1.7 1.7M1.5 10.5h3.7M3.6 8.8l1.7 1.7-1.7 1.7'],
@@ -79,6 +92,11 @@ const ICONS = {
   // Divers
   close: ['M4 4l8 8M12 4l-8 8'],
   open: ['M9.5 2.5h4v4', 'M13.5 2.5 7.5 8.5', 'M7 4H2.5v9.5H12V9'],
+  prev: ['M4.5 9.5 8 6l3.5 3.5'],
+  next: ['M4.5 6.5 8 10l3.5-3.5'],
+  swap: ['M3 5.5h9.5', 'M10 3l2.5 2.5L10 8', 'M13 10.5H3.5', 'M6 8l-2.5 2.5L6 13'],
+  definition: ['M6 2.8C4.4 2.8 4.6 4 4.6 5.4 4.6 7 4 7.6 3 8c1 .4 1.6 1 1.6 2.6 0 1.4-.2 2.6 1.4 2.6', 'M10 2.8c1.6 0 1.4 1.2 1.4 2.6C11.4 7 12 7.6 13 8c-1 .4-1.6 1-1.6 2.6 0 1.4.2 2.6-1.4 2.6', { d: 'M8 7a1 1 0 1 0 0 2 1 1 0 0 0 0-2z', fill: true }],
+  comment: ['M7 2.8 4 13.2', 'M12 2.8 9 13.2'],
   search: ['M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z', 'M10.3 10.3l3.4 3.4'],
   grid: [{ d: 'M3 3h1.6v1.6H3zM7.2 3h1.6v1.6H7.2zM11.4 3H13v1.6h-1.6zM3 7.2h1.6v1.6H3zM7.2 7.2h1.6v1.6H7.2zM11.4 7.2H13v1.6h-1.6zM3 11.4h1.6V13H3zM7.2 11.4h1.6V13H7.2zM11.4 11.4H13V13h-1.6z', fill: true }],
 };

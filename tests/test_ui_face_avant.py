@@ -283,6 +283,11 @@ def test_banc_en_direct(app):
     expect(page.locator("#face-state")).to_have_text("Arrêté")
     expect(page.locator("#face-run")).to_be_enabled()
     assert int(lu(page, "v10")) >= 1
+    # Ctrl+R pressé deux fois de suite ne le lance qu'une fois, et ses commandes agissent.
+    page.evaluate("for (let k = 0; k < 2; k++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }))")
+    expect(page.locator("#face-state")).to_have_text("En cours…", timeout=60000)
+    item(page, "v5").locator(".fe-key").click()
+    expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
 def test_sous_vi_de_l_exemple_et_en_continu(app):
@@ -1167,7 +1172,7 @@ def test_refus_sans_element_et_aide(app):
                   "le VI la reçoit non créée", "Un indicateur estompé", "poser une variable locale en indicateur ou en commande"):
         expect(page.locator(".help-window")).to_contain_text(texte)
     sujets = page.locator(".help-topic").evaluate_all("(els) => els.map((e) => e.dataset.topic)")
-    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and len(sujets) == 55
+    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and len(sujets) == 60
     page.locator('.help-topic[data-topic="clavier"]').click()
     expect(page.locator(".help-window")).to_contain_text("Ctrl+E")
     expect(page.locator(".help-window")).to_contain_text("Ctrl+R")

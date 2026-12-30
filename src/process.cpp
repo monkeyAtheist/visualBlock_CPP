@@ -1,5 +1,6 @@
 #include "process.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -14,6 +15,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <cwchar>
 #include <windows.h>
 #else
 #include <cerrno>
@@ -84,29 +86,46 @@ std::wstring quoteArg(const std::wstring& a)
     return out;
 }
 
-// Bloc d'environnement de l'enfant : celui du parent, avec un dossier en tête du PATH.
-std::vector<wchar_t> environmentWithPath(const std::wstring& prepend)
+// Le nom d'une ligne « NOM=valeur » ; les lignes « =C:=C:\\… », où Windows garde le dossier courant de chaque lecteur, en
+// ont un aussi.
+std::wstring variableName(const std::wstring& entry)
 {
-    std::vector<wchar_t> block;
-    bool replaced = false;
+    return entry.substr(0, entry.find(L'=', 1));
+}
+
+// L'ordre et l'égalité des noms, tels que Windows les compare : sans tenir compte de la casse.
+int compareNames(const std::wstring& a, const std::wstring& b)
+{
+    return CompareStringOrdinal(a.c_str(), static_cast<int>(a.size()), b.c_str(), static_cast<int>(b.size()), TRUE) - CSTR_EQUAL;
+}
+
+// Bloc d'environnement de l'enfant : celui du parent, avec les variables de plus de la commande et ses dossiers en tête du
+// PATH. Windows demande qu'il soit trié par nom.
+std::vector<wchar_t> environmentBlock(const Command& cmd)
+{
+    std::vector<std::wstring> entries;
     wchar_t* env = GetEnvironmentStringsW();
-    for (const wchar_t* p = env; p && *p;) {
-        std::wstring entry(p);
-        p += entry.size() + 1;
-        if (entry.size() >= 5 && (entry[0] == L'P' || entry[0] == L'p') && (entry[1] == L'A' || entry[1] == L'a') &&
-            (entry[2] == L'T' || entry[2] == L't') && (entry[3] == L'H' || entry[3] == L'h') && entry[4] == L'=') {
-            entry = entry.substr(0, 5) + prepend + L";" + entry.substr(5);
-            replaced = true;
-        }
-        block.insert(block.end(), entry.begin(), entry.end());
-        block.push_back(L'\0');
-    }
+    for (const wchar_t* p = env; p && *p; p += std::wcslen(p) + 1) entries.emplace_back(p);
     if (env) FreeEnvironmentStringsW(env);
-    if (!replaced) {
-        const std::wstring entry = L"PATH=" + prepend;
+    const auto set = [&entries](const std::wstring& name, const std::wstring& value, const std::wstring& separator) {
+        for (std::wstring& entry : entries) {
+            if (compareNames(variableName(entry), name) != 0) continue;
+            const std::wstring kept = variableName(entry) + L"=";   // « Path » garde sa façon de s'écrire
+            entry = kept + value + (separator.empty() ? std::wstring() : separator + entry.substr(kept.size()));
+            return;
+        }
+        entries.push_back(name + L"=" + value);
+    };
+    for (const auto& variable : cmd.env)
+        if (!variable.first.empty()) set(widen(variable.first), widen(variable.second), std::wstring());
+    if (!cmd.pathPrepend.empty()) set(L"PATH", widen(cmd.pathPrepend), L";");
+    std::stable_sort(entries.begin(), entries.end(), [](const std::wstring& a, const std::wstring& b) { return compareNames(variableName(a), variableName(b)) < 0; });
+    std::vector<wchar_t> block;
+    for (const std::wstring& entry : entries) {
         block.insert(block.end(), entry.begin(), entry.end());
         block.push_back(L'\0');
     }
+    if (block.empty()) block.push_back(L'\0');   // un bloc vide finit aussi par deux zéros
     block.push_back(L'\0');
     return block;
 }
@@ -181,7 +200,7 @@ bool Process::start(const Command& cmd, std::string& err)
     lineBuf.push_back(L'\0');
 
     std::vector<wchar_t> env;
-    if (!cmd.pathPrepend.empty()) env = environmentWithPath(widen(cmd.pathPrepend));
+    if (!cmd.pathPrepend.empty() || !cmd.env.empty()) env = environmentBlock(cmd);
     const std::wstring cwd = widen(cmd.cwd);
 
     STARTUPINFOW si;
@@ -364,10 +383,13 @@ bool Process::start(const Command& cmd, std::string& err)
         program = cmd.exe;
         if (program.find('/') == std::string::npos) {
             std::string found;
-            if (!cmd.pathPrepend.empty()) {
+            for (const std::string& dir : split(cmd.pathPrepend, ':')) {
                 std::error_code ec;
-                const fs::path candidate = toPath(cmd.pathPrepend) / toPath(program);
-                if (fs::is_regular_file(candidate, ec)) found = fromPath(candidate);
+                const fs::path candidate = toPath(dir) / toPath(program);
+                if (!dir.empty() && fs::is_regular_file(candidate, ec)) {
+                    found = fromPath(candidate);
+                    break;
+                }
             }
             if (found.empty()) found = findInPath(program);
             if (found.empty()) {
@@ -383,17 +405,20 @@ bool Process::start(const Command& cmd, std::string& err)
     for (std::string& s : argvStr) argv.push_back(&s[0]);
     argv.push_back(nullptr);
 
+    // Son environnement : celui de l'outil, avec les variables de plus de la commande et ses dossiers en tête du PATH.
     std::vector<std::string> envStr;
-    bool pathSet = false;
-    for (char** e = environ; e && *e; ++e) {
-        std::string entry(*e);
-        if (!cmd.pathPrepend.empty() && entry.compare(0, 5, "PATH=") == 0) {
-            entry = "PATH=" + cmd.pathPrepend + ":" + entry.substr(5);
-            pathSet = true;
+    for (char** e = environ; e && *e; ++e) envStr.emplace_back(*e);
+    const auto set = [&envStr](const std::string& name, const std::string& value, const std::string& separator) {
+        for (std::string& entry : envStr) {
+            if (entry.compare(0, name.size() + 1, name + "=") != 0) continue;
+            entry = name + "=" + value + (separator.empty() ? std::string() : separator + entry.substr(name.size() + 1));
+            return;
         }
-        envStr.push_back(entry);
-    }
-    if (!cmd.pathPrepend.empty() && !pathSet) envStr.push_back("PATH=" + cmd.pathPrepend);
+        envStr.push_back(name + "=" + value);
+    };
+    for (const auto& variable : cmd.env)
+        if (!variable.first.empty()) set(variable.first, variable.second, std::string());
+    if (!cmd.pathPrepend.empty()) set("PATH", cmd.pathPrepend, ":");
     std::vector<char*> envp;
     for (std::string& s : envStr) envp.push_back(&s[0]);
     envp.push_back(nullptr);

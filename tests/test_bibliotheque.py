@@ -350,14 +350,19 @@ def test_cmake(tmp_path):
         assert compile_et_lance(["g++", os.path.join(d, "programme", "appel.cpp"), "-I", os.path.join(d, "build", "bin"), *lien], str(tmp_path / ("a_" + sortie))) == ATTENDU
 
 
-def test_lignes_de_msvc(tmp_path):
-    """Ce que Filaire demanderait à cl et à lib. MSVC n'est pas ici : ces lignes n'ont jamais été exécutées."""
+def banc_msvc(tmp_path):
     exe = str(tmp_path / "banc")
     src = os.path.join(ROOT, "src")
     r = subprocess.run(["g++", "-std=c++17", "-DFL_FAKE_WINDOWS", "-I", os.path.join(ROOT, "tests", "winstub"), "-I", src, os.path.join(ROOT, "tests", "banc_sortie_msvc.cpp"),
-                        os.path.join(src, "toolchain.cpp"), os.path.join(src, "util.cpp"), "-Wl,--unresolved-symbols=ignore-all", "-o", exe], capture_output=True, text=True, timeout=120)
+                        *[os.path.join(src, source) for source in ("toolchain.cpp", "options.cpp", "json.cpp", "util.cpp")],
+                        "-Wl,--unresolved-symbols=ignore-all", "-o", exe], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
-    lignes = [x.split("|") for x in subprocess.run([exe], capture_output=True, text=True, check=True).stdout.splitlines()]
+    return exe
+
+
+def test_lignes_de_msvc(tmp_path):
+    """Ce que Filaire demanderait à cl et à lib. MSVC n'est pas ici : ces lignes n'ont jamais été exécutées."""
+    lignes = [x.split("|") for x in subprocess.run([banc_msvc(tmp_path)], capture_output=True, text=True, check=True).stdout.splitlines()]
     debut = 'call "C:\\VS\\vcvars64.bat" >nul 2>&1 && cl /nologo /MP /std:c++17 /EHsc /utf-8'
     sources = ' "gen\\bib_Mesures.cpp" "gen\\vi_Moyenne.cpp" "..\\blocs\\filtre.cpp"'
     objets = ' /I"gen" /Fo"obj\\\\" /Fd"obj\\\\"'

@@ -70,7 +70,8 @@ export const api = {
   deleteVi: (project, vi) => request('POST', '/api/vi/delete', { project, vi }),
   renameVi: (project, vi, newName) => request('POST', '/api/vi/rename', { project, vi, newName }),
   duplicateVi: (project, vi, newName) => request('POST', '/api/vi/duplicate', { project, vi, newName }),
-  createProject: (name) => request('POST', '/api/project/create', { name }),
+  // kind : « cpp » ou « c » pour un projet textuel, qui produit ce que dit output ; rien pour un projet à diagrammes.
+  createProject: (name, kind = '', output = 'exe') => request('POST', '/api/project/create', kind ? { name, kind, output } : { name }),
   renameProject: (project, newName) => request('POST', '/api/project/rename', { project, newName }),
   duplicateProject: (project, newName) => request('POST', '/api/project/duplicate', { project, newName }),
   deleteProject: (project) => request('POST', '/api/project/delete', { project }),
@@ -109,8 +110,11 @@ export const api = {
   code: (project, name) => request('GET', '/api/code?' + q({ project, name })),
   saveCode: (project, name, text, digest) => request('POST', '/api/code/save', { project, name, text, digest }),
   createCode: (project, name, text) => request('POST', '/api/code/create', { project, name, text }),   // text absent : un modèle
-  renameCode: (project, name, newName) => request('POST', '/api/code/rename', { project, name, newName }),
-  deleteCode: (project, name) => request('POST', '/api/code/delete', { project, name }),
+  renameCode: (project, name, newName, folder = false) => request('POST', '/api/code/rename', { project, name, newName, folder }),   // un fichier, ou un dossier
+  deleteCode: (project, name, folder = false) => request('POST', '/api/code/delete', { project, name, folder }),
+  createCodeFolder: (project, name) => request('POST', '/api/code/folder', { project, name }),
+  excludeCode: (project, name, excluded) => request('POST', '/api/code/exclude', { project, name, excluded }),   // hors du programme (projet textuel)
+  codeTexts: (project) => request('GET', '/api/code/texts?' + q({ project })),   // tous les textes d'un projet, pour y chercher
   // view : le modèle de la vue web, ouvert et pas encore enregistré.
   check: (project, overrides, view) => request('POST', '/api/check', view ? { project, overrides, view } : { project, overrides }),
   // La vue web d'un projet, pour son éditeur : son modèle et l'empreinte de son fichier, à rendre pour l'enregistrer ; la
@@ -132,15 +136,33 @@ export const api = {
   codegenMacros: (project, overrides) => request('POST', '/api/codegen', { project, macros: true, overrides }),
   codegenTypes: (project, overrides) => request('POST', '/api/codegen', { project, types: true, overrides }),
   build: (params) => request('POST', '/api/build', params),
+  // Les options d'un projet : en changer (une valeur par clé, null pour la retirer) ; où il en est (ce qu'il produit, ce
+  // qu'« Exécuter » lancerait, ce qui manque à ses options, et les lignes de commande d'un mode si on les demande) ; retirer ce que
+  // ses compilations ont écrit.
+  setOptions: (project, set) => request('POST', '/api/project/options', { project, set }),
+  projectReport: (project, commands = null) => request('GET', '/api/project/options?' + q(commands === null ? { project } : { project, commands: '1', debug: commands ? '1' : '0' })),
+  cleanProject: (project) => request('POST', '/api/project/clean', { project }),
   // La face-avant (0.59) : exécuter un VI seul, lire ce qui a changé sur elle, régler une commande.
   faceRun: (params) => request('POST', '/api/face/run', params),
   faceState: (since) => request('GET', '/api/face/state?' + q({ since })),
   faceSet: (message) => request('POST', '/api/face/set', message),
   faceAnswer: (message) => request('POST', '/api/face/answer', message),
   job: (since) => request('GET', '/api/job?' + q({ since })),
+  // Le débogage (docs/debogage.md) : les points d'arrêt et les sondes d'un projet ; où en est le programme (la réponse attend un
+  // changement) ; lui dire de continuer, d'attendre, d'avancer ; ce qui est passé dans un fil.
+  debugMarks: (project) => request('GET', '/api/debug/marks?' + q({ project })),
+  saveDebugMarks: (project, { breaks, probes }) => request('POST', '/api/debug/marks', { project, breaks, probes }),
+  debugState: (since) => request('GET', '/api/debug/state?' + q({ since })),
+  debugDo: (what, thread) => request('POST', '/api/debug/do', { what, thread }),
+  debugValue: (where) => request('POST', '/api/debug/value', where),
   stopJob: () => request('POST', '/api/job/stop', {}),
   jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),
   settings: (values) => request('POST', '/api/settings', values),
   prefs: (values) => request('POST', '/api/prefs', values),
+  // Les extraits de code de l'utilisateur, et ce que retiennent les champs d'un en-tête de fichier : à lui, dans tous ses projets.
+  snippets: () => request('GET', '/api/snippets'),
+  saveSnippet: (snippet, was = '') => request('POST', '/api/snippets/save', { snippet, was }),   // was : celui qu'il remplace
+  deleteSnippet: (name) => request('POST', '/api/snippets/delete', { name }),
+  keepValues: (values) => request('POST', '/api/snippets/values', { values }),
   refreshToolchains: () => request('POST', '/api/toolchains/refresh', {}),
 };

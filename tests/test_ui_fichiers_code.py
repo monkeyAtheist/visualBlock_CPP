@@ -20,8 +20,9 @@ ZONE = '.fp [data-key="fp-text"]'
 
 def new_file(page, project, name):
     page.locator(f'.tree-row.project[data-project="{project}"]').click(button="right")
+    page.locator(".menu-item", has_text="Ajouter").click()
     page.locator(".menu-item", has_text="Nouveau fichier C/C++…").click()
-    page.locator(".dialog input").fill(name)
+    page.locator('.dialog [data-key="nf-name"]').fill(name)
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text(name)
     expect(page.locator(ZONE)).to_be_visible()
@@ -49,7 +50,11 @@ def test_ecrire_un_fichier_et_l_appeler(app):
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
     save(page)
     assert on_disk(srv, "Libre", "outils.h") == "#pragma once\n\nint tripler(int n);\n"
-    expect(page.locator('.code-fn-row[data-codefile="outils.h"]')).to_have_text("ƒtripler")
+    fonction = page.locator('.code-fn-row[data-codefile="outils.h"]')
+    expect(fonction).to_have_text("ƒtripler")
+    for combien in (0, 1):                                             # l'en-tête se replie sur ses fonctions, et les remontre
+        page.locator('.tree-row[data-project="Libre"][data-file="outils.h"] .twisty').click()
+        expect(fonction).to_have_count(combien)
 
     new_file(page, "Libre", "outils.cpp")
     page.locator(ZONE).fill('#include "outils.h"\n\nint tripler(int n) {\n    return 3 * n;\n}\n')
@@ -126,8 +131,7 @@ def test_la_page_garde_son_etat(app):
     open_file(page, "Etat", "long.h")
     assert page.evaluate(lu) == [haut, curseur + 2]
     page.locator(ZONE).focus()
-    page.keyboard.press("Control+z")
-    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")        # deux lettres tapées d'un trait se défont d'un coup (après la 0.62)
     expect(page.locator(ZONE)).to_have_value(texte)
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     page.reload()
@@ -136,7 +140,7 @@ def test_la_page_garde_son_etat(app):
 
 
 def test_ajouter_renommer_supprimer(app, tmp_path):
-    """« Ajouter des fichiers » en copie plusieurs, et dit lequel ne convient pas ; renommé, l'onglet suit et garde sa
+    """« Fichiers C/C++ existants… » en copie plusieurs, et dit lequel ne convient pas ; renommé, l'onglet suit et garde sa
     modification en cours ; supprimé, le fichier quitte l'arbre et son onglet se ferme."""
     srv, page = app
     new_project(page, "Ajout")
@@ -145,7 +149,8 @@ def test_ajouter_renommer_supprimer(app, tmp_path):
     (tmp_path / "vieux.c").write_bytes("/* été */\n".encode("latin-1"))
     with page.expect_file_chooser() as choix:
         page.locator('.tree-row.project[data-project="Ajout"]').click(button="right")
-        page.locator(".menu-item", has_text="Ajouter des fichiers C/C++…").click()
+        page.locator(".menu-item", has_text="Ajouter").click()
+        page.locator(".menu-item", has_text="Fichiers C/C++ existants…").click()
     choix.value.set_files([str(tmp_path / n) for n in ("calcul.h", "calcul.c", "vieux.c")])
     expect(page.locator(".toast", has_text="vieux.c : ce n'est pas un texte en UTF-8.")).to_be_visible()
     lignes = page.locator('.file-row[data-project="Ajout"]')
@@ -158,7 +163,7 @@ def test_ajouter_renommer_supprimer(app, tmp_path):
     page.locator(".dialog input").fill("doubles.h")
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("doubles.h")
-    expect(page.locator(".fp-head h1")).to_have_text("code/doubles.h")
+    expect(page.locator(".fp-bar h1")).to_have_text("code/doubles.h")
     expect(page.locator(ZONE)).to_have_value("int doubler(int n);\nint quadrupler(int n);\n")
     save(page)
     assert sorted(os.listdir(os.path.join(srv.workspace, "Ajout", "code"))) == ["calcul.c", "doubles.h"]

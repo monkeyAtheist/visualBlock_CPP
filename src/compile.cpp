@@ -219,7 +219,9 @@ std::string objectFingerprint(const Toolchain& toolchain, const CompileStep& ste
     d.field("filaire-objet-1");
     toolchainFields(d, toolchain);
     commandFields(d, step.command);
-    for (const std::string& file : inputs.closure(step.source, step.includeDirs)) {
+    std::vector<std::string> files = inputs.closure(step.source, step.includeDirs);
+    files.insert(files.end(), step.reads.begin(), step.reads.end());   // l'icône d'un fichier de ressources
+    for (const std::string& file : files) {
         const std::string* text = inputs.content(file);
         d.field(file);
         // Un fichier illisible compte pour ce qu'il est : son état change l'empreinte.
@@ -290,12 +292,14 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
     commandFields(d, plan.link);
     // Ce qui l'empêche (la fenêtre de bureau sans sa bibliothèque) : aucune marque d'avant ne vaut alors.
     d.field(plan.error);
-    // Ce qu'elle lit hors du projet, pour la fenêtre de bureau : les sources de Dear ImGui, ses en-têtes et ceux de SDL3
-    // (chacun une fois), et la bibliothèque SDL3 liée. Une autre version des bibliothèques tierces : tout est à refaire.
+    // Ce qu'elle lit hors du projet. Pour la fenêtre de bureau : les sources de Dear ImGui, ses en-têtes et ceux de SDL3
+    // (chacun une fois), et la bibliothèque SDL3 liée. Une autre version des bibliothèques tierces : tout est à refaire. Et,
+    // si le projet nomme des dossiers d'en-têtes, ceux que ses sources y prennent.
     Inputs inputs(build);
     std::set<std::string> outside;
+    const bool named = !build.request.options.includes.empty();
     for (const CompileStep& step : plan.objects) {
-        if (!step.shared && step.includeDirs.empty()) continue;
+        if (!named && step.shared.empty() && step.includeDirs.empty()) continue;
         for (const std::string& file : inputs.closure(step.source, step.includeDirs))
             if (!startsWith(file, "gen/")) outside.insert(file);
     }
@@ -308,6 +312,8 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
         d.field(library);
         d.field(fileDigest(toPath(library)));
     }
+    // Les étapes d'après la compilation : une de plus, une autre, et ce qu'elle a produit est à refaire.
+    for (const std::string& step : build.after) d.field(step);
     // Ce que le générateur vient de produire (build/gen) : le code des VI et le runtime qu'il copie.
     for (const GeneratedFile& f : build.generated.files) {
         d.field(f.name);
@@ -354,10 +360,42 @@ bool buildUpToDate(const PreparedBuild& build, const std::string& fingerprint, s
     }
 }
 
+namespace {
+
+// Les anciens noms du programme, que sa marque garde : un projet qui en change laisse le fichier d'avant à côté du nouveau, et
+// « Nettoyer » le reconnaît à cela.
+Json formerNames(const PreparedBuild& build)
+{
+    Json names = Json::array();
+    std::string text;
+    if (!readFile(build.request.buildDir / toPath(build.stamp), text)) return names;
+    try {
+        const Json stamp = Json::parse(text);
+        std::vector<Json> all = stamp["former"].items();
+        all.push_back(stamp["executable"]);
+        std::set<std::string> known{fromPath(build.executable.filename()), ""};
+        for (const Json& name : all)
+            if (known.insert(name.asString()).second) names.push(name);
+    } catch (const JsonError&) {
+        // Une marque illisible : les noms sont perdus, « Nettoyer » nommera ce qu'il laisse.
+    }
+    return names;
+}
+
+}  // namespace
+
 void forgetBuild(const PreparedBuild& build)
 {
+    const Json former = formerNames(build);
+    const fs::path file = build.request.buildDir / toPath(build.stamp);
     std::error_code ec;
-    fs::remove(build.request.buildDir / toPath(build.stamp), ec);
+    fs::remove(file, ec);
+    if (former.items().empty()) return;
+    Json stamp = Json::object();
+    stamp.set("format", 1);
+    stamp.set("former", former);
+    std::string ignored;
+    writeFile(file, stamp.dump(1), &ignored);
 }
 
 void recordBuild(const PreparedBuild& build, const std::string& fingerprint, const Toolchain& toolchain, const std::string& output)
@@ -368,6 +406,7 @@ void recordBuild(const PreparedBuild& build, const std::string& fingerprint, con
     stamp.set("toolchain", toolchain.name);
     if (!toolchain.target.empty()) stamp.set("target", toolchain.target);
     stamp.set("executable", fromPath(build.executable.filename()));
+    if (const Json former = formerNames(build); !former.items().empty()) stamp.set("former", former);
     // L'exécutable tout juste écrit peut être tenu un instant par un antivirus : quelques essais, puis
     // la marque s'en passe (buildUpToDate ne le compare alors pas).
     stamp.set("executable_digest", freshDigest(build.executable));
@@ -446,6 +485,26 @@ void Compilation::cancel()
     for (const std::shared_ptr<Process>& p : impl_->running) p->kill();
 }
 
+CompileResult Compilation::steps(const std::vector<std::string>& commands, const Toolchain& toolchain, const PreparedBuild& build, const CompileSink& sink)
+{
+    CompileResult result;
+    for (const std::string& step : commands) {
+        const std::string line = trim(step);
+        if (line.empty() || line[0] == '#') continue;
+        Command command;
+        command.shellLine = shellVariables(line, build.variables);
+        // Les outils de MSVC (cl, lib, dumpbin) ne sont à portée qu'après son propre script.
+        if (toolchain.id == "msvc") command.shellLine = "call \"" + toolchain.exe + "\" >nul 2>&1 && " + command.shellLine;
+        command.cwd = nativePath(build.projectDir);
+        command.pathPrepend = toolchain.binDir;
+        command.env = build.variables;
+        if (sink.command) sink.command(line);
+        result.code = impl_->runOne(command, result.output, result.started, result.error, &sink.output);
+        if (!result.started || result.code != 0) break;
+    }
+    return result;
+}
+
 CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& build, const CompilePlan& plan, bool force, const CompileSink& sink)
 {
     CompileResult result;
@@ -491,18 +550,18 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     std::vector<Slot> slots(count);
     Inputs inputs(build);
     std::set<fs::path> kept;
-    bool sharedPending = false;
+    std::set<std::string> sharedPending;
     for (std::size_t i = 0; i < count; ++i) {
         const CompileStep& step = plan.objects[i];
         const fs::path object = build.request.buildDir / toPath(step.object);
         slots[i].fingerprint = objectFingerprint(toolchain, step, inputs);
         // « Tout recompiler » refait ce qui est du projet. Un objet d'une bibliothèque tierce est le même pour tous les
         // projets : il ne se refait que si son empreinte a changé.
-        if (!(force && !step.shared) && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
+        if (!(force && step.shared.empty()) && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
         kept.insert(object.filename());
         kept.insert(markOf(object).filename());
         result.reused += slots[i].state == Slot::Reused ? 1 : 0;
-        sharedPending = sharedPending || (step.shared && slots[i].state != Slot::Reused);
+        if (!step.shared.empty() && slots[i].state != Slot::Reused) sharedPending.insert(step.shared);
     }
     const int pending = static_cast<int>(count) - result.reused;
 
@@ -512,7 +571,7 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     std::set<fs::path> dirs;
     for (const CompileStep& step : plan.objects) {
         const fs::path dir = (build.request.buildDir / toPath(step.object)).parent_path();
-        if (step.shared) fs::create_directories(dir, ec);
+        if (!step.shared.empty()) fs::create_directories(dir, ec);
         else dirs.insert(dir);
     }
     for (const fs::path& dir : dirs) {
@@ -528,8 +587,8 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
                            (result.reused > 1 ? "les autres n'ont pas changé." : "l'autre n'a pas changé."));
     else if (result.reused > 0)
         say(sink.note, "Aucun fichier n'a changé : seule l'édition de liens est refaite.");
-    if (sharedPending)
-        say(sink.note, "La fenêtre de bureau : ce qu'elle a de commun à tous les projets (Dear ImGui, son runtime) est compilé pour ce poste, une fois, puis gardé.");
+    for (const std::string& what : sharedPending)
+        say(sink.note, what + " est compilé pour ce poste, une fois, puis gardé.");
 
     // 3. Les compilations, plusieurs à la fois ; ce qu'elles disent est rendu dans l'ordre des sources.
     std::mutex mu;
@@ -554,7 +613,9 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
             {
                 const std::lock_guard<std::mutex> lock(mu);
                 while (next < count && slots[next].state != Slot::Pending) ++next;
-                if (next >= count || failed || impl_->isCancelled()) return;
+                // Une source du code généré en faute suffit : les autres diraient la même chose. Celles d'un projet textuel ont
+                // chacune les leurs, que l'on corrige ensemble.
+                if (next >= count || (failed && !build.request.plain) || impl_->isCancelled()) return;
                 i = next++;
                 slots[i].state = Slot::Running;
             }

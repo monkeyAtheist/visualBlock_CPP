@@ -21,7 +21,8 @@ from test_ui_structures import expect_no_error, save
 
 def new_library(page, project, name):
     page.locator(f'.tree-row.project[data-project="{project}"]').click(button="right")
-    page.locator(".menu-item", has_text="Ajouter une bibliothèque (DLL)…").click()
+    page.locator(".menu-item", has_text="Ajouter").click()
+    page.locator(".menu-item", has_text="Bibliothèque (DLL)…").click()
     page.locator(".dialog input").fill(name)
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text(f"DLL {name}")
@@ -38,7 +39,7 @@ def definition(srv, project, name):
 
 
 def test_creer_une_bibliotheque_et_l_appeler(app, so):
-    """Menu du projet, « Ajouter une bibliothèque (DLL)… » : sa page s'ouvre, ses fichiers d'office (« mesure.dll »,
+    """Menu du projet, « Ajouter », « Bibliothèque (DLL)… » : sa page s'ouvre, ses fichiers d'office (« mesure.dll »,
     « libmesure.so »). L'en-tête importé, ses fonctions s'alignent, aucune cochée ; cochée, une fonction devient un bloc,
     rangé sous la bibliothèque dans l'arbre ; ses réglages s'enregistrent aussitôt. Glissée sur le diagramme, elle se câble
     comme un bloc ; F5 l'appelle, la DLL du dossier dll/ copiée à côté du programme."""
@@ -217,7 +218,7 @@ def test_la_famille_bibliotheques_et_ses_types(app):
     page.locator(".page-title-line .help-q").click()
     fenetre = page.locator(".help-window")
     expect(fenetre.locator(".help-topic.active")).to_have_attribute("data-topic", "bibliotheques")
-    for texte in ("« Ajouter une bibliothèque (DLL)… »", "Une case par fonction", "Erreur −14", "Pas encore"):
+    for texte in ("« Ajouter », « Bibliothèque (DLL)… »", "Une case par fonction", "Erreur −14", "Pas encore"):
         expect(fenetre).to_contain_text(texte)
     page.keyboard.press("Escape")
     expect(fenetre).to_have_count(0)

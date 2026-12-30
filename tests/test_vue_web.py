@@ -174,7 +174,7 @@ def test_sans_la_cle_rien_ne_change(tmp_path):
     code, out = cli("build", avec)
     assert code == 1 and "l'IHM « sdl » n'est pas connue" in out, out
     # Un format plus récent.
-    choisit(avec, fmt=3)
+    choisit(avec, fmt=4)
     assert verifie(avec) == (0, [], ["project.json : format plus récent que cette version de l'outil. Ce qu'elle n'y connaît pas est ignoré."])
     # Une bibliothèque.
     choisit(avec)

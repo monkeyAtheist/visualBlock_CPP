@@ -27,8 +27,9 @@ export function closeMenu() {
   if (closeCurrent) closeCurrent();
 }
 
-// Un menu, une liste ou la bulle d'un « ? » est ouvert : Échap est pour lui, pas pour la fenêtre qui est dessous.
-export const overlayOpen = () => !!closeCurrent;
+// Un menu, une liste ou la bulle d'un « ? » est ouvert, ou ce qu'un champ de code propose (editor.js) : Échap est pour lui, pas
+// pour la fenêtre qui est dessous.
+export const overlayOpen = () => !!closeCurrent || !!document.querySelector('.cf-complete, .cf-sig');
 
 // Pose un menu ou une liste à l'écran, près du point demandé et sans sortir de la fenêtre.
 export function placeOverlay(el, x, y) {
@@ -444,11 +445,23 @@ function openDialog(title, content, okLabel, danger, onSubmit, single = false, a
   });
 }
 
-// Demande un texte. validate(valeur) renvoie un message d'erreur, ou rien si la valeur convient.
-export function askText({ title, label, value = '', okLabel = 'Valider', validate }) {
+// Un champ d'une boîte : son nom, et sa commande dessous. why : le « ? » qui l'explique (ask.js), à côté du nom ; celui-ci
+// désigne alors sa commande (« for ») : sinon, un clic sur le nom irait au « ? », qui vient avant elle.
+let named = 0;
+export function dialogField(label, control, why = null) {
+  if (!why) return h('label', { class: 'dialog-label' }, h('span', {}, label), control);
+  control.id ||= 'dialog-field-' + (++named);
+  control.setAttribute('aria-label', label);   // sans le « ? », que le survol de la commande dit aussi
+  control.title ||= why.title;
+  return h('label', { class: 'dialog-label', for: control.id }, h('span', {}, label, ' ', why), control);
+}
+
+// Demande un texte. validate(valeur) renvoie un message d'erreur, ou rien si la valeur convient. why : le « ? » du champ ;
+// note : quelques mots dessous.
+export function askText({ title, label, value = '', okLabel = 'Valider', validate, why = null, note = '' }) {
   const input = h('input', { type: 'text', class: 'field', value, spellcheck: 'false', autocomplete: 'off' });
   const message = h('div', { class: 'field-error', role: 'alert' });
-  const content = h('div', {}, h('label', { class: 'dialog-label' }, h('span', {}, label), input), message);
+  const content = h('div', {}, dialogField(label, input, why), note ? h('div', { class: 'insp-hint' }, note) : null, message);
   return openDialog(title, content, okLabel, false, () => {
     const v = input.value.trim();
     const err = validate ? validate(v) : (v ? null : 'Saisissez un nom.');

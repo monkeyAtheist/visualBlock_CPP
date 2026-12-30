@@ -135,14 +135,16 @@ def test_un_objet_par_source_et_seul_ce_qui_change_est_refait(tmp_path):
 
 
 def test_debogage_et_release_ont_chacun_leurs_objets(tmp_path):
-    """Passer en mode Débogage compile d'autres objets, dans un autre dossier ; en revenir reprend les premiers."""
+    """Passer en mode Débogage compile d'autres objets, dans un autre dossier ; en revenir reprend les premiers. Ce qui sert
+    à déboguer n'est compilé qu'une fois par poste : le projet suivant le reprend."""
     outil = Outil(tmp_path)
     d = projet(tmp_path)
     assert outil("build", d)[0] == 0
     r = repere(outil)
     code_, out = outil("run", d, "--debug")
     assert code_ == 0 and program_output(out) == ["11"], out
-    assert appels(outil, r) == (["gen/main.cpp", "gen/vi_Double.cpp", "gen/vi_Main.cpp", "gen/vi_Plus.cpp"], 1)
+    siens = ["gen/main.cpp", "gen/vi_Double.cpp", "gen/vi_Main.cpp", "gen/vi_Plus.cpp"]
+    assert appels(outil, r) == (["gen/debug_transport.cpp", "gen/link_transport.cpp", *siens], 1)
     assert " -g -O0 -DFL_DEBUG " in out and "obj/debug/vi_Main.o" in out
     assert sorted(os.listdir(os.path.join(d, "build", "obj"))) == ["debug", "release"]
     r = repere(outil)
@@ -151,6 +153,10 @@ def test_debogage_et_release_ont_chacun_leurs_objets(tmp_path):
     r = repere(outil)
     code_, out = outil("run", d, "--debug")
     assert code_ == 0 and appels(outil, r) == ([], 1), out
+    r = repere(outil)
+    (tmp_path / "suivant").mkdir()
+    code_, out = outil("run", projet(tmp_path / "suivant"), "--debug")
+    assert code_ == 0 and appels(outil, r) == (siens, 1), out
 
 
 def test_objet_abime_ou_marque_perdue(tmp_path):
