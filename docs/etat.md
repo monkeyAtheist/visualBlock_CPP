@@ -1826,8 +1826,9 @@ Trois mots de sa demande du 28 décembre à 20 h 26 (temps universel) — « un 
 six lots qui lui ont été annoncés. Annoncé le 29 décembre à 14 h 59, avec deux cartes : ce que montre et règle un
 tableur, d'où viennent les branches d'un arbre. Il n'avait répondu ni aux cartes ni à l'annonce quand le lot a été
 fait : il suit le choix conseillé de chacune, comme il le lui avait été dit (`docs/face-avant.md`, où les cartes sont en
-entier, et les décisions 360 à 384). Fait le 29 décembre, sans changer le numéro de version, dans une vue web et sur la
-face-avant d'un VI, et dans `main` depuis 19 h 08 (la pull request 22) :
+entier, et les décisions 360 à 384). C'est aussi ce qu'il a choisi, le lendemain à 11 h 00. Fait le 29 décembre, sans
+changer le numéro de version, dans une vue web et sur la face-avant d'un VI, et dans `main` depuis 19 h 08 (la pull
+request 22) :
 - **un tableur** montre une variable en lignes et en colonnes : un tableau de clusters — un élément par ligne, un champ
   par colonne —, un tableau simple, un tableau à deux dimensions, une matrice, un dictionnaire. Une commande en règle
   les cases, chacune selon son type, avec les touches d'un tableur du bureau ; elle ajoute, retire et déplace des
@@ -1876,13 +1877,13 @@ rejouées ; la chaîne complète, `tools/verifier.sh`, non plus.
 **Limites.** Un tableur montre une variable : ni formule, ni tri, ni filtre, ni couleur par case. Un tableau de clusters
 commence vide, un VI n'en gardant pas de valeur initiale : le diagramme écrit ses premières lignes. Un cluster dans une
 case s'y lit sans s'y régler ; un tableau de trois dimensions ou plus n'a pas de tableur. Rien ne s'annule dans la fenêtre
-du programme. Le diagramme ne sait ni la ligne ni la case choisies, ni quelles branches sont ouvertes. Un nœud
-« Propriétés » ne règle ni les colonnes ni les branches, qui sont des listes. Une vue qui a un tableur ou un arbre ne
-s'ouvre pas dans l'outil d'avant.
-**Choisi sans lui, et modifiable** : les décisions 360 à 384 de `docs/face-avant.md`, les deux cartes d'abord, qui
-attendent toujours sa réponse. Ce qui pèse le plus : un tableur montre les tableaux et les clusters du diagramme, plutôt
-qu'une feuille de calcul à lui ; les branches d'un arbre viennent de sa fiche ou d'une variable ; le diagramme reçoit le
-nom d'une branche, pas son titre ; les flèches choisissent aussitôt.
+du programme. La case choisie, la branche ouverte n'arrivent au diagramme que par un geste, depuis le 30 décembre (plus
+bas, « Ce qu'un tableur et un arbre disent au diagramme »). Un nœud « Propriétés » ne règle ni les colonnes ni les
+branches, qui sont des listes. Une vue qui a un tableur ou un arbre ne s'ouvre pas dans l'outil d'avant.
+**Choisi par lui**, le 30 décembre à 11 h 00, sur les deux cartes : un tableur montre les tableaux et les clusters du
+diagramme, plutôt qu'une feuille de calcul à lui ; les branches d'un arbre viennent de sa fiche ou d'une variable.
+**Choisi sans lui, et modifiable** : le reste des décisions 360 à 384 de `docs/face-avant.md`. Ce qui pèse le plus : le
+diagramme reçoit le nom d'une branche, pas son titre ; les flèches choisissent aussitôt.
 
 ## Après la 0.62, pas encore dans une version : les VI de rappel
 
@@ -2354,9 +2355,9 @@ un vrai Windows, ni avant ni après.
   `DemoTableauDeBord`, dans Edge : le cadran, le bouton rotatif à la souris, la fenêtre sombre. Ce qui a été choisi sans
   lui, à lui dire (`docs/face-avant.md`, décisions 84 à 98) ; ce qui pèse le plus : un nombre garde son point, quand son
   image écrit une virgule ; une barre prend d'un coup la couleur de la zone où est sa valeur ; un cadran ne se règle pas,
-  c'est le bouton rotatif qui règle. Des trois questions gardées pour les lots suivants, deux ont eu leur
-  réponse le 29 décembre — ce qu'est un panneau, ce que fait un article de menu — ; celles du tableur et de l'arbre
-  l'attendent encore (plus bas).
+  c'est le bouton rotatif qui règle. Les questions gardées pour les lots suivants ont toutes leur réponse : ce qu'est un
+  panneau, ce que fait un article de menu, le 29 décembre ; ce que montre un tableur, d'où viennent les branches d'un
+  arbre, le 30.
 - **Ranger les éléments** (nuit du 28 au 29 décembre), deuxième lot de la même demande, annoncé à 23 h 13 et fait sans
   sa réponse. À essayer chez lui, dans Edge : sur une face-avant en « Modifier », le cadre de sélection et « Aligner… » ;
   dans l'onglet « Vue web », « Centrer en X », « Même largeur », un élément seul centré dans la fenêtre. Ce qui a été
@@ -2433,14 +2434,13 @@ un vrai Windows, ni avant ni après.
   l'IHM. Ce qui y pèse le plus : la commande de texte qui reçoit l'article, et qui n'a pas à se voir ; une barre qui ne
   se colle qu'à un bord de la fenêtre du programme, d'un panneau ou d'onglets.
 - **Un tableur et un arbre** (29 décembre), sixième lot de la même demande, annoncé à 14 h 59 avec deux cartes et fait
-  sans sa réponse. **Les deux cartes l'attendent**, et changeraient le lot : ce que montre un tableur — ses tableaux et
-  ses clusters, ce qui est fait ; un tableau à deux dimensions seulement ; un vrai tableur, avec des formules —, et d'où
-  viennent les branches d'un arbre — de la fiche ou d'une variable, ce qui est fait ; de l'une des deux seulement. À
-  essayer chez lui avec `DemoVueTableur`, dans Edge : taper dans les cases, ajouter et retirer des lignes, coller des
-  cases copiées dans son tableur du bureau, choisir un article dans l'arbre, en ajouter un au tarif ; et dans l'onglet
-  « Vue web », la fiche des colonnes et celle des branches. Ce qui a été choisi sans lui, à lui dire
-  (`docs/face-avant.md`, décisions 360 à 384) ; ce qui pèse le plus : un tableau de clusters commence vide ; le
-  diagramme reçoit le nom d'une branche ; pas d'annulation dans la fenêtre du programme.
+  sans sa réponse. Il a répondu aux deux le lendemain, 30 décembre, à 11 h 00 : un tableur montre ses tableaux et ses
+  clusters, les branches d'un arbre viennent de la fiche ou d'une variable, ce qui est fait. À essayer chez lui avec
+  `DemoVueTableur`, dans Edge : taper dans les cases, ajouter et retirer des lignes, coller des cases copiées dans son
+  tableur du bureau, choisir un article dans l'arbre, en ajouter un au tarif ; et dans l'onglet « Vue web », la fiche
+  des colonnes et celle des branches. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 360 à
+  384) ; ce qui pèse le plus : un tableau de clusters commence vide ; le diagramme reçoit le nom d'une branche ; pas
+  d'annulation dans la fenêtre du programme.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans

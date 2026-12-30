@@ -25,9 +25,11 @@ from test_face_avant import boucle, projet
 from test_ihm import IHM, ZONE, avec_ihm, demandes, dialogues, erreur
 from test_ihm_transport import Ihm
 from test_ui import activate, app, box_of, browser, open_vi  # noqa: F401
-from test_ui_face_avant import execute, face, item, lu, modifier, utiliser
+from test_ui_face_avant import choisit, execute, face, item, lu, modifier, utiliser
 from test_ui_graphes import cadre, graphe, rampes, vue
 from test_ui_structures import save
+from test_ui_variables import inspector
+from test_variables import rd, var, wr
 
 
 @pytest.fixture(autouse=True)
@@ -250,6 +252,137 @@ def test_la_fenetre_au_demarrage_dans_la_fiche(app):
     fenetre.locator('.help-topic[data-topic="ihm"]').click()
     for texte in ("« Au démarrage »", "ni barre de titre ni croix", "Alt+F4", "« Contenu de la fenêtre »", "à l'échelle de la fenêtre"):
         expect(fenetre).to_contain_text(texte)
+
+
+# Des variables qui en rejoignent d'autres : un graphe trace « couple » avec « vitesse », un arbre tient ses branches de
+# « chemins », et fermer la fenêtre du programme met « arrêter » à vrai. « frein », « liste » et « fin », des variables
+# locales, ne sont pas sur la feuille.
+REUNIES = ([wr("w1", "vitesse", 40, 40), wr("w2", "couple", 40, 100), wr("w3", "effort", 40, 160), wr("w4", "frein", 40, 220), rd("r5", "choix", 40, 280),
+            wr("w6", "chemins", 40, 340), wr("w7", "liste", 40, 400), rd("r8", "arreter", 40, 460), rd("r9", "fin", 40, 520), wr("w10", "alarme", 40, 580)], [],
+           [var("vitesse", "vitesse", "f64", "out", 0), var("couple", "couple", "f64", "local", 0), var("effort", "effort", "f64", "out", 0),
+            var("frein", "frein", "f64", "local", 0), var("choix", "choix", "string", "in", ""), var("chemins", "chemins", "string[]"), var("liste", "liste", "string[]"),
+            var("arreter", "arrêter", "bool", "in", False), var("fin", "fin", "bool", "local", False), var("alarme", "alarme", "bool", "out", False)],
+           [{"var": "vitesse", "style": "chart", "x": 20, "y": 20, "w": 380, "h": 200, "more": ["effort", "couple"]}, {"var": "couple", "x": 420, "y": 20},
+            {"var": "effort", "x": 420, "y": 80}, {"var": "choix", "style": "tree", "x": 20, "y": 240, "w": 200, "h": 160, "more": ["chemins"]},
+            {"var": "chemins", "x": 240, "y": 240}, {"var": "arreter", "x": 420, "y": 240}, {"var": "alarme", "x": 420, "y": 300}])
+
+
+def test_une_variable_qui_en_rejoint_une_autre(app):
+    """Donner à une variable le nom d'une autre l'y joint, et son élément quitte la feuille avec elle. Ce que la feuille en
+    disait ailleurs suit : la courbe de plus d'un graphe, les branches d'un arbre, la commande que la fermeture de la
+    fenêtre met à vrai. Elles se perdaient sans un mot, et la fenêtre arrêtait alors le programme net. Une variable que la
+    feuille n'avait pas y vient sans se montrer. Un indicateur ne peut pas être la commande d'arrêt : elle se perd, et on le
+    dit. Ctrl+Z rend chacune."""
+    srv, page = app
+    ihm = {"on": True, "zone": ZONE, "stop": "arreter"}
+    d = ouvre(srv, page, "Reunies", {"Main": REUNIES}, ihm=ihm)
+    elements = {e["var"]: e for e in REUNIES[3]}
+    toast = page.locator(".toast.info").last
+
+    def joint(noeud, ancien, nom, dit=""):
+        """« ancien » prend le nom d'une autre : ce que le VI enregistré dit alors de sa feuille, et de l'IHM."""
+        page.locator('.node.k-var[data-id="w10"]').click()                         # un autre d'abord : deux clics de suite sur le même ouvriraient la liste
+        page.locator(f'.node.k-var[data-id="{noeud}"]').click()
+        expect(inspector(page, "var-name")).to_have_value(ancien)
+        inspector(page, "var-name").fill(nom)
+        inspector(page, "var-name").press("Enter")
+        expect(toast).to_have_text(f"Une variable « {nom} » existait déjà : « {ancien} » l'a rejointe{dit} (Ctrl+Z pour annuler).")
+        save(page)
+        panneau = enregistre(d)["panel"]
+        return {e["var"]: e for e in panneau["items"]}, panneau["ihm"]
+
+    def annule(noeud, ancien):
+        page.locator("#btn-undo").click()
+        expect(page.locator(f'.node.k-var[data-id="{noeud}"] .nt-var')).to_have_text(ancien)
+        save(page)
+        assert enregistre(d)["panel"] == {"items": REUNIES[3], "ihm": ihm}
+
+    # Une courbe de plus : elle devient celle de l'autre, même si la feuille ne montre pas cette autre.
+    lus, _ = joint("w2", "couple", "frein")
+    assert lus["vitesse"]["more"] == ["effort", "frein"] and lus["frein"] == {"var": "frein", "hidden": True} and "couple" not in lus
+    face(page)
+    modifier(page)
+    choisit(page, "vitesse")
+    coches = page.locator('#inspector [data-key="fa-more"] label')
+    assert [(c.inner_text(), c.locator("input").is_checked()) for c in coches.all()] == [("effort", True), ("frein", True)]
+    page.keyboard.press("Control+e")
+    annule("w2", "couple")
+    # Déjà tracée, elle ne l'est qu'une fois ; celle du graphe lui-même n'est pas de plus.
+    assert joint("w2", "couple", "effort")[0]["vitesse"]["more"] == ["effort"]
+    annule("w2", "couple")
+    assert joint("w2", "couple", "vitesse")[0]["vitesse"]["more"] == ["effort"]
+    annule("w2", "couple")
+    # Les branches d'un arbre.
+    lus, _ = joint("w6", "chemins", "liste")
+    assert lus["choix"]["more"] == ["liste"] and lus["liste"] == {"var": "liste", "hidden": True} and "chemins" not in lus
+    annule("w6", "chemins")
+    # La commande d'arrêt : une commande la reprend, un indicateur ne le peut pas.
+    lus, reste = joint("r8", "arrêter", "fin")
+    assert reste == {**ihm, "stop": "fin"} and lus["fin"] == {"var": "fin", "role": "control", "hidden": True}
+    face(page)
+    page.locator(".face-sheet").click(position={"x": 700, "y": 500})
+    assert fiche(page, "stop").evaluate("(e) => e.selectedOptions[0].textContent") == "« fin » passe à vrai"
+    page.keyboard.press("Control+e")
+    annule("r8", "arrêter")
+    lus, reste = joint("r8", "arrêter", "alarme", ", et l'IHM n'a plus de commande d'arrêt")
+    assert reste == {"on": True, "zone": ZONE} and lus["alarme"] == elements["alarme"]
+    annule("r8", "arrêter")
+    # Une variable qui quitte le VI n'est plus ni une courbe ni des branches : le graphe et l'arbre l'oublient.
+    for noeud in ("w2", "w6"):
+        page.locator('.node.k-var[data-id="w10"]').click()
+        page.locator(f'.node.k-var[data-id="{noeud}"]').click()
+        page.keyboard.press("Delete")
+        expect(page.locator(f'.node.k-var[data-id="{noeud}"]')).to_have_count(0)
+    save(page)
+    lus = {e["var"]: e for e in enregistre(d)["panel"]["items"]}
+    assert lus["vitesse"]["more"] == ["effort"] and "more" not in lus["choix"] and not {"couple", "chemins"} & set(lus)
+
+
+def test_nommer_la_variable_qu_on_vient_de_creer(app):
+    """Un graphe, une barre de menus que l'on ajoute à la feuille créent leur variable, que l'on nomme ensuite sur le
+    diagramme. Du nom d'une variable qui a quitté le VI, c'est elle qui revient, avec son identifiant : ce qui la nommait
+    ailleurs la retrouve, et le graphe, la barre qu'on vient d'ajouter la suivent. Un seul Ctrl+Z défait le nom."""
+    srv, page = app
+    d = ouvre(srv, page, "Nommees", {"Main": ([wr("w1", "v1", 40, 40), rd("r2", "v2", 40, 100), wr("w3", "v3", 40, 160)], [],
+                                             [var("v1", "couple", "f64", "out", 0), var("v2", "ordre", "string", "in", ""), var("v3", "vitesse", "f64", "out", 0)])})
+    for noeud in ("w1", "r2"):
+        page.locator(f'.node.k-var[data-id="{noeud}"]').click()
+        page.keyboard.press("Delete")
+        expect(page.locator(f'.node.k-var[data-id="{noeud}"]')).to_have_count(0)
+    lu_ = lambda: (lambda vi: ({v["name"]: v["id"] for v in vi["variables"]}, vi["panel"]["items"]))(enregistre(d))      # noqa: E731
+
+    def nomme(noeud, avant, nom):
+        page.keyboard.press("Control+e")
+        page.locator('.node.k-var[data-id="w3"]').click()
+        page.locator(f'.node.k-var[data-id="{noeud}"]').click()
+        expect(inspector(page, "var-name")).to_have_value(avant)
+        inspector(page, "var-name").fill(nom)
+        inspector(page, "var-name").press("Enter")
+        expect(page.locator(f'.node.k-var[data-id="{noeud}"] .nt-var')).to_have_text(nom)
+        save(page)
+
+    face(page)
+    modifier(page)
+    page.locator(".face-sheet").click(button="right", position={"x": 300, "y": 200})
+    page.get_by_role("menuitem", name="Ajouter un graphe déroulant").click()
+    expect(item(page, "v4")).to_have_class(re.compile(r"\bselected\b"))
+    nomme("n4", "graphe déroulant", "couple")
+    noms, elements = lu_()
+    assert noms == {"vitesse": "v3", "couple": "v1"} and elements == [{"var": "v1", "style": "chart", "x": 300, "y": 200}]
+    face(page)
+    expect(item(page, "v1")).to_have_class(re.compile(r"\bselected\b"))                     # le graphe est resté choisi
+    page.locator(".face-sheet").click(button="right", position={"x": 20, "y": 120})
+    page.get_by_role("menuitem", name="Ajouter une barre de menus").click()
+    page.locator('#inspector [data-key="fa-menu-new"]').click()
+    expect(page.locator('#inspector [data-key="fa-menu-new"]')).to_have_count(0)
+    nomme("n5", "article", "ordre")
+    noms, elements = lu_()
+    assert noms == {"vitesse": "v3", "couple": "v1", "ordre": "v2"} and elements[1]["menuVar"] == "v2" and elements[2] == {"var": "v2", "role": "control", "hidden": True}, elements
+    page.locator("#btn-undo").click()
+    expect(page.locator('.node.k-var[data-id="n5"] .nt-var')).to_have_text("article")
+    save(page)
+    noms, elements = lu_()
+    assert noms["article"] == elements[1]["menuVar"] == elements[2]["var"] not in ("v1", "v2", "v3"), elements
 
 
 def test_f5_lance_le_programme_a_ihm(app):
