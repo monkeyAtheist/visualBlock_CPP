@@ -2369,7 +2369,8 @@ ni le format des VI ; `project.json` d'un projet textuel est au format 3.
 - **les 99 suites de l'éditeur**, deux fois en entier, sur des copies figées. La première passe, 884 essais avec les suites
   du cœur que le lot touche, en a vu six échouer, compris et corrigés. La seconde, sur l'arbre réuni avec la nouvelle
   disposition des pages : 106 suites, 939 essais, un échec, dans un essai qui lisait un tableau pendant qu'il se redessinait,
-  réparé ; les quinze suites que les derniers changements touchent ont été rejouées ;
+  réparé. Les changements d'après, dont la dernière reprise de cette disposition, ont fait rejouer une trentaine de suites :
+  aucun échec ;
 - **les suites du cœur** qui compilent, lancent ou lisent un projet : une cinquantaine, 600 essais ; un échec, un essai qui
   écrivait un projet « au format à venir » au numéro devenu le nôtre ;
 - **sous Wine** : `tests/test_windows.py`, 32 essais, un échec, venu de `main` (ci-dessous), réparé et rejoué ;
@@ -2404,7 +2405,8 @@ sa ligne, dans un projet textuel comme dans un projet à diagrammes ; l'environn
 fois la même variable (`tests/test_processus.py`). Dans `main` : l'essai de la fenêtre de bureau sous Wine compilait sans une
 macro que la fenêtre demande depuis la PR 30. Dans le lot : un dossier laissé hors du programme lui donnait encore ses
 en-têtes ; F12 sur une variable d'une déclaration à plusieurs noms, ou d'un `for`, n'y menait pas ; les gestes faits au tout
-début d'un fichier dont la première ligne est vide portaient sur la deuxième.
+début d'un fichier dont la première ligne est vide portaient sur la deuxième ; dans « Garder un extrait », Échap fermait la
+boîte, et perdait le code, quand il ne devait fermer que la complétion.
 
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows et le g++ 16.1 de l'utilisateur ; MSVC, dont les
 lignes de commande et les messages ne sont lus qu'à travers un faux ; Firefox ; un écran tactile ; les fiches de Qt, et celles
@@ -2595,9 +2597,12 @@ a été choisi sans lui. Fait sur une branche à part, sans changer le numéro d
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
 l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont repris :
-- **les essais du lot** : `tests/test_options_projet.py` (18), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
+- **les essais du lot** : `tests/test_options_projet.py` (20), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
   (2), `tests/test_ui_options.py` (18), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
   programme qui la charge, l'icône et la version relues dans le fichier produit, la console cachée, les étapes ;
+- **ces essais, éprouvés** : 91 fautes posées exprès, une à une, 44 dans la page et 47 dans le cœur. 42 étaient vues ; les essais
+  qui manquaient sont écrits, et toutes le sont, sauf une que rien ne peut montrer : les étapes d'après la compilation comptent
+  deux fois dans ce qui est à refaire, par elles-mêmes et par le `CMakeLists.txt` qui les nomme ;
 - **les exemples** : à ressources égales, le code généré et les lignes de commande des 57 que `main` a aussi, dans les deux
   modes, avec g++ et avec clang++, sont ceux de `main` ; un `CMakeLists.txt` met maintenant ses dossiers entre guillemets ;
 - **les 125 suites hors de l'éditeur** : 2 257 essais passent, 5 échouent, 116 sont sautés faute d'outils. Deux des cinq
@@ -2610,7 +2615,8 @@ l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont
   fichier C/C++ » rangée sous « Ajouter » et le nom d'une barre : avancés, et rejoués ;
 - **après les dernières reprises des deux autres branches**, les 29 suites qu'elles touchent (319 essais) : deux échecs, une
   liste de la page qui coupait son choix à 1280 points, et un essai des macros qui lisait une page en train de se redessiner ;
-  corrigés, et rejoués ;
+  corrigés, et rejoués. Puis, leur dernier état repris (les fenêtres posées par-dessus, les boîtes en quelques mots), 26 suites,
+  318 essais : un échec, un essai qui cherchait « Nouveau fichier C/C++ » hors d'« Ajouter » ; avancé, et rejoué ;
 - `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
   essais node ;
 - les ressources ré-embarquées : `tests/test_embedded.py`.
@@ -2621,13 +2627,18 @@ Trouvés en vérifiant et en relisant, et corrigés :
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
 - renommer un projet dont la ligne de commande n'était pas encore dans `project.json` affichait « Projet introuvable » ;
+- un programme du Microsoft Store, Python par exemple, n'aurait pas été trouvé comme programme cible : la documentation de
+  Windows le dit, un vrai Windows ne l'a pas montré ;
+- « Nettoyer » laissait l'ancien programme d'un projet qui avait changé de nom, et le nommait comme un fichier de l'utilisateur, dès
+  qu'une compilation avait suivi : la marque de la compilation n'en gardait que le dernier nom ;
 - une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
   `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre tailles de fenêtre, et le compilateur à chaque pas de 1600
   à 1000 points. La page garde la place de sa barre de défilement.
 
 **Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont les lignes de commande sont écrites et comparées à ce qu'on en attend
 (`tests/banc_sortie_msvc.cpp`), jamais exécutées ; une DLL chargée par un vrai logiciel, un tableur ou un banc de mesure ; un
-programme cible qui a sa propre fenêtre ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
+programme cible qui a sa propre fenêtre, ou qui vient du Microsoft Store (son alias n'a été vu que d'un faux Windows,
+`tests/banc_dossiers_windows.cpp`) ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
 celles qu'elle touche l'ont été.
 
 **Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris

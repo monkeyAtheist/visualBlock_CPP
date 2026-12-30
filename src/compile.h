@@ -37,7 +37,8 @@ bool buildUpToDate(const PreparedBuild& build, const std::string& fingerprint, s
 
 // Avant de compiler : la marque de la compilation précédente est retirée, pour qu'une compilation
 // ratée ou interrompue ne laisse pas croire l'exécutable à jour. Après une compilation réussie : la
-// marque est écrite, avec ce que le compilateur a dit.
+// marque est écrite, avec ce que le compilateur a dit. Dans les deux cas elle garde les anciens noms du
+// programme, s'il en a changé : cleanProject les reconnaît (workspace.h).
 void forgetBuild(const PreparedBuild& build);
 void recordBuild(const PreparedBuild& build, const std::string& fingerprint, const Toolchain& toolchain, const std::string& output);
 

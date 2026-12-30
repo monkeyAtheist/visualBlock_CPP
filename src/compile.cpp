@@ -360,10 +360,42 @@ bool buildUpToDate(const PreparedBuild& build, const std::string& fingerprint, s
     }
 }
 
+namespace {
+
+// Les anciens noms du programme, que sa marque garde : un projet qui en change laisse le fichier d'avant à côté du nouveau, et
+// « Nettoyer » le reconnaît à cela.
+Json formerNames(const PreparedBuild& build)
+{
+    Json names = Json::array();
+    std::string text;
+    if (!readFile(build.request.buildDir / toPath(build.stamp), text)) return names;
+    try {
+        const Json stamp = Json::parse(text);
+        std::vector<Json> all = stamp["former"].items();
+        all.push_back(stamp["executable"]);
+        std::set<std::string> known{fromPath(build.executable.filename()), ""};
+        for (const Json& name : all)
+            if (known.insert(name.asString()).second) names.push(name);
+    } catch (const JsonError&) {
+        // Une marque illisible : les noms sont perdus, « Nettoyer » nommera ce qu'il laisse.
+    }
+    return names;
+}
+
+}  // namespace
+
 void forgetBuild(const PreparedBuild& build)
 {
+    const Json former = formerNames(build);
+    const fs::path file = build.request.buildDir / toPath(build.stamp);
     std::error_code ec;
-    fs::remove(build.request.buildDir / toPath(build.stamp), ec);
+    fs::remove(file, ec);
+    if (former.items().empty()) return;
+    Json stamp = Json::object();
+    stamp.set("format", 1);
+    stamp.set("former", former);
+    std::string ignored;
+    writeFile(file, stamp.dump(1), &ignored);
 }
 
 void recordBuild(const PreparedBuild& build, const std::string& fingerprint, const Toolchain& toolchain, const std::string& output)
@@ -374,6 +406,7 @@ void recordBuild(const PreparedBuild& build, const std::string& fingerprint, con
     stamp.set("toolchain", toolchain.name);
     if (!toolchain.target.empty()) stamp.set("target", toolchain.target);
     stamp.set("executable", fromPath(build.executable.filename()));
+    if (const Json former = formerNames(build); !former.items().empty()) stamp.set("former", former);
     // L'exécutable tout juste écrit peut être tenu un instant par un antivirus : quelques essais, puis
     // la marque s'en passe (buildUpToDate ne le compare alors pas).
     stamp.set("executable_digest", freshDigest(build.executable));

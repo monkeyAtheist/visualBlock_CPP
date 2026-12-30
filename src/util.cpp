@@ -325,6 +325,17 @@ fs::path executableDir()
 #endif
 }
 
+bool isProgramAlias(const fs::path& p)
+{
+#if FL_WINDOWS
+    const DWORD attrs = GetFileAttributesW(widen(nativePath(p)).c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+#else
+    (void)p;
+    return false;
+#endif
+}
+
 std::string findInPath(const std::string& program)
 {
 #if FL_WINDOWS
@@ -333,6 +344,7 @@ std::string findInPath(const std::string& program)
     const char sep = ':';
 #endif
     const std::string file = program + exeSuffix();
+    std::string alias;
     for (const std::string& dir : split(getEnv("PATH"), sep)) {
         std::string d = trim(dir);
         if (d.size() >= 2 && d.front() == '"' && d.back() == '"') d = d.substr(1, d.size() - 2);
@@ -340,8 +352,9 @@ std::string findInPath(const std::string& program)
         std::error_code ec;
         const fs::path candidate = toPath(d) / toPath(file);
         if (fs::is_regular_file(candidate, ec)) return nativePath(candidate);
+        if (alias.empty() && isProgramAlias(candidate)) alias = nativePath(candidate);
     }
-    return std::string();
+    return alias;   // Windows en pose un pour Python même quand il n'est pas installé : un vrai passe toujours avant
 }
 
 // ---------------------------------------------------------------------------------------------

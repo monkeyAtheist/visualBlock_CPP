@@ -89,8 +89,12 @@ def test_ligne_de_commande(tmp_path):
     assert "Attention : La variable d'environnement « BANC_MODE » n'existe pas." in out
     assert fin(cli("run", d, "--", "a b", "c")[1]) == "[a b][c] été release, dans P"
     assert fin(cli("run", d, "--")[1]) == " été release, dans P"
+    # Une apostrophe dans un mot n'ouvre rien.
+    regle(d, run={"args": "l'essai d'hier --titre=l'eau ''"})
+    assert fin(cli("run", d)[1]) == "[l'essai][d'hier][--titre=l'eau][] -, dans P"
     regle(d, run={"dir": "données", "args": "x"})
     assert fin(cli("run", d)[1]) == "[x] -, dans données"
+    assert fin(cli("run", d, "--face", "Main")[1]) == " -, dans P"
     regle(d, run={"dir": "absent"})
     rendu, out = cli("run", d)
     assert rendu == 1 and "Erreur : le dossier de travail n'existe pas : " in out, out
@@ -98,7 +102,7 @@ def test_ligne_de_commande(tmp_path):
 
 # --- le programme cible d'une DLL ------------------------------------------------------------------------------------------------
 
-def test_programme_cible(tmp_path, hote):
+def test_programme_cible(tmp_path, hote, monkeypatch):
     """« Exécuter » compile la DLL, puis lance le programme cible : il la trouve par son nom, sans qu'elle soit à côté de lui, ou par
     %FILAIRE_SORTIE%. Son dossier de travail est le sien, à moins que le projet n'en dise un autre."""
     d = dll(tmp_path, hote, program="banc/hote")
@@ -115,9 +119,21 @@ def test_programme_cible(tmp_path, hote):
     regle(d, run={"program": os.path.basename(sys.executable), "args": "banc.py %FILAIRE_SORTIE%"})
     rendu, out = cli("run", d)
     assert rendu == 0 and fin(out) == "chargée, dans DemoBibliotheque", out
+    # Les dossiers où il cherche ses bibliothèques : celui de la DLL d'abord, puis ceux du poste, ou ceux que dit le projet.
+    ecrit(os.path.join(d, "banc.py"), "import os\nprint(os.environ['LD_LIBRARY_PATH'])\n")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/du/poste")
+    assert fin(cli("run", d)[1]) == f"{d}/build/bin:/du/poste"
+    regle(d, run={"program": os.path.basename(sys.executable), "args": "banc.py", "env": {"LD_LIBRARY_PATH": "/du/projet"}})
+    assert fin(cli("run", d)[1]) == f"{d}/build/bin:/du/projet"
+    monkeypatch.delenv("LD_LIBRARY_PATH")
+    regle(d, run={"program": os.path.basename(sys.executable), "args": "banc.py"})
+    assert fin(cli("run", d)[1]) == f"{d}/build/bin"
+    # Les quatre variables de Filaire sont aussi dans son environnement.
+    ecrit(os.path.join(d, "banc.py"), "import os\nprint(*(os.environ['FILAIRE_' + n] for n in ('SORTIE', 'BIN', 'PROJET', 'MODE')))\n")
+    assert fin(cli("run", d, "--debug")[1]) == f"{d}/build/bin/libDemoBibliotheque.so {d}/build/bin {d} debug"
 
 
-def test_ce_qui_empeche_de_le_lancer(tmp_path, hote):
+def test_ce_qui_empeche_de_le_lancer(tmp_path, hote, monkeypatch):
     """Pas de programme cible, un programme introuvable, un fichier qui n'en est pas un : la raison est dite ; la DLL, elle, est
     compilée dès que le projet en nomme un."""
     d = dll(tmp_path, hote)
@@ -126,6 +142,11 @@ def test_ce_qui_empeche_de_le_lancer(tmp_path, hote):
     regle(d, run={"program": "banc/absent"})
     rendu, out = cli("run", d)
     assert rendu == 1 and f"Erreur : le programme cible est introuvable : {d}/banc/absent." in out and "Bibliothèque : " in out, out
+    # Un chemin part du projet : il ne se cherche pas dans le PATH.
+    os.makedirs(str(tmp_path / "poste" / "banc"))
+    shutil.copy(hote, str(tmp_path / "poste" / "banc" / "absent"))
+    monkeypatch.setenv("PATH", str(tmp_path / "poste") + os.pathsep + os.environ["PATH"])
+    assert "le programme cible est introuvable" in cli("run", d)[1]
     regle(d, run={"program": "pas-un-programme-connu"})
     assert "« pas-un-programme-connu », ni dans le dossier du projet ni dans le PATH" in cli("run", d)[1]
     ecrit(os.path.join(d, "banc.py"), "print(1)\n")

@@ -9,7 +9,7 @@ import { h } from './util.js';
 import {
   S, proj, projectFiles, projectFolders, isTextProject, openFile, createFiles, createFolder, renameFile, deleteFile, setExcluded, reveal, reportError,
 } from './store.js';
-import { showMenu, askText, askConfirm, askForm, toast } from './dialogs.js';
+import { showMenu, askText, askConfirm, askForm, dialogField, toast } from './dialogs.js';
 import { icon } from './icons.js';
 import { ask } from './ask.js';
 import { SKELETONS, skeletonFiles, extensionOf, folderOf, lastPart, isHeaderName, isSourceName } from './skeletons.js';
@@ -68,7 +68,9 @@ export async function newFile(project, folder = '') {
   const own = ownEntries();
   let model = '';
   const at = folder ? folder + '/' : '';
-  const name = h('input', { type: 'text', class: 'field', value: at, spellcheck: 'false', autocomplete: 'off', dataset: { key: 'nf-name' } });
+  const name = h('input', {
+    type: 'text', class: 'field', value: at, spellcheck: 'false', autocomplete: 'off', placeholder: text ? 'capteurs/sonde.cpp' : 'outils.cpp', dataset: { key: 'nf-name' },
+  });
   const message = h('div', { class: 'field-error', role: 'alert' });
   const result = h('div', { class: 'insp-hint', dataset: { key: 'nf-files' } });
   const made = () => {
@@ -103,8 +105,8 @@ export async function newFile(project, folder = '') {
     title: 'Nouveau fichier C/C++',
     okLabel: 'Créer',
     build: () => [
-      h('label', { class: 'dialog-label' }, h('span', {}, text ? 'Son nom, précédé de son dossier s\'il en a un : « capteurs/sonde.cpp »'
-        : 'Son nom : « outils.cpp », « outils.c », ou « outils.h » dont les fonctions deviennent des blocs'), name),
+      dialogField('Nom', name, ask(text ? 'Avec son dossier s\'il en a un : « capteurs/sonde.cpp ». Un modèle se passe de l\'extension : « sonde » lui suffit.'
+        : '« outils.cpp », « outils.c », ou « outils.h », dont les fonctions deviennent des blocs. Un modèle se passe de l\'extension.', { label: 'Nom', quiet: true })),
       message,
       h('label', { class: 'dialog-label' }, h('span', {}, 'Modèle'), choice, result),
       h('label', { class: 'insp-check' }, head, by ? `Avec l'en-tête de fichier, au nom de ${by}` : 'Avec l\'en-tête de fichier',
@@ -132,8 +134,9 @@ export async function newFile(project, folder = '') {
 export async function newFolder(project, parent = '') {
   const name = await askText({
     title: 'Nouveau dossier',
-    label: 'Son nom, dans le dossier code du projet',
+    label: 'Nom',
     value: parent ? parent + '/' : '',
+    why: ask('Dans le dossier code du projet. Avec ceux qui le contiennent : « capteurs/pression ».', { label: 'Nom', quiet: true }),
     okLabel: 'Créer',
     validate: (v) => pathError(project, v),
   });
@@ -202,9 +205,10 @@ export function addFiles(project, folder = '', whole = false) {
 async function renameDialog(project, item, folder) {
   const name = await askText({
     title: `Renommer « ${item.name} »`,
-    label: folder ? 'Nouveau nom, avec les dossiers qui le contiennent. Les #include qui le citent sont à corriger vous-même'
-      : 'Nouveau nom, avec son dossier s\'il en a un. Les #include qui le citent sont à corriger vous-même',
+    label: 'Nouveau nom',
     value: item.name,
+    why: ask(folder ? 'Avec les dossiers qui le contiennent : en changer le déplace.' : 'Avec son dossier s\'il en a un : en changer le déplace.', { label: 'Nouveau nom', quiet: true }),
+    note: 'Les #include qui le citent sont à corriger vous-même.',
     okLabel: 'Renommer',
     validate: (v) => (folder ? pathError : fileNameError)(project, v, item.name)
       || (folder && v.startsWith(item.name + '/') ? 'Un dossier ne se range pas dans lui-même.' : null),
