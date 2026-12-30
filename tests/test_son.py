@@ -483,7 +483,7 @@ def test_format_37_et_types_5(tmp_path):
         with open(os.path.join(d, "types.json"), encoding="utf-8") as f:
             assert json.load(f)["format"] == 5
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 52, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 51 : un geste sur un élément de l'IHM
+        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
     code_, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

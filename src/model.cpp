@@ -51,6 +51,9 @@ const char* const kIhmPropVar = "var";
 const char* const kIhmPropGlobal = "global";
 const char* const kIhmPropElement = "element";
 const char* const kIhmPropDecor = "decor";
+const char* const kNodeIhmCall = "ihmcall";
+const char* const kIhmCallWindow = "window";
+const char* const kIhmCallMethod = "method";
 const char* const kPanelOn = "on";
 const char* const kPanelPageVar = "pageVar";
 const char* const kPanelMenuVar = "menuVar";
@@ -169,7 +172,7 @@ const char* const kPinEventX = "x";
 const char* const kPinEventY = "y";
 const char* const kPinEventKey = "key";
 
-const int kViFormat = 51;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 52;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -236,7 +239,9 @@ namespace {
 //   51 : gestes de l'utilisateur sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou s'en va
 //        (« event » : « click », « double », « key », « focus », « blur », et leur cible, « var », « element » ou
 //        « decor », dans un cadre d'une structure d'événements), et leurs VI de rappel (« onClick », « onDouble »,
-//        « onKey », « onFocus », « onBlur » d'un élément de « panel »).
+//        « onKey », « onFocus », « onBlur » d'un élément de « panel ») ;
+//   52 : nœud « Méthode » d'un élément de l'IHM (« ihmcall ») : sa cible (« var », « global », « element » ou « decor », ou
+//        « window » : la fenêtre) et sa méthode (« method »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -386,10 +391,9 @@ Json endpointJson(const Endpoint& e)
     return a;
 }
 
-// Le nœud « Propriétés » d'un élément de l'IHM (format 47) : sa cible, une seule — la première dite, dans l'ordre « var »,
-// « global », « element », « decor » —, et ses lignes, des textes non vides (« clé » pour une lecture, « =clé » pour une
-// écriture). Le reste est écarté ; ce que le nœud vise et ce qu'il montre se vérifient à l'analyse.
-void normalizeIhmProp(Json& props)
+// La cible d'un nœud de l'IHM : une seule, la première dite, dans l'ordre « var », « global », « element », « decor ». Rend
+// vrai s'il en a une.
+bool normalizeIhmTarget(Json& props)
 {
     bool aimed = false;
     for (const char* target : {kIhmPropVar, kIhmPropGlobal, kIhmPropElement, kIhmPropDecor}) {
@@ -397,6 +401,27 @@ void normalizeIhmProp(Json& props)
         if (aimed || !props[target].isString() || props[target].asString().empty()) props.remove(target);
         else aimed = true;
     }
+    return aimed;
+}
+
+// Le nœud « Méthode » (format 52) : sa cible, ou à défaut la fenêtre, et sa méthode, un texte non vide. Ce qu'il vise et ce
+// qu'il lui fait faire se vérifient à l'analyse.
+void normalizeIhmCall(Json& props)
+{
+    const bool aimed = normalizeIhmTarget(props);
+    if (props.has(kIhmCallWindow)) {
+        if (aimed || !props[kIhmCallWindow].asBool(false)) props.remove(kIhmCallWindow);
+        else props.set(kIhmCallWindow, Json(true));
+    }
+    if (props.has(kIhmCallMethod) && (!props[kIhmCallMethod].isString() || props[kIhmCallMethod].asString().empty())) props.remove(kIhmCallMethod);
+}
+
+// Le nœud « Propriétés » d'un élément de l'IHM (format 47) : sa cible, et ses lignes, des textes non vides (« clé » pour une
+// lecture, « =clé » pour une écriture). Le reste est écarté ; ce que le nœud vise et ce qu'il montre se vérifient à
+// l'analyse.
+void normalizeIhmProp(Json& props)
+{
+    normalizeIhmTarget(props);
     Json items = Json::array();
     for (const Json& item : props["items"].items()) {
         const std::string s = item.isString() ? item.asString() : std::string();
@@ -467,6 +492,7 @@ struct Reader {
                 n.h = std::max(kMinCodeH, nj["h"].asNumber(140));
             }
             if (n.type == kNodeIhmProp) normalizeIhmProp(n.props);
+            if (n.type == kNodeIhmCall) normalizeIhmCall(n.props);
             out.nodes.push_back(std::move(n));
         }
         for (const Json& wj : d["wires"].items()) {
@@ -1581,8 +1607,17 @@ bool Vi::hasGestures() const
     return found;
 }
 
+// Ce que le format 52 apporte aux VI : le nœud « Méthode » d'un élément de l'IHM. Une version antérieure ne le connaîtrait pas.
+bool Vi::hasIhmMethods() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeIhmCall; });
+    return found;
+}
+
 int Vi::format() const
 {
+    if (hasIhmMethods()) return 52;
     if (hasGestures()) return 51;
     if (hasCallbacks()) return 50;
     if (hasPanelMenus()) return 49;

@@ -184,11 +184,15 @@ export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g
 // l'article choisi ; rien pour un autre élément.
 const tellerOf = (item) => (item.var || item.global ? undefined : { tabs: 'pageVar', menu: 'menuVar' }[item.kind]);
 
+// Un nœud qui vise un élément de l'IHM : « Propriétés » (format 47), « Méthode » (format 52).
+export const aimsIhm = (node) => node?.type === 'ihmprop' || node?.type === 'ihmcall';
+
 // Ce qui vise par son ID un élément de la vue web parmi ids, dans un diagramme, structures comprises : les réglages d'un nœud
-// « Propriétés » (format 47), un geste qu'attend un cadre d'une structure d'événements (format 51). Chacun a « element ».
+// « Propriétés » (format 47) ou « Méthode » (format 52), un geste qu'attend un cadre d'une structure d'événements (format 51).
+// Chacun a « element ».
 export function aimedAt(nodes, ids) {
   return (nodes || []).flatMap((node) => [
-    ...(node.type === 'ihmprop' && ids.has(node.props?.element) ? [node.props] : []),
+    ...(aimsIhm(node) && ids.has(node.props?.element) ? [node.props] : []),
     ...(node.frames || []).flatMap((f) => [...(node.type === 'event' ? f.values || [] : []).filter((e) => ids.has(e.element)), ...aimedAt(f.nodes, ids)]),
   ]);
 }
@@ -324,11 +328,11 @@ function normalizeFrame(f) {
   return frame;
 }
 
-// La variable que nomme un nœud « Propriétés » d'un élément de l'IHM (format 47), comme un accès nomme la sienne : celle
-// du VI qu'il vise (« var »), ou la globale (« global »). Rien pour un autre nœud, ni pour celui qui vise un élément de
-// la vue web ou un décor de la face-avant. Le serveur rend un VI tel que le cœur l'a lu (normalizeIhmProp, src/model.cpp) :
-// le nœud arrive ici avec une seule cible et des lignes qui sont des textes.
-const aimedBy = (node) => (node.type === 'ihmprop' ? node.props.var || node.props.global || '' : '');
+// La variable que nomme un nœud « Propriétés » (format 47) ou « Méthode » (format 52) d'un élément de l'IHM, comme un accès
+// nomme la sienne : celle du VI qu'il vise (« var »), ou la globale (« global »). Rien pour un autre nœud, ni pour celui qui
+// vise un élément de la vue web, un décor de la face-avant, la fenêtre. Le serveur rend un VI tel que le cœur l'a lu
+// (normalizeIhmProp et normalizeIhmCall, src/model.cpp) : le nœud arrive ici avec une seule cible.
+const aimedBy = (node) => (aimsIhm(node) ? node.props.var || node.props.global || '' : '');
 // Ce nœud vise la variable « id » de ce VI, là où elle est : celle du VI s'il la déclare, la globale sinon.
 function aimAt(doc, node, id) {
   delete node.props.var;
@@ -342,8 +346,9 @@ const emptyFrame = () => ({ nodes: [], wires: [] });
 // nomme la sienne : la valeur changée de sa commande, un geste sur l'élément qui la montre (format 51). Rien pour un autre nœud.
 const listenedBy = (node) => (node.type === 'event' ? (node.frames || []).flatMap((frame) => (frame.values || []).filter((e) => e.var)) : []);
 
-// Ce qui, dans un nœud, nomme un décor de la face-avant (« decor ») : un nœud « Propriétés », un geste qu'attend un cadre.
-const decorAims = (node) => [...(node.type === 'ihmprop' ? [node.props] : []), ...(node.type === 'event' ? (node.frames || []).flatMap((f) => f.values || []) : [])].filter((x) => x.decor);
+// Ce qui, dans un nœud, nomme un décor de la face-avant (« decor ») : un nœud « Propriétés » ou « Méthode », un geste qu'attend
+// un cadre.
+const decorAims = (node) => [...(aimsIhm(node) ? [node.props] : []), ...(node.type === 'event' ? (node.frames || []).flatMap((f) => f.values || []) : [])].filter((x) => x.decor);
 
 // Le moins de cadres qu'une structure garde : un pour une séquence, une spécialisation (0.57) ou une structure
 // d'événements (format 46), sinon ceux qu'elle a en naissant.

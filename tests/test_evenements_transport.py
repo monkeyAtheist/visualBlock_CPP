@@ -606,8 +606,8 @@ PANNEAU = os.path.join(RESOURCES, "fl_panel.h")
 FAUTES = [
     ("la page règle sans événement", TRANSPORT, "if (!userAssign(*slot, *value, flag(\"latch\"), flag(\"held\"), error)) return failure(error);",
      "if (!slot->assign(*value, flag(\"latch\"), flag(\"held\"), error)) return failure(error);", verifie_valeurs),
-    ("la fermeture n'est pas dite aux structures", TRANSPORT, "        if (windowClosing()) pressed = true;\n", "", verifie_fermeture),
-    ("la fermeture dite ne laisse pas de temps au diagramme", TRANSPORT, "        if (windowClosing()) pressed = true;\n", "        windowClosing();\n", verifie_fermeture),
+    ("la fermeture n'est pas dite aux structures", TRANSPORT, "    if (windowClosing()) pressed = true;\n", "", verifie_fermeture),
+    ("la fermeture dite ne laisse pas de temps au diagramme", TRANSPORT, "    if (windowClosing()) pressed = true;\n", "    windowClosing();\n", verifie_fermeture),
     ("la commande d'arrêt est pressée sans événement", TRANSPORT, "pressed = userAssign(*slot, \"true\", false, false, ignored);",
      "pressed = slot->assign(\"true\", false, false, ignored);", verifie_commande_d_arret),
     ("la fenêtre ne s'annonce pas", TRANSPORT, "    windowOpen();   // la fenêtre est là : ses gestes sont des événements (panel_events.h)\n", "", verifie_valeurs),

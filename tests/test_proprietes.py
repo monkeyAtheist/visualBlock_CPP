@@ -137,7 +137,7 @@ def test_format_47_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 52, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 51 : un geste sur un élément de l'IHM
+        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -248,7 +248,7 @@ def test_ce_que_l_analyse_dit_a_l_editeur(tmp_path):
     éléments — des éléments qui la montrent : par VI, celles de chaque variable sur sa face-avant (la forme demandée si
     elle convient, sinon celle d'office ; rien pour un élément qui en est retiré), puis sur la vue web dessinée pour le VI
     principal, et la sorte de chaque décor de sa face-avant ; pour le projet, celles de chaque variable globale, et les
-    éléments de la vue dans son ordre, avec la variable que chacun montre."""
+    éléments de la vue dans son ordre, avec la variable que chacun montre. Leurs méthodes sont dans tests/test_methodes.py."""
     noeuds, fils, variables, _ = banc()
     locales = [var("mem", "mémoire", "f64", "local", 0), var("pose", "posée", "bool", "local", False)]
     elements = [CADRAN, {"var": "pose", "role": "control", "x": 1, "y": 1}, {"var": "maxi", "style": "led", "x": 1, "y": 60}, {"var": "texte", "hidden": True},
@@ -260,14 +260,15 @@ def test_ce_que_l_analyse_dit_a_l_editeur(tmp_path):
                      modele), [{"id": "g1", "name": "niveau", "type": "f64"}, {"id": "g2", "name": "seuil", "type": "f64"}, {"id": "g3", "name": "seule", "type": "f64"}])
     verifie(d)
     res = analyse(tmp_path)
-    assert res["vis"]["Main"]["ihm"] == {"vars": {"chiffres": ["field"], "ecrire": ["button"], "jauge": ["gauge", "bar"], "lu_cache": ["led"], "lu_chiffres": ["field"],
-                                                  "lu_max": ["field"], "lu_place": ["field"], "lu_unite": ["text"], "maxi": ["field"], "pose": ["button"], "stop": ["button"], "tours": ["field"]},
-                                         "decors": {"d1": "label", "d2": "frame", "d3": "panel", "d4": "tabs"}}
-    assert res["vis"]["Autre"]["ihm"] == {"vars": {"jauge": ["field"]}, "decors": {}}
-    assert res["ihm"] == {"globals": {"g1": ["tank", "thermo"], "g2": ["field", "knob"]},
-                          "elements": [{"id": "cadran", "kind": "gauge", "var": "jauge"}, {"id": "barre", "kind": "bar", "var": "jauge"}, {"id": "titre", "kind": "label"},
-                                       {"id": "cadre", "kind": "frame"}, {"id": "niveau", "kind": "thermo", "var": "g1"}, {"id": "seuil", "kind": "knob", "var": "g2"},
-                                       {"id": "libre", "kind": "slider"}]}
+    sortes = lambda ihm: {cle: ce for cle, ce in ihm.items() if cle != "methods"}      # noqa: E731
+    assert sortes(res["vis"]["Main"]["ihm"]) == {"vars": {"chiffres": ["field"], "ecrire": ["button"], "jauge": ["gauge", "bar"], "lu_cache": ["led"], "lu_chiffres": ["field"],
+                                                          "lu_max": ["field"], "lu_place": ["field"], "lu_unite": ["text"], "maxi": ["field"], "pose": ["button"], "stop": ["button"], "tours": ["field"]},
+                                                 "decors": {"d1": "label", "d2": "frame", "d3": "panel", "d4": "tabs"}}
+    assert sortes(res["vis"]["Autre"]["ihm"]) == {"vars": {"jauge": ["field"]}, "decors": {}}
+    assert sortes(res["ihm"]) == {"globals": {"g1": ["tank", "thermo"], "g2": ["field", "knob"]},
+                                  "elements": [{"id": "cadran", "kind": "gauge", "var": "jauge"}, {"id": "barre", "kind": "bar", "var": "jauge"}, {"id": "titre", "kind": "label"},
+                                               {"id": "cadre", "kind": "frame"}, {"id": "niveau", "kind": "thermo", "var": "g1"}, {"id": "seuil", "kind": "knob", "var": "g2"},
+                                               {"id": "libre", "kind": "slider"}]}
     # Un projet sans IHM d'aucune sorte ne dit rien de plus qu'avant.
     autre = tmp_path / "nu"
     projet(autre, {"Main": ([], [], [var("mem", "mémoire", "f64", "local", 0)])})

@@ -174,7 +174,7 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // chaque écriture. Un arbre prend de more() le tableau de textes qui donne ses branches, s'il en a un ; un tableur et un
 // arbre rangent dans view ce qu'on y voit. « follows » : il montre d'autres variables que la sienne (more), et se
 // redessine quand l'une d'elles change. « mark(id) », d'un tableur et d'un arbre : sur la feuille d'un éditeur, cerne la
-// colonne, la branche que règle sa fiche.
+// colonne, la branche que règle sa fiche. « line(rang) », de ce qui a des lignes : fait défiler jusqu'à l'une d'elles.
 // ------------------------------------------------------------------------------------------------------------------
 
 export function createElement(spec, env) {
@@ -205,6 +205,7 @@ export function createElement(spec, env) {
     graph: made.graph || null,
     follows: !!(made.graph || made.follows),
     mark: made.mark || null,
+    line: made.line || null,
   };
 }
 
@@ -455,7 +456,18 @@ function numberElement(spec, env, body, root) {
       readout.textContent = shownText(type, v, props) + unitSuffix(props);
     };
     // Pendant le glissement, la valeur se lit ; elle n'est prise qu'au relâchement, sauf si on la veut à chaque pas.
+    let held = false;     // on la tient : ce que le diagramme y écrit ne la fait pas sauter sous la main, et se montre après
+    const put = () => {
+      range.value = String(Number(value) || 0);
+      show(value);
+    };
+    // Lâchée : le navigateur dit le relâchement, puis ce qu'il a réglé (« change »). C'est cela qu'elle montre alors.
+    const drop = () => {
+      if (held) setTimeout(() => { held = false; put(); }, 0);
+    };
+    for (const end of ['change', 'pointerup', 'pointercancel', 'blur']) range.addEventListener(end, drop);
     range.addEventListener('input', () => {
+      held = true;
       show(read());
       if (props.when !== 'commit') say(read());
     });
@@ -466,8 +478,7 @@ function numberElement(spec, env, body, root) {
     return {
       set(v) {
         value = v;
-        if (document.activeElement !== range || props.when === 'commit') range.value = String(Number(v) || 0);
-        show(v);
+        if (!held) put();
       },
       get: () => value,
     };
@@ -492,17 +503,21 @@ function numberElement(spec, env, body, root) {
     if (!got.ok) return null;
     return bound(got.value);
   };
+  const typed = typedIn(input, () => text(value));
   const commit = () => {
     const v = read();
     input.classList.toggle('invalid', v === null);
     if (v === null) return;
+    typed.taken();
     if (v !== value) say(v);
     input.value = text(value);
   };
   input.addEventListener('input', () => {
     const v = read();
     input.classList.toggle('invalid', v === null);
-    if (props.when === 'input' && v !== null && v !== value) say(v);
+    if (props.when !== 'input' || v === null) return;
+    typed.taken();
+    if (v !== value) say(v);
   });
   input.addEventListener('change', commit);
   input.addEventListener('keydown', (e) => {
@@ -511,6 +526,7 @@ function numberElement(spec, env, body, root) {
       commit();
       input.select();
     } else if (e.key === 'Escape') {
+      typed.taken();
       input.value = text(value);
       input.classList.remove('invalid');
       input.blur();
@@ -526,6 +542,7 @@ function numberElement(spec, env, body, root) {
     const moved = bound(float ? Number((start + sign * step).toPrecision(12)) : Math.round(start + sign * step));
     const got = parseValue(type, String(moved));
     if (!got.ok) return;
+    typed.taken();
     input.value = text(got.value);
     input.classList.remove('invalid');
     if (got.value !== value) say(got.value);
@@ -538,13 +555,45 @@ function numberElement(spec, env, body, root) {
   if (props.unit) body.append(h('span', { class: 'fe-suffix' }, props.unit));
   return {
     set(v) {
+      const news = v !== value;
       value = v;
-      if (document.activeElement !== input) {
-        input.value = text(v);
-        input.classList.remove('invalid');
-      }
+      typed.told(news);
     },
     get: () => value,
+  };
+}
+
+// Un champ où l'on écrit garde ce qu'on y tape jusqu'à ce que ce soit pris, qu'on y renonce ou qu'on le quitte. Le reste du
+// temps, qu'il ait le clavier ou non, il montre la valeur du programme : celle que le diagramme vient d'écrire, ou de remettre
+// à sa valeur initiale. said() : ce qu'il montre de la valeur du moment. Rend taken(), à appeler quand ce qu'on a tapé est pris
+// ou oublié, et told(nouvelle), quand le programme donne une valeur.
+function typedIn(input, said) {
+  let typing = false;
+  let missed = false;    // une valeur est venue pendant la frappe : elle se montre quand on quitte le champ
+  const show = () => {
+    missed = false;
+    input.classList.remove('invalid');
+    const words = said();
+    if (input.value === words) return;
+    // Tout son texte était choisi, la frappe allait le remplacer : le nouveau l'est aussi.
+    const whole = document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    input.value = words;
+    if (whole) input.select();
+  };
+  input.addEventListener('input', () => { typing = true; });
+  input.addEventListener('blur', () => {
+    typing = false;
+    if (missed) show();
+  });
+  return {
+    taken() {
+      typing = false;
+      missed = false;
+    },
+    told(news) {
+      if (typing) missed = missed || news;
+      else if (news || document.activeElement !== input) show();   // la même, et le clavier ici : ce qu'on y lit est ce qu'on vient d'y taper
+    },
   };
 }
 
@@ -747,6 +796,7 @@ function knobElement(spec, env, body, root) {
   const fine = Number(props.step) > 0 ? Number(props.step) : float ? (range.to - range.from) / 200 : 1;
   let value = 0;
   let held = false;    // on le tourne : c'est la main qui décide, pas le programme
+  let late = null;     // … et ce qu'il y écrit pendant ce temps ({ value }) se montre une fois le bouton lâché
   let before = 0;      // sa valeur quand on l'a pris
   root.classList.add('fe-tall');
   const reach = s('path', { class: 'fe-reach', 'stroke-width': geo.band });
@@ -781,13 +831,20 @@ function knobElement(spec, env, body, root) {
     if (next === value) return;
     value = next;
     paint();
-    if (typed || props.when !== 'commit') say();
+    if (!typed && props.when === 'commit') return;
+    late = null;
+    say();
   };
   const drop = () => {
     if (!held) return;
     held = false;
     root.classList.remove('down');
     if (props.when === 'commit' && value !== before) say();
+    else if (late) {
+      value = late.value;
+      paint();
+    }
+    late = null;
   };
   // Où est le pointeur autour du centre du bouton, dans les mesures du dessin : la part de l'échelle qu'il désigne, sa
   // distance au centre, et son angle (0 vers le haut).
@@ -826,7 +883,10 @@ function knobElement(spec, env, body, root) {
   paint();
   return {
     set(v) {
-      if (held) return;
+      if (held) {
+        late = { value: v };
+        return;
+      }
       value = v;
       paint();
     },
@@ -916,6 +976,30 @@ const tableElement = (spec, env, body, root) => createTable(spec, env, body, roo
 
 // --- Tout le reste : un texte, saisi comme dans les propriétés d'une variable -----------------------------------------
 
+// Fait défiler un bloc jusqu'où dit top(). Caché — sur un autre écran, un autre onglet —, il ne défile pas : dès qu'il se montre,
+// alors ; la dernière demande l'emporte.
+const unseen = new WeakMap();
+function scrollWhenSeen(box, top) {
+  unseen.get(box)?.disconnect();
+  unseen.delete(box);
+  if (box.clientHeight) {
+    box.scrollTop = top();
+    return;
+  }
+  const watch = new ResizeObserver(() => { if (box.clientHeight) scrollWhenSeen(box, top); });
+  unseen.set(box, watch);
+  watch.observe(box);
+}
+
+// … un texte de plusieurs lignes, jusqu'à l'une d'elles, en haut de sa zone ; négative, ou au-delà : la dernière. Ses lignes ne
+// se replient pas, et ont toutes la même hauteur.
+function showLine(area, k) {
+  scrollWhenSeen(area, () => {
+    const count = (area.value ?? area.textContent).split('\n').length;
+    return k < 0 || k >= count ? area.scrollHeight : k * parseFloat(getComputedStyle(area).lineHeight);
+  });
+}
+
 function textElement(spec, env, body, root) {
   const { type, control, style, props } = spec;
   const { rank } = splitType(type);
@@ -942,6 +1026,9 @@ function textElement(spec, env, body, root) {
           list.title = `${items.length} élément${items.length > 1 ? 's' : ''}`;
         },
         get: () => value,
+        line(k) {
+          scrollWhenSeen(list, () => (list.children[k] ? list.children[k].offsetTop - list.children[0].offsetTop : list.scrollHeight));
+        },
       };
     }
     const out = h(tall ? 'pre' : 'output', { class: 'fe-box' + (tall ? ' fe-area' : '') });
@@ -954,6 +1041,7 @@ function textElement(spec, env, body, root) {
         out.textContent = text.length > 20000 ? text.slice(0, 20000) + '…' : text;
       },
       get: () => value,
+      line: tall ? (k) => showLine(out, k) : null,
     };
   }
 
@@ -963,10 +1051,12 @@ function textElement(spec, env, body, root) {
   const text = (v) => (type === 'string' ? (typeof v === 'string' ? v : '') : valueText(type, plain(type, v), props.base || ''));
   const read = () => parseValue(type, input.value);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const typed = typedIn(input, () => text(value));
   const commit = () => {
     const got = read();
     input.classList.toggle('invalid', !got.ok);
     if (!got.ok) return;
+    typed.taken();
     if (!same(got.value, value)) {
       value = got.value;
       env.onInput?.({ value });
@@ -975,7 +1065,9 @@ function textElement(spec, env, body, root) {
   input.addEventListener('input', () => {
     const got = read();
     input.classList.toggle('invalid', !got.ok);
-    if (props.when === 'input' && got.ok && !same(got.value, value)) {
+    if (props.when !== 'input' || !got.ok) return;
+    typed.taken();
+    if (!same(got.value, value)) {
       value = got.value;
       env.onInput?.({ value });
     }
@@ -987,6 +1079,7 @@ function textElement(spec, env, body, root) {
       e.preventDefault();
       commit();
     } else if (e.key === 'Escape') {
+      typed.taken();
       input.value = text(value);
       input.classList.remove('invalid');
       input.blur();
@@ -1006,6 +1099,7 @@ function textElement(spec, env, body, root) {
     button.addEventListener('click', async () => {
       const picked = await env.browse(value);
       if (typeof picked !== 'string' || picked === value) return;
+      typed.taken();
       value = picked;
       input.value = picked;
       input.classList.remove('invalid');
@@ -1017,13 +1111,12 @@ function textElement(spec, env, body, root) {
   }
   return {
     set(v) {
+      const news = !same(v, value);
       value = v;
-      if (document.activeElement !== input) {
-        input.value = text(v);
-        input.classList.remove('invalid');
-        if (browsed) queueMicrotask(showEnd);   // une fois le champ sur la feuille : à sa création, il n'y est pas encore
-      }
+      typed.told(news);
+      if (browsed) queueMicrotask(showEnd);   // une fois le champ sur la feuille : à sa création, il n'y est pas encore
     },
     get: () => value,
+    line: tall ? (k) => showLine(input, k) : null,
   };
 }

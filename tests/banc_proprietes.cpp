@@ -1,11 +1,13 @@
-// banc_proprietes.cpp — banc des propriétés des éléments de l'IHM (format 47 des VI) : un petit programme écrit à la main,
-// fait comme le code généré d'un VI dont le diagramme lit et écrit des propriétés (flrt::property, fl_panel.h). Il ouvre
+// banc_proprietes.cpp — banc des propriétés des éléments de l'IHM (format 47 des VI) et de leurs méthodes (format 52) : un
+// petit programme écrit à la main, fait comme le code généré d'un VI dont le diagramme lit et écrit des propriétés
+// (flrt::property, fl_panel.h), et fait faire quelque chose aux éléments (flrt::method_…). Il ouvre
 // sa fenêtre comme un programme construit avec une IHM (flrt::panel_window) — ou, avec --filaire-face=<dossier>, se laisse
 // régler par l'éditeur comme un VI exécuté depuis sa face-avant —, et exécute les ordres que la page lui donne par sa
-// commande « ordre ». Les essais jouent la page (tests/test_proprietes_transport.py).
+// commande « ordre ». Les essais jouent la page (tests/test_proprietes_transport.py, tests/test_methodes_transport.py).
 //
-// Ses commandes : « ordre » (v1, texte), « stop » (v4, booléen). Son indicateur : « faits » (v5, entier), le nombre
-// d'ordres exécutés. Un ordre est une ligne ; chacun est pris par une structure d'événements, dans l'ordre et sans perte :
+// Ses commandes : « ordre » (v1, texte), « consigne » (v3, flottant : 2,5 au départ), « stop » (v4, booléen). Son indicateur :
+// « faits » (v5, entier), le nombre d'ordres exécutés. Un ordre est une ligne ; chacun est pris par une structure
+// d'événements, dans l'ordre et sans perte :
 //   d <id> <nombre>            écrit un flottant ; « nan » : pas un nombre
 //   n <id> <nombre>            écrit un nombre, comme le code généré (flrt::property_number) ; « inf », « -inf » : l'infini
 //   a <id> <nombre> <plancher> écrit un flottant qui doit dépasser le plancher (flrt::property_above)
@@ -20,17 +22,28 @@
 //   rafale <id> <n>            écrit n fois de suite un flottant, de 1 à n
 //   fils <id> <n>              quatre tâches écrivent chacune n fois un flottant dans la même propriété, puis une lecture
 //   ecrite <id>                écrit « ecrite <id> oui|non » : le diagramme l'a-t-il écrite ? (un flottant)
+//   clavier <id>               donne le clavier à un élément (flrt::method_focus)
+//   ligne <id> <rang>          en montre une ligne (flrt::method_scroll)
+//   efface <id> <v…>           efface un graphe, et les écritures que ces variables ont gardées (flrt::method_clear)
+//   remet <v…>                 rend à ces variables leur valeur initiale (flrt::method_reset)
+//   devant                     met la fenêtre au premier plan (flrt::method_front)
+//   ferme                      ferme la fenêtre (flrt::method_close)
+//   mele <id> <n>              quatre tâches donnent chacune n fois un ordre au même élément
+//   tard <id> <ms>             laisse passer ce temps sans rien écrire, puis donne le clavier à un élément
 // Les réglages de la fiche : un flottant vaut 10, un entier 200, un texte « fiche », un booléen faux.
 // Il écrit « banc : départ » quand son diagramme commence, « fait <ordre> » après chaque ordre, et « banc : fin » quand
 // « stop » devient vraie ou que la fenêtre se ferme. Options :
 //   --ordres=<o1;o2;…>  des ordres exécutés avant la boucle, sans attendre la page
 //   --sans-fenetre      n'ouvre aucune fenêtre : exécute --ordres et finit
+//   --sourd             n'a pas de structure d'événements : exécute --ordres, puis tourne sans rien attendre ni finir
+//   --stop=v4           la commande d'arrêt : la fermeture de la fenêtre la met à vrai
 #define FLRT_MAIN
 #define FLRT_TASKS
 #include "fl_runtime.h"
 #include "fl_panel.h"
 #include "fl_events.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -86,8 +99,13 @@ double numberOf(const std::string& text)
     return std::strtod(text.c_str(), nullptr);
 }
 
-// La file des ordres : chaque réglage de « ordre » par la page, dans l'ordre, sans en perdre.
-flrt::EventPort orders({{0, flrt::kEventValue, "v1", false}, {1, flrt::kEventValue, "v4", false}, {1, flrt::kEventClosed, "", false}});
+// La file des ordres : chaque réglage de « ordre » par la page, dans l'ordre, sans en perdre. Elle existe avant la fenêtre
+// (main), sauf avec --sourd.
+flrt::EventPort& orders()
+{
+    static flrt::EventPort port({{0, flrt::kEventValue, "v1", false}, {1, flrt::kEventValue, "v4", false}, {1, flrt::kEventClosed, "", false}});
+    return port;
+}
 
 // Un ordre, comme le code généré d'un nœud « Propriétés » : chaque lecture et chaque écriture retrouve la propriété par
 // son identifiant, et lui donne le réglage de la fiche.
@@ -154,6 +172,36 @@ void obey(const std::string& order)
         say("lu " + id + " " + shown(flrt::property<double>(id.c_str(), name.c_str(), 10.0).get()));
     } else if (verb == "ecrite") {
         say("ecrite " + id + " " + (flrt::property<double>(id.c_str(), name.c_str(), 10.0).written() ? "oui" : "non"));
+    } else if (verb == "clavier") {
+        flrt::method_focus(id.c_str());
+    } else if (verb == "ligne") {
+        flrt::method_scroll(id.c_str(), std::atoi(rest.c_str()));
+    } else if (verb == "efface" || verb == "remet") {
+        std::vector<std::string> variables;
+        if (verb == "remet") variables.push_back(id);
+        for (std::string v; args >> v;) variables.push_back(v);
+        if (verb == "efface") flrt::method_clear(id.c_str(), variables);
+        else flrt::method_reset(variables);
+    } else if (verb == "tard") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(rest.c_str())));
+        flrt::method_focus(id.c_str());
+    } else if (verb == "devant") {
+        flrt::method_front();
+    } else if (verb == "ferme") {
+        flrt::method_close();
+    } else if (verb == "mele") {
+        int count = 0;
+        args >> count;
+        std::vector<std::thread> tasks;
+        for (int t = 0; t < 4; ++t) {
+            tasks.emplace_back([&, t] {
+                for (int k = 0; k < count; ++k) {
+                    if (t % 2 == 0) flrt::method_scroll(id.c_str(), t * count + k);
+                    else flrt::method_focus(id.c_str());
+                }
+            });
+        }
+        for (std::thread& t : tasks) t.join();
     } else {
         say("ordre inconnu : " + order);
         return;
@@ -166,11 +214,14 @@ void obey(const std::string& order)
 int main(int argc, char** argv)
 {
     const bool windowless = has(argc, argv, "--sans-fenetre");
+    const bool deaf = has(argc, argv, "--sourd");
     const std::string first = textOf(argc, argv, "--ordres=");
 
+    if (!deaf) (void)orders();
     flrt::init_console();
     const bool lab = flrt::panel_open(argc, argv);   // --filaire-face=<dossier> : un VI exécuté depuis sa face-avant
     flrt::Control<std::string> ordre("v1", "ordre", "");
+    flrt::Control<double> consigne("v3", "consigne", 2.5);
     flrt::Control<bool> stop("v4", "stop", false);
     flrt::Indicator<int32_t> faits("v5", "faits", 0);
 
@@ -181,6 +232,7 @@ int main(int argc, char** argv)
         ihm.app = "Banc des propriétés";
         ihm.width = 320;
         ihm.height = 200;
+        ihm.stop = textOf(argc, argv, "--stop=");
         ihm.assets = kAssets;
         ihm.assetCount = sizeof kAssets / sizeof kAssets[0];
         if (!flrt::panel_window(ihm)) {
@@ -200,9 +252,10 @@ int main(int argc, char** argv)
             obey(order);
             faits = ++done;
         }
+        while (deaf) std::this_thread::sleep_for(std::chrono::milliseconds(20));
         bool running = !windowless;
         while (running) {
-            const flrt::EventTaken taken(orders, -1, 2, "banc des propriétés");
+            const flrt::EventTaken taken(orders(), -1, 2, "banc des propriétés");
             if (taken.frame() == 0) {
                 obey(flrt::event_value<std::string>(taken.value()));
                 faits = ++done;

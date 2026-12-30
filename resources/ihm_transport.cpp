@@ -504,6 +504,57 @@ void closeWindow()
 #endif
 }
 
+#if defined(_WIN32)
+namespace {
+
+// La fenêtre d'un processus : la première qui se voit et n'appartient à aucune autre, de la plus proche de l'utilisateur à la
+// plus lointaine. Un navigateur a aussi des fenêtres cachées.
+struct Sought {
+    DWORD process = 0;
+    HWND found = nullptr;
+};
+BOOL CALLBACK seek(HWND h, LPARAM p)
+{
+    Sought& s = *reinterpret_cast<Sought*>(p);
+    DWORD owner = 0;
+    GetWindowThreadProcessId(h, &owner);
+    if (owner != s.process || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) != nullptr) return TRUE;
+    s.found = h;
+    return FALSE;
+}
+
+}  // namespace
+#endif
+
+bool raiseWindow()
+{
+#if defined(_WIN32)
+    Sought s;
+    {
+        Launched& l = launched();
+        const std::lock_guard<std::mutex> lock(l.mu);
+        if (!l.running) return false;
+        s.process = GetProcessId(l.process);
+    }
+    EnumWindows(seek, reinterpret_cast<LPARAM>(&s));
+    if (!s.found) return false;
+    if (IsIconic(s.found)) ShowWindowAsync(s.found, SW_RESTORE);
+    // Un programme peut ranger les fenêtres : celle-ci passe un instant au-dessus de toutes, puis redevient une fenêtre
+    // ordinaire, la première. Une fenêtre qu'on garde au-dessus des autres y est déjà, et y reste.
+    if ((GetWindowLongW(s.found, GWL_EXSTYLE) & static_cast<LONG>(WS_EX_TOPMOST)) == 0) {
+        const UINT how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        SetWindowPos(s.found, HWND_TOPMOST, 0, 0, 0, 0, how);
+        SetWindowPos(s.found, HWND_NOTOPMOST, 0, 0, 0, 0, how);
+    }
+    // Le clavier, lui, est à Windows, qui ne le prend pas à la fenêtre où l'on travaille : refusé, il fait clignoter le bouton de
+    // celle-ci dans la barre des tâches.
+    SetForegroundWindow(s.found);
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool openDefault(const std::string& url)
 {
 #if defined(_WIN32)

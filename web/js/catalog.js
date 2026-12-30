@@ -14,6 +14,7 @@ import { ARG_NODES, CALL_NODES } from './geometry.js';
 import { FORMAT_NODES } from './formats.js';
 import { visibleMacros } from './macrolist.js';
 import { ihmFirstProps } from './ihmprops.js';
+import { ihmFirstCall } from './ihmcalls.js';
 
 const STRUCT_SYMBOL = { while: '↻', for: 'N', case: '?', sequence: '»', disable: '//', timed: '◷', try: '!', task: '∥', exclusive: '§', specialize: '<T>', event: '↯' };
 // La spécialisation (0.57) choisit son cadre à la compilation, selon le type T : avec #ifdef et #if.
@@ -169,6 +170,15 @@ export function catalog(doc) {
           + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de la vue web, '
           + 'un décor de la face-avant. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
         keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node réglage libellé couleur bornes maximum minimum unité texte place taille',
+      });
+      // « Méthode » d'un élément de l'IHM (format 52), à côté : ce qu'il vise et ce qu'il fait faire se choisissent de même.
+      items.push({
+        group: 'IHM', family: 'IHM', sub: null, label: 'Méthode d\'un élément', symbol: '▸', type: 'ihmcall', props: ihmFirstCall(doc),
+        description: 'Fait faire quelque chose à un élément de l\'IHM pendant que le programme tourne, comme l\'Invoke Node d\'une commande de LabVIEW : lui donner le clavier, '
+          + 'le remettre à sa valeur initiale, effacer un graphe, montrer une ligne d\'un texte, d\'une liste ou d\'un tableur. Ou à la fenêtre du programme : passer au premier '
+          + 'plan, se fermer. Sa cible et sa méthode se choisissent dans le nœud (clic droit, ou sa fiche).',
+        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur méthode méthodes invoke node appeler faire focus donner clavier effacer vider graphe courbe défiler '
+          + 'journal ligne dernière remettre réinitialiser zéro initiale premier plan fermer quitter',
       });
     }
     for (const b of blocks.list) {

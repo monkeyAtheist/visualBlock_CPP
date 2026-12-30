@@ -287,6 +287,32 @@ const TOPICS = [
     ],
   },
   {
+    id: 'methodesihm', group: 'Diagramme', title: 'Méthodes d\'un élément de l\'IHM',
+    intro: [
+      'Le nœud « Méthode » fait faire quelque chose à un élément de l\'IHM pendant que le programme tourne : il lui donne le clavier, le remet à sa valeur initiale, efface un graphe, montre une ligne d\'un journal. C\'est l\'Invoke Node d\'une commande de LabVIEW ; « Propriétés », à côté, règle ce qu\'un élément est, « Méthode » dit ce qu\'il fait.',
+      'Il vise ce que vise « Propriétés » : une variable que l\'IHM montre, un élément de la vue web, un décor de la face-avant ; ou la fenêtre du programme, qu\'il met au premier plan ou qu\'il ferme.',
+    ],
+    rows: [
+      ['« Méthode d\'un élément », famille « IHM » du menu de pose', 'pose le nœud ; il vise d\'abord la première variable que l\'IHM montre'],
+      ['Le bloc', 'son en-tête est celui de « Propriétés » : l\'ID de ce qu\'il vise, et un onglet à la couleur de son type. Dessous, derrière une flèche, ce qu\'il lui fait faire ; puis les entrées de la méthode'],
+      ['Clic droit sur le nœud', '« Viser » choisit sa cible, « Faire » sa méthode, parmi celles de cette cible ; sa fiche offre les mêmes choix'],
+      ['« Donner le clavier »', 'à une commande, ou à ce qui défile : comme en y arrivant par la touche Tab, tout le texte d\'un champ choisi. Un panneau, des onglets le donnent à leur premier élément qui le prend. Sans effet sur un élément grisé, invisible, ou qu\'un autre onglet, un autre écran cache'],
+      ['« Remettre à la valeur initiale »', 'la variable de l\'élément reprend la valeur de sa fiche. Un panneau, des onglets, la fenêtre : toutes les commandes qui s\'y trouvent, sans changer d\'onglet ni d\'écran'],
+      ['« Effacer le graphe »', 'les courbes d\'un graphe déroulant, et ce qu\'il trace aussi : elles repartent de zéro, leurs numéros et leur temps de même'],
+      ['« Montrer une ligne »', 'd\'un texte à plusieurs lignes, d\'une liste ou d\'un tableur, qui défile jusque-là. « ligne » compte à partir de 0 ; −1, sa valeur sans fil, ou un nombre trop grand, montre la dernière : la fin d\'un journal qui s\'allonge. Sur un autre onglet, un autre écran, il la montre quand on y vient'],
+      ['« Mettre au premier plan »', 'la fenêtre du programme passe devant les autres, même réduite, et prend le clavier. Windows peut le laisser à la fenêtre où l\'on travaille : le bouton du programme clignote alors dans la barre des tâches. Sans effet pour un VI exécuté dans l\'éditeur'],
+      ['« Fermer la fenêtre »', 'comme l\'utilisateur par sa croix, même là où la croix est absente : la commande d\'arrêt passe à vrai, une structure d\'événements reçoit « fenêtre fermée », « Exécuter l\'IHM » finit ; sans rien de tout cela, le programme s\'arrête aussitôt'],
+      ['Ce que le diagramme fait n\'est pas un geste', 'ni « Remettre à la valeur initiale » ni « Montrer une ligne » n\'annoncent d\'événement, et aucun VI de rappel n\'est appelé. Le clavier donné, lui, s\'annonce comme un autre : « focus reçu », « focus perdu »'],
+      ['Un champ qui a le clavier', 'montre la valeur que le diagramme y écrit, ou y remet : vidé, il est prêt pour la saisie suivante. Ce qu\'on est en train d\'y taper reste, jusqu\'à ce qu\'on le valide, qu\'on y renonce par Échap ou qu\'on quitte le champ'],
+      ['Quand c\'est fait', 'le diagramme n\'attend pas : la fenêtre le fait en lisant son prochain état, après les valeurs et les réglages écrits avant. La même méthode de la même cible, rappelée avant que la fenêtre l\'ait faite, ne se fait qu\'une fois, la dernière'],
+      ['Ordre', 'sans fil entre eux, deux nœuds s\'exécutent de gauche à droite'],
+      ['Là où le nœud agit', 'là où l\'IHM du programme montre sa cible, comme « Propriétés » ; la fenêtre, une variable globale, un élément de la vue web se visent de n\'importe quel VI, d\'un VI de rappel aussi'],
+      ['Ailleurs', 'un programme sans IHM, une bibliothèque, un sous-VI dont la face-avant ne se voit pas : le nœud est sans effet, et l\'analyse le signale'],
+      ['Dans le code C++', 'flrt::method_focus("v2"), flrt::method_scroll("#Journal", -1), flrt::method_reset({"v1", "v2"})…'],
+      ['Limites', 'une page web écrite à la main n\'a pas d\'élément de l\'outil : le nœud n\'y peut viser que la fenêtre ; l\'aperçu d\'une vue sans compiler ne joue pas le diagramme'],
+    ],
+  },
+  {
     id: 'rappels', group: 'Diagramme', title: 'VI de rappel d\'un élément de l\'IHM',
     intro: [
       'Un VI de rappel est un VI du projet que l\'IHM appelle elle-même, chaque fois que l\'utilisateur règle une commande — un bouton, une glissière, un champ —, ou qu\'il fait un geste sur un élément : un clic sur une image, une touche dans un champ. C\'est la fonction de rappel d\'un contrôle de LabWindows/CVI. Il se donne dans la fiche de l\'élément, aux champs « Au changement », « Au clic »…, sur la face-avant comme dans la vue web. Un même VI sert autant d\'éléments et d\'événements qu\'on veut : il reçoit le nom de celui qui l\'appelle.',

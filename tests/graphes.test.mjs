@@ -184,6 +184,13 @@ eq(P.feedTrail(tr, 0, [0.5, 7], 4), 1);
 eq([tr.n, tr.t, tr.v, tr.count], [[3, 9, 10, 11], [0.4, 0.4, 1, 1.5], [4, NaN, 10, 7], 12], 'on garde les quatre dernières');
 eq(show([P.trailSeries(tr, 'v', 'time', 3), P.trailSeries(tr, 'v', 'index', 10), P.trailSeries(null, 'w', 'index', 10)]),
   [['v', [0.4, 1, 1.5], [NaN, 10, 7]], ['v', [3, 9, 10, 11], [4, NaN, 10, 7]], ['w', [], []]]);
+// Le diagramme l'a effacée, trois écritures faites, à l'instant 3,5 : elle repart de rien, ses numéros et son temps aussi.
+const gone = P.newTrail();
+P.feedTrail(gone, 0, [1, 10, 2, 20, 3, 30], 100);
+P.wipeTrail(gone, 3, 3.5);
+eq([gone.n, gone.t, gone.v], [[], [], []], 'il n\'en reste rien');
+eq(P.feedTrail(gone, 1, [2, 20, 3, 30, 4, 40, 5, 50], 100), 2, 'un état relu entier ne ramène pas ce qui est effacé');
+eq([gone.n, gone.t, gone.v], [[0, 1], [0.5, 1.5], [40, 50]]);
 const lone = P.newTrail();
 eq(P.feedTrail(lone, 5, [0, 1], 10), 1, 'une trace vide ne commence pas par une coupure');
 eq([lone.n, lone.v], [[5], [1]]);

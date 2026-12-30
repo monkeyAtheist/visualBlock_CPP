@@ -264,6 +264,9 @@ struct ViAnalysis {
     // vue web dessinée du projet pour le VI principal ; et la sorte de chaque décor de sa face-avant (checkIhmProps, view.h).
     std::map<std::string, std::vector<std::string>> ihmVars;
     std::map<std::string, std::string> ihmDecors;
+    // Et pour les nœuds « Méthode » (format 52) : les méthodes de chacune de ces variables (« v3 ») et de chacun de ces
+    // décors (« #d1 »), dans l'ordre de la table des éléments.
+    std::map<std::string, std::vector<std::string>> ihmMethods;
 };
 
 // Une instance d'un VI générique (0.55) : son diagramme analysé avec un type T que le projet emploie, à l'appel d'un diagramme
@@ -408,6 +411,7 @@ struct ProjectAnalysis {
     };
     std::map<std::string, std::vector<std::string>> ihmGlobals;
     std::vector<IhmNamed> ihmElements;
+    std::map<std::string, std::vector<std::string>> ihmMethods;   // de même (format 52) : « g2 », « #jauge »
     // Les VI qui visent ainsi les éléments de chaque variable globale, qu'une IHM la montre ou non : la page « Variables
     // globales » de l'éditeur le dit, et une globale visée ne se retire pas (Workspace::setGlobals).
     std::map<std::string, std::vector<std::string>> ihmAimed;

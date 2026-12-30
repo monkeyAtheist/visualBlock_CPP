@@ -1141,8 +1141,8 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
                 // Une structure d'événements qui l'écoute (format 46), de même.
                 for (const std::string& heard : eventVars(n)) used = used || (heard == g.id && !vi.findVariable(g.id));
                 for (const std::string& heard : gestureVars(n)) used = used || (heard == g.id && !vi.findVariable(g.id));
-                // Un nœud « Propriétés » de l'IHM qui la vise (format 47) aussi : il ne viserait plus rien.
-                used = used || (n.type == kNodeIhmProp && n.props[kIhmPropGlobal].asString() == g.id);
+                // Un nœud « Propriétés » ou « Méthode » de l'IHM qui la vise (formats 47 et 52) aussi : il ne viserait plus rien.
+                used = used || ((n.type == kNodeIhmProp || n.type == kNodeIhmCall) && n.props[kIhmPropGlobal].asString() == g.id);
             });
             if (used) {
                 err = "La variable globale « " + g.name + " » est encore utilisée par le VI « " + vi.name + " ».";

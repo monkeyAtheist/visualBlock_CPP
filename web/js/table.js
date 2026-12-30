@@ -1110,8 +1110,8 @@ export function createTable(spec, env, body, root, { lineText }) {
 
   // --- Sa taille ---
 
-  // À sa première place sur la page, elle retrouve le défilement qu'elle avait ; ensuite, elle suit la taille qu'on lui
-  // donne — celle d'un onglet qu'on montre compris.
+  // À sa première place sur la page, elle retrouve le défilement qu'elle avait, ou celui qu'on lui a demandé hors de vue
+  // (line) ; ensuite, elle suit la taille qu'on lui donne — celle d'un onglet qu'on montre compris.
   let placed = false;
   new ResizeObserver(() => {
     measure();
@@ -1140,6 +1140,13 @@ export function createTable(spec, env, body, root, { lineText }) {
       }
     },
     get: () => value,
+    // Fait défiler jusqu'à une ligne, en haut du tableau ; négative, ou au-delà : la dernière. Hors de vue — sur un autre onglet,
+    // un autre écran —, il ne défile pas : il s'y mettra en se montrant.
+    line(k) {
+      kept.top = k < 0 || k >= lines.length ? lines.length * rowH : k * rowH;
+      if (grid.clientHeight) grid.scrollTop = kept.top;
+      else placed = false;
+    },
     // Sur la feuille d'un éditeur : cerne le titre de la colonne que règle sa fiche — '' : la première ; null : aucune.
     mark(id) {
       const all = id === null ? [] : columnsOf(type, value, env.fields, props);

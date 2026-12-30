@@ -337,6 +337,12 @@ export function startTrail(trail) {
   trail.tBase = Number.isFinite(last) ? last : trail.tBase;
 }
 
+// Le diagramme l'a effacée (une méthode, format 52 des VI) : at, le rang de sa prochaine écriture dans l'exécution ; t, l'instant.
+// Elle repart de rien, ses numéros et son temps aussi.
+export function wipeTrail(trail, at, t) {
+  Object.assign(trail, { n: [], t: [], v: [], count: 0, seen: at, tBase: -t });
+}
+
 // Ce que le programme rend de la trace : p = [instant, valeur, instant, valeur…], « at » le rang de la première dans
 // l'exécution. Ce qu'on a déjà est passé (le dernier état est relu entier) ; ce qui a échappé laisse une coupure. On
 // garde les « limit » dernières écritures. Rend le nombre de points ajoutés.

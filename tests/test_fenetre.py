@@ -61,8 +61,17 @@ ATTENDU_WINDOWS = [
     "profil_cree=oui",
     "temoin=oui",
     "avant_arret=rien",
+    # La mettre au premier plan : la première fenêtre du navigateur qui se voit et n'appartient à aucune autre. Elle passe
+    # au-dessus de toutes, puis redevient ordinaire, sauf si on la gardait au-dessus ; le clavier, Windows le donne ou non.
+    # Plus rien une fois le navigateur arrêté.
+    "devant_trop_tot=pas trouvée",
+    "devant_sans_la_sienne=pas trouvée",
+    "devant_reduite=trouvée : rouverte 4, au-dessus 4, ordinaire 4, clavier 4",
+    "devant=trouvée : au-dessus 4, ordinaire 4, clavier 4",
+    "devant_epinglee=trouvée : clavier 5",
     "arret_dit=oui",
     "arrets=1",
+    "devant_arretee=pas trouvée",
     "handles_ouverts=0",
     # Une seconde fois : le profil existe déjà ; le navigateur s'arrête de lui-même, il n'y a plus rien à arrêter.
     "ouverte_2=oui",

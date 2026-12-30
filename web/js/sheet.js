@@ -16,7 +16,7 @@
 
 import { h, snap } from './util.js';
 import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
-import { plotStyles, newTrail, feedTrail, trailSeries } from './plot.js';
+import { plotStyles, newTrail, feedTrail, wipeTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
 import { lookOf } from './scale.js';
 
@@ -697,6 +697,8 @@ export function faceTargets(key, items) {
   return { ids: ['#' + id], shown: decor?.pageVar || decor?.menuVar };
 }
 export const decorKey = (id) => itemKey({ id });
+// Les éléments montrés (els : clé -> élément) que désigne une cible, dans l'ordre de la feuille.
+export const shownOf = (id, items, els) => items.filter((it) => faceTargets(it.key, items)?.ids.includes(id)).map((it) => els.get(it.key)).filter(Boolean);
 
 // Les éléments d'un VI : ceux de ses entrées et de ses sorties, ceux des variables locales et des variables globales du
 // projet qu'on y a posées, et ses décors.
@@ -928,6 +930,48 @@ function letGo(node) {
   return had;
 }
 
+// Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au plus
+// grand, puis le reste dans l'ordre de la page.
+function tabStops() {
+  const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
+    .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
+  return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
+}
+
+// --- Les méthodes : ce que le diagramme fait faire à un élément (format 52 des VI) ---
+//
+// L'état du programme les dit (« calls »), de la plus ancienne à la plus récente : { id, do, … }. « id » est la cible, nommée
+// comme celle d'un geste (gestures.js) : « v3 », tous les éléments qui montrent cette variable ; « #Texte1 », un élément.
+
+// Ce qu'un état efface des graphes déroulants, avant de leur donner les écritures qui suivent : [la variable, le rang de sa
+// prochaine écriture, l'instant].
+export function wiped(calls) {
+  return (Array.isArray(calls) ? calls : []).filter((c) => c.do === 'clear')
+    .flatMap((c) => Object.entries(c.trails || {}).map(([id, at]) => [id, Number(at) || 0, Number(c.t) || 0]));
+}
+
+// Le reste, une fois les valeurs et les réglages en place. aimed(cible) : les éléments qu'elle désigne, { box, handle }.
+// dialog : une boîte de dialogue du programme est ouverte ; elle garde le clavier jusqu'à sa réponse. Rend ce qui n'a pas pu se
+// faire encore, à redonner avec l'état suivant.
+export function obey(calls, aimed, dialog = false) {
+  const later = [];
+  for (const c of Array.isArray(calls) ? calls : []) {
+    if (c.do === 'scroll') for (const e of aimed(c.id)) e.handle?.line?.(Number(c.line));
+    if (c.do !== 'focus') continue;
+    if (dialog) {
+      later.push(c);
+      continue;
+    }
+    // Comme la touche Tab : au premier de ces éléments qui le prend, tout le texte d'un champ choisi. Un élément grisé, caché,
+    // sur un autre écran, ne le prend pas.
+    const boxes = aimed(c.id).map((e) => e.box);
+    const node = tabStops().find((n) => boxes.some((box) => box.contains(n)));
+    node?.focus();
+    if (node?.tagName === 'INPUT') node.select?.();
+  }
+  return later;
+}
+
 // Un écran qui s'en va, un onglet qu'on quitte, dans la fenêtre d'un programme : ce qui y était tenu est rendu (letGo),
 // et le clavier n'est alors donné à rien : la touche Tab qui suit prend le premier élément de ce que la fenêtre montre
 // dans l'ordre de tabulation (Maj+Tab, le dernier). Rend leave(nœud), à appeler sur ce qui va être caché. À n'appeler
@@ -936,13 +980,6 @@ export function keepKeyboard() {
   let lost = false;               // ce qui avait le clavier est parti, et rien ne l'a repris depuis
   const leave = (node) => {
     if (letGo(node)) lost = true;
-  };
-  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
-  // plus grand, puis le reste dans l'ordre de la page.
-  const tabStops = () => {
-    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
-      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
-    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
   };
   // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
   document.addEventListener('keydown', (e) => {
@@ -1284,8 +1321,9 @@ export function flushInputs(live, ctx) {
 }
 
 // Ce que l'état du programme (à sa version) dit de la face-avant. Une commande réglée depuis garde la valeur de la feuille.
-// trails : ce qu'il a gardé des écritures des indicateurs tracés depuis son état précédent. Rend les variables qui ont changé.
-export function applyState(live, values, version, trails, ctx) {
+// trails : ce qu'il a gardé des écritures des indicateurs tracés depuis son état précédent ; calls : ce que le diagramme fait
+// faire aux éléments (obey, à appeler ensuite), dont les graphes qu'il efface. Rend les variables qui ont changé.
+export function applyState(live, values, version, trails, ctx, calls = null) {
   const items = ctx.items();
   const byId = new Map(items.filter((it) => !it.decor).map((it) => [it.v.id, it]));
   const shown = ctx.els();
@@ -1321,6 +1359,11 @@ export function applyState(live, values, version, trails, ctx) {
   if (shown && said.size) followPages(ctx.drawn?.() || shown, said);
   else if (said.size) notePages(live, items, said);
   if (dressed.size) ctx.dressed?.([...dressed]);
+  for (const [id, at, t] of wiped(calls)) {
+    if (!live.faceTrails.has(id)) live.faceTrails.set(id, newTrail());
+    wipeTrail(live.faceTrails.get(id), at, t);
+    changed.add(id);
+  }
   for (const [id, part] of Object.entries(trails && typeof trails === 'object' ? trails : {})) {
     if (!part || !Array.isArray(part.p)) continue;
     if (!live.faceTrails.has(id)) live.faceTrails.set(id, newTrail());

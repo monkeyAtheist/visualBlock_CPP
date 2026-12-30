@@ -53,7 +53,8 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dan
 | Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 19 h 08 (temps universel) |
 | Les VI de rappel : une commande de l'IHM nomme un VI du projet, que le programme appelle à chaque geste — sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 20 h 52 (temps universel) |
 | La fenêtre de bureau : le même tableur et le même arbre, à la souris, au doigt et au clavier, comme dans la page ; copier et coller avec les autres programmes du poste ; les bulles d'aide | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 21 h 25 (temps universel) |
-| Les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou qui s'en va, reçus par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre |
+| Les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou qui s'en va, reçus par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 22 h 46 (temps universel) |
+| Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -366,8 +367,8 @@ Les quatre lots de l'étude, tels qu'elle les nomme :
 - B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
   structure d'événements. **Fait** le 28 décembre, dans `main` le 29 à 11 h 24 (décisions 115 à 136) ;
 - C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
-  et le nœud « Méthode ». **Fait** pour les VI de rappel, le 29 décembre, sur les événements d'aujourd'hui (décisions
-  320 à 342) ; le reste suit, en deux fois ;
+  et le nœud « Méthode ». **Fait** : les VI de rappel (décisions 320 à 343) et les gestes sur un élément (décisions 344
+  à 358) le 29 décembre, le nœud « Méthode » le 30 (décisions 400 à 417) ;
 - D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
   qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments.
 
@@ -719,9 +720,8 @@ est choisi sans lui (décisions 360 à 384).
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
   ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi la zone fixe et le nom écrit dans une variable.
-  Et, de la même demande : les événements propres à un élément — le clic, la touche, le focus —, pour la structure
-  d'événements comme pour les VI de rappel ; le nœud de méthodes (« invoke nodes ») pour les éléments d'une IHM. Le nœud
-  de propriétés et les VI de rappel sont faits.
+  Et, de la même demande, les nœuds de propriétés et de méthodes (« invoke nodes »), les VI de rappel et la boucle
+  d'événements sont faits, pour ce qu'un élément règle comme pour ce qu'on y fait — le clic, la touche, le focus.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -2136,6 +2136,66 @@ touche et le focus viendront après » —, restée sans réponse. Tranché en l
 358. **Copiés dans un autre VI, un cadre et un nœud « Propriétés » y visent le décor du même ID**, ou disent qu'il n'y
      en a pas. Le nœud visait jusque-là, sans rien dire, le décor que le fichier de cet autre VI numérote pareil.
 
+Le nœud « Méthode », le 30 décembre : la fin du même lot — « l'équivalent d'un noeud de propriétés / invoke nodes »,
+dans sa demande du 28 décembre à 20 h 26 —, annoncée le 29 à 9 h 33 : « puis le nœud « Méthode » ». Tranché en le
+faisant, sans lui, et dit à la livraison.
+
+400. **Un nœud à part, « Méthode », à côté de « Propriétés »** : un réglage dit ce qu'un élément est, et se relit ; une
+     méthode lui fait faire quelque chose, une fois. C'est l'Invoke Node de LabVIEW, que sa demande nomme, et les
+     fonctions `SetActiveCtrl`, `DefaultCtrl`, `DefaultPanel` et `ClearStripChart` de LabWindows/CVI.
+401. **Six méthodes** : « Donner le clavier », « Remettre à la valeur initiale », « Effacer le graphe », « Montrer une
+     ligne », « Mettre au premier plan », « Fermer la fenêtre ». Les quatre premières s'adressent à un élément — la
+     remise, à la fenêtre aussi —, les deux dernières à la fenêtre.
+402. **L'aspect du nœud « Propriétés »** qu'il a choisi (décision 192) : l'onglet à la couleur, le pictogramme et l'ID
+     de la cible. Une seule rangée dessous dit ce que le nœud fait, derrière une flèche ; la fenêtre a son pictogramme,
+     et le gris d'un décor.
+403. **Les cibles de « Propriétés », et la fenêtre.** Une variable vaut pour tous les éléments qui la montrent. La
+     fenêtre, une variable globale, un élément de la vue web se visent de n'importe quel VI ; une variable du VI, un
+     décor de sa face-avant, de ce VI seulement.
+404. **Le nœud n'a ni sortie ni broche d'ordre** : sans fil entre eux, deux nœuds s'exécutent de gauche à droite, comme
+     deux nœuds « Propriétés ». Le diagramme n'attend pas que la fenêtre ait obéi, et ne l'apprend pas : une fenêtre
+     peut dormir, réduite.
+405. **Ce qu'il fait faire se fait une fois**, après les valeurs et les réglages que le diagramme a écrits avant. La
+     même méthode de la même cible remplace celle que la fenêtre n'a pas encore lue ; donnée avant que la fenêtre
+     s'ouvre, elle l'attend ; une page rechargée ne la refait pas.
+406. **Remettre à la valeur initiale n'est pas un geste** : la variable reprend la valeur de sa fiche, comme si le
+     diagramme l'écrivait. Ni événement, ni VI de rappel (décision 119).
+407. **D'un panneau, d'onglets, de la fenêtre, on remet toutes les commandes qui s'y trouvent**, à toute profondeur.
+     L'onglet et l'écran montrés, l'article choisi d'une barre de menus restent ce qu'ils sont, à moins qu'un élément
+     montre leur variable. Une commande que le diagramme ne lit pas se remet comme les autres.
+408. **Donner le clavier à un élément, c'est y arriver par la touche Tab** : tout le texte d'un champ est choisi, la
+     frappe le remplace. D'un panneau, d'onglets, il va au premier élément qui le prend. Un élément grisé, caché, sur un
+     autre onglet ou un autre écran ne le prend pas, et le clavier reste où il est ; une boîte de dialogue le garde
+     jusqu'à sa réponse.
+409. **Un champ qui a le clavier montre ce que le programme y écrit**, sauf ce qu'on est en train d'y taper, jusqu'à ce
+     que ce soit validé, abandonné ou quitté. De même une glissière, un bouton rotatif ne sautent pas sous la main qui
+     les tient ; lâchés, ils montrent la valeur du programme. C'est la règle de toutes les IHM, avec ou sans ce nœud,
+     dans la page et dans la fenêtre de bureau. Un champ gardait jusque-là son ancien texte tant qu'il avait le
+     clavier : le champ que le diagramme vide et à qui il rend le clavier ne se serait pas vidé.
+410. **Effacer un graphe déroulant efface tout ce qu'il trace**, « Tracer aussi » compris : ses numéros et son temps
+     repartent de zéro. Un graphe, un graphe XY montrent un tableau : le diagramme l'écrit vide.
+411. **« Montrer une ligne » la met en haut**, d'un texte à plusieurs lignes, d'une liste ou d'un tableur. La première
+     est la ligne 0 ; −1, ce que vaut l'entrée sans fil, ou un nombre trop grand montre la dernière. Sur un autre onglet
+     ou un autre écran, l'élément la montre quand on y vient. L'utilisateur garde ensuite la main : rien ne le ramène à
+     cette ligne.
+412. **Fermer la fenêtre passe par le chemin de la croix**, même là où elle est absente ou inactive : la commande
+     d'arrêt, « fenêtre fermée », puis dix secondes au diagramme pour finir. Une page que le navigateur ne laisse pas se
+     fermer le dit, et le programme finit quand même, cinq secondes après.
+413. **Mettre au premier plan passe la fenêtre devant les autres, même réduite, sans l'y épingler.** Windows peut
+     laisser le clavier à la fenêtre où l'on travaille : le bouton du programme clignote alors dans la barre des tâches.
+     Pour la fenêtre d'un navigateur, sous Windows seulement ; un VI exécuté dans l'éditeur n'a pas de fenêtre à lui.
+414. **Une cible qui change garde la méthode si elle l'a** ; sinon le nœud prend celle qui n'est faite que pour elle, ou
+     la première. Dans la vérification, une méthode que la cible n'a pas, une cible que rien ne montre sont des
+     avertissements : le nœud ne fait rien. Ce qui ne peut pas avoir de sens est une erreur : pas de cible, pas de
+     méthode, la méthode d'un élément pour la fenêtre.
+415. **Le format 52 des VI**, pour qui a ce nœud et pour lui seul. Le format d'une vue ne change pas : une méthode est
+     au diagramme.
+416. **Un exemple, `DemoMethodes`** : un essai et son carnet. Une remarque tapée s'ajoute au carnet, qui montre toujours
+     sa dernière ligne, et le champ se vide en gardant le clavier ; « Nouvel essai » efface le graphe et remet
+     l'amplitude ; « Revenir devant dans 3 s » laisse le temps de couvrir la fenêtre ; « Quitter » la ferme.
+417. **Ce que le lot ne fait pas** : choisir une ligne, une case ou une branche ; montrer un article ; dérouler un
+     menu ; poser le curseur dans un texte ; montrer une branche d'un arbre ; dire au diagramme que c'est fait.
+
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
 qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
@@ -2299,9 +2359,18 @@ le faisant, sans lui, et dit à la livraison.
   prend la souris dès qu'on en attend un clic (décision 354). Ce que le lot ne fait pas, et qu'il peut demander : le
   clic droit, avec un menu à dérouler ; la souris qui entre, qui sort, qui passe ; la molette ; un VI de rappel pour
   toute la fenêtre.
-- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : le nœud « Méthode ». Les raccords
-  de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions 302 et 303), et les VI de
-  rappel n'en demandaient pas ; les gestes sur un élément, si (`desktop_transport.cpp`).
+- Le nœud « Méthode » (décisions 400 à 417), à lui montrer sous son Windows et dans Edge avec `DemoMethodes` : une
+  remarque tapée puis Entrée, plusieurs fois de suite sans toucher la souris ; « Nouvel essai » ; « Revenir devant dans
+  3 s », une autre fenêtre posée devant, puis la fenêtre réduite ; « Quitter ». Rien de cela n'a été vu ailleurs que
+  dans Chromium, sur un écran virtuel et sous Wine. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un
+  champ qui a le clavier et suit le programme, dans toutes les IHM (décision 409) ; pas de sortie qui dise que c'est
+  fait (décision 404) ; remettre un panneau ne change pas d'onglet (décision 407) ; le diagramme ferme une fenêtre dont
+  la croix est inactive (décision 412). Ce que le lot ne fait pas, et qu'il peut demander : choisir une ligne ou une
+  branche, montrer un article, dérouler un menu, poser le curseur dans un texte.
+- La suite de ce travail, le lot D de l'étude, à lui annoncer avant de l'écrire : ce que les contrôles nouveaux ne
+  disent pas encore — la case changée, la ligne choisie d'un tableur, la branche qu'on ouvre — et les références
+  d'éléments. La fenêtre de bureau a déjà les événements, les réglages écrits, les gestes et les méthodes (décisions 302
+  et 303 ; `desktop_transport.cpp`).
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

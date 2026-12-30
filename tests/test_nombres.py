@@ -810,6 +810,6 @@ def test_format_26(tmp_path):
         for n in (node("n1", "const.i32", 0, 0, value=1), node("n1", "const.f64", 0, 0, value=1), node("n1", "num.to_u8", 0, 0), node("n1", "bits.and", 0, 0)):
             assert save({"diagram": {"nodes": [n], "wires": []}}) == 200 and lu() < 25, n
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 52, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 51 : un geste sur un élément de l'IHM
+        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out

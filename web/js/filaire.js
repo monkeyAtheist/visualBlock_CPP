@@ -217,6 +217,11 @@
   // la page qui l'apprend, au premier état. enRoute : les réglages sans réponse encore ; un geste s'annonce après eux.
   let surAttendus = null;
   const enRoute = new Set();
+  // Ce que le diagramme fait faire à un élément d'une vue dessinée, lui donner le clavier, effacer un graphe (le nœud « Méthode »,
+  // format 52 des VI) : les fonctions de la page qui le font, avant les valeurs d'un état, puis après elles. Un clavier donné
+  // pendant une boîte de dialogue attend sa réponse.
+  let surOrdres = null;
+  let enSuspens = [];
   // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
   // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
   let ecrans = [];
@@ -295,6 +300,7 @@
       }
       recevoir(v, fil);
     }
+    if (etat.calls && surOrdres) surOrdres.avant(etat.calls);
     // Les écritures tracées : p = [instant, valeur, instant, valeur…], « at » le rang de la première. Ce qu'on a déjà est passé.
     for (const [id, part] of Object.entries(etat.trails && typeof etat.trails === 'object' ? etat.trails : {})) {
       const v = variables.find((x) => x.id === id);
@@ -615,7 +621,8 @@
         tenirFini({ code: etat.code, erreur: etat.error || '' });
       }
       reprendre();
-      if (etat.closing) fermer('Le programme a fini.');
+      if (surOrdres) enSuspens = surOrdres.apres([...enSuspens, ...(etat.calls || [])], !!ouverte);
+      if (etat.closing) fermer(etat.done ? 'Le programme a fini.' : 'Le programme ferme cette fenêtre.');
     }
   }
 
@@ -750,6 +757,7 @@
       vue: lue,                 // une promesse : vue.json, dès qu'il est lu
       dessinee: () => tenirDessin(),
       dire,
+      ferme: () => fermeture,   // la fenêtre a reçu l'ordre de se fermer : si elle est encore là, elle le dit
       // Les écrans de la vue — [{ nom, titre }] — et la fonction qui en change ; puis, à chaque changement, le nom de celui
       // qui est montré.
       ecrans(liste, f) {
@@ -792,6 +800,11 @@
         surAttendus = f;
       },
       regles: () => Promise.allSettled([...enRoute]),
+      // avant(ordres), avant les écritures tracées d'un état ; apres(ordres, une boîte de dialogue est ouverte), une fois tout en
+      // place : ce qu'elle rend lui revient avec l'état suivant.
+      ordres(avant, apres) {
+        surOrdres = { avant, apres };
+      },
       annoncer: (geste) => demande('/set', geste),
       // f(rang, [instant, valeur, instant, valeur…]) pour chaque lot d'écritures que le programme a gardées.
       tracer(id, points, f) {

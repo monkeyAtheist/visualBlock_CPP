@@ -120,7 +120,7 @@ def verifie_avant_ecriture(lance):
     assert i.lus() == ["v2.max 10", "#e3.text fiche"]
     assert "ecrite v2.max non" in i.sorties
     assert i.proprietes() == {}, i.valeurs
-    assert set(i.valeurs) == {"v1", "v4", "v5"}
+    assert set(i.valeurs) == {"v1", "v3", "v4", "v5"}
     arrete(i)
 
 
