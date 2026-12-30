@@ -414,7 +414,7 @@ int aire(double r) { return r; }
     'void f() { [[maybe_unused]] const int §n = 1; g(|n); }', 'void f() { int §n __attribute__((unused)) = 1; g(|n); }', 'void f() { unsigned __int64 §n = 1; g(|n); }', 'void f() { decltype(x) §y = x; |y++; }',
     'void f() { auto &[a, §b] = g(); |b++; }', 'void f() { T::Nom §n{1}; |n++; }', 'void f() { Q_UNUSED(a) int §b = 2; |b++; }', 'void f() { Suite<!C> §s; |s++; }',
     'void f() { Suite<(N > 2)> §s; |s++; }', 'void f() { unsigned long §n = 1; |n++; }', 'void f() { const Point &§p{q}; |p.x; }', 'void f() { struct stat §st = { 0 }; |st.x = 1; }', 'int f(std::map<T, int> m, int §n) { return |n; }',
-    'void f() { int a = g<T, b>(x), §c = 2; |c++; }', 'void f() { bool a = x < y, §b = z; |b; }',
+    'void f(const Point &§p) { |p.x; }', 'void f() { int (*g)(int) = h, §b = 2; |b++; }', 'void f() { if (x) { g(); } int §n = 1; |n++; }', 'void f() { int a = g<T, b>(x), §c = 2; |c++; }', 'void f() { bool a = x < y, §b = z; |b; }',
     // Sa place : une instruction, un « for », un « if », un « catch », une lambda, une étiquette, un type écrit là.
     'void f() { for (Node *§n = tete; n; n = n->suite) g(|n); }', 'void f() { for (int i = 0, §j = 1; |j < 3; j++) { } }', 'void f() { for (const auto &[cle, §v] : t) g(|v); }', 'void f() { if (Point *§p = trouve()) |p->x = 1; }',
     'void f() { if (Point §p; lit(p)) |p.x = 1; }', 'void f() { if constexpr (int §n = 2; n) g(|n); }', 'void f() { try { g(); } catch (const Erreur &§e) { h(|e); } }', 'void f() { if (x) [[likely]] { int §n = 1; g(|n); } }',
@@ -427,6 +427,7 @@ int aire(double r) { return r; }
     // Le même nom deux fois : celui qu'on voit d'ici.
     'void f() { for (int i = 0; i < 3; i++) { } for (int §i = 0; i < 3; i++) g(|i); }', 'void f() { int §n = 1; { int n = 2; g(n); } g(|n); }', 'void f() { int n = 1; { int §n = 2; g(|n); } g(n); }',
     'void f() { int §i = 9; for (int i = 0; i < 3; i++) if (i) g(i); else h(i); h(|i); }', 'void f() { int §n = 1; auto g = [](int n) { return n; }; g(|n); }',
+    'void f() { int §i = 9; for (int i = 0; i < 3; i++) { g(i); } h(|i); }',
     // Un nom employé, pas déclaré.
     'void f() { g(a, |b); b++; }', 'void f() { x = a * |b; }', 'void f() { if (a && |b) g(); }', 'void f() { while (a & |b) g(); }', 'void f() { g(a & |b, 1); }', 'int f() { return a * |b; }', 'void f() { t[|i] = 1; }',
     'void f() { ok && |g(); }', 'void f() { for (int i = 0; i < n && j > |m; i++) { } }', 'void f() { Point p = { a * |b, 1 }; }', 'Point f() { return (Point){ a * |b, 1 }; }', 'void f() { g((Point){ a * |b, 1 }); }', 'void f() { x = c ? a * b : d * |e; }', 'void f() { cout << a * |b; }', 'void f() { { int n = 1; } g(|n); }',
