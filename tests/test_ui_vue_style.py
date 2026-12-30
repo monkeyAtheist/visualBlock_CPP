@@ -77,10 +77,10 @@ def fichier(d, nom):
 
 
 def volet(page):
-    """Ce que le volet d'un texte dit de lui, lu en une fois : son chemin, sa note, ses lignes numérotées, ce que l'éditeur y a
-    vu, et s'il est coloré."""
+    """Ce que le volet d'un texte dit de lui, lu en une fois : son chemin, ce que dit son « ? », ce qui s'écrit à côté, ses lignes
+    numérotées, ce que l'éditeur y a vu, et s'il est coloré."""
     return page.evaluate("""() => { const v = document.querySelector('.vd-code'); return {
-        chemin: v.querySelector('.fp-head h1')?.textContent ?? '', note: v.querySelector('[data-key="vd-text-kind"]')?.textContent ?? '',
+        chemin: v.querySelector('.fp-head h1')?.textContent ?? '', note: v.querySelector('.fp-head .ask')?.title ?? '', dit: v.querySelector('[data-key="vd-text-kind"]')?.textContent ?? '',
         lignes: (v.querySelector('.fp-gutter')?.textContent ?? '').trim().split('\\n').length,
         vus: [...v.querySelectorAll('.vd-problems li:not([hidden])')].map((li) => li.textContent),
         colore: v.querySelectorAll('.cf-hl [class^="tk-"]').length > 0 }; }""")
@@ -109,7 +109,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     # « Style » : le texte du fichier, dans l'éditeur de code.
     montre(page, "Style")
     expect(zone(page)).to_have_value(STYLE)
-    assert volet(page) == {"chemin": "ihm/principale/perso.css", "lignes": 4, "vus": [], "colore": True,
+    assert volet(page) == {"chemin": "ihm/principale/perso.css", "dit": "", "lignes": 4, "vus": [], "colore": True,
                            "note": "La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite."}
     expect(page.locator(".vd-code .cf-hl .tk-macro").first).to_have_text("#titre")
     assert page.locator("#palette-panel").is_hidden() and page.locator(".vd-scroll").is_hidden()
@@ -174,8 +174,8 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
 
 
 def test_une_feuille_de_style_qui_n_existe_pas_encore(atelier):  # noqa: F811
-    """Une vue sans perso.css ni perso.js a quand même ses sous-onglets : le texte est vide, la zone dit quoi y écrire, et la
-    note dit que le fichier n'est pas encore dans le dossier. Y passer ne crée rien, et ne modifie rien. Écrire puis
+    """Une vue sans perso.css ni perso.js a quand même ses sous-onglets : le texte est vide, la zone dit quoi y écrire, et
+    « Pas encore créé » s'écrit à côté de son chemin. Y passer ne crée rien, et ne modifie rien. Écrire puis
     enregistrer crée le fichier : la fiche de la vue le compte, et le programme le charge (vue.json le nomme)."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, VUE)
@@ -184,22 +184,23 @@ def test_une_feuille_de_style_qui_n_existe_pas_encore(atelier):  # noqa: F811
     assert fiche_lue(page, "vw-files") == ["ihm/principale ne contient que le modèle de la vue, vue.ihm.json."]
     montre(page, "Style")
     expect(zone(page)).to_have_value("")
-    assert volet(page)["note"].startswith("Pas encore dans le dossier : l'enregistrer le crée. La page charge cette feuille")
+    assert volet(page)["note"].startswith("L'enregistrer crée le fichier, dans le dossier de la vue. La page charge cette feuille") and volet(page)["dit"] == "Pas encore créé"
     assert "#titre { color: var(--err); }" in zone(page).get_attribute("placeholder")
     montre(page, "Script")
     expect(zone(page)).to_have_value("")
-    assert volet(page)["note"].startswith("Pas encore dans le dossier : l'enregistrer le crée. La page charge ce script")
+    assert volet(page)["note"].startswith("L'enregistrer crée le fichier, dans le dossier de la vue. La page charge ce script") and volet(page)["dit"] == "Pas encore créé"
     assert "filaire.ecouter('nom', (valeur) => { … });" in zone(page).get_attribute("placeholder")
     montre(page, "Dessin")
     assert os.listdir(dossier) == ["vue.ihm.json"] and not canevas(page)["modifie"] and sous_onglets(page)["modifies"] == []
     expect(page.locator("#btn-save")).to_be_disabled()
-    # Écrire, enregistrer : le fichier est créé, et la note ne dit plus qu'il manque.
+    # Écrire, enregistrer : le fichier est créé, et rien ne dit plus qu'il manque.
     montre(page, "Style")
     regle_ = "#gain .fe-box { color: rgb(0, 128, 0); }\n"
     ecrit(page, regle_)
     enregistre(page)
     assert fichier(d, "perso.css") == regle_ and sorted(os.listdir(dossier)) == ["perso.css", "vue.ihm.json"]
-    expect(page.locator('.vd-code [data-key="vd-text-kind"]')).to_have_text("La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite.")
+    expect(page.locator('.vd-code [data-key="vd-text-kind"]')).to_have_text("")
+    assert volet(page)["note"] == "La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite."
     # Le canevas l'applique, la fiche compte le fichier, et le programme le chargera.
     montre(page, "Dessin")
     expect(pose(page, "gain").locator(".fe-box")).to_have_css("color", "rgb(0, 128, 0)")
@@ -276,7 +277,7 @@ def test_un_texte_change_ailleurs(atelier_qui_refuse):  # noqa: F811
     # Supprimé ailleurs : c'est de nouveau un fichier à créer, et l'écrire le recrée.
     ailleurs(None)
     expect(zone(page)).to_have_value("")
-    expect(page.locator('.vd-code [data-key="vd-text-kind"]')).to_contain_text("Pas encore dans le dossier : l'enregistrer le crée.")
+    expect(page.locator('.vd-code [data-key="vd-text-kind"]')).to_have_text("Pas encore créé")
     ecrit(page, "/* de retour */\n")
     enregistre(page)
     assert fichier(d, "perso.css") == "/* de retour */\n"
@@ -429,7 +430,7 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Page")
     expect(zone(page)).to_have_value(PAGE)
     expect(zone(page)).to_be_focused()
-    assert volet(page) == {"chemin": "ihm/principale/index.html", "note": "La page que le programme ouvre dans sa fenêtre.", "lignes": 6, "vus": [], "colore": True}
+    assert volet(page) == {"chemin": "ihm/principale/index.html", "note": "La page que le programme ouvre dans sa fenêtre.", "dit": "", "lignes": 6, "vus": [], "colore": True}
     assert page.locator(".vd-code .cf-hl .tk-keyword").evaluate_all("(l) => l.slice(0, 4).map((e) => e.textContent)") == ["html", "head", "meta", "title"]
     assert page.locator(".vd-hand").is_hidden() and page.locator("#palette-panel").is_hidden()
     # Une balise qui ne se ferme pas se dit ; corrigée, plus rien.

@@ -136,17 +136,20 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
         ["avertissement", vue_ + "le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place."],
         ["avertissement", vue_ + "l'image « plan » (« plan.svg ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. Un cadre vide tient sa place."]]
     assert "kind" not in sur_le_disque(d)["window"]                                        # rien n'est encore enregistré
-    # Les sous-onglets : leur infobulle, et la note au-dessus du texte.
+    # Les sous-onglets : leur infobulle, et ce qui s'écrit au-dessus du texte ; pourquoi, derrière le « ? ».
     sans_effet = {"Style": "perso.css : la feuille de style de la vue, sans effet dans une fenêtre de bureau", "Script": "perso.js : le script de la vue, sans effet dans une fenêtre de bureau",
                   "Aperçu": "La vue, jouée ici sans compiler, dans un navigateur : la fenêtre de bureau la dessine aux mêmes mesures ; un programme simulé lui répond"}
     for nom, bulle in sans_effet.items():
         expect(page.locator(".vd-tabs .tb", has_text=re.compile(f"^{nom}$"))).to_have_attribute("title", bulle)
+    dit = page.locator('[data-key="vd-text-kind"]')
     sous_onglet(page, "Style")
-    expect(page.locator('[data-key="vd-text-kind"]')).to_have_text("La vue a une fenêtre de bureau, sans navigateur : cette feuille de style ne s'y applique pas, et le canevas ne l'applique plus. "
-                                                                   "Elle resservira si la vue reprend la fenêtre du navigateur.")
+    expect(dit).to_have_text("Sans effet dans une fenêtre de bureau")
+    expect(page.locator(".vd-code .fp-head .ask")).to_have_attribute("title", "La vue a une fenêtre de bureau, sans navigateur : cette feuille de style ne s'y applique pas, et le canevas ne "
+                                                                     "l'applique plus. Elle resservira si la vue reprend la fenêtre du navigateur.")
     sous_onglet(page, "Script")
-    expect(page.locator('[data-key="vd-text-kind"]')).to_have_text("La vue a une fenêtre de bureau, sans navigateur : ce script ne s'y exécute pas. Il resservira si la vue reprend la fenêtre du "
-                                                                   "navigateur.")
+    expect(dit).to_have_text("Sans effet dans une fenêtre de bureau")
+    expect(page.locator(".vd-code .fp-head .ask")).to_have_attribute("title", "La vue a une fenêtre de bureau, sans navigateur : ce script ne s'y exécute pas. Il resservira si la vue reprend la "
+                                                                     "fenêtre du navigateur.")
     sous_onglet(page, "Dessin")
     # Les fiches du bloc et de l'image.
     choisit(page, "bloc")

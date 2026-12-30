@@ -558,7 +558,7 @@ function build(items) {
   if (!els.size) {
     sheet.append(h('div', { class: 'face-empty' },
       h('p', {}, 'La face-avant est vide.'),
-      h('p', {}, 'Cliquez un élément de la palette, à gauche, ou glissez-le ici : sa variable est créée avec lui. Une entrée ou une sortie posée sur le diagramme y paraît d\'elle-même.')));
+      h('p', {}, 'Cliquez un élément de la palette, ou glissez-le ici : sa variable vient avec lui.')));
   }
   // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
   if (ihmOn(doc)) sheet.append(zoneFrame(doc.ihm.zone, editing));

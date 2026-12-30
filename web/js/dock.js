@@ -54,7 +54,7 @@ export function initDock(diagramView) {
     consoleForm());
   on('job', updateConsoleForm);
   updateConsoleForm();
-  consoleInfo('La sortie de la compilation et du programme s\'affichera ici. F5 compile puis exécute le projet actif, en gras dans l\'arborescence.');
+  consoleInfo('F5 compile et exécute le projet actif ; sa sortie s\'affiche ici.');
 
   on('console-clear', () => {
     lineLength = 0;

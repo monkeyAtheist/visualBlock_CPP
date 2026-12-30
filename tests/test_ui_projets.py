@@ -448,7 +448,7 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
     expect(page.locator(".dialog input[type=text]")).to_have_value("DemoCadence 2")   # le nom proposé suit l'exemple choisi
-    expect(page.locator(".example-row.chosen .example-text")).to_contain_text("Relève une tension à chaque période")
+    expect(page.locator(".example-about")).to_contain_text("Relève une tension à chaque période")
     submit(page, "demotableaux")
     expect(page.locator(".dialog .field-error")).to_have_text("Un projet porte déjà ce nom.")
     submit(page, "Cadence")
@@ -514,6 +514,73 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     shown(page, srv.tmp)
     page.locator(".dialog button", has_text="Annuler").click()
     expect(page.locator(".dialog")).to_have_count(0)
+
+
+def test_chercher_un_exemple(app):
+    """« Ajouter un exemple » : les noms à gauche, à droite ce que fait celui qui est choisi. La recherche a le clavier ; elle lit
+    les noms et les descriptions, sans accents ni majuscules. ↑ et ↓ changent d'exemple parmi ceux qu'elle montre, et ne
+    sortent pas de la liste ; Entrée ajoute, un double clic aussi. Le nom proposé suit l'exemple, jusqu'à ce qu'on en écrive un."""
+    srv, page = app
+    workspace_menu(page, "Ajouter un exemple…")
+    cherche, nom = page.locator('.dialog [data-key="search"]'), page.locator('.dialog [data-key="name"]')
+    choisi, dit = page.locator(".example-row.chosen .example-name"), page.locator(".example-about")
+    montres = lambda: page.locator(".example-row:visible .example-name").all_inner_texts()  # noqa: E731
+    expect(cherche).to_be_focused()
+    expect(dit.locator("h4")).to_have_text("Demo")
+    tous = montres()
+    cherche.fill("CADENCE")
+    expect(choisi).to_have_text("DemoCadence")
+    expect(dit).to_contain_text("Relève une tension à chaque période")
+    expect(nom).to_have_value("DemoCadence 2")
+    # « période » n'est que dans des descriptions ; l'exemple choisi, que la recherche montre encore, le reste.
+    cherche.fill("periode")
+    assert "DemoCadence" in montres() and "Demo" not in montres()
+    expect(choisi).to_have_text("DemoCadence")
+    # Il n'y est plus : celui qui porte le mot dans son nom, avant ceux dont seule la description le dit.
+    cherche.fill("voies")
+    assert montres()[0] == "DemoParallele"
+    expect(choisi).to_have_text("DemoVoies")
+    # Rien ne répond : c'est dit, et il n'y a rien à ajouter.
+    aucun = page.locator(".example-list .empty-note")
+    expect(aucun).to_be_hidden()
+    cherche.fill("cadence zzz")
+    expect(aucun).to_be_visible()
+    expect(aucun).to_have_text("Aucun exemple ne correspond.")
+    assert montres() == [] and choisi.count() == 0
+    submit(page)
+    expect(page.locator(".dialog .field-error")).to_have_text("Choisissez un exemple.")
+    # Deux mots, où qu'ils soient : les flèches vont de l'un à l'autre de ceux qui répondent, sans quitter la recherche.
+    cherche.fill("for boucle")
+    trouves = montres()
+    assert {"DemoBoucles", "DemoTableaux"} <= set(trouves) and len(trouves) < 10, trouves
+    expect(page.locator(".dialog .field-error")).to_have_text("")
+    expect(choisi).to_have_text(trouves[0])
+    page.keyboard.press("ArrowUp")
+    expect(choisi).to_have_text(trouves[0])                                            # le premier : rien au-dessus
+    for suivant in trouves[1:] + trouves[-1:]:                                         # le dernier : rien en dessous
+        page.keyboard.press("ArrowDown")
+        expect(choisi).to_have_text(suivant)
+    expect(cherche).to_be_focused()
+    # Un clic choisit ; de là, les flèches sautent encore ce que la recherche a écarté.
+    page.locator(f'.example-row[data-example="{trouves[0]}"]').click()
+    expect(choisi).to_have_text(trouves[0])
+    page.keyboard.press("ArrowDown")
+    expect(choisi).to_have_text(trouves[1])
+    # Un nom écrit à la main reste, quel que soit l'exemple.
+    nom.fill("Mes boucles")
+    cherche.fill("")
+    assert montres() == tous
+    expect(choisi).to_have_text(trouves[1])
+    page.locator('.example-row[data-example="DemoBoucles"]').dblclick()
+    expect(page.locator(".dialog")).to_have_count(0)
+    expect(project_row(page, "Mes boucles")).to_have_count(1)
+    active(page, "Mes boucles")
+    # Entrée, dans la recherche : l'exemple trouvé, sous le nom proposé.
+    workspace_menu(page, "Ajouter un exemple…")
+    cherche.fill("democadence")
+    page.keyboard.press("Enter")
+    expect(project_row(page, "DemoCadence 2")).to_have_count(1)
+    active(page, "DemoCadence 2")
 
 
 def test_nouveau_workspace_et_retour(app):
