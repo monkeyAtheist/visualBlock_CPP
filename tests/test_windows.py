@@ -1201,10 +1201,15 @@ def test_un_programme_cible_et_des_options(tmp_path, outil):
     regle(p, format=3, build=liaison)
     code, out = filaire(outil, "run", windows(p))
     assert code != 0 and "il lui manque une DLL" in out, out[-2000:]
-    regle(p, build={**liaison, "files": ["vendor/bin/*.dll"], "window": True, "icon": "../Été/DemoBibliotheque/logo.png"})
+    os.makedirs(os.path.join(p, "notices", "fr"))
+    ecrit(os.path.join(p, "notices", "fr", "lisez-moi.txt"), "à lire")
+    regle(p, build={**liaison, "files": ["vendor/bin/*.dll", "notices\\", windows(p), "C:\\"], "window": True, "icon": "../Été/DemoBibliotheque/logo.png"})
     code, out = filaire(outil, "run", windows(p))
-    assert code == 0 and out.splitlines()[-1] == "42" and " -mwindows" in out, out[-2000:]
+    assert code == 0 and out.splitlines()[-1] == "42" and " -mwindows" in out and "mais c'est un disque entier : C:\\" in out, out[-2000:]
     assert sous_systeme(os.path.join(p, "build", "bin", "Lie.exe")) == 2
+    # Les dossiers copiés à côté gardent leur nom ; celui du projet, sans ce que la compilation écrit.
+    assert os.path.exists(os.path.join(p, "build", "bin", "notices", "fr", "lisez-moi.txt"))
+    assert sorted(os.listdir(os.path.join(p, "build", "bin", "Lie"))) == ["Main.vi.json", "notices", "project.json", "vendor"]
     code, out = filaire(outil, "clean", windows(p))
     assert code == 0 and "Gardé" not in out and not os.path.exists(os.path.join(p, "build")), out
 

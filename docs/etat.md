@@ -2485,6 +2485,44 @@ a été choisi sans lui. Fait sur une branche à part, sans changer le numéro d
 - le menu du projet, regroupé ; la ligne de commande de la console, gardée dans le projet ; `filaire clean` ;
 - le C++23, et la norme des fichiers C.
 
+`docs/architecture.md` § 4 (« Options d'un projet »), § 7 (« Avec les options du projet », « Programme cible ») et § 9
+(« Options du projet ») dit comment c'est fait.
+
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
+l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont repris :
+- **les essais du lot** : `tests/test_options_projet.py` (18), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
+  (2), `tests/test_ui_options.py` (12), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
+  programme qui la charge, l'icône et la version relues dans le fichier produit, la console cachée, les étapes ;
+- **les exemples** : à ressources égales, le code généré et les lignes de commande des 57 que `main` a aussi, dans les deux
+  modes, avec g++ et avec clang++, sont ceux de `main` ; un `CMakeLists.txt` met maintenant ses dossiers entre guillemets ;
+- **les 125 suites hors de l'éditeur** : 2 257 essais passent, 5 échouent, 116 sont sautés faute d'outils. Deux des cinq
+  refusaient ce qui s'accepte maintenant — un `project.json` au format 3, le C++23 —, et sont avancés ; deux mesurent des
+  délais, et passent rejoués seuls ; le dernier est l'arrêt de Wine connu de `test_un_fil_detache_tourne_toujours`. Les
+  essais sautés, ceux de la fenêtre de bureau, ont été joués ensuite, avec la SDL3 du poste et un écran virtuel : les trois
+  suites passent (157 essais, un sauté). `test_une_fenetre_de_bureau` échouait déjà dans `main` : il compilait la fenêtre
+  sans `IMGUI_USE_WCHAR32`, qu'elle exige depuis la pull request 30 ;
+- **les 100 suites de l'éditeur** : 859 essais passent. Deux lisaient ce que la réunion avait changé, l'entrée « Nouveau
+  fichier C/C++ » rangée sous « Ajouter » et le nom d'une barre : avancés, et rejoués ;
+- `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
+  essais node ;
+- les ressources ré-embarquées : `tests/test_embedded.py`.
+
+Trouvés en vérifiant et en relisant, et corrigés :
+- un dossier à copier à côté du programme, écrit avec une barre à la fin (« notices/ »), partait à la racine du disque ; une
+  ancienne version de la DLL, prise avec « lib/*.dll », se livrait à la place de la neuve ; le dossier du projet, copié, y
+  grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
+- une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
+- une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
+  `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre largeurs de fenêtre.
+
+**Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont les lignes de commande sont écrites et comparées à ce qu'on en attend
+(`tests/banc_sortie_msvc.cpp`), jamais exécutées ; une DLL chargée par un vrai logiciel, un tableur ou un banc de mesure ; un
+programme cible qui a sa propre fenêtre ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
+celles qu'elle touche l'ont été.
+
+**Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris
+dans un autre projet. La console d'un programme cible est celle de Filaire. Les options ne s'exportent pas.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2511,7 +2549,8 @@ et un PC Intel) — ce qu'il a rapporté :
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
 un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/` ; depuis le 30, un projet textuel
-et sa DLL, créés, compilés et lancés depuis l'éditeur de l'outil qui y tourne.
+et sa DLL, créés, compilés et lancés depuis l'éditeur de l'outil qui y tourne ; et une DLL lancée par son programme cible,
+avec son icône et sa version.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
