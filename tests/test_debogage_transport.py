@@ -21,6 +21,7 @@ import time
 import pytest
 
 from harness import ROOT
+from test_arrays import strict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.join(ROOT, "resources")
@@ -307,6 +308,23 @@ def test_sortir_d_un_sous_vi(lance):
     assert p.fin()[0] == 0
 
 
+def test_lire_une_variable_n_est_pas_un_pas(lance):
+    """La lecture d'une variable n'a pas d'instant à elle : ni la pause ni le pas à pas ne s'y arrêtent ; un point d'arrêt, si."""
+    p = lance("lecture", pause=True)
+    assert p.ou() == [("Lecture", "n1")]
+    assert p.pas("over") == [("Lecture", "n3")]
+    p.fais("continue")
+    assert p.fin()[0] == 0
+    p = lance("lecture", marques=[("B", "Lecture", "n2")])
+    st = p.attend()
+    assert st["why"] == "break" and p.ou(st) == [("Lecture", "n2")] and p.dit() == ["bloc n1"]
+    assert p.pas("into") == [("Lecture", "n3")]
+    assert p.valeur("Lecture", "n2.out")["got"]["v"] is True
+    p.fais("continue")
+    code, fin = p.fin()
+    assert code == 0 and fin["vis"]["Lecture"]["n3.out"]["v"] is False
+
+
 def test_un_point_d_arret_pendant_un_pas(lance):
     """« Bloc suivant » sur une boucle s'arrête au point d'arrêt qu'elle contient."""
     p = lance("sequence", marques=[("B", "Séquence", "n3"), ("B", "Séquence", "n5")])
@@ -400,10 +418,10 @@ def test_une_sonde(lance):
 
 
 def test_une_sonde_garde_plus(lance):
-    """Sous une sonde, un grand tableau est gardé plus loin : dix mille éléments, dont on montre les mille premiers."""
+    """Sous une sonde, un grand tableau est gardé plus loin : ses mille premiers éléments, et sa taille."""
     p = lance("valeurs", marques=[("B", "Valeurs", "n1"), ("P", "Valeurs", "million")])
     st = p.attend()
-    assert len(st["probes"][0]["got"]["v"]["~"]) == 100 and st["probes"][0]["got"]["v"]["~n"] == 1000000
+    assert st["probes"][0]["got"]["v"] == {"~n": 1000000, "~": list(range(1000))}
     assert p.valeur("Valeurs", "million")["got"]["v"]["~"] == list(range(1000))
 
 
@@ -416,6 +434,24 @@ def test_apres_la_fin(lance):
     vus = {k: v.get("v") for k, v in fin["vis"]["Séquence"].items()}
     assert vus == {"n1.out": 3, "n2.out": 4, "n3:i": 2, "n4.out": 4, "n3.total": 5}
     assert fin["vis"]["Séquence"]["n3:i"]["n"] == 3
+
+
+def test_avant_d_etre_arrete(lance):
+    """Ce que l'outil garde avant d'arrêter un programme : ce que serait final.json s'il finissait là. En pause aussi."""
+    p = lance("boucle", 5000)
+    p.etat("")
+    limite = time.time() + 20
+    while time.time() < limite and p.valeur("Boucle", "n1:i")["got"]["n"] < 5:
+        time.sleep(0.01)
+    code, fin = p.demande("GET", "/final")
+    assert code == 200 and set(fin["vis"]) == {"Boucle"} and set(fin["vis"]["Boucle"]) == {"n1:i", "n2.out", "n3.out"}
+    i = fin["vis"]["Boucle"]["n1:i"]
+    assert i["v"] == i["n"] - 1 >= 4 and len(fin["vis"]["Boucle"]["n3.out"]["v"]) == 4
+    p.fais("pause")
+    p.attend()
+    vus = [p.demande("GET", "/final") for _ in range(2)]
+    assert vus[0] == vus[1] and vus[0][1]["vis"]["Boucle"]["n1:i"]["v"] >= i["v"]
+    assert not os.path.exists(os.path.join(p.dir, "final.json")), "le programme n'a pas fini"
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -523,6 +559,15 @@ def test_les_enfants_ne_sont_pas_debogues(lance):
     p = lance("enfant")
     p.fin()
     assert "FILAIRE_DEBUG=(absente)" in p.dit()
+
+
+def test_sans_avertissement(tmp_path):
+    """resources/debug_transport.cpp, par g++ et clang++, puis derrière les macros de Windows ; pour Windows, tests/test_windows.py."""
+    gen = tmp_path / "build" / "gen"
+    gen.mkdir(parents=True)
+    for nom in ("fl_debug.h", "debug_transport.cpp", "link_transport.h"):
+        shutil.copy(os.path.join(RESOURCES, nom), gen / nom)
+    strict(str(tmp_path), only={"debug_transport.cpp"})
 
 
 def test_lance_a_la_main(banc, tmp_path):

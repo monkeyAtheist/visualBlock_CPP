@@ -43,7 +43,7 @@
 namespace fl::dbg {
 
 constexpr std::size_t kKept = 256;       // ce qu'on garde d'une valeur : autant d'éléments d'un tableau
-constexpr std::size_t kProbed = 10000;   // sous une sonde
+constexpr std::size_t kProbed = 1000;    // sous une sonde
 constexpr std::uint8_t kStop = 1;        // un point d'arrêt sur ce bloc, sur ce fil
 constexpr std::uint8_t kProbe = 2;       // une sonde sur ce fil
 

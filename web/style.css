@@ -1504,7 +1504,10 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   border-radius: 2px;
 }
 
-.dock-tabs { flex: none; }
+.dock-tabs, #fold-dock { flex: none; }
+/* Un volet étroit serre ses onglets : la place reste aux outils de celui qu'on regarde. */
+.dock-head { container-type: inline-size; }
+@container (max-width: 540px) { .dock-tabs button { padding: 6px 6px 4px; font-size: 11.5px; } }
 #dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
 #dock-tools > button { flex: none; }
 .tool-field { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--slate); font-size: 12px; white-space: nowrap; }

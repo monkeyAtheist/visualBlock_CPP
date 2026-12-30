@@ -583,8 +583,13 @@ def test_les_pictogrammes_de_la_barre_d_outils_ont_un_nom(app):  # noqa: F811
     srv, page = app
     lus = page.evaluate("""() => [...document.querySelectorAll('#toolbar .tb.ic')].map((b) =>
         [b.id, b.getAttribute('aria-label'), b.title, b.querySelectorAll('svg.ico').length, b.textContent.trim()])""")
-    assert [b[0] for b in lus] == ["btn-save", "btn-undo", "btn-redo", "btn-build", "btn-stop", "btn-instruments", "btn-settings", "btn-help"]
-    assert [b[1] for b in lus] == ["Enregistrer", "Annuler", "Rétablir", "Compiler", "Arrêter", "Instruments", "Paramètres", "Aide"]
+    # Les cinq du débogage n'y paraissent que pendant qu'un programme se débogue.
+    assert [b[0] for b in lus] == ["btn-save", "btn-undo", "btn-redo", "btn-build", "btn-stop",
+                                   "dbg-pause", "dbg-continue", "dbg-over", "dbg-into", "dbg-out",
+                                   "btn-instruments", "btn-settings", "btn-help"]
+    assert [b[1] for b in lus] == ["Enregistrer", "Annuler", "Rétablir", "Compiler", "Arrêter",
+                                   "Mettre en pause", "Continuer", "Bloc suivant", "Entrer dans le bloc", "Sortir de la structure ou du VI",
+                                   "Instruments", "Paramètres", "Aide"]
     for ident, nom, bulle, dessins, texte in lus:
         assert bulle.startswith(nom) and dessins == 1 and texte == "", ident
     # Le nom se retrouve par son rôle, comme du temps où il était écrit sur le bouton.

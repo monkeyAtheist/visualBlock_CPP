@@ -2054,6 +2054,7 @@ export class DiagramView {
         } else {
           doc.undoStack.pop();
           this.render();
+          emit('selection');   // la fiche, si elle s'est dessinée pendant le geste, montrait ce tracé
         }
       }
     } else if (d.type === 'wire') {

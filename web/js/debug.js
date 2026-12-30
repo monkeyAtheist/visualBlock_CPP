@@ -32,9 +32,10 @@ function readMarks(project) {
   return reading.get(project);
 }
 
-// Ceux d'un projet. Pas encore lus : aucun, et « debug » dira qu'ils sont là.
+// Ceux d'un projet. Pas encore lus : aucun, et « debug » dira qu'ils sont là. Un projet qui vient de disparaître, dont un
+// onglet se dessine encore, n'en a pas.
 export function marksOf(project) {
-  if (project && !marks.has(project)) readMarks(project).catch(() => marks.set(project, NONE));
+  if (!marks.has(project) && projectInfo(project)) readMarks(project).catch(() => marks.set(project, NONE));
   return marks.get(project) || NONE;
 }
 

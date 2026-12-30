@@ -69,8 +69,6 @@ constexpr int kPollMs = 10000;                    // l'attente d'un changement, 
 constexpr int kProbeGapMs = 100;                  // entre deux états rendus parce qu'une sonde a bougé : dix par seconde
 constexpr int kServers = 4;                       // les demandes servies à la fois : l'éditeur en fait une ou deux
 constexpr std::size_t kIdle = 64;                 // les valeurs d'appels finis que l'on garde, par VI
-constexpr std::size_t kShownProbe = 100;          // les éléments d'une valeur montrés dans l'état
-constexpr std::size_t kShown = 1000;              // et quand on la demande
 
 long long nowMs()
 {
@@ -673,7 +671,7 @@ struct Session {
 
     // Une valeur, en JSON : {"n":passages,"turn":tour,"v":valeur}. Sans « v » : rien n'est encore passé là. unknown : ce VI
     // compilé n'a pas ce fil.
-    std::string valueJson(Unit& u, Values* values, const std::string& wire, std::size_t limit, bool& unknown)
+    std::string valueJson(Unit& u, Values* values, const std::string& wire, bool& unknown)
     {
         unknown = true;
         const auto found = std::find(u.wires.begin(), u.wires.end(), wire);
@@ -704,7 +702,7 @@ struct Session {
             const std::unique_lock<std::mutex> held = patiently(values->mu);
             if (held.owns_lock()) bytes = slot.bytes;
         }
-        return out + Reader(bytes, limit).json() + "}";
+        return out + Reader(bytes, kProbed).json() + "}";
     }
 
     // Combien de valeurs sont passées sous les sondes : ce qui dit qu'il y a du nouveau. À appeler sous mu.
@@ -832,7 +830,7 @@ struct Session {
             Values* v = nullptr;
             bool unknown = true;
             std::string value;
-            if (locate(p.first, current, -1, u, v)) value = valueJson(*u, v, p.second, kShownProbe, unknown);
+            if (locate(p.first, current, -1, u, v)) value = valueJson(*u, v, p.second, unknown);
             if (!first) out += ',';
             first = false;
             out += "{\"vi\":";
@@ -865,7 +863,7 @@ struct Session {
             bool firstWire = true;
             for (const std::string& wire : entry.second->wires) {
                 bool unknown = false;
-                const std::string value = valueJson(*entry.second, nullptr, wire, kKept, unknown);
+                const std::string value = valueJson(*entry.second, nullptr, wire, unknown);
                 if (!firstWire) out += ',';
                 firstWire = false;
                 quote(out, wire);
@@ -908,7 +906,7 @@ struct Session {
         Values* v = nullptr;
         if (!locate(f[0], t, level, u, v)) return "{\"ok\":true,\"got\":{\"n\":0}}";   // ce VI n'a pas encore été appelé
         bool unknown = false;
-        const std::string got = valueJson(*u, v, f[1], kShown, unknown);
+        const std::string got = valueJson(*u, v, f[1], unknown);
         if (unknown) return "{\"ok\":false,\"error\":\"le programme compilé n'a pas ce fil\"}";
         return "{\"ok\":true,\"got\":" + got + "}";
     }

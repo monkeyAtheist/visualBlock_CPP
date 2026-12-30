@@ -66,7 +66,7 @@ Ces numéros sont propres à ce document.
    dessus. Un point d'arrêt sur une lecture de variable arrête quand même ; une constante, un commentaire n'en prennent pas.
 8. **Un fil se nomme par la broche d'où il part.** Tous les fils partis d'une même broche portent la même valeur : ils
    partagent leur point d'arrêt et leur sonde, et l'arrêt les montre tous.
-9. **La valeur gardée est une copie bornée**, prise au passage : 256 éléments d'un tableau, 10 000 sous une sonde, avec la
+9. **La valeur gardée est une copie bornée**, prise au passage : 256 éléments d'un tableau, 1 000 sous une sonde, avec la
    taille entière. Un tableau modifié ensuite sur place garde ici la valeur qu'il avait dans ce fil. Un grand tableau qui
    passe à chaque tour ne ralentit pas le programme au-delà de cette copie.
 10. **Une valeur d'avant se dit.** Arrêté dans un tour d'une boucle, un fil qui n'a encore rien reçu dans ce tour montre celle

@@ -169,6 +169,18 @@ static void Boucle(int tours)
     }
 }
 
+// La lecture d'une variable (n2) n'est pas un pas : le programme ne s'y arrête que pour un point d'arrêt. Ce qu'elle donne ici
+// est un élément d'un tableau de booléens, qui n'est pas un bool.
+static void Lecture()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Lecture", {"n1", "n2", "n3"}, {"n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    std::vector<bool> voyants{false, true, false};
+    fl_dbg.at(0); dit("bloc n1");
+    fl_dbg.pass(1);
+    fl_dbg.out(0, voyants[1]); fl_dbg.at(2); dit("bloc n3");
+    fl_dbg.out(1, voyants[2]);
+}
+
 static int Factorielle(int n)
 {
     static fl::dbg::Unit& fl_unit = fl::dbg::unit("Factorielle", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
@@ -268,6 +280,7 @@ int main(int argc, char** argv)
     else if (scene == "valeurs") Valeurs();
     else if (scene == "boucle") Boucle(n);
     else if (scene == "factorielle") dit(std::to_string(Factorielle(n)));
+    else if (scene == "lecture") Lecture();
     else if (scene == "taches") Taches();
     else if (scene == "attrape") Attrape();
     else if (scene == "cadence") {

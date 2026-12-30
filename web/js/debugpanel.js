@@ -206,7 +206,7 @@ function probesPart(project, probes) {
         'aria-expanded': hasParts(type, got.v) ? String(!!open) : null, onclick: hasParts(type, got.v) ? toggle : null,
       }, valueLine(type, got.v, { fieldsOf, max: 120 })) : h('span', { class: 'dbg-got none' }, '—'),
       cross('Retirer la sonde', () => dropProbe(project, p)),
-      open ? valueBox(type, got.v, { fieldsOf, limit: 200, max: 200 }) : null);
+      open ? valueBox(type, got.v, { fieldsOf, limit: 1000, max: 200 }) : null);
   });
   return part('Sondes', probes.length, removeAll(probes, 'Retirer toutes les sondes', () => clearProbes(project)),
     rows.length ? rows : [h('p', { class: 'dbg-none' }, 'Clic droit sur un fil : « Poser une sonde ».')]);
