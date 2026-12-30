@@ -387,6 +387,7 @@ function exceptions(c, name, tell) {
     h('button', { type: 'button', class: 'link', onclick: () => write(c, 'build.' + name, { [inMode(mode, name)]: null }) }, 'Retirer')));
 }
 
+const sentence = (words) => words.charAt(0).toUpperCase() + words.slice(1);
 const labelOf = (options, v) => options.find(([id]) => id === v)?.[1] ?? String(v);
 const yes = (v) => (v ? 'oui' : 'non');
 
@@ -716,7 +717,7 @@ function overview(c) {
         [hasCpp(c) ? labelOf(STANDARDS, info.standard || 'c++17') : labelOf(CSTANDARDS, c.get('cstandard') || 'c11'), S.info.settings.debug ? 'débogage' : 'optimisé'].join(', ')),
       card('execution', 'run', 'Exécution', isExe(c) ? report?.run?.line || out?.name || info.name : target || 'Pas de programme cible',
         report?.run ? (report.run.error ? (isExe(c) || target ? ['Impossible', 'bad'] : null) : isExe(c) ? null : ['Programme cible', 'ok']) : null,
-        report?.run?.error ? (isExe(c) || target ? report.run.error : 'Celui qui charge la bibliothèque, pour l\'essayer') : report?.run ? (isExe(c) ? null : report.run.line) : null,
+        report?.run?.error ? (isExe(c) || target ? sentence(report.run.error) : 'Celui qui charge la bibliothèque, pour l\'essayer') : report?.run ? (isExe(c) ? null : report.run.line) : null,
         report?.run?.dir ? `dans ${folderName(c, report.run.dir)}` : null),
       !faced ? null : card('sortie', 'panel-left', 'IHM', labelOf(IHMS, projectIhm(c.project)), null)),
     chosen(c),

@@ -823,7 +823,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .rub { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
 .rub-search { position: relative; flex: none; padding: 9px 9px 7px; }
 .rub-search > .ico { position: absolute; left: 16px; top: 17px; color: var(--slate); pointer-events: none; }
-.rub-search .field { width: 100%; padding-left: 25px; padding-right: 22px; }
+.rub-search .field { width: 100%; padding-left: 25px; padding-right: 22px; text-overflow: ellipsis; }
 .rub-clear { position: absolute; right: 13px; top: 13px; display: grid; place-items: center; width: 20px; height: 20px; border: 0; background: none; color: var(--slate); }
 .rub-clear:hover { color: var(--ink); }
 .rub-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 8px 10px; }
@@ -871,8 +871,9 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-check input { margin: 0; }
 .po-said { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; color: var(--slate); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .po-said.field-error { color: var(--err); }
-.po-note { color: var(--warn); }
-.po-note > .ico { flex: none; }
+.po-control > .po-said:first-child { min-height: 26px; }
+.po-note { align-items: flex-start; color: var(--warn); }
+.po-note > .ico { flex: none; margin-top: 1px; }
 .po-note > span { flex: 1 1 0; min-width: 0; }
 
 .po-list { display: grid; gap: 4px; }
@@ -900,7 +901,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .po-card { display: grid; align-content: start; gap: 2px; padding: 9px 12px 10px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); text-align: left; min-width: 0; }
 .po-card:hover { border-color: var(--ink); }
-.po-card-head { display: flex; align-items: center; gap: 6px; color: var(--slate); font-size: 12px; }
+.po-card-head { display: flex; align-items: center; gap: 6px; min-height: 18px; color: var(--slate); font-size: 12px; }
 .po-card-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .po-card-line { color: var(--slate); font-size: 12px; overflow-wrap: anywhere; }
 .po-badge { margin-left: auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 9px; color: var(--slate); font-size: 11px; line-height: 16px; }
