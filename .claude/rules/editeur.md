@@ -242,7 +242,7 @@ paths:
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
 - Un fichier de code (`docs/architecture.md` § 9, « Un fichier de code ») : sa feuille est `codeview.js`, son calcul est dans
-  des modules sans DOM (`editkeys.js`, `edithistory.js`, `search.js`, `outline.js`, `libcall.js`, `snippets.js`,
+  des modules sans DOM (`editkeys.js`, `edithistory.js`, `search.js`, `outline.js`, `locals.js`, `libcall.js`, `snippets.js`,
   `converters.js`), que `tests/code.test.mjs` essaie sous Node. Un texte y change par `code.edit`, `code.edits` ou `code.replaceText`,
   jamais par `input.value` : l'annulation, les marques et le calque en vivent. Une fiche de bibliothèque ne se corrige pas dans
   `web/bib/` : elle se refait par `tools/bibliotheques.py`. Un extrait de plus (`snippets.js`) est compilé par

@@ -27,6 +27,7 @@ import { problems } from './macrocheck.js';
 import { STD, WORDS, stdFunction } from './cppnames.js';
 import { webLanguage } from './weblang.js';
 import { difference } from './edithistory.js';
+import { lineStart } from './editkeys.js';
 import { includeLine, withIncludes } from './libcall.js';
 
 const TAB = '    ';
@@ -166,7 +167,6 @@ export function attachEditor(input, pre, opts = {}) {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }
-  const lineStart = (at) => input.value.lastIndexOf('\n', at - 1) + 1;
 
   function shift(less) {
     const { selectionStart: a, selectionEnd: b, value } = input;
@@ -174,7 +174,7 @@ export function attachEditor(input, pre, opts = {}) {
       insert(TAB);
       return;
     }
-    const from = lineStart(a);
+    const from = lineStart(value, a);
     const lines = value.slice(from, b).split('\n');
     const out = lines.map((l) => (less ? l.replace(/^( {1,4}|\t)/, '') : (l ? TAB + l : l)));
     insert(out.join('\n'), from, b);
@@ -184,7 +184,7 @@ export function attachEditor(input, pre, opts = {}) {
 
   function newline() {
     const at = input.selectionStart;
-    const current = input.value.slice(lineStart(at), at);
+    const current = input.value.slice(lineStart(input.value, at), at);
     const lead = /^[ \t]*/.exec(current)[0];
     insert('\n' + lead + (/[{(\[]\s*$/.test(current) ? TAB : ''));
   }

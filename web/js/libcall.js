@@ -5,6 +5,7 @@
 // Un extrait de code (snippets.js) en est une aussi, dont les champs et le texte peuvent dépendre du fichier où l'on est.
 
 import { includes } from './outline.js';
+import { lineStart } from './editkeys.js';
 
 // La fiche telle qu'elle vaut là où l'on est (around, snippets.js).
 export function entryAt(entry, around) {
@@ -154,7 +155,7 @@ export function includeEdits(text, headers) {
 
 // --- L'insertion ---------------------------------------------------------------------------------------
 
-const indentOf = (text, at) => /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', at - 1) + 1, at))[0];
+const indentOf = (text, at) => /^[ \t]*/.exec(text.slice(lineStart(text, at), at))[0];
 // Le retrait d'une ligne vide : celui de la ligne écrite au-dessus, un cran de plus après « { ».
 function indentHere(text, bol) {
   const above = text.slice(0, bol).trimEnd();
@@ -187,11 +188,11 @@ export function insertion(text, a, b, entry, values = {}, target = '', reached =
   let body = snippet ? callText(entry, values, true) : '';
   let around = '';                                                            // les lignes qu'il entoure
   if (b > a && body.includes(HOLE)) {
-    if (!text.slice(text.lastIndexOf('\n', a - 1) + 1, a).trim()) a = text.lastIndexOf('\n', a - 1) + 1;
+    if (!text.slice(lineStart(text, a), a).trim()) a = lineStart(text, a);
     if (text[b - 1] === '\n') b--;
     around = text.slice(a, b);
   }
-  const bol = text.lastIndexOf('\n', a - 1) + 1;
+  const bol = lineStart(text, a);
   const eol = text.indexOf('\n', b) < 0 ? text.length : text.indexOf('\n', b);
   const before = text.slice(bol, a);
   const alone = /(^|[;{}])\s*$/.test(before) && !text.slice(b, eol).trim();

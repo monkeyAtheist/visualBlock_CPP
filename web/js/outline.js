@@ -19,17 +19,17 @@
 import { tokenize, endsLine, KEYWORDS, TYPES } from './cpp.js';
 
 const BLOCK = new Set(['class', 'struct', 'union', 'enum']);
-const SPECIFIERS = new Set(['static', 'inline', 'extern', 'constexpr', 'consteval', 'constinit', 'virtual', 'explicit', 'friend', 'const', 'volatile', 'mutable', 'thread_local', 'register', 'typedef', 'extern "C"', 'extern "C++"']);
+export const SPECIFIERS = new Set(['static', 'inline', 'extern', 'constexpr', 'consteval', 'constinit', 'virtual', 'explicit', 'friend', 'const', 'volatile', 'mutable', 'thread_local', 'register', 'typedef', 'extern "C"', 'extern "C++"']);
 const CALLS = new Set(['decltype', '__attribute__', '__declspec', 'alignas', 'noexcept', 'throw', 'requires', 'explicit', 'sizeof', 'static_assert', 'asm', '__asm__', '_Alignas', '_Static_assert']);
 const AFTER = new Set(['const', 'noexcept', 'override', 'final', 'volatile', 'throw', 'try', 'requires', '__attribute__']);
 const ACCESS = new Set(['public', 'private', 'protected', 'signals', 'slots', 'Q_SIGNALS', 'Q_SLOTS']);
 const STATEMENTS = new Set(['if', 'for', 'while', 'switch', 'return', 'do', 'else', 'case', 'goto', 'delete', 'new', 'throw', 'catch']);
 
-const reserved = (t) => KEYWORDS.has(t) || TYPES.has(t);
-const matching = { __proto__: null, '(': ')', '[': ']', '{': '}' };      // « constructor » n'en est pas une
+export const reserved = (t) => KEYWORDS.has(t) || TYPES.has(t);
+export const matching = { __proto__: null, '(': ')', '[': ']', '{': '}' };      // « constructor » n'en est pas une
 
 // Les morceaux utiles, avec leur ligne ; les directives, à part, à leur rang.
-function read(text) {
+export function read(text) {
   const out = [];
   let line = 1;
   let directive = null;    // celle qu'on lit
@@ -54,7 +54,7 @@ function read(text) {
 
 // L'indice de la fermante de l'ouvrante k ; la fin de la liste si rien ne la ferme. Une branche « #else » reprend au compte
 // de son « #if » ; celle d'un « #if » plus ancien que l'ouvrante ne la concerne pas.
-function closing(items, k) {
+export function closing(items, k) {
   const open = items[k].t;
   const close = matching[open];
   const branches = [];
@@ -78,7 +78,7 @@ function closing(items, k) {
 }
 
 // Après « template », la fin de ses paramètres : l'indice qui suit « > ».
-function afterAngles(items, k) {
+export function afterAngles(items, k) {
   if (items[k]?.t !== '<') return k;
   let depth = 0;
   for (let i = k; i < items.length; i++) {
@@ -107,6 +107,16 @@ function afterTemplate(items, k) {
     }
   } while (items[k]?.t === '&&' || items[k]?.t === '||');
   return k;
+}
+
+// « (*rappel)(int) », « (WINAPI *Rappel)(int) », « (&suite)[3] » : l'indice du nom que ces parenthèses entourent, 0 sans.
+export function pointed(items, open) {
+  const close = closing(items, open);
+  let k = open + 1;
+  while (k < close && (items[k].type === 'ident' || items[k].t === '::')) k++;
+  if (!['*', '&', '&&', '^'].includes(items[k]?.t) || !['(', '['].includes(items[close + 1]?.t)) return 0;
+  while (k < close && (items[k].type !== 'ident' || KEYWORDS.has(items[k].t))) k++;
+  return k < close ? k : 0;
 }
 
 // Des morceaux remis sur une ligne, espacés comme dans le texte : un blanc où il y en a, une fin de ligne ou un commentaire ;
@@ -203,16 +213,6 @@ export function symbols(text) {
     return start;
   };
 
-  // « (*rappel)(int) », « (WINAPI *Rappel)(int) », « (&suite)[3] » : l'indice du nom que ces parenthèses entourent, 0 sans.
-  const pointed = (list, open) => {
-    const close = closing(list, open);
-    let k = open + 1;
-    while (k < close && (list[k].type === 'ident' || list[k].t === '::')) k++;
-    if (!['*', '&', '&&', '^'].includes(list[k]?.t) || !['(', '['].includes(list[close + 1]?.t)) return 0;
-    while (k < close && (list[k].type !== 'ident' || KEYWORDS.has(list[k].t))) k++;
-    return k < close ? k : 0;
-  };
-
   // Le nom d'une fonction : ce qui précède la première parenthèse qui en ouvre les paramètres.
   const functionIn = (list) => {
     let i = 0;
@@ -236,7 +236,7 @@ export function symbols(text) {
       }
       if (t === '<' && list[i - 1]?.type === 'ident') {
         const after = afterAngles(list, i);
-        if (after < list.length) i = after - 1;
+        if (/^>>?$/.test(list[after - 1].t)) i = after - 1;            // sinon, « plus petit que »
         continue;
       }
       if (t !== '(' || i === 0) continue;
@@ -571,35 +571,6 @@ export function enclosing(list, at) {
     if (!best || s.end - s.at <= best.end - best.at) best = s;
   }
   return best;
-}
-
-// Une variable ou un paramètre de la fonction où l'on est : { at, line }, ou null. at : la place du mot dont on part.
-export function localAt(text, list, word, at) {
-  const fn = enclosing(list.filter((s) => s.kind === 'function'), at);
-  if (!fn) return null;
-  const body = text.slice(fn.at, fn.end);
-  const items = read(body).filter((x) => x.type !== 'directive');
-  for (let k = 1; k < items.length; k++) {
-    if (items[k].t !== word || items[k].type !== 'ident') continue;
-    let j = k - 1;
-    while (j >= 0 && (items[j].t === '*' || items[j].t === '&' || items[j].t === '&&' || items[j].t === 'const')) j--;
-    const type = items[j];
-    const next = items[k + 1]?.t;
-    const typed = type && (type.t === '>' || (type.type === 'ident' && !STATEMENTS.has(type.t) && !['sizeof', 'not', 'and', 'or', 'co_return', 'co_yield', 'co_await', 'typename', 'operator'].includes(type.t)))
-      && !(j === k - 1 ? false : ['=', '(', ',', 'return'].includes(items[j - 1]?.t) && !TYPES.has(type.t) && next !== ',' && next !== ')');
-    if (typed && ['=', ';', ',', ')', '(', '{', '[', ':'].includes(next)) return { at: fn.at + items[k].at, line: fn.line + items[k].line - 1 };
-    if (['[', ',', '&'].includes(items[k - 1].t) && autoList(items, k)) return { at: fn.at + items[k].at, line: fn.line + items[k].line - 1 };
-  }
-  return null;
-}
-
-// « auto [a, b] = » : le mot k est-il dans cette liste ?
-function autoList(items, k) {
-  let j = k - 1;
-  while (j > 0 && (items[j].t === ',' || items[j].type === 'ident')) j--;
-  if (items[j].t !== '[') return false;
-  while (j > 0 && ['[', '&', '&&'].includes(items[j].t)) j--;
-  return items[j].t === 'auto';
 }
 
 // De tous les symboles d'un même nom, [{ file, symbol }], ceux où aller. D'une définition, on va à sa déclaration, et

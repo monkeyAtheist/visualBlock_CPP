@@ -24,7 +24,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Cœur C++ | 59 fichiers, 44 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 62 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 104 fichiers, 53 000 lignes (`web/js/` : 102 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Éditeur | 105 fichiers, 53 000 lignes (`web/js/` : 103 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
 | Essais | 234 suites pytest, 3 300 essais, 144 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
@@ -2361,7 +2361,7 @@ ni le format des VI ; `project.json` d'un projet textuel est au format 3.
 - Le cœur : `src/textproject.cpp` (la sorte de projet), `src/codefiles.cpp` (les sous-dossiers, le `main` et les symboles
   cherchés dans le texte), `src/snippets.cpp` (les extraits de l'utilisateur) ; `Command::env`, les variables de plus d'un
   programme lancé.
-- L'éditeur : vingt et un modules de plus, dont neuf sans DOM, essayés sous Node (`tests/code.test.mjs`), et les fiches de
+- L'éditeur : vingt-deux modules de plus, dont onze sans DOM, essayés sous Node (`tests/code.test.mjs`), et les fiches de
   `web/bib/`, refaites par `tools/bibliotheques.py`.
 - L'exemple `DemoTextuel` ; trois sujets d'aide ; huit suites d'essais.
 

@@ -1,5 +1,6 @@
 // converters.js — les convertisseurs des aides à l'écriture (aidsheet.js) : une couleur, un nombre, des caractères, lus sous
 // toutes les écritures du C et du C++, rendus dans celle qu'on veut. Pur, sans DOM : essayé sous Node (tests/code.test.mjs).
+import { lineStart, lineEnd } from './editkeys.js';
 
 // --- Une couleur ---------------------------------------------------------------------------------------
 
@@ -68,9 +69,8 @@ const COLORS = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|\b0[xX](?:[0
 // La couleur écrite là où est le curseur : { from, to, color } ; null, il n'y en a pas. sure : ce qui ne peut être qu'une
 // couleur (« 0x336699 » peut n'être qu'un nombre).
 export function colorAt(text, at) {
-  const bol = text.lastIndexOf('\n', at - 1) + 1;
-  const eol = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
-  for (const m of text.slice(bol, eol).matchAll(COLORS)) {
+  const bol = lineStart(text, at);
+  for (const m of text.slice(bol, lineEnd(text, at)).matchAll(COLORS)) {
     const from = bol + m.index;
     const to = from + m[0].length;
     if (from > at || to < at) continue;
@@ -255,9 +255,8 @@ export function numberForms(value, { bits = 32, signed = false, marks = false } 
 
 // Le nombre écrit là où est le curseur : { from, to, text } ; null, il n'y en a pas.
 export function numberAt(text, at) {
-  const bol = text.lastIndexOf('\n', at - 1) + 1;
-  const eol = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
-  for (const m of text.slice(bol, eol).matchAll(/(?<![\w.#"'])(?:0[xX][0-9a-fA-F']+|0[bB][01']+|\d[\d']*(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+)[uUlLzZfF]{0,3}(?![\w.])|'(?:\\(?:x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.)|[^'\\\n])'/g)) {
+  const bol = lineStart(text, at);
+  for (const m of text.slice(bol, lineEnd(text, at)).matchAll(/(?<![\w.#"'])(?:0[xX][0-9a-fA-F']+|0[bB][01']+|\d[\d']*(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+)[uUlLzZfF]{0,3}(?![\w.])|'(?:\\(?:x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.)|[^'\\\n])'/g)) {
     const from = bol + m.index;
     const to = from + m[0].length;
     if (from <= at && at <= to) return { from, to, text: m[0] };
