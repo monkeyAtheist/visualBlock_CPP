@@ -34,7 +34,7 @@ from test_ui_rappels import NOUVEAU, choisit, element
 from test_ui_structures import drag, expect_no_error, save, spot
 from test_ui_variables import count_requests, inspector
 from test_ui_vue_dessinee import choisit as choisit_dans_la_vue, enregistre as enregistre_la_vue, fiche, ouvre_la_vue, par_le_menu, sur_le_disque
-from test_ui_vue_web import fenetre, ferme  # noqa: F401
+from test_ui_vue_web import RETIENT, fenetre, ferme, partis  # noqa: F401
 from test_variables import rd, var, wr
 from test_vue_tableur import ARBRE as BRANCHES
 from test_vue_web import lit, vue
@@ -790,6 +790,42 @@ def les_gestes(page, ici, dit, notes):
     assert re.fullmatch(r"clic\|Barre\|ouvrir\|ouvrir\|\d+\|\d+\|\?", notes(25)[24]), notes(25)[24:]
 
 
+def part_dans_l_ordre(page, ici):
+    """Ce que la page envoie au programme part l'un après l'autre, un réglage comme un geste annoncé : chaque envoi attend que
+    celui d'avant ait sa réponse. Chacun a sa liaison, et son fil dans le programme : de deux partis ensemble, le second
+    pouvait être traité le premier, et un bouton rotatif qu'on tourne vite laissait le programme sur un cran d'avant le
+    dernier. Un envoi qui se perd n'arrête pas les suivants."""
+    page.evaluate(RETIENT)
+    ici("marche").locator(".fe-key").click()
+    assert partis(page, 1) == [True]
+    page.evaluate("retenus[0].passe()")
+    assert partis(page, 2) == [True, "click"]
+    # Une glissière qu'on tire pendant que le clic est en route : ses trois valeurs attendent.
+    ici("niveau").locator("input.fe-range").evaluate("(e) => { for (const v of [3, 4, 6]) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }")
+    assert partis(page, 2) == [True, "click"]
+    page.evaluate("retenus[1].passe()")
+    assert partis(page, 3) == [True, "click", 3]
+    page.evaluate("retenus[2].perd()")
+    assert partis(page, 4) == [True, "click", 3, 4]
+    page.evaluate("retenus[3].passe()")
+    assert partis(page, 5) == [True, "click", 3, 4, 6]
+    page.evaluate("async () => { await retenus[4].passe(); relache(); }")
+
+
+def test_ce_que_la_page_envoie_part_dans_l_ordre(programmes, fenetre):  # noqa: F811
+    """La fenêtre d'un programme, sous ses deux IHM : ce qu'on y règle et ce qu'on y fait arrive au programme dans l'ordre où
+    on l'a fait, aussi vite que ce soit."""
+    for nom in ("Face", "Dessin"):
+        ici = lambda k, nom=nom: element(page, CLES[nom][k])                                                 # noqa: E731
+        i, page, _ = fenetre(programmes[nom], largeur=800, hauteur=700)
+        expect(ici("Titre")).to_have_css("cursor", "pointer")                                  # la page a l'état du programme : elle sait ce qu'il attend
+        part_dans_l_ordre(page, ici)
+        lues = journal(i, 2)
+        assert lues[0] == "changement|marche|true|false|0.5|-1|?" and lues[1].startswith(f"clic|{'marche' if nom == 'Face' else 'Bascule'}|true|true|"), lues
+        assert i.valeurs["niveau"] == 6, i.valeurs
+        i.tue()
+
+
 def test_dans_la_fenetre_d_un_programme(programmes, fenetre):  # noqa: F811
     """La fenêtre d'un programme, sous ses deux IHM : chaque geste appelle le VI que l'élément nomme pour lui, avec sa source
     — l'ID de l'élément —, l'endroit, la touche, la valeur montrée. Un élément qui en contient d'autres entend les leurs,
@@ -1023,6 +1059,8 @@ def test_sur_la_face_avant_d_un_vi_execute_dans_l_editeur(app):  # noqa: F811
         return texte.text_content().strip().split("\n")
 
     les_gestes(page, ici, lambda k: k, notes)
+    part_dans_l_ordre(page, ici)
+    assert [n.split("|")[0] for n in notes(27)[25:]] == ["changement", "clic"]
     combien = len(envois)
 
     def rien_ne_part():

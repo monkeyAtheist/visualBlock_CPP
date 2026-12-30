@@ -78,8 +78,10 @@ paths:
   `usesOf`, `doc.js`) : tout ce qui compte les usages d'une variable le compte. Les essais :
   `tests/test_ui_rappels.py`, `tests/test_ui_gestes.py`.
 - **Ce qu'une page annonce des gestes** (`gestures.js`) : une seule écoute pour toute la feuille, sur les boîtes qui
-  portent leur clé (`data-key`) ; une forme de plus n'a rien à y faire. Un geste part après les réglages en route
-  (`pendingPosts`) : ce qui règle une valeur passe donc par l'envoi de la page, jamais par une requête à lui.
+  portent leur clé (`data-key`) ; une forme de plus n'a rien à y faire. Réglages et gestes partent l'un après l'autre
+  (`postsInTurn` ; `envoyer`, `filaire.js`), et un geste après les réglages en route : deux requêtes parties ensemble
+  ont chacune leur fil dans le programme, et la seconde peut y passer devant. Ce qui règle une valeur passe donc par
+  l'envoi de la page, jamais par une requête à lui.
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :

@@ -26,12 +26,12 @@ from harness import ROOT, Server
 from test_core import cli, node, wire
 from test_face_avant import TYPES, boucle, projet
 from test_ihm import erreur
-from test_ui import FENETRE, box_of, browser, unfold  # noqa: F401
+from test_ui import FENETRE, box_of, browser, open_vi, place, unfold  # noqa: F401
 from test_ui_face_avant import RANGER, formes, lignes
 from test_ui_graphes import rampes
 from test_ui_ihm import voit
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
-from test_variables import rd, var
+from test_variables import const, rd, var, wr
 from test_vue_dessinee import EXEMPLE, FICHIERS, MODELE
 from test_vue_web import POINT_PNG, vue
 
@@ -1775,6 +1775,55 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
         {"id": "v", "kind": "field", "var": "tours", "x": 20, "y": 20}, {"id": "t", "kind": "field", "var": "tours", "x": 20, "y": 100}, {"id": "l", "kind": "led", "x": 20, "y": 180},
         {"id": "g", "kind": "field", "var": "gain", "x": 300, "y": 20}, {"id": "glissiere1", "kind": "slider", "role": "control", "x": 20, "y": 230}]
     assert [gravite for gravite, _ in verifie_le_projet(srv)] == ["warning", "warning"]
+
+
+def test_une_variable_partie_ne_cede_pas_son_element(atelier):
+    """Une variable que le diagramme n'emploie plus quitte le VI, et l'élément de la vue qui la montrait dit qu'elle manque.
+    La première variable créée ensuite en reprenait l'identifiant : le curseur du couple réglait la pression, et plus rien
+    ne disait la perte. Il attend à présent la sienne, qui le retrouve quand on la repose sous son nom."""
+    srv, page, _ = atelier
+    diagramme = [rd("n1", "v1", 40, 40), rd("n2", "v2", 40, 120), const("n3", "f64", 1, 40, 200), wr("n4", "v3", 260, 200)]
+    d = dessine_dans(srv, page, {"format": 2, "window": {"w": 640, "h": 480}, "items": [{"id": "curseur", "kind": "slider", "var": "v2", "x": 20, "y": 20, "w": 200}]}, nom="Partie",
+                     vis={"Main": (diagramme, [wire(1, ("n3", "out"), ("n4", "in"))], [var("v1", "gain", "f64", "in", 0), var("v2", "couple", "f64", "in", 0), var("v3", "vitesse", "f64", "out", 0)])})
+    choisit(page, "curseur")
+    expect(page.locator("#inspector .insp-title")).to_have_text("couple")
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    erreurs = page.locator(".diag.error .diag-msg")
+    expect(erreurs).to_have_count(0)
+    perdue = "La vue web « principale » : l'élément « curseur » (une glissière) montre « v2 » : le VI principal « Main » n'a pas de variable « v2 » (ni de ce nom, ni de cet identifiant)."
+
+    def au_diagramme(geste):
+        """Un geste sur le diagramme du VI principal, puis retour à la vue, l'élément choisi."""
+        open_vi(page, "Main", project="Partie")
+        geste()
+        page.locator('.tab[title="Partie / Vue web"]').click()
+        expect(page.locator(".tab.active")).to_have_attribute("title", "Partie / Vue web")
+        page.keyboard.press("Escape")
+        choisit(page, "curseur")
+
+    def retire(node):
+        page.locator(f'.node.k-var[data-id="{node}"] .nt-var').click()
+        page.keyboard.press("Delete")
+        expect(page.locator(f'.node.k-var[data-id="{node}"]')).to_have_count(0)
+
+    manque = ["Le VI principal n'a pas de variable « v2 » à montrer : choisissez-en une autre, ou retirez l'élément.", "v2"]
+    au_diagramme(lambda: retire("n2"))
+    expect(erreurs).to_have_text([perdue])
+    assert fiche_lue(page, "vi-missing", "vi-var") == manque
+    # Une autre variable : l'élément n'est pas à elle.
+    au_diagramme(lambda: place(page, "Entrée du VI", 60, 330, "pression"))                                      # n5
+    expect(erreurs).to_have_text([perdue])
+    assert fiche_lue(page, "vi-missing", "vi-var") == manque and "pression — DBL, entrée" in choix_de(page, "vi-var")
+    # La sienne revient.
+    au_diagramme(lambda: place(page, "Entrée du VI", 60, 400, "couple"))
+    expect(erreurs).to_have_count(0)
+    expect(page.locator("#inspector .insp-title")).to_have_text("couple")
+    assert fiche_lue(page, "vi-missing", "vi-var") == [None, "v2"]
+    par_le_menu(page, "m-save-all", "fichier")
+    expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    with open(os.path.join(d, "Main.vi.json"), encoding="utf-8") as f:
+        assert {v["name"]: v["id"] for v in json.load(f)["variables"]} == {"gain": "v1", "vitesse": "v3", "pression": "v4", "couple": "v2"}
+    assert sur_le_disque(d)["items"][0]["var"] == "v2" and verifie_le_projet(srv, "Partie") == []
 
 
 def test_f5_enregistre_la_vue_et_lance_le_programme(atelier):

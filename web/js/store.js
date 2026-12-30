@@ -875,7 +875,7 @@ export async function openVi(project, name, activate = true) {
 // renommés). L'onglet montre ce qu'il montrait : l'endroit du diagramme, ou la face-avant, son mode et ce qu'on y a choisi.
 async function rereadDoc(d, name) {
   const fresh = new Doc(d.project, name, await api.vi(d.project, name));
-  return Object.assign(fresh, { view: d.view, face: d.face, faceMode: d.faceMode, faceSel: d.faceSel });
+  return Object.assign(fresh, { view: d.view, face: d.face, faceMode: d.faceMode, faceSel: d.faceSel, given: d.given });
 }
 
 async function loadVi(project, name) {
