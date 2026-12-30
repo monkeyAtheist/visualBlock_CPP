@@ -578,7 +578,8 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     système, %WINDIR%\\Fonts, et celui que l'utilisateur garnit, %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts — et du dossier
     que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine. Et une police qui n'est
     dans aucun, que Windows montre pourtant aux programmes — sous Windows 11, Cascadia Mono, que le Terminal garde chez lui ;
-    ici, une de celles de la machine, que Wine montre aux siens — est trouvée par DirectWrite.
+    ici, une de celles de la machine, que Wine montre aux siens — est trouvée par DirectWrite. De même celle des nombres, dans
+    l'ordre de la page : Cascadia Mono, Cascadia Code, puis Consolas.
 
     Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
     titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
@@ -747,6 +748,25 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         if os.path.exists("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"):
             assert not any("serif" in f.lower() for d in (systeme, perso, str(ajoute)) for f in os.listdir(d))
             assert vues["gain"]["sans"] == "DejaVuSerif.ttf" and vues["gain"]["title"].startswith("DejaVuSerif"), vues["gain"]
+        # Les nombres : Consolas, du dossier du système ; Cascadia Code, puis Cascadia Mono, inscrites au registre sous un
+        # chemin d'ailleurs, passent chacune devant ce qui la précède ici.
+        inscrites = "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"
+        ailleurs = tmp_path / "terminal"
+        ailleurs.mkdir()
+        police_renommee(source, os.path.join(systeme, "consola.ttf"), "Consolas")
+        chasse_fixe = []
+        for famille, fichier in ((None, "consola.ttf"), ("Cascadia Code", "code.ttf"), ("Cascadia Mono", "mono.ttf")):
+            if famille:
+                police_renommee(source, str(ailleurs / fichier), famille)
+                code, _, erreurs = wine(env, "reg", "add", inscrites, "/v", famille + " (TrueType)", "/t", "REG_SZ", "/d", windows(str(ailleurs / fichier)), "/f")
+                assert code == 0, erreurs
+            code, sortie, _, erreurs, dossier = joue("nombres_" + fichier[:-4], "voir:gain=3\nattendre:200\netat:a.json\nfermer")
+            assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+            chasse_fixe.append(releve(dossier, "a")["faces"]["mono"])
+        assert chasse_fixe == ["consola.ttf", "code.ttf", "mono.ttf"]
+        for famille in ("Cascadia Code", "Cascadia Mono"):
+            wine(env, "reg", "delete", inscrites, "/v", famille + " (TrueType)", "/f")
+        os.remove(os.path.join(systeme, "consola.ttf"))
 
     # Un geste appelle le VI de rappel de sa commande (tests/test_vue_bureau.py, test_les_vi_de_rappel : le même projet), et
     # « Quitter l'IHM », dans l'un d'eux, finit « Exécuter l'IHM » : le programme se termine avec sa fenêtre.
