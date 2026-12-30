@@ -398,7 +398,7 @@ def test_ce_que_l_outil_demande_au_compilateur_sous_windows(tmp_path):
                         "-Wl,--unresolved-symbols=ignore-all", "-o", banc], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
     lignes = subprocess.run([banc, TIERS], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
-    macros = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS"
+    macros = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_USE_WCHAR32"
     en_tetes = "-I <tiers>/imgui -I <tiers>/imgui/backends -I <tiers>/sdl3/include"
     commun = f"-std=c++17 -O2 {macros} {en_tetes}"
     windows = "-lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32"
@@ -5007,6 +5007,51 @@ def test_un_signe_que_la_police_des_nombres_n_a_pas(tout, ecran, tmp_path):
         return all(avec.pixel(i, j) == sans.pixel(i, j) for j in range(y, y + hauteur) for i in range(x, x + largeur))
 
     assert [nom for nom in noms if pareils(nom)] == []
+
+
+@a_l_ecran
+def test_un_emoji(tout, ecran, tmp_path):
+    """« 😀 » ne tient pas sur seize bits, la taille d'office d'un caractère de Dear ImGui : tapé ou collé dans un champ, il y
+    devenait « � », dans la valeur même que reçoit le diagramme, et un libellé ne le dessinait pas, dans une police qui l'a. Tapé
+    dans un champ, copié de là dans un texte de plusieurs lignes, tapé dans une case de tableur : il arrive entier. Dessiné si la
+    police du poste l'a — DejaVu Sans a « 😀 », pas « 🌡 », qui a l'aspect d'un signe absent et garde sa valeur."""
+    if not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+    signes = {"present": "😀", "inconnu": "🌡", "absent": "漢"}
+    elements = [
+        {"id": "mot", "kind": "text", "var": "a_mot", "x": 20, "y": 90, "w": 200},
+        {"id": "lu", "kind": "text", "var": "s_mot", "x": 240, "y": 90, "w": 200},
+        {"id": "notes", "kind": "text", "var": "a_notes", "x": 20, "y": 160, "w": 200, "lines": 3},
+        {"id": "lues", "kind": "text", "var": "s_notes", "x": 240, "y": 160, "w": 200, "lines": 3},
+        {"id": "mots", "kind": "table", "var": "a_mots", "x": 460, "y": 90, "w": 200, "h": 170},
+    ] + [{"id": nom, "kind": "label", "text": signe, "x": 20 + 100 * k, "y": 320, "size": 30, "bold": False} for k, (nom, signe) in enumerate(signes.items())]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:lu=été
+        clic:mot
+        touche:Ctrl+A
+        taper:été 😀 🌡
+        touche:Entrée
+        voir:lu=été 😀 🌡
+        touche:Ctrl+A
+        touche:Ctrl+C
+        clic:notes
+        touche:Ctrl+A
+        touche:Ctrl+V
+        touche:Tab
+        voir:lues=été 😀 🌡
+        double:mots/1/0
+        touche:Ctrl+A
+        taper:😀
+        touche:Entrée
+        attendre:300
+        etat:a
+        capture:a
+        fermer
+    """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": REGULIERES[0]})
+    assert p.code == 0 and 'mots = ["un","😀","trois"]' in p.erreurs, p.erreurs
+    image, papier = p.image("a"), p.image("a").pixel(4, 300)
+    encre = {nom: {(i, j) for i in range(60) for j in range(50) if image.pixel(20 + 100 * k + i, 320 + j) != papier} for k, nom in enumerate(signes)}
+    assert len(encre["absent"]) > 40 and encre["inconnu"] == encre["absent"] and encre["present"] != encre["absent"], {n: len(x) for n, x in encre.items()}
 
 
 # ----------------------------------------------------------------------------------------------------------------------
