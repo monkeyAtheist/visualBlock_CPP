@@ -517,6 +517,7 @@ struct BlockDef {
     std::vector<std::string> code;       // ou instructions C++
     std::vector<std::string> includes;   // en-têtes nécessaires, ex. "<cmath>" ou "\"mon_bloc.h\""
     bool isInline = false;               // l'expression est recopiée chez les consommateurs (constantes)
+    bool isConstant = false;             // une valeur écrite sur le diagramme (« style » : « const ») : le débogage ne s'y arrête pas
     std::string fold;                    // entrée qui reçoit le résultat de l'exemplaire précédent du groupe
     bool map = false;                    // « map » : s'applique aussi à des tableaux, élément par élément (0.15)
     bool complex = false;                // « complex » : calcule aussi sur des nombres complexes (0.17)

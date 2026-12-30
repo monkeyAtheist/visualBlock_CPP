@@ -23,17 +23,18 @@ let codeFile = '';
 let codeSeq = 0;
 
 const pane = (name) => document.getElementById('pane-' + name);
-const added = new Map();   // les onglets ajoutés (addDockTab) : nom -> ce qui remplit la place de ses outils, à droite
+const added = new Map();   // les onglets ajoutés (addDockTab) : nom -> { tools, serves }
 
 // Un onglet de plus dans le panneau du bas : son nom (data-tab), son titre ; tools(root) met ses commandes à droite de la
-// rangée, quand il est affiché. Rend le volet à remplir. Repliés, les onglets restent, et rouvrent le panneau.
-export function addDockTab(name, title, tools = null) {
+// rangée, quand il est affiché ; serves(project), faux : il n'a rien à montrer de ce projet, et se cache. Rend le volet à
+// remplir. Repliés, les onglets restent, et rouvrent le panneau.
+export function addDockTab(name, title, tools = null, serves = null) {
   const btn = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', dataset: { tab: name } }, title);
   btn.addEventListener('click', () => openDockTab(name));
   document.querySelector('.dock-tabs').append(btn);
   const el = h('div', { id: 'pane-' + name, class: 'pane', hidden: true });
   document.querySelector('.dock-body').append(el);
-  added.set(name, tools);
+  added.set(name, { tools, serves });
   return el;
 }
 
@@ -109,6 +110,7 @@ export function showDockTab(name) {
 function showTabs() {
   const project = shownProject();
   const hidden = { code: isTextProject(project), search: !projectFiles(project).length };
+  for (const [name, { serves }] of added) if (serves) hidden[name] = !serves(project);
   for (const [name, off] of Object.entries(hidden)) document.querySelector(`.dock-tabs button[data-tab="${name}"]`).hidden = off;
   if (hidden[currentTab]) showDockTab('console');
 }
@@ -121,7 +123,7 @@ export function renderTools() {
   const tools = document.getElementById('dock-tools');
   if (heldIn(tools, renderTools)) return;
   tools.replaceChildren();
-  added.get(currentTab)?.(tools);
+  added.get(currentTab)?.tools?.(tools);
   if (currentTab === 'console') {
     const project = activeProject();
     toolsFor = launchOf(project);

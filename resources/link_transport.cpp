@@ -414,7 +414,7 @@ public:
     }
 
     std::string name() const override { return name_; }
-    Socket socket() const { return s_; }   // pour waitAny
+    std::intptr_t socket() const override { return static_cast<std::intptr_t>(s_); }
 
     std::string local() const override
     {
@@ -513,7 +513,7 @@ public:
 
     std::string name() const override { return "le port " + std::to_string(port_); }
     int port() const override { return port_; }
-    Socket socket() const { return s_; }   // pour waitAny
+    std::intptr_t socket() const override { return static_cast<std::intptr_t>(s_); }
 
 private:
     Socket s_ = kNoSocket;
@@ -2265,12 +2265,13 @@ bool waitAny(Listener* listener, const std::vector<Stream*>& streams, std::vecto
         entries.push_back(e);
         which.push_back(k);
     };
-    if (const TcpListener* const tcp = dynamic_cast<const TcpListener*>(listener)) watch(tcp->socket(), streams.size());
+    if (listener && listener->socket() != -1) watch(static_cast<Socket>(listener->socket()), streams.size());
     bool sure = false;   // un flux qui n'est pas une connexion : dit prêt, et l'on n'attend pas
     for (std::size_t k = 0; k < streams.size(); ++k) {
-        if (const SocketStream* const s = dynamic_cast<const SocketStream*>(streams[k])) {
-            watch(s->socket(), k);
-        } else if (streams[k]) {
+        if (!streams[k]) continue;
+        if (streams[k]->socket() != -1) {
+            watch(static_cast<Socket>(streams[k]->socket()), k);
+        } else {
             ready[k] = true;
             sure = true;
         }

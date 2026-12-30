@@ -27,6 +27,7 @@ from playwright.sync_api import expect
 
 from harness import ROOT, Server
 from test_core import node
+from test_debogage import banc
 from test_ui import app, browser, new_project, open_vi, place, run, unfold, wire  # noqa: F401
 from test_ui_extraction import prepared
 from test_ui_fichiers_code import ZONE, new_file
@@ -587,8 +588,13 @@ def test_les_pictogrammes_de_la_barre_d_outils_ont_un_nom(app):  # noqa: F811
     srv, page = app
     lus = page.evaluate("""() => [...document.querySelectorAll('#toolbar .tb.ic')].map((b) =>
         [b.id, b.getAttribute('aria-label'), b.title, b.querySelectorAll('svg.ico').length, b.textContent.trim()])""")
-    assert [b[0] for b in lus] == ["btn-save", "btn-undo", "btn-redo", "btn-build", "btn-stop", "btn-instruments", "btn-settings", "btn-help"]
-    assert [b[1] for b in lus] == ["Enregistrer", "Annuler", "Rétablir", "Compiler", "Arrêter", "Instruments", "Paramètres", "Aide"]
+    # Les cinq du débogage n'y paraissent que pendant qu'un programme se débogue.
+    assert [b[0] for b in lus] == ["btn-save", "btn-undo", "btn-redo", "btn-build", "btn-stop",
+                                   "dbg-pause", "dbg-continue", "dbg-over", "dbg-into", "dbg-out",
+                                   "btn-instruments", "btn-settings", "btn-help"]
+    assert [b[1] for b in lus] == ["Enregistrer", "Annuler", "Rétablir", "Compiler", "Arrêter",
+                                   "Mettre en pause", "Continuer", "Bloc suivant", "Entrer dans le bloc", "Sortir de la structure ou du VI",
+                                   "Instruments", "Paramètres", "Aide"]
     for ident, nom, bulle, dessins, texte in lus:
         assert bulle.startswith(nom) and dessins == 1 and texte == "", ident
     # Le nom se retrouve par son rôle, comme du temps où il était écrit sur le bouton.
@@ -1151,6 +1157,24 @@ def une_bibliotheque(srv, page):
     return '#page input[type=text]'
 
 
+def un_debogage(srv, page):
+    """L'onglet « Débogage » garni : un programme a fini, ses points d'arrêt et les valeurs de ses sondes restent."""
+    banc(srv.workspace)
+    srv.post("/api/debug/marks", {"project": "Banc", "breaks": [{"vi": "Main", "node": "n4", "off": True}], "probes": [{"vi": "Main", "wire": "n4.out"}, {"vi": "Main", "wire": "n14.out"}]})
+    page.reload()
+    page.wait_for_selector(".node")
+    count_requests(page)
+    page.locator("#sel-project").select_option("Banc")
+    open_vi(page, "Main", project="Banc")
+    page.locator("#chk-debug").check()
+    page.keyboard.press("F5")
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    expect(page.locator("#pane-debug button.dbg-got")).to_have_count(1, timeout=60000)
+    expect(page.locator("#run-label")).to_have_text("Exécuter", timeout=60000)
+    page.locator('.dock-tabs [data-tab="debug"]').click()
+    return '#inspector [data-key="desc"]'
+
+
 def des_options(srv, page):
     srv.post("/api/project/options", {"project": "Demo", "set": {"build.includes": ["un", "deux", "trois"], "build.defines": ["BANC=1"]}})
     page.evaluate("import('/js/store.js').then((m) => m.loadState())")
@@ -1192,7 +1216,7 @@ APRES_LA_FRAPPE = {
 }
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, un_debogage, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne

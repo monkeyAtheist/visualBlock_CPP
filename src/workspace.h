@@ -157,6 +157,8 @@ public:
     // prend le nom de sa fonction ; le nom d'une autre fonction est refusé.
     bool renameVi(const std::string& project, const std::string& oldName, const std::string& newName, std::string& err,
                   std::vector<std::pair<std::string, std::string>>* moved = nullptr);
+    // Les points d'arrêt et les sondes d'un projet (debugrun.h), sans ceux d'un VI disparu.
+    Json debugMarks(const std::string& project) const;
 
     Json settings() const;
     bool saveSettings(const Json& settings, std::string& err);

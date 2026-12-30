@@ -138,6 +138,8 @@ après la 0.62). Sautée sans écran virtuel (xvfb, openbox) ou sans la SDL3 du 
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
+docs/debogage.png : DemoBoucles arrêté au troisième tour de sa boucle While, devant « Supérieur ou égal ? » : le point d'arrêt,
+deux sondes, la bulle d'un fil de la boucle For, qui a fini ; l'onglet « Débogage » et les boutons du pas à pas (après la 0.62).
 docs/options-projet.png : la page « Options du projet » de DemoBibliotheque, qui produit une DLL, sur sa rubrique « Exécution » :
 le programme cible, ses arguments, ses variables d'environnement, et la commande qui sera lancée (après la 0.62).
 docs/chemins.png : un diagramme dont les blocs attendent des chemins : le petit dossier à droite de deux constantes et d'une
@@ -169,6 +171,7 @@ from harness import BINARY, DEV_ARGS, ROOT, Server, chromium_des_essais
 from test_core import make_project, node, wire
 from test_face_avant import projet
 from test_ui import activate, center, new_project, open_vi, pin, place, unfold
+from test_ui_debogage import menu_du_bloc, menu_du_fil, survole
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
 from test_variables import const, rd, var, wr
@@ -1703,6 +1706,33 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     net.close()
+    # Le débogage sur le diagramme (après la 0.62) : DemoBoucles s'arrête à chaque tour de sa boucle While, trois fois. Une
+    # sonde sur la tension, une sur le seuil ; la souris sur la tension de la boucle For, qui a fini. La case « Débogage »,
+    # que le point d'arrêt coche, est au workspace : elle se décoche avant la suite.
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    show(page, "DemoBoucles")
+    page.locator(".tab.active", has_text="DemoBoucles").wait_for()
+    menu_du_fil(page, "w35", "Poser une sonde", 0.8)
+    menu_du_fil(page, "w12", "Poser une sonde")
+    menu_du_bloc(page, "n22", "Poser un point d'arrêt")
+    page.keyboard.press("F5")
+    for passages in ("1 passage", "2 passages", "3 passages"):
+        page.locator(f'.dbg-row.probe .dbg-got[title="{passages}"]').first.wait_for(timeout=60000)
+        if passages != "3 passages":
+            page.keyboard.press("F5")
+    page.locator("#toasts > *").first.wait_for(state="detached")
+    survole(page, "w24", 0.75)
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "debogage.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    page.locator("#btn-stop").click()
+    page.locator("#run-label", has_text="Exécuter").wait_for()
+    page.close()
+    code, res = srv.post("/api/settings", {"debug": False})
+    assert code == 200, res
     # L'interface de l'éditeur (après la 0.62). En sombre : DemoSequence exécuté, le menu « Affichage » déroulé, son sous-menu
     # « Thème » ouvert. Puis, en clair : la fenêtre « Paramètres », sur sa rubrique « Apparence ». Le thème est une préférence
     # de la personne — le serveur des captures a son propre fichier de réglages : elle revient au clair avant de finir.

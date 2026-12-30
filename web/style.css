@@ -76,6 +76,8 @@
   --slate-on-dark: #a2acb7;
   --grid-on-dark: rgba(230, 234, 239, 0.2);
   --grid-on-color: rgba(255, 255, 255, 0.3);   /* un trait léger sur la couleur d'un type : lui suit le thème, comme --on-color */
+  --dbg-now: #1667d9;                 /* le débogage : où le programme attend, une sonde ; un point d'arrêt */
+  --dbg-break: #d4252b;
   /* La coloration du code. */
   --tk-comment: #6b7785;
   --tk-string: #a02f78;
@@ -214,6 +216,8 @@
   --slate-on-dark: #a2acb7;
   --grid-on-dark: rgba(230, 234, 239, 0.2);
   --grid-on-color: rgba(16, 20, 25, 0.25);
+  --dbg-now: #6ea5fd;
+  --dbg-break: #ff5c59;
   --tk-comment: #8d99a7;
   --tk-string: #f784c8;
   --tk-pre: #d2b46a;
@@ -1818,9 +1822,11 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   gap: 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  padding: 0 8px 0 4px;
+  padding: 0 46px 0 4px;   /* le bouton qui replie, à droite, ne change pas de place */
   min-height: 30px;
+  position: relative;
 }
+#fold-dock { position: absolute; top: 1px; right: 8px; }
 .dock-tabs { display: flex; }
 .dock-tabs button {
   border: 0;
@@ -1845,7 +1851,12 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 }
 
 .dock-tabs { flex: none; }
-#dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+/* Un volet étroit serre ses onglets : la place reste aux outils de celui qu'on regarde. Trop étroit encore, ils passent dessous. */
+.dock-head { container-type: inline-size; flex-wrap: wrap; row-gap: 0; }
+@container (max-width: 660px) { .dock-tabs button { padding: 6px 6px 4px; font-size: 11.5px; } }
+#dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; min-height: 29px; }
+#dock-tools:empty { min-height: 0; }
+#dock-tools:has(.args, .file-tabs) { flex-basis: 180px; }   /* ce champ et cette liste se serrent jusque-là */
 #dock-tools > button { flex: none; }
 .tool-field { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--slate); font-size: 12px; white-space: nowrap; }
 .tool-field > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -2783,7 +2794,11 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   #sel-toolchain { max-width: 130px; }
 }
 @media (max-width: 780px) {
-  .tb-main > .tb-group + .tb-group { display: none; }
+  .tb-main > .tb-group:last-child { display: none; }
+}
+/* Pendant qu'on débogue, les boutons du pas à pas prennent la place du compilateur, qui ne se change pas alors. */
+@media (max-width: 1190px) {
+  #toolbar.debugging .tb-main > .tb-group:last-child { display: none; }
 }
 
 /* ----------------------------------------------------------------------------------------------
@@ -3604,3 +3619,96 @@ button.sb-item:hover { background: var(--surface); color: var(--ink); }
 :root[data-theme="dark"] .dialog, :root[data-theme="dark"] .help-window, :root[data-theme="dark"] .inst-window,
 :root[data-theme="dark"] .settings-window { box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6); }
 
+/* ----------------------------------------------------------------------------------------------
+   Le débogage (debugsheet.js, debugpanel.js) : un point d'arrêt est rouge ; où le programme attend, et les sondes, sont
+   bleus. Le jaune reste à ce qui est choisi.
+   ---------------------------------------------------------------------------------------------- */
+
+/* Sur la feuille : des repères, que la souris traverse. */
+.dbg-layer { pointer-events: none; }
+.dbg-break { fill: var(--dbg-break); stroke: var(--paper); stroke-width: 1.5; }
+.dbg-break.off { fill: var(--paper); stroke: var(--dbg-break); stroke-width: 1.8; }
+.dbg-at > rect { fill: none; stroke: var(--dbg-now); stroke-width: 2.6; }
+.dbg-at > path { fill: var(--dbg-now); stroke: var(--paper); stroke-width: 1; stroke-linejoin: round; }
+/* Un appelant ; un autre fil d'exécution : en retrait. */
+.dbg-at.caller > rect, .dbg-at.other > rect { stroke-width: 1.8; stroke-dasharray: 5 3; }
+.dbg-at.caller > path, .dbg-at.other > path { fill: var(--paper); stroke: var(--dbg-now); stroke-width: 1.4; }
+.dbg-at.failed > rect { stroke: var(--err); }
+.dbg-at.failed > path { fill: var(--err); }
+.dbg-now-wire { fill: none; stroke: var(--dbg-now); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; opacity: 0.4; }
+.dbg-probe .needle { fill: none; stroke: var(--dbg-now); stroke-width: 1.4; }
+.dbg-probe .tip { fill: var(--dbg-now); stroke: var(--paper); stroke-width: 1; }
+.dbg-probe .back { fill: var(--pop); stroke: var(--dbg-now); stroke-width: 1.2; }
+.dbg-probe .num { fill: var(--dbg-now); }
+.dbg-num { font: 700 10px var(--font); fill: var(--on-color); text-anchor: middle; }
+.dbg-val { font: 500 11.5px var(--mono); fill: var(--ink); }
+.dbg-probe.stale .dbg-val { fill: var(--slate-2); }
+
+/* La bulle d'un fil survolé. */
+.dbg-tip {
+  position: absolute;
+  z-index: 6;
+  max-width: min(440px, calc(100% - 8px));
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--pop);
+  box-shadow: 0 3px 12px rgba(var(--shade), 0.2);
+  font-size: 12px;
+  pointer-events: none;
+}
+.dbg-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.dbg-tip-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-tip-head span { flex: none; font-size: 11.5px; color: var(--tc); }
+.dbg-tip-foot { margin-top: 3px; color: var(--slate); font-size: 11px; }
+.dbg-value { margin-top: 3px; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dbg-value.rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; }
+.dbg-value.rows.text { grid-template-columns: minmax(0, 1fr); }
+.dbg-part { color: var(--slate); }
+.dbg-more { grid-column: 1 / -1; color: var(--slate); }
+
+/* L'onglet : trois listes côte à côte, chacune sous son titre. */
+#dbg-dot { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--dbg-now); vertical-align: 1px; }
+#dbg-tools .ico { pointer-events: none; }
+#dbg-tools .tb:not(:disabled) { color: var(--dbg-now); }
+#pane-debug:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.2fr); overflow: hidden; }
+.dbg-part-of { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dbg-part-of + .dbg-part-of { border-left: 1px solid var(--line); }
+.dbg-part-of > header { display: flex; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--line-2); }
+.dbg-part-of h3 { margin: 0; font-size: 12px; font-weight: 700; color: var(--slate); }
+.dbg-count { font-size: 11px; color: var(--slate); }
+.dbg-why { font-size: 11px; color: var(--dbg-now); }
+.dbg-fill { flex: 1; }
+.dbg-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 0; }
+.dbg-none { margin: 0; padding: 8px 10px; color: var(--slate); font-size: 12px; }
+.dbg-thread { padding: 5px 10px 1px; font-size: 11px; font-weight: 700; color: var(--slate); }
+.dbg-thread small { margin-left: 6px; font-weight: 400; }
+.dbg-row { display: grid; align-items: center; gap: 0 8px; padding: 1px 6px 1px 10px; font-size: 12.5px; }
+.dbg-row:hover { background: var(--row-hover); }
+.dbg-row.probe { grid-template-columns: auto minmax(60px, 2fr) minmax(0, 3fr) auto; }
+.dbg-row.probe > .dbg-value { grid-column: 2 / -1; margin: 2px 0 6px; padding-left: 8px; border-left: 2px solid var(--line); }
+.dbg-row.break { grid-template-columns: auto minmax(0, 1fr) auto; }
+.dbg-row.break.off b { color: var(--slate); font-weight: 400; }
+.dbg-row.call { display: flex; width: 100%; padding: 3px 10px; border: 0; background: transparent; text-align: left; }
+.dbg-row.call:hover { background: var(--row-hover); }
+.dbg-row.call.chosen { box-shadow: inset 3px 0 0 var(--dbg-now); background: var(--panel); }
+.dbg-row b { font-weight: 600; }
+.dbg-row small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--slate); font-size: 11.5px; }
+.dbg-rank { min-width: 15px; padding: 0 4px; border-radius: 3px; background: var(--dbg-now); color: var(--on-color); font-size: 10.5px; font-weight: 700; line-height: 15px; text-align: center; }
+.dbg-go { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 3px 0; border: 0; background: transparent; text-align: left; }
+.dbg-go b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-go small { flex: 0 3 auto; min-width: 26px; }
+.dbg-go:hover b { text-decoration: underline; }
+.dbg-got { min-width: 0; padding: 0; border: 0; background: transparent; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font: 12.5px var(--mono); }
+.dbg-got.none { color: var(--slate-2); }
+button.dbg-got::before { content: "▸"; display: inline-block; width: 12px; color: var(--slate); font-size: 10px; }
+button.dbg-got[aria-expanded="true"]::before { content: "▾"; }
+.dbg-row.stale .dbg-got { color: var(--slate-2); }
+.dbg-ic { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--slate); }
+.dbg-ic:hover { background: var(--hover); color: var(--ink); }
+.dbg-ic .ico { pointer-events: none; }
+@media (max-width: 780px) {
+  #pane-debug:not([hidden]) { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .dbg-part-of + .dbg-part-of { border-left: 0; border-top: 1px solid var(--line); }
+  .dbg-list { flex: none; }
+}

@@ -277,6 +277,59 @@ def test_ecrire_plus_vite_que_l_outil(app):
     montre(page, "build.defines", voulu)
 
 
+def test_lancer_pendant_que_ca_s_ecrit(app):
+    """Le même dossier lent : un lancement attend que ce qu'on vient de changer soit écrit ; il ne part pas avec ce qu'il y avait
+    avant."""
+    srv, page = app
+    page.evaluate("""() => {
+        const send = window.fetch;
+        window.__enRoute = 0;      // les changements du projet qui s'écrivent
+        window.__partis = [];      // combien il en restait, à chaque compilation demandée
+        window.fetch = async (...args) => {
+            const adresse = String(args[0]);
+            if (adresse.includes('/api/build')) window.__partis.push(window.__enRoute);
+            if (adresse.includes('/api/build') && window.__refuse) return new Response('{ "ok": false, "error": "Pour voir." }');
+            if (!/\\/api\\/project\\/(options|globals|types|macros)/.test(adresse)) return send(...args);
+            window.__enRoute++;
+            await new Promise((r) => setTimeout(r, 400));
+            try { return await send(...args); } finally { window.__enRoute--; }
+        };
+    }""")
+    # Les arguments : le champ quitté, ils s'écrivent, et F5 suit aussitôt.
+    page.locator("#dock-tools .args").fill("--x=2")
+    page.locator("#canvas").focus()
+    page.keyboard.press("F5")
+    expect(page.locator("#status")).to_have_text("Programme terminé", timeout=60000)
+    expect(page.locator("#console-out")).to_contain_text("Exécution de Demo --x=2…")
+    # Les arguments encore, sans passer par un champ ; une option, une variable globale, un type, une macro.
+    page.evaluate("""async () => {
+        const store = await import('/js/store.js');
+        window.__refuse = true;
+        for (const change of [
+            () => { store.setRunArgs('Demo', '--x=3'); store.saveRunArgs('Demo'); },
+            () => { store.changeOptions('Demo', { 'build.defines': ['NEUF=1'] }); },
+            () => { store.addGlobal('Demo', { name: 'neuve', type: 'i32' }); },
+            () => { store.changeTypes('Demo', (types) => [...types, { id: 't1', kind: 'cluster', name: 'Neuf', fields: [{ id: 'f1', name: 'x', type: 'f64' }] }]); },
+            () => { store.addMacro('Demo', { name: 'NEUVE', value: '1' }); },
+        ]) {
+            change();
+            await store.build(true);
+        }
+    }""")
+    assert page.evaluate("window.__partis") == [0] * 6
+    lu = {nom: json.load(open(os.path.join(srv.workspace, "Demo", nom + ".json"), encoding="utf-8")) for nom in ("project", "globals", "types", "macros")}
+    assert lu["project"]["run"] == {"args": "--x=3"} and lu["project"]["build"] == {"defines": ["NEUF=1"]}
+    assert "neuve" in str(lu["globals"]) and "Neuf" in str(lu["types"]) and "NEUVE" in str(lu["macros"])
+    # Un changement de nom attend de même.
+    page.evaluate("""async () => {
+        const store = await import('/js/store.js');
+        store.setRunArgs('Demo', '--x=4');
+        store.saveRunArgs('Demo');
+        await store.renameProject('Demo', 'Banc');
+    }""")
+    assert manifeste(srv, "Banc")["run"] == {"args": "--x=4"}
+
+
 def test_une_ligne_commencee_reste(app):
     """Ce qu'on tape dans la ligne vide ne se perd pas quand l'éditeur se redessine, et ne part pas avant qu'on la quitte. Quittée
     pour un autre onglet, elle s'ajoute."""

@@ -20,12 +20,13 @@ Ce que la suite garde :
 import os
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from test_core import cli, make_project, node, wire
 from test_globales_ihm import globales
 from test_macros import write_macros
-from test_ui import app, box_of, browser, open_vi, saved_vi, unfold  # noqa: F401
+from test_ui import activate, app, box_of, browser, open_vi, saved_vi, unfold  # noqa: F401
 from test_ui_execution import select_structure
 from test_ui_extraction import prepared
 from test_ui_face_avant import ecrit, execute, face, item, modifier, place
@@ -189,6 +190,34 @@ def test_un_onglet_de_plus_en_bas(app):
     onglets.last.click()
     expect(page.get_by_text("Rien encore")).to_be_visible()
     expect(outils.locator("button")).to_have_text(["Vider"])
+
+
+@pytest.mark.parametrize("projet", ("DemoFichiers", "DemoDll"))
+def test_la_rangee_du_bas_dans_une_fenetre_etroite(app, projet):
+    """Les onglets du panneau du bas et les commandes de celui qu'on regarde tiennent sur une ligne ; quand la place manque, les
+    commandes passent dessous. Rien ne se recouvre ni ne sort, avec les cinq onglets d'un projet qui a des fichiers de code comme
+    avec le bouton d'une bibliothèque sans programme cible. « Replier » ne change pas de place."""
+    srv, page = app
+    activate(page, projet)
+    open_vi(page, "Main", projet)
+    expect(page.locator("#dock .dock-tabs button:visible")).to_have_count(5 if projet == "DemoFichiers" else 4)
+    mesure = """() => {
+      const place = (e) => e.getBoundingClientRect(), rangee = place(document.querySelector('.dock-head'));
+      const vus = [...document.querySelectorAll('.dock-tabs button, #dock-tools > button, #dock-tools .args, #fold-dock')].filter((e) => e.offsetParent);
+      const nom = (e) => e.title || e.textContent;
+      const dehors = vus.filter((e) => place(e).left < rangee.left || place(e).right > rangee.right || place(e).bottom > rangee.bottom).map(nom);
+      const dessus = vus.flatMap((x, k) => vus.slice(k + 1).filter((y) => place(x).left < place(y).right && place(y).left < place(x).right
+        && place(x).top < place(y).bottom && place(y).top < place(x).bottom).map((y) => `${nom(x)} / ${nom(y)}`));
+      const [onglet, commande, replier] = ['.dock-tabs button', '#dock-tools button', '#fold-dock'].map((s) => place(document.querySelector(s)));
+      return { dehors, dessus, dessous: commande.top >= onglet.bottom, replier: [Math.round(rangee.right - replier.right), Math.round(replier.top - rangee.top)] };
+    }"""
+    dessous = {}
+    for large in (1440, 1280, 1100, 1000, 900, 800, 700):
+        page.set_viewport_size({"width": large, "height": 700})
+        vu = page.evaluate(mesure)
+        assert (vu["dehors"], vu["dessus"], vu["replier"]) == ([], [], [8, 1]), (large, vu)
+        dessous[large] = vu["dessous"]
+    assert not dessous[1440] and not dessous[1280] and dessous[900], dessous
 
 
 def test_une_barre_n_a_pas_de_groupe_vide(app):

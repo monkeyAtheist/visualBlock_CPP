@@ -148,6 +148,13 @@ export const api = {
   faceSet: (message) => request('POST', '/api/face/set', message),
   faceAnswer: (message) => request('POST', '/api/face/answer', message),
   job: (since) => request('GET', '/api/job?' + q({ since })),
+  // Le débogage (docs/debogage.md) : les points d'arrêt et les sondes d'un projet ; où en est le programme (la réponse attend un
+  // changement) ; lui dire de continuer, d'attendre, d'avancer ; ce qui est passé dans un fil.
+  debugMarks: (project) => request('GET', '/api/debug/marks?' + q({ project })),
+  saveDebugMarks: (project, { breaks, probes }) => request('POST', '/api/debug/marks', { project, breaks, probes }),
+  debugState: (since) => request('GET', '/api/debug/state?' + q({ since })),
+  debugDo: (what, thread) => request('POST', '/api/debug/do', { what, thread }),
+  debugValue: (where) => request('POST', '/api/debug/value', where),
   stopJob: () => request('POST', '/api/job/stop', {}),
   jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),
   settings: (values) => request('POST', '/api/settings', values),

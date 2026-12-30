@@ -60,13 +60,15 @@
     <button id="btn-build" class="tb ic" title="Compiler sans exécuter (Ctrl+B)" aria-label="Compiler"></button>
     <button id="btn-stop" class="tb ic" title="Arrêter la compilation ou le programme" aria-label="Arrêter" disabled></button>
   </div>
+  <!-- Pendant qu'un programme se débogue : continuer, avancer bloc par bloc (js/debugpanel.js). -->
+  <div id="dbg-tools" class="tb-group" role="group" aria-label="Débogage" hidden></div>
 
   <div class="tb-group">
     <label class="tb-field" title="Compilateur C++ utilisé pour produire l'exécutable">
       <span>Compilateur</span>
       <select id="sel-toolchain"></select>
     </label>
-    <label class="tb-check" title="Compile sans optimisation, avec les symboles de débogage">
+    <label class="tb-check" title="Points d'arrêt, sondes, valeur des fils au survol. Compile sans optimisation, avec les symboles">
       <input type="checkbox" id="chk-debug"> Débogage
     </label>
   </div>

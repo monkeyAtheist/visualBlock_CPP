@@ -487,8 +487,8 @@ def construit(poste, d, *options):
 
 
 def objets_du_cache(poste):
-    """Les objets que le poste garde, et leur date : {nom: date}."""
-    dossiers = os.listdir(poste.cache)
+    """Les objets de la fenêtre que le poste garde, et leur date : {nom: date}. Ceux du débogage ont leur dossier à eux."""
+    dossiers = [x for x in os.listdir(poste.cache) if not os.path.exists(os.path.join(poste.cache, x, "debug_transport.o"))]
     assert len(dossiers) == 1 and re.fullmatch(r"(gcc|clang)-linux-" + MACHINE + r"-[0-9a-f]{16}", dossiers[0]), dossiers
     ou = os.path.join(poste.cache, dossiers[0])
     return {nom: os.stat(os.path.join(ou, nom)).st_mtime_ns for nom in sorted(os.listdir(ou))}

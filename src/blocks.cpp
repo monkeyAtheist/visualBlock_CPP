@@ -987,6 +987,7 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
     b.library = library;
     b.expr = j["expr"].asString();
     b.isInline = j["inline"].asBool(false);
+    b.isConstant = j["style"].asString() == "const";
     b.fold = j["fold"].asString();
     if (j.has("map") && !j["map"].isBool()) return "« map » vaut true ou false";
     b.map = j["map"].asBool(false);

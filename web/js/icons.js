@@ -16,6 +16,12 @@ const ICONS = {
   run: [{ d: 'M1.5 6h7V3.2L14.6 8l-6.1 4.8V10h-7z', fill: true }],
   loop: ['M3.1 7A5 5 0 0 1 12 4.9', 'M12.6 2.3v3H9.6', 'M12.9 9A5 5 0 0 1 4 11.1', 'M3.4 13.7v-3h3'],
   bug: ['M5.5 6.5a2.5 2.5 0 0 1 5 0v3a2.5 2.5 0 0 1-5 0z', 'M6.3 4.6 5 3M9.7 4.6 11 3M5.5 8H3M13 8h-2.5M5.7 10.6 3.8 12.5M10.3 10.6l1.9 1.9M8 7v5'],
+  // Débogage : attendre, repartir ; par-dessus un bloc, dedans, dehors ; vider une liste
+  'dbg-pause': [{ d: 'M4 3.5h2.6v9H4zM9.4 3.5H12v9H9.4z', fill: true }],
+  'dbg-continue': [{ d: 'M3 3.2h1.8v9.6H3zM6.6 3.2 13.6 8l-7 4.8z', fill: true }],
+  'dbg-over': ['M2.6 8.6a5.4 5.4 0 0 1 10.4-1.4', 'M13.4 3.6v3.9H9.6', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
+  'dbg-into': ['M8 1.8v6.4', 'M5 5.4l3 3 3-3', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
+  'dbg-out': ['M8 8.6V2.2', 'M5 5l3-3 3 3', { d: 'M8 10.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', fill: true }],
   // Outils
   instruments: ['M2.5 3.5h11v9h-11z', 'M4.5 8c.8-2.6 1.6-2.6 2.4 0s1.6 2.6 2.4 0 1.5-2.4 2.2-.6'],
   settings: [
