@@ -114,7 +114,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
       e.dataTransfer.setData(DRAG, JSON.stringify(r.spec));
       e.dataTransfer.effectAllowed = 'copy';
     },
-  }, r.sym(), h('span', { class: 'pal-name' }, r.name), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(r.count)) : null);
+  }, r.sym(), h('span', { class: 'pal-name' }, r.name), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui s\'en servent' }, String(r.count)) : null);
   const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title}`).includes(query))) : [];
   root.replaceChildren(h('div', { class: 'vd-side' + (off ? ' off' : '') },
     query ? (found.length ? found.map(line) : h('div', { class: 'empty-note' }, 'Aucun élément ne correspond à cette recherche.'))

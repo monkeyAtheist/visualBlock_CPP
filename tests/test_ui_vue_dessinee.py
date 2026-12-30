@@ -601,16 +601,17 @@ def enregistre(page):
 
 def test_l_onglet_de_la_vue_web(atelier):
     """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
-    — leur portée, leur rôle, et combien d'éléments les montrent —, les variables globales du projet s'il en a
+    — leur portée, leur rôle, et combien d'éléments s'en servent —, les variables globales du projet s'il en a
     (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les conteneurs, de quoi changer d'écran
-    (tests/test_ui_vue_ecrans.py) et ouvrir d'autres fenêtres (tests/test_ui_fenetres_editeur.py). Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la
+    (tests/test_ui_vue_ecrans.py) et ouvrir d'autres fenêtres (tests/test_ui_fenetres_editeur.py). Au milieu, la fenêtre du
+    programme à sa taille, ses éléments à leur place. À droite, la fiche de la
     vue et de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
     assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans et fenêtres"]
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
-    assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "1"], ["tours", "tours", "1"],
+    assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "2"], ["tours", "tours", "2"],
                          ["seuil", "seuil", "1"], ["memo", "mémo", "1"]]
     debut = lambda nom: page.locator(f'.vd-pal[data-var="{nom}"]').get_attribute("title").split(". ")[0]  # noqa: E731
     assert [debut(nom) for nom in ("gain", "total", "tours", "seuil", "memo")] == [
@@ -737,6 +738,20 @@ def test_poser_et_lier_des_elements(atelier):
 }
 """
     assert srv.post("/api/check", {"project": "Compteur", "overrides": {}})[1]["diagnostics"] == []
+
+
+def test_la_palette_compte_chaque_emploi_d_une_variable(atelier):
+    """Une variable sert aussi quand un graphe la trace en plus de la sienne, ou quand des onglets la lient : la palette la compte et
+    l'estompe, et « Poser les entrées et les sorties » ne lui donne pas un élément de plus."""
+    srv, page, _ = atelier
+    onglets = {"id": "classeur", "kind": "tabs", "var": "total", "x": 20, "y": 360, "w": 300, "h": 100, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]}
+    dessine_dans(srv, page, {**COURBES, "format": 6, "items": [*COURBES["items"], onglets]})
+    expect(page.locator(".vd-sheet > .vue-item")).to_have_count(3)
+    comptes = lambda: page.locator(".vd-pal[data-var]").evaluate_all("(l) => Object.fromEntries(l.filter((e) => e.matches('.vd-used')).map((e) => [e.dataset.var, e.querySelector('.pal-count').textContent]))")  # noqa: E731
+    assert comptes() == {"arreter": "1", "total": "1", "produit": "1", "tours": "1"}
+    page.locator('.vd-side [data-key="vd-all"]').click()
+    expect(page.locator(".vd-sheet .vue-item.selected")).to_have_count(2)
+    assert comptes() == {"gain": "1", "arreter": "1", "pas": "1", "total": "1", "produit": "1", "tours": "1"}
 
 
 def test_deplacer_redimensionner_choisir(atelier):
