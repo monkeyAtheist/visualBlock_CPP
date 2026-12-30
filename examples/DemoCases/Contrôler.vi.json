@@ -1,0 +1,44 @@
+{
+  "format": 39,
+  "description": "Contrôle une ligne du relevé : son écart, et s'il tient dans la tolérance.\nIl compte aussi ses passages, dans le verdict d'avant : la fenêtre montre ainsi quelles lignes ont été contrôlées de nouveau.",
+  "variables": [
+    {"id": "v1", "name": "ligne", "type": "Cote", "scope": "in"},
+    {"id": "v2", "name": "avant", "type": "Verdict", "scope": "in"},
+    {"id": "v3", "name": "verdict", "type": "Verdict", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "L'écart, puis le verdict : « bonne » si l'écart, sans son signe, ne dépasse pas la tolérance."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 84, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "unbundle", "x": 150, "y": 60, "props": {"type": "Cote", "items": ["f4", "f2", "f3"]}},
+      {"id": "n3", "type": "num.sub", "x": 340, "y": 60},
+      {"id": "n4", "type": "num.abs", "x": 430, "y": 120},
+      {"id": "n5", "type": "cmp.le", "x": 530, "y": 130},
+      {"id": "n6", "type": "const.string", "x": 500, "y": 200, "props": {"value": "bonne"}},
+      {"id": "n7", "type": "const.string", "x": 500, "y": 250, "props": {"value": "à reprendre"}},
+      {"id": "n8", "type": "cmp.select", "x": 660, "y": 180},
+      {"id": "n9", "type": "var", "x": 500, "y": 320, "props": {"var": "v2", "access": "read"}},
+      {"id": "n10", "type": "unbundle", "x": 610, "y": 300, "props": {"type": "Verdict", "items": ["f3"]}},
+      {"id": "n11", "type": "num.inc", "x": 800, "y": 300},
+      {"id": "n12", "type": "bundle", "x": 880, "y": 32, "props": {"type": "Verdict", "items": ["f1", "f2", "f3"]}},
+      {"id": "n13", "type": "var", "x": 1060, "y": 56, "props": {"var": "v3", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "o"]},
+      {"id": "w2", "from": ["n2", "f4"], "to": ["n3", "x"]},
+      {"id": "w3", "from": ["n2", "f2"], "to": ["n3", "y"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n4", "x"]},
+      {"id": "w5", "from": ["n4", "out"], "to": ["n5", "x"]},
+      {"id": "w6", "from": ["n2", "f3"], "to": ["n5", "y"]},
+      {"id": "w7", "from": ["n6", "out"], "to": ["n8", "t"]},
+      {"id": "w8", "from": ["n5", "out"], "to": ["n8", "s"]},
+      {"id": "w9", "from": ["n7", "out"], "to": ["n8", "f"]},
+      {"id": "w10", "from": ["n9", "out"], "to": ["n10", "o"]},
+      {"id": "w11", "from": ["n10", "f3"], "to": ["n11", "x"]},
+      {"id": "w12", "from": ["n3", "out"], "to": ["n12", "f1"]},
+      {"id": "w13", "from": ["n8", "out"], "to": ["n12", "f2"]},
+      {"id": "w14", "from": ["n11", "out"], "to": ["n12", "f3"]},
+      {"id": "w15", "from": ["n12", "out"], "to": ["n13", "in"]}
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "format": 8,
+  "window": {"title": "Contrôle de cotes", "w": 1000, "h": 340, "fit": "scale", "end": "close", "stop": "v6"},
+  "items": [
+    {"id": "aide1", "kind": "label", "x": 20, "y": 14, "w": 660, "bold": false, "text": "Tapez une mesure : seule sa ligne est contrôlée de nouveau, la dernière colonne le dit."},
+    {"id": "releve", "kind": "table", "var": "v1", "role": "control", "x": 20, "y": 46, "w": 390, "h": 190, "label": "relevé", "addRows": false, "cols": [{"id": "f1", "title": "Cote", "w": 110}, {"id": "f2", "title": "Visée", "w": 80, "digits": 2}, {"id": "f3", "title": "Tolérance", "w": 85, "digits": 2}, {"id": "f4", "title": "Mesurée", "w": 80, "digits": 2}]},
+    {"id": "verdicts", "kind": "table", "var": "v2", "x": 425, "y": 46, "w": 300, "h": 190, "label": "verdicts", "cols": [{"id": "f1", "title": "Écart", "w": 65, "digits": 2}, {"id": "f2", "title": "Verdict", "w": 110}, {"id": "f3", "title": "Contrôles", "w": 85}]},
+    {"id": "aide2", "kind": "label", "x": 745, "y": 14, "w": 235, "bold": false, "text": "Ouvrez une pièce : ses cotes sont lues à ce moment-là."},
+    {"id": "pieces", "kind": "tree", "var": "v4", "x": 745, "y": 66, "w": 235, "h": 170, "label": "pièces", "more": ["v3"]},
+    {"id": "geste", "kind": "text", "var": "v5", "x": 20, "y": 256, "w": 705, "label": "dernier geste"},
+    {"id": "quitter", "kind": "button", "var": "v6", "x": 745, "y": 276, "w": 235, "action": "latch-release", "text": "Quitter"}
+  ]
+}

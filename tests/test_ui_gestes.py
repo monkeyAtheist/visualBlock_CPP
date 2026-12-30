@@ -170,7 +170,7 @@ def test_les_gestes_dans_la_fiche_de_la_structure(app):  # noqa: F811
 
     inspector(page, "gesture-add").click()
     menu = page.locator(".menu.event-menu")
-    assert lignes(menu) == [[nom, False, "▸"] for nom in ("Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu")]
+    assert lignes(menu) == [[nom, False, "▸"] for nom in ("Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie", "Branche ouverte", "Branche refermée")]
     menu.locator('[data-key="gesture-focus"]').hover()
     sous = menu.locator(".menu.sub")
     expect(sous).to_be_visible()
@@ -519,9 +519,9 @@ def test_les_champs_des_gestes(app):  # noqa: F811
     assert [k for k, _ in champs(page)] == ["onClick", "onDouble"], champs(page)
     choisit(page, "v:vu")
     assert [k for k, _ in champs(page)] == ["onClick", "onDouble"], champs(page)
-    for cle in ("v:lignes", "d:d2"):
+    for cle, encore in (("v:lignes", ["onPick"]), ("d:d2", [])):                                   # ceux d'un tableur : tests/test_ui_gestes_cases.py
         choisit(page, cle)
-        assert [k for k, _ in champs(page)] == ["onClick", "onDouble", "onKey", "onFocus", "onBlur"], (cle, champs(page))
+        assert [k for k, _ in champs(page)] == ["onClick", "onDouble", "onKey", "onFocus", "onBlur", *encore], (cle, champs(page))
     inspector(page, "fa-onFocus").select_option("Vide")
     expect(inspector(page, "fa-onFocus-open")).to_have_attribute("title", "Ouvrir « Vide »")
     expect_no_error(page)

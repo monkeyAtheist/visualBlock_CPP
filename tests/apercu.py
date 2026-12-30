@@ -94,6 +94,8 @@ d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quant
 arbre, après la 0.62).
 docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
 cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
+docs/cases.png : la fenêtre du programme DemoCases : une mesure du relevé tapée, dont la ligne seule est contrôlée une seconde fois ;
+une pièce de l'arbre ouverte, dont les cotes viennent d'être lues (une case, une branche, après la 0.62).
 docs/vue-bureau-tableur.png : le même devis, au même instant que docs/tableur.png, dans une fenêtre de bureau : une copie de
 l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (le tableur et l'arbre dans
 la fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
@@ -1319,6 +1321,35 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # Une case, une branche (format 53 des VI, après la 0.62) : la fenêtre du programme DemoCases. La mesure de l'entraxe tapée et
+    # validée, sa ligne est contrôlée une seconde fois, et la case choisie est celle du dessous ; puis « Carter » ouvert, dont les
+    # cotes viennent d'être lues. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoCases", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoCases", "build", "bin", "DemoCases" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 1000, "height": 340}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator('#releve .ft-row[data-r="1"] .ft-td[data-c="3"]').click()
+        fenetre.keyboard.type("45.02")
+        fenetre.keyboard.press("Enter")
+        fenetre.locator('#verdicts .ft-row[data-r="1"] .ft-td[data-c="2"]', has_text="2").wait_for()
+        fenetre.locator('#pieces .fn-line[data-branch="Carter"] .fn-mark').click()
+        fenetre.locator('#pieces .fn-line[data-branch="Carter/Épaisseur"]').wait_for()
+        fenetre.mouse.move(990, 334)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "cases.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#quitter").get_by_role("button").click()                    # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
     # Leur fiche : l'onglet « Vue web » de DemoVueTableur, le tarif choisi, sa colonne « Prix (€) » réglée — le canevas en cerne
     # le titre, la fiche dit son titre, sa largeur, ses décimales. La palette est amenée sur « Tableur » et « Arbre », parmi les
     # commandes. La fenêtre de la capture est plus large de deux cents pixels que les autres : celle de la vue, 960 × 540, y
@@ -1346,16 +1377,16 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         print("capture sautée : docs/vue-bureau-tableur.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
     else:
         dossier = "/tmp/filaire/devis-bureau"
-        projet = os.path.join(dossier, "DemoVueTableur")
-        if os.path.isdir(projet):
-            shutil.rmtree(projet)
-        shutil.copytree(os.path.join(ROOT, "examples", "DemoVueTableur"), projet)
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+        copie = os.path.join(dossier, "DemoVueTableur")
+        if os.path.isdir(copie):
+            shutil.rmtree(copie)
+        shutil.copytree(os.path.join(ROOT, "examples", "DemoVueTableur"), copie)
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
             modele = json.load(f)
         modele["window"]["kind"] = "desktop"
-        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(copie, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
             json.dump(modele, f, ensure_ascii=False, indent=2)
-        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, projet], capture_output=True, text=True, timeout=900)
+        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, copie], capture_output=True, text=True, timeout=900)
         assert compile_.returncode == 0, compile_.stdout + compile_.stderr
         with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join([
@@ -1364,7 +1395,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
                 "capture:" + os.path.join(dossier, "fenetre.bmp"),
                 "touche:Échap", "clic:arreter"]) + "\n")                                                  # la boucle finit, et la fenêtre se ferme
         joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
-                               os.path.join(projet, "build", "bin", "DemoVueTableur")], capture_output=True, text=True, timeout=180,
+                               os.path.join(copie, "build", "bin", "DemoVueTableur")], capture_output=True, text=True, timeout=180,
                               env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
         assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
         out = os.path.join(ROOT, "docs", "vue-bureau-tableur.png")

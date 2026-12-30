@@ -164,7 +164,8 @@ function plain(type, value) {
 const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 
 // ------------------------------------------------------------------------------------------------------------------
-// Un élément. spec : { type, control, style, props, name } ; env : { fields(nomDuType), onInput(message), compact }.
+// Un élément. spec : { type, control, style, props, name } ; env : { fields(nomDuType), onInput(message), compact }. Un
+// tableur, un arbre disent aussi ce qu'on fait de leurs cases, de leurs branches : env.onGesture(événement, cases).
 // Une commande dont la valeur est un chemin du disque : spec.path ({ tip }, ce qu'en dit son petit dossier) et
 // env.browse(valeur), qui le fait choisir et rend une promesse du chemin choisi, ou de null. Seul l'éditeur les donne.
 // Rend { root, set(valeur, périmée), get() }. Un message : { value } ; pour un bouton armé { value: true, latch: true,

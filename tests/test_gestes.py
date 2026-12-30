@@ -29,8 +29,10 @@ from test_vue_web import lit, verifie, vue
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoGestes")
 VUE = "La vue web « principale »"
-# Chaque geste : son mot dans un cadre et entre le programme et sa fenêtre, la clé de son VI de rappel, comme on le dit.
-GESTES = [("click", "onClick", "clic"), ("double", "onDouble", "double clic"), ("key", "onKey", "touche"), ("focus", "onFocus", "focus reçu"), ("blur", "onBlur", "focus perdu")]
+# Chaque geste : son mot dans un cadre et entre le programme et sa fenêtre, la clé de son VI de rappel, comme on le dit. Les
+# quatre derniers ne se font que dans un tableur, que dans un arbre (format 53) : tests/test_gestes_cases.py.
+GESTES = [("click", "onClick", "clic"), ("double", "onDouble", "double clic"), ("key", "onKey", "touche"), ("focus", "onFocus", "focus reçu"), ("blur", "onBlur", "focus perdu"),
+          ("cell", "onCell", "case changée"), ("pick", "onPick", "case choisie"), ("open", "onOpen", "branche ouverte"), ("fold", "onFold", "branche refermée")]
 PRIS = {"ok": True}
 FERMEE = {"event": "closed"}
 BOUTON = {k: v for k, v in ARRET.items() if k != "on"}       # le bouton « Quitter » d'une vue, sans VI de rappel
@@ -84,15 +86,17 @@ def annonce(e, cible, sorte, **quoi):
 # --- ce qui s'en enregistre --------------------------------------------------------------------------------------------------
 
 def test_les_listes_des_gestes_sont_d_accord():
-    """Les cinq gestes sont écrits en quatre endroits, dans le même ordre et sous les mêmes mots : le cœur (ihmGestures), la
-    bibliothèque d'exécution (panel_events.h, fl_events.h), la table des éléments (« events »), l'éditeur (GESTURES)."""
+    """Les neuf gestes sont écrits en quatre endroits, dans le même ordre et sous les mêmes mots : le cœur (ihmGestures), la
+    bibliothèque d'exécution (panel_events.h, fl_events.h), la table des éléments (« events »), l'éditeur (GESTURES). De même
+    la seule forme d'élément où l'un se fait, un tableur ou un arbre."""
     source = lit(ROOT, "src", "model.cpp")
-    coeur = re.findall(r'^        \{"(\w+)", "(on\w+)", "([^"]+)", "(kEvent\w+)", (true|false)\},$', source, re.M)
+    coeur = re.findall(r'^        \{"(\w+)", "(on\w+)", "([^"]+)", "(kEvent\w+)", (true|false), "(\w*)"\},$', source, re.M)
     assert [t[:3] for t in coeur] == GESTES, coeur
-    assert [t[4] for t in coeur] == ["true", "true", "true", "false", "false"]      # la fenêtre a un clic, une touche ; pas le clavier
+    assert [t[4] for t in coeur] == ["true"] * 3 + ["false"] * 6      # la fenêtre a un clic, une touche ; ni le clavier, ni une case, ni une branche
+    assert [t[5] for t in coeur] == [""] * 5 + ["table"] * 2 + ["tree"] * 2
     runtime = lit(ROOT, "resources", "panel_events.h")
     sortes = {nom: int(rang) for nom, rang in re.findall(r"^constexpr int (kEvent\w+) = (-?\d+);", runtime, re.M)}
-    assert [sortes[t[3]] for t in coeur] == [3, 4, 5, 6, 7], sortes
+    assert [sortes[t[3]] for t in coeur] == [3, 4, 5, 6, 7, 8, 9, 10, 11], sortes
     assert re.findall(r'case (kEvent\w+): return "(\w+)";', runtime) == [(t[3], t[0]) for t in coeur]
     dits = dict(re.findall(r'case fl::panel::(kEvent\w+): return "([^"]+)";', lit(ROOT, "resources", "fl_events.h")))
     assert [dits[t[3]] for t in coeur] == [t[2] for t in coeur], dits
@@ -100,8 +104,9 @@ def test_les_listes_des_gestes_sont_d_accord():
     assert list(evenements) == ["on"] + [t[1] for t in GESTES]
     assert [(e["event"], cle, e["said"]) for cle, e in evenements.items() if cle != "on"] == GESTES
     assert all(e["name"] and e["hint"].endswith(".") for e in evenements.values())
-    editeur = re.findall(r"^  \['(\w+)', '(on\w+)', '([^']+)', (true|false), '", lit(ROOT, "web", "js", "structures.js"), re.M)
-    assert editeur == [(t[0], t[1], t[2], t[4]) for t in coeur], editeur
+    assert [evenements[t[1]].get("of", []) for t in coeur] == [[t[5]] if t[5] else [] for t in coeur]
+    editeur = re.findall(r"^  \['(\w+)', '(on\w+)', '([^']+)', (true|false), '(\w*)', '", lit(ROOT, "web", "js", "structures.js"), re.M)
+    assert editeur == [(t[0], t[1], t[2], t[4], t[5]) for t in coeur], editeur
 
 
 def test_format_51_et_modele(tmp_path):
@@ -135,7 +140,7 @@ def test_format_51_et_modele(tmp_path):
     assert '    {"var": "stop", "x": 40, "y": 40, "onKey": "Noter", "on": "Noter"},\n' in texte["Rappel"], texte["Rappel"]
     assert '    {"id": "d1", "kind": "text", "name": "Titre", "x": 40, "y": 100, "text": "Banc", "onClick": "Noter"}\n' in texte["Rappel"], texte["Rappel"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
+        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -146,7 +151,7 @@ TITRE = {"id": "Titre", "kind": "label", "x": 20, "y": 140, "text": "Banc"}
 def test_format_9_des_vues(tmp_path):
     """Un élément d'une vue dessinée nomme de même un VI de rappel par geste, un décor ou un indicateur aussi : la vue s'écrit
     alors au format 9 ; au format 7 quand seul le changement d'une commande en a un — au 8, celui du tableur et de l'arbre,
-    si elle en a un. Un nom qu'un VI ne peut pas porter est écarté, et l'outil le dit. Le format 10 ne se lit pas."""
+    si elle en a un. Un nom qu'un VI ne peut pas porter est écarté, et l'outil le dit. Un format à venir ne se lit pas."""
     d = vue(projet(tmp_path, {"Main": ([], [], [STOP]), "Noter": ([], [], [])}), dessin([{**ARRET, "on": "Noter"}, {**TITRE, "onClick": " Noter ", "onKey": "a:b", "on": "Noter"}]), {})
     chemin = ("ihm", "principale", "vue.ihm.json")
     ignore = "ihm/principale/vue.ihm.json : le VI de rappel de l'élément « Titre » (« %s ») est ignoré : %s"
@@ -165,8 +170,8 @@ def test_format_9_des_vues(tmp_path):
         for encore, format_ in (({}, 8), ({"onClick": "Noter"}, 9)):
             assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "items": [*sans["items"], {**arbre, **encore}]}, "digest": ""})[0] == 200
             assert json.loads(lit(d, *chemin))["format"] == format_
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 10}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-    vue(d, {**dessin([ARRET]), "format": 10}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 11}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+    vue(d, {**dessin([ARRET]), "format": 11}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 
@@ -205,7 +210,7 @@ def test_ce_qu_un_cadre_peut_attendre(tmp_path):
 
 def test_ce_qu_un_cadre_lit_d_un_geste(tmp_path):
     """« événement » se lit dans un cadre qui attend au moins un geste, « x » et « y » s'il attend un clic, « touche » s'il
-    attend une touche. Un geste ne change aucune valeur : « valeur » et « valeur d'avant » ne s'y lisent pas, la variable
+    attend une touche. Un clic, une touche ne changent aucune valeur : « valeur » et « valeur d'avant » ne s'y lisent pas, la variable
     elle-même se lit. La source et l'instant se lisent partout."""
     E = "erreur [Main / E] : "
     ou = " ne se lit pas dans le cadre 1 de la structure d'événements : ce cadre "
@@ -214,7 +219,7 @@ def test_ce_qu_un_cadre_lit_d_un_geste(tmp_path):
         d = projet(tmp_path, {"Main": ecoute(cadres=[cadre(evenements, *note(0, *bornes))])}, nom="Lire")
         return bilan(d)
 
-    assert lire([change("niveau")], "what") == (1, [E + "« événement »" + ou + "n'attend ni clic, ni touche."])
+    assert lire([change("niveau")], "what") == (1, [E + "« événement »" + ou + "n'attend aucun geste."])
     assert lire([geste("key", var="nom")], "x", "y") == (1, 2 * [E + "L'endroit du clic" + ou + "n'en attend aucun."])
     assert lire([geste("click", var="nom")], "key") == (1, [E + "La touche" + ou + "n'en attend aucune."])
     code, dites = lire([geste("click", var="niveau")], "source", "what", "x", "y")

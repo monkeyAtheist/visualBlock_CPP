@@ -13,7 +13,7 @@ import json
 import os
 import shutil
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_arrays import strict
 from test_bibliotheque import manifeste
 from test_code import code
@@ -48,8 +48,7 @@ SOURCES = ("face_Main_main.cpp", "face_Main.cpp", "vi_Mesurer.cpp", "fl_globals.
 
 def globales(d, variables=None):
     """Donne au projet ses variables globales (globals.json)."""
-    with open(os.path.join(d, "globals.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 1, "variables": GLOBALES if variables is None else variables}, f, ensure_ascii=False)
+    ecrit(os.path.join(d, "globals.json"), {"format": 1, "variables": GLOBALES if variables is None else variables})
     return d
 
 
@@ -99,7 +98,7 @@ def test_format_45_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] == 43
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
+        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 

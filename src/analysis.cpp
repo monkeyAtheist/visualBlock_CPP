@@ -158,8 +158,11 @@ std::string specializeFrameLabel(const Diagram& frame)
 bool eventGives(const std::vector<EventWish>& events, const std::string& pin)
 {
     return std::any_of(events.begin(), events.end(), [&](const EventWish& w) {
-        if (!ihmGesture(w.kind)) return false;
+        const IhmGesture* gesture = ihmGesture(w.kind);
+        if (!gesture) return false;
         if (pin == kPinEventX || pin == kPinEventY) return w.kind == "click" || w.kind == "double";
+        if (pin == kPinEventRow || pin == kPinEventCol) return gesture->form == std::string("table");
+        if (pin == kPinEventName) return *gesture->form != '\0';
         return pin == kPinEventKey ? w.kind == "key" : pin == kPinEventWhat;
     });
 }
@@ -4319,6 +4322,10 @@ private:
             info.innerSources.push_back(makePin(kPinEventX, "x", Type::I32));
             info.innerSources.push_back(makePin(kPinEventY, "y", Type::I32));
             info.innerSources.push_back(makePin(kPinEventKey, "touche", Type::String));
+            // Dans un tableur, dans un arbre (format 53) : la case, le nom de sa colonne ou celui de la branche.
+            info.innerSources.push_back(makePin(kPinEventRow, "ligne", Type::I32));
+            info.innerSources.push_back(makePin(kPinEventCol, "colonne", Type::I32));
+            info.innerSources.push_back(makePin(kPinEventName, "nom", Type::String));
         }
         if (info.kind == NodeKind::Try) {
             info.innerSources.push_back(makePin(kPinErrorCode, "code de l'erreur", Type::I32));
@@ -6704,14 +6711,18 @@ private:
     {
         const Node& n = *info.node;
         for (std::size_t f = 0; f < info.events.size() && f < info.innerReads.size(); ++f) {
-            for (const char* pin : {kPinEventWhat, kPinEventX, kPinEventY, kPinEventKey}) {
+            static const std::pair<const char*, std::pair<const char*, const char*>> kSaid[] = {
+                {kPinEventWhat, {"« événement »", "n'attend aucun geste."}},
+                {kPinEventX, {"L'endroit du clic", "n'en attend aucun."}},
+                {kPinEventY, {"L'endroit du clic", "n'en attend aucun."}},
+                {kPinEventKey, {"La touche", "n'en attend aucune."}},
+                {kPinEventRow, {"La ligne d'une case", "n'attend ni case changée, ni case choisie."}},
+                {kPinEventCol, {"La colonne d'une case", "n'attend ni case changée, ni case choisie."}},
+                {kPinEventName, {"Le nom d'une colonne ou d'une branche", "n'attend ni case, ni branche."}},
+            };
+            for (const auto& [pin, said] : kSaid) {
                 if (!info.innerReads[f].count(pin) || eventGives(info.events[f], pin)) continue;
-                const std::string where = " ne se lit pas dans le cadre " + std::to_string(f + 1) + " de la structure d'événements : ce cadre ";
-                error(vi.name, n.id,
-                      pin == std::string(kPinEventWhat)  ? "« événement »" + where + "n'attend ni clic, ni touche."
-                      : pin == std::string(kPinEventKey) ? "La touche" + where + "n'en attend aucune."
-                                                         : "L'endroit du clic" + where + "n'en attend aucun.",
-                      pin);
+                error(vi.name, n.id, said.first + (" ne se lit pas dans le cadre " + std::to_string(f + 1)) + " de la structure d'événements : ce cadre " + said.second, pin);
             }
         }
         for (std::size_t f = 0; f < n.frames.size() && f < info.innerReads.size(); ++f) {

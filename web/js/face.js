@@ -522,6 +522,7 @@ function build(items) {
   if (editing && watching !== doc) doc.faceProps.clear();
   els = fillSheet(sheet, items, {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
+    onGesture: (it, event, at) => gestures.tell(event, it.key, at),
     // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
     pathOf: (it) => pathOf(doc, it),
     browse: (it, value) => pickPath(doc.project, pathOf(doc, it), value).catch((err) => {

@@ -153,15 +153,21 @@ export const FIXED = {
   },
 };
 
-// Ce qu'un cadre d'une structure d'événements apprend d'un geste (format 51), au-dessus des quatre bornes que tous ont ; et
-// les gestes qui le donnent.
+// Ce qu'un cadre d'une structure d'événements apprend d'un geste (formats 51 et 53), au-dessus des quatre bornes que tous ont ;
+// et les gestes qui le donnent.
 const GESTURE_PINS = [
-  ['what', 'string', 'év', 'Événement : « clic », « double clic », « touche », « focus reçu » ou « focus perdu »'],
+  ['what', 'string', 'év', 'Événement : ce qui est arrivé, « clic », « touche », « case changée »…'],
   ['y', 'i32', 'y', 'y : où est le clic, en pixels depuis le haut de l\'élément, ou de la fenêtre'],
   ['x', 'i32', 'x', 'x : où est le clic, en pixels depuis la gauche de l\'élément, ou de la fenêtre'],
   ['key', 'string', '⌨', 'Touche : « A », « Entrée », « Ctrl+S »…, comme un menu écrit ses raccourcis'],
+  ['name', 'string', 'n', 'n : nom de la colonne, soit celui du champ du cluster ; ou nom de la branche'],
+  ['col', 'i32', 'C', 'C : la colonne de la case, à partir de 0 ; −1 : toute la ligne est choisie'],
+  ['row', 'i32', 'L', 'L : la ligne de la case, à partir de 0 ; −1 : toute la colonne est choisie'],
 ];
-const GIVEN_BY = { what: ['click', 'double', 'key', 'focus', 'blur'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'] };
+const GIVEN_BY = {
+  what: ['click', 'double', 'key', 'focus', 'blur', 'cell', 'pick', 'open', 'fold'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'],
+  name: ['cell', 'pick', 'open', 'fold'], col: ['cell', 'pick'], row: ['cell', 'pick'],
+};
 
 // Les bornes fixes que montre le cadre k d'une structure. Celles d'un geste ne se voient que dans un cadre qui en attend un,
 // ou dont un fil les lit encore : l'analyse dit alors ce qui ne va pas, et le fil se voit.
@@ -404,19 +410,27 @@ export function frameUsers(node, k, viAnalysis) {
 
 // --- Structure d'événements (format 46 des VI) -----------------------------------------------------
 
-// Ce que l'utilisateur fait d'un élément de l'IHM (format 51) : l'événement, la clé de son VI de rappel sur un élément, son
-// nom, s'il se dit aussi de toute la fenêtre, et ce qu'il est. Les mêmes, dans le même ordre, que le cœur (ihmGestures,
-// src/model.cpp).
+// Ce que l'utilisateur fait d'un élément de l'IHM (formats 51 et 53) : l'événement, la clé de son VI de rappel sur un élément,
+// son nom, s'il se dit aussi de toute la fenêtre, la seule forme d'élément où il se fait (vide : toutes), et ce qu'il est. Les
+// mêmes, dans le même ordre, que le cœur (ihmGestures, src/model.cpp).
 export const GESTURES = [
-  ['click', 'onClick', 'clic', true, 'Un clic du bouton principal de la souris, sur l\'élément ou sur ce qu\'il contient'],
-  ['double', 'onDouble', 'double clic', true, 'Un double clic, après les deux clics qui le font'],
-  ['key', 'onKey', 'touche', true, 'Une touche frappée, pendant que l\'élément ou ce qu\'il contient a le clavier'],
-  ['focus', 'onFocus', 'focus reçu', false, 'Le clavier vient à l\'élément, ou à ce qu\'il contient'],
-  ['blur', 'onBlur', 'focus perdu', false, 'Le clavier quitte l\'élément et ce qu\'il contient'],
+  ['click', 'onClick', 'clic', true, '', 'Un clic du bouton principal de la souris, sur l\'élément ou sur ce qu\'il contient'],
+  ['double', 'onDouble', 'double clic', true, '', 'Un double clic, après les deux clics qui le font'],
+  ['key', 'onKey', 'touche', true, '', 'Une touche frappée, pendant que l\'élément ou ce qu\'il contient a le clavier'],
+  ['focus', 'onFocus', 'focus reçu', false, '', 'Le clavier vient à l\'élément, ou à ce qu\'il contient'],
+  ['blur', 'onBlur', 'focus perdu', false, '', 'Le clavier quitte l\'élément et ce qu\'il contient'],
+  ['cell', 'onCell', 'case changée', false, 'table', 'L\'utilisateur change la valeur d\'une case du tableur ; un collage en change plusieurs, une à une'],
+  ['pick', 'onPick', 'case choisie', false, 'table', 'L\'utilisateur va sur une autre case du tableur, à la souris ou au clavier'],
+  ['open', 'onOpen', 'branche ouverte', false, 'tree', 'L\'utilisateur ouvre une branche de l\'arbre, et voit ce qu\'elle porte'],
+  ['fold', 'onFold', 'branche refermée', false, 'tree', 'L\'utilisateur referme une branche de l\'arbre'],
 ];
 export const isGesture = (event) => GESTURES.some(([kind]) => kind === event.event);
+// Ce qu'on dit d'un événement dans une liste où il se coche.
+export const gestureTip = (event) => GESTURES.find(([kind]) => kind === event.event)?.[5];
+// La seule forme d'élément qui a l'événement d'une clé (« onCell » : un tableur) ; vide s'ils l'ont tous.
+export const gestureForm = (key) => GESTURES.find(([, k]) => k === key)?.[4] || '';
 
-// Les clés d'un élément qui nomment un VI de rappel (formats 50 et 51) : son changement, puis ses gestes ; et ceux que nomme
+// Les clés d'un élément qui nomment un VI de rappel (formats 50, 51 et 53) : son changement, puis ses gestes ; et ceux que nomme
 // un élément, [{ key, vi }], dans cet ordre.
 export const CALLBACK_KEYS = ['on', ...GESTURES.map(([, key]) => key)];
 export const callbacksOf = (item) => CALLBACK_KEYS.filter((key) => typeof item?.[key] === 'string' && item[key]).map((key) => ({ key, vi: item[key] }));

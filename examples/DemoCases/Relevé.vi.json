@@ -1,0 +1,35 @@
+{
+  "format": 39,
+  "description": "Les lignes du relevé au lancement : quatre tableaux, une ligne par élément.",
+  "variables": [
+    {"id": "v1", "name": "relevé", "type": "Cote[]", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Une valeur initiale ne s'écrit pas pour un tableau de clusters : ce VI fait ses lignes. Ailleurs, elles viendraient d'un fichier."}},
+      {"id": "n1", "type": "const.string_array", "x": 40, "y": 110, "props": {"value": ["Alésage", "Entraxe", "Épaisseur", "Longueur", "Diamètre"]}},
+      {"id": "n2", "type": "const.f64_array", "x": 40, "y": 170, "props": {"value": [12, 45, 8, 120, 20]}},
+      {"id": "n3", "type": "const.f64_array", "x": 40, "y": 230, "props": {"value": [0.02, 0.05, 0.1, 0.2, 0.01]}},
+      {"id": "n4", "type": "const.f64_array", "x": 40, "y": 290, "props": {"value": [12.01, 45.08, 7.95, 120.1, 20.03]}},
+      {"id": "n5", "type": "for", "x": 480, "y": 60, "w": 220, "h": 310, "tunnels": [{"id": "t1", "kind": "in", "y": 60, "mode": "index"}, {"id": "t2", "kind": "in", "y": 120, "mode": "index"}, {"id": "t3", "kind": "in", "y": 180, "mode": "index"}, {"id": "t4", "kind": "in", "y": 240, "mode": "index"}, {"id": "t5", "kind": "out", "y": 130, "mode": "index"}], "frames": [
+        {"nodes": [
+          {"id": "n6", "type": "bundle", "x": 70, "y": 90, "props": {"type": "Cote", "items": ["f1", "f2", "f3", "f4"]}}
+        ], "wires": [
+          {"id": "w1", "from": ["n5", "t1"], "to": ["n6", "f1"]},
+          {"id": "w2", "from": ["n5", "t2"], "to": ["n6", "f2"]},
+          {"id": "w3", "from": ["n5", "t3"], "to": ["n6", "f3"]},
+          {"id": "w4", "from": ["n5", "t4"], "to": ["n6", "f4"]},
+          {"id": "w5", "from": ["n6", "out"], "to": ["n5", "t5"]}
+        ]}
+      ]},
+      {"id": "n7", "type": "var", "x": 760, "y": 180, "props": {"var": "v1", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w6", "from": ["n1", "out"], "to": ["n5", "t1"]},
+      {"id": "w7", "from": ["n2", "out"], "to": ["n5", "t2"]},
+      {"id": "w8", "from": ["n3", "out"], "to": ["n5", "t3"]},
+      {"id": "w9", "from": ["n4", "out"], "to": ["n5", "t4"]},
+      {"id": "w10", "from": ["n5", "t5"], "to": ["n7", "in"]}
+    ]
+  }
+}

@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 52 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 53 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 55 (`examples/`) |
+| Exemples | 56 (`examples/`) |
 | Sujets de l'aide | 54 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 40 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 61 fichiers, 55 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 75 fichiers, 45 000 lignes (`web/js/` : 73 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 217 suites pytest, près de 3 100 essais, 135 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 219 suites pytest, plus de 3 100 essais, 136 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -130,6 +130,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   ligne — ou à la fenêtre — passer au premier plan, se fermer (`DemoMethodes`). C'est l'autre moitié des « noeud de
   propriétés / invoke nodes » de sa demande du 28 décembre. Essayé sous Linux, et sous Wine pour les programmes ; ni
   dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Ce qu'un tableur et un arbre disent au diagramme** (après la 0.62.0, pas encore dans une version livrée) : une case
+  changée ou choisie, avec sa ligne, sa colonne et le nom de celle-ci ; une branche ouverte ou refermée, avec son nom ;
+  reçues par une structure d'événements ou par un VI de rappel, comme un clic (`DemoCases`). Essayé sous Linux, et sous
+  Wine pour les programmes ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -2037,6 +2041,63 @@ qui a ce nœud.
 qui pèse le plus : un champ qui a le clavier et suit le programme, dans toutes les IHM ; un nœud sans sortie, qui
 n'attend pas ; remettre un panneau sans changer d'onglet.
 
+## Après la 0.62, pas encore dans une version : ce qu'un tableur et un arbre disent au diagramme
+
+Le début du lot 4.4 de `docs/feuille-de-route.md`, annoncé le 30 décembre à 1 h 54 (temps universel) : « ce que le
+tableur et l'arbre ne disent pas encore au diagramme ». `docs/face-avant.md` garde l'annonce et ce qui a été tranché
+(décisions 418 à 431). Fait le même jour, sans changer le numéro de version :
+- **quatre gestes de plus**, pour la structure d'événements et pour les VI de rappel : « case changée » et « case
+  choisie » d'un tableur, « branche ouverte » et « branche refermée » d'un arbre ;
+- **dans un cadre**, trois bornes : la ligne (`L`), la colonne (`C`) et le nom (`n`), celui de la colonne ou celui de la
+  branche. La ligne et la colonne sont des rangs dans la valeur de la variable, à partir de 0, quoi que la fiche cache
+  ou déplace. **Dans un VI de rappel**, trois entrées, reconnues à leur nom ;
+- **un événement par case** : coller quatre cases en fait quatre, et seulement celles dont la valeur n'est plus la
+  même ; au-delà de mille d'un coup, un seul. Ajouter, retirer, déplacer une ligne n'en change aucune : c'est
+  « changement », comme avant ;
+- **dans l'éditeur** : le menu « Attendre un geste… » les range à part, et n'y offre que les tableurs, ou que les
+  arbres, de l'IHM ; la fiche d'un tableur et celle d'un arbre montrent leurs deux champs d'emblée ; la vérification
+  signale celui qui ne viendra jamais ;
+- **partout de même** : la fenêtre d'une face-avant, une vue web dessinée, sa fenêtre de bureau, un VI exécuté dans
+  l'éditeur ;
+- **dans le cœur** : le format 53 des VI et le format 10 des vues, pour qui se sert d'un de ces gestes et pour lui
+  seul ;
+- **un exemple**, `DemoCases` : le relevé de cinq cotes, dont une mesure tapée ne fait contrôler que sa ligne ; un arbre
+  de pièces, dont les cotes ne sont lues qu'à la première ouverture.
+
+Trois défauts trouvés en le faisant, plus anciens que lui, et corrigés. La case choisie d'un tableur se perdait quand un
+nœud « Propriétés » lui écrivait un réglage : son dessin refait repartait sans elle. Dans l'éditeur, une bibliothèque
+qui s'enregistrait pendant qu'on était revenu au diagramme fermait la case où l'on tapait une valeur, et lâchait le bloc
+qu'on tirait ; c'est ce qui faisait échouer parfois `tests/test_ui_dll.py`. Et l'instant d'un événement, calculé au
+moment où le diagramme le prend, pouvait être d'une milliseconde trop grand, et différer d'une case à l'autre d'un même
+collage : il se compte maintenant depuis le départ du compteur.
+
+Vérifié : 54 fautes posées une à une — 24 dans la page, 17 dans l'éditeur, 13 dans la fenêtre de bureau —, toutes vues,
+deux d'entre elles après avoir complété les essais. Un même scénario de 84 gestes, joué dans la page et dans la fenêtre
+de bureau, y donne les mêmes 112 annonces, dans le même ordre.
+
+Sur des copies figées : les 93 suites de l'éditeur, 746 essais ; 742 passent. Deux des quatre autres tenaient à des
+listes que le lot allonge ; deux échouaient au hasard, depuis plus longtemps que lui — la console lue avant que le
+programme ait fini d'écrire, un fichier de projet que l'essai vidait avant de le récrire pendant que l'éditeur le
+vérifiait. Corrigés, ils passent. Trente-deux suites du cœur, du runtime et de la fenêtre de bureau, et l'essai du
+format de onze autres : 859 essais, 858 passent. Le dernier, une fenêtre de bureau jouée sous Wine, ne s'ouvrait pas
+après certains autres essais : ce Windows gardait l'écran de la première commande qui l'avait fait démarrer, et celle-ci
+n'en avait pas. L'essai le fait maintenant repartir, et passe dans l'ordre qui échouait. Le C++ que Filaire écrit pour
+les 55 exemples d'avant ne change pas, à part les fichiers du runtime copiés à côté. Sous Wine, avec MinGW-w64 :
+`DemoCases` joué comme par sa page. L'exemple a été regardé en clair et en sombre. L'instant des événements, corrigé
+après ces passes, a son essai, mille cases collées d'un geste : il échoue cinq fois sur cinq avec l'ancien calcul. Les
+suites qui se servent de ces événements, rejouées avec le nouveau, 342 essais, sous Linux, sous Wine et dans une fenêtre
+de bureau : tous passent. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox ; un écran tactile ; une passe complète des 219 suites
+(`tools/verifier.sh`).
+**Limites.** Le diagramme n'apprend pas quelle ligne a été ajoutée, retirée ou déplacée ; il ne refuse pas une saisie ;
+il ne lit ni ne règle la case choisie autrement que par ce geste. Taper très vite, une touche et la valeur qu'elle règle
+peuvent arriver dans l'ordre inverse de la frappe, comme pour tout champ. L'outil d'avant ce lot dit trop récent un VI,
+une vue qui se sert d'un de ces gestes.
+**Choisi sans lui, et modifiable** : tout, au-delà de l'annonce — les décisions 418 à 431 de `docs/face-avant.md`. Ce
+qui pèse le plus : un événement par case ; une ligne ajoutée qui ne change aucune case ; la case choisie annoncée à la
+fin du geste.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2347,6 +2408,15 @@ un vrai Windows, ni avant ni après.
   revenait pas en rejouant l'essai ; il est revenu une fois sur vingt-cinq dès que la machine a été chargée, et une copie
   instrumentée du runtime a montré un fil créé qui ne partait jamais : un défaut de la bibliothèque de fils de MinGW-w64.
   « C'est Wine » se prouve comme le reste.
+- **L'ordre des essais compte, sous Wine.** Le bureau de ce Windows prend l'écran de la première commande qui l'a fait
+  démarrer, et le garde tant que des programmes s'y suivent : démarré par une commande sans écran, il n'ouvre la fenêtre
+  de personne (« Couldn't create window »). `tests/test_windows.py` passait dans son ordre ordinaire ; partagée en trois
+  pour aller plus vite, la suite a échoué une fois, puis à chaque fois dans cet ordre-là. Un programme à qui un essai
+  donne un écran part maintenant dans un Windows neuf (`windows_neuf`).
+- **Un essai écrit un fichier de projet d'un coup.** Les aides des essais vidaient puis récrivaient un fichier de projet
+  pendant que l'éditeur, ouvert sur lui, le vérifiait. Mesuré : 489 vérifications sur 1 623 lisaient un fichier vide, et
+  une erreur « JSON invalide » s'est montrée à la fin d'un essai qui n'y était pour rien. Elles passent maintenant par
+  `ecrit()` (`tests/harness.py`), qui écrit à côté puis remplace : aucune sur 1 203 ensuite.
 - **Une touche qui recharge une page se tient jusqu'à son retour.** `press("F5")` dans la page de l'aperçu d'une vue
   n'a pas rendu la main, une fois, dans une passe du lot « ranger » : trente secondes, et l'essai échouait. Rejoué
   seul, il passait douze fois sur douze, et sa suite six fois sur six ; soixante fois de suite dans un même navigateur,
@@ -2385,17 +2455,18 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Dix-sept suites écrivent un VI « au format à venir » (53 aujourd'hui) :
+  pas reste lisible par la version d'avant. Dix-huit suites écrivent un VI « au format à venir » (54 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 92
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 93
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
-  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté (700 px).
+  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px).
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -2406,9 +2477,9 @@ un vrai Windows, ni avant ni après.
   47 : une fois réunis, il en faut 48, et git laisse 47 sans signaler de conflit. Au report des lots 3 à 5 sur `main`,
   des comptes d'exemples étaient faux ainsi dans deux essais et dans ce document. Après une réunion, chercher aussi les
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
-  seize essais qui écrivent le format à venir.
+  essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (53
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (54
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au

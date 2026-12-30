@@ -773,7 +773,7 @@ FAUTES = [
     ("le bouton armé ne retombe pas", "        const EventTaken taken(std::move(event));\n", "        const EventTaken& taken = *new EventTaken(std::move(event));\n", verifie_bouton_arme),
     ("un geste est attendu comme un réglage", "out.push_back({static_cast<int>(k), rows[k].kind, ", "out.push_back({static_cast<int>(k), kEventValue, ", verifie_gestes),
     ("l'ID de l'élément n'arrive pas à son VI de rappel", 'false, rows[k].source ? rows[k].source : ""});', 'false, ""});', verifie_gestes),
-    ("l'instant est celui où le VI de rappel est appelé", "static_cast<long long>(tick_ms()) - (age > 0 ? age : 0)", "static_cast<long long>(tick_ms())", verifie_instant),
+    ("l'instant est celui où le VI de rappel est appelé", "(event_.at - events_detail::tick_origin)", "(std::chrono::steady_clock::now() - events_detail::tick_origin)", verifie_instant),
     ("« Quitter l'IHM » n'est pas appris", "        if (!u.quit) return closed;\n", "        if (true) return closed;\n", verifie_quitter),
     ("« Quitter l'IHM » est appris deux fois", "        u.quit = false;\n        code = u.code;\n", "        code = u.code;\n", verifie_quitter),
     ("le code de « Quitter l'IHM » est perdu", "    u.quit = true;\n    u.code = code;\n", "    u.quit = true;\n", verifie_quitter),

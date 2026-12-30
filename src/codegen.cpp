@@ -4244,6 +4244,9 @@ private:
             vars_[n.id + ":" + kPinEventX] = taken + ".x()";
             vars_[n.id + ":" + kPinEventY] = taken + ".y()";
             vars_[n.id + ":" + kPinEventKey] = taken + ".key()";
+            vars_[n.id + ":" + kPinEventRow] = taken + ".row()";
+            vars_[n.id + ":" + kPinEventCol] = taken + ".col()";
+            vars_[n.id + ":" + kPinEventName] = taken + ".name()";
             const Type type = k < info.eventValue.size() ? info.eventValue[k] : Type::Unknown;
             for (const char* pin : {kPinEventValue, kPinEventBefore}) {
                 vars_.erase(n.id + ":" + pin);
@@ -5796,6 +5799,9 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
                     case CallbackInput::Time: given = convert("evenement.time()", Type::I32, t.type); break;
                     case CallbackInput::X: given = convert("evenement.x()", Type::I32, t.type); break;
                     case CallbackInput::Y: given = convert("evenement.y()", Type::I32, t.type); break;
+                    case CallbackInput::Row: given = convert("evenement.row()", Type::I32, t.type); break;
+                    case CallbackInput::Col: given = convert("evenement.col()", Type::I32, t.type); break;
+                    case CallbackInput::Name: given = "evenement.name()"; break;
                     case CallbackInput::Value:
                     case CallbackInput::Before: {
                         // Du type de la commande : tel quel, converti comme sur un fil, ou écrit en texte comme par « Afficher ».

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "cluster", "name": "Cote", "description": "une cote d'une pièce, et ce qu'on y a mesuré, en millimètres",
+      "fields": [
+        {"id": "f1", "name": "cote", "type": "string"},
+        {"id": "f2", "name": "visée", "type": "f64", "description": "ce que dit le plan"},
+        {"id": "f3", "name": "tolérance", "type": "f64", "description": "l'écart admis, en plus ou en moins"},
+        {"id": "f4", "name": "mesurée", "type": "f64"}
+      ]
+    },
+    {
+      "id": "t2", "kind": "cluster", "name": "Verdict", "description": "ce que dit le contrôle d'une cote",
+      "fields": [
+        {"id": "f1", "name": "écart", "type": "f64"},
+        {"id": "f2", "name": "verdict", "type": "string"},
+        {"id": "f3", "name": "contrôles", "type": "i32", "description": "combien de fois cette ligne a été contrôlée"}
+      ]
+    }
+  ]
+}

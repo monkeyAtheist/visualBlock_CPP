@@ -34,6 +34,7 @@ from harness import ROOT
 from test_core import node, wire
 from test_face_avant import projet
 from test_gestes import NOTE, rappel
+from test_gestes_cases import PAS, banc, entier
 from test_globales_ihm import globales
 from test_proprietes import prop
 from test_rappels import GLOBALES, execute, quitter
@@ -1665,6 +1666,34 @@ def test_leurs_gestes(poste, ecran, tmp_path):  # noqa: F811
                         "focus reçu|branche||", "changement|branche|vitesse|", "clic|branche|vitesse|vitesse"], vues
     lance.clic(f, pret, "Fin")
     assert lance.finit().code == 0
+
+
+def au_pilote(gestes):
+    """Des gestes d'un scénario (PAS, tests/test_gestes_cases.py), tels que le pilote de la fenêtre les joue, un par ligne : une
+    touche frappée est la touche, puis le caractère qu'elle écrit."""
+    lignes_ = []
+    for geste in gestes.split(" "):
+        verbe, quoi = geste.split(":", 1)
+        lignes_ += [x for c in quoi for x in (f"touche:{c.upper()}", f"taper:{c}")] if verbe == "frapper" else [geste]
+    return "\n".join(lignes_)
+
+
+@a_l_ecran
+def test_ce_que_font_un_tableur_et_un_arbre(poste, ecran, tmp_path):  # noqa: F811
+    """Une case changée, une case choisie, une branche ouverte ou refermée : la fenêtre de bureau annonce ce qu'annonce la
+    page, dans le même ordre (PAS, que tests/test_ui_gestes_cases.py joue dans la page), et rien d'autre."""
+    d = banc(str(tmp_path), kind="desktop", end="close")
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    for k, (nom, pas) in enumerate(PAS.items()):
+        attendues, scenario = [], ["voir:Compte=0"]
+        for gestes, *dites in pas:
+            attendues += [entier(x) for x in dites]
+            scenario += [au_pilote(gestes), f"voir:Compte={len(attendues)}"]
+        p = joue(ecran, tmp_path / f"pilote{k}", exe, "\n".join([*scenario, "etat:fin", "clic:Fin"]))
+        notes = p.etat("fin")["said"]["Journal"].strip("\n").split("\n")
+        assert notes == attendues, (nom, next((x for x in zip(notes, attendues) if x[0] != x[1]), (len(notes), len(attendues))), p.erreurs)
+        assert p.code == 0 and p.sortie == "code = 7\nfermée = false\n", (p.erreurs, p.sortie)
 
 
 # --- l'exemple ------------------------------------------------------------------------------------------------------------------

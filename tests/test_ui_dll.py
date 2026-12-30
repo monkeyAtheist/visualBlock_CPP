@@ -13,7 +13,7 @@ import time
 from playwright.sync_api import expect
 
 from test_dll import ESSAI, so  # noqa: F401
-from test_ui import activate, app, browser, choose, new_project, open_vi, pin, run, saved_vi  # noqa: F401
+from test_ui import activate, app, browser, choose, new_project, open_vi, pin, place, run, saved_vi  # noqa: F401
 from test_ui_execution import program_lines
 from test_ui_pose import open_pose, plate, tile
 from test_ui_structures import expect_no_error, save
@@ -117,6 +117,45 @@ def test_creer_une_bibliotheque_et_l_appeler(app, so):
     open_vi(page, "Main", project="Dll")
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator(".diag.error .diag-msg").first).to_contain_text("La fonction « add » de la bibliothèque « mesure » n'est pas un bloc : cochez-la sur la page de la bibliothèque")
+
+
+def test_une_bibliotheque_enregistree_pendant_qu_on_dessine(app):
+    """Une bibliothèque qu'on vient de régler s'enregistre pendant qu'on est revenu au diagramme, et l'éditeur relit le projet :
+    ce qu'on fait à cet instant continue. La valeur qu'on tape dans une constante, le bloc qu'on tire, celui qu'on a pris dans
+    la palette et pas encore posé."""
+    srv, page = app
+    new_project(page, "Dll")
+    new_library(page, "Dll", "mesure")
+    open_vi(page, "Main", project="Dll")
+    place(page, "Constante numérique", 420, 200)
+    noeud = page.locator('.node[data-id="n1"]')
+    expect(noeud).to_have_count(1)
+    enregistree = lambda: page.evaluate("() => import('/js/store.js').then((m) => m.libraryChanged('Dll'))")     # noqa: E731
+    noeud.dblclick()
+    page.locator(".inline-edit").fill("42.5")
+    enregistree()
+    expect(page.locator(".inline-edit")).to_have_value("42.5")
+    page.keyboard.press("Enter")
+    expect(noeud).to_contain_text("42.5")
+
+    avant = noeud.bounding_box()
+    x, y = avant["x"] + avant["width"] / 2, avant["y"] + avant["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 40, steps=3)
+    enregistree()
+    page.mouse.move(x + 100, y + 80, steps=3)
+    page.mouse.up()
+    apres = noeud.bounding_box()
+    assert (round(apres["x"] - avant["x"]), round(apres["y"] - avant["y"])) == (100, 80), (avant, apres)
+
+    page.locator("#palette-search").fill("Constante numérique")
+    page.locator(".pal-item", has_text="Constante numérique").first.click()
+    enregistree()
+    feuille = page.locator("#canvas").bounding_box()
+    page.mouse.click(feuille["x"] + 300, feuille["y"] + 100)
+    expect(page.locator(".node")).to_have_count(2)
+    expect_no_error(page)
 
 
 def test_un_entete_qui_ne_se_lit_pas(app):

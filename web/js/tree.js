@@ -269,7 +269,10 @@ export function createTree(spec, env, body, root) {
     if (!open && chainTo(line.b.items, kept.at).length) kept.at = line.b.id;
     unfold();
     paint();
+    tell(open ? 'open' : 'fold', [line]);
   }
+  // Le programme l'apprend : « branche ouverte », « branche refermée », et leur nom, celui qu'elles donnent à la valeur.
+  const tell = (event, some) => { if (some.length) env.onGesture?.(event, some.map(({ b }) => [-1, -1, b.id])); };
 
   // --- La souris ---
 
@@ -328,6 +331,7 @@ export function createTree(spec, env, body, root) {
       for (const x of same) turned.set(x.b.id, true);
       unfold();
       paint();
+      tell('open', same.filter((x) => !x.open));
     } else if (e.key.length === 1) {
       // Des lettres : la branche dont le titre commence par elles. La même lettre, redite, va à la suivante.
       const letters = fresh || typed.letters === e.key ? e.key : typed.letters + e.key;

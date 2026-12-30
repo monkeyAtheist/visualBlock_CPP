@@ -1,10 +1,12 @@
-// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50 et 51 des VI, 7 et 9 des vues).
+// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50, 51 et 53 des VI, 7, 9 et 10 des vues).
 //
-// Un élément nomme des VI du projet, un par événement, sur une face-avant comme dans une vue web dessinée : la clé « on » pour
-// une commande que l'utilisateur règle, « onClick », « onDouble », « onKey », « onFocus » et « onBlur » pour ce qu'il fait de
-// n'importe quel élément. Le programme appelle ces VI pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter
-// les événements ») : ce sont les fonctions de rappel d'un contrôle de LabWindows/CVI. Les fiches d'un élément (face.js,
-// designer.js) ont les mêmes champs, « Au changement », « Au clic »… : le VI, de quoi l'ouvrir, de quoi en créer un.
+// Un élément nomme des VI du projet, un par événement, sur une face-avant comme dans une vue web dessinée : la clé « on »
+// pour une commande que l'utilisateur règle, « onClick », « onDouble », « onKey », « onFocus » et « onBlur » pour ce qu'il
+// fait de n'importe quel élément, « onCell » et « onPick » pour la case d'un tableur qu'il change ou qu'il choisit,
+// « onOpen » et « onFold » pour la branche d'un arbre qu'il ouvre ou qu'il referme. Le programme appelle ces VI pendant que
+// le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : ce sont les fonctions de rappel d'un contrôle
+// de LabWindows/CVI. Les fiches d'un élément (face.js, designer.js) ont les mêmes champs, « Au changement », « Au clic »… :
+// le VI, de quoi l'ouvrir, de quoi en créer un.
 //
 // Ce qu'un VI de rappel reçoit, et ce qu'il ne peut pas être, se dit dans le cœur (src/view.h, « Les VI de rappel de
 // l'IHM ») : la liste n'écarte que ce qui ne conviendrait à aucun élément, la vérification dit le reste.
@@ -14,7 +16,7 @@ import { field, select } from './fields.js';
 import { askText, nameError } from './dialogs.js';
 import { proj, projectInfo, openVi, createViWith, viOverloads, reportError } from './store.js';
 import { elementEvent, takesKeyboard } from './elementfields.js';
-import { CALLBACK_KEYS, callbacksOf } from './structures.js';
+import { CALLBACK_KEYS, callbacksOf, gestureForm } from './structures.js';
 import { Doc } from './doc.js';
 import { accessWidth } from './extract.js';
 
@@ -53,18 +55,30 @@ const KEYED = new Set(['onKey', 'onFocus', 'onBlur']);
 const NEW = '*';
 let unfolded = false;   // « Autres événements » : les champs que l'élément n'emploie pas se montrent, dans toutes les fiches
 
-// Les champs des VI de rappel d'un élément, dans sa fiche : « Au changement » s'il est une commande, « Au clic », et les
-// autres sur demande, ou dès qu'il s'en sert. project, root : le projet, et le VI d'où part le programme de cette IHM.
-// item : ses réglages, qui nomment ses VI. kind : ce qu'il est dans la table des éléments. name : le nom de sa commande ;
-// id : son ID, s'il est autre. command : vrai s'il est une commande liée ; why dit sinon pourquoi le VI de son changement
-// n'est pas appelé. value : la variable qu'il montre, { type, base }, ou rien. prefix : le début du nom de chaque champ
-// (« vi », « fa »). set(clé, nom) écrit un VI, ou le retire (null). again : redessine la fiche.
+// Les champs des VI de rappel d'un élément, dans sa fiche : « Au changement » s'il est une commande, « Au clic », ceux que
+// seul un tableur ou un arbre a, s'il en est un, et les autres sur demande, ou dès qu'il s'en sert. project, root : le
+// projet, et le VI d'où part le programme de cette IHM. item : ses réglages, qui nomment ses VI. kind : ce qu'il est dans la
+// table des éléments. name : le nom de sa commande ; id : son ID, s'il est autre. command : vrai s'il est une commande liée ;
+// why dit sinon pourquoi le VI de son changement n'est pas appelé. value : la variable qu'il montre, { type, base }, ou rien.
+// prefix : le début du nom de chaque champ (« vi », « fa »). set(clé, nom) écrit un VI, ou le retire (null). again :
+// redessine la fiche.
 export function callbackFields({ project, root, item, kind, name, id = name, command, why, value, prefix, set, again }) {
   const now = Object.fromEntries(callbacksOf(item).map(({ key, vi }) => [key, vi]));
   const keyboard = command || takesKeyboard(kind);
-  const offered = (key) => (key === 'on' ? command : keyboard || !KEYED.has(key));
-  const shown = (key) => now[key] || (offered(key) && (key === 'on' || key === 'onClick' || unfolded));
-  const more = CALLBACK_KEYS.some((key) => offered(key) && !now[key] && key !== 'on' && key !== 'onClick');
+  const offered = (key) => {
+    if (gestureForm(key)) return gestureForm(key) === kind && (key !== 'onCell' || command);
+    return key === 'on' ? command : keyboard || !KEYED.has(key);
+  };
+  const first = (key) => key === 'on' || key === 'onClick' || !!gestureForm(key);
+  const shown = (key) => now[key] || (offered(key) && (first(key) || unfolded));
+  const more = CALLBACK_KEYS.some((key) => offered(key) && !now[key] && !first(key));
+  // Pourquoi le VI d'un événement que cet élément n'a pas ne sera pas appelé.
+  const never = (key) => {
+    if (key === 'on') return why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.';
+    const form = gestureForm(key);
+    if (form && form === kind) return 'Un indicateur n\'appelle pas ce VI : l\'utilisateur n\'en change pas les cases.';
+    return form ? `Cet élément n'est pas un ${form === 'table' ? 'tableur' : 'arbre'} : ce VI n'est pas appelé.` : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.';
+  };
   const vis = candidates(project, root);
   const row = (key) => {
     const event = elementEvent(key);
@@ -84,8 +98,7 @@ export function callbackFields({ project, root, item, kind, name, id = name, com
     return [
       field(event.name, h('div', { class: 'insp-pair' }, list,
         there ? h('button', { type: 'button', class: 'mini', 'data-key': `${prefix}-${key}-open`, title: `Ouvrir « ${vi} »`, onclick: () => openVi(project, vi).catch(reportError) }, 'Ouvrir') : null), event.hint),
-      offered(key) ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, key === 'on'
-        ? why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.' : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.'),
+      offered(key) ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, never(key)),
     ];
   };
   return [
@@ -116,6 +129,10 @@ const INPUTS = {
   x: ['x', 'l\'endroit du clic', { type: 'i32' }],
   y: ['y', '', { type: 'i32' }],
   key: ['touche', 'la touche', { type: 'string' }],
+  row: ['ligne', 'la ligne de la case', { type: 'i32' }],
+  col: ['colonne', 'sa colonne', { type: 'i32' }],
+  name: ['nom de la colonne', 'le nom de cette colonne', { type: 'string' }],
+  branch: ['branche', 'le nom de la branche', { type: 'string' }],
 };
 // Un VI de rappel neuf, par événement : le début de son nom, ce qui le fait appeler, et ce qu'il reçoit.
 const BORN = {
@@ -125,6 +142,10 @@ const BORN = {
   onKey: ['À une touche dans', 'frappe une touche dans', ['value', 'key']],
   onFocus: ['Au focus reçu par', 'amène le clavier à', ['value']],
   onBlur: ['Au focus perdu par', 'retire le clavier à', ['value']],
+  onCell: ['À une case changée de', 'change une case de', ['value', 'row', 'col', 'name']],
+  onPick: ['À une case choisie de', 'choisit une case de', ['value', 'row', 'col', 'name']],
+  onOpen: ['À une branche ouverte de', 'ouvre une branche de', ['branch']],
+  onFold: ['À une branche refermée de', 'referme une branche de', ['branch']],
 };
 
 // Crée le VI de rappel d'un élément pour un événement, le lui donne, et l'ouvre : il reste à écrire ce qu'il fait.

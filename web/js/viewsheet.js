@@ -282,6 +282,7 @@ function bodyOf(it, o) {
   const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
     fields: o.fields,
     onInput: (message) => o.onInput?.(it, message),
+    onGesture: (event, at) => o.onGesture?.(it, event, at),
     more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: v.role === 'control' }) })),
     trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
     view: o.viewOf ? o.viewOf(it.key) : {},
@@ -345,9 +346,10 @@ export function redressView(e, it, o) {
 // o : { fields, variables, editing (leurs poignées ; rien ne s'y règle), ids (chaque boîte porte le nom de son élément,
 // « #e3 », que la feuille de style et le script de l'utilisateur nomment), image(src) (l'adresse d'une image du dossier
 // de la vue), html(boîte, texte) (pose un bloc de HTML), value(it) (ce que l'élément montre à présent), onInput(it,
-// message) (une commande vient d'être réglée), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le
-// graphe d'un élément garde d'un dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit),
-// page(nom) (l'onglet que montrent des onglets ; rien : le premier) }.
+// message) (une commande vient d'être réglée), onGesture(it, événement, cases) (ce qu'un tableur, un arbre dit de lui-même :
+// tell, gestures.js), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le graphe d'un élément garde d'un
+// dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit), page(nom) (l'onglet que montrent des
+// onglets ; rien : le premier) }.
 // Une boîte dit l'écran de son élément (data-ecran) : qui la dessine décide de ce qui se voit. Ce qui est dans un
 // conteneur n'en dit pas : il est sur l'écran de son conteneur.
 // Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.

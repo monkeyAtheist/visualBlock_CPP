@@ -31,6 +31,9 @@
 //                   « marche », dans « nom » ou dans la fenêtre ; 7, le clavier qui vient à « Panneau1 » (#d2), ou qui
 //                   s'en va. Une ligne chacun : « geste <cadre> <source> <ce qui est arrivé> <x>,<y> «<touche>» <ce que
 //                   vaut la variable> <instant> »
+//   --cases         deux cadres de plus, pour ce qu'on fait dans un tableur et dans un arbre : 8, une case de « consigne »
+//                   changée ou choisie ; 9, une branche de « nom » ouverte ou refermée. Une ligne chacun : « case <cadre>
+//                   <source> <ce qui est arrivé> <ligne>,<colonne> «<nom>» <ce que vaut la variable> <instant> »
 // Il écrit « banc : départ » quand son diagramme commence, « banc : fin » quand il a fini, puis « perdus <n> ».
 #define FLRT_MAIN
 #define FLRT_TASKS
@@ -80,7 +83,7 @@ int numberOf(int argc, char** argv, const char* option, int fallback)
 
 // La file de la structure, inscrite quand le programme commence — celle du code généré l'est avant main ; ici, les
 // options disent ce qu'elle attend.
-std::unique_ptr<flrt::EventPort> makePort(bool last, bool deaf, bool gestures, std::size_t capacity)
+std::unique_ptr<flrt::EventPort> makePort(bool last, bool deaf, bool gestures, bool cells, std::size_t capacity)
 {
     std::vector<flrt::EventWish> wishes = {
         {0, flrt::kEventValue, "v1", false}, {0, flrt::kEventValue, "v4", false}, {1, flrt::kEventValue, "v2", last},
@@ -96,6 +99,12 @@ std::unique_ptr<flrt::EventPort> makePort(bool last, bool deaf, bool gestures, s
         wishes.push_back({6, flrt::kEventKey, "", false});
         wishes.push_back({7, flrt::kEventFocus, "#d2", false, "Panneau1"});
         wishes.push_back({7, flrt::kEventBlur, "#d2", false, "Panneau1"});
+    }
+    if (cells) {
+        wishes.push_back({8, flrt::kEventCell, "v2", false, "consigne"});
+        wishes.push_back({8, flrt::kEventPick, "v2", false, "consigne"});
+        wishes.push_back({9, flrt::kEventOpen, "v3", false, "nom"});
+        wishes.push_back({9, flrt::kEventFold, "v3", false, "nom"});
     }
     return std::make_unique<flrt::EventPort>(std::move(wishes), capacity);
 }
@@ -118,7 +127,8 @@ int main(int argc, char** argv)
     const bool reads = has(argc, argv, "--lire");
     const bool writes = has(argc, argv, "--ecrit");
     const bool twice = has(argc, argv, "--deux");
-    const std::unique_ptr<flrt::EventPort> port = makePort(has(argc, argv, "--dernier"), has(argc, argv, "--sourd"), has(argc, argv, "--gestes"), static_cast<std::size_t>(capacity));
+    const std::unique_ptr<flrt::EventPort> port = makePort(has(argc, argv, "--dernier"), has(argc, argv, "--sourd"), has(argc, argv, "--gestes"), has(argc, argv, "--cases"),
+                                                                 static_cast<std::size_t>(capacity));
     std::unique_ptr<flrt::EventPort> second;
     if (twice) {
         std::vector<flrt::EventWish> wishes = {{0, flrt::kEventValue, "v1", false}};
@@ -204,6 +214,10 @@ int main(int argc, char** argv)
             case 7:   // focus reçu, focus perdu
                 say("geste " + std::to_string(e.frame()) + " " + (e.source().empty() ? std::string("-") : e.source()) + " " + e.what() + " " + std::to_string(e.x()) + "," + std::to_string(e.y()) + " «" +
                     e.key() + "» " + (e.shown().empty() ? std::string("-") : e.shown()) + tail);
+                break;
+            case 8:   // case changée, case choisie
+            case 9:   // branche ouverte, branche refermée
+                say("case " + std::to_string(e.frame()) + " " + e.source() + " " + e.what() + " " + std::to_string(e.row()) + "," + std::to_string(e.col()) + " «" + e.name() + "» " + e.shown() + tail);
                 break;
             default:   // la tâche est priée de s'arrêter, et la structure n'a pas de cadre « délai écoulé »
                 say("ev aucune");

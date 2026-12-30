@@ -141,7 +141,9 @@ def test_les_lignes_partent_dans_l_ordre(app):
     page.keyboard.press("Enter")
     page.locator("#console-in").fill("12")
     page.keyboard.press("Enter")
-    assert "Nom : Ada\nTension (V) : 12\n" in finished(page)
+    # Ce que le programme a lu, il l'écrit en finissant. À l'écran, « 12 » précède parfois l'invite à laquelle il répond : la
+    # ligne part sitôt la première reçue, sans attendre que le programme la demande.
+    assert "Ada\n12\n\nProgramme terminé (code 0)" in finished(page)
 
 
 def test_la_famille_console_dans_le_menu_de_pose(app):

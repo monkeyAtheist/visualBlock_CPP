@@ -652,8 +652,30 @@ std::string state(std::uint64_t since, bool& final)
     return text;
 }
 
-// Ce que l'utilisateur a fait d'un élément (panel_events.h) : un clic, une touche, le clavier qui y vient ou s'en va. id : la
-// cible, telle que « hears » l'a dite ; « shown » : la variable que montre cet élément, s'il en montre une.
+// Où un geste s'est fait dans un tableur, dans un arbre (« at ») : [ligne, colonne, nom] par case, ou par branche. done : ce
+// qu'ils ont en commun.
+bool placesOf(const std::string& text, const Gesture& done, std::vector<Gesture>& gestures)
+{
+    std::vector<std::string> places;
+    std::vector<std::string> parts;
+    if (!splitArray(text, places)) return false;
+    const auto rank = [](const std::string& s) {
+        const double read = std::strtod(s.c_str(), nullptr);
+        return read >= 0 && read < 2e9 ? static_cast<int>(read) : -1;
+    };
+    for (const std::string& place : places) {
+        Gesture one = done;
+        if (!splitArray(place, parts) || parts.size() != 3 || !stringOf(parts[2], one.name)) return false;
+        one.row = rank(parts[0]);
+        one.col = rank(parts[1]);
+        gestures.push_back(std::move(one));
+    }
+    return !gestures.empty();
+}
+
+// Ce que l'utilisateur a fait d'un élément (panel_events.h) : un clic, une touche, le clavier qui y vient ou s'en va, une case
+// changée ou choisie, une branche ouverte ou refermée. id : la cible, telle que « hears » l'a dite ; « shown » : la variable
+// que montre cet élément, s'il en montre une.
 std::string gesture(const std::vector<Member>& members, const std::string& id, const std::string& wordText)
 {
     std::string word;
@@ -668,6 +690,9 @@ std::string gesture(const std::vector<Member>& members, const std::string& id, c
     done.x = number("x");
     done.y = number("y");
     if (const std::string* key = memberOf(members, "key"); key && (!stringOf(*key, done.key) || done.key.size() > 64)) return failure("la demande ne dit pas quelle touche");
+    std::vector<Gesture> gestures;
+    if (done.kind < kEventCell) gestures.push_back(done);
+    else if (const std::string* at = memberOf(members, "at"); !at || !placesOf(*at, done, gestures)) return failure("la demande ne dit ni quelle case, ni quelle branche");
     std::string shown = id;
     if (const std::string* other = memberOf(members, "shown"); other && !stringOf(*other, shown)) return failure("la demande ne dit pas quelle variable montre l'élément");
     Registry& r = registry();
@@ -675,7 +700,7 @@ std::string gesture(const std::vector<Member>& members, const std::string& id, c
     const Slot* slot = nullptr;
     for (const Slot* s : r.slots)
         if (s->id == shown) slot = s;
-    if (!userGesture(id, done, slot)) return failure("rien n'attend ce geste");
+    if (!userGestures(id, gestures, slot)) return failure("rien n'attend ce geste");
     return "{\"ok\":true}";
 }
 

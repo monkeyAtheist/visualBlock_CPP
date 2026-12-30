@@ -255,7 +255,13 @@ export class DiagramView {
   // Document et contexte
   // ------------------------------------------------------------------------------------------
 
+  // Le même document annoncé de nouveau — une bibliothèque vient d'être enregistrée, un autre onglet fermé — se redessine, et
+  // ce qu'on y fait continue : la valeur qu'on tape, le bloc qu'on tire, celui qu'on va poser.
   setDoc(doc) {
+    if (doc && doc === this.doc) {
+      this.render();
+      return;
+    }
     this.closeEditor(false);
     this.cancelDrag();
     this.disarm();
@@ -3259,18 +3265,26 @@ export class DiagramView {
     };
   }
 
-  // Les gestes que peut attendre le cadre (format 51), un sous-menu chacun : la fenêtre, s'il s'y dit, puis les éléments de
-  // l'IHM, sorte par sorte.
+  // Les gestes que peut attendre le cadre (formats 51 et 53), un sous-menu chacun : la fenêtre, s'il s'y dit, puis les éléments
+  // de l'IHM, sorte par sorte ; les tableurs seulement, ou les arbres, pour ce qui ne se fait que là.
   gestureItems(node, k) {
-    const sorts = eventTargets(this.doc);
-    return GESTURES.map(([kind, , said, window, tip]) => ({
-      label: said.replace(/^./, (c) => c.toUpperCase()), key: 'gesture-' + kind,
-      items: [
-        window ? this.eventItem(node, k, { event: kind }, 'La fenêtre', 'Où que ce soit dans la fenêtre du programme') : null,
-        ...sorts.flatMap(({ label, list }) => [{ head: label }, ...list.map(([sort, id, name]) => this.eventItem(node, k, { event: kind, [sort]: id }, name, tip))]),
-        window || sorts.length ? null : { label: 'Aucun élément : posez une variable ou un décor sur l\'IHM', disabled: true },
-      ],
-    }));
+    const none = {
+      '': 'Aucun élément : posez une variable ou un décor sur l\'IHM',
+      table: 'Aucun tableur sur l\'IHM : c\'est une forme des tableaux, dans leur fiche',
+      tree: 'Aucun arbre sur l\'IHM : c\'est une forme des textes, dans leur fiche',
+    };
+    return GESTURES.flatMap(([kind, , said, window, form, tip], at) => {
+      const sorts = eventTargets(this.doc, form);
+      const item = {
+        label: said.replace(/^./, (c) => c.toUpperCase()), key: 'gesture-' + kind,
+        items: [
+          window ? this.eventItem(node, k, { event: kind }, 'La fenêtre', 'Où que ce soit dans la fenêtre du programme') : null,
+          ...sorts.flatMap(({ label, list }) => [{ head: label }, ...list.map(([sort, id, name]) => this.eventItem(node, k, { event: kind, [sort]: id }, name, tip))]),
+          window || sorts.length ? null : { label: none[form], disabled: true },
+        ],
+      };
+      return form !== (GESTURES[at - 1]?.[4] ?? '') ? ['-', item] : [item];
+    });
   }
 
   // Les événements que peut traiter le cadre, en entrées de menu à cocher : la valeur changée de chaque commande que le VI

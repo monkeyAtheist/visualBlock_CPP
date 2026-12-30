@@ -64,18 +64,20 @@ def test_la_table_se_tient():
     ou après lui, nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre
     qui ne sait pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait
     l'utilisateur d'un élément, et la clé qui nomme alors son VI de rappel ; un geste dit aussi sa sorte (« event »), celle
-    des événements d'une structure, et son nom court (« said ») ; ce n'est pas un réglage, et aucune clé ne porte le nom d'un
-    réglage. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
+    des événements d'une structure, son nom court (« said »), et la forme où il se fait s'il ne se fait que là (« of ») ; ce
+    n'est pas un réglage, et aucune clé ne porte le nom d'un réglage. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
     entrées, chacune avec ce qu'elle vaut sans fil (la liste en entier : tests/test_methodes.py)."""
     assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "methods", "forms", "decors", "fits"}
     gestes = dict(TABLE["events"])
-    assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur"]
+    assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur", "onCell", "onPick", "onOpen", "onFold"]
     assert gestes.pop("on") == {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
                                                                  "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}
     assert [(g["name"], g["event"], g["said"]) for g in gestes.values()] == [
         ("Au clic", "click", "clic"), ("Au double clic", "double", "double clic"), ("À une touche", "key", "touche"),
-        ("Au focus reçu", "focus", "focus reçu"), ("Au focus perdu", "blur", "focus perdu")]
-    assert all(set(g) == {"name", "event", "said", "hint"} and g["hint"].startswith("Le VI du projet appelé ") and g["hint"].endswith(".") for g in gestes.values())
+        ("Au focus reçu", "focus", "focus reçu"), ("Au focus perdu", "blur", "focus perdu"), ("À une case changée", "cell", "case changée"), ("À une case choisie", "pick", "case choisie"),
+        ("À une branche ouverte", "open", "branche ouverte"), ("À une branche refermée", "fold", "branche refermée")]
+    assert {cle: g["of"] for cle, g in gestes.items() if "of" in g} == {"onCell": ["table"], "onPick": ["table"], "onOpen": ["tree"], "onFold": ["tree"]}
+    assert all(set(g) - {"of"} == {"name", "event", "said", "hint"} and g["hint"].startswith("Le VI du projet appelé ") and g["hint"].endswith(".") for g in gestes.values())
     assert not set(TABLE["events"]) & (set(TABLE["keys"]) | set(TABLE["common"]) | {"id", "kind", "var", "global", "role", "style"})
     assert TABLE["colors"] == [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]]
     cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]

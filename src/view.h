@@ -153,7 +153,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 9 (le VI de rappel d'un geste)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 10 (le VI de rappel d'une case, d'une branche)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -329,19 +329,20 @@ std::vector<const IhmElement*> ihmTargets(const Node& n, const IhmShown& shown, 
 // aucune.
 std::vector<std::string> ihmTouched(const Node& n, const IhmShown& shown, bool root);
 
-// --- Ce que l'utilisateur fait d'un élément (format 51 des VI, format 9 des vues) ---------------------------------------
+// --- Ce que l'utilisateur fait d'un élément (formats 51 et 53 des VI, formats 9 et 10 des vues) --------------------------
 //
-// Un clic, une touche (IhmGesture, model.h) : un cadre d'une structure d'événements l'attend, ou l'élément nomme pour lui un
-// VI de rappel (plus bas). Entre le programme et sa fenêtre, un élément se nomme par la variable qu'il montre (« v1 »,
-// « g1 »), ou par lui-même : « # » suivi de l'ID d'un élément d'une vue (« #Texte1 »), de l'identifiant d'un décor d'une
-// face-avant (« #d1 ») ; la fenêtre, par rien (resources/panel_events.h, Wish::id).
+// Un clic, une touche, la case d'un tableur qu'on change ou qu'on choisit, la branche d'un arbre qu'on ouvre ou qu'on referme
+// (IhmGesture, model.h) : un cadre d'une structure d'événements l'attend, ou l'élément nomme pour lui un VI de rappel (plus
+// bas). Entre le programme et sa fenêtre, un élément se nomme par la variable qu'il montre (« v1 », « g1 »), ou par
+// lui-même : « # » suivi de l'ID d'un élément d'une vue (« #Texte1 »), de l'identifiant d'un décor d'une face-avant
+// (« #d1 ») ; la fenêtre, par rien (resources/panel_events.h, Wish::id).
 std::string gestureTarget(const std::string& item);
 // Ce que l'analyse dit des gestes qu'attendent les cadres des structures d'événements du projet, une fois les VI analysés :
-// un élément qu'aucune IHM ne montre, ou qui ne prend jamais le clavier. Ce qui met une structure en erreur — un élément
-// qui n'existe plus — est dit par l'analyse de son VI (checkEvents, analysis.cpp).
+// un élément qu'aucune IHM ne montre, qui ne prend jamais le clavier, ou qui n'est ni un tableur, ni un arbre. Ce qui met une
+// structure en erreur — un élément qui n'existe plus — est dit par l'analyse de son VI (checkEvents, analysis.cpp).
 void checkIhmGestures(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
 
-// --- Les VI de rappel de l'IHM (formats 50 et 51 des VI, formats 7 et 9 des vues) --------------------------------------
+// --- Les VI de rappel de l'IHM (formats 50, 51 et 53 des VI, formats 7, 9 et 10 des vues) -------------------------------
 //
 // Un élément lié à une commande peut nommer un VI du projet (« on », kPanelOn) : le programme l'appelle quand
 // l'utilisateur règle la commande, pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les
@@ -349,17 +350,18 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
 // LabWindows/CVI. Des onglets et une barre de menus en nomment un de même, par la variable qui dit l'onglet montré ou
 // qui reçoit l'article choisi. Un même VI sert autant de commandes qu'on veut ; une commande que plusieurs éléments
 // règlent appelle le VI de chacun, dans leur ordre, une fois par geste. Un élément, quel qu'il soit, en nomme aussi un pour
-// chaque geste qui n'y règle rien (« onClick », « onKey »…, IhmGesture) : celui-là n'est que pour lui.
+// chaque geste qu'on y fait (« onClick », « onKey », « onCell »…, IhmGesture) : celui-là n'est que pour lui.
 //
 // Le VI reçoit l'événement par celles de ses entrées qui portent un nom convenu (callbackInput), sans égard aux
 // majuscules : « source » (ou « source de l'événement »), le nom de la commande, l'ID de l'élément ; « valeur » et
 // « avant » (ou « valeur d'avant »), sa valeur et celle d'avant le geste — pour un clic, une touche, celle que montre
 // l'élément, les deux fois — ; « instant » (ou « instant (ms) »), l'instant du geste, sur le compteur de « Compteur (ms) » ;
-// « x », « y », l'endroit d'un clic ; « touche », celle qu'on a frappée ; « événement », ce qui est arrivé, en un mot — les
-// noms des bornes d'un cadre de la structure d'événements. Ses autres entrées, et celles que cet événement-là n'a pas à
-// dire, prennent leur valeur initiale, et ses sorties ne vont nulle part : il agit par les variables globales du projet,
-// que l'IHM montre, et par les nœuds « Propriétés ».
-enum class CallbackInput { None, Source, Value, Before, Time, X, Y, Key, What };
+// « x », « y », l'endroit d'un clic ; « touche », celle qu'on a frappée ; « ligne », « colonne », la case d'un tableur ;
+// « nom », celui de sa colonne (ou « nom de la colonne »), ou d'une branche d'un arbre (ou « branche ») ; « événement », ce qui
+// est arrivé, en un mot — les noms des bornes d'un cadre de la structure d'événements. Ses autres entrées, et celles que cet
+// événement-là n'a pas à dire, prennent leur valeur initiale, et ses sorties ne vont nulle part : il agit par les variables
+// globales du projet, que l'IHM montre, et par les nœuds « Propriétés ».
+enum class CallbackInput { None, Source, Value, Before, Time, X, Y, Key, Row, Col, Name, What };
 CallbackInput callbackInput(const std::string& name);
 // Une entrée « valeur » ou « avant » de ce type reçoit-elle la valeur d'une commande de celui-là ? Le même type ; un
 // type où elle se convertit comme sur un fil (convertible, blocks.h) ; ou un texte, qui reçoit toute valeur écrite

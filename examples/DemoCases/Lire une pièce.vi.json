@@ -1,0 +1,69 @@
+{
+  "format": 39,
+  "description": "Met dans l'arbre les cotes d'une pièce, à la place de sa branche provisoire, « … ».\nUne branche ne s'ouvre que si elle en contient une autre : c'est à quoi sert la provisoire. Les cotes sont ici des constantes ; ailleurs, elles viendraient d'un fichier, d'une base, d'un instrument.",
+  "variables": [
+    {"id": "v1", "name": "pièces", "type": "string[]", "scope": "in", "default": []},
+    {"id": "v2", "name": "pièce", "type": "string", "scope": "in", "default": ""},
+    {"id": "v3", "name": "pièces lues", "type": "string[]", "scope": "out", "default": []}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Où est la branche provisoire de cette pièce ? Nulle part (-1) : la pièce est déjà lue, l'arbre reste ce qu'il est."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 80, "props": {"var": "v2", "access": "read"}},
+      {"id": "n2", "type": "const.string", "x": 40, "y": 130, "props": {"value": "/…"}},
+      {"id": "n3", "type": "str.concat", "x": 160, "y": 80},
+      {"id": "n4", "type": "var", "x": 40, "y": 228, "props": {"var": "v1", "access": "read"}},
+      {"id": "n5", "type": "arr.search", "x": 310, "y": 120},
+      {"id": "n6", "type": "const.i32", "x": 420, "y": 196, "props": {"value": 0}},
+      {"id": "n7", "type": "cmp.ge", "x": 510, "y": 140},
+      {"id": "K", "type": "case", "x": 610, "y": 60, "w": 670, "h": 260, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 60}, {"id": "t2", "kind": "in", "y": 178}, {"id": "t3", "kind": "in", "y": 206}, {"id": "t4", "kind": "out", "y": 100}], "frames": [
+        {"nodes": [
+          {"id": "P", "type": "case", "x": 130, "y": 40, "w": 290, "h": 80, "props": {"selector": "string", "shown": 0}, "tunnels": [{"id": "t1", "kind": "out", "y": 50}], "frames": [
+            {"values": ["Carter"], "nodes": [
+              {"id": "p1", "type": "const.string_array", "x": 20, "y": 36, "props": {"value": ["Carter/Alésage", "Carter/Entraxe", "Carter/Épaisseur"]}}
+            ], "wires": [
+              {"id": "w1", "from": ["p1", "out"], "to": ["P", "t1"]}
+            ]},
+            {"values": ["Arbre"], "nodes": [
+              {"id": "p2", "type": "const.string_array", "x": 20, "y": 36, "props": {"value": ["Arbre/Longueur", "Arbre/Diamètre"]}}
+            ], "wires": [
+              {"id": "w2", "from": ["p2", "out"], "to": ["P", "t1"]}
+            ]},
+            {"values": [], "default": true, "nodes": [
+              {"id": "p3", "type": "const.string_array", "x": 20, "y": 36, "props": {"value": ["Bride/Perçages", "Bride/Planéité"]}}
+            ], "wires": [
+              {"id": "w3", "from": ["p3", "out"], "to": ["P", "t1"]}
+            ]}
+          ]},
+          {"id": "k1", "type": "arr.replace", "x": 230, "y": 150},
+          {"id": "k2", "type": "arr.concat", "x": 460, "y": 90}
+        ], "wires": [
+          {"id": "w4", "from": ["K", "t1"], "to": ["P", "sel"]},
+          {"id": "w5", "from": ["K", "t2"], "to": ["k1", "a"]},
+          {"id": "w6", "from": ["K", "t3"], "to": ["k1", "i"]},
+          {"id": "w7", "from": ["K", "t1"], "to": ["k1", "x"]},
+          {"id": "w8", "from": ["k1", "out"], "to": ["k2", "a"]},
+          {"id": "w9", "from": ["P", "t1"], "to": ["k2", "b"]},
+          {"id": "w10", "from": ["k2", "out"], "to": ["K", "t4"]}
+        ]},
+        {"nodes": [], "wires": [
+          {"id": "w11", "from": ["K", "t2"], "to": ["K", "t4"]}
+        ]}
+      ]},
+      {"id": "n8", "type": "var", "x": 1330, "y": 150, "props": {"var": "v3", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w12", "from": ["n1", "out"], "to": ["n3", "a"]},
+      {"id": "w13", "from": ["n2", "out"], "to": ["n3", "b"]},
+      {"id": "w14", "from": ["n4", "out"], "to": ["n5", "a"]},
+      {"id": "w15", "from": ["n3", "out"], "to": ["n5", "x"]},
+      {"id": "w16", "from": ["n5", "out"], "to": ["n7", "x"]},
+      {"id": "w17", "from": ["n6", "out"], "to": ["n7", "y"]},
+      {"id": "w18", "from": ["n7", "out"], "to": ["K", "sel"]},
+      {"id": "w19", "from": ["n1", "out"], "to": ["K", "t1"]},
+      {"id": "w20", "from": ["n4", "out"], "to": ["K", "t2"]},
+      {"id": "w21", "from": ["n5", "out"], "to": ["K", "t3"]},
+      {"id": "w22", "from": ["K", "t4"], "to": ["n8", "in"]}
+    ]
+  }
+}

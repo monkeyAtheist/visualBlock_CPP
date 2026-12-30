@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 from test_core import cli, node, program_output, wire
 from test_formes_variadiques import somme
 from test_panel_transport import OUI, Essai
@@ -53,17 +53,14 @@ def projet(root, vis, types=None, main="Main", nom="P"):
     """Écrit un projet. vis : {nom: (nœuds, fils, variables[, éléments de la face-avant])}."""
     d = os.path.join(str(root), nom)
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "project.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 1, "name": nom, "type": "exe", "main": main}, f, ensure_ascii=False)
+    ecrit(os.path.join(d, "project.json"), {"format": 1, "name": nom, "type": "exe", "main": main})
     if types is not None:
-        with open(os.path.join(d, "types.json"), "w", encoding="utf-8") as f:
-            json.dump({"format": 1, "types": types}, f, ensure_ascii=False)
+        ecrit(os.path.join(d, "types.json"), {"format": 1, "types": types})
     for vi, contenu in vis.items():
         data = {"format": 7, "description": "", "variables": contenu[2], "diagram": {"nodes": contenu[0], "wires": contenu[1]}}
         if len(contenu) > 3:
             data["panel"] = {"items": contenu[3]}
-        with open(os.path.join(d, vi + ".vi.json"), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
+        ecrit(os.path.join(d, vi + ".vi.json"), data)
     return d
 
 

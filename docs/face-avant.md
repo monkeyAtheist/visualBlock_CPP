@@ -55,6 +55,7 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dan
 | La fenêtre de bureau : le même tableur et le même arbre, à la souris, au doigt et au clavier, comme dans la page ; copier et coller avec les autres programmes du poste ; les bulles d'aide | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 21 h 25 (temps universel) |
 | Les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou qui s'en va, reçus par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 22 h 46 (temps universel) |
 | Le nœud « Méthode » : le diagramme fait faire quelque chose à un élément ou à la fenêtre — donner le clavier, remettre à la valeur initiale, effacer un graphe, montrer une ligne, passer au premier plan, se fermer —, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau ; et un champ qui a le clavier montre ce que le programme y écrit | après la 0.62.0, sans numéro encore | 30 décembre |
+| Ce qu'un tableur et un arbre disent au diagramme : une case changée, une case choisie, une branche ouverte, une branche refermée, reçues par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -370,7 +371,8 @@ Les quatre lots de l'étude, tels qu'elle les nomme :
   et le nœud « Méthode ». **Fait** : les VI de rappel (décisions 320 à 343) et les gestes sur un élément (décisions 344
   à 358) le 29 décembre, le nœud « Méthode » le 30 (décisions 400 à 417) ;
 - D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
-  qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments.
+  qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments. **Commencé** le 30 décembre par ce que
+  disent un tableur et un arbre (décisions 418 à 431) ; restent les références d'éléments.
 
 **28 décembre, 23 h 11 (temps universel)** — il fusionne la pull request du premier lot, douze minutes après son
 ouverture, sans la commenter. Le deuxième lui est annoncé à 23 h 13 :
@@ -2196,6 +2198,53 @@ faisant, sans lui, et dit à la livraison.
 417. **Ce que le lot ne fait pas** : choisir une ligne, une case ou une branche ; montrer un article ; dérouler un
      menu ; poser le curseur dans un texte ; montrer une branche d'un arbre ; dire au diagramme que c'est fait.
 
+Ce qu'un tableur et un arbre disent au diagramme, le 30 décembre : le début du lot D. Annoncé à 1 h 54 (temps
+universel) : « Le lot suivant, tel que je le comprends : ce que le tableur et l'arbre ne disent pas encore au diagramme.
+Quatre gestes de plus, pour la structure d'événements et pour les VI de rappel : une case changée et une case choisie,
+avec leur ligne et leur colonne ; une branche ouverte et une branche refermée, avec leur nom. Ensuite, viser un élément
+par son ID sur un fil, pour qu'un même sous-VI serve à plusieurs. Je commence sans attendre. » Fait sans réponse, au
+milieu de la nuit pour lui : ce qui suit est tranché sans lui, et dit à la livraison.
+
+418. **Quatre gestes de plus, chacun à une seule forme** : « case changée » et « case choisie » sont à un tableur,
+     « branche ouverte » et « branche refermée » à un arbre. Une structure d'événements et un VI de rappel les
+     reçoivent, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau. LabWindows/CVI les a :
+     `EVENT_COMMIT` et `EVENT_ACTIVE_CELL_CHANGE` pour une table, `EVENT_EXPAND` et `EVENT_COLLAPSE` pour un arbre.
+419. **Seul l'élément les entend** : ni le panneau qui le contient, ni la fenêtre, à la différence d'un clic (décision
+     349). Une ligne et une colonne ne veulent rien dire sans leur tableur.
+420. **Une case se dit par sa ligne, sa colonne et le nom de cette colonne.** La ligne et la colonne sont des rangs dans
+     la valeur de la variable, à partir de 0 : le diagramme s'en sert tels quels pour lire la case, même quand la fiche
+     cache une colonne ou la déplace. Le nom est celui du champ du cluster, et non le titre écrit dans la fiche.
+421. **« Case changée » vient case par case** : une fois pour chaque case que le geste a réglée et dont la valeur n'est
+     plus la même, dans l'ordre où on les lit. Coller quatre cases en fait quatre. Au-delà de mille cases d'un seul
+     geste, un seul événement le dit, sans ligne ni colonne (−1, −1) : le diagramme relit tout.
+422. **Ajouter, retirer, déplacer une ligne ou une colonne ne change aucune case** : la valeur a changé, et c'est cet
+     événement-là qui le dit, comme avant. Renommer une clé d'un dictionnaire change sa case.
+423. **« Case choisie » vient une fois par geste**, à sa fin, et si la case n'est plus celle que l'utilisateur avait
+     choisie : tirer la souris sur une plage ne fait pas un événement par case traversée. Une ligne entière, prise par
+     son numéro, a −1 pour colonne ; une colonne entière, prise par son titre, −1 pour ligne.
+424. **Une branche se dit par son nom**, celui que reçoit la variable de l'arbre. Le chevron, le double clic, les
+     flèches du clavier l'ouvrent et la referment ; « * », qui ouvre tout ce qui est dessous, annonce chaque branche
+     qu'il ouvre. Celle que le programme fait voir en choisissant une de ses feuilles s'ouvre sans rien annoncer : seul
+     un geste fait un événement (décision 119).
+425. **Un indicateur dit la case qu'on y choisit, la branche qu'on y ouvre**, et jamais une case changée, puisqu'on n'y
+     règle rien. Sa fiche n'offre donc pas « À une case changée », et la vérification signale un cadre qui l'attendrait.
+426. **Le même ordre partout** : la valeur changée, la touche ou le clic qui l'a fait, les cases changées, la case
+     choisie. Un même scénario de 84 gestes se joue dans la page et dans la fenêtre de bureau, et doit y donner les
+     mêmes annonces.
+427. **Trois bornes de plus dans un cadre**, « L », « C » et « n », et trois entrées de plus pour un VI de rappel :
+     « ligne », « colonne », et « nom de la colonne » ou « branche ». Elles ne sont là que pour un geste qui les
+     remplit.
+428. **La fiche montre ces champs d'emblée**, à côté d'« Au clic » (décision 356) : c'est ce qu'on attend d'abord d'un
+     tableur, d'un arbre. Le menu « Attendre un geste… » les range à part, et dit où trouver la forme quand l'IHM ne l'a
+     pas.
+429. **Le format 53 des VI et le format 10 de la vue web**, pour qui se sert d'un de ces quatre gestes, et pour lui
+     seul.
+430. **Un exemple, `DemoCases`** : le relevé de cinq cotes et son contrôle. Une mesure tapée ne fait contrôler que sa
+     ligne, ce que compte la dernière colonne ; les cotes d'une pièce ne sont lues qu'à la première ouverture de sa
+     branche.
+431. **Ce que le lot ne fait pas** : dire quelle ligne a été ajoutée, retirée ou déplacée ; annoncer la largeur d'une
+     colonne ; refuser une saisie ; déplacer une branche.
+
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
 qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
@@ -2367,10 +2416,16 @@ le faisant, sans lui, et dit à la livraison.
   fait (décision 404) ; remettre un panneau ne change pas d'onglet (décision 407) ; le diagramme ferme une fenêtre dont
   la croix est inactive (décision 412). Ce que le lot ne fait pas, et qu'il peut demander : choisir une ligne ou une
   branche, montrer un article, dérouler un menu, poser le curseur dans un texte.
-- La suite de ce travail, le lot D de l'étude, à lui annoncer avant de l'écrire : ce que les contrôles nouveaux ne
-  disent pas encore — la case changée, la ligne choisie d'un tableur, la branche qu'on ouvre — et les références
-  d'éléments. La fenêtre de bureau a déjà les événements, les réglages écrits, les gestes et les méthodes (décisions 302
-  et 303 ; `desktop_transport.cpp`).
+- Les gestes d'un tableur et d'un arbre (décisions 418 à 431), à lui montrer sous son Windows et dans Edge avec
+  `DemoCases` : une mesure tapée puis Entrée, dont la dernière colonne dit que sa ligne seule est contrôlée de nouveau ;
+  plusieurs cases copiées, puis collées ; une pièce ouverte par son chevron, refermée, ouverte de nouveau ; puis le même
+  exemple dans une fenêtre de bureau. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel et sous
+  Wine. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un événement par case quand on en colle
+  plusieurs (décision 421) ; une ligne ajoutée ne change aucune case (décision 422) ; la case choisie annoncée à la fin
+  du geste (décision 423) ; les noms des bornes, « L », « C » et « n » (décision 427). Ce que le lot ne fait pas, et
+  qu'il peut demander : dire quelle ligne a été ajoutée ou retirée, refuser une saisie, déplacer une branche.
+- La suite de ce travail : viser un élément par son ID sur un fil — « pour qu'un même sous-VI serve à plusieurs », dans
+  l'annonce du 30 décembre —, pour le nœud « Propriétés » et pour le nœud « Méthode ».
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

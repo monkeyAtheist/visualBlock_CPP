@@ -180,7 +180,8 @@ struct EventWish {
     std::string said;   // un geste : l'élément tel qu'on le dit, que l'événement rend — le nom de sa variable, son ID
 };
 // Ce cadre apprend-il cela de l'événement qu'il traite ? Pour les bornes d'un geste : lequel (kPinEventWhat), l'endroit
-// d'un clic (kPinEventX, kPinEventY), la touche (kPinEventKey).
+// d'un clic (kPinEventX, kPinEventY), la touche (kPinEventKey), la case d'un tableur (kPinEventRow, kPinEventCol), le nom de
+// sa colonne ou celui d'une branche (kPinEventName).
 bool eventGives(const std::vector<EventWish>& events, const std::string& pin);
 
 // Ce sur quoi une condition aiguille : un booléen (deux cas, Vrai puis Faux), ou les valeurs d'un
