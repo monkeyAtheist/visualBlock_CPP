@@ -662,7 +662,7 @@ def test_poser_et_lier_des_elements(atelier):
     d = dessine_dans(srv, page)
     feuille = page.locator(".vd-sheet")
     comptes = lambda: page.locator(".vd-pal[data-var]").evaluate_all("(l) => Object.fromEntries(l.map((e) => [e.dataset.var, e.querySelector('.pal-count')?.textContent ?? '']).filter(([, n]) => n))")  # noqa: E731
-    assert page.locator(".vd-empty p").all_inner_texts() == ["La vue est vide.", "Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici."]
+    assert page.locator(".vd-empty p").all_inner_texts() == ["La vue est vide.", "Cliquez une variable ou un élément de la palette, ou glissez-le ici."]
     assert fiche_lue(page, "vw-count") == ["0 élément"] and fiche(page, "vd-all-empty").count() == 0
     assert page.locator('.vd-empty [data-key="vd-all-empty"]').inner_text() == "Poser les entrées et les sorties du VI principal"
     # Une variable, d'un clic.
@@ -1185,11 +1185,8 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
     expect(page.locator(".vd-hand")).to_be_visible()
     expect(page.locator(".toast")).to_have_text("La page de départ est créée : ihm/principale/index.html. Elle s'écrit à la main, et montre toutes les variables liées.")
     assert [ligne for ligne in page.locator(".vd-hand").inner_text().split("\n") if ligne] == [
-        "La page de cette vue est écrite à la main.",
-        "Le programme ouvre ihm/principale/index.html dans sa fenêtre ; elle lit et règle les variables par filaire.js. Les réglages de la fenêtre sont dans la fiche, à droite.",
-        "Elle s'écrit ici, dans le sous-onglet « Page » ; ses feuilles de style et ses scripts ont le leur.",
-        "Pour dessiner la vue ici, à la place de cette page, choisissez « Dessinée ici » dans la fiche. Le fichier de la page reste dans son dossier.",
-        "Écrire la page", "Ouvrir le dossier de la vue"]
+        "Page écrite à la main", "?", "ihm/principale/index.html", "Écrire la page", "Ouvrir le dossier"]
+    expect(page.locator(".vd-hand .ask")).to_have_attribute("title", re.compile("^Le programme ouvre cette page dans sa fenêtre ; .* choisissez « Dessinée ici » dans la fiche"))
     assert page.locator(".vd-stage").is_hidden() and page.locator("#palette-panel").is_hidden()      # rien à y poser : l'arborescence a toute la colonne
     assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)")[-1:] == ["vd-folder"] and canevas(page)["modifie"]
     assert page.locator('.vd-bar [data-key="vd-align"], .vd-bar [data-key="vd-tab-order"], .vd-bar [data-key="vd-zoom"]').count() == 0      # rien à y ranger

@@ -614,6 +614,9 @@ def test_globales_dans_les_vi(app):
     page.locator("#canvas").click(position={"x": 760, "y": 60})
     expect(page.locator("#inspector button", has_text="Nouvelle variable globale")).to_have_count(0)
     expect(page.locator("#inspector .insp-pins", has_text="Variables globales utilisées").locator(".pin-name")).to_have_text(["compteur", "pas"])
+    page.locator('#inspector .insp-pins .sec-head [data-key="vg-open"]').click()     # le titre de la section mène à leur page
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Variables globales")
+    page.locator('.tab[title="Global / Compter"]').click()
     save(page)
     vi = saved_vi(srv, "Global", "Compter")
     assert "variables" not in vi and vi["format"] == 4                               # rien à lui : les globales sont au projet
@@ -622,6 +625,7 @@ def test_globales_dans_les_vi(app):
 
     # « Main » : deux appels, puis la lecture de la globale.
     open_vi(page, "Main", project="Global")
+    assert page.locator('#inspector [data-key="vg-open"]').count() == 0              # ce VI ne se sert d'aucune
     place(page, "Compter", 160, 140)                  # n1
     place(page, "Compter", 300, 140)                  # n2
     place(page, "compteur", 460, 150)                 # n3, lecture

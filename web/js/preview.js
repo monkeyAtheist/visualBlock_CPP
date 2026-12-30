@@ -17,6 +17,7 @@
 // (previewbridge.js), en messages du cadre : on n'y répond qu'à ce cadre, à cette adresse, pour cet aperçu.
 
 import { h, put } from './util.js';
+import { ask } from './ask.js';
 import { on, overridesFor, reportError } from './store.js';
 import { api } from './api.js';
 import { createElement, stylesFor, onPanel, shownText } from './elements.js';
@@ -143,7 +144,8 @@ function sizeWindow(now, w, hh) {
   ui.window.style.width = now.shown.w + 'px';
   ui.window.style.height = now.shown.h + 'px';
   const same = now.shown.w === now.size.w && now.shown.h === now.size.h;
-  fill(ui.tag, same ? `${now.size.w} × ${now.size.h} : la taille que la vue donne à sa fenêtre. Tirez le coin pour en essayer une autre.`
+  ui.tag.title = same ? 'La taille que la vue donne à sa fenêtre. Tirez le coin de la page pour en essayer une autre.' : '';
+  fill(ui.tag, same ? `${now.size.w} × ${now.size.h}`
     : [`${now.shown.w} × ${now.shown.h}, pour essai ; la vue demande ${now.size.w} × ${now.size.h}. `,
       h('button', { type: 'button', class: 'mini', dataset: { key: 'vp-size' }, onclick: () => live === now && sizeWindow(now, now.size.w, now.size.h) }, 'Y revenir')]);
 }
@@ -400,11 +402,11 @@ export function buildPreview(context) {
   const side = h('div', { class: 'vp-side' },
     h('div', { class: 'vp-top' },
       h('div', { class: 'vp-head' },
-        h('h2', {}, 'Programme simulé'),
+        h('div', { class: 'vp-title' }, h('h2', {}, 'Programme simulé'),
+          ask('La page est jouée sans compiler : il n\'y a pas de programme. Ses indicateurs se règlent ici ; ses commandes montrent ce que la page a réglé.', { label: 'Programme simulé' })),
         button('vp-restart', 'Relancer', 'Recharger la page de la vue, telle qu\'elle est dans l\'éditeur, devant un programme simulé neuf', () => wanted && start(wanted)),
         finish,
         h('label', { class: 'vp-vary', title: 'Chaque indicateur qui s\'y prête varie tout seul : un nombre oscille, un booléen bascule, un tableau de nombres ondule' }, varying, 'Les indicateurs varient')),
-      h('p', { class: 'vp-hint' }, 'La page est jouée sans compiler : il n\'y a pas de programme. Ses indicateurs se règlent ici ; ses commandes montrent ce que la page a réglé.'),
       rows),
     h('div', { class: 'vp-journal' },
       h('div', { class: 'pal-sub' }, 'Journal de la page'),
