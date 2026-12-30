@@ -53,6 +53,7 @@ from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, d
 from test_methodes import FENETRE, banc as banc_des_methodes
 from test_options_projet import png, regle
 from test_processus import BANC as BANC_PROCESSUS, SOURCES as SOURCES_PROCESSUS, attendu as environnement_attendu
+from test_projet_textuel import pose, sortie as sortie_du_programme
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
@@ -390,6 +391,76 @@ def test_des_fichiers_libres(tmp_path, outil):
     ligne = (tmp_path / "DemoFichiers" / "code" / "mesures.cpp").read_text(encoding="utf-8").count("\n")
     code, out = filaire(outil, "build", "DemoFichiers", cwd=tmp_path)
     assert code == 1 and f"[code/mesures.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
+
+
+def test_un_projet_textuel(tmp_path, outil):
+    """DemoTextuel, un projet sans diagramme, compilé et exécuté par l'outil de Windows : du C++ et du C dans des dossiers, un
+    fichier de données, les arguments de sa ligne de commande, ses accents."""
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoTextuel"), tmp_path / "DemoTextuel")
+    code, out = filaire(outil, "run", "DemoTextuel", "--", "code/donnees/temperatures.csv", "3", cwd=tmp_path)
+    assert code == 0 and "\n24 relevés lus dans code/donnees/temperatures.csv\n\n" in out and "\n  écart type    4.2 °C\n" in out, out[-1500:]
+    assert len(re.findall(r"^ +\d+\.\d à +\d+\.\d \|#+ \d+$", out, re.M)) == 3 and "\r" not in out, out[-600:]
+    assert "-x c -c ../code/affichage/histogramme.c" in out and " -o bin/DemoTextuel.exe " in out and "-static" in out, out[:3000]
+    assert sous_systeme(str(tmp_path / "DemoTextuel" / "build" / "bin" / "DemoTextuel.exe")) == 3       # une console
+    code, out = filaire(outil, "run", "DemoTextuel", "--", "absent.csv", cwd=tmp_path)
+    assert code == 1 and "Déjà compilé" in out and out.endswith("Le fichier « absent.csv » ne s'ouvre pas.\n"), out[-600:]
+
+
+def test_un_projet_textuel_dans_l_editeur(tmp_path, outil):
+    """Créé, compilé et exécuté par l'éditeur que sert l'outil de Windows : un programme qui pose une question, dont le texte
+    arrive avant la réponse, comme ce qu'il écrit avant de planter ; ce que l'éditeur de liens de MinGW-w64 reproche, rendu à
+    sa ligne ; un programme sans console (WinMain) ; une DLL et son DllMain."""
+    with ServeurWindows(outil, str(tmp_path)) as srv:
+        def compile_(projet, run=False, **corps):
+            code, r = srv.post("/api/build", {"project": projet, "run": run, "args": [], **corps})
+            assert code == 200 and "job" in r, r
+            return srv.wait_job(timeout=300)
+
+        assert srv.post("/api/project/create", {"name": "Neuf", "kind": "cpp"})[0] == 200
+        fin, entrees = compile_("Neuf", run=True)
+        assert fin["ok"], dit(entrees)[-6:]
+        pose(str(tmp_path / "Question"), {"main.c": '#include <stdio.h>\n#include <stdlib.h>\nint main(void)\n{\n    int n = 0;\n    printf("Nombre ? ");\n'
+                                                    '    if (scanf("%d", &n) != 1) return 1;\n    printf("double : %d", 2 * n);\n    _Exit(3);\n}\n'})
+        assert srv.post("/api/build", {"project": "Question", "run": True, "args": []})[0] == 200
+        lu, depuis, limite = "", 0, time.time() + 120
+        while "Nombre ? " not in lu and time.time() < limite:
+            j = srv.get(f"/api/job?since={depuis}")[1]
+            lu, depuis = lu + sortie_du_programme(j["entries"]), j["next"]
+            time.sleep(0.02)
+        assert lu == "Nombre ? "
+        assert srv.post("/api/job/input", {"text": "21\n"})[0] == 200
+        fin, entrees = srv.wait_job(timeout=60)
+        assert not fin["ok"] and sortie_du_programme(entrees).endswith("double : 42"), dit(entrees)[-6:]
+
+        pose(str(tmp_path / "Liens"), {
+            "main.cpp": "int fantome(int);\n\nint main()\n{\n    return fantome(1);\n}\n",
+            "un/a.cpp": "\nint jumelle() { return 1; }\n", "deux/b.cpp": "\n\nint jumelle() { return 2; }\n"})
+        for debogage in (False, True):
+            fin, entrees = compile_("Liens", debug=debogage)
+            vu = [(d["file"], d["line"], d["message"]) for d in fin["diagnostics"]]
+            assert any(f == "main.cpp" and n == 5 and "fantome(int)" in m for f, n, m in vu), (vu, dit(entrees)[-12:])
+            assert any(f == "un/a.cpp" and n == 2 and "multiple definition" in m for f, n, m in vu), (vu, dit(entrees)[-12:])
+
+        pose(str(tmp_path / "Fenetre"), {"main.cpp": '#include <windows.h>\n#include <cstdio>\n\nint WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR ligne, int)\n{\n'
+                                                     '    std::printf("[%s]\\n", ligne);\n    return 0;\n}\n'})
+        assert srv.post("/api/check", {"project": "Fenetre"})[1]["diagnostics"] == []
+        code, r = srv.post("/api/build", {"project": "Fenetre", "run": True, "args": ["deux mots", "x"]})
+        assert code == 200, r
+        fin, entrees = srv.wait_job(timeout=300)
+        assert fin["ok"] and sortie_du_programme(entrees) == '["deux mots" x]\r\n', dit(entrees)[-6:]      # sa ligne de commande, telle quelle
+
+        assert srv.post("/api/project/create", {"name": "Ma Mesure", "kind": "cpp", "output": "dll"})[0] == 200
+        ecrit(str(tmp_path / "Ma Mesure" / "code" / "entree.cpp"), '#include <windows.h>\n\nBOOL WINAPI DllMain(HINSTANCE, DWORD, LPVOID) { return TRUE; }\n')
+        fin, entrees = compile_("Ma Mesure")
+        assert fin["ok"], dit(entrees)[-6:]
+        bin_ = tmp_path / "Ma Mesure" / "build" / "bin"
+        noms = subprocess.run(["x86_64-w64-mingw32-objdump", "-p", str(bin_ / "Ma_Mesure.dll")], capture_output=True, text=True, check=True).stdout
+        assert "ma_mesure_additionner" in noms, sorted(os.listdir(bin_))
+        (tmp_path / "appel.cpp").write_text('#include "ma_mesure.h"\nint main() { return ma_mesure_additionner(2, 3) == 5 ? 0 : 1; }\n')
+        r = subprocess.run([GXX, "-static", "-I", str(tmp_path / "Ma Mesure" / "code"), str(tmp_path / "appel.cpp"), str(bin_ / "libMa_Mesure.dll.a"), "-o", str(bin_ / "appel.exe")],
+                           capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, r.stderr[:2000]
+        assert wine(outil[1], str(bin_ / "appel.exe"))[0] == 0
 
 
 def test_une_vue_web(tmp_path, outil, lance):

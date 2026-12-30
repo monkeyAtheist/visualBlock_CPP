@@ -7,12 +7,14 @@ dossiers ; les sources laissées hors du programme. L'exécutable de Windows, so
 import ctypes
 import json
 import os
+import re
+import shutil
 import subprocess
 import time
 
 import pytest
 
-from harness import Server, ecrit
+from harness import ROOT, Server, ecrit
 from test_core import cli
 
 
@@ -102,6 +104,40 @@ def test_en_ligne_de_commande(tmp_path):
     for refus in (("run", d, "--face", "Main"), ("run", d, "--sortie", "dll"), ("diagnose", d, "/dev/null")):
         code, r = cli(*refus)
         assert code == 1 and r.startswith("Erreur : "), r
+
+
+def test_l_exemple(tmp_path):
+    """DemoTextuel : du C++ et du C, quatre dossiers. Ce que son code calcule de son fichier est refait ici ; chaque source
+    passe sans un avertissement, par le compilateur de Linux et par MinGW-w64 quand il est là."""
+    d = str(tmp_path / "DemoTextuel")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoTextuel"), d)
+    code, out = cli("run", d, "--", "code/donnees/temperatures.csv", "10")
+    assert code == 0, out[-1500:]
+    with open(os.path.join(d, "code", "donnees", "temperatures.csv"), encoding="utf-8") as f:
+        releves = [ligne.split(";") for ligne in f.read().splitlines() if re.match(r"\d", ligne)]
+    valeurs = [float(v) for _, v in releves]
+    moyenne = sum(valeurs) / len(valeurs)
+    ecart = (sum((v - moyenne) ** 2 for v in valeurs) / len(valeurs)) ** 0.5
+    assert f"\n{len(valeurs)} relevés lus dans code/donnees/temperatures.csv\n" in out
+    for nom, valeur, heure in (("minimum", min(valeurs), releves[valeurs.index(min(valeurs))][0]), ("maximum", max(valeurs), releves[valeurs.index(max(valeurs))][0]),
+                               ("moyenne", moyenne, ""), ("écart type", ecart, "")):
+        assert re.search(rf"^  {nom} +{valeur:.1f} °C{' à ' + heure if heure else ''}$", out, re.M), (nom, valeur, heure, out[-900:])
+    barres = re.findall(r"^ *(\d+\.\d) à +(\d+\.\d) \|(#*) *(\d+)$", out, re.M)
+    assert len(barres) == 10 and sum(int(n) for *_, n in barres) == len(valeurs), out[-900:]
+    assert (float(barres[0][0]), float(barres[-1][1])) == (min(valeurs), max(valeurs))
+    assert cli("run", d, "--", "absent.csv")[0] == 1
+
+    include = [a for dossier, _, noms in os.walk(os.path.join(d, "code")) if any(n.endswith(".h") for n in noms) for a in ("-I", dossier)]
+    for gxx, gcc in (("g++", "gcc"), ("x86_64-w64-mingw32-g++", "x86_64-w64-mingw32-gcc")):
+        if not shutil.which(gxx):
+            continue
+        for dossier, _, noms_ in os.walk(os.path.join(d, "code")):
+            for n in noms_:
+                if n.endswith((".c", ".cpp")):
+                    compilateur = [gcc, "-std=gnu11"] if n.endswith(".c") else [gxx, "-std=c++17"]
+                    r = subprocess.run([*compilateur, "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Werror", "-O2", *include, "-c", os.path.join(dossier, n), "-o", str(tmp_path / "essai.o")],
+                                       capture_output=True, text=True)
+                    assert r.returncode == 0 and not r.stderr, (n, r.stderr[:2000])
 
 
 def test_les_options_de_sa_compilation(tmp_path):
