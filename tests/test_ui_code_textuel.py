@@ -1,6 +1,6 @@
-"""La page d'un fichier de code : chercher et remplacer dans un fichier et dans tout le projet, aller à une ligne, à une
-définition, à ses usages ; les gestes du clavier et leur annulation ; les fautes dans la marge, qui suivent leur texte ; la
-liste de ce que le fichier définit ; un très gros fichier. Les calculs seuls : tests/test_code_textuel.py.
+"""La page d'un fichier de code : sa barre ; chercher et remplacer dans un fichier et dans tout le projet, aller à une ligne, à
+une définition, à ses usages ; les gestes du clavier et leur annulation ; les fautes dans la marge, qui suivent leur texte ;
+la liste de ce que le fichier définit ; un très gros fichier. Les calculs seuls : tests/test_code_textuel.py.
 
     python3 -m pytest tests/test_ui_code_textuel.py
 """
@@ -499,6 +499,63 @@ def test_la_liste_du_fichier(feuille):
     fiche.locator(".sym-files .sym-row").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("sonde.h")
     expect(fiche.locator(".sym-files .sym-row")).to_have_text(["calcul.cpp", "capteurs/sonde.cpp", "main.cpp"])
+
+
+def test_la_barre_du_fichier(feuille):
+    """Au-dessus du texte : ce qu'est le fichier, la fonction où l'on est et la liste des autres, l'en-tête ou la source du même
+    nom (Alt+O), « Insérer », chercher. Elle tient sur une ligne dans une fenêtre étroite."""
+    page, _ = feuille
+    barre = page.locator(".fp-bar")
+    touche = lambda nom: barre.locator(f'[data-key="fp-{nom}"]')
+    expect(barre.locator("h1")).to_have_text("code/calcul.cpp")
+    expect(barre.locator(".fp-kind")).to_have_text("C++")
+    va(page, "sonde(static_cast")
+    expect(touche("where")).to_have_text("depart()")
+    touche("where").click()
+    noms = page.locator(".menu.symbols .menu-item > span:nth-child(2)")
+    expect(noms).to_have_text(["Point", "Point::norme()", "moyenne()", "depart()"])
+    expect(page.locator(".menu.symbols .menu-item", has_text="depart()").locator(".menu-mark")).to_have_class(re.compile(r"\bon\b"))
+    noms.nth(2).click()
+    ici(page, 12)
+    assert choisi(page) == "moyenne"
+
+    expect(touche("pair")).to_be_disabled()                                   # aucun calcul.h dans ce projet
+    touche("insert").click()
+    page.locator('.menu [data-key="m-aid-Évolution"]').wait_for()
+    page.keyboard.press("Escape")
+    va(page, "double total")
+    touche("comment").click()
+    assert "    // double total = a + b;\n" in texte(page)
+    page.keyboard.press("Control+z")
+    assert texte(page) == CALCUL
+    touche("search").click()
+    expect(page.locator(".fp-find")).to_be_visible()
+    expect(touche("search")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(touche("search")).to_have_attribute("aria-pressed", "false")
+    va(page, "sonde(static_cast")
+    touche("definition").click()
+    nom = page.locator(".tab.active .tab-name")
+    expect(nom).to_have_text("sonde.cpp")
+
+    expect(barre.locator("h1")).to_have_text("code/capteurs/sonde.cpp")
+    expect(touche("pair")).to_have_attribute("title", "Son en-tête (Alt+O) : capteurs/sonde.h")
+    page.keyboard.press("Alt+o")
+    expect(nom).to_have_text("sonde.h")
+    expect(barre.locator(".fp-kind")).to_have_text("en-tête")
+    touche("pair").click()
+    expect(nom).to_have_text("sonde.cpp")
+    page.locator('.tree-row[data-file="capteurs/sonde.cpp"]').click(button="right")
+    page.locator(".menu-item", has_text="Exclure du programme").click()
+    expect(barre.locator(".fp-kind")).to_have_text("exclu")
+
+    page.set_viewport_size({"width": 940, "height": 700})
+    for fichier in ("calcul.cpp", "capteurs/sonde.cpp"):
+        page.locator(f'.tree-row[data-file="{fichier}"]').click()
+        expect(barre.locator("h1 b")).to_have_text(fichier.split("/")[-1])
+        mesure = barre.evaluate("""(b) => [b.scrollWidth - b.clientWidth, b.getBoundingClientRect().height,
+            b.querySelector('[data-key="fp-folder"]').getBoundingClientRect().right <= b.getBoundingClientRect().right]""")
+        assert mesure[0] <= 0 and mesure[1] < 44 and mesure[2], mesure
 
 
 def test_un_tres_gros_fichier(browser, tmp_path):  # noqa: F811

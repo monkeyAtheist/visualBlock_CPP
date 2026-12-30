@@ -21,7 +21,7 @@ ZONE = '.fp [data-key="fp-text"]'
 def new_file(page, project, name):
     page.locator(f'.tree-row.project[data-project="{project}"]').click(button="right")
     page.locator(".menu-item", has_text="Nouveau fichier C/C++…").click()
-    page.locator(".dialog input").fill(name)
+    page.locator('.dialog [data-key="nf-name"]').fill(name)
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text(name)
     expect(page.locator(ZONE)).to_be_visible()
@@ -157,7 +157,7 @@ def test_ajouter_renommer_supprimer(app, tmp_path):
     page.locator(".dialog input").fill("doubles.h")
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("doubles.h")
-    expect(page.locator(".fp-head h1")).to_have_text("code/doubles.h")
+    expect(page.locator(".fp-bar h1")).to_have_text("code/doubles.h")
     expect(page.locator(ZONE)).to_have_value("int doubler(int n);\nint quadrupler(int n);\n")
     save(page)
     assert sorted(os.listdir(os.path.join(srv.workspace, "Ajout", "code"))) == ["calcul.c", "doubles.h"]

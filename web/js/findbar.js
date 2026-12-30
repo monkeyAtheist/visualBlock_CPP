@@ -28,8 +28,8 @@ export function searchToggles(state, change, prefix) {
   });
 }
 
-// code : la feuille (codeview.js) où l'on cherche.
-export function findBar(code) {
+// code : la feuille (codeview.js) où l'on cherche ; shown(vrai ou faux) : la barre s'ouvre, se ferme.
+export function findBar(code, shown = () => {}) {
   let list = [];
   let at = -1;
   let opened = false;
@@ -115,6 +115,7 @@ export function findBar(code) {
     }
     opened = true;
     root.hidden = false;
+    shown(true);
     replaceRow.hidden = !withReplace;
     query.value = lastSearch.text;
     by.value = lastSearch.by;
@@ -129,6 +130,7 @@ export function findBar(code) {
     if (!opened) return false;
     opened = false;
     root.hidden = true;
+    shown(false);
     code.setFinds([], -1);
     if (focus) code.input.focus({ preventScroll: true });
     return true;

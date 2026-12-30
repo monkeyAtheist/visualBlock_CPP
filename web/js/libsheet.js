@@ -161,7 +161,7 @@ export function renderEntrySheet(root, page, titleLine) {
   const ctx = { c, file: true };
   put(root,
     h('button', { type: 'button', class: 'link bib-back', 'data-key': 'bib-back', onclick: () => openEntry(null) }, icon('go-back', 12), lastPart(page.file)),
-    titleLine(entry.name, 'explorateur', 'Bibliothèques et outils'));
+    titleLine(entry.name, 'explorateur', 'les bibliothèques et les outils'));
   if (ready) setTimeout(handOver, 0);      // la fiche se range d'abord en sections
   if (entry.kind === 'converter') {
     renderConverter(root, page, entry);

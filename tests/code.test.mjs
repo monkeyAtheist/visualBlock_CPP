@@ -16,7 +16,7 @@ const { symbols, includes, enclosing, localAt, choose, commentAbove } = await im
 const { tokenize, mainBranch, significant, bracketPairs, textAt } = await import('../web/js/cpp.js');
 const { headersFor, headerNote } = await import('../web/js/headers.js');
 const { problems } = await import('../web/js/macrocheck.js');
-const { SKELETONS, skeletonFiles, classOf, identOf } = await import('../web/js/skeletons.js');
+const { SKELETONS, skeletonFiles, classOf, identOf, otherHalf } = await import('../web/js/skeletons.js');
 const lib = await import('../web/js/libcall.js');
 const { prepare, searchEntries, entryNamed, libraryNames } = await import('../web/js/libdata.js');
 const conv = await import('../web/js/converters.js');
@@ -329,6 +329,11 @@ int a() {
 
 {
   assert.deepEqual([classOf('ma-sonde'), classOf('Capteur'), identOf('3d-vue')], ['MaSonde', 'Capteur', '_3d_vue']);
+  // L'en-tête d'une source, la source d'un en-tête : du même nom, la plus proche ; un .inl passe après un .h.
+  const fichiers = ['main.cpp', 'sonde.h', 'usb/sonde.h', 'usb/sonde.inl', 'usb/sonde.cpp', 'src/sonde.c', 'inc/usb/trame.hpp', 'src/usb/trame.cpp', 'notes.txt'];
+  const moitie = (nom) => otherHalf(nom, fichiers);
+  assert.deepEqual(['usb/sonde.cpp', 'usb/sonde.h', 'sonde.h', 'src/sonde.c', 'src/usb/trame.cpp', 'inc/usb/trame.hpp', 'main.cpp', 'notes.txt'].map(moitie),
+    ['usb/sonde.h', 'usb/sonde.cpp', 'src/sonde.c', 'sonde.h', 'inc/usb/trame.hpp', 'src/usb/trame.cpp', '', '']);
   for (const { id, cpp } of SKELETONS) {
     for (const c of cpp ? ['cpp'] : ['cpp', 'c']) {
       for (const f of skeletonFiles(id, `sous/essai.${c}`)) {

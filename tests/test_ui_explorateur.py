@@ -4,13 +4,14 @@ du projet. Le calcul du texte seul : tests/test_code_textuel.py.
 
     python3 -m pytest tests/test_ui_explorateur.py
 """
+import json
 import os
 import re
 
 import pytest
 from playwright.sync_api import expect
 
-from harness import Server
+from harness import ROOT, Server
 from test_projet_textuel import pose
 from test_ui import browser  # noqa: F401
 from test_ui_projet_textuel import CAPTEUR, ouvre
@@ -255,8 +256,7 @@ def test_un_projet_en_c(page):
     """Un fichier .c n'a que le C, un en-tête d'un projet en C aussi ; rien de « std:: » n'y est proposé."""
     ouvre(page, "main.c", "EnC")
     noms = page.locator(".bib-tree > .sec > .sec-head .sec-name")
-    expect(noms.first).to_have_text("Ce projet")
-    assert noms.all_inner_texts() == ["Ce projet", "C", "DLL, en C"]
+    expect(noms).to_have_text(["Ce projet", "Extraits", "Convertisseurs", "C", "DLL, en C"])
     va(page, "    \n}", False)
     page.keyboard.press("End")
     page.keyboard.type("fope")
@@ -265,3 +265,28 @@ def test_un_projet_en_c(page):
     assert texte(page).startswith("#include <stdio.h>\n\nint main(void)\n{\n    fopen()")
     ouvre(page, "sonde.h", "EnC")
     expect(noms.last).to_have_text("DLL, en C")
+
+
+def test_l_aide(page):
+    """Le « ? » de la barre et celui de la fiche ouvrent le sujet de l'éditeur ; celui d'une fiche de bibliothèque, le sujet des
+    bibliothèques. Le nombre de fiches qu'il annonce est le vrai."""
+    aide = page.locator(".help-window")
+    sujet = aide.locator(".help-topic.active")
+    for ou in (".fp-bar", "#inspector .insp-title-line"):
+        page.locator(f"{ou} .help-q").click()
+        expect(sujet).to_have_attribute("data-topic", "editeurcode")
+        page.keyboard.press("Escape")
+        expect(aide).to_have_count(0)
+    page.locator("#palette-search").fill("strlen")
+    page.locator(".bib-row", has_text="strlen").first.click()
+    expect(page.locator("#inspector .insp-title")).to_contain_text("strlen")
+    page.locator("#inspector .insp-title-line .help-q").click()
+    expect(sujet).to_have_attribute("data-topic", "explorateur")
+    combien = lambda groupe: len(groupe.get("entries", [])) + sum(combien(g) for g in groupe.get("groups", []))
+    fiches = 0
+    for nom in ("c", "cpp", "qt"):
+        with open(os.path.join(ROOT, "web", "bib", nom + ".json"), encoding="utf-8") as f:
+            fiches += sum(combien(b) for b in json.load(f)["libraries"])
+    expect(aide.locator(".help-text").first).to_contain_text(f"{fiches // 1000} {fiches % 1000:03d} fiches")
+    aide.locator('.help-topic[data-topic="projettextuel"]').click()
+    expect(aide.locator(".help-title")).to_have_text("Projet C ou C++ textuel")

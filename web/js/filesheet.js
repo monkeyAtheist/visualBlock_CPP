@@ -44,7 +44,7 @@ function symbolRow(page, s) {
 
 export function renderFileSheet(root, page, titleLine) {
   if (renderEntrySheet(root, page, titleLine)) return;      // la fiche d'une bibliothèque, ouverte depuis l'explorateur
-  root.append(titleLine(lastPart(page.file), 'fichiers', 'Fichiers C/C++'));
+  root.append(titleLine(lastPart(page.file), 'editeurcode', 'l\'éditeur de code'));
   if (!page.loaded) return;
   const all = pageSymbols(page);
   const list = h('div', { class: 'sym-list' });

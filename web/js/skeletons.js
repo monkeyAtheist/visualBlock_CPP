@@ -11,6 +11,22 @@ export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastI
 export const isHeaderName = (path) => /\.(h|hh|hpp|hxx|inl|ipp|tpp|inc)$/i.test(path);
 export const isSourceName = (path) => /\.(c|cc|cpp|cxx)$/i.test(path);
 
+// L'autre moitié d'un module, parmi les fichiers names du projet : la source d'un en-tête, l'en-tête d'une source. Du même
+// nom, à l'extension près ; de plusieurs, la plus proche dans les dossiers. « » : il n'y en a pas.
+export function otherHalf(path, names) {
+  const wanted = isSourceName(path) ? isHeaderName : isHeaderName(path) ? isSourceName : () => false;
+  const stem = stemOf(path).toLowerCase();
+  const steps = folderOf(path).split('/');
+  const far = (name) => {
+    const other = folderOf(name).split('/');
+    let shared = 0;
+    while (shared < steps.length && shared < other.length && steps[shared] === other[shared]) shared++;
+    return steps.length + other.length - 2 * shared + (/\.(inl|ipp|tpp|inc)$/i.test(name) ? 0.5 : 0);
+  };
+  return names.filter((name) => wanted(name) && stemOf(name).toLowerCase() === stem)
+    .map((name) => ({ name, far: far(name) })).sort((a, b) => a.far - b.far || (a.name < b.name ? -1 : 1))[0]?.name || '';
+}
+
 // Un nom de fichier changé en identificateur : « ma-sonde.cpp » donne « ma_sonde » ; en nom de classe, « MaSonde ».
 export const identOf = (text) => text.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^(\d)/, '_$1') || 'module';
 export const classOf = (text) => (/^[A-Z][A-Za-z0-9]*$/.test(text) ? text
