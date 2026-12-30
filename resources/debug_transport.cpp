@@ -648,24 +648,58 @@ struct Session {
 
     // --- Les valeurs ---
 
-    // Où lire un fil d'un VI : dans l'appel que montre l'éditeur (level : son rang dans la pile du fil d'exécution t), sinon
-    // dans l'appel du fil arrêté, sinon dans le plus récent. À appeler sous mu.
-    bool locate(const std::string& vi, const Thread* t, int level, Unit*& unit, Values*& values)
+    // Ce que porte un fil d'un VI, lu dans l'appel que montre l'éditeur (level : son rang dans la pile du fil d'exécution t),
+    // sinon dans le plus profond des appels de ce VI où t se trouve, sinon dans le plus récent. À appeler sous mu.
+    std::string look(const std::string& vi, const std::string& wire, Thread* t, int level, bool& unknown)
     {
-        unit = nullptr;
-        values = nullptr;
-        if (paused && t && t->stopped) {
+        if (paused && t) {
+            const std::lock_guard<std::mutex> lock(t->mu);   // même s'il finit son bloc, il ne quitte pas l'appel qu'on lit
             const std::vector<Call> calls = callsOf(*t);
             for (std::size_t k = calls.size(); k-- > 0;) {
-                if (calls[k].frame->unit_.vi != vi || (level >= 0 && static_cast<std::size_t>(level) != k)) continue;
-                unit = &calls[k].frame->unit_;
-                values = calls[k].frame->values_;
-                return true;
+                const Frame& frame = *calls[k].frame;
+                if (frame.unit_.vi != vi || (level >= 0 && static_cast<std::size_t>(level) != k)) continue;
+                return valueJson(frame.unit_, frame.values_, wire, unknown);
             }
         }
+        Unit* unit = nullptr;
         for (Unit* u : units)
             if (u->vi == vi && (!unit || u->last.load() > unit->last.load())) unit = u;
-        return unit != nullptr;
+        if (unit) return valueJson(*unit, nullptr, wire, unknown);
+        unknown = false;          // ce VI n'a pas encore été appelé
+        return "{\"n\":0}";
+    }
+
+    // Les valeurs du dernier appel d'un VI, en cours ou fini. À appeler sous u.mu, comme ce qui suit.
+    static Values* lastCall(const Unit& u)
+    {
+        for (std::size_t k = u.active.size(); k-- > 0;)
+            if (!u.active[k]->over) return u.active[k];
+        return u.idle.empty() ? nullptr : u.idle.back();
+    }
+
+    // Celles qui ont la dernière valeur d'un fil, vue d'un appel ou d'un corps : les siennes, ou celles d'un corps qu'il a lancé
+    // et qui tourne encore ; sinon on cherche dans ce qui l'a lancé, et ce qu'on y trouve compte comme d'avant lui, fût-ce la
+    // valeur d'un tour voisin, plus récente. turn : le tour où elle y est passée.
+    static Values* holding(const Unit& u, Values* from, std::size_t k, std::uint64_t& turn)
+    {
+        std::uint64_t before = (std::numeric_limits<std::uint64_t>::max)();
+        for (const Values* own = from; own; own = own->over) {
+            Values* best = nullptr;
+            const auto consider = [&](Values* v) {
+                if (v->slots[k].passes.load(std::memory_order_acquire) == 0) return;
+                if (!best || v->slots[k].turn.load(std::memory_order_relaxed) > best->slots[k].turn.load(std::memory_order_relaxed)) best = v;
+            };
+            if (own == from) consider(from);
+            for (Values* v : u.active)
+                for (const Values* up = v; up; up = up->over)
+                    if (up == own) consider(v);
+            if (best) {
+                turn = (std::min)(best->slots[k].turn.load(std::memory_order_relaxed), before);
+                return best;
+            }
+            before = own->since - 1;
+        }
+        return nullptr;
     }
 
     // Une valeur, en JSON : {"n":passages,"turn":tour,"v":valeur}. Sans « v » : rien n'est encore passé là. unknown : ce VI
@@ -679,15 +713,16 @@ struct Session {
         const std::size_t k = static_cast<std::size_t>(found - u.wires.begin());
         const std::unique_lock<std::mutex> lock = patiently(u.mu);
         if (!lock.owns_lock()) return "{\"n\":0}";
-        if (!values) values = !u.active.empty() ? u.active.back() : u.idle.empty() ? nullptr : u.idle.back();
-        if (!values) return "{\"n\":0}";
-        const Slot& slot = values->slots[k];
+        if (!values) values = lastCall(u);
         std::uint64_t all = u.retired[k];
         for (const Values* v : u.active) all += v->slots[k].passes.load(std::memory_order_relaxed);
         for (const Values* v : u.idle) all += v->slots[k].passes.load(std::memory_order_relaxed);
         std::string out = "{\"n\":" + std::to_string(all);
-        if (slot.passes.load(std::memory_order_acquire) == 0) return out + "}";
-        out += ",\"turn\":" + std::to_string(slot.turn.load(std::memory_order_relaxed)) + ",\"v\":";
+        std::uint64_t turn = 0;
+        Values* const holder = holding(u, values, k, turn);
+        if (!holder) return out + "}";
+        const Slot& slot = holder->slots[k];
+        out += ",\"turn\":" + std::to_string(turn) + ",\"v\":";
         const char kind = slot.kind.load(std::memory_order_relaxed);
         if (kind != '*') {
             const std::uint64_t bits = slot.bits.load(std::memory_order_relaxed);
@@ -698,7 +733,7 @@ struct Session {
         }
         std::string bytes;
         {
-            const std::unique_lock<std::mutex> held = patiently(values->mu);
+            const std::unique_lock<std::mutex> held = patiently(holder->mu);
             if (held.owns_lock()) bytes = slot.bytes;
         }
         return out + Reader(bytes, kProbed).json() + "}";
@@ -774,8 +809,16 @@ struct Session {
         const Frame* root = t.top;
         while (root && root->up_) root = root->up_;
         if (root && root->parent_ && root->origin_ >= 0) {   // lancé par une structure : une tâche, une boucle parallèle
-            out += ",\"from\":";
-            quote(out, root->unit_.nodes[static_cast<std::size_t>(root->origin_)]);
+            Unit& u = root->unit_;
+            const std::string& structure = u.nodes[static_cast<std::size_t>(root->origin_)];
+            out += ",\"from\":{\"vi\":";
+            quote(out, u.vi);
+            out += ",\"node\":";
+            quote(out, structure);
+            bool unknown = false;
+            const std::string turn = valueJson(u, root->values_, structure + ":i", unknown);
+            if (!unknown) out += ",\"i\":" + turn;
+            out += '}';
         }
         out += ",\"calls\":[";
         bool first = true;
@@ -825,11 +868,8 @@ struct Session {
         out += ",\"probes\":[";
         bool first = true;
         for (const auto& p : probes) {
-            Unit* u = nullptr;
-            Values* v = nullptr;
-            bool unknown = true;
-            std::string value;
-            if (locate(p.first, current, -1, u, v)) value = valueJson(*u, v, p.second, unknown);
+            bool unknown = false;
+            const std::string value = look(p.first, p.second, current, -1, unknown);
             if (!first) out += ',';
             first = false;
             out += "{\"vi\":";
@@ -893,19 +933,16 @@ struct Session {
         const std::vector<std::string> f = fieldsOf(body);
         if (f.size() < 2) return "{\"ok\":false,\"error\":\"la demande ne dit ni quel VI, ni quel fil\"}";
         const std::lock_guard<std::mutex> lock(mu);
-        const Thread* t = current;
+        Thread* t = current;
         int level = -1;
         if (f.size() > 3 && !f[2].empty()) {
             t = nullptr;
-            for (const Thread* one : threads)
+            for (Thread* one : threads)
                 if (std::to_string(one->id) == f[2]) t = one;
             level = std::atoi(f[3].c_str());
         }
-        Unit* u = nullptr;
-        Values* v = nullptr;
-        if (!locate(f[0], t, level, u, v)) return "{\"ok\":true,\"got\":{\"n\":0}}";   // ce VI n'a pas encore été appelé
         bool unknown = false;
-        const std::string got = valueJson(*u, v, f[1], unknown);
+        const std::string got = look(f[0], f[1], t, level, unknown);
         if (unknown) return "{\"ok\":false,\"error\":\"le programme compilé n'a pas ce fil\"}";
         return "{\"ok\":true,\"got\":" + got + "}";
     }
@@ -1179,10 +1216,16 @@ void Frame::enter(Frame* parent, int node)
     if (parent) {
         parent_ = parent;
         origin_ = node;
-        values_ = parent->values_;
         call_ = parent->call_;
         base_ = nextSerial();
         node_.store(node, std::memory_order_relaxed);
+        values_ = new Values(unit_.wires.size());
+        values_->over = parent->values_;
+        values_->since = base_;
+        {
+            const std::lock_guard<std::mutex> lock(unit_.mu);
+            unit_.active.push_back(values_);
+        }
         // Le pas à pas suit ce que lance le fil qu'il conduit : on y « entre » par ce corps-ci.
         if (gSignal.load(std::memory_order_relaxed) != 0 && parent->thread_ != mine) {
             const std::lock_guard<std::mutex> lock(s.mu);
@@ -1203,6 +1246,7 @@ void Frame::enter(Frame* parent, int node)
             values_ = unit_.idle.back();
             unit_.idle.pop_back();
         }
+        values_->since = call_;
         unit_.active.push_back(values_);
     }
     turn_ = base_;
@@ -1231,15 +1275,20 @@ void Frame::leave()
         const std::lock_guard<std::mutex> lock(mine->mu);
         mine->top = up_;
     }
-    if (!parent_) {
+    {
         const std::lock_guard<std::mutex> lock(unit_.mu);
-        // L'appel qui finit est presque toujours le dernier commencé.
+        // Ce qui finit est presque toujours le dernier commencé.
         for (std::size_t k = unit_.active.size(); k-- > 0;) {
             if (unit_.active[k] != values_) continue;
             unit_.active.erase(unit_.active.begin() + static_cast<std::ptrdiff_t>(k));
             break;
         }
-        unit_.idle.push_back(values_);
+        if (parent_) {
+            hand();
+            delete values_;
+        } else {
+            unit_.idle.push_back(values_);
+        }
         if (unit_.idle.size() > kIdle) {
             Values* const oldest = unit_.idle.front();
             unit_.idle.erase(unit_.idle.begin());
@@ -1266,6 +1315,28 @@ void Frame::leave()
         }
     }
     delete mine;
+}
+
+// Un corps finit : ce qui l'a lancé reçoit ses valeurs, et garde celles du dernier tour, quel que soit l'ordre où ils finissent.
+// Sous le verrou du VI.
+void Frame::hand()
+{
+    Values& to = *parent_->values_;
+    const std::lock_guard<std::mutex> lock(to.mu);
+    for (std::size_t k = 0; k < unit_.wires.size(); ++k) {
+        Slot& from = values_->slots[k];
+        const std::uint64_t passes = from.passes.load(std::memory_order_relaxed);
+        if (passes == 0) continue;
+        Slot& slot = to.slots[k];
+        const std::uint64_t turn = from.turn.load(std::memory_order_relaxed);
+        if (slot.passes.load(std::memory_order_relaxed) == 0 || turn > slot.turn.load(std::memory_order_relaxed)) {
+            slot.bits.store(from.bits.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            slot.kind.store(from.kind.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            slot.bytes.swap(from.bytes);
+            slot.turn.store(turn, std::memory_order_relaxed);
+        }
+        slot.passes.fetch_add(passes, std::memory_order_release);
+    }
 }
 
 void Frame::halt(int node, int wire)

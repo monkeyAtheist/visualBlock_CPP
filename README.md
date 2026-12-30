@@ -2704,14 +2704,14 @@ Les boutons du pas à pas paraissent dans la barre d'outils pendant qu'un progra
 **L'onglet « Débogage »**, en bas, s'ouvre au premier arrêt :
 
 - **Sondes** : une ligne par sonde, dans l'ordre de leurs numéros. Un clic sur la valeur déplie un cluster, un tableau, un dictionnaire ; un clic sur le nom montre le fil sur son diagramme.
-- **Appels** : le VI où l'on est, puis ceux qui l'ont appelé. Un clic montre le diagramme de l'un d'eux, avec les valeurs qu'il avait à cet instant. Un programme à plusieurs tâches a une liste par tâche.
+- **Appels** : le VI où l'on est, puis ceux qui l'ont appelé. Un clic montre le diagramme de l'un d'eux, avec les valeurs qu'il avait à cet instant. Un programme à plusieurs tâches a une liste par tâche ; une boucle parallèle, une par tour en cours, nommée par son « i ».
 - **Points d'arrêt** : décoché, un point d'arrêt reste à sa place sans arrêter le programme ; la corbeille les retire tous.
 
 **Sans recompiler.** Un point d'arrêt, une sonde se posent et se retirent pendant que le programme se compile, tourne, ou attend. Le diagramme, lui, peut se modifier pendant un arrêt : le programme continue tel qu'il a été compilé, et vos changements comptent à la prochaine exécution.
 
 **Les valeurs restent quand le programme a fini**, jusqu'à la prochaine exécution : la souris sur un fil dit la dernière qui y est passée. Arrêté par « Arrêter », ou sa fenêtre fermée pendant une pause, un programme laisse celles de cet instant. Un fil où rien n'est passé le dit aussi — c'est souvent ce qu'on cherchait. Une valeur **pâle** vient d'un tour de boucle ou d'un appel d'avant : dans celui où l'on est arrêté, le fil n'a encore rien reçu. D'un grand tableau, la bulle dit la taille entière et montre le début ; une sonde dépliée en montre les mille premiers éléments.
 
-**Plusieurs tâches.** Un arrêt arrête tout le programme : chaque tâche s'arrête à son prochain bloc. Celle qui est au milieu d'une attente ou d'une lecture la finit d'abord ; l'onglet la dit « dans un bloc ». Le temps, lui, continue : un délai qui courait est dépassé quand on repart.
+**Plusieurs tâches.** Un arrêt arrête tout le programme : chaque tâche s'arrête à son prochain bloc. Celle qui est au milieu d'une attente ou d'une lecture la finit d'abord ; l'onglet la dit « dans un bloc ». Les valeurs, sous la souris et sous les sondes, sont celles de la tâche, ou du tour d'une boucle parallèle, que vous choisissez dans cet onglet. Le temps, lui, continue : un délai qui courait est dépassé quand on repart.
 
 **Une erreur que rien n'attrape** ouvre le VI sur le bloc d'où elle est partie, cerné de rouge, avec les valeurs de ses fils.
 

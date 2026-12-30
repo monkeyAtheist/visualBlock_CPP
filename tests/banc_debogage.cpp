@@ -275,11 +275,16 @@ static void Taches()
     b.join();
     fl_dbg.at(4);
     std::atomic<int> suivant{0};
+    std::atomic<bool> dernier{false};
     const auto tours = [&] {
         for (int i = suivant++; i < 6; i = suivant++) {
-            fl::dbg::Frame fl_dbg_n5(fl_dbg, 4); fl_dbg_n5.out(2, i); fl_dbg_n5.at(5);
-            fl_dbg_n5.out(3, i * i);
-            dors(1);
+            {
+                fl::dbg::Frame fl_dbg_n5(fl_dbg, 4); fl_dbg_n5.out(2, i); fl_dbg_n5.at(5);
+                while (i == 4 && !dernier) dors(1);   // l'avant-dernier tour finit après le dernier
+                fl_dbg_n5.out(3, std::to_string(i * i));
+                dors(1);
+            }
+            if (i == 5) dernier = true;
         }
     };
     std::thread autre(tours);

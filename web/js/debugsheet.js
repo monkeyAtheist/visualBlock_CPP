@@ -8,7 +8,7 @@ import { on, projectTypes } from './store.js';
 import { typeLabel, typeClass, splitType } from './types.js';
 import { toast } from './dialogs.js';
 import {
-  marksOf, breakAt, probeAt, toggleBreaks, toggleProbe, muteBreak, dropBreak, wireKey, wiresNamed, debugged, paused, underway, callOf, valueOf, isStale,
+  marksOf, breakAt, probeAt, toggleBreaks, toggleProbe, muteBreak, dropBreak, wireKey, wiresNamed, debugged, paused, underway, callOf, valueOf, staleNote,
 } from './debug.js';
 import { valueLine, valueRows, valueSize, hasParts } from './debugvalue.js';
 
@@ -166,7 +166,7 @@ function probeTag(doc, mark, rank) {
   const w = nw + (text ? textWidth(text, 'dbg-val') + 10 : 0);
   const x = Math.round(best.x - w / 2);
   const y = Math.round(best.y - 27);
-  return [s('g', { class: 'dbg-probe' + (got?.n && isStale(doc, mark.wire, got) ? ' stale' : ''), 'data-wire': mark.wire },
+  return [s('g', { class: 'dbg-probe' + (staleNote(doc, mark.wire, got) ? ' stale' : ''), 'data-wire': mark.wire },
     s('path', { class: 'needle', d: `M${best.x} ${y + 16}V${best.y - 3}` }),
     s('circle', { class: 'tip', cx: best.x, cy: best.y, r: 3 }),
     text ? s('rect', { class: 'back', x, y, width: w, height: 16, rx: 3 }) : null,
@@ -306,7 +306,7 @@ function fillTip(doc, id, key, got) {
   const parts = [h('div', { class: 'dbg-tip-head' }, h('b', {}, wireName(id)), h('span', { class: typeClass(type).split(' ')[0] }, typeLabel(type)))];
   if (got?.n && 'v' in got) {
     parts.push(valueBox(type, got.v, { fieldsOf: fieldsIn(doc.project), limit: 12 }));
-    parts.push(h('div', { class: 'dbg-tip-foot' }, [valueSize(type, got.v), isStale(doc, key, got) ? 'valeur du tour précédent' : '', passes(got.n)].filter(Boolean).join(' · ')));
+    parts.push(h('div', { class: 'dbg-tip-foot' }, [valueSize(type, got.v), staleNote(doc, key, got), passes(got.n)].filter(Boolean).join(' · ')));
   } else if (got) {
     parts.push(h('div', { class: 'dbg-tip-foot' }, underway() ? 'aucune valeur encore' : 'aucune valeur'));
   }

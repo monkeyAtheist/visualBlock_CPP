@@ -25,6 +25,7 @@ from test_debogage_transport import Programme
 from test_face_avant import projet
 from test_ihm import compteur
 from test_ihm_transport import Ihm
+from test_parallele import carres
 from test_structures import struct
 from test_time_errors import attempt, boom, frame, say
 from test_variables import const, rd, show, var, wr
@@ -78,8 +79,8 @@ def banc(root, nom="Banc"):
 
 
 def sans_fin(root, nom="SansFin", lent=20):
-    """Deux tâches qui tournent jusqu'à ce qu'on arrête le programme : l'une compte vite, l'autre lentement, un tour toutes
-    les « lent » millisecondes."""
+    """Deux tâches qui tournent jusqu'à ce qu'on arrête le programme : l'une, « Rapide », compte vite ; l'autre, sans nom,
+    fait un tour toutes les « lent » millisecondes."""
     def compte(nid, ms):
         return struct(nid, "while", 40, 30, 280, 120, frames=[([
             node(nid + "a", "num.inc", 80, 30), const(nid + "b", "i32", ms, 40, 80), node(nid + "c", "time.wait", 160, 70),
@@ -88,9 +89,9 @@ def sans_fin(root, nom="SansFin", lent=20):
             wire(nid + "1", (nid, "i"), (nid + "a", "x")), wire(nid + "2", (nid + "b", "out"), (nid + "c", "ms")), wire(nid + "3", (nid + "d", "out"), (nid, "stop")),
         ])])
 
-    def tache(nid, y, ms):
-        return struct(nid, "task", 100, y, 360, 190, frames=[frame([compte(nid + "w", ms)])])
-    return projet(root, {"Main": ([tache("n1", 40, 5), tache("n2", 280, lent)], [], [])}, nom=nom)
+    def tache(nid, y, ms, **props):
+        return struct(nid, "task", 100, y, 360, 190, frames=[frame([compte(nid + "w", ms)])], **props)
+    return projet(root, {"Main": ([tache("n1", 40, 5, name="Rapide"), tache("n2", 280, lent)], [], [])}, nom=nom)
 
 
 def des_tours(root, nom="Tours"):
@@ -132,6 +133,11 @@ def des_cadres(root, nom="Cadres"):
     ], [
         wire(1, ("n1", "out"), ("n2", "in")), wire(2, ("n3", "out"), ("n5", "sel")), wire(3, ("n4", "out"), ("n5", "t1")),
     ], [{**var("v1", "mesures", "i32[]"), "default": list(range(30))}, var("v2", "copie", "i32[]")])}, nom=nom)
+
+
+def des_carres(root, nom="Carres", **options):
+    """Une boucle parallèle : chaque tour attend un peu, puis rend le carré de son numéro, et s'il dépasse 3."""
+    return projet(root, {"Main": carres(**options)}, nom=nom)
 
 
 def une_attente(root, nom="Attente"):
@@ -264,6 +270,17 @@ def test_le_code_garde_ses_lignes(tmp_path):
     assert not trouve, "\n".join(trouve[:20])
 
 
+def test_une_expression_sur_deux_lignes(tmp_path):
+    """Un bloc du projet peut donner sa valeur sur deux lignes : le débogage ne la suit pas, et le code garde les siennes."""
+    d = projet(tmp_path, {"Main": ([node("n1", "perso.somme", 40, 60), show("n2", 240, 60)], [wire(1, ("n1", "out"), ("n2", "x"))], [])}, nom="Perso")
+    os.makedirs(os.path.join(d, "blocs"))
+    ecrit(os.path.join(d, "blocs", "perso.blocks.json"), {"blocks": [
+        {"id": "perso.somme", "name": "Somme", "category": "Perso", "inline": True, "expr": "(1 +\n        2)", "outputs": [{"id": "out", "name": "somme", "type": "i32"}]}]})
+    assert ecarts(d) == []
+    code, out = cli("run", d, "--debug")
+    assert code == 0 and program_output(out) == ["3"], out
+
+
 @pytest.mark.parametrize("faire", [banc, sans_fin, en_panne], ids=lambda f: f.__name__)
 def test_sans_avertissement(tmp_path, faire):
     """Le code de « Débogage » se compile sans un avertissement, par g++ et clang++, et derrière les macros de Windows ;
@@ -275,6 +292,22 @@ def test_sans_avertissement(tmp_path, faire):
     with open(os.path.join(gen, "vi_Main.cpp"), encoding="utf-8") as f:
         assert "dbg.at(" in f.read()
     strict(d, "-DFL_DEBUG", only={nom for nom in os.listdir(gen) if nom.startswith(("vi_", "main", "fl_types"))})
+
+
+@pytest.mark.parametrize("exemple", ["DemoSequence", "DemoParallele", "DemoTaches", "DemoGenerique", "DemoClasses"])
+def test_le_programme_fait_la_meme_chose(tmp_path, exemple):
+    """Compilé avec « Débogage », un exemple écrit les mêmes lignes : un cadre sous #if, une boucle parallèle, des tâches, un VI
+    générique, une classe. « DemoSequence » en a une de plus, celle qu'il n'écrit qu'avec « Débogage »."""
+    d = str(tmp_path / exemple)
+    shutil.copytree(os.path.join(ROOT, "examples", exemple), d, ignore=shutil.ignore_patterns("build"))
+    lignes = []
+    for options in ([], ["--debug"]):
+        code, out = cli("run", d, *options)
+        assert code == 0, out
+        lignes.append([ligne for ligne in program_output(out) if "(ms)" not in ligne])       # une durée change d'une fois à l'autre
+    if exemple == "DemoSequence":
+        lignes[1].remove("Relevé (V) : 5.1")
+    assert lignes[0] == lignes[1] and len(lignes[0]) >= 2
 
 
 def test_lance_a_la_main(tmp_path):
@@ -534,6 +567,39 @@ def test_poser_pendant_qu_il_demarre(outil):
     dbg.reperes([{"vi": "Main", "node": "n2wa"}])
     os.replace(cache, port)
     assert dbg.ou()[-1] == ("Main", "n2wa")                       # le dernier posé, et lui seul
+
+
+def test_le_meme_vi_dans_deux_taches(outil):
+    """Deux tâches sont dans le même VI, l'une arrêtée, l'autre encore dans son attente : chacune a sa valeur."""
+    deux_appels(outil.workspace)
+    dbg = Debogueur(outil, "DeuxAppels")
+    dbg.reperes([{"vi": "Patienter", "node": "n3"}])
+    dbg.lance()
+    st = dbg.attend("paused")
+    lus = {t["stopped"]: dbg.valeur("Patienter", "n1.out", thread=t["id"], level=1)["v"] for t in st["threads"] if "from" in t}
+    assert lus == {True: 300, False: 3000}
+
+
+def test_une_boucle_parallele(outil):
+    """Chaque tour d'une boucle parallèle a son fil d'exécution, l'un d'eux celui du programme : l'état les donne tous, et la
+    valeur d'un fil du diagramme y est celle de son tour."""
+    des_carres(outil.workspace, ms=300)
+    dbg = Debogueur(outil, "Carres")
+    dbg.reperes([{"vi": "Main", "node": "m1"}])
+    dbg.lance()
+    st = dbg.attend("paused")
+    while sum(t["stopped"] for t in st["threads"]) < 8:
+        st = dbg.attend("paused", 10)                     # les autres tours finissent leur attente
+    tours = [t for t in st["threads"] if t["stopped"]]
+    assert all([c["node"] for c in t["calls"]] == ["m1"] for t in tours)
+    lances = {t["id"]: t["from"] for t in tours if "from" in t}
+    assert [(f["vi"], f["node"]) for f in lances.values()] == [("Main", "f1")] * 7
+    lus = {t["id"]: dbg.valeur("Main", "f1:i", thread=t["id"], level=0)["v"] for t in tours}
+    assert sorted(lus.values()) == list(range(8))
+    assert {k: f["i"]["v"] for k, f in lances.items()} == {k: v for k, v in lus.items() if k in lances}
+    dbg.reperes()
+    assert dbg.fais("continue")["ok"]
+    assert dbg.attend("done")["vis"]["Main"]["s1.out"]["v"] == 140
 
 
 def test_une_erreur_que_rien_n_attrape(outil):

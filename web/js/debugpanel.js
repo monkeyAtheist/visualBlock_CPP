@@ -4,14 +4,15 @@
 
 import { h } from './util.js';
 import { heldIn } from './held.js';
-import { S, on, activeDoc, activeProject, shownProject } from './store.js';
+import { S, on, isDoc, activeDoc, activeProject, shownProject } from './store.js';
 import { typeLabel } from './types.js';
+import { taskName } from './structures.js';
 import { icon } from './icons.js';
 import { barButton } from './bar.js';
 import { addDockTab, openDockTab } from './dock.js';
 import { helpButton } from './help.js';
 import {
-  marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, startPaused, isStale, markThere,
+  marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, startPaused, staleNote, markThere,
   breakAt, probeAt, wireKey,
 } from './debug.js';
 import { breakSelection, probeSelection, probeGot, wireType, wireName, fieldsIn, valueBox, passes } from './debugsheet.js';
@@ -200,7 +201,7 @@ function probesPart(project, probes) {
       else opened.add(key);
       renderDebug();
     };
-    return h('div', { class: 'dbg-row probe' + (doc && there && isStale(doc, p.wire, got) ? ' stale' : ''), 'data-wire': p.wire },
+    return h('div', { class: 'dbg-row probe' + (doc && there && staleNote(doc, p.wire, got) ? ' stale' : ''), 'data-wire': p.wire },
       h('span', { class: 'dbg-rank' }, String(k + 1)),
       h('button', { class: 'dbg-go', title: `${name}${type === 'any' ? '' : ' : ' + typeLabel(type)} — le montrer sur son diagramme`, onclick: () => showPlace(p.vi, { wire: p.wire, select: true }, project) },
         h('b', {}, name), p.vi === here ? null : h('small', {}, viName(p.vi))),
@@ -215,6 +216,13 @@ function probesPart(project, probes) {
     rows.length ? rows : [h('p', { class: 'dbg-none' }, 'Clic droit sur un fil : « Poser une sonde ».')]);
 }
 
+// Ce qui a lancé un fil d'exécution : « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition » si elle a un nom.
+function threadName(project, from) {
+  if (from?.i?.n) return `Tour i = ${from.i.v}`;
+  const name = from && taskName(S.tabs.find((d) => isDoc(d) && d.project === project && d.name === from.vi)?.node(from.node));
+  return name && `Tâche ${name}`;
+}
+
 function callsPart(run) {
   const body = [];
   const said = !run || run.state === 'done' ? null : run.state === 'starting' ? 'Compilation…' : run.state === 'paused' ? null
@@ -222,7 +230,7 @@ function callsPart(run) {
   if (run?.state === 'paused') {
     const several = run.threads.length > 1;
     run.threads.forEach((t, k) => {
-      if (several) body.push(h('div', { class: 'dbg-thread' }, k ? `Tâche ${k}` : 'Principal', t.stopped ? '' : h('small', {}, 'dans un bloc')));
+      if (several) body.push(h('div', { class: 'dbg-thread' }, k ? threadName(run.project, t.from) || `Tâche ${k}` : 'Principal', t.stopped ? '' : h('small', {}, 'dans un bloc')));
       for (let level = t.calls.length - 1; level >= 0; level--) {
         const call = t.calls[level];
         const chosen = run.at?.thread === t.id && run.at.level === level;

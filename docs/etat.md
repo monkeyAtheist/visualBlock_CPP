@@ -2402,7 +2402,7 @@ Le programme compilé avec « Débogage » fait tout cela lui-même (`resources/
 rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'est différente.
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
-(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 92 essais) ; les 57 exemples et leurs VI
+(`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 102 essais) ; les 57 exemples et leurs VI
 exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
 programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. Près de cent
 cinquante fautes posées exprès dans le code neuf, une à la fois : les essais les voient toutes, dont une trentaine depuis

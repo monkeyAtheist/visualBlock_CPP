@@ -13,7 +13,7 @@ import re
 
 from playwright.sync_api import expect
 
-from test_debogage import banc, des_cadres, des_tours, deux_appels, en_panne, sans_fin, une_attente
+from test_debogage import banc, des_cadres, des_carres, des_tours, deux_appels, en_panne, sans_fin, une_attente
 from test_ui import app, box_of, browser, open_vi, unfold  # noqa: F401
 from test_ui_face_avant import face
 from test_ui_structures import save
@@ -294,7 +294,7 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
     arrete(page, "F8")
     bulle = survole(page, "w13")
     expect(bulle.locator(".dbg-value")).to_have_text("2")
-    expect(bulle.locator(".dbg-tip-foot")).to_have_text("valeur du tour précédent · 2 passages")
+    expect(bulle.locator(".dbg-tip-foot")).to_have_text("valeur d'un tour précédent · 2 passages")
     expect(survole(page, "w14").locator(".dbg-tip-foot")).to_have_text("3 passages")
     page.mouse.move(3, 3)
     menu_du_fil(page, "w13", "Poser une sonde")                     # une sonde le montre aussi : sa valeur est grisée
@@ -323,9 +323,22 @@ def test_une_valeur_d_avant(app):  # noqa: F811
     arrete(page, "F8")                                              # au tour suivant, avant la condition et la boucle
     assert ici(page) == [["now", "n3"]]
     assert [survole(page, fil).locator(".dbg-tip-foot").text_content() for fil in ("w20", "w30")] == [
-        "valeur du tour précédent · 1 passage", "valeur du tour précédent · 2 passages"]
+        "valeur d'un tour précédent · 1 passage", "valeur d'un tour précédent · 2 passages"]
     page.locator("#btn-stop").click()
     fini(page)
+
+
+def test_une_valeur_d_un_appel_d_avant(app):  # noqa: F811
+    """Au second appel d'un sous-VI, un fil où rien n'est encore passé montre la valeur du premier, et la bulle le dit."""
+    srv, page = app
+    ouvre(srv, page, vi="Doubler")
+    menu_du_bloc(page, "n2", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    expect(survole(page, "w3").locator(".dbg-tip-foot")).to_have_text("aucune valeur encore")
+    arrete(page, "F8")
+    bulle = survole(page, "w3")
+    expect(bulle.locator(".dbg-value")).to_have_text("0")
+    expect(bulle.locator(".dbg-tip-foot")).to_have_text("valeur d'un appel précédent · 1 passage")
 
 
 def test_la_bulle_s_efface(app):  # noqa: F811
@@ -612,7 +625,9 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     expect(page.locator("#dbg-over")).to_be_disabled()
     arrete(page, lambda: menu_du_bloc(page, "n2wa", "Poser un point d'arrêt"))
     expect(page.locator(".dbg-at.now")).to_have_attribute("data-node", "n2wa")
-    assert page.locator("#pane-debug .dbg-thread").evaluate_all("(els) => els.map((e) => e.firstChild.textContent)") == ["Principal", "Tâche 1", "Tâche 2"]
+    noms = page.locator("#pane-debug .dbg-thread").evaluate_all("(els) => els.map((e) => e.firstChild.textContent)")
+    rapide = noms.index("Tâche Rapide")                            # avant ou après l'autre : elles partent ensemble
+    assert noms[0] == "Principal" and noms[3 - rapide] == f"Tâche {3 - rapide}" and len(noms) == 3
     expect(page.locator(".dbg-at.other")).to_have_count(2)         # l'autre tâche, et le principal, qui les attend
     menu_du_bloc(page, "n2wa", "Retirer le point d'arrêt")
     page.keyboard.press("F8")
@@ -621,7 +636,7 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     arrete(page, page.locator("#dbg-pause").click)
     assert len(ici(page)) == 3
     # Un pas est celui de la tâche que l'on regarde.
-    for rang, tache in ((1, "n1w"), (2, "n2w"), (1, "n1w")):
+    for rang, tache in ((rapide, "n1w"), (3 - rapide, "n2w"), (rapide, "n1w")):
         page.locator("#pane-debug .dbg-row.call").nth(rang).click()
         arrete(page, "F10")
         expect(page.locator(".dbg-at.now")).to_have_attribute("data-node", re.compile(f"^{tache}"))
@@ -630,6 +645,46 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     fini(page)
     expect(page.locator(".dbg-at")).to_have_count(0)
     expect(survole(page, "wn1w1").locator(".dbg-value")).to_have_text(re.compile(r"^\d+$"))       # la dernière valeur reste
+
+
+def test_une_boucle_parallele(app):  # noqa: F811
+    """Deux tours d'une boucle parallèle à la fois. L'onglet nomme par son « i » celui qu'un autre fil d'exécution déroule ;
+    l'appel qu'on y choisit montre ses valeurs, sous la souris et sous la sonde. Un fil où il n'a encore rien passé montre
+    celle d'un autre tour, en pâle. Au bout restent les valeurs du dernier."""
+    srv, page = app
+    ouvre(srv, page, lambda racine: des_carres(racine, workers=2, n=4, ms=50))
+    page.locator("#chk-debug").check()
+    menu_du_fil(page, "w13", "Poser une sonde")           # « i »
+    menu_du_fil(page, "w15", "Poser une sonde")           # ce que rend le bloc du point d'arrêt
+    menu_du_bloc(page, "p1", "Poser un point d'arrêt")
+    lignes, noms = page.locator("#pane-debug .dbg-row.call"), page.locator("#pane-debug .dbg-thread")
+    i, grand = (page.locator(f'.dbg-probe[data-wire="{fil}"]') for fil in ("f1:i", "p1.out"))
+    arrete(page, "F5")
+    expect(noms).to_have_text(["Principal", re.compile("^Tour i = [01]$")])         # sans « dans un bloc » : les deux attendent
+    expect(grand.locator(".dbg-val")).to_have_count(0)
+    autre = int(noms.nth(1).text_content()[-1])
+    for ligne, tour in ((0, 1 - autre), (1, autre), (0, 1 - autre)):
+        lignes.nth(ligne).click()
+        expect(i.locator(".dbg-val")).to_have_text(str(tour))
+        expect(survole(page, "w13").locator(".dbg-value")).to_have_text(str(tour))
+    arrete(page, "F5")
+    arrete(page, "F5")                                    # le troisième tour arrivé là : l'un des deux premiers a fini
+    expect(noms.locator("small")).to_have_count(0)
+    vus = []
+    for k in range(2):
+        lignes.nth(k).click()
+        expect(lignes.nth(k)).to_have_attribute("aria-current", "true")
+        expect(survole(page, "w15").locator(".dbg-tip-foot")).to_contain_text("valeur d'un autre tour")
+        expect(grand).to_have_class("dbg-probe stale")
+        expect(i).to_have_class("dbg-probe")
+        vus.append(survole(page, "w13").locator(".dbg-value").text_content())
+        expect(i.locator(".dbg-val")).to_have_text(vus[-1])
+    assert noms.nth(1).text_content() == f"Tour i = {vus[1]}" and vus[0] != vus[1], vus
+    menu_du_bloc(page, "p1", "Retirer le point d'arrêt")
+    page.keyboard.press("F5")
+    fini(page)
+    expect(i.locator(".dbg-val")).to_have_text("3")
+    expect(survole(page, "w12").locator(".dbg-value")).to_have_text("9")
 
 
 def test_une_pause_pendant_un_bloc_qui_dure(app):  # noqa: F811
@@ -679,15 +734,16 @@ def test_une_tache_finit_son_bloc(app):  # noqa: F811
 
 
 def test_le_meme_vi_dans_deux_taches(app):  # noqa: F811
-    """Deux tâches sont dans le même VI : la valeur d'un fil est celle de l'appel que l'on regarde. À la fin, un fil d'un VI que
-    personne n'a appelé n'a aucune valeur."""
+    """Deux tâches sont dans le même VI, l'une arrêtée, l'autre encore dans un bloc qui dure : la valeur d'un fil est celle de
+    l'appel que l'on regarde. À la fin, un fil d'un VI que personne n'a appelé n'a aucune valeur."""
     srv, page = app
     ouvre(srv, page, deux_appels, vi="Patienter")
     menu_du_bloc(page, "n3", "Poser un point d'arrêt")
     arrete(page, "F5")
     assert ici(page) == [["other", "n2"], ["now", "n3"]]
     appels = page.locator("#pane-debug .dbg-row.call").filter(has=page.locator("b", has_text="Patienter"))
-    for rang, ms in ((0, "3000"), (1, "300"), (0, "3000")):
+    arretee = [a.get_attribute("aria-current") for a in appels.all()].index("true")
+    for rang, ms in ((1 - arretee, "3000"), (arretee, "300"), (1 - arretee, "3000")):
         appels.nth(rang).click()
         expect(survole(page, "w2").locator(".dbg-value")).to_have_text(ms)
     arrete(page, "F8")
@@ -707,12 +763,12 @@ def test_la_valeur_en_direct(app):  # noqa: F811
     page.keyboard.press("F5")
     expect(page.locator(LIBELLE)).to_have_text("Exécution…", timeout=60000)
     bulle = survole(page, "wn1w1")
-    change = """(sel) => new Promise((ok) => { const vu = new Set(); const t = setInterval(() => {
-        const e = document.querySelector(sel); if (e) vu.add(e.textContent); if (vu.size >= 4) { clearInterval(t); ok([...vu].map(Number)); } }, 20); })"""
-    valeurs = page.evaluate(change, ".dbg-tip .dbg-value")
-    assert valeurs == sorted(valeurs)
-    valeurs = page.evaluate(change, '.dbg-probe[data-wire="n1w:i"] .dbg-val')
-    assert valeurs == sorted(valeurs)
+    # Quatre valeurs différentes, relues pendant dix secondes au plus.
+    change = """(sel) => new Promise((ok) => { const vu = new Set(), fin = performance.now() + 10000; const t = setInterval(() => {
+        const e = document.querySelector(sel); if (e) vu.add(e.textContent); if (vu.size >= 4 || performance.now() > fin) { clearInterval(t); ok([...vu].map(Number)); } }, 20); })"""
+    for ou in (".dbg-tip .dbg-value", '.dbg-probe[data-wire="n1w:i"] .dbg-val'):
+        valeurs = page.evaluate(change, ou)
+        assert len(valeurs) == 4 and valeurs == sorted(valeurs), (ou, valeurs)
     expect(page.locator(LIBELLE)).to_have_text("Exécution…")
     expect(bulle).to_be_visible()
     page.locator("#btn-stop").click()

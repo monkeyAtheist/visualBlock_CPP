@@ -8,7 +8,7 @@
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { S, on, emit, isDoc, build, openVi, showFace, saveSettings, activeProject, projectInfo, reportError } from './store.js';
-import { isLoop } from './structures.js';
+import { isParallel } from './structures.js';
 
 // --- Les points d'arrêt et les sondes ------------------------------------------------------------
 
@@ -165,7 +165,8 @@ on('state', () => {
 //   project   son projet
 //   state     'starting' (il se compile), 'running', 'pausing', 'paused', 'done'
 //   why       pourquoi il attend : 'break', 'pause', 'step'
-//   threads   [{ id, stopped, from, calls: [{ vi, node, wire, turns }] }], quand il attend
+//   threads   [{ id, stopped, from, calls: [{ vi, node, wire, turns }] }], quand il attend ; from : { vi, node, i }, la
+//             structure qui l'a lancé, et le « i » de son tour quand c'est une boucle
 //   at        { thread, level } : l'appel que l'éditeur montre, dans l'un d'eux
 //   probes    [{ vi, wire, got }] ; error, { vi, node } : le bloc d'où part une erreur que rien n'a rattrapée
 //   vis       quand il a fini : { vi: { fil: got } }, les dernières valeurs de ses fils
@@ -232,7 +233,8 @@ function take(st) {
     next.at = kept ? before.at : thread ? { thread: thread.id, level: thread.calls.length - 1 } : null;
     run = next;
     emit('debug');
-    if (!known) showCall(true);
+    if (kept) readProbes();
+    if (!known) showCall();
     return;
   }
   // Un pas dure souvent moins d'un clin d'œil : ce qu'on montre ne s'éteint que si le programme n'est pas déjà arrêté plus loin.
@@ -269,7 +271,17 @@ export function chooseCall(thread, level) {
   if (!threadOf(run, thread)) return;
   run = { ...run, at: { thread, level } };
   emit('debug');
+  readProbes();
   showCall();
+}
+
+// L'état donne les sondes vues du fil d'exécution arrêté ; on les montre vues de l'appel choisi, comme la valeur au survol.
+async function readProbes() {
+  const { at, project, probes } = run;
+  const seen = await Promise.all(probes.map((p) => valueOf(project, p.vi, p.wire).catch(() => null)));
+  if (run?.at !== at || run.probes !== probes) return;
+  run = { ...run, probes: probes.map((p, k) => ({ ...p, got: seen[k] || p.got })) };
+  emit('debug');
 }
 
 function showCall() {
@@ -320,13 +332,16 @@ export async function valueOf(project, vi, wire) {
   return res.ok ? res.got : null;
 }
 
-// Une valeur d'avant : le programme attend dans un tour d'une boucle, ou un appel, où ce fil n'a encore rien reçu.
-export function isStale(doc, wire, got) {
+// Ce qui se dit d'une valeur d'avant : le programme attend dans un tour d'une boucle, une tâche ou un appel où ce fil n'a encore
+// rien reçu. Vide : elle est d'ici.
+export function staleNote(doc, wire, got) {
   const at = callOf(doc.project, doc.name);
-  if (!at?.call.turns || !got?.n) return false;
-  // Le tour en cours, dans la plus intérieure des boucles qui entourent le fil et que l'appel est en train de parcourir.
+  if (!at?.call.turns || !got?.n) return '';
+  // Le tour en cours, dans la plus intérieure des boucles ou des tâches qui entourent le fil et où l'appel se trouve.
   let scope = wiresNamed(doc, wire)[0]?.owner;
-  while (scope && !(isLoop(scope) && scope.id in at.call.turns)) scope = doc.entry(scope.id)?.owner;
+  while (scope && !(scope.id in at.call.turns)) scope = doc.entry(scope.id)?.owner;
   const now = at.call.turns[scope?.id || ''];
-  return now !== undefined && got.turn < now;
+  if (now === undefined || got.turn >= now) return '';
+  if (got.turn < at.call.turns['']) return 'valeur d\'un appel précédent';
+  return isParallel(scope) ? 'valeur d\'un autre tour' : 'valeur d\'un tour précédent';
 }

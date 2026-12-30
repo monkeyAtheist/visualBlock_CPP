@@ -447,10 +447,11 @@ def test_chaque_sorte_de_valeur(lance):
 
 def test_une_sonde(lance):
     """Une sonde suit le programme qui tourne : l'état revient dès que sa valeur a changé, pas à chaque passage."""
-    p = lance("boucle", 1500, marques=[("P", "Boucle", "n2.out"), ("P", "Boucle", "n3.out"), ("P", "Ailleurs", "n1.out"), ("P", "Boucle", "n2.out")])
+    p = lance("boucle", 1500, marques=[("P", "Boucle", "n2.out"), ("P", "Boucle", "n3.out"), ("P", "Ailleurs", "n1.out"), ("P", "Boucle", "n2.out"), ("P", "Boucle", "n8.out")])
     st = p.etat("")
-    assert [(s["vi"], s["wire"]) for s in st["probes"]] == [("Boucle", "n2.out"), ("Boucle", "n3.out"), ("Ailleurs", "n1.out")]
-    assert "got" not in st["probes"][2], "ce VI n'a pas ce fil, ou n'a pas tourné"
+    assert [(s["vi"], s["wire"]) for s in st["probes"]] == [("Boucle", "n2.out"), ("Boucle", "n3.out"), ("Ailleurs", "n1.out"), ("Boucle", "n8.out")]
+    assert st["probes"][2]["got"] == {"n": 0}, "ce VI n'a pas tourné"
+    assert "got" not in st["probes"][3], "ce VI n'a pas ce fil"
     vus = []
     debut = time.time()
     while time.time() - debut < 1:
@@ -523,18 +524,18 @@ def test_tous_s_arretent(lance):
     st = p.attend()
     assert p.ou(st) == [("Tâches", "n2")]
     tache = next(t for t in st["threads"] if t["id"] == st["thread"])
-    assert tache["from"] == "n1"
+    assert tache["from"] == {"vi": "Tâches", "node": "n1"}
     limite = time.time() + 10
     while time.time() < limite:   # l'autre tâche s'arrête à son tour ; le premier fil, lui, attend leur fin dans son bloc
         st = p.etat("")
-        autre = [t for t in st["threads"] if t.get("from") == "n3"]
+        autre = [t for t in st["threads"] if t.get("from", {}).get("node") == "n3"]
         if autre and autre[0]["stopped"]:
             break
         time.sleep(0.01)
     assert autre and autre[0]["stopped"], st
     premier = p.valeur("Tâches", "n4.out")["got"]
     time.sleep(0.05)
-    assert p.valeur("Tâches", "n4.out")["got"] == premier
+    assert p.valeur("Tâches", "n4.out")["got"] == premier and premier["v"] % 100 == 0        # d'une tâche, on lit aussi les autres
     p.marque([])
     p.fais("continue")
     assert p.fin()[0] == 0
@@ -595,16 +596,29 @@ def test_la_pile_d_une_tache(lance):
 
 
 def test_boucle_parallele(lance):
-    """Les tours d'une boucle parallèle, pas à pas : chaque pas mène au tour suivant, puis après la boucle."""
-    p = lance("taches", marques=[("B", "Tâches", "n6")])
-    vus = set()
+    """Chaque tour d'une boucle parallèle a ses valeurs : arrêté dans l'un d'eux, on lit les siennes. Un fil où il n'a encore
+    rien passé montre celle d'un tour voisin, comme d'avant lui. Après la boucle restent celles du dernier tour, même s'il a
+    fini le premier."""
+    p = lance("taches", marques=[("B", "Tâches", "n6"), ("B", "Tâches", "n7")])
+    vus = []
     for _ in range(6):
         st = p.attend()
         fil = next(t for t in st["threads"] if t["id"] == st["thread"])
-        assert fil["calls"][-1]["node"] == "n6" and "n5" in fil["calls"][-1]["turns"]
-        vus.add(p.valeur("Tâches", "n5:i")["got"]["v"])
+        appel = fil["calls"][-1]
+        assert appel["node"] == "n6" and "n5" in appel["turns"]
+        i = p.valeur("Tâches", "n5:i")["got"]
+        assert i["turn"] >= appel["turns"]["n5"]
+        if "from" in fil:                         # l'autre fil d'exécution ; le premier déroule lui aussi des tours
+            assert fil["from"] == {"vi": "Tâches", "node": "n5", "i": i}
+        carre = p.valeur("Tâches", "n6.out")["got"]
+        assert carre["n"] < 6 and carre.get("turn", 0) < appel["turns"]["n5"], (carre, appel)
+        vus.append(i["v"])
         p.fais("continue")
-    assert len(vus) >= 4, vus     # les deux fils partagent les valeurs de l'appel : celle qu'on lit peut être de l'autre
+    assert sorted(vus) == list(range(6))
+    assert p.ou() == [("Tâches", "n7")]
+    assert [(p.valeur("Tâches", fil)["got"]["v"], p.valeur("Tâches", fil)["got"]["n"]) for fil in ("n5:i", "n6.out")] == [(5, 6), ("25", 6)]
+    assert p.valeur("Tâches", "n2.out")["got"]["v"] == 3 and p.valeur("Tâches", "n2.out")["got"]["n"] == 4       # d'une tâche finie
+    p.fais("continue")
     assert p.fin()[0] == 0
 
 
@@ -615,7 +629,7 @@ def test_conduire_un_autre_fil(lance):
     limite = time.time() + 10
     autre = None
     while time.time() < limite and not autre:
-        autre = next((t for t in p.etat("")["threads"] if t.get("from") == "n3" and t["stopped"]), None)
+        autre = next((t for t in p.etat("")["threads"] if t.get("from", {}).get("node") == "n3" and t["stopped"]), None)
         time.sleep(0.005)
     assert autre
     p.marque([])

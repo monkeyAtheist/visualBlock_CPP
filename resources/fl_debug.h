@@ -288,6 +288,8 @@ struct Slot {
 };
 
 // Les valeurs d'un appel d'un VI. Après l'appel elles restent, pour qui les lit à la fin ; l'appel suivant les reprend.
+// Ce que l'appel lance dans un autre fil d'exécution (une tâche, un tour d'une boucle parallèle) a les siennes : elles
+// passent, à la fin, à ce qui l'a lancé.
 struct Values {
     explicit Values(std::size_t wires) : slots(new Slot[wires]) {}
     ~Values() { delete[] slots; }
@@ -295,6 +297,8 @@ struct Values {
     Values& operator=(const Values&) = delete;
     std::mutex mu;
     Slot* const slots;
+    const Values* over = nullptr;   // celles de ce qui l'a lancé ; nul : un appel
+    std::uint64_t since = 0;        // le numéro de l'appel, ou de ce corps
 };
 
 // Un VI compilé : ses blocs, ses fils — chacun désigné par ce qui le remplit, « n1.out », ou « n5:i » pour ce qu'une
@@ -308,7 +312,7 @@ struct Unit {
     std::atomic<std::uint8_t>* taps = nullptr;    // un par fil : kStop, kProbe
     std::atomic<std::uint64_t> last{0};           // le numéro de son dernier appel
     std::mutex mu;                                // ce qui suit
-    std::vector<Values*> active;                  // les valeurs des appels en cours, le plus récent à la fin
+    std::vector<Values*> active;                  // les valeurs des appels et des corps en cours, le plus récent à la fin
     std::vector<Values*> idle;                    // celles des appels finis, le dernier à la fin
     std::vector<std::uint64_t> retired;           // les passages comptés par des valeurs qu'on n'a pas gardées
 };
@@ -348,8 +352,7 @@ inline std::uint64_t nextSerial() { return gSerial.fetch_add(1, std::memory_orde
 
 class Turn;
 
-// Un appel d'un VI, ou, dans ce VI, le corps qu'un autre fil d'exécution déroule (une tâche, un tour d'une boucle parallèle) :
-// il a alors les valeurs de l'appel qui l'a lancé.
+// Un appel d'un VI, ou, dans ce VI, le corps qu'un autre fil d'exécution déroule (une tâche, un tour d'une boucle parallèle).
 class Frame {
 public:
     explicit Frame(Unit& of) : unit_(of)
@@ -423,6 +426,7 @@ private:
     }
     void enter(Frame* parent, int node);
     void leave();
+    void hand();
     void halt(int node, int wire);
 
     Unit& unit_;

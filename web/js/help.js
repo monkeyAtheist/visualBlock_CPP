@@ -802,7 +802,7 @@ const TOPICS = [
       ['F11, Maj+F11', 'entre dans le sous-VI ou la structure ; en sort'],
       ['Le bloc entouré, avec une flèche', 'celui où le programme attend. En pointillé : un bloc d\'un VI appelant, ou d\'une autre tâche. En rouge : celui d\'où part une erreur que rien n\'attrape'],
       ['Une valeur pâle', 'celle d\'un tour de boucle ou d\'un appel précédent : le fil n\'a encore rien reçu dans celui-ci'],
-      ['Onglet « Débogage »', 'les sondes, dont un clic déplie un cluster ou un tableau ; les appels en cours, tâche par tâche : un clic montre le diagramme de chacun ; les points d\'arrêt : décoché, l\'un d\'eux reste sans arrêter le programme'],
+      ['Onglet « Débogage »', 'les sondes, dont un clic déplie un cluster ou un tableau ; les appels en cours, tâche par tâche : un clic montre le diagramme de chacun, avec ses valeurs ; les points d\'arrêt : décoché, l\'un d\'eux reste sans arrêter le programme'],
       ['Un grand tableau, un long texte', 'dit sa taille et montre son début'],
       ['Un nœud de code C++', 's\'exécute d\'un bloc ; ses sorties se lisent sur leurs fils'],
       ['La version à donner', 'se compile sans « Débogage » : plus rapide, elle n\'a rien de tout cela'],

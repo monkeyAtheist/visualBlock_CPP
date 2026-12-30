@@ -70,7 +70,9 @@ Ces numéros sont propres à ce document.
    taille entière. Un tableau modifié ensuite sur place garde ici la valeur qu'il avait dans ce fil. Un grand tableau qui
    passe à chaque tour ne ralentit pas le programme au-delà de cette copie.
 10. **Une valeur d'avant se dit.** Arrêté dans un tour d'une boucle, un fil qui n'a encore rien reçu dans ce tour montre celle
-    du tour précédent, en pâle, et la bulle le dit.
+    d'un tour précédent, en pâle, et la bulle le dit ; de même pour l'appel précédent d'un sous-VI. **Chaque tour d'une boucle
+    parallèle, chaque tâche a ses valeurs** : on lit celles de ce qu'on a choisi dans l'onglet, sous la souris comme sous une
+    sonde. Après la boucle restent celles du dernier tour.
 11. **Les points d'arrêt sont à la personne, pas au projet.** Ils sont dans `build/debug/reperes.json`, que git ne suit pas ;
     un VI renommé garde les siens, un bloc supprimé perd les siens quand le VI s'enregistre (jusque-là, annuler les rend).
     Posé pendant que le programme se compile, ou juste avant F5, un point d'arrêt vaut pour ce programme-là.
@@ -131,9 +133,9 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
   lire, plusieurs tâches, quatre fils sous TSan ;
 - le code généré : les 57 exemples et chacun de leurs VI exécuté seul gardent leurs lignes, et se compilent sans
   avertissement ; les suites du cœur rejouées avec tous leurs programmes mis en débogage se comportent de même ;
-- l'outil : `tests/test_debogage.py`, 25 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
+- l'outil : `tests/test_debogage.py`, 33 essais, par les demandes que fait l'éditeur ; un VI seul, un programme à fenêtre, une
   DLL et une bibliothèque statique chargées par un programme en C ;
-- l'éditeur : `tests/test_ui_debogage.py`, 30 essais ; les deux thèmes, regardés ;
+- l'éditeur : `tests/test_ui_debogage.py`, 32 essais ; les deux thèmes, regardés ;
 - une fenêtre de bureau (SDL3), sur un écran virtuel, par un script à part : elle répond pendant l'arrêt, et fermée alors, les
   valeurs restent ;
 - les touches, de même, dans une vraie fenêtre de Chromium en mode application : F11 entre dans le bloc, la fenêtre ne passe
