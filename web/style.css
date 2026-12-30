@@ -1645,21 +1645,28 @@ ul.cf-problems.cf-float {
    Propriétés
    ---------------------------------------------------------------------------------------------- */
 
-#inspector { padding: 10px 12px 20px; }
-.insp-title { margin: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-/* Le titre de la fiche et son « ? » (0.44) ; le nom d'un champ dont l'indication se lit au survol ; une description repliée. */
+#inspector { padding: 9px 0 20px; }
+#inspector > * { margin-right: 12px; margin-left: 12px; }
+.insp-title { margin: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+/* Le titre de la fiche et son « ? » (0.44) ; une description repliée. */
 .insp-title-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .insp-title-line .help-q { margin-top: 1px; }
 .insp-sub-line { display: flex; align-items: center; gap: 6px; }
-.insp-label.has-tip { text-decoration: underline dotted var(--slate-2); text-underline-offset: 3px; cursor: help; }
 .insp-more { margin-left: 2px; font-weight: 600; font-size: 12px; }
 .insp-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.insp-kind { margin: 1px 0 10px; color: var(--slate); font-size: 12px; }
-.insp-text { margin: 8px 0; color: var(--ink-2); font-size: 12.5px; }
+.insp-kind { margin-top: 1px; margin-bottom: 8px; color: var(--slate); font-size: 12px; }
+.insp-text { margin-top: 8px; margin-bottom: 8px; color: var(--ink-2); font-size: 12.5px; }
 .insp-empty { color: var(--slate); padding-top: 4px; }
-.insp-field { display: block; margin: 10px 0; }
-.insp-label { display: block; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
-.insp-hint { display: block; margin-top: 3px; color: var(--slate); font-size: 11.5px; line-height: 1.3; }
+/* Un réglage : son nom à gauche, sa commande à droite. Le « ? » de son nom ne se montre qu'à l'approche : une colonne de
+   « ? » se lirait avant les réglages. Ce qui demande de la place prend la largeur, son nom au-dessus (broad). */
+.insp-field { display: grid; grid-template-columns: minmax(0, 41%) minmax(0, 1fr); gap: 3px 8px; align-items: center; margin-top: 4px; margin-bottom: 4px; }
+.insp-field.broad { grid-template-columns: minmax(0, 1fr); }
+.insp-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.insp-label { min-width: 0; font-size: 12px; line-height: 1.25; color: var(--ink-2); overflow-wrap: break-word; }
+.insp-label.has-tip { cursor: help; }
+.insp-field > .field, .insp-field > .insp-pair { width: 100%; min-width: 0; }
+.insp-hint { display: block; margin-top: 3px; margin-bottom: 0; color: var(--slate); font-size: 11.5px; line-height: 1.35; }
+.insp-field > .insp-hint { grid-column: 1 / -1; margin-top: 0; }
 /* « Parcourir… », sous une valeur qu'attend un chemin : le navigateur de fichiers. */
 .insp-browse { margin: -4px 0 10px; }
 .insp-check { display: flex; align-items: center; gap: 7px; }
@@ -1668,11 +1675,11 @@ ul.cf-problems.cf-float {
 .insp-static { color: var(--slate); }
 .insp-field > .field:disabled { color: var(--slate); background: transparent; }
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
-.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; margin-bottom: 8px; }
 /* Ranger plusieurs éléments choisis : une rangée de boutons par groupe de gestes, serrées. */
 .insp-arrange { display: grid; gap: 6px; margin: 6px 0 12px; }
 .insp-arrange > .insp-actions { margin: 0; }
-.insp-sub { margin: 14px 0 4px; font-weight: 700; font-size: 12px; }
+.insp-sub { font-weight: 700; font-size: 12px; }
 .insp-pin { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 12.5px; }
 .pin-chip { color: var(--tc); font-size: 11px; flex: none; }
 .insp-count { display: flex; align-items: center; gap: 6px; }
@@ -1722,12 +1729,50 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Une remarque sur ce que fait la variable, avec le geste qui y répond. */
 .insp-note { margin: 6px 0 10px; padding: 6px 8px; border-left: 3px solid var(--slate); background: var(--surface); font-size: 12px; color: var(--ink-2); }
 .insp-note p { margin: 0 0 6px; }
-.insp-ref { margin-top: 16px; color: var(--slate); font-size: 11.5px; }
+.insp-ref { margin-top: 14px; margin-bottom: 0; color: var(--slate); font-size: 11.5px; }
 /* Fiche d'un fil (0.20) : ce qu'il porte, d'où il part, où il arrive, ce qu'il devient en C++. */
 .insp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 4px 0 10px; font-size: 12.5px; }
 .insp-facts dt { color: var(--slate); font-size: 11.5px; padding-top: 1px; }
 .insp-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .insp-cpp { display: block; font: 12px var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; overflow-wrap: anywhere; }
+
+/* ----------------------------------------------------------------------------------------------
+   La structure commune des écrans de l'éditeur : ce qui se replie (sections.js), le « ? » qui explique (ask.js), la barre
+   d'une vue ou d'une page (bar.js).
+   ---------------------------------------------------------------------------------------------- */
+
+/* Une section : sa tête est une bande d'un bord à l'autre de la fiche, son titre la replie. */
+#inspector > .sec { margin-right: 0; margin-left: 0; }
+.sec-head { display: flex; align-items: center; gap: 6px; min-height: 26px; padding-right: 10px; border-top: 1px solid var(--line); background: var(--panel-2); }
+.sec-title { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; align-self: stretch; min-width: 0; border: 0; padding: 0 0 0 10px; background: none; color: var(--ink); font-size: 12px; font-weight: 700; text-align: left; }
+.sec-title > :not(.sec-fold) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-title:hover { color: var(--ink); background: var(--hover); }
+.sec-title:focus-visible { outline-offset: -2px; }
+.sec-detail { font-weight: 400; color: var(--slate); }
+/* Le chevron, tracé : deux côtés d'un carré, tourné selon que la section est ouverte ou repliée. */
+.sec-fold { flex: none; width: 6px; height: 6px; margin: -3px 2px 0 1px; border: solid var(--slate); border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
+.folded > .sec-head .sec-fold { margin-top: 0; transform: rotate(-45deg); }
+.sec-body { padding: 5px 12px 9px; }
+.sec-body[hidden] { display: none; }
+.sec-body > :first-child { margin-top: 2px; }
+.sec-body > :last-child { margin-bottom: 0; }
+#inspector > .insp-end { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+#inspector > .insp-end + .insp-end { padding-top: 6px; border-top: 0; }
+
+/* Le « ? » : rond, discret ; celui d'un réglage attend qu'on s'approche de sa ligne. */
+.ask {
+  flex: none; width: 15px; height: 15px; padding: 0; border: 1px solid var(--slate-2); border-radius: 50%; background: transparent;
+  color: var(--slate); font-size: 10px; font-weight: 700; line-height: 12px; text-align: center; cursor: help;
+}
+.ask:hover, .ask:focus-visible { border-color: var(--ink); color: var(--ink); }
+.insp-field .ask { opacity: 0; }
+.insp-field:hover .ask, .insp-field:focus-within .ask { opacity: 1; }
+.bubble {
+  position: fixed; z-index: 55; max-width: min(300px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--pop); color: var(--ink-2);
+  box-shadow: 0 6px 22px rgba(var(--shade), 0.22); font-size: 12.5px; line-height: 1.45;
+}
+.bubble > p { margin: 0; overflow-wrap: anywhere; }
+.bubble > .link { margin-top: 6px; font-size: 12px; }
 
 /* ----------------------------------------------------------------------------------------------
    Menus, dialogues, messages
@@ -2374,7 +2419,8 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-zone-grip.e { top: 50%; right: -6px; height: 18px; margin-top: -9px; cursor: ew-resize; }
 .face-zone-grip.s { left: 50%; bottom: -6px; width: 18px; margin-left: -9px; cursor: ns-resize; }
 .face-zone-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
-.insp-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.insp-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.insp-sides > .insp-field { grid-template-columns: 50px minmax(0, 1fr); gap: 3px 4px; }
 /* Une couleur qu'on écrit, à côté de la liste qui l'a demandée ; les zones de couleur d'une échelle, une par ligne. */
 .insp-color { display: flex; gap: 6px; min-width: 0; }
 .insp-color > .field { flex: 1 1 0; min-width: 0; }
