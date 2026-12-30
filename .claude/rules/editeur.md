@@ -245,6 +245,10 @@ paths:
   programme reste claire — sauf celle d'une vue web qui demande un thème (`vue.html`, `filaire.js`). Ce qui se dessine
   sur un canevas lit ses couleurs dans les variables, là où il est dessiné, et écoute `filaire-theme` (`graph.js`). Tout
   écran nouveau se regarde dans les deux thèmes.
+- **Une classe neuve de `style.css` ne reprend pas un nom déjà pris** : la feuille est la même pour les pages, les menus et
+  les diagrammes, dont les blocs ont des classes courtes (`strip`, `bubble`, `body`). Le chercher d'abord dans `web/`
+  (`grep -rnw`), et préférer un nom composé (`page-bar`, `side-strip`). `test_chaque_fiche_tient_dans_sa_colonne` refuse un
+  morceau de bloc que la feuille cache.
 - Une commande nouvelle a son entrée dans la barre de menus (`menubar.js`), avec son raccourci ; un bouton qui n'a qu'un
   pictogramme (`icons.js`) porte son nom en `aria-label` et en `title`.
 - `replaceChildren(a, cond ? b : null)` écrit « null » dans la page : `h()` ignore un enfant nul, pas `replaceChildren`.

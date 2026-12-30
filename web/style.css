@@ -415,7 +415,7 @@ button:disabled { cursor: default; }
 
 /* Trois volets autour de la feuille (js/panels.js). Une colonne a sa largeur d'office (--left, --right), que la fenêtre
    étroite resserre (en fin de fichier), ou celle qu'on lui a donnée en tirant sa limite (--left-set, --right-set) ; repliée,
-   elle laisse sa bande (.strip). La limite (.edge) a sa place entre la colonne et la feuille, comme celles des volets de
+   elle laisse sa bande (.side-strip). La limite (.edge) a sa place entre la colonne et la feuille, comme celles des volets de
    gauche et du panneau du bas : posée par-dessus, elle recouvrirait ce qu'une page montre à son bord. */
 #workarea {
   --left: 245px;
@@ -479,8 +479,8 @@ button:disabled { cursor: default; }
 }
 #right > .scroll { flex: 1 1 auto; }
 
-.edge { box-sizing: border-box; width: 5px; background: var(--line-2); cursor: ew-resize; touch-action: none; }
-.edge:hover { background: var(--line); }
+#workarea > .edge { box-sizing: border-box; width: 5px; background: var(--line-2); cursor: ew-resize; touch-action: none; }
+#workarea > .edge:hover { background: var(--line); }
 #left-edge { border-right: 1px solid var(--line); }
 #right-edge { border-left: 1px solid var(--line); }
 
@@ -530,13 +530,13 @@ button:disabled { cursor: default; }
 .panel-actions > .tb.ic { width: 24px; height: 24px; padding: 0; }
 
 /* La bande d'une colonne repliée, au bord de la fenêtre. */
-.strip { display: none; flex-direction: column; align-items: center; gap: 4px; width: 26px; padding: 3px 0; box-sizing: border-box; background: var(--panel); overflow: hidden; }
+.side-strip { display: none; flex-direction: column; align-items: center; gap: 4px; width: 26px; padding: 3px 0; box-sizing: border-box; background: var(--panel); overflow: hidden; }
 #left-strip { border-right: 1px solid var(--line); }
 #right-strip { border-left: 1px solid var(--line); }
-.strip > button { flex: none; border: 0; border-radius: 3px; padding: 0; background: transparent; color: var(--ink-2); font-size: 12px; }
-.strip > button:hover { background: var(--surface); color: var(--ink); }
+.side-strip > button { flex: none; border: 0; border-radius: 3px; padding: 0; background: transparent; color: var(--ink-2); font-size: 12px; }
+.side-strip > button:hover { background: var(--surface); color: var(--ink); }
 .strip-open { display: flex; align-items: center; justify-content: center; width: 22px; height: 24px; }
-.strip > .strip-name { padding: 9px 3px; writing-mode: vertical-rl; white-space: nowrap; }
+.side-strip > .strip-name { padding: 9px 3px; writing-mode: vertical-rl; white-space: nowrap; }
 #left-strip > .strip-name { transform: rotate(180deg); }
 body.no-left #left, body.no-left #left-edge, body.no-right #right, body.no-right #right-edge { display: none; }
 body.no-left #left-strip, body.no-right #right-strip { display: flex; }
@@ -1841,12 +1841,12 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 
 /* La barre d'une vue ou d'une page : une ligne, des groupes séparés d'un trait. Un pictogramme n'a de cadre que sous la souris ;
    ce qui dure (une case, un mode) reste enfoncé. */
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 36px; box-sizing: border-box; padding: 3px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.page-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 36px; box-sizing: border-box; padding: 3px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .bar-group { display: flex; flex: none; align-items: center; gap: 2px; }
-.bar > * + .bar-group { margin-left: 7px; padding-left: 7px; border-left: 1px solid var(--line); }
-.bar > .bar-gap + .bar-group { margin-left: 0; padding-left: 0; border-left: 0; }
+.page-bar > * + .bar-group { margin-left: 7px; padding-left: 7px; border-left: 1px solid var(--line); }
+.page-bar > .bar-gap + .bar-group { margin-left: 0; padding-left: 0; border-left: 0; }
 .bar-gap { flex: 1 1 8px; }
-.bar-group > .tb, .bar > .seg > .tb { height: 28px; box-sizing: border-box; }
+.bar-group > .tb, .page-bar > .seg > .tb { height: 28px; box-sizing: border-box; }
 .bar-group > .tb:not(.ic) { display: inline-flex; align-items: center; gap: 6px; }
 .bar-group > .tb.has-menu { display: inline-flex; align-items: center; gap: 3px; width: auto; padding: 0 5px; }
 .bar-group > .tb.has-menu .ico-caret { opacity: 0.7; }
@@ -1866,12 +1866,12 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .ask:hover, .ask:focus-visible { border-color: var(--ink); color: var(--ink); }
 .insp-field .ask { position: absolute; top: 50%; right: -2px; background: var(--panel); transform: translateY(-50%); opacity: 0; }
 .insp-field:hover .ask, .insp-field:focus-within .ask { opacity: 1; }
-.bubble {
+.ask-bubble {
   position: fixed; z-index: 55; max-width: min(300px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--pop); color: var(--ink-2);
   box-shadow: 0 6px 22px rgba(var(--shade), 0.22); font-size: 12.5px; line-height: 1.45;
 }
-.bubble > p { margin: 0; overflow-wrap: anywhere; }
-.bubble > .link { margin-top: 6px; font-size: 12px; }
+.ask-bubble > p { margin: 0; overflow-wrap: anywhere; }
+.ask-bubble > .link { margin-top: 6px; font-size: 12px; }
 
 /* ----------------------------------------------------------------------------------------------
    Menus, dialogues, messages

@@ -9,11 +9,12 @@
 import { h } from './util.js';
 import { icon } from './icons.js';
 
-// La barre : label, ce qu'elle est pour un lecteur d'écran ; les groupes, de gauche à droite. Rien (null) ne laisse pas de
-// trace : une barre écrit ses groupes d'un trait, avec leurs conditions.
-export const viewBar = (label, ...groups) => h('div', { class: 'bar', role: 'toolbar', 'aria-label': label }, groups);
+// La barre : label, ce qu'elle est pour un lecteur d'écran ; ses groupes, de gauche à droite. Une page qui les refait la
+// crée vide.
+export const viewBar = (label, ...groups) => fillBar(h('div', { class: 'page-bar', role: 'toolbar', 'aria-label': label }), ...groups);
 
-// Ce que la barre montre à présent : replaceChildren, moins ce qu'il ferait de null.
+// Ce que la barre montre à présent. Rien (null) ne laisse pas de trace : une barre écrit ses groupes d'un trait, avec leurs
+// conditions.
 export function fillBar(bar, ...groups) {
   bar.replaceChildren(...groups.flat(Infinity).filter(Boolean));
   return bar;

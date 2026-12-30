@@ -443,6 +443,11 @@ document.addEventListener('keydown', (e) => {
     }
     if (mod || e.key.startsWith('Arrow')) view.cancelWiring();
   }
+  // Un bloc pris dans la boîte à outils : Échap le rend, bien que le clavier soit encore dans la colonne où on l'a pris.
+  if (view.armed && e.key === 'Escape') {
+    view.disarm();
+    return;
+  }
 
   if (mod && key === 'z' && !e.shiftKey) {
     e.preventDefault();
