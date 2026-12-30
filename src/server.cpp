@@ -20,6 +20,7 @@
 #include "app.h"
 #include "codegen.h"
 #include "compile.h"
+#include "debugrun.h"
 #include "dll.h"
 #include "http.h"
 #include "instrument_console.h"
@@ -207,9 +208,10 @@ public:
         return id_;
     }
 
-    // force : recompiler même si rien n'a changé depuis la dernière compilation (0.34.1).
+    // force : recompiler même si rien n'a changé depuis la dernière compilation (0.34.1). env : des variables
+    // d'environnement de plus pour le programme (le débogage).
     int start(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+              const std::string& runDir, bool force, const std::vector<std::pair<std::string, std::string>>& env = {})
     {
         if (thread_.joinable()) thread_.join();   // la tâche précédente est terminée
         int id;
@@ -229,7 +231,7 @@ public:
             diagnostics_ = Json::array();
             id = ++id_;
         }
-        thread_ = std::thread([this, build, toolchain, run, args, runDir, force] { work(build, toolchain, run, args, runDir, force); });
+        thread_ = std::thread([this, build, toolchain, run, args, runDir, force, env] { work(build, toolchain, run, args, runDir, force, env); });
         return id;
     }
 
@@ -370,7 +372,7 @@ private:
     }
 
     void work(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir, bool force)
+              const std::string& runDir, bool force, const std::vector<std::pair<std::string, std::string>>& env)
     {
         const auto t0 = std::chrono::steady_clock::now();
         const CompilePlan plan = compilePlan(toolchain, build.request);
@@ -465,6 +467,7 @@ private:
         program.exe = nativePath(build.executable);
         program.args = args;
         program.cwd = runDir;
+        program.env = env;
         program.input = Command::Input::Pipe;   // ce qui est saisi dans la console de l'éditeur
         add("info", "Exécution de " + fromPath(build.executable.filename()) + (args.empty() ? "" : " " + join(args, " ")) + "…");
         const auto t1 = std::chrono::steady_clock::now();
@@ -1165,6 +1168,7 @@ private:
             return;
         }
         if (post && path == "/api/job/stop") {
+            if (job_.running()) debug_.snapshot(job_.id());
             job_.stop();
             res.body = "{\"ok\":true}";
             return;
@@ -1193,6 +1197,12 @@ private:
         }
         if (post && path == "/api/face/answer") {
             res.body = faceAnswer(req.body).dump();
+            return;
+        }
+
+        // Le programme que l'on débogue (debugrun.h) : de même.
+        if (startsWith(path, "/api/debug/")) {
+            res.body = debugApi(req, path.substr(11)).dump();
             return;
         }
 
@@ -1309,7 +1319,10 @@ private:
             std::vector<std::pair<std::string, std::string>> moved;
             if (!ws_.renameVi(body["project"].asString(), body["vi"].asString(), body["newName"].asString(), err, &moved)) fail(400, err);
             Json mj = Json::object();
-            for (const auto& m : moved) mj.set(m.first, m.second);
+            for (const auto& m : moved) {
+                mj.set(m.first, m.second);
+                renameDebugMarks(ws_.projectDir(body["project"].asString()), m.first, m.second);   // ses points d'arrêt le suivent
+            }
             out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
@@ -1634,7 +1647,11 @@ private:
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
                 std::vector<std::string> args;
                 for (const Json& a : body["args"].items()) args.push_back(a.asString());
-                out.set("job", job_.start(build, toolchain, body["run"].asBool(false), args, nativePath(p.dir), body["force"].asBool(false)));
+                const bool run = body["run"].asBool(false);
+                const std::vector<std::pair<std::string, std::string>> env = debugEnv(p, build, run, body["pause"].asBool(false));
+                const int job = job_.start(build, toolchain, run, args, nativePath(p.dir), body["force"].asBool(false), env);
+                if (!env.empty()) debug_.started(job);
+                out.set("job", job);
                 out.set("toolchain", toolchain.name);
             }
         } else if (post && path == "/api/face/run") {
@@ -1670,7 +1687,9 @@ private:
                 if (body["dialogs"].asBool(false)) init.set("dialogs", Json(true));
                 if (!writeFile(dir / "init.json", init.dump(), &err)) fail(500, err);
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
-                const int job = job_.start(build, toolchain, true, {"--filaire-face=" + relative}, nativePath(p.dir), body["force"].asBool(false));
+                const std::vector<std::pair<std::string, std::string>> env = debugEnv(p, build, true, body["pause"].asBool(false));
+                const int job = job_.start(build, toolchain, true, {"--filaire-face=" + relative}, nativePath(p.dir), body["force"].asBool(false), env);
+                if (!env.empty()) debug_.started(job);
                 {
                     std::lock_guard<std::mutex> faceLock(faceMu_);
                     face_ = FaceRun();
@@ -1700,6 +1719,61 @@ private:
         std::string token;
         for (int i = 0; i < 32; ++i) token.push_back(hex[gen() & 15]);
         return token;
+    }
+
+    // Un programme compilé avec « Débogage » se débogue sur ses diagrammes : ce qu'il doit trouver dans son environnement.
+    // pause : il s'arrête au premier bloc. Rien pour un programme compilé sans, ou que l'on ne lance pas.
+    std::vector<std::pair<std::string, std::string>> debugEnv(const Project& p, const PreparedBuild& build, bool run, bool pause)
+    {
+        std::vector<std::pair<std::string, std::string>> env;
+        std::string err;
+        if (run && build.generated.debug && build.header.empty() &&
+            !debug_.prepare(p.name, p.dir, build.request.exeName, freshToken(), pause, env, err))
+            fail(500, err);
+        return env;
+    }
+
+    // Les demandes de l'éditeur à propos du programme qu'il débogue. L'état attend un changement, dix secondes au plus.
+    //     GET  /api/debug/marks?project=…                    ses points d'arrêt et ses sondes
+    //     POST /api/debug/marks { project, breaks, probes }  les mêmes, changés : gardés, et dits au programme
+    //     GET  /api/debug/state?since=…                      où il en est
+    //     POST /api/debug/do { what, thread }                continue, pause, into, over, out
+    //     POST /api/debug/value { vi, wire, thread, level }  la dernière valeur passée dans un fil
+    Json debugApi(const HttpRequest& req, const std::string& what)
+    {
+        const bool post = req.method == "POST";
+        if (!post && what == "state") {
+            const std::string since = req.param("since");
+            if (since.size() > 40 || since.find_first_not_of("0123456789.") != std::string::npos) fail(400, "« since » n'est pas un nombre");
+            const bool running = job_.running();
+            return debug_.state(since, job_.id(), running);
+        }
+        const Json body = post ? Json::parse(req.body.empty() ? "{}" : req.body) : Json::object();
+        // Un champ d'une demande au programme : une ligne de champs séparés par des tabulations.
+        const auto field = [&](const char* key) {
+            const std::string text = body[key].isNumber() ? std::to_string(body[key].asInt()) : body[key].asString();
+            if (text.find_first_of("\t\r\n") != std::string::npos) fail(400, std::string("« ") + key + " » n'est pas un nom");
+            return text;
+        };
+        if (what == "marks") {
+            const std::string project = post ? body["project"].asString() : req.param("project");
+            Json marks;
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                std::string err;
+                if (!ws_.hasProject(project)) fail(404, "Projet introuvable : « " + project + " ».");
+                if (post && !saveDebugMarks(ws_.projectDir(project), body, err)) fail(500, err);
+                marks = loadDebugMarks(ws_.projectDir(project));
+            }
+            if (post) debug_.marksChanged(project, marks, job_.id());
+            return marks;
+        }
+        if (post && what == "do") return debug_.ask("/do", field("what") + (body.has("thread") ? "\t" + field("thread") : std::string()), job_.id());
+        if (post && what == "value") {
+            const std::string where = body.has("thread") ? "\t" + field("thread") + "\t" + field("level") : std::string();
+            return debug_.ask("/value", field("vi") + "\t" + field("wire") + where, job_.id());
+        }
+        fail(404, "route inconnue : " + req.path);
     }
 
     // L'exécution d'un VI depuis sa face-avant (0.59) : la tâche qui le compile et le lance, le dossier de l'exécution, le
@@ -1822,6 +1896,7 @@ private:
     int port_ = 0;
     std::mutex mu_;
     JobRunner job_;
+    DebugRun debug_;                 // le programme que l'on débogue ; il a son verrou
     std::mutex faceMu_;              // l'exécution d'un VI depuis sa face-avant (0.59)
     FaceRun face_;
     std::mutex consoleMu_;           // la console des instruments (0.30) : une opération à la fois

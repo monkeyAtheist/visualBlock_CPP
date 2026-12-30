@@ -71,6 +71,7 @@ struct GeneratedProject {
     bool dll = false;                       // il appelle des bibliothèques (0.49) : dlopen hors de Windows
     bool panel = false;                     // un VI exécuté depuis sa face-avant (0.59) : un serveur local, son fil (-pthread)
     bool events = false;                    // il a une structure d'événements (format 46 des VI) : sa file attend sous un verrou (-pthread)
+    bool debug = false;                     // ses VI se déboguent sur leur diagramme (fl_debug.h) : un serveur local, ses fils (-pthread)
     std::string output = "exe";             // ce qu'il produit : « exe », « dll » ou « lib » (Project::type ; un VI exécuté seul : « exe »)
     bool window = false;                    // un programme à IHM (0.61) : sa fenêtre, pas de console sous Windows (-mwindows)
     // La fenêtre de bureau d'une vue (view.h, « window.kind ») : ceux de ses sources qui se servent de Dear ImGui et de
@@ -115,8 +116,11 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
 // ihm (0.61) : le VI principal dont la face-avant est l'IHM du programme (« ihm » de sa face-avant, en service) donne un
 // programme à IHM : son point d'entrée, main.cpp, est celui d'un VI exécuté seul, qui sert la page de sa face-avant
 // (fl_ihm_page.cpp) et l'ouvre dans sa fenêtre. Faux : le programme console, quoi que dise le VI.
+//
+// debug : le programme se débogue sur ses diagrammes. Le code de chaque VI s'arrête où on le lui demande et garde la valeur
+// de chaque fil (fl_debug.h, debug_transport.cpp) ; il a les mêmes lignes que sans, aux mêmes endroits.
 bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err,
-                     const std::string& face = std::string(), bool ihm = true);
+                     const std::string& face = std::string(), bool ihm = true, bool debug = false);
 
 // Pourquoi ce VI ne s'exécute pas seul, depuis sa face-avant (0.59) : un membre de classe, un VI générique, une forme
 // variadique. Vide s'il le peut.

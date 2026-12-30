@@ -61,6 +61,10 @@ struct BuildRequest {
     bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
     DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3
+    // Des sources du runtime où rien ne dépend du projet (« gen/debug_transport.cpp ») : optimisées même en Débogage, elles se
+    // compilent une fois pour tous les projets du poste, dans ce dossier. Vide : avec les autres sources du projet.
+    std::vector<std::string> common;
+    std::string commonCache;
 };
 
 // Une étape d'une compilation : un source vers son objet.
@@ -68,9 +72,10 @@ struct CompileStep {
     Command command;
     std::string source;   // relatif au dossier de build : « gen/vi_Main.cpp », « ../blocs/filtre.cpp »
     std::string object;   // de même : « obj/release/vi_Main.o »
-    // Un source d'une bibliothèque tierce (Dear ImGui), le même pour tous les projets : son objet est gardé dans le cache
-    // du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a changé.
-    bool shared = false;
+    // Un source d'une bibliothèque tierce (Dear ImGui) ou du runtime, le même pour tous les projets : son objet est gardé
+    // dans le cache du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a
+    // changé. shared dit alors ce que c'est, pour le message qui l'annonce ; vide : un source du projet.
+    std::string shared;
     // Les dossiers d'en-têtes que cette étape ajoute à ceux de la compilation (ceux de Dear ImGui et de SDL3, en entier) :
     // ce que le source y inclut compte dans son empreinte.
     std::vector<std::string> includeDirs;

@@ -26,6 +26,7 @@ add_library(filaire_objets OBJECT
   src/codefiles.cpp
   src/codegen.cpp
   src/compile.cpp
+  src/debugrun.cpp
   src/dll.cpp
   src/embedded_assets.cpp
   src/formats.cpp

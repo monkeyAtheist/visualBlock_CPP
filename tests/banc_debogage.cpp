@@ -1,0 +1,291 @@
+// banc_debogage.cpp — des « VI » écrits à la main comme le générateur les écrit avec « Débogage » : resources/fl_debug.h et
+// resources/debug_transport.cpp, essayés par tests/test_debogage_transport.py. L'argument choisit la scène ; ce que le
+// programme écrit sur sa sortie dit où il en est vraiment.
+#include "fl_debug.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <thread>
+
+namespace {
+
+void dit(const std::string& s)
+{
+    static std::mutex mu;
+    const std::lock_guard<std::mutex> lock(mu);
+    std::printf("%s\n", s.c_str());
+    std::fflush(stdout);
+}
+
+void dors(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+
+}  // namespace
+
+enum class Couleur : int32_t { Rouge = 0, Vert = 1, Bleu = 7 };
+
+namespace flt {
+
+struct Point {
+    double x = 0;
+    std::string nom;
+    std::vector<int32_t> mesures;
+};
+
+void fl_show(fl::dbg::Writer& w, const Point& v)
+{
+    w.beginObject(3);
+    w.key("f1", 2);
+    fl::dbg::show(w, v.x);
+    w.key("f2", 2);
+    fl::dbg::show(w, v.nom);
+    w.key("f3", 2);
+    fl::dbg::show(w, v.mesures);
+    w.endObject();
+}
+
+}  // namespace flt
+
+// Ce que le runtime a de plus : une matrice, une image, un son, un objet que l'on nomme.
+struct Matrice {
+    int32_t rows() const { return 2; }
+    int32_t cols() const { return 3; }
+    double operator()(int32_t i, int32_t j) const { return i * 10 + j; }
+};
+struct Image {
+    int32_t width() const { return 640; }
+    int32_t height() const { return 480; }
+};
+struct Son {
+    int64_t frames() const { return 44100; }
+    int32_t rate() const { return 22050; }
+    int32_t channels() const { return 2; }
+};
+struct File {};
+std::string to_string(const File&) { return "File « mesures » (3)"; }
+struct Inconnu {};
+
+// Un sous-VI : deux blocs.
+static double Moyenne(double a, double b)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Moyenne", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    const double somme = a + b;
+    fl_dbg.out(0, somme); fl_dbg.at(1);
+    const double moitie = somme / 2;
+    fl_dbg.out(1, moitie); return moitie;
+}
+
+// Un bloc, un appel, une boucle de trois tours avec deux blocs dedans, un bloc.
+static void Sequence()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Séquence", {"n1", "n2", "n3", "n4", "n5", "n6"}, {"n1.out", "n2.out", "n3:i", "n4.out", "n3.total"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0); dit("bloc n1");
+    const double x = 3;
+    fl_dbg.out(0, x); fl_dbg.at(1); dit("bloc n2");
+    const double m = Moyenne(x, 5);
+    fl_dbg.out(1, m); fl_dbg.at(2); dit("bloc n3");
+    double total = 0;
+    for (int32_t i = 0; i < 3; ++i) {
+        fl::dbg::Turn fl_in_n3(fl_dbg, 2); fl_dbg.out(2, i); fl_dbg.at(3); dit("bloc n4, tour " + std::to_string(i));
+        const double carre = i * i;
+        fl_dbg.out(3, carre); fl_dbg.at(4); dit("bloc n5, tour " + std::to_string(i));
+        total += carre;
+    }
+    fl_dbg.out(4, total); fl_dbg.at(5); dit("bloc n6");
+}
+
+// Chaque sorte de valeur.
+static void Valeurs()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Valeurs", {"n1"},
+        {"bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "grand", "f32", "f64", "nan", "inf", "moins", "enum", "texte", "octets", "long", "coupe",
+         "complexe", "tableau", "vrais", "million", "textes", "cluster", "clusters", "dict", "dicten", "matrice", "image", "son", "file", "inconnu", "vide", "lignes", "jamais"}); fl::dbg::Frame fl_dbg(fl_unit);
+    int k = 0;
+    const auto garde = [&](const auto& v) { fl_dbg.out(k++, v); };
+    garde(true);
+    garde(static_cast<int8_t>(-5));
+    garde(static_cast<uint8_t>(200));
+    garde(static_cast<int16_t>(-30000));
+    garde(static_cast<uint16_t>(60000));
+    garde(static_cast<int32_t>(-2000000000));
+    garde(static_cast<uint32_t>(4000000000u));
+    garde(static_cast<int64_t>(-9007199254740992LL));
+    garde(static_cast<uint64_t>(12));
+    garde(static_cast<int64_t>(9007199254740993LL));
+    garde(0.1f);
+    garde(0.1);
+    garde(std::nan(""));
+    garde(std::numeric_limits<double>::infinity());
+    garde(-std::numeric_limits<double>::infinity());
+    garde(Couleur::Bleu);
+    garde(std::string("été « \"a\\b\"\n»"));
+    garde(std::string("\x01\xff\x00z", 4));
+    garde(std::string(5000, 'x'));
+    std::string accents;
+    for (int n = 0; n < 3000; ++n) accents += "é";
+    garde("a" + accents);
+    garde(std::complex<double>(1.5, -2));
+    garde(std::vector<double>{1, 2.5, -3});
+    garde(std::vector<bool>{true, false, true});
+    std::vector<int32_t> million(1000000);
+    for (int32_t n = 0; n < 1000000; ++n) million[static_cast<std::size_t>(n)] = n;
+    garde(million);
+    garde(std::vector<std::string>{"a", "", "c"});
+    garde(flt::Point{1.5, "origine", {1, 2, 3}});
+    garde(std::vector<flt::Point>(200, flt::Point{2, "p", {7}}));
+    garde(std::map<std::string, double>{{"un", 1}, {"deux", 2}});
+    garde(std::map<int32_t, bool>{{-3, true}, {4, false}});
+    garde(Matrice());
+    garde(Image());
+    garde(Son());
+    garde(File());
+    garde(Inconnu());
+    garde(std::vector<double>());
+    garde(std::vector<std::vector<int32_t>>{{1, 2}, {}, {3}});
+    fl_dbg.at(0);
+    dit("prêt");
+}
+
+// Une boucle qui dure, à qui l'on pose et retire des points d'arrêt en route.
+static void Boucle(int tours)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Boucle", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    for (int32_t i = 0; i < tours; ++i) {
+        fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
+        const double y = i * 0.5;
+        fl_dbg.out(1, y);
+        if (i % 2 == 0) {
+            fl::dbg::Scope fl_in_n3(fl_dbg); fl_dbg.at(2);
+            fl_dbg.out(2, std::vector<double>(4, y));
+        }
+        dors(2);
+    }
+}
+
+static int Factorielle(int n)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Factorielle", {"n1", "n2"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    fl_dbg.out(0, n);
+    if (n <= 1) return 1;
+    fl_dbg.at(1);
+    const int f = n * Factorielle(n - 1);
+    fl_dbg.out(1, f);
+    return f;
+}
+
+// Deux tâches, chacune dans son fil d'exécution, puis une boucle dont les tours se partagent deux fils.
+static void Taches()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Tâches", {"n1", "n2", "n3", "n4", "n5", "n6", "n7"}, {"n2.out", "n4.out", "n5:i", "n6.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    std::thread a([&] {
+        fl::dbg::Frame fl_dbg_n1(fl_dbg, 0);
+        for (int k = 0; k < 4; ++k) {
+            fl::dbg::Turn fl_in_n1(fl_dbg_n1, 0); fl_dbg_n1.at(1);
+            fl_dbg_n1.out(0, Moyenne(k, k));
+            dors(1);
+        }
+    });
+    fl_dbg.at(2);
+    std::thread b([&] {
+        fl::dbg::Frame fl_dbg_n3(fl_dbg, 2);
+        for (int k = 0; k < 4; ++k) {
+            fl::dbg::Turn fl_in_n3(fl_dbg_n3, 2); fl_dbg_n3.at(3);
+            fl_dbg_n3.out(1, k * 100);
+            dors(1);
+        }
+    });
+    a.join();
+    b.join();
+    fl_dbg.at(4);
+    std::atomic<int> suivant{0};
+    const auto tours = [&] {
+        for (int i = suivant++; i < 6; i = suivant++) {
+            fl::dbg::Frame fl_dbg_n5(fl_dbg, 4); fl_dbg_n5.out(2, i); fl_dbg_n5.at(5);
+            fl_dbg_n5.out(3, i * i);
+            dors(1);
+        }
+    };
+    std::thread autre(tours);
+    tours();
+    autre.join();
+    fl_dbg.at(6);
+    dit("tâches finies");
+}
+
+static void Fautif(int n)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Fautif", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    if (n == 0) throw std::runtime_error("la pompe est vide");
+    fl_dbg.at(1);
+    Fautif(n - 1);
+}
+
+static void Attrape()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Attrape", {"n1", "n2"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    try {
+        Fautif(2);
+    } catch (const std::exception&) {
+    }
+    fl_dbg.at(1);
+}
+
+// Beaucoup d'appels et de tours, sur plusieurs fils à la fois : ce que coûte le débogage, et les courses (TSan).
+static void Cadence(int fils, int tours)
+{
+    std::vector<std::thread> equipe;
+    for (int f = 0; f < fils; ++f) {
+        equipe.emplace_back([tours] {
+            static fl::dbg::Unit& fl_unit = fl::dbg::unit("Cadence", {"n1", "n2", "n3"}, {"n1:i", "n2.out", "n3.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+            double somme = 0;
+            for (int32_t i = 0; i < tours; ++i) {
+                fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
+                somme += Moyenne(i, 1);
+                fl_dbg.out(1, somme); fl_dbg.at(2);
+                fl_dbg.out(2, std::to_string(i));
+            }
+        });
+    }
+    for (std::thread& t : equipe) t.join();
+}
+
+int main(int argc, char** argv)
+{
+    const std::string scene = argc > 1 ? argv[1] : "";
+    const int n = argc > 2 ? std::atoi(argv[2]) : 0;
+    if (scene == "sequence") Sequence();
+    else if (scene == "valeurs") Valeurs();
+    else if (scene == "boucle") Boucle(n);
+    else if (scene == "factorielle") dit(std::to_string(Factorielle(n)));
+    else if (scene == "taches") Taches();
+    else if (scene == "attrape") Attrape();
+    else if (scene == "cadence") {
+        const auto debut = std::chrono::steady_clock::now();
+        Cadence(argc > 3 ? std::atoi(argv[3]) : 1, n);
+        dit("durée " + std::to_string(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - debut).count()));
+    } else if (scene == "erreur") {
+        try {
+            Fautif(2);
+        } catch (const std::exception& e) {
+            dit(std::string("Erreur : ") + e.what());
+            return 1;
+        }
+    } else if (scene == "enfant") {   // ce qu'un programme lancé par celui-ci reçoit de lui
+        Moyenne(1, 2);
+        const char* v = std::getenv("FILAIRE_DEBUG");
+        dit(std::string("FILAIRE_DEBUG=") + (v ? v : "(absente)"));
+    }
+    dit("fini");
+    return 0;
+}

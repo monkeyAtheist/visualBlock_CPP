@@ -2472,7 +2472,7 @@ std::string faceRunDir(const PreparedBuild& build)
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     out = PreparedBuild();
-    if (!generateProject(project, analysis, out.generated, err, face, ihm)) return false;
+    if (!generateProject(project, analysis, out.generated, err, face, ihm, debug)) return false;
     if (!face.empty()) out.stamp = out.generated.exeName + ".json";
     else if (out.generated.output != "exe") out.stamp = "compilation_" + out.generated.output + ".json";   // chaque sortie a la sienne
 
@@ -2520,8 +2520,15 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
     out.request.conformingPreprocessor = variadic;
     // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
-    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI).
-    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events;
+    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI) ; le débogage, qui répond
+    // à l'éditeur pendant que le programme avance ou attend.
+    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events || out.generated.debug;
+    // Le runtime du débogage ne dépend pas du projet : il se compile une fois pour tous ceux du poste. Celui d'une bibliothèque
+    // a ses options (-fPIC) : il se compile avec elle.
+    if (out.generated.debug && out.generated.output == "exe") {
+        out.request.common = {"gen/debug_transport.cpp", "gen/link_transport.cpp"};
+        if (const fs::path cache = thirdPartyCache(); !cache.empty()) out.request.commonCache = fromPath(cache);
+    }
     // La fenêtre de bureau d'une vue : le diagramme a son fil, la fenêtre garde le premier. Dear ImGui et SDL3 se prennent
     // dans le dossier « tiers » de l'outil ; s'il manque, c'est la compilation qui le dira — le code, lui, est généré.
     if (!out.generated.desktop.empty()) {
