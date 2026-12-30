@@ -4955,6 +4955,60 @@ def test_une_police_nommee_aux_mesures_de_windows(tout, ecran, tmp_path):
     assert len(encre("signe")) > 30 and encre("signe") != encre("inconnu"), (len(encre("signe")), len(encre("inconnu")))
 
 
+@a_l_ecran
+def test_un_signe_que_la_police_des_nombres_n_a_pas(tout, ecran, tmp_path):
+    """« ℓ/min », une unité : la police à chasse fixe de ce poste, DejaVu Sans Mono, n'a pas « ℓ », et celle de la fenêtre l'a.
+    Sous Windows, Cascadia Mono n'a ni le « ⁻ » de « s⁻¹ », ni l'espace fine insécable de « 1 234 » : sur le PC de l'utilisateur,
+    le 30 décembre, ils s'affichaient « � ». Une page prend un tel signe dans une autre police ; la fenêtre aussi, partout où elle
+    écrit dans celle-là : le nombre d'un réservoir et celui d'un bouton rotatif, un champ d'une ligne, un texte de plusieurs lignes,
+    une case de tableur qu'on écrit, un élément qui la demande (« mono », droit et penché) ou qui la nomme. L'étalon est un signe
+    qu'aucune des deux n'a : là où « ℓ » manquerait, l'image serait la même."""
+    if not os.path.exists(FIXE) or not os.path.exists(REGULIERES[0]):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+
+    def image(nom, signe):
+        elements = [
+            {"id": "cuve", "kind": "tank", "var": "s_entier", "x": 20, "y": 90, "w": 120, "h": 200, "unit": signe + "/min"},
+            {"id": "bouton", "kind": "knob", "var": "a_pct", "x": 160, "y": 90, "w": 150, "h": 170, "min": 0, "max": 100, "unit": signe},
+            {"id": "mot", "kind": "text", "var": "a_mot", "x": 340, "y": 90, "w": 160},
+            {"id": "notes", "kind": "text", "var": "a_notes", "x": 340, "y": 160, "w": 160, "lines": 3},
+            {"id": "mots", "kind": "table", "var": "a_mots", "x": 530, "y": 90, "w": 200, "h": 170},
+            {"id": "droit", "kind": "label", "text": signe + " droit", "x": 20, "y": 320, "size": 22, "font": "mono", "bold": False},
+            {"id": "penche", "kind": "label", "text": signe + " penché", "x": 200, "y": 320, "size": 22, "font": "mono", "bold": False, "italic": True},
+            {"id": "nomme", "kind": "text", "var": "s_mot", "x": 340, "y": 300, "w": 160, "lines": 3, "font": "DejaVu Sans Mono"},
+            {"id": "libelle", "kind": "label", "text": signe, "x": 560, "y": 320, "size": 22, "bold": False},
+        ]
+        p = joue(ecran, tmp_path / nom, tout.exe, f"""
+            voir:nomme=été
+            clic:mot
+            touche:Ctrl+A
+            taper:{signe}
+            touche:Entrée
+            clic:notes
+            touche:Ctrl+A
+            taper:{signe}
+            touche:Tab
+            double:mots/1/0
+            touche:Ctrl+A
+            taper:{signe}
+            attendre:300
+            etat:a
+            capture:a
+            fermer
+        """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE": REGULIERES[0]})
+        assert p.code == 0, p.erreurs
+        return p.etat("a"), p.image("a"), [e["id"] for e in elements]
+
+    (etat, avec, noms), (etalon, sans, _) = image("signe", "ℓ"), image("etalon", "漢")
+    assert etat["said"]["nomme"] == "ℓ" and etalon["said"]["nomme"] == "漢" and etat["faces"]["mono"] == "DejaVuSansMono.ttf", (etat["said"], etat["faces"])
+
+    def pareils(nom):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"][nom]["rect"])
+        return all(avec.pixel(i, j) == sans.pixel(i, j) for j in range(y, y + hauteur) for i in range(x, x + largeur))
+
+    assert [nom for nom in noms if pareils(nom)] == []
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # Un panneau, des onglets : ce qu'ils contiennent, coupé à leur bord, et l'onglet qu'on voit, comme dans la page
 # ----------------------------------------------------------------------------------------------------------------------

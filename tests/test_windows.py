@@ -54,7 +54,7 @@ from test_methodes import FENETRE, banc as banc_des_methodes
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
-from test_vue_bureau import (OBJETS, REGULIERES, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+from test_vue_bureau import (OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
@@ -859,8 +859,19 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
             p.kill()
 
 
+@pytest.fixture(scope="module")
+def tableurs(tmp_path_factory, outil):
+    """Le projet de tests/test_vue_bureau_tableur.py dans sa fenêtre de bureau, compilé une fois : l'environnement où il
+    s'exécute, son dossier, son exécutable."""
+    racine = tmp_path_factory.mktemp("tableurs")
+    vue(projet(racine, {"Main": diagramme()}, types=TYPES, nom="Tableurs"), {"format": 8, "window": {"title": "Relevé", "w": 760, "h": 520, "stop": "arrêter", "kind": "desktop"}, "items": TABLEURS + [FAIT] + AUTRES}, {})
+    code, out = filaire(outil, "build", "Tableurs", cwd=racine, delai=1200)
+    assert code == 0, out[-3000:]
+    return outil[1], str(racine / "Tableurs"), str(racine / "Tableurs" / "build" / "bin" / "Tableurs.exe")
+
+
 @a_l_ecran
-def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
+def test_un_tableur_et_un_arbre_de_bureau(tmp_path, tableurs, ecran):
     """Un tableur et un arbre dans une fenêtre de bureau, sous Windows : le programme et les gestes de
     tests/test_vue_bureau_tableur.py, qui en joue le reste. On y règle une case, un choix dans sa liste ; on copie des cases
     et on les colle ailleurs, par le presse-papiers de Windows ; on choisit une branche.
@@ -868,15 +879,11 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
     Deux réglages de Windows, lus dans son registre : la virgule décimale — les nombres copiés la prennent, et se
     recollent — et le temps que laisse un double-clic. Deux clics à 0,7 s l'un de l'autre n'ouvrent pas de saisie quand
     Windows laisse 0,5 s ; ils en ouvrent une quand l'utilisateur a réglé 1,2 s."""
-    _, env = outil
-    vue(projet(tmp_path, {"Main": diagramme()}, types=TYPES, nom="Tableurs"), {"format": 8, "window": {"title": "Relevé", "w": 760, "h": 520, "stop": "arrêter", "kind": "desktop"}, "items": TABLEURS + [FAIT] + AUTRES}, {})
-    code, out = filaire(outil, "build", "Tableurs", cwd=tmp_path, delai=1200)
-    assert code == 0, out[-3000:]
-    exe = str(tmp_path / "Tableurs" / "build" / "bin" / "Tableurs.exe")
+    env, projet_, exe = tableurs
     texte_ = {"id": "texte", "kind": "text", "var": "texte", "x": 260, "y": 330, "w": 220, "h": 100, "lines": 3}
     plan = {"id": "plan", "kind": "tree", "var": "choix", "x": 500, "y": 10, "w": 240, "h": 180, "nodes": ARBRE}
     nom = {"id": "nom", "kind": "field", "var": "luchoix", "x": 260, "y": 460, "w": 200}
-    decrite = {**vue_json(str(tmp_path / "Tableurs")), "items": [*[e for e in TABLEURS if e["id"] in ("voies", "lues", "grille", "chemins")], texte_, plan, nom, FAIT]}
+    decrite = {**vue_json(projet_), "items": [*[e for e in TABLEURS if e["id"] in ("voies", "lues", "grille", "chemins")], texte_, plan, nom, FAIT]}
     scenario = """
         voir:fait=0
         etat:depart.json
@@ -932,6 +939,52 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
         assert lignes(ecrit, "chemins") == [["un"], ["deux"]] and (saisie(lent, "voies") is not None) == (delai == "1200"), (delai, lent["tables"]["voies"])
     for cle, valeur in (("International", "sDecimal"), ("Mouse", "DoubleClickSpeed")):
         wine(env, "reg", "delete", "HKCU\\Control Panel\\" + cle, "/v", valeur, "/f")
+
+
+@a_l_ecran
+def test_une_fenetre_de_bureau_ne_tourne_pas_a_vide(tmp_path, tableurs, ecran):
+    """D'une image à la suivante, la fenêtre attend, et ne fait rien d'autre. Sous Windows, SDL compte ses attentes en
+    millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passait à tourner à vide — treize mille tours par
+    seconde pour soixante images, sur le PC de l'utilisateur, le 30 décembre ; ici, quatre à cinq par image au lieu de deux."""
+    env, _, exe = tableurs
+    (tmp_path / "scenario.txt").write_text("voir:fait=-1\n" + "exposer\nattendre:1\n" * 60 + "fermer", encoding="utf-8")
+    code, _, erreurs = wine(env, exe, cwd=tmp_path, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt", FILAIRE_BUREAU_CHRONO="1")
+    images, tours = (int(x) for x in re.search(r"IHM : (\d+) images et (\d+) tours de boucle", erreurs).groups())
+    assert code == 0 and "scénario" not in erreurs and images > 100 and tours < 3 * images, erreurs
+
+
+@a_l_ecran
+def test_une_fenetre_de_bureau_prend_un_signe_ailleurs(tmp_path, tableurs, ecran):
+    """Un signe que Cascadia Mono n'a pas — le « ⁻ » de « s⁻¹ », une espace fine — se prend, sous Windows, dans Consolas, puis
+    dans la police de la fenêtre, puis dans Segoe UI Symbol (tests/test_vue_bureau.py,
+    test_un_signe_que_la_police_des_nombres_n_a_pas, pour le reste). Ici, trois polices de la machine tiennent leur place, dans
+    le dossier de polices de Windows : la première n'a ni « ℓ », ni « ⤀ » ; la deuxième a « ℓ » ; la troisième, « ⤀ ». Aucune
+    n'a « 漢 », qui montre ce qui s'écrit à la place d'un signe absent."""
+    env, projet_, exe = tableurs
+    dejavu = [f"/usr/share/fonts/truetype/dejavu/{x}.ttf" for x in ("DejaVuSansMono", "DejaVuSans", "DejaVuSerif")]
+    if not all(os.path.exists(x) for x in dejavu):
+        pytest.skip("ce poste n'a pas les polices DejaVu, dont l'essai se sert")
+    polices = os.path.join(env["WINEPREFIX"], "drive_c", "windows", "Fonts")
+    os.makedirs(polices, exist_ok=True)
+    signes = {"consolas": "ℓ", "symboles": "⤀", "absent": "漢"}
+    decrite = {**vue_json(projet_), "items": [{"id": nom, "kind": "label", "x": 20 + 100 * k, "y": 20, "text": signe, "size": 30, "font": "mono", "bold": False} for k, (nom, signe) in enumerate(signes.items())]}
+    (tmp_path / "vue.json").write_text(json.dumps(decrite, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "scenario.txt").write_text("attendre:500\netat:a.json\ncapture:a.bmp\nfermer", encoding="utf-8")
+    copies = [os.path.join(polices, x) for x in ("CascadiaMono.ttf", "consola.ttf", "seguisym.ttf")]
+    assert not any(os.path.exists(x) for x in copies)
+    try:
+        for source, copie in zip(dejavu, copies):
+            shutil.copyfile(source, copie)
+        code, _, erreurs = wine(env, exe, cwd=tmp_path, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt", FILAIRE_BUREAU_VUE="vue.json")
+    finally:
+        for copie in copies:
+            if os.path.exists(copie):
+                os.remove(copie)
+    assert code == 0 and "scénario" not in erreurs, erreurs
+    etat, image = releve(tmp_path, "a"), Image(str(tmp_path / "a.bmp"))
+    papier = image.pixel(2, 2)
+    encre = {nom: frozenset((i, j) for i in range(60) for j in range(60) if image.pixel(20 + 100 * k + i, 10 + j) != papier) for k, nom in enumerate(signes)}
+    assert etat["faces"]["mono"] == "CascadiaMono.ttf" and all(len(x) > 40 for x in encre.values()) and len(set(encre.values())) == 3, (etat["faces"], {n: len(x) for n, x in encre.items()})
 
 
 def test_bibliotheque_windows(tmp_path, outil):

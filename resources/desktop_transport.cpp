@@ -1424,7 +1424,8 @@ struct Face {
 
 void faceMetrics(const std::string& path, int index, Face& face);
 ImFontConfig shaped(const Face& of, float line, float rise);
-ImFontConfig completing(const std::string& path, const Face& into);
+ImFont* addFont(const std::string& path, int index, ImFontConfig config);
+void complete(const Face& face, const std::vector<std::string>& others);
 
 bool readable(const std::string& path)
 {
@@ -1437,7 +1438,6 @@ bool readable(const std::string& path)
 // extras : des polices dont les caractères s'ajoutent aux siens (des symboles qu'elle n'a pas), si elles s'y trouvent.
 bool faceFrom(const std::vector<std::string>& paths, const std::vector<std::string>& extras, Face& out)
 {
-    ImGuiIO& io = ImGui::GetIO();
     for (const std::string& path : paths) {
         if (!readable(path)) continue;
         Face face;
@@ -1445,16 +1445,11 @@ bool faceFrom(const std::vector<std::string>& paths, const std::vector<std::stri
         faceMetrics(path, 0, face);
         const ImFontConfig config = shaped(face, face.ratio, face.rise);
         face.shift = config.GlyphOffset.y;
-        if (ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config)) {
-            face.font = font;
-            for (const std::string& extra : extras) {
-                if (!readable(extra)) continue;
-                const ImFontConfig merged = completing(extra, face);
-                io.Fonts->AddFontFromFileTTF(extra.c_str(), 0.0f, &merged);
-            }
-            out = face;
-            return true;
-        }
+        face.font = addFont(path, 0, config);
+        if (!face.font) continue;
+        complete(face, extras);
+        out = face;
+        return true;
     }
     return false;
 }
@@ -1837,18 +1832,23 @@ const char* const kFontStandIns[][2] = {
 // Ajoute à l'atlas la police de ce fichier, lue en entier ; index : sa place dans une collection. Nul si le fichier ne se
 // lit pas, ou n'est pas une police que Dear ImGui sait lire — une police de symboles, par exemple : il le dirait par une
 // erreur, qui arrêterait le programme ; elle est tue le temps de l'essayer.
+// Un même fichier sert souvent plusieurs fois — la police de la fenêtre et ses symboles complètent toutes les autres
+// (complete), une police se recharge pour des lignes plus hautes (tallFace) — : il est lu une fois, et gardé, car l'atlas y
+// prend ses lettres à mesure qu'on les écrit.
 ImFont* addFont(const std::string& path, int index, ImFontConfig config)
 {
-    std::size_t size = 0;
-    void* data = SDL_LoadFile(path.c_str(), &size);
-    if (!data) {
-        SDL_ClearError();
-        return nullptr;
+    static std::map<std::string, std::vector<unsigned char>> files;
+    const auto found = files.try_emplace(path);
+    std::vector<unsigned char>& own = found.first->second;
+    if (found.second) {
+        std::size_t size = 0;
+        void* data = SDL_LoadFile(path.c_str(), &size);
+        if (!data) SDL_ClearError();
+        else if (size > 100 && size < (std::size_t{1} << 30)) own.assign(static_cast<const unsigned char*>(data), static_cast<const unsigned char*>(data) + size);
+        SDL_free(data);
     }
-    void* own = size > 100 && size < (std::size_t{1} << 30) ? ImGui::MemAlloc(size) : nullptr;   // l'atlas la garde, et la rendra
-    if (own) std::memcpy(own, data, size);
-    SDL_free(data);
-    if (!own) return nullptr;
+    if (own.empty()) return nullptr;
+    config.FontDataOwnedByAtlas = false;
     config.FontNo = static_cast<ImU32>(index);
     config.Flags |= ImFontFlags_NoLoadError;
     ImGuiIO& io = ImGui::GetIO();
@@ -1856,7 +1856,7 @@ ImFont* addFont(const std::string& path, int index, ImFontConfig config)
     const bool logged = io.ConfigErrorRecoveryEnableDebugLog;
     const bool shown = io.ConfigErrorRecoveryEnableTooltip;
     io.ConfigErrorRecoveryEnableAssert = io.ConfigErrorRecoveryEnableDebugLog = io.ConfigErrorRecoveryEnableTooltip = false;
-    ImFont* font = io.Fonts->AddFontFromMemoryTTF(own, static_cast<int>(size), 0.0f, &config);
+    ImFont* font = io.Fonts->AddFontFromMemoryTTF(own.data(), static_cast<int>(own.size()), 0.0f, &config);
     io.ConfigErrorRecoveryEnableAssert = asserted;
     io.ConfigErrorRecoveryEnableDebugLog = logged;
     io.ConfigErrorRecoveryEnableTooltip = shown;
@@ -1947,8 +1947,10 @@ ImFontConfig shaped(const Face& of, float line, float rise)
 // programme quand cette taille manque.
 ImFontConfig completing(const std::string& path, const Face& into)
 {
-    Face other;
-    faceMetrics(path, 0, other);
+    static std::map<std::string, Face> measured;   // les mêmes fichiers complètent toutes les polices
+    const auto found = measured.try_emplace(path);
+    const Face& other = found.first->second;
+    if (found.second) faceMetrics(path, 0, found.first->second);
     ImFontConfig merged;
     merged.MergeMode = true;
     merged.DstFont = into.font;
@@ -1956,6 +1958,13 @@ ImFontConfig completing(const std::string& path, const Face& into)
     merged.SizePixels = into.font->Sources[0]->SizePixels;
     merged.GlyphOffset.y = into.shift;
     return merged;
+}
+
+// Complète une police qu'on vient de charger : un caractère qu'elle n'a pas se prend dans la première de celles-ci qui l'a.
+void complete(const Face& face, const std::vector<std::string>& others)
+{
+    for (const std::string& path : others)
+        if (!path.empty() && path != face.path) addFont(path, 0, completing(path, face));
 }
 
 // Où Dear ImGui pose la ligne de base d'une police de cette hauteur, en pixels sous le haut de sa ligne.
@@ -1979,14 +1988,19 @@ struct FontBook {
     std::map<std::string, int> ranks;                 // « georgia,times new roman,times,serif » : son rang
     std::map<long, Face> faces;
     std::map<std::pair<const ImFont*, int>, Face> talls;   // une face, dans des lignes de cette hauteur, en millièmes de son corps
-    std::string fallback;                             // le fichier de la police de la fenêtre : ses caractères complètent ceux d'une police nommée
+    // Les fichiers où se prennent les caractères qu'une police n'a pas : la police de la fenêtre, puis ses symboles ; pour sa
+    // police à chasse fixe, une autre du même genre d'abord.
+    std::vector<std::string> more;
+    std::vector<std::string> fixedMore;
+
+    const std::vector<std::string>& others(int family) const { return family == 1 ? fixedMore : more; }
 };
 FontBook fontBook;
 
 long faceKey(int family, int weight, bool italic) { return family * 100000L + weight * 2L + (italic ? 1L : 0L); }
 
-// Au départ : les quatre polices de la fenêtre, telles qu'elle les a chargées.
-void startFonts(const Face& regular, const Face& bold, const Face& heavy, const Face& mono)
+// Au départ : les quatre polices de la fenêtre, telles qu'elle les a chargées, et ce qui complète les autres.
+void startFonts(const Face& regular, const Face& bold, const Face& heavy, const Face& mono, const std::vector<std::string>& more, const std::vector<std::string>& fixedMore)
 {
     FontBook& book = fontBook;
     book = FontBook();
@@ -1995,7 +2009,8 @@ void startFonts(const Face& regular, const Face& bold, const Face& heavy, const 
     book.faces[faceKey(0, 600, false)] = bold;
     book.faces[faceKey(0, 700, false)] = heavy;
     book.faces[faceKey(1, 400, false)] = mono;
-    book.fallback = regular.path;
+    book.more = more;
+    book.fixedMore = fixedMore;
 }
 
 // Les noms des deux familles de la fenêtre, lus dans leurs fichiers ; et les polices du poste.
@@ -2071,7 +2086,7 @@ Face faceOf(int family, int weight, bool italic)
                     const ImFontConfig config = shaped(face, face.ratio, face.rise);
                     face.shift = config.GlyphOffset.y;
                     face.font = addFont(file->path, file->index, config);
-                    if (face.font && !book.fallback.empty() && book.fallback != file->path) addFont(book.fallback, 0, completing(book.fallback, face));
+                    if (face.font) complete(face, book.others(family));
                 }
                 if (!face.font) {
                     // Un fichier que Dear ImGui ne lit pas : comme s'il n'y était pas.
@@ -2191,6 +2206,7 @@ Face tallFace(const Face& of, float line)
     face.shift = config.GlyphOffset.y;
     face.ratio = line;
     face.rise = rise;
+    complete(face, fontBook.others(of.family));
     return face;
 }
 
@@ -13189,28 +13205,35 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     Ctx g;
+    const std::vector<std::string> signs = fontPaths({"seguisym.ttf"}, {});
     g.regular = loadFace("FILAIRE_BUREAU_POLICE",
                          fontPaths({"segoeui.ttf", "tahoma.ttf", "arial.ttf"},
                                    {"/usr/share/fonts/opentype/inter/Inter-Regular.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"}),
-                         fontPaths({"seguisym.ttf"}, {}));
+                         signs);
     g.bold = loadFace("FILAIRE_BUREAU_POLICE_GRAS",
                       fontPaths({"seguisb.ttf", "segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
                                 {"/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
-                      fontPaths({"seguisym.ttf"}, {}));
+                      signs);
     // La grasse de la page (font-weight 700) : la première que le poste a ; à défaut, ou quand la demi-grasse est imposée,
     // la demi-grasse en tient lieu.
     g.heavy = g.bold;
     if (const char* said = std::getenv("FILAIRE_BUREAU_POLICE_GRAS"); !(said && *said))
         faceFrom(fontPaths({"segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
                            {"/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
-                 fontPaths({"seguisym.ttf"}, {}), g.heavy);
-    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE", fixedPaths(), {});
+                 signs, g.heavy);
+    // Un signe que la police des nombres n'a pas — Cascadia Mono n'a ni « ⁻ », ni l'espace fine insécable — se prend dans une
+    // autre à chasse fixe, puis dans celle de la fenêtre : ce que fait une page.
+    std::vector<std::string> more{g.regular.path};
+    more.insert(more.end(), signs.begin(), signs.end());
+    std::vector<std::string> fixedMore = fontPaths({"consola.ttf"}, {});
+    fixedMore.insert(fixedMore.end(), more.begin(), more.end());
+    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE", fixedPaths(), fixedMore);
     // Ce que chacune vaut pour qui en demandera une autre graisse, une autre pente (faceOf) : sa famille, sa graisse.
     g.regular.weight = 400;
     g.bold.weight = 600;
     g.heavy.weight = 700;
     g.mono.family = 1;
-    startFonts(g.regular, g.bold, g.heavy, g.mono);
+    startFonts(g.regular, g.bold, g.heavy, g.mono, more, fixedMore);
     g.tall = tallOf(g.mono);   // .fe-area : line-height 1,35
     st.dots = dotsOf(g.regular);
     // Le fichier de chaque police, sans son dossier ; rien pour celle d'ImGui.
@@ -13488,6 +13511,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             if (script.active()) wait = (std::min)(wait, until(script.due));
             if (st.redrawAt != Clock::time_point{}) wait = (std::min)(wait, until(st.redrawAt));
         }
+#if defined(_WIN32)
+        if (wait > 0) ++wait;   // SDL y compte par millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passerait à tourner à vide
+#endif
         SDL_Event event;
         busy = false;
         bool got = wait > 0 ? SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait)) : SDL_PollEvent(&event);
