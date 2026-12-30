@@ -442,6 +442,9 @@ namespace geo { double aire(const P &, unsigned, long long n); }
         assert.ok(!x.options || (Array.isArray(x.options) && x.options.every(([v]) => typeof v === 'string')), `${e.name} : ${x.name}`);
         assert.ok(!x.when || p.some((y) => y.name === x.when[0]), `${e.name} : ${x.name}`);
       }
+      // Dans ses remarques, le code est entre ``` : hors d'eux, des phrases.
+      const morceaux = (e.more || '').split('```');
+      assert.ok(morceaux.length % 2 && !morceaux.some((m, k) => !(k % 2) && /^(#\s*(include|if|ifdef|ifndef|endif|define)\b|\}|\{)/m.test(m)), e.name);
     }
   }
   const tout = [...cpp.entries, ...qt.entries, ...c.entries];

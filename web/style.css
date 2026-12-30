@@ -982,6 +982,8 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .insp-facts.bib-facts dt { padding-top: 0; }
 .insp-facts.bib-facts dd { font-weight: 400; }
 .bib-declared { margin-bottom: 8px; font-size: 12px; }
+.bib-prose { white-space: pre-line; overflow-wrap: anywhere; }
+.bib-prose a { color: inherit; text-underline-offset: 2px; }
 .sec-body > .insp-code + .insp-code { margin-top: 6px; }
 .insp-code.lines { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 .insp-facts .bib-code, .bib-value > .field, .field.bib-code { font: 12px var(--mono); }
@@ -999,8 +1001,8 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .aid-swatches > button { height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 2px; cursor: pointer; }
 .aid-swatches > button:hover, .aid-swatches > button:focus-visible { border-color: var(--ink); }
 .aid-bits { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px 0; margin: 8px 0; }
-.aid-bits > button { height: 20px; padding: 0; border: 1px solid var(--line); border-right-width: 0; background: var(--surface); color: var(--slate); font: 11.5px var(--mono); cursor: pointer; }
-.aid-bits > button.edge { border-right-width: 1px; }
+.aid-bits > button { height: 20px; padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--slate); font: 11.5px var(--mono); cursor: pointer; }
+.aid-bits > button:not(.edge) { border-right-width: 0; }
 .aid-bits > button.edge:not(:nth-child(16n)) { margin-right: 4px; }
 .aid-bits > button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .aid-bits > button:hover, .aid-bits > button:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
@@ -1013,8 +1015,8 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .aid-form > .tb { flex: none; width: 24px; height: 22px; padding: 0; visibility: hidden; }
 .aid-form:hover > .tb, .aid-form:focus-within > .tb { visibility: visible; }
 @media (hover: none) { .aid-form > .tb { visibility: visible; } }
-.aid-table { display: grid; grid-template-columns: repeat(12, 1fr); margin-top: 6px; border: solid var(--line-2); border-width: 1px 0 0 1px; }
-.aid-table > button { min-width: 0; height: 21px; padding: 0; border: solid var(--line-2); border-width: 0 1px 1px 0; background: var(--surface); color: var(--ink); font: 12.5px var(--mono); cursor: pointer; }
+.aid-table { display: grid; grid-template-columns: repeat(12, 1fr); margin-top: 6px; border-top: 1px solid var(--line-2); border-left: 1px solid var(--line-2); }
+.aid-table > button { min-width: 0; height: 21px; padding: 0; border-top: 0; border-right: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); border-left: 0; background: var(--surface); color: var(--ink); font: 12.5px var(--mono); cursor: pointer; }
 .aid-table > button:hover, .aid-table > button:focus-visible { background: var(--hover); }
 .aid-control { color: var(--slate-2); font-size: 9.5px; }
 .aid-table.found { display: block; max-height: 260px; overflow-y: auto; }

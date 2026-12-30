@@ -596,6 +596,8 @@ class Bank:
         more = more[len(what):].strip() if more.startswith(what) else more
         # « Example workflow — fopen / fgets : », « Examples previously provided as snippets : » : le code qui suit se voit bien.
         more = re.sub(r"(Examples? previously provided as snippets?|Workflow examples retained from the previous pack):\s*", "", more)
+        # Celui-là n'a pas ses ``` : son code va jusqu'à l'exemple suivant, ou jusqu'au bout de la description.
+        more = re.sub(r"Workflow example preserved from the former snippet:\s*(.+?)(?=\n\n[^\n]+:\n```|\Z)", lambda m: "```\n" + m[1].strip() + "\n```", more, flags=re.S)
         more = "\n\n".join([more, *(f.get("notes") or []), *(f.get("warnings") or [])]).strip()
         if more:
             out["more"] = "```".join(literals(part) if k % 2 else part for k, part in enumerate(more.split("```")))

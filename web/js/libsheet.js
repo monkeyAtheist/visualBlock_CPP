@@ -84,11 +84,14 @@ export function dropped(base, page, text, at) {
 
 const button = (key, label, onclick, { primary = false, danger = false, title = null } = {}) => h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : '') + (danger ? ' danger' : ''), 'data-key': key, title, onclick }, label);
 
-// Un texte de fiche : des phrases, et du code entre ```.
+// Un texte de fiche : des phrases, dont une adresse s'ouvre dans le navigateur, et du code entre ```.
+const ADDRESS = /(https?:\/\/[^\s<>"]*[^\s<>".,;:)])/;
+const linked = (text) => text.replace(/`([^`]+)`/g, '$1').split(ADDRESS).map((part, k) => (k % 2
+  ? h('a', { href: part, target: '_blank', rel: 'noopener', 'data-key': 'bib-link' }, part.replace(/^https?:\/\//, '')) : part));
 function prose(text, ctx) {
   return text.split(/```\w*\n([\s\S]*?)\n?```/).map((part, k) => {
     if (k % 2) return h('pre', { class: 'insp-code' }, highlighted(part, ctx));
-    return part.trim() ? part.trim().split(/\n{2,}/).map((p) => h('p', { class: 'insp-text' }, p.replace(/`([^`]+)`/g, '$1'))) : null;
+    return part.trim() ? part.trim().split(/\n{2,}/).map((p) => h('p', { class: 'insp-text bib-prose' }, linked(p))) : null;
   });
 }
 

@@ -15,6 +15,7 @@ from harness import ROOT, Server
 from test_projet_textuel import pose
 from test_ui import browser  # noqa: F401
 from test_ui_projet_textuel import CAPTEUR, ouvre
+from test_ui_volets import CE_QUI_NE_VA_PAS
 
 ZONE = '.fp [data-key="fp-text"]'
 MAIN = """#include <cstdio>
@@ -250,6 +251,47 @@ def test_au_clavier(page):
     expect(champ).to_be_focused()
     champ.fill("xyzzy")
     expect(page.locator(".bib-tree")).to_have_text("Rien de ce nom.")
+
+
+# Ouvre des fiches l'une après l'autre — une sur dix, et toutes celles qui ont une adresse — et mesure chacune.
+DES_FICHES = """async () => {
+  const mesure = %s;
+  const { activePage } = await import('/js/store.js');
+  const { librariesOf } = await import('/js/libraries.js');
+  const { openEntry } = await import('/js/libsheet.js');
+  const image = () => new Promise((fait) => requestAnimationFrame(() => setTimeout(fait, 0)));
+  const dit = [];
+  let vues = 0;
+  for (const [k, e] of librariesOf(activePage()).entries.entries()) {
+    if (k %% 10 && !/https?:/.test(e.more || '')) continue;
+    openEntry(e);
+    await image();
+    vues++;
+    if (document.querySelector('#inspector .insp-title')?.textContent !== e.name) dit.push(`${e.name} : la fiche ne se dessine pas`);
+    dit.push(...mesure([...e.path, e.name].join(' / ')));
+  }
+  return [vues, dit];
+}""" % CE_QUI_NE_VA_PAS
+
+
+def test_les_fiches_tiennent_dans_leur_colonne(page):
+    """Un long nom, une longue adresse, une longue déclaration : rien ne dépasse de la colonne, aucun champ n'est écrasé. L'adresse
+    d'une remarque s'ouvre dans le navigateur, et l'exemple d'une fiche garde ses lignes."""
+    vues, dit = page.evaluate(DES_FICHES)
+    assert vues > 450 and dit == [], (vues, "\n".join(dit))
+    page.locator("#palette-search").fill("signed_integral")
+    page.locator(".bib-row").first.click()
+    lien = page.locator("#inspector .bib-prose a")
+    expect(lien).to_have_text("en.cppreference.com/cpp/concepts")
+    assert lien.evaluate("(a) => [a.href, a.target, a.rel]") == ["https://en.cppreference.com/cpp/concepts", "_blank", "noopener"]
+    assert page.locator("#inspector .bib-prose").inner_text().split("\n") == ["Standard: C++20.", "Source: en.cppreference.com/cpp/concepts"]
+    ouvre(page, "main.c", "EnC")
+    vues, dit = page.evaluate(DES_FICHES)
+    assert vues > 100 and dit == [], (vues, "\n".join(dit))
+    page.locator("#palette-search").fill("RingBuffer_Push")
+    page.locator(".bib-row").first.click()
+    expect(page.locator("#inspector .insp-code").last).to_contain_text("#define RING_CAPACITY 256U\n")
+    expect(page.locator("#inspector .bib-prose")).to_have_count(0)
 
 
 def test_un_projet_en_c(page):
