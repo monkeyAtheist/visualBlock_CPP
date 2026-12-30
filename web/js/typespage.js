@@ -13,6 +13,7 @@
 // (de l'objet, constante, de la classe) ; une classe finale, ou à instance unique.
 
 import { h } from './util.js';
+import { heldIn } from './held.js';
 import {
   on, proj, projectInfo, activePage, openVi, changeTypes, projectTypes, namedChoices, docs, reportError, classMembers, memberKey, createMember, deleteVi,
   saveDoc, loadState, scheduleCheck, createAccessor, createOverload, memberShown, memberFunction, createOperator, typeIds, typesWritten,
@@ -45,10 +46,11 @@ export function initTypesPage() {
 
 function schedule() {
   if (pending) return;
-  pending = setTimeout(() => {
+  pending = setTimeout(function draw() {
+    const root = document.getElementById('page');
+    if (heldIn(root, draw)) return;
     pending = 0;
     if (activePage()?.kind !== 'types') return;   // les pages des globales et des macros ont leur propre rendu
-    const root = document.getElementById('page');
     rebuild(root, render);
     if (focusKey) {
       const el = root.querySelector(`[data-key="${focusKey}"]`);

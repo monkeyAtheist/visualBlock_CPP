@@ -14,6 +14,7 @@ Ce que la suite garde :
   touches sur la page des macros d'un VI ;
 - chaque réglage des paramètres s'applique tout de suite, et se retient là où il le dit ;
 - les graphes, dessinés sur un canevas, prennent le thème ;
+- ce que la souris tient ne se redessine pas sous elle : le premier clic après une saisie fait son travail, où qu'il tombe ;
 - rien ne déborde, de 1920 à 700 pixels de large, la fenêtre des paramètres ou un menu ouverts.
 """
 import json
@@ -25,8 +26,13 @@ import pytest
 from playwright.sync_api import expect
 
 from harness import ROOT, Server
+from test_core import node
 from test_ui import app, browser, new_project, open_vi, place, run, unfold, wire  # noqa: F401
+from test_ui_extraction import prepared
+from test_ui_fichiers_code import ZONE, new_file
 from test_ui_mise_en_page import VIEWPORTS, audit
+from test_ui_structures import save
+from test_ui_variables import count_requests, globals_of, idle, open_globals
 
 BLANC = "rgb(255, 255, 255)"
 
@@ -863,6 +869,301 @@ def test_les_boutons_d_une_fiche_suivent_le_theme(app):  # noqa: F811
         vu = page.evaluate(BOUTONS)
         assert len(vu["boutons"]) >= 2 and all(couleurs == vu["danger" if danger else "ordinaire"] for _, danger, couleurs in vu["boutons"]), (theme, vu)
         page.locator("#sb-theme").click()
+
+
+# --- ce que la souris tient ---------------------------------------------------------------------------------------------------
+
+def tape(page, case, texte):
+    """Tape un texte dans une case, sans le valider : c'est l'appui de la souris ailleurs qui le fait."""
+    page.locator(case).first.fill(texte)
+
+
+def clic_pose(page, quoi, pendant=None):
+    """Un clic comme en fait une main : la souris ne relâche qu'une fois que l'éditeur a tout fini — la saisie validée,
+    écrite, le projet revérifié, les panneaux redessinés. pendant : ce qui arrive pendant l'appui."""
+    # Sa place, lue en une fois : l'éditeur peut le redessiner entre deux questions.
+    ou = page.wait_for_function("""(quoi) => {
+        const r = document.querySelector(quoi)?.getBoundingClientRect();
+        return r?.width ? [r.x + Math.min(r.width / 2, 40), r.y + r.height / 2] : null;
+    }""", arg=quoi).json_value()
+    page.mouse.move(*ou)
+    page.mouse.down()
+    if pendant:
+        pendant()
+    idle(page)
+    page.mouse.up()
+
+
+def test_le_premier_clic_apres_une_saisie(app):  # noqa: F811
+    """Un texte tapé dans une fiche ou sur une page, puis un clic : l'appui valide le texte, et ce qui se redessinait alors
+    remplaçait le bouton avant que la souris relâche. Le clic se perdait, il fallait le refaire. Il fait maintenant son
+    travail, et la saisie est là."""
+    srv, page = app
+    count_requests(page)
+    onglet = page.locator(".tab.active .tab-name")
+    description = '#inspector [data-key="desc"]'
+    open_vi(page, "Main", project="Demo")
+
+    # La fiche du VI : une case à cocher de la même fiche, le cartouche de la feuille, puis l'arborescence, un onglet.
+    tape(page, description, "un")
+    clic_pose(page, '#inspector [data-key="show-order"]')
+    expect(page.locator('#inspector [data-key="show-order"]')).to_be_checked()
+    expect(page.locator(description)).to_have_value("un")
+    echelle = page.locator('.cart-btn[title="Revenir à 100 %"]')
+    avant = echelle.inner_text()
+    tape(page, description, "deux")
+    clic_pose(page, '.cart-btn[title="Agrandir"]')
+    expect(echelle).not_to_have_text(avant)
+    tape(page, description, "trois")
+    clic_pose(page, '#tree .tree-row[data-vi="Moyenne"][data-project="Demo"]')
+    expect(onglet).to_have_text("Moyenne")
+    tape(page, description, "quatre")
+    clic_pose(page, '.tab[title="Demo / Main"]')
+    expect(onglet).to_have_text("Main")
+    expect(page.locator(description)).to_have_value("trois")
+    # « Exécuter », sur sa flèche, que chaque vérification retrace.
+    tape(page, description, "cinq")
+    clic_pose(page, "#run-arrow")
+    expect(page.locator("#console-out")).to_contain_text("Programme terminé", timeout=60000)
+
+    # Les pages du projet, qui écrivent aussitôt : leur propre bouton, puis l'arborescence.
+    open_globals(page, "Demo")
+    page.locator('#page [data-key="g-add"]').click()
+    idle(page)
+    tape(page, '#page [data-key="g-name-g1"]', "seuil")
+    clic_pose(page, '#page [data-key="g-add"]')
+    expect(page.locator("#page tbody.g-var")).to_have_count(2)
+    expect(page.locator('#page [data-key="g-name-g2"]')).to_be_focused()
+    expect(page.locator('#page [data-key="g-name-g1"]')).to_have_value("seuil")
+    idle(page)
+    tape(page, '#page [data-key="g-name-g2"]', "marge")
+    clic_pose(page, '#tree .tree-row.macros[data-project="Demo"]')
+    expect(onglet).to_have_text("Macros")
+    page.locator('#page [data-key="m-add"]').click()
+    idle(page)
+    tape(page, '#page [data-key="m-name-0"]', "LIMITE")
+    clic_pose(page, '#page [data-key="m-add"]')
+    expect(page.locator("#page tr.m-row")).to_have_count(2)
+
+    # La vue web : « Enregistrer », dans la barre de l'onglet, que la saisie vient d'allumer.
+    tape(page, une_vue(srv, page), "Four")
+    clic_pose(page, '.vd-bar [data-key="vd-save"]')
+    idle(page)
+    expect(page.locator('.vd-bar [data-key="vd-save"]')).to_be_disabled()
+    with open(os.path.join(srv.workspace, "DemoVueEcrans", "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+        assert "Four" in [it.get("text") for it in json.load(f)["items"]]
+
+
+def test_une_reponse_du_serveur_pendant_l_appui(app):  # noqa: F811
+    """Une variable globale qu'on vient d'ajouter : la réponse du serveur refait les palettes, qui la proposent. On est déjà sur
+    le diagramme, ou sur la vue, à cliquer un de leurs blocs : arrivée pendant l'appui, elle faisait perdre le clic. La palette
+    attend que la souris relâche. De même les remarques sous un fichier de code, dont chacune mène à sa ligne, et la fenêtre des
+    paramètres."""
+    srv, page = app
+    count_requests(page)
+    retient, tenues = False, []
+    for quoi in ("project/globals", "settings"):
+        page.route(f"**/api/{quoi}", lambda demande: tenues.append(demande) if retient else demande.continue_())
+
+    def ajoute_une_globale(projet):
+        nonlocal retient
+        open_globals(page, projet)
+        retient = True
+        with page.expect_request("**/api/project/globals"):
+            page.locator('#page [data-key="g-add"]').click()
+
+    def repond():
+        nonlocal retient
+        retient = False
+        while tenues:
+            tenues.pop().continue_()
+
+    open_vi(page, "Main", project="Demo")
+    page.locator("#palette-search").fill("Constante numérique")
+    blocs = page.locator(".node").count()
+    ajoute_une_globale("Demo")
+    page.locator('.tab[title="Demo / Main"]').click()
+    clic_pose(page, "#palette .pal-item", repond)
+    page.locator("#canvas").click(position={"x": 60, "y": 60})
+    expect(page.locator(".node")).to_have_count(blocs + 1)
+
+    une_vue(srv, page)
+    elements = page.locator(".vd-sheet .vue-item").count()
+    ajoute_une_globale("DemoVueEcrans")
+    page.locator('.tab[title="DemoVueEcrans / Vue web"]').click()
+    clic_pose(page, ".vd-side .pal-item", repond)
+    expect(page.locator(".vd-sheet .vue-item")).to_have_count(elements + 1)
+
+    new_file(page, "Demo", "outils.h")
+    page.locator(ZONE).fill("#pragma once\n\nint variable(const char* format, ...);\n")
+    save(page)
+    ajoute_une_globale("Demo")
+    page.locator('.tab[title="Demo / outils.h"]').click()
+    clic_pose(page, ".fp-note", repond)
+    assert page.locator(ZONE).evaluate("(e) => e.value.slice(e.selectionStart, e.selectionEnd)") == "int variable(const char* format, ...);"
+
+    fenetre = parametres(page, "editeur")
+    retient = True
+    with page.expect_request("**/api/settings"):
+        fenetre.locator('[data-key="gates"]').select_option("off")
+    clic_pose(page, '.settings-window .set-tab[data-tab="compilation"]', repond)
+    expect(fenetre.locator('.set-tab[data-tab="compilation"]')).to_have_attribute("aria-selected", "true")
+
+
+def test_une_liste_ouverte_apres_une_saisie(app):  # noqa: F811
+    """La liste des types d'une variable globale, ouverte alors qu'on vient de taper le nom de celle-ci : redessinée, la page
+    la refermait aussitôt. Elle reste ouverte. On y choisit, et c'est écrit ; ou on la referme sans rien choisir, et la page se
+    redessine au geste suivant."""
+    srv, page = app
+    count_requests(page)
+    open_globals(page, "Demo")
+    page.locator('#page [data-key="g-add"]').click()
+    idle(page)
+    liste = page.locator('#page [data-key="g-type-g1"]')
+    ouverte = lambda: liste.evaluate("(l) => l.matches(':open')")
+    marque = "document.querySelector('#page tbody.g-var').dataset.avant = 'oui'"
+    for nom, touches, attendu in (("seuil", ("ArrowDown", "Enter"), "i32"), ("marge", ("Escape",), "i32")):
+        page.evaluate(marque)
+        tape(page, '#page [data-key="g-name-g1"]', nom)
+        clic_pose(page, '#page [data-key="g-type-g1"]')
+        idle(page)
+        assert ouverte(), nom
+        for touche in touches:
+            page.keyboard.press(touche)
+        page.mouse.move(700, 700)
+        expect(page.locator("#page [data-avant]")).to_have_count(0)
+        assert not ouverte(), nom
+        idle(page)
+        expect(liste).to_have_value(attendu)
+        expect(page.locator('#page [data-key="g-name-g1"]')).to_have_value(nom)
+        assert [(g["name"], g["type"]) for g in globals_of(srv, "Demo")] == [(nom, attendu)]
+
+
+def test_ce_que_l_on_glisse_reste_en_place(app):  # noqa: F811
+    """Un VI pris dans l'arborescence alors qu'on vient de taper un texte dans la fiche, et posé sur le diagramme : sa ligne reste
+    là pendant tout le glissement, où le navigateur retire pourtant la souris à la page ; l'arborescence se redessine après.
+    Les autres panneaux n'attendent pas : l'onglet dit aussitôt que le VI est modifié."""
+    srv, page = app
+    count_requests(page)
+    open_vi(page, "Main", project="Demo")
+    blocs = page.locator(".node").count()
+    ligne = page.locator('#tree .tree-row[data-vi="Moyenne"][data-project="Demo"]')
+    ligne.evaluate("(l) => { l.dataset.avant = 'oui'; }")
+    tape(page, '#inspector [data-key="desc"]', "un")
+    ligne.hover()
+    page.mouse.down()
+    expect(page.locator(".tab.active .dot-dirty")).to_be_visible()
+    idle(page)
+    r = page.locator("#canvas").bounding_box()
+    page.mouse.move(r["x"] + 600, r["y"] + 400, steps=8)
+    idle(page)
+    expect(ligne).to_have_attribute("data-avant", "oui")
+    page.mouse.move(r["x"] + 620, r["y"] + 420, steps=2)
+    page.mouse.up()
+    expect(page.locator(".node")).to_have_count(blocs + 1)
+    expect(page.locator("#tree [data-avant]")).to_have_count(0)
+
+
+# Ce qui se clique à l'écran, une chose par famille dans chaque partie de la fenêtre, et son dessin si elle en a un :
+# [x, y, partie, ce que c'est].
+CLIQUABLES = """
+() => {
+  const parties = '#menubar, #toolbar, #tree, #palette, #tabs, #page, #inspector, #dock, #statusbar, .vd-bar, .vd-side, .vd-screens, #face, #canvas-wrap';
+  const vus = new Map();
+  for (const el of document.querySelectorAll('button, input[type=checkbox], [role=tab], [role=button], .tree-row, .pal-item, .diag, summary')) {
+    if (el.disabled || el.closest('.vd-sheet, .face-sheet, .menu')) continue;
+    const partie = el.closest(parties);
+    const nom = partie ? partie.id || partie.className : 'ailleurs';
+    const famille = `${nom} ${el.tagName} ${el.className.replace(/\b(on|active|selected|current)\b/g, '').trim()}`;
+    for (const [quoi, cible] of [['', el], [' (son dessin)', el.querySelector('svg')]]) {
+      const r = cible?.getBoundingClientRect();
+      if (!r || r.width <= 3 || r.height <= 3 || vus.has(famille + quoi)) continue;
+      const [x, y] = [r.left + Math.min(r.width / 2, 40), r.top + r.height / 2];
+      const la = document.elementFromPoint(x, y);
+      if (la && el.contains(la)) vus.set(famille + quoi, [x, y, nom, (el.title || el.textContent.trim().slice(0, 40)) + quoi]);
+    }
+  }
+  return [...vus.values()];
+}
+"""
+
+
+def un_vi(srv, page):
+    open_vi(page, "Main", project="Demo")
+    return '#inspector [data-key="desc"]'
+
+
+def une_face(srv, page):
+    open_vi(page, "Banc", project="DemoFaceAvant")
+    page.locator("#btn-face").click()
+    page.locator("#face-edit").click()
+    page.locator("#face .face-item.decor").last.click(position={"x": 4, "y": 4})
+    return '#inspector [data-key="fa-text"]'
+
+
+def une_vue(srv, page):
+    unfold(page, "DemoVueEcrans")
+    page.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
+    page.locator(".vd-sheet .vue-item").first.click(position={"x": 4, "y": 4})
+    return '#inspector [data-key="vi-text"]'
+
+
+def des_globales(srv, page):
+    prepared(srv, page, "Essai", {"Main": ([node("n1", "add", 80, 60)], [])})   # rien n'y est câblé : deux erreurs dans la liste
+    count_requests(page)
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    expect(page.locator("#dock .diag").first).to_be_visible()
+    open_globals(page, "Essai")
+    page.locator('#page [data-key="g-add"]').click()
+    return '#page [data-key="g-name-g1"]'
+
+
+def des_types(srv, page):
+    unfold(page, "DemoTrames")
+    page.locator('.tree-row.types[data-project="DemoTrames"]').click()
+    page.locator(".dock-tabs button", has_text="Code C++").click()   # l'onglet de chaque fichier, et « Copier »
+    return '#page [data-key^="v-desc-"]'
+
+
+def des_macros(srv, page):
+    page.locator('.tree-row.macros[data-project="Demo"]').click()
+    page.locator('#page [data-key="m-add"]').click()
+    return '#page [data-key="m-desc-0"]'
+
+
+def une_bibliotheque(srv, page):
+    unfold(page, "DemoDll")
+    page.locator('#tree .tree-row.library-row[data-project="DemoDll"], #tree .tree-row.library-row').first.click()
+    return '#page input[type=text]'
+
+
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque], ids=lambda f: f.__name__)
+def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
+    """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
+    l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne
+    demande pas à la souris (web/js/held.js)."""
+    srv, page = app
+    count_requests(page)
+    case = ecran(srv, page)
+    expect(page.locator(case).first).to_be_visible()
+    idle(page)
+    page.evaluate("""() => {
+        window.addEventListener('pointerdown', (e) => { window.tenu = e.target; }, true);
+        window.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, true);   // l'appui seul nous intéresse
+    }""")
+    choses = page.evaluate(CLIQUABLES)
+    parties = {partie for _, _, partie, _ in choses}
+    assert {"toolbar", "tree", "tabs", "dock", "statusbar"} <= parties and (ecran is not des_globales or {"page", "inspector"} <= parties), parties
+    remplacees = []
+    for n, (x, y, partie, nom) in enumerate(choses):
+        tape(page, case, f"essai {n}")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        idle(page)
+        if not page.evaluate("window.tenu.isConnected"):
+            remplacees.append((partie, nom))
+        page.mouse.up()
+    assert not remplacees
 
 
 # --- rien ne déborde --------------------------------------------------------------------------------------------------------

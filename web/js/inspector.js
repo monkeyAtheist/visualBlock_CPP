@@ -4,6 +4,7 @@
 // se replie (about).
 
 import { h, put, scopeGlyph } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
   typeNatures, projectTypes, projectType, openTypes, namedChoices, memberKey, saveDoc, loadState, scheduleCheck,
@@ -140,9 +141,11 @@ export function initInspector(diagramView) {
 // sélection même si le panneau est reconstruit entre-temps.
 function schedule() {
   if (pending) return;
-  pending = setTimeout(() => {
+  pending = setTimeout(function draw() {
+    const root = document.getElementById('inspector');
+    if (heldIn(root, draw)) return;
     pending = 0;
-    rebuild(document.getElementById('inspector'), render);
+    rebuild(root, render);
   }, 0);
 }
 

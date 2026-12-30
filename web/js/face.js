@@ -23,6 +23,7 @@
 // l'on règle comme dans une vue web (menuedit.js).
 
 import { h, put, snap, clamp } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals,
 } from './store.js';
@@ -731,6 +732,7 @@ function stateText(run, loop) {
 
 function renderBar() {
   const doc = shownDoc;
+  if (!doc || heldIn(bar, renderBar)) return;
   const running = S.job.running;
   const own = watching === doc && running;
   const refusal = faceRefusal(doc);

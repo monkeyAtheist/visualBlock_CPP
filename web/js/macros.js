@@ -18,6 +18,7 @@
 // VI, comme sans ou avec le mode Débogage ; sous une macro qui en nomme d'autres, sa valeur dépliée.
 
 import { h } from './util.js';
+import { heldIn } from './held.js';
 import { on, proj, projectInfo, activePage, changeMacros, reportError, pageDoc, openVi, openMacros, openViMacros } from './store.js';
 import { textInput, select, rebuild } from './fields.js';
 import { showMenu } from './dialogs.js';
@@ -49,10 +50,11 @@ export function focusMacroRow(k) {
 
 function schedule() {
   if (pending) return;
-  pending = setTimeout(() => {
+  pending = setTimeout(function draw() {
+    const root = document.getElementById('page');
+    if (heldIn(root, draw)) return;
     pending = 0;
     if (activePage()?.kind !== 'macros') return;   // la page des globales a son propre rendu
-    const root = document.getElementById('page');
     rebuild(root, render);
     if (focusKey) {
       // La ligne ajoutée au projet n'arrive qu'avec l'état relu : le focus l'attend jusque-là.

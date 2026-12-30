@@ -10,6 +10,7 @@
 // Les types que la bibliothèque crée (ses struct, ses enum) se lisent sur la page des types, sans s'y modifier.
 
 import { h } from './util.js';
+import { heldIn } from './held.js';
 import { on, activePage, reportError, libraryChanged, deleteLibrary, reveal, openTypes } from './store.js';
 import { api } from './api.js';
 import { textInput, select, rebuild } from './fields.js';
@@ -35,10 +36,12 @@ export function initLibraryPage() {
 
 function schedule() {
   if (pending) return;
-  pending = setTimeout(() => {
+  pending = setTimeout(function draw() {
+    const root = document.getElementById('page');
+    if (heldIn(root, draw)) return;
     pending = 0;
     if (activePage()?.kind !== 'library') return;
-    rebuild(document.getElementById('page'), render);
+    rebuild(root, render);
   }, 0);
 }
 

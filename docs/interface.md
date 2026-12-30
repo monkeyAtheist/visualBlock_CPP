@@ -11,6 +11,7 @@ qui reste à voir avec lui. Comment c'est fait : `docs/architecture.md` § 9, «
 | Lot | Version | Livré |
 | --- | --- | --- |
 | Thème sombre, barre de menus, barre d'outils à pictogrammes, barre d'état, panneaux repliables, fenêtre « Paramètres » | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
+| Le premier clic après une saisie, qui se perdait | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -96,6 +97,14 @@ et la barre de menus comme la barre d'état sont des modules à part.
   Une était à refaire, `generique.png` : son cartouche était resté sur un coin du diagramme. Le script le cachait par son
   attribut `hidden`, que le diagramme remet à chaque redessin ; il le retire depuis par une règle de style (`sans_cartouche`),
   et ses huit captures sans cartouche ont été rejouées : six au point près, une à sa durée de compilation près, et celle-là.
+- **Le premier clic après une saisie** (30 décembre) fait son travail. Un défaut qu'il n'avait pas signalé, trouvé en
+  essayant autre chose. Un texte tapé dans une fiche ou sur une page se valide quand la souris appuie ailleurs ; les
+  panneaux se redessinaient aussitôt, le bouton qu'elle tenait n'y était plus quand elle relâchait, et il fallait cliquer
+  une seconde fois. Une liste qu'on ouvrait ainsi se refermait. Mesuré ici, dans Chromium, un clic d'un dixième de
+  seconde : il se perdait dans la fiche, dans l'arborescence, sur les onglets, dans les pages du projet, dans les barres
+  du designer et de la face-avant — « Enregistrer », juste après un texte, compris —, et sur la flèche d'« Exécuter ».
+  Un panneau attend maintenant, pour se redessiner, que la souris ait lâché ce qu'elle y tient ; les autres n'attendent
+  pas. Rien ne change au clavier.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
   dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
 
