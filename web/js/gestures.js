@@ -1,14 +1,16 @@
-// gestures.js — ce que l'utilisateur fait d'un élément de l'IHM sans rien y régler, annoncé au programme (format 51 des VI).
+// gestures.js — ce que l'utilisateur fait d'un élément de l'IHM, annoncé au programme (formats 51 et 53 des VI).
 //
 // Un clic, un double clic, une touche, le clavier qui vient à un élément ou qui s'en va : chacun est un événement, que le
-// diagramme reçoit par une structure d'événements ou par un VI de rappel. Le programme dit en arrivant ce qu'il en attend
-// (« hears », dans son premier état : { cible : [sortes] }), et rien d'autre ne lui est annoncé.
+// diagramme reçoit par une structure d'événements ou par un VI de rappel. De même ce qu'on fait dans un tableur — changer une
+// case, en choisir une autre — et dans un arbre — ouvrir une branche, la refermer —, que ces éléments disent eux-mêmes
+// (tell). Le programme dit en arrivant ce qu'il en attend (« hears », dans son premier état : { cible : [sortes] }), et rien
+// d'autre ne lui est annoncé.
 //
 // La même écoute sert à la fenêtre d'une face-avant (ihm.js), à une vue dessinée (vue.js) et à un VI exécuté dans l'éditeur
 // (face.js). Un élément y est une boîte qui porte sa clé (data-key) ; celles de ses conteneurs l'entourent. Un geste vaut
 // pour l'élément où il est fait, puis pour chaque conteneur de l'intérieur vers le dehors, puis pour la fenêtre : un
 // panneau entend ce qu'on fait de ce qu'il contient, et le clavier ne le quitte pas tant qu'il passe d'un de ses éléments
-// à l'autre. Un élément grisé n'annonce rien.
+// à l'autre. Une case, une branche ne regardent que leur élément. Un élément grisé n'annonce rien.
 
 // Le nom de chaque touche : ceux que donnent déjà « Touche enfoncée ? » et « Appuyer sur des touches » (famille Système).
 const KEYS = {
@@ -77,7 +79,8 @@ export function pendingPosts() {
 // promesse tenue quand le programme a reçu ce qu'on vient de régler ; send(message) : l'annonce, et rend une promesse.
 // among : la feuille n'est pas seule dans la page (l'éditeur) ; le clavier n'est à elle que s'il est dans la feuille, ou à
 // rien depuis qu'on y a cliqué, et les raccourcis de la page restent à la page. Rend de quoi dire ce que le programme
-// attend : hear(« hears » de son état), hear({}) quand il n'attend plus rien.
+// attend, hear(« hears » de son état), hear({}) quand il n'attend plus rien ; et de quoi annoncer ce qu'un élément dit de
+// lui-même, tell(événement, clé, [[ligne, colonne, nom], …]) : « cell », « pick », « open », « fold ».
 export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = false }) {
   let hears = new Map();       // cible -> les sortes que le programme en attend
   let lane = Promise.resolve();
@@ -132,11 +135,22 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     for (const key of came) tellOf('focus', key);
   };
   const onFocus = () => { due = due || setTimeout(readFocus, 0); };
-  // Un appui amène le clavier, puis fait un clic : dans cet ordre, même si le doigt fait les deux dans l'instant.
-  const settleFocus = () => {
-    if (!due) return;
-    clearTimeout(due);
-    readFocus();
+  // Ce qu'un élément vient de dire de lui-même, pendant l'appui ou la frappe qui l'a fait : [événement, clé, cases].
+  let own = [];
+  let soon = 0;
+  // Un appui amène le clavier, choisit une case, puis fait un clic : dans cet ordre, même si le doigt fait les trois dans
+  // l'instant. S'il quitte la saisie d'une autre case, celle-ci a changé avant : quel que soit le tableur où elle est.
+  const settle = () => {
+    if (due) {
+      clearTimeout(due);
+      readFocus();
+    }
+    clearTimeout(soon);
+    soon = 0;
+    const told = own.splice(0);
+    for (const last of [false, true]) {
+      for (const [event, key, at] of told) if ((event === 'pick') === last) tellOf(event, key, { at });
+    }
   };
 
   const onDown = (e) => {
@@ -148,7 +162,7 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     if (!e.detail || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > STILL) return;
     const sheet = zone();
     if (!(e.target instanceof Node) || !sheet?.contains(e.target)) return;
-    settleFocus();
+    settle();
     const event = e.type === 'dblclick' ? 'double' : 'click';
     for (const box of boxesOf(e.target)) tellOf(event, box.dataset.key, placeIn(box, e));
     tell(event, '', '', placeIn(sheet, e));
@@ -158,7 +172,7 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
     const at = document.activeElement;
     const sheet = zone();
     if (!key || !sheet || inDialog(at) || (among && !sheet.contains(at) && !(inside && at === document.body))) return;
-    settleFocus();
+    settle();
     const after = writes(e, at) ? changed(at) : null;
     const heard = boxesOf(at).map((box) => tellOf('key', box.dataset.key, { key }, after));
     if ([...heard, tell('key', '', '', { key }, after)].some(Boolean) && !among && isTaken(e)) e.preventDefault();
@@ -168,6 +182,11 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
   const served = [['pointerdown', onDown], ['click', onClick], ['dblclick', onClick], ['keydown', onKey], ['focusin', onFocus], ['focusout', onFocus]];
   for (const [name, f] of served) window.addEventListener(name, f, true);
   return {
+    tell(event, key, at) {
+      if (!hears.size || !zone()) return;
+      own.push([event, key, at]);
+      soon = soon || setTimeout(settle, 0);
+    },
     hear(said) {
       hears = new Map(Object.entries(said && typeof said === 'object' ? said : {}).map(([id, kinds]) => [id, new Set(Array.isArray(kinds) ? kinds : [])]));
       const clicked = [...hears].filter(([id, kinds]) => id.startsWith('#') && (kinds.has('click') || kinds.has('double')));

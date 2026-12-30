@@ -462,6 +462,7 @@ async function start() {
     html: (node, text) => {
       node.innerHTML = text;
     },
+    onGesture: (it, event, at) => gestures?.tell(event, it.key, at),
     onInput: (it, message) => {
       const e = els.get(it.key);
       if (ended || it.loose || (e && e === leaving)) return;

@@ -232,7 +232,7 @@ def test_format_34(tmp_path):
         assert lit() < 34
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 53, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 52 : le nœud « Méthode » d'un élément de l'IHM
+        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
     code_, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

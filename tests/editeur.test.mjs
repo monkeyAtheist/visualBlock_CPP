@@ -893,7 +893,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
 {
   const {
     tableKind, gridWidth, columnsOf, linesOf, cellOf, blankOf, freeKey, withCell, withNewLines, withoutLines, withMovedLines, withNewColumns, withoutColumns,
-    withBlankCells, cellsText, parseCells, copyOf, readCell, pasteCells, lineHeight, layoutOf, shownColumns, KEY_COLUMN, ONLY_COLUMN,
+    withBlankCells, cellsText, parseCells, copyOf, readCell, pasteCells, changedCells, lineHeight, layoutOf, shownColumns, KEY_COLUMN, ONLY_COLUMN,
   } = await import('../web/js/table.js');
   const { setNamedTypes } = await import('../web/js/types.js');
   const projet = [{ kind: 'enum', name: 'Etat', values: [{ id: 'e1', name: 'Arrêt', value: 0 }, { id: 'e2', name: 'Marche', value: 1 }] }, { kind: 'class', name: 'Moteur' }];
@@ -994,7 +994,12 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
 
   // Coller : à partir d'une case, sur ce qu'on voit. Une case refusée garde sa valeur et se compte ; des lignes s'ajoutent
   // quand le tableau peut grandir, sinon celles de trop se comptent.
-  const colle = (type, value, r, c, texte, options) => pasteCells(type, value, r, c, parseCells(texte), columnsOf(type, value, fields, options?.props).filter((x) => !x.hidden), fields, options);
+  const collage = (type, value, r, c, texte, options) => pasteCells(type, value, r, c, parseCells(texte), columnsOf(type, value, fields, options?.props).filter((x) => !x.hidden), fields, options);
+  const colle = (...quoi) => {
+    const { put, ...reste } = collage(...quoi);
+    assert.ok(Array.isArray(put));
+    return reste;
+  };
   assert.deepEqual(colle('f64[]', Object.freeze([1, 2]), 1, 0, '5\n6\n7', { grow: true }), { value: [1, 5, 6, 7], rows: 3, cols: 1, wrong: 0, more: 0 });
   assert.deepEqual(colle('f64[]', [1, 2], 1, 0, '5\n6\n7'), { value: [1, 5], rows: 1, cols: 1, wrong: 0, more: 2 });
   const collees = colle('Voie[]', voies, 0, 0, 'C\tabc\tMarche\t{1}\ttrop\nD\t3,5\tPanne', { grow: true });
@@ -1022,6 +1027,33 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(withBlankCells('Voie[]', gelees, [[0, nom], [1, mesure]], fields).map((v) => [v.f1, v.f2]), [['', 2.5], ['B', 0]]);
   assert.deepEqual([withBlankCells('dict<string,f64>', dico, [[1, valeur]], fields), withBlankCells('f64[][]', Object.freeze([[1, 2], [3]]), [[0, columnsOf('f64[][]', [[1, 2]], fields)[1]]], fields)],
     [{ b: 0, a: 2 }, [[1, 0], [3]]]);
+
+  // Ce qu'un réglage annonce (« case changée ») : les cases qu'il a touchées et qui ne valent plus ce qu'elles valaient, dans
+  // l'ordre où elles se lisent. Le rang d'une colonne est celui du champ dans la valeur, et son nom celui du champ, quoi que
+  // dise la fiche de leur ordre, de leur titre et de celles qu'on voit.
+  const rangees = { cols: [{ id: 'f3', title: 'ÉTAT' }, { id: 'f1', hidden: true }, { id: 'f2' }] };
+  const [etatDevant, , mesureEnsuite] = columnsOf('Voie[]', voies, fields, rangees);
+  assert.deepEqual([etatDevant, mesureEnsuite].map((c) => [c.id, c.title, c.rank, c.name]), [['f3', 'ÉTAT', 2, 'état'], ['f2', 'mesure', 1, 'mesure']]);
+  const reglees = [{ f1: 'A', f2: 2.5, f3: 'e1' }, { f1: 'B', f2: 1.5, f3: 'e2' }];
+  assert.deepEqual(changedCells('Voie[]', voies, reglees, [[1, mesureEnsuite], [1, etatDevant], [0, etatDevant], [0, mesureEnsuite]]), [[0, 2, 'état'], [1, 2, 'état']]);
+  assert.deepEqual([changedCells('Voie[]', voies, reglees, []), changedCells('f64[]', [1, 2], [1, 3], [[1, columnsOf('f64[]', [], fields)[0]]])], [[], [[1, 0, 'Valeur']]]);
+  // « Pas un nombre » et l'infini sont deux valeurs ; −0 et 0, une seule ; 2 écrit « 2,0 » reste 2.
+  const seule = columnsOf('f64[]', [], fields)[0];
+  assert.deepEqual([[NaN, Infinity], [NaN, NaN], [-0, 0], [2, 2.0]].map(([a, b]) => changedCells('f64[]', [a], [b], [[0, seule]]).length), [1, 0, 0, 0]);
+  // Un collage : chaque case qui change, et chaque case d'une ligne qu'il ajoute, même si elle vaut ce que vaut une case neuve.
+  const colleEtDit = (type, value, r, c, texte, options) => changedCells(type, value, ...((x) => [x.value, x.put])(collage(type, value, r, c, texte, options)));
+  assert.deepEqual(colleEtDit('f64[]', [1, 2], 0, 0, '1\n5\n0', { grow: true }), [[1, 0, 'Valeur'], [2, 0, 'Valeur']]);
+  assert.deepEqual(colleEtDit('f64[][]', [[1, 2], [3, 4]], 1, 1, '4\t9', { grow: true }), [[1, 2, '2']]);
+  assert.deepEqual(colleEtDit('Voie[]', voies, 0, 0, 'C\tabc\tMarche\nB\t3,5\tPanne', { grow: true }), [[0, 0, 'nom'], [1, 1, 'mesure']]);
+  // Un dictionnaire range ses clés : le rang est celui d'après. Une clé neuve, une clé renommée sont une case changée ; la
+  // valeur d'une clé renommée, non.
+  assert.deepEqual(colleEtDit('dict<string,f64>', { a: 1, c: 2 }, 0, 0, 'c\t20\nb\t0\na\t1', { grow: true }), [[1, 0, 'Clé'], [1, 1, 'Valeur'], [2, 1, 'Valeur']]);
+  assert.deepEqual(changedCells('dict<string,f64>', dico, withCell('dict<string,f64>', dico, 0, cle, 'c', fields), [['c', cle]]), [[1, 0, 'Clé']]);
+  assert.deepEqual(changedCells('dict<string,f64>', dico, { b: 1 }, [['a', valeur]]), []);
+  // Au-delà de mille, une seule, sans rang : « relisez tout ». La limite est celle du programme (panel_events.h).
+  const suite = (n) => Array.from({ length: n }, (_, k) => k + 1).join('\n');
+  assert.deepEqual([1000, 1001].map((n) => ((dites) => [dites.length, dites[0]])(colleEtDit('f64[]', [], 0, 0, suite(n), { grow: true }))), [[1000, [0, 0, 'Valeur']], [1, [-1, -1, '']]]);
+  assert.match(lu('resources/panel_events.h'), /^constexpr std::size_t kEventMany = 1000;/m);
 
   // Les places : ce qui reste de la largeur se partage entre les colonnes qu'on n'a pas réglées, et se compte au pixel près.
   assert.deepEqual([lineHeight(), lineHeight({ size: 24 }), lineHeight({ size: 3 }), lineHeight({ size: 'x' })], [24, 39, 24, 24]);

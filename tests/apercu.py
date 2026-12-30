@@ -94,6 +94,8 @@ d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quant
 arbre, après la 0.62).
 docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
 cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
+docs/cases.png : la fenêtre du programme DemoCases : une mesure du relevé tapée, dont la ligne seule est contrôlée une seconde fois ;
+une pièce de l'arbre ouverte, dont les cotes viennent d'être lues (une case, une branche, après la 0.62).
 docs/vue-bureau-tableur.png : le même devis, au même instant que docs/tableur.png, dans une fenêtre de bureau : une copie de
 l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (le tableur et l'arbre dans
 la fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
@@ -1315,6 +1317,35 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         print("capture écrite :", out)
         fenetre.keyboard.press("Escape")
         fenetre.locator("#arreter").get_by_role("button").click()                    # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    # Une case, une branche (format 53 des VI, après la 0.62) : la fenêtre du programme DemoCases. La mesure de l'entraxe tapée et
+    # validée, sa ligne est contrôlée une seconde fois, et la case choisie est celle du dessous ; puis « Carter » ouvert, dont les
+    # cotes viennent d'être lues. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoCases", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoCases", "build", "bin", "DemoCases" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 1000, "height": 340}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator('#releve .ft-row[data-r="1"] .ft-td[data-c="3"]').click()
+        fenetre.keyboard.type("45.02")
+        fenetre.keyboard.press("Enter")
+        fenetre.locator('#verdicts .ft-row[data-r="1"] .ft-td[data-c="2"]', has_text="2").wait_for()
+        fenetre.locator('#pieces .fn-line[data-branch="Carter"] .fn-mark').click()
+        fenetre.locator('#pieces .fn-line[data-branch="Carter/Épaisseur"]').wait_for()
+        fenetre.mouse.move(990, 334)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "cases.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#quitter").get_by_role("button").click()                    # la boucle finit, et la fenêtre se ferme
         programme.wait(20)
     finally:
         if programme.poll() is None:

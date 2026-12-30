@@ -77,7 +77,7 @@ class Page(Ihm):
 
 def sans_instant(ligne):
     """« ev 0 marche vrai faux 1234 » sans son instant ; ce qui suit l'instant (« lu:vrai ») reste."""
-    return re.sub(r" -?\d+( lu:\w+)?$", r"\1", ligne) if ligne.startswith(("ev ", "geste ")) else ligne
+    return re.sub(r" -?\d+( lu:\w+)?$", r"\1", ligne) if ligne.startswith(("ev ", "geste ", "case ")) else ligne
 
 
 def instant(ligne):
@@ -596,6 +596,67 @@ def test_un_geste_que_rien_n_attend_est_refuse(lance):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+# Ce qu'on fait dans un tableur, dans un arbre (format 53 des VI)
+# ----------------------------------------------------------------------------------------------------------------------
+
+def verifie_cases(lance):
+    i = lance("--cases", env=VITE)
+    assert i.etat(since=0)["hears"] == {"v2": ["cell", "pick"], "v3": ["open", "fold"]}
+    for cible, sorte, cases in (("v2", "cell", [[0, 2, "é « x »"], [0, 3, ""], [7, 0, "nom"]]), ("v2", "pick", [[-1, 4, "4"]]), ("v3", "open", [[-1, -1, "a/b"], [-1, -1, "c"]]), ("v3", "fold", [[-1, -1, "a/b"]]),
+                                ("v2", "pick", [[2.0, -5, "x"]])):
+        assert geste(i, cible, sorte, at=cases) == {"ok": True}, (cible, sorte)
+    assert i.attend_evenements(8, prefixe="case ") == [
+        "case 8 consigne case changée 0,2 «é « x »» 1.5", "case 8 consigne case changée 0,3 «» 1.5", "case 8 consigne case changée 7,0 «nom» 1.5", "case 8 consigne case choisie -1,4 «4» 1.5",
+        'case 9 nom branche ouverte -1,-1 «a/b» ""', 'case 9 nom branche ouverte -1,-1 «c» ""', 'case 9 nom branche refermée -1,-1 «a/b» ""', "case 8 consigne case choisie 2,-1 «x» 1.5"]
+    # Les cases d'un même geste ont le même instant : celui du geste.
+    assert len({x.rsplit(" ", 1)[1] for x in i.sorties if x.startswith("case 8 consigne case changée")}) == 1, i.sorties
+    arrete(i)
+
+
+def test_une_case_une_branche(lance):
+    """Une case changée ou choisie, une branche ouverte ou refermée : un événement chacune, dans l'ordre où la page les dit
+    d'un seul geste, avec sa ligne, sa colonne, le nom de celle-ci ou de la branche, et le même instant. Un rang négatif,
+    quel qu'il soit, se lit −1 : toute la ligne, ou toute la colonne."""
+    verifie_cases(lance)
+
+
+def verifie_beaucoup_de_cases(lance):
+    i = lance("--cases", env=VITE)
+    assert geste(i, "v2", "cell", at=[[k, 0, "a"] for k in range(1000)]) == {"ok": True}
+    assert i.attend_evenements(1000, prefixe="case ")[-1] == "case 8 consigne case changée 999,0 «a» 1.5"
+    assert geste(i, "v2", "cell", at=[[k, 0, "a"] for k in range(1001)]) == {"ok": True}
+    assert geste(i, "v2", "pick", at=[[0, 0, "a"]]) == {"ok": True}
+    assert i.attend_evenements(1002, prefixe="case ")[1000:] == ["case 8 consigne case changée -1,-1 «» 1.5", "case 8 consigne case choisie 0,0 «a» 1.5"]
+    arrete(i)
+    assert i.sorties[-1] == "perdus 0"
+
+
+def test_au_dela_de_mille_cases_un_seul_evenement(lance):
+    """Un geste qui change plus de mille cases n'en fait qu'un événement, sans ligne, sans colonne et sans nom : il n'y a plus
+    qu'à relire la valeur. Rien de ce qui attendait dans la file ne s'y perd."""
+    verifie_beaucoup_de_cases(lance)
+
+
+def verifie_cases_refusees(lance):
+    i = lance("--cases", "--gestes", env=VITE)
+    perdu = {"ok": False, "error": "la demande ne dit ni quelle case, ni quelle branche"}
+    for quoi in ({}, {"at": []}, {"at": {}}, {"at": 3}, {"at": [3]}, {"at": [[]]}, {"at": [[1, 2]]}, {"at": [[1, 2, 3]]}, {"at": [[1, 2, "a", 4]]}, {"at": [[1, 2, "a"], [1]]}):
+        assert geste(i, "v2", "cell", **quoi) == perdu, quoi
+    assert geste(i, "v3", "cell", at=[[0, 0, "a"]]) == {"ok": False, "error": "rien n'attend ce geste"}
+    assert geste(i, "v2", "cell", at=[[0, 0, "a"]], shown=3) == {"ok": False, "error": "la demande ne dit pas quelle variable montre l'élément"}
+    assert geste(i, "v1", "click", at=3, x=1, y=1) == {"ok": True}                        # un clic n'a pas de case : ce qui en dit une ne compte pas
+    assert i.attend_evenements(1, prefixe="geste ") == ["geste 5 marche clic 1,1 «» false"]
+    arrete(i)
+    assert not [x for x in i.sorties if x.startswith("case ")], i.sorties
+
+
+def test_une_case_mal_dite_est_refusee(lance):
+    """Une annonce qui ne dit ni ligne, ni colonne, ni nom, ou les dit mal, est refusée en entier : aucune de ses cases
+    n'arrive au diagramme."""
+    verifie_cases_refusees(lance)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
 # Les fautes posées, les sanitizers
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -634,13 +695,25 @@ FAUTES = [
     ("le délai n'est pas attendu", RUNTIME, "steady::now() + std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 0);", "steady::now();", verifie_delai),
     ("un geste arrive au cadre d'un autre élément", EVENEMENTS, "            if (w.kind != gesture.kind || w.id != id) continue;\n", "            if (w.kind != gesture.kind) continue;\n", verifie_gestes),
     ("un geste arrive au cadre d'une autre sorte", EVENEMENTS, "            if (w.kind != gesture.kind || w.id != id) continue;\n", "            if (!isGesture(w.kind) || w.id != id) continue;\n", verifie_gestes),
-    ("la valeur de la variable montrée n'est pas lue", EVENEMENTS, "    if (shown && !shown->snapshot(0, value, ignored)) value.clear();\n", "    (void)ignored;\n", verifie_gestes),
+    ("la valeur de la variable montrée n'est pas lue", EVENEMENTS, "    if (shown && shown->snapshot(0, json, ignored)) value = std::make_shared<const std::string>(std::move(json));\n",
+     "    (void)ignored;\n", verifie_gestes),
     ("un geste oublie l'ID de son élément", EVENEMENTS, "            e.source = w.source;\n", "", verifie_gestes),
     ("un geste que rien n'attend est accepté", EVENEMENTS, "    if (!heard) return false;\n", "", verifie_refuses),
     ("une cible attendue de deux cadres est dite deux fois", EVENEMENTS, "            if (!known) out.push_back({w.id, w.kind});\n", "            out.push_back({w.id, w.kind});\n            (void)known;\n", verifie_clic_a_deux),
     ("la page n'apprend pas ce que le programme attend", TRANSPORT, "    if (since == 0) more += hears();\n", "", verifie_attendus),
     ("la page l'apprend à chaque état", TRANSPORT, "    if (since == 0) more += hears();\n", "    more += hears();\n", verifie_attendus),
     ("la variable montrée n'est pas cherchée", TRANSPORT, "        if (s->id == shown) slot = s;\n", "        if (s->id == id) slot = s;\n", verifie_gestes),
+    ("d'un collage, une seule case arrive", EVENEMENTS, "    for (const Gesture& gesture : gestures)\n        for (EventPort* p : h.ports) p->offerGesture(id, gesture, value, now);\n",
+     "    for (EventPort* p : h.ports) p->offerGesture(id, gestures.front(), value, now);\n", verifie_cases),
+    ("une case arrive sans sa ligne", EVENEMENTS, "            e.row = gesture.row;\n", "", verifie_cases),
+    ("une case arrive sans sa colonne", EVENEMENTS, "            e.col = gesture.col;\n", "", verifie_cases),
+    ("une branche arrive sans son nom", EVENEMENTS, "            e.name = gesture.name;\n", "", verifie_cases),
+    ("un rang négatif reste tel quel", TRANSPORT, "        return read >= 0 && read < 2e9 ? static_cast<int>(read) : -1;\n", "        return static_cast<int>(read);\n", verifie_cases),
+    ("plus de mille cases font autant d'événements", EVENEMENTS, "    if (gestures.size() > kEventMany) {\n", "    if (false) {\n", verifie_beaucoup_de_cases),
+    ("mille cases n'en font déjà plus qu'un", EVENEMENTS, "    if (gestures.size() > kEventMany) {\n", "    if (gestures.size() >= kEventMany) {\n", verifie_beaucoup_de_cases),
+    ("une annonce sans case est acceptée", TRANSPORT, "    return !gestures.empty();\n", "    return true;\n", verifie_cases_refusees),
+    ("une case à demi dite est acceptée", TRANSPORT, "        if (!splitArray(place, parts) || parts.size() != 3 || !stringOf(parts[2], one.name)) return false;\n",
+     "        if (!splitArray(place, parts) || parts.size() < 2) return false;\n        if (parts.size() > 2) (void)stringOf(parts[2], one.name);\n", verifie_cases_refusees),
     ("un endroit trop loin déborde", TRANSPORT, "        return read > -1e6 && read < 1e6 ? static_cast<int>(read) : 0;\n", "        return static_cast<int>(read);\n", verifie_refuses),
 ]
 
@@ -735,6 +808,9 @@ def test_sous_asan_et_ubsan(banc_asan, tmp_path):
         verifie_gestes(lanceur)
         verifie_refuses(lanceur)
         verifie_clic_a_deux(lanceur)
+        verifie_cases(lanceur)
+        verifie_beaucoup_de_cases(lanceur)
+        verifie_cases_refusees(lanceur)
         verifie_labo(banc_asan, tmp_path)
     finally:
         for i in lances:

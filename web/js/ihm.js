@@ -233,6 +233,7 @@ async function start() {
       noteInput(live, it, message, ctx);
       if (online) sendInput(live, it, message, ctx);
     },
+    onGesture: (it, event, at) => gestures.tell(event, it.key, at),
     leave,
   });
   drawn = new Map(els);

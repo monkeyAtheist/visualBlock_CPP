@@ -62,16 +62,18 @@ extern const char* const kNodeEvent;       // "event"
 extern const char* const kEventValue;      // "value"   : la commande « var » a été réglée dans la fenêtre ; « last » : ne garder que le dernier
 extern const char* const kEventClosed;     // "closed"  : l'utilisateur ferme la fenêtre
 extern const char* const kEventTimeout;    // "timeout" : rien n'est venu dans le délai de la structure
-// Un geste de l'utilisateur sur un élément de l'IHM (format 51 des VI, format 9 des vues), qui n'y règle rien. Un cadre le
-// traite (« event »), sur l'élément qui montre une variable (« var »), sur un élément de la vue web, par son ID
-// (« element »), sur un décor de la face-avant du VI (« decor », son identifiant) ; sans l'un d'eux, dans la fenêtre. Un
-// élément nomme pour lui un VI de rappel (« onClick »…), comme « on » pour sa valeur.
+// Un geste de l'utilisateur sur un élément de l'IHM (format 51 des VI, format 9 des vues). Un cadre le traite (« event »), sur
+// l'élément qui montre une variable (« var »), sur un élément de la vue web, par son ID (« element »), sur un décor de la
+// face-avant du VI (« decor », son identifiant) ; sans l'un d'eux, dans la fenêtre. Un élément nomme pour lui un VI de rappel
+// (« onClick »…), comme « on » pour sa valeur. Ce qu'on fait dans un tableur, dans un arbre — une case changée ou choisie, une
+// branche ouverte ou refermée — en est aussi (format 53 des VI, format 10 des vues), et ne se dit que de lui.
 struct IhmGesture {
     const char* event;      // « click » : dans un cadre, et entre le programme et sa page (resources/panel_events.h)
     const char* key;        // « onClick » : la clé de son VI de rappel, sur un élément
     const char* said;       // « clic » : comme on le dit
     const char* constant;   // « kEventClick » : sa sorte, dans la bibliothèque d'exécution
     bool window;            // la fenêtre le reçoit aussi : un clic, une touche ; pas le clavier qui va d'un élément à un autre
+    const char* form;       // la seule forme où il se fait, « table », « tree » (format 53) ; vide : n'importe quel élément
 };
 const std::vector<IhmGesture>& ihmGestures();
 const IhmGesture* ihmGesture(const std::string& event);   // nul : aucun ne porte ce mot
@@ -228,6 +230,9 @@ extern const char* const kPinEventWhat;      // "what"    : un geste (format 51)
 extern const char* const kPinEventX;         // "x"       : un clic : où, en pixels, depuis le coin haut gauche de l'élément
 extern const char* const kPinEventY;         // "y"
 extern const char* const kPinEventKey;       // "key"     : une touche : laquelle, « A », « Entrée », « Ctrl+S »
+extern const char* const kPinEventRow;       // "row"     : une case d'un tableur (format 53) : sa ligne, à partir de 0 ; −1 : une colonne entière
+extern const char* const kPinEventCol;       // "col"     : sa colonne, à partir de 0 ; −1 : une ligne entière
+extern const char* const kPinEventName;      // "name"    : le nom de sa colonne ; celui d'une branche ouverte ou refermée
 bool isReservedPin(const std::string& id);
 
 // Passage d'une donnée à travers le bord d'une structure.
@@ -573,7 +578,9 @@ struct Vi {
     bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
     bool hasCallbacks() const;      // VI de rappel d'un élément de la face-avant (format 50)
-    bool hasGestures() const;       // geste sur un élément : dans une structure d'événements, ou son VI de rappel (format 51)
+    // Geste sur un élément : dans une structure d'événements, ou son VI de rappel (format 51) ; inside : seulement ceux d'un
+    // tableur, d'un arbre (format 53).
+    bool hasGestures(bool inside = false) const;
     bool hasIhmMethods() const;     // nœud « Méthode » d'un élément de l'IHM (format 52)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };

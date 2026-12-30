@@ -64,7 +64,8 @@ export function gridWidth(value, props = {}) {
 
 // Les colonnes d'une valeur, dans l'ordre où le tableur les montre, les cachées comprises. Chacune : { id, name (celui du
 // champ, « Clé », « Valeur », un rang), title (celui de la fiche, sinon son nom), type, at (d'où vient la case : « field »,
-// « key », « self », « rank »), start (la valeur de départ du champ), w (largeur réglée, ou null), digits, hidden }.
+// « key », « self », « rank »), start (la valeur de départ du champ), w (largeur réglée, ou null), digits, hidden, rank (son
+// rang dans la valeur, à partir de 0, quoi que dise la fiche : un diagramme la reconnaît par là) }.
 // « cols » de la fiche en règle : [{ id, title, w, digits, hidden }]. Son ordre est celui des colonnes, celles qu'il ne
 // nomme pas après les autres ; dans une grille, une colonne reste à son rang. id : celui du champ, qui survit à un champ
 // renommé ; une page écrite à la main peut dire son nom.
@@ -93,6 +94,7 @@ export function columnsOf(type, value, fields, props = {}) {
     const set = said.get(c) || {};
     return {
       ...c,
+      rank: own.indexOf(c),
       title: typeof set.title === 'string' && set.title.trim() ? set.title.trim() : c.name,
       w: wholeIn(set.w, 20, 2000),
       digits: wholeIn(set.digits, 0, 12) ?? wholeIn(props.digits, 0, 12),
@@ -267,6 +269,26 @@ export function withNewColumns(type, value, at, n, fields) {
 // Une grille sans ses colonnes « from » à « to » comprises.
 export const withoutColumns = (value, from, to) => listed(value).map((row) => listed(row).filter((_, k) => k < from || k > to));
 
+// Au-delà, un réglage n'annonce plus ses cases une à une (kEventMany, resources/panel_events.h) : « relisez tout ».
+const MANY_CELLS = 1000;
+
+// Les cases qu'un réglage a changées, telles qu'on les annonce au programme (« case changée ») : [[ligne, colonne, nom de la
+// colonne], …], dans l'ordre où elles se lisent. was, now : la valeur d'avant, celle d'après, où les rangs se comptent. put :
+// celles que le réglage a touchées, [[ligne, colonne], …], une ligne par son rang, ou par sa clé dans un dictionnaire. Une
+// case qui vaut ce qu'elle valait n'en est pas une ; une case qui n'existait pas, si. Plus de mille : une seule, sans rang.
+export function changedCells(type, was, now, put) {
+  const keyed = isDict(type) ? [was, now].map((v) => new Map(linesOf(type, v).map((line, r) => [line[0], { line, r }]))) : null;
+  const find = (k, line) => (keyed ? keyed[k].get(line) : { line: listed(k ? now : was)[line], r: line });
+  const said = (x) => JSON.stringify(x, (_, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v));   // « nan » n'est pas « inf »
+  const cells = new Map();
+  for (const [line, col] of put) {
+    const after = find(1, line);
+    if (!after || said(cellOf(type, find(0, line)?.line, col)) === said(cellOf(type, after.line, col))) continue;
+    cells.set(`${after.r} ${col.rank}`, [after.r, col.rank, col.name]);
+  }
+  return cells.size > MANY_CELLS ? [[-1, -1, '']] : [...cells.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
 // ------------------------------------------------------------------------------------------------------------------
 // Copier, coller : du texte, comme les tableurs l'échangent
 // ------------------------------------------------------------------------------------------------------------------
@@ -337,9 +359,9 @@ export function readCell(type, text) {
 // Colle des cases (parseCells) dans une valeur, à partir de la ligne r et de la colonne c de celles qu'on voit (cols).
 // grow : on peut lui ajouter des lignes — et, à une grille, des colonnes. Rend { value, rows, cols (ce que le collage a
 // couvert), wrong (le nombre de cases qui n'ont pas pris ce qu'on y collait : elles gardent leur valeur), more (des lignes
-// qui n'ont pas trouvé de place) }.
+// qui n'ont pas trouvé de place), put (les cases qui en ont pris une : [[ligne, colonne], …], pour changedCells) }.
 export function pasteCells(type, value, r, c, cells, cols, fields, { grow = false, props = {} } = {}) {
-  const out = { value, rows: 0, cols: 0, wrong: 0, more: 0 };
+  const out = { value, rows: 0, cols: 0, wrong: 0, more: 0, put: [] };
   const kind = tableKind(type);
   let shown = cols;
   const wide = longest(cells);
@@ -370,6 +392,7 @@ export function pasteCells(type, value, r, c, cells, cols, fields, { grow = fals
         return;
       }
       next.add(line, width);
+      if (keyAt >= 0) out.put.push([line, shown[c + keyAt]]);
       changed = true;
     }
     out.rows++;
@@ -383,9 +406,13 @@ export function pasteCells(type, value, r, c, cells, cols, fields, { grow = fals
         continue;
       }
       const read = readCell(col.type, row[j]);
-      if (read.ok) next.put(line, col, read.value);
-      else out.wrong++;
-      changed ||= read.ok;
+      if (!read.ok) {
+        out.wrong++;
+        continue;
+      }
+      next.put(line, col, read.value);
+      out.put.push([line, col]);
+      changed = true;
     }
   });
   if (changed) out.value = next.made();
@@ -484,8 +511,10 @@ export function createTable(spec, env, body, root, { lineText }) {
   let edit = null;                  // la saisie en cours : { r, key, col, node, before, quick }
   let marked = null;                // dans un éditeur, la colonne que règle sa fiche (mark)
   // La case choisie, et l'autre coin de ce qu'on a choisi avec elle ; whole : des lignes entières (« row »), des colonnes
-  // entières (« col »).
-  const at = { r: kept.r ?? -1, c: kept.c ?? 0, r2: kept.r2 ?? kept.r ?? -1, c2: kept.c2 ?? kept.c ?? 0, whole: kept.whole || '' };
+  // entières (« col »). Un dessin neuf reprend ce qu'on avait choisi dans le précédent, une fois sa valeur arrivée (set).
+  const chosenBefore = () => ({ r: kept.r ?? -1, c: kept.c ?? 0, r2: kept.r2 ?? kept.r ?? -1, c2: kept.c2 ?? kept.c ?? 0, whole: kept.whole || '' });
+  const at = chosenBefore();
+  let given = false;                // sa valeur est arrivée
 
   root.classList.add('fe-tall');
   const head = h('div', { class: 'ft-head', role: 'row', 'aria-rowindex': '1' });
@@ -691,7 +720,21 @@ export function createTable(spec, env, body, root, { lineText }) {
 
   // --- Choisir ---
 
+  // Retient ce qu'on a choisi. Une autre case, une autre ligne, une autre colonne que celle qu'on avait : le programme
+  // l'apprend (« case choisie »), une fois par geste, là où celui-ci s'arrête.
+  let held = null;                  // ce qu'on avait avant le geste en cours
+  const spotOf = ({ r, c, whole }) => [whole, whole === 'col' ? -1 : r, whole === 'row' ? -1 : c].join(' ');
   function keep() {
+    if (held === null) {
+      held = spotOf(kept);
+      queueMicrotask(() => {
+        const was = held;
+        held = null;
+        if (spotOf(kept) === was) return;
+        const col = at.whole === 'row' ? null : cols[at.c];
+        env.onGesture?.('pick', [[at.whole === 'col' ? -1 : at.r, col?.rank ?? -1, col?.name ?? '']]);
+      });
+    }
     Object.assign(kept, { r: at.r, c: at.c, r2: at.r2, c2: at.c2, whole: at.whole });
   }
 
@@ -724,12 +767,17 @@ export function createTable(spec, env, body, root, { lineText }) {
 
   // --- Régler ---
 
-  // La fiche ne garde rien d'une valeur : c'est la valeur entière qui part, une case ou une ligne changées.
-  function say(next) {
+  // La fiche ne garde rien d'une valeur : c'est la valeur entière qui part, une case ou une ligne changées. put : les cases
+  // qu'on y a mises, s'il y en a (changedCells) ; le programme apprend ensuite lesquelles ont changé.
+  function say(next, put = []) {
+    const was = value;
     value = next;
     refresh();
     env.onInput?.({ value });
+    const told = changedCells(type, was, next, put);
+    if (told.length) env.onGesture?.('cell', told);
   }
+  const lineName = (r) => (kind === 'dict' ? lines[r][0] : r);     // une ligne, telle que changedCells la nomme
 
   // Où est, à présent, la ligne d'une saisie : son rang, ou celui de sa clé. -1 : elle n'est plus là.
   const rankNow = (e) => (kind === 'dict' ? lines.findIndex(([k]) => k === e.key) : e.r < lines.length ? e.r : -1);
@@ -745,6 +793,7 @@ export function createTable(spec, env, body, root, { lineText }) {
   function commit(then = null) {
     const { col, node, before } = edit;
     const r = rankNow(edit);
+    const put = [];
     let next = value;                  // rien n'est changé, ou la ligne n'est plus là : il n'y a rien à régler
     if (node.value !== before && r >= 0) {
       const read = node.tagName === 'SELECT' ? { ok: true, value: node.value } : readCell(col.type, node.value);
@@ -754,6 +803,7 @@ export function createTable(spec, env, body, root, { lineText }) {
         node.title = read.ok ? 'Cette clé sert déjà.' : refusal(col.type);
         return false;
       }
+      put.push([col.at === 'key' ? String(read.value) : lineName(r), col]);
       if (col.at === 'key') {
         at.r = at.r2 = linesOf(type, next).findIndex(([k]) => k === String(read.value));
         keep();
@@ -761,7 +811,7 @@ export function createTable(spec, env, body, root, { lineText }) {
     }
     stop();
     if (then) next = then(next);
-    if (next !== value) say(next);
+    if (next !== value) say(next, put);
     return true;
   }
 
@@ -772,7 +822,7 @@ export function createTable(spec, env, body, root, { lineText }) {
     if (!control || edit || !col || !(r >= 0 && r < lines.length) || !isEditable(col.type)) return false;
     if (col.type === 'bool') {
       const next = withCell(type, value, r, col, cellOf(type, lines[r], col) !== true, env.fields);
-      if (next !== null) say(next);
+      if (next !== null) say(next, [[lineName(r), col]]);
       return true;
     }
     reveal(r, c);
@@ -820,7 +870,7 @@ export function createTable(spec, env, body, root, { lineText }) {
         if (col.at !== 'key' && isEditable(col.type) && cellOf(type, lines[r], col) !== undefined) some.push([r, col]);
       }
     }
-    if (some.length) say(withBlankCells(type, value, some, env.fields));
+    if (some.length) say(withBlankCells(type, value, some, env.fields), some.map(([r, col]) => [lineName(r), col]));
   }
 
   // Une valeur avec une ligne de plus, à ce rang ; d'un dictionnaire, avec une clé de plus. Rend { next, r (le rang de cette
@@ -903,7 +953,7 @@ export function createTable(spec, env, body, root, { lineText }) {
     e.preventDefault();
     const { r1, c1 } = range();
     const done = pasteCells(type, value, Math.max(0, r1), Math.max(0, c1), parseCells(text), cols, env.fields, { grow: grows, props });
-    if (done.value !== value) say(done.value);
+    if (done.value !== value) say(done.value, done.put);
     // Une clé collée peut avoir changé de rang : dans un dictionnaire, on ne choisit que là où l'on était.
     if (kind !== 'dict' && done.rows) {
       pick(Math.max(0, r1), Math.max(0, c1));
@@ -1132,6 +1182,8 @@ export function createTable(spec, env, body, root, { lineText }) {
     set(v) {
       const follow = props.follow === true && !edit && atEnd();
       const before = lines.length;
+      if (!given) Object.assign(at, chosenBefore());
+      given = true;
       value = v ?? (isDict(type) ? {} : []);
       refresh();
       if (follow && lines.length !== before && placed) {

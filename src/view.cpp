@@ -20,15 +20,17 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 9 : une vue dont un élément a un VI de rappel pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
+// 10 : une vue dont un élément en a un pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une
+// vue dont un élément a un VI de rappel pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
 // (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ;
 // 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran,
 // un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »),
 // ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une
 // page écrite à la main.
-const int kViewFormat = 9;
+const int kViewFormat = 10;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
+const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
 
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
@@ -1202,8 +1204,14 @@ Json viewModel(const View& view)
     int format = view.hasItems ? 2 : 1;
     if (!view.screens.empty()) format = 3;
     for (const ViewItem& item : view.items) format = (std::max)(format, kindSince(item.kind));
-    for (const ViewItem& item : view.items)
-        forEachCallback(item.data, [&](const std::string& key, const std::string&) { format = (std::max)(format, key == kPanelOn ? kViewCallbacks : kViewGestures); });
+    for (const ViewItem& item : view.items) {
+        forEachCallback(item.data, [&](const std::string& key, const std::string&) {
+            int since = kViewCallbacks;
+            for (const IhmGesture& gesture : ihmGestures())
+                if (key == gesture.key) since = *gesture.form ? kViewInside : kViewGestures;
+            format = (std::max)(format, since);
+        });
+    }
     j.set("format", Json(format));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
@@ -2108,7 +2116,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
     }
 }
 
-// --- Ce que l'utilisateur fait d'un élément (format 51 des VI, format 9 des vues) ---
+// --- Ce que l'utilisateur fait d'un élément (formats 51 et 53 des VI, formats 9 et 10 des vues) ---
 
 std::string gestureTarget(const std::string& item)
 {
@@ -2121,6 +2129,20 @@ namespace {
 bool takesKeys(const std::string& event)
 {
     return event == "key" || event == "focus" || event == "blur";
+}
+
+// Pourquoi aucun de ces éléments ne fera jamais ce geste, quand il ne se fait que dans un tableur, ou que dans un arbre ; vide
+// si l'un d'eux le peut. Un élément qui n'est lié à rien : viewLinks le dit.
+std::string outsideOf(const IhmGesture& gesture, const std::vector<const IhmElement*>& aimed)
+{
+    const std::string form = gesture.form;
+    if (form.empty()) return std::string();
+    const auto fits = [&](const IhmElement* e) { return e->kind == form; };
+    if (std::none_of(aimed.begin(), aimed.end(), fits)) return "cet élément n'est pas " + kindLine(form)["a"].asString() + ". Donnez-lui cette forme dans sa fiche";
+    // L'utilisateur ne change une case que dans une commande.
+    if (gesture.event == std::string("cell") && std::none_of(aimed.begin(), aimed.end(), [&](const IhmElement* e) { return fits(e) && (e->control || e->shown.empty()); }))
+        return "ce tableur est un indicateur, dont l'utilisateur ne change pas les cases";
+    return std::string();
 }
 
 }  // namespace
@@ -2188,6 +2210,8 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
                     }
                     if (aimed.empty())
                         warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : " + nowhere + ".");
+                    else if (const std::string why = outsideOf(*gesture, aimed); !why.empty())
+                        warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : " + why + ".");
                     else if (takesKeys(w.kind) && std::none_of(aimed.begin(), aimed.end(), [](const IhmElement* e) { return typesInto(*e); }))
                         warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : cet élément ne prend pas le clavier. Attendez " +
                                            (gesture->window ? "la touche de la fenêtre, ou celle d'une commande." : "le clavier d'une commande."));
@@ -2197,7 +2221,7 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
     }
 }
 
-// --- Les VI de rappel de l'IHM (formats 50 et 51 des VI, formats 7 et 9 des vues) ---
+// --- Les VI de rappel de l'IHM (formats 50, 51 et 53 des VI, formats 7, 9 et 10 des vues) ---
 
 const char* const kBlockIhmRun = "ihm.run";
 const char* const kBlockIhmProcess = "ihm.process";
@@ -2214,6 +2238,9 @@ CallbackInput callbackInput(const std::string& name)
     if (said == "x") return CallbackInput::X;
     if (said == "y") return CallbackInput::Y;
     if (said == "touche") return CallbackInput::Key;
+    if (said == "ligne") return CallbackInput::Row;
+    if (said == "colonne") return CallbackInput::Col;
+    if (said == "nom" || said == "nom de la colonne" || said == "branche") return CallbackInput::Name;
     if (said == "événement" || said == "Événement") return CallbackInput::What;
     return CallbackInput::None;
 }
@@ -2225,6 +2252,15 @@ bool callbackGets(const std::string& event, CallbackInput input)
         case CallbackInput::X:
         case CallbackInput::Y: return event == "click" || event == "double";
         case CallbackInput::Key: return event == "key";
+        case CallbackInput::Row:
+        case CallbackInput::Col: {
+            const IhmGesture* gesture = ihmGesture(event);
+            return gesture && gesture->form == std::string("table");
+        }
+        case CallbackInput::Name: {
+            const IhmGesture* gesture = ihmGesture(event);
+            return gesture && *gesture->form;
+        }
         default: return true;
     }
 }
@@ -2283,6 +2319,13 @@ std::string callbackRefusal(const Project& project, const ProjectAnalysis& analy
                 break;
             case CallbackInput::What:
                 if (!text) return said + " reçoit ce qui est arrivé, en un mot : il lui faut le type texte.";
+                break;
+            case CallbackInput::Name:
+                if (!text) return said + " reçoit le nom " + (callbackGets(event, CallbackInput::Row) ? "de la colonne" : "de la branche") + " : il lui faut le type texte.";
+                break;
+            case CallbackInput::Row:
+            case CallbackInput::Col:
+                if (!number) return said + " reçoit le rang de la " + (role == CallbackInput::Row ? "ligne" : "colonne") + " : il lui faut un type de nombre.";
                 break;
             case CallbackInput::Time:
                 if (!number) return said + " reçoit l'instant du geste, en millisecondes : il lui faut un type de nombre.";
@@ -2431,19 +2474,29 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
     }
     if (named.empty()) return out;
 
-    // Ce que l'IHM montre, pour dire d'un élément s'il prend le clavier.
-    const bool keyed = std::any_of(named.begin(), named.end(), [](const Named& n) { return takesKeys(n.event); });
-    const IhmShown ground = !keyed ? IhmShown() : links ? viewShown(project, analysis, *links) : faceShown(project, analysis, root);
-    const auto mute = [&](const Named& n) {
-        const IhmElement* e = nullptr;
+    // Ce que l'IHM montre, pour dire d'un élément s'il prend le clavier, si c'est un tableur, un arbre. asked : ce geste le
+    // demande ; sinon, on s'en passe.
+    const auto asked = [](const std::string& event) {
+        const IhmGesture* gesture = ihmGesture(event);
+        return takesKeys(event) || (gesture && *gesture->form);
+    };
+    const bool seen = std::any_of(named.begin(), named.end(), [&](const Named& n) { return asked(n.event); });
+    const IhmShown ground = !seen ? IhmShown() : links ? viewShown(project, analysis, *links) : faceShown(project, analysis, root);
+    const auto elementOf = [&](const Named& n) -> const IhmElement* {
         if (links || !n.decor.empty()) {
             const std::map<std::string, IhmElement>& from = links ? ground.elements : ground.decors;
-            if (const auto it = from.find(links ? n.id : n.decor); it != from.end()) e = &it->second;
-        } else {
-            const std::map<std::string, std::vector<IhmElement>>& from = n.global ? ground.globals : ground.vars;
-            if (const auto it = from.find(n.var); it != from.end() && !it->second.empty()) e = &it->second.front();
+            const auto it = from.find(links ? n.id : n.decor);
+            return it == from.end() ? nullptr : &it->second;
         }
-        return e && !typesInto(*e);
+        const std::map<std::string, std::vector<IhmElement>>& from = n.global ? ground.globals : ground.vars;
+        const auto it = from.find(n.var);
+        return it == from.end() || it->second.empty() ? nullptr : &it->second.front();
+    };
+    // Pourquoi l'élément n'aura jamais ce geste ; vide s'il le peut.
+    const auto never = [&](const Named& n) {
+        const IhmElement* e = asked(n.event) ? elementOf(n) : nullptr;
+        if (!e) return std::string();
+        return takesKeys(n.event) ? std::string(typesInto(*e) ? "" : "cet élément ne prend pas le clavier") : outsideOf(*ihmGesture(n.event), {e});
     };
     std::map<std::string, std::string> refusals;   // par VI nommé : pourquoi il ne convient à aucun élément ; vide : il convient
     std::set<std::string> told;                    // ce qui est déjà dit d'un VI
@@ -2477,15 +2530,15 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
                                     n.element});
             continue;
         }
-        if (takesKeys(n.event) && mute(n)) {
-            out.warnings.push_back({names + ", qui ne sera jamais appelé : cet élément ne prend pas le clavier.", n.element});
+        if (const std::string why = never(n); !why.empty()) {
+            out.warnings.push_back({names + ", qui ne sera jamais appelé : " + why + ".", n.element});
             continue;
         }
-        const std::string asked = n.event + "\n" + n.on;
-        if (!refusals.count(asked)) refusals[asked] = callbackRefusal(project, analysis, root, n.on, n.event);
-        if (!refusals[asked].empty()) {
+        const std::string call = n.event + "\n" + n.on;
+        if (!refusals.count(call)) refusals[call] = callbackRefusal(project, analysis, root, n.on, n.event);
+        if (!refusals[call].empty()) {
             // Une fois par VI et par raison : ce qui l'écarte ne tient pas à l'élément.
-            if (told.insert("refus\n" + n.on + "\n" + refusals[asked]).second) out.errors.push_back({names + " : " + refusals[asked], n.element});
+            if (told.insert("refus\n" + n.on + "\n" + refusals[call]).second) out.errors.push_back({names + " : " + refusals[call], n.element});
             continue;
         }
         // Sa valeur, et celle d'avant : du type de la variable.

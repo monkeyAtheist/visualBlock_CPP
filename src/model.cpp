@@ -118,11 +118,15 @@ const char* const kEventTimeout = "timeout";
 const std::vector<IhmGesture>& ihmGestures()
 {
     static const std::vector<IhmGesture> gestures = {
-        {"click", "onClick", "clic", "kEventClick", true},
-        {"double", "onDouble", "double clic", "kEventDouble", true},
-        {"key", "onKey", "touche", "kEventKey", true},
-        {"focus", "onFocus", "focus reçu", "kEventFocus", false},
-        {"blur", "onBlur", "focus perdu", "kEventBlur", false},
+        {"click", "onClick", "clic", "kEventClick", true, ""},
+        {"double", "onDouble", "double clic", "kEventDouble", true, ""},
+        {"key", "onKey", "touche", "kEventKey", true, ""},
+        {"focus", "onFocus", "focus reçu", "kEventFocus", false, ""},
+        {"blur", "onBlur", "focus perdu", "kEventBlur", false, ""},
+        {"cell", "onCell", "case changée", "kEventCell", false, "table"},
+        {"pick", "onPick", "case choisie", "kEventPick", false, "table"},
+        {"open", "onOpen", "branche ouverte", "kEventOpen", false, "tree"},
+        {"fold", "onFold", "branche refermée", "kEventFold", false, "tree"},
     };
     return gestures;
 }
@@ -171,8 +175,11 @@ const char* const kPinEventWhat = "what";
 const char* const kPinEventX = "x";
 const char* const kPinEventY = "y";
 const char* const kPinEventKey = "key";
+const char* const kPinEventRow = "row";
+const char* const kPinEventCol = "col";
+const char* const kPinEventName = "name";
 
-const int kViFormat = 52;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 53;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -241,7 +248,10 @@ namespace {
 //        « decor », dans un cadre d'une structure d'événements), et leurs VI de rappel (« onClick », « onDouble »,
 //        « onKey », « onFocus », « onBlur » d'un élément de « panel ») ;
 //   52 : nœud « Méthode » d'un élément de l'IHM (« ihmcall ») : sa cible (« var », « global », « element » ou « decor », ou
-//        « window » : la fenêtre) et sa méthode (« method »).
+//        « window » : la fenêtre) et sa méthode (« method ») ;
+//   53 : gestes de l'utilisateur dans un tableur et dans un arbre : une case changée ou choisie, une branche ouverte ou
+//        refermée (« event » : « cell », « pick », « open », « fold »), et leurs VI de rappel (« onCell », « onPick »,
+//        « onOpen », « onFold » d'un élément de « panel »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -284,7 +294,7 @@ bool isReservedPin(const std::string& id)
 {
     for (const char* pin : {kPinIndex, kPinCount, kPinStop, kPinSelector, kPinPeriod, kPinTurns, kPinReset, kPinElapsed, kPinLate,
                             kPinErrorCode, kPinErrorMessage, kPinRethrow, kPinToken, kPinLock, kPinTimeout, kPinEventSource, kPinEventValue,
-                            kPinEventBefore, kPinEventTime, kPinEventWhat, kPinEventX, kPinEventY, kPinEventKey})
+                            kPinEventBefore, kPinEventTime, kPinEventWhat, kPinEventX, kPinEventY, kPinEventKey, kPinEventRow, kPinEventCol, kPinEventName})
         if (id == pin) return true;
     return false;
 }
@@ -1592,17 +1602,22 @@ bool Vi::hasCallbacks() const
 }
 
 // Ce que le format 51 apporte aux VI : ce que l'utilisateur fait d'un élément sans rien y régler, dans un cadre d'une
-// structure d'événements ou par un VI de rappel. Une version antérieure écarterait l'événement du cadre, et n'appellerait
-// pas le VI.
-bool Vi::hasGestures() const
+// structure d'événements ou par un VI de rappel ; le format 53, ce qu'il fait dans un tableur, dans un arbre. Une version
+// antérieure écarterait l'événement du cadre, et n'appellerait pas le VI.
+bool Vi::hasGestures(bool inside) const
 {
     bool found = false;
+    const auto take = [&](const IhmGesture& gesture) { found = found || !inside || *gesture.form; };
     for (const PanelItem& item : panel)
-        forEachCallback(item.data, [&](const std::string& key, const std::string&) { found = found || key != kPanelOn; });
+        forEachCallback(item.data, [&](const std::string& key, const std::string&) {
+            for (const IhmGesture& gesture : ihmGestures())
+                if (key == gesture.key) take(gesture);
+        });
     forEachNode(diagram, [&](const Node& n) {
         if (n.type != kNodeEvent) return;
         for (const Diagram& frame : n.frames)
-            for (const Json& e : frame.values.items()) found = found || ihmGesture(e["event"].asString());
+            for (const Json& e : frame.values.items())
+                if (const IhmGesture* gesture = ihmGesture(e["event"].asString())) take(*gesture);
     });
     return found;
 }
@@ -1617,6 +1632,7 @@ bool Vi::hasIhmMethods() const
 
 int Vi::format() const
 {
+    if (hasGestures(true)) return 53;
     if (hasIhmMethods()) return 52;
     if (hasGestures()) return 51;
     if (hasCallbacks()) return 50;

@@ -214,10 +214,13 @@ export function ihmTargets(doc) {
 
 // Les éléments dont un cadre d'une structure d'événements peut attendre un geste (format 51), sorte par sorte, les sortes
 // vides à part : [{ label, list: [[« var », identifiant, nom], …] }]. Une variable du VI et une globale s'y disent de même.
-export function eventTargets(doc) {
+// form : ceux-là seulement que l'IHM montre sous cette forme, un tableur, un arbre (format 53).
+export function eventTargets(doc, form = '') {
   const targets = ihmTargets(doc);
-  return IHM_SORTS.filter(([sort]) => targets[sort].length)
-    .map(([sort, label]) => ({ label, list: targets[sort].map(([id, name]) => [sort === 'global' ? 'var' : sort, id, name]) }));
+  return IHM_SORTS.map(([sort, label]) => ({
+    label,
+    list: targets[sort].filter(([id]) => !form || kindsOf({ sort, id }, doc).includes(form)).map(([id, name]) => [sort === 'global' ? 'var' : sort, id, name]),
+  })).filter(({ list }) => list.length);
 }
 
 // Les réglages d'un nœud qui prend une autre cible : ses lignes dont la nouvelle cible a le réglage, dans le même sens ;

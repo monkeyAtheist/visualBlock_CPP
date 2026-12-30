@@ -104,7 +104,11 @@
     "onDouble":  { "name": "Au double clic", "event": "double", "said": "double clic", "hint": "Le VI du projet appelé à chaque double clic sur cet élément, après les deux clics qui le font." },
     "onKey":     { "name": "À une touche", "event": "key", "said": "touche", "hint": "Le VI du projet appelé à chaque touche frappée pendant que cet élément, ou ce qu'il contient, a le clavier. Son entrée « touche » la reçoit : « A », « Entrée », « Ctrl+S »." },
     "onFocus":   { "name": "Au focus reçu", "event": "focus", "said": "focus reçu", "hint": "Le VI du projet appelé quand le clavier vient à cet élément, ou à ce qu'il contient." },
-    "onBlur":    { "name": "Au focus perdu", "event": "blur", "said": "focus perdu", "hint": "Le VI du projet appelé quand le clavier quitte cet élément et ce qu'il contient." }
+    "onBlur":    { "name": "Au focus perdu", "event": "blur", "said": "focus perdu", "hint": "Le VI du projet appelé quand le clavier quitte cet élément et ce qu'il contient." },
+    "onCell":    { "name": "À une case changée", "event": "cell", "said": "case changée", "of": ["table"], "hint": "Le VI du projet appelé pour chaque case de ce tableur dont l'utilisateur change la valeur : un collage en change plusieurs. Ses entrées « ligne » et « colonne » en reçoivent les rangs, à partir de 0, et « nom de la colonne » le nom du champ." },
+    "onPick":    { "name": "À une case choisie", "event": "pick", "said": "case choisie", "of": ["table"], "hint": "Le VI du projet appelé quand l'utilisateur va sur une autre case de ce tableur, à la souris ou au clavier. Ses entrées « ligne » et « colonne » en reçoivent les rangs, à partir de 0 ; −1 : il a choisi toute la colonne, ou toute la ligne." },
+    "onOpen":    { "name": "À une branche ouverte", "event": "open", "said": "branche ouverte", "of": ["tree"], "hint": "Le VI du projet appelé quand l'utilisateur ouvre une branche de cet arbre. Son entrée « branche » en reçoit le nom : de quoi ne la remplir qu'à ce moment-là." },
+    "onFold":    { "name": "À une branche refermée", "event": "fold", "said": "branche refermée", "of": ["tree"], "hint": "Le VI du projet appelé quand l'utilisateur referme une branche de cet arbre. Son entrée « branche » en reçoit le nom." }
   },
 
   "methods": {

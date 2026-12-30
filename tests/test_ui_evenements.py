@@ -284,7 +284,7 @@ def test_choisir_les_evenements_par_un_menu(app):
     st = structure(page)
     titre = st.locator(".legend > text.nt-legend").first
     lignes = "(els) => els.map((e) => [e.dataset.key, e.getAttribute('aria-checked'), e.querySelector('.menu-hint')?.textContent ?? ''])"
-    gestes = [["gesture-" + sorte, None, "▸"] for sorte in ("click", "double", "key", "focus", "blur")]
+    gestes = [["gesture-" + sorte, None, "▸"] for sorte in ("click", "double", "key", "focus", "blur", "cell", "pick", "open", "fold")]
 
     titre.dblclick()
     menu = page.locator(".menu.event-menu")
@@ -293,7 +293,8 @@ def test_choisir_les_evenements_par_un_menu(app):
         ["event-v1", "true", ""], ["event-v2", "false", "cadre 2"], ["event-v3", "false", ""], ["event-v5", "false", ""],
         *gestes, ["event-closed", "true", ""], ["event-timeout", "false", ""]]
     expect(menu.locator(".menu-item > span:not(.menu-mark):not(.menu-hint)")).to_have_text([
-        "marche", "consigne", "stop", "gain", "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Fenêtre fermée", "Délai écoulé"])
+        "marche", "consigne", "stop", "gain", "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie",
+        "Branche ouverte", "Branche refermée", "Fenêtre fermée", "Délai écoulé"])
     menu.locator('[data-key="event-v3"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(nom_du_cadre(page)).to_have_text("marche, stop, fenêtre fermée")

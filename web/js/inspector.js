@@ -17,7 +17,7 @@ import {
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseEnum, caseValuesText, parseCaseValues,
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
-  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, GESTURES, WINDOW_EVENTS, fixedPins,
+  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
 import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
@@ -597,8 +597,8 @@ function eventFields(doc, node) {
   for (const e of values.filter((x) => x.event === 'value' && !commands.some((v) => v.id === x.var))) {
     rows.push(line(e, nameOf(e.var) || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.'));
   }
-  // Les gestes que le cadre attend (format 51) ; un menu en donne d'autres, sur un élément de l'IHM ou dans la fenêtre.
-  const gestures = values.filter(isGesture).map((e) => line(e, eventsText({ values: [e] }, nameOf), GESTURES.find(([kind]) => kind === e.event)[4]));
+  // Les gestes que le cadre attend (formats 51 et 53) ; un menu en donne d'autres, sur un élément de l'IHM ou dans la fenêtre.
+  const gestures = values.filter(isGesture).map((e) => line(e, eventsText({ values: [e] }, nameOf), gestureTip(e)));
   // La valeur et celle d'avant ont le type des commandes du cadre, quand elles ont toutes le même.
   const types = values.filter((e) => e.event === 'value').map((e) => {
     const v = doc.resolve(e.var);
@@ -617,7 +617,7 @@ function eventFields(doc, node) {
       h('div', { class: 'insp-actions' },
         h('button', {
           type: 'button', class: 'btn', 'data-key': 'gesture-add', onclick: (e) => view.pickGesture(node, shown, e.currentTarget),
-          title: 'Un clic, un double clic, une touche, le clavier qui vient ou s\'en va : sur un élément de l\'IHM, un texte ou un cadre compris, ou dans la fenêtre',
+          title: 'Un clic, un double clic, une touche, le clavier qui vient ou s\'en va, sur un élément de l\'IHM ou dans la fenêtre ; la case d\'un tableur, la branche d\'un arbre',
         }, 'Attendre un geste…')),
       h('div', { class: 'insp-sub' }, 'Et aussi'),
       WINDOW_EVENTS.map(([kind, label, tip]) => line({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), tip))),

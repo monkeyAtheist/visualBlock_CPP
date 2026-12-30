@@ -1454,6 +1454,41 @@ def test_le_noeud_methode(tmp_path, prefixe, lance):
     assert (code, err) == (0, "") and out.splitlines() == ["carnet = ", "mesure = 0"], (code, out, err)
 
 
+def test_une_case_et_une_branche(tmp_path, prefixe, lance):
+    """Une case d'un tableur, une branche d'un arbre (format 53 des VI, après la 0.62) : le programme de DemoCases, compilé pour
+    Windows. Son premier état dit ce qu'il attend ; une case réglée ne fait contrôler que sa ligne, une case choisie se nomme,
+    une pièce ouverte montre ses cotes, accents compris. En programme de console, sans fenêtre, il finit aussitôt."""
+    d = str(tmp_path / "DemoCases")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoCases"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    controles = lambda q: [ligne["f3"] for ligne in q.valeurs.get("v2", [])]                                # noqa: E731
+    p.attend(lambda q: controles(q) == [1] * 5)
+    annonce = lambda cible, sorte, *cases: p.demande("POST", "/set", {"id": cible, "event": sorte, "at": list(cases)})       # noqa: E731
+    releve = p.valeurs["v1"]
+    releve[1]["f4"] = 45.02
+    assert p.demande("POST", "/set", {"id": "v1", "value": releve})[1]["ok"] is True
+    assert annonce("#releve", "cell", [1, 3, "mesurée"], [4, 3, "mesurée"]) == (200, OUI)
+    p.attend(lambda q: controles(q) == [1, 2, 1, 1, 2])
+    assert [ligne["f2"] for ligne in p.valeurs["v2"]] == ["bonne", "bonne", "bonne", "bonne", "à reprendre"], p.valeurs["v2"]
+    assert annonce("#releve", "pick", [2, 1, "visée"]) == (200, OUI)
+    p.attend(lambda q: q.valeurs["v5"] == "case choisie : visée, ligne 2")
+    assert annonce("#pieces", "open", [-1, -1, "Bride"]) == (200, OUI)
+    p.attend(lambda q: (q.valeurs["v5"], q.valeurs["v3"]) == ("branche ouverte : Bride", ["Carter/…", "Arbre/…", "Bride", "Bride/Perçages", "Bride/Planéité"]))
+    assert annonce("#pieces", "fold", [-1, -1, "Bride"]) == (200, OUI)
+    p.attend(lambda q: q.valeurs["v5"] == "branche refermée : Bride")
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d)
+    assert (code, err) == (0, "") and out.count("contrôles: 1") == 5 and "dernier geste = \n" in out.replace("\r", ""), (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

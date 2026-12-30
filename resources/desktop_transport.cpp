@@ -19,8 +19,8 @@
 // Ce que l'utilisateur règle dans la fenêtre, et sa fermeture, sont aussi des événements pour le diagramme (les
 // structures d'événements, format 46 des VI) : la fenêtre les annonce par les appels de panel_events.h, comme le
 // serveur de la page — windowOpen avant le départ du diagramme, userAssign pour chaque réglage (assign, plus bas),
-// userGesture pour ce qu'il fait d'un élément sans rien y régler, un clic, une touche (tellGestures, plus bas ; format 51
-// des VI), windowClosing quand on la ferme.
+// userGestures pour ce qu'il fait d'un élément, un clic, une touche, une case changée, une branche ouverte (tellGestures,
+// plus bas ; formats 51 et 53 des VI), windowClosing quand on la ferme.
 //
 // Un réglage qu'un diagramme écrit à un élément pendant que le programme tourne (le nœud « Propriétés », format 47 des
 // VI ; flrt::Property, fl_panel.h) arrive avec les valeurs, sous le nom « <variable>.<réglage> » ou
@@ -44,6 +44,7 @@
 #include "desktop_transport.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfloat>
 #include <chrono>
@@ -3692,6 +3693,12 @@ struct Typed {
     std::string key;
     ImU32 next = 0;
 };
+// Ce qu'on vient de faire dans un tableur, dans un arbre, à dire au programme : cet élément, son rang dans la vue ; et ses
+// gestes, tous de la même sorte — un collage change plusieurs cases (panel_events.h, « case changée »).
+struct Doing {
+    int rank = -1;
+    std::vector<Gesture> gestures;
+};
 
 // Ce qu'un tableur garde d'une image à la suivante (web/js/table.js) : la case choisie, la saisie en cours, ce que la souris
 // tire, les largeurs qu'elle a données, son défilement.
@@ -3703,6 +3710,10 @@ struct TableView {
     std::ptrdiff_t r2 = -1;
     std::ptrdiff_t c2 = 0;
     int whole = 0;
+    // Où l'utilisateur est allé en dernier, et ce que le programme en sait (keep) : ce qui est entier, la ligne, la colonne.
+    using Spot = std::array<std::ptrdiff_t, 3>;
+    Spot kept{-1, -1, -1};
+    Spot known{-1, -1, -1};
     // La saisie posée sur une case : sa ligne — dans un dictionnaire, celle de sa clé —, sa colonne par son identifiant.
     bool editing = false;
     std::ptrdiff_t er = 0;
@@ -3834,6 +3845,7 @@ struct State {
     ImVec2 pressedAt{0, 0};                 // … et à cet endroit de la fenêtre
     std::vector<int> keyed;                 // ceux qui avaient le clavier à l'image d'avant
     std::deque<Typed> typed;                // les touches frappées, pas encore dites
+    std::vector<Doing> doings;              // ce qu'on a fait à cette image dans un tableur, dans un arbre
     // Les écrans.
     std::size_t screen = 0;                 // celui qu'on voit
     std::size_t screenNext = 0;             // celui qu'on verra à l'image suivante
@@ -4280,9 +4292,9 @@ std::vector<int> outward(const State& st, int rank)
     return ranks;
 }
 
-// Dit un geste au programme, s'il l'attend : sur cet élément — par son ID, puis par la variable qu'il montre —, ou sur la
-// fenêtre (-1).
-void tell(const State& st, int rank, const Gesture& gesture)
+// Dit des gestes au programme, tous de la même sorte, s'il l'attend : sur cet élément — par son ID, puis par la variable qu'il
+// montre —, ou sur la fenêtre (-1).
+void tellAll(const State& st, int rank, const std::vector<Gesture>& gestures)
 {
     std::vector<std::string> targets{std::string()};
     std::string shown;
@@ -4297,17 +4309,19 @@ void tell(const State& st, int rank, const Gesture& gesture)
         }
     }
     for (const std::string& target : targets) {
-        if (!st.hears.count({target, gesture.kind})) continue;
+        if (gestures.empty() || !st.hears.count({target, gestures.front().kind})) continue;
         Registry& r = registry();
         const std::lock_guard<std::mutex> lock(r.mu);
         const auto slot = std::find_if(r.slots.begin(), r.slots.end(), [&](const Slot* one) { return one->id == shown; });
-        userGesture(target, gesture, slot == r.slots.end() ? nullptr : *slot);
+        userGestures(target, gestures, slot == r.slots.end() ? nullptr : *slot);
     }
 }
+void tell(const State& st, int rank, const Gesture& gesture) { tellAll(st, rank, {gesture}); }
 
 // À la fin d'une image, quand chaque élément a servi : ce qu'un geste y a réglé est parti avant lui. one : les pixels de la
 // fenêtre pour un pixel d'une page, à l'échelle 1. boxed : une boîte de dialogue était là à cette image ; la frappe ou le
 // clic qui vient de la refermer était pour elle.
+void tellClick(State& st, float one, bool boxed);
 void tellGestures(State& st, float one, bool boxed)
 {
     if (st.hears.empty()) return;
@@ -4332,7 +4346,22 @@ void tellGestures(State& st, float one, bool boxed)
         for (const int rank : now)
             if (!among(before, rank)) tell(st, rank, {kEventFocus, 0, 0, std::string()});
     }
-    // Un clic : le bouton principal, relâché où il a été appuyé — à quatre pixels près : au-delà, on tirait une glissière.
+    // Ce qu'un tableur, un arbre disent d'eux-mêmes suit le geste qui l'a fait, comme dans la page : une touche, l'arrivée du
+    // clavier ; un appui, qui choisit une case avant que son relâchement ne fasse un clic ; ou ce clic lui-même. Une case qu'on
+    // quitte a changé avant qu'on en choisisse une autre, quel que soit le tableur dessiné le premier.
+    std::vector<Doing> doings = std::exchange(st.doings, {});
+    std::stable_partition(doings.begin(), doings.end(), [](const Doing& doing) { return doing.gestures.front().kind != kEventPick; });
+    const bool byClick = ImGui::IsMouseReleased(0);
+    if (byClick) tellClick(st, one, boxed);
+    for (const Doing& doing : doings) tellAll(st, doing.rank, doing.gestures);
+    if (!byClick) tellClick(st, one, boxed);
+}
+
+// Un clic : le bouton principal, relâché où il a été appuyé — à quatre pixels près : au-delà, on tirait une glissière.
+void tellClick(State& st, float one, bool boxed)
+{
+    const ImGuiContext& ui = *ImGui::GetCurrentContext();
+    const auto among = [](const std::vector<int>& list, int rank) { return std::find(list.begin(), list.end(), rank) != list.end(); };
     const ImVec2 mouse = ui.IO.MousePos;
     const std::vector<int> under = outward(st, st.under);
     if (st.under >= 0 && takesClick(st, st.vue.items[static_cast<std::size_t>(st.under)])) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -4895,6 +4924,19 @@ struct Spec {
     int tab = 0;
     const Item* item = nullptr;       // l'élément de la vue, pour un graphe : ce qu'il trace avec sa variable
 };
+
+// Ce qu'un tableur, un arbre disent d'eux-mêmes au programme, à la fin de l'image (tellGestures) : ces gestes-là, tous de la
+// même sorte, s'il les attend. heard : les attend-il ? Un champ d'un groupe n'est pas un élément : il n'en dit rien.
+bool heard(const State& st, const Spec& s, int kind)
+{
+    if (!s.item || st.hears.empty()) return false;
+    return st.hears.count({"#" + s.item->id, kind}) > 0 || (!s.item->loose && s.item->v && st.hears.count({s.item->v->id, kind}) > 0);
+}
+void noteDoing(State& st, const Spec& s, std::vector<Gesture> gestures)
+{
+    if (gestures.empty() || !heard(st, s, gestures.front().kind)) return;
+    st.doings.push_back({static_cast<int>(s.item - st.vue.items.data()), std::move(gestures)});
+}
 
 const JsonValue& noProps()
 {
@@ -7644,7 +7686,7 @@ struct TableColumn {
     std::string title;                  // celui que la fiche lui donne, sinon son nom
     std::string type;
     At at = At::Self;                   // d'où vient la case : un champ, la clé, la ligne même, un rang de la rangée
-    std::size_t rank = 0;
+    std::size_t rank = 0;               // son rang dans la valeur, quoi que dise la fiche : un diagramme la reconnaît par là
     const TypeField* field = nullptr;
     int w = -1;                         // sa largeur réglée, ou -1
     JsonValue look;                     // ses décimales (« digits »), comme lineText les lit
@@ -7705,6 +7747,7 @@ std::vector<TableColumn> columnsOf(const Types& types, const std::string& type, 
         col.name = name;
         col.type = of;
         col.at = at;
+        col.rank = own.size();
         own.push_back(col);
         return own.back();
     };
@@ -7713,7 +7756,7 @@ std::vector<TableColumn> columnsOf(const Types& types, const std::string& type, 
         const std::string cell = makeType(splitType(line).base, 0);
         const std::size_t width = gridWidth(value, props);
         own.reserve(width);
-        for (std::size_t k = 0; k < width; ++k) add(std::to_string(k), std::to_string(k), cell, TableColumn::At::Rank).rank = k;
+        for (std::size_t k = 0; k < width; ++k) add(std::to_string(k), std::to_string(k), cell, TableColumn::At::Rank);
     } else if (isScalarCluster(types, line)) {
         for (const TypeField& f : typeNamed(types, splitType(line).base)->fields)
             if (onPanel(types, f.type)) add(f.id, f.name, f.type, TableColumn::At::Field).field = &f;
@@ -7886,6 +7929,70 @@ struct TableChange {
         return std::move(v);
     }
 };
+
+// Une case qu'un réglage a touchée : sa ligne, par son rang, ou par sa clé dans un dictionnaire ; et le rang de sa colonne.
+struct TablePut {
+    std::ptrdiff_t r = 0;
+    std::string key;
+    std::size_t col = 0;
+};
+
+// Deux cases valent-elles la même chose ? Aucune des deux n'est nulle ; -0 vaut 0, comme dans la page.
+bool sameValue(const JsonValue& a, const JsonValue& b)
+{
+    if (a.kind != b.kind) return false;
+    if (a.kind == JsonKind::Number) return a.number == b.number;
+    if (a.kind != JsonKind::Array) return dumped(a) == dumped(b);
+    return std::equal(a.items.begin(), a.items.end(), b.items.begin(), b.items.end(), sameValue);
+}
+
+// Les cases qu'un réglage a changées, telles qu'on les annonce au programme (« case changée ») : leur ligne, leur colonne, le
+// nom de celle-ci, dans l'ordre où elles se lisent. was, now : la valeur d'avant, celle d'après, où les rangs se comptent. put :
+// celles que le réglage a touchées ; cols : les colonnes de la valeur d'après. Une case qui vaut ce qu'elle valait n'en est pas
+// une ; une case qui n'existait pas, si. Trop nombreuses, elles n'en font qu'une (kEventMany, panel_events.h).
+std::vector<Gesture> changedCells(State& st, const std::string& type, const JsonValue* was, const JsonValue& now, const std::vector<TableColumn>& cols, const std::vector<TablePut>& put)
+{
+    TableRows before;
+    TableRows after;
+    before.read(type, was);
+    after.read(type, &now);
+    const auto keysOf = [](const TableRows& rows) {
+        std::map<std::string, std::ptrdiff_t> ranks;
+        for (std::size_t r = 0; r < rows.entries.size(); ++r) ranks[rows.entries[r]->name] = static_cast<std::ptrdiff_t>(r);
+        return ranks;
+    };
+    const std::map<std::string, std::ptrdiff_t> from = keysOf(before);
+    const std::map<std::string, std::ptrdiff_t> to = keysOf(after);
+    const auto lineIn = [](const TableRows& rows, const std::map<std::string, std::ptrdiff_t>& ranks, const TablePut& one) {
+        const auto found = ranks.find(one.key);
+        const std::ptrdiff_t r = !rows.dict ? one.r : found == ranks.end() ? -1 : found->second;
+        return r < static_cast<std::ptrdiff_t>(rows.size()) ? r : std::ptrdiff_t{-1};
+    };
+    std::map<std::pair<std::ptrdiff_t, std::size_t>, const TableColumn*> cells;
+    for (const TablePut& one : put) {
+        const auto col = std::find_if(cols.begin(), cols.end(), [&](const TableColumn& c) { return c.rank == one.col; });
+        const std::ptrdiff_t r = lineIn(after, to, one);
+        if (col == cols.end() || r < 0) continue;
+        const std::ptrdiff_t r0 = lineIn(before, from, one);
+        JsonValue key0;
+        JsonValue key1;
+        const JsonValue* had = r0 < 0 ? nullptr : cellOf(st, before, static_cast<std::size_t>(r0), *col, key0);
+        const JsonValue* has = cellOf(st, after, static_cast<std::size_t>(r), *col, key1);
+        if (!has || (had && sameValue(*had, *has))) continue;
+        cells[{r, col->rank}] = &*col;
+    }
+    std::vector<Gesture> out;
+    out.reserve(cells.size());
+    for (const auto& cell : cells) {
+        Gesture one;
+        one.kind = kEventCell;
+        one.row = static_cast<int>(cell.first.first);
+        one.col = static_cast<int>(cell.first.second);
+        one.name = cell.second->name;
+        out.push_back(std::move(one));
+    }
+    return out;
+}
 
 // Une clé qui ne sert pas encore : l'entier après le plus grand, ou « clé », « clé 2 », « clé 3 »… ; faux : il n'y en a plus.
 bool freeKey(const std::string& type, const JsonValue* value, std::string& out)
@@ -8061,6 +8168,7 @@ struct Pasted {
     std::size_t cols = 0;
     std::size_t wrong = 0;       // les cases qui n'ont pas pris ce qu'on y collait : elles gardent leur valeur
     std::size_t more = 0;        // des lignes qui n'ont pas trouvé de place
+    std::vector<TablePut> put;   // les cases qui ont pris ce qu'on y collait, pour changedCells
 };
 Pasted pasteCells(const Types& types, const std::string& type, const JsonValue* value, std::size_t r, std::size_t c, const std::vector<std::vector<std::string>>& cells,
                   std::vector<TableColumn> shown, bool grow, const JsonValue& props)
@@ -8112,6 +8220,8 @@ Pasted pasteCells(const Types& types, const std::string& type, const JsonValue* 
             out.changed = true;
         }
         ++out.rows;
+        const auto touched = [&](const TableColumn& col) { out.put.push_back({static_cast<std::ptrdiff_t>(r + k), key, col.rank}); };
+        if (keyAt >= 0) touched(shown[c + static_cast<std::size_t>(keyAt)]);
         for (std::size_t j = 0; j < row.size() && c + j < shown.size(); ++j) {
             const TableColumn& col = shown[c + j];
             out.cols = (std::max)(out.cols, j + 1);
@@ -8123,6 +8233,7 @@ Pasted pasteCells(const Types& types, const std::string& type, const JsonValue* 
             JsonValue x;
             if (readCell(types, col.type, row[j], x)) {
                 next.put(*line, col, x);
+                touched(col);
                 out.changed = true;
             } else ++out.wrong;
         }
@@ -8433,6 +8544,23 @@ struct TableFrame {
 
     // --- Choisir ---
 
+    // Retient où l'utilisateur est allé. Ce n'est plus la même case, la même ligne, la même colonne : le programme l'apprend
+    // (« case choisie »), une fois par geste, à la fin de l'image (tellPick).
+    void keep() { t.kept = {t.whole, t.whole == 2 ? -1 : t.r, t.whole == 1 ? -1 : t.c}; }
+    void tellPick()
+    {
+        if (t.kept == t.known) return;
+        t.known = t.kept;
+        Gesture one;
+        one.kind = kEventPick;
+        one.row = static_cast<int>(t.kept[1]);
+        if (t.kept[2] >= 0 && t.kept[2] < colCount()) {
+            one.col = static_cast<int>(colAt(t.kept[2]).rank);
+            one.name = colAt(t.kept[2]).name;
+        }
+        noteDoing(st, s, {one});
+    }
+
     struct Range {
         std::ptrdiff_t r1, r2, c1, c2;
     };
@@ -8462,6 +8590,7 @@ struct TableFrame {
         }
         t.r2 = row;
         t.c2 = column;
+        keep();
         reveal(row, column);
         st.frames = 3;
     }
@@ -8476,20 +8605,27 @@ struct TableFrame {
         t.r2 = lineCount() - 1;
         t.c2 = (std::max)(std::ptrdiff_t{0}, colCount() - 1);
         t.whole = 0;
+        keep();
         st.frames = 3;
     }
 
     // --- Régler ---
 
-    // La fiche ne garde rien d'une valeur : c'est la valeur entière qui part, une case ou une ligne changées.
-    void say(JsonValue next)
+    // La fiche ne garde rien d'une valeur : c'est la valeur entière qui part, une case ou une ligne changées. put : les cases
+    // qu'on y a mises, s'il y en a (changedCells) ; le programme apprend ensuite lesquelles ont changé.
+    void say(JsonValue next, const std::vector<TablePut>& put = {})
     {
+        std::vector<Gesture> told;
+        if (!put.empty() && heard(st, s, kEventCell)) told = changedCells(st, s.type, value, next, columnsOf(types, s.type, &next, props), put);
         own = std::move(next);
         value = &own;
         refresh();
         measure();
         sayTo(st, p, sink, dumped(own));
+        noteDoing(st, s, std::move(told));
     }
+    // Une case, telle que changedCells la nomme.
+    TablePut putAt(std::ptrdiff_t r, const TableColumn& c) const { return {r, rows.dict ? rows.entries[static_cast<std::size_t>(r)]->name : std::string(), c.rank}; }
 
     // Où est, à présent, la ligne de la saisie : son rang, ou celui de sa clé. -1 : elle n'est plus là.
     std::ptrdiff_t rankNow() const { return kind == TableKind::Dict ? rows.rankOf(t.ekey) : t.er < lineCount() ? t.er : -1; }
@@ -8556,6 +8692,7 @@ struct TableFrame {
         const std::ptrdiff_t r = rankNow();
         const std::ptrdiff_t c = columnNow();
         JsonValue next;
+        std::vector<TablePut> put;
         bool changed = false;
         if (r >= 0 && c >= 0 && (t.list || t.text != t.before)) {
             JsonValue x;
@@ -8576,10 +8713,13 @@ struct TableFrame {
                 st.frames = 3;
                 return false;
             }
+            if (changed) put.push_back(putAt(r, colAt(c)));
             if (changed && colAt(c).at == TableColumn::At::Key) {
                 TableRows made;
                 made.read(s.type, &next);
+                put.back().key = keySaid(x);
                 t.r = t.r2 = made.rankOf(keySaid(x));
+                keep();
             }
         }
         stop();
@@ -8591,7 +8731,7 @@ struct TableFrame {
                 changed = true;
             }
         }
-        if (changed) say(std::move(next));
+        if (changed) say(std::move(next), put);
         return true;
     }
 
@@ -8618,7 +8758,7 @@ struct TableFrame {
             turned.kind = JsonKind::Bool;
             turned.boolean = !(x && truthy(x));
             JsonValue next;
-            if (withCell(r, column, turned, next)) say(std::move(next));
+            if (withCell(r, column, turned, next)) say(std::move(next), {putAt(r, column)});
             return true;
         }
         const TypeDef* named = isScalarEnum(types, column.type) ? typeNamed(types, column.type) : nullptr;
@@ -8652,17 +8792,17 @@ struct TableFrame {
         const Range at = range();
         if (!live || !s.control || at.r1 < 0) return;
         TableChange change(types, s.type, value);
-        bool changed = false;
+        std::vector<TablePut> put;
         for (std::ptrdiff_t r = at.r1; r <= at.r2; ++r) {
             JsonValue* line = rows.dict ? change.at(rows.entries[static_cast<std::size_t>(r)]->name) : change.at(r);
             for (std::ptrdiff_t c = at.c1; line && c <= at.c2; ++c) {
                 JsonValue unused;
                 if (colAt(c).at == TableColumn::At::Key || !isEditable(types, colAt(c).type) || !cellOf(st, rows, static_cast<std::size_t>(r), colAt(c), unused)) continue;
                 change.put(*line, colAt(c), blankOf(types, colAt(c).type));
-                changed = true;
+                put.push_back(putAt(r, colAt(c)));
             }
         }
-        if (changed) say(change.made());
+        if (!put.empty()) say(change.made(), put);
     }
 
     // Le repère va sur la ligne qu'on vient d'ajouter ; d'un dictionnaire, on saisit aussitôt le nom de la clé.
@@ -8716,6 +8856,7 @@ struct TableFrame {
         else std::rotate(line(at.r1), line(at.r2 + 1), line(at.r2 + 2));
         t.r += by;
         t.r2 += by;
+        keep();
         say(std::move(next));
         reveal(t.r, t.c);
     }
@@ -8746,7 +8887,7 @@ struct TableFrame {
         const std::ptrdiff_t r = (std::max)(std::ptrdiff_t{0}, at.r1);
         const std::ptrdiff_t c = (std::max)(std::ptrdiff_t{0}, at.c1);
         Pasted done = pasteCells(types, s.type, value, static_cast<std::size_t>(r), static_cast<std::size_t>(c), parseCells(text), cols, grows, props);
-        if (done.changed) say(std::move(done.value));
+        if (done.changed) say(std::move(done.value), done.put);
         // Une clé collée peut avoir changé de rang : dans un dictionnaire, on ne choisit que là où l'on était.
         if (kind != TableKind::Dict && done.rows > 0) {
             pick(r, c);
@@ -9479,6 +9620,7 @@ struct TableFrame {
         t.atEnd = t.sy + ch >= static_cast<float>(tall) - rowH * g.k / 2;
         t.lines = rows.size();
         t.focused = st.focus == s.key;
+        tellPick();
         p.invalid = t.editing && !t.refusal.empty();
         if (st.watched) tell();
     }
@@ -9816,11 +9958,19 @@ void bodyTree(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         chosen = t.revealed = branch.id;
         sayTo(st, p, sink, flrt::json_quoted(chosen));
     };
+    // Le programme apprend qu'une branche s'ouvre ou se referme : son nom, celui qu'elle donne à la valeur.
+    const auto named = [](int kind, const Branch& branch) {
+        Gesture one;
+        one.kind = kind;
+        one.name = branch.id;
+        return one;
+    };
     // Ouvre ou referme la branche d'une ligne. Le repère était dans ce qu'on referme : il vient sur elle.
     const auto turn = [&](std::ptrdiff_t k, bool open) {
         if (k < 0 || k >= count() || lineAt(k).b->items.empty() || lineAt(k).open == open) return;
         const Branch& branch = *lineAt(k).b;
         t.turned[branch.id] = open;
+        noteDoing(st, s, {named(open ? kEventOpen : kEventFold, branch)});
         std::vector<const Branch*> chain;
         if (!open && chainTo(branch.items, t.at, chain)) t.at = branch.id;
         unfold();
@@ -9864,8 +10014,13 @@ void bodyTree(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
             if (std::find(io.InputQueueCharacters.begin(), io.InputQueueCharacters.end(), static_cast<ImWchar>('*')) != io.InputQueueCharacters.end()) {
                 // Toutes ses voisines, ouvertes.
                 const std::ptrdiff_t parent = at >= 0 ? lineAt(at).parent : -1;
-                for (const TreeLine& line : lines)
-                    if (line.parent == parent && !line.b->items.empty()) t.turned[line.b->id] = true;
+                std::vector<Gesture> opened;
+                for (const TreeLine& line : lines) {
+                    if (line.parent != parent || line.b->items.empty()) continue;
+                    if (!line.open) opened.push_back(named(kEventOpen, *line.b));
+                    t.turned[line.b->id] = true;
+                }
+                noteDoing(st, s, std::move(opened));
                 unfold();
                 measure();
                 st.frames = 3;

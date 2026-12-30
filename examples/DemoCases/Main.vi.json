@@ -1,0 +1,113 @@
+{
+  "format": 53,
+  "description": "Un relevé de cotes et une liste de pièces : un tableur et un arbre, dont le diagramme apprend quelle case on a réglée ou choisie, quelle branche on a ouverte ou refermée.\nUne structure d'événements attend ces quatre gestes. La fenêtre est dessinée dans l'onglet « Vue web » (sous le projet) ; « Exécuter » (F5) la lance.",
+  "variables": [
+    {"id": "v1", "name": "relevé", "type": "Cote[]", "scope": "local"},
+    {"id": "v2", "name": "verdicts", "type": "Verdict[]", "scope": "out"},
+    {"id": "v3", "name": "pièces", "type": "string[]", "scope": "out", "default": ["Carter/…", "Arbre/…", "Bride/…"]},
+    {"id": "v4", "name": "pièce", "type": "string", "scope": "out", "default": ""},
+    {"id": "v5", "name": "dernier geste", "type": "string", "scope": "out", "default": ""},
+    {"id": "v6", "name": "quitter", "type": "bool", "scope": "in", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Un tableur dit au diagramme quelle case ; un arbre, quelle branche. Sans cela, on saurait seulement que le tableau a changé, et tout serait à contrôler."}},
+      {"id": "c1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Les flèches de la légende montrent les cinq cadres de la structure ; ses propriétés disent ce que chacun attend."}},
+      {"id": "S", "type": "sequence", "x": 40, "y": 80, "w": 1430, "h": 520, "props": {"layout": "flat"}, "tunnels": [], "frames": [
+        {"w": 440, "nodes": [
+          {"id": "d0", "type": "comment", "x": 20, "y": 12, "props": {"text": "1. Au départ : le relevé, dont chaque\nligne est contrôlée une fois."}},
+          {"id": "d1", "type": "subvi", "x": 20, "y": 100, "props": {"vi": "Relevé"}},
+          {"id": "d2", "type": "var", "x": 170, "y": 70, "props": {"var": "v1", "access": "write"}},
+          {"id": "d3", "type": "for", "x": 130, "y": 140, "w": 150, "h": 150, "tunnels": [{"id": "t1", "kind": "in", "y": 60, "mode": "index"}, {"id": "t2", "kind": "out", "y": 50, "mode": "index"}], "frames": [
+            {"nodes": [
+              {"id": "d4", "type": "subvi", "x": 20, "y": 30, "props": {"vi": "Contrôler"}}
+            ], "wires": [
+              {"id": "w1", "from": ["d3", "t1"], "to": ["d4", "v1"]},
+              {"id": "w2", "from": ["d4", "v3"], "to": ["d3", "t2"]}
+            ]}
+          ]},
+          {"id": "d5", "type": "var", "x": 310, "y": 180, "props": {"var": "v2", "access": "write"}}
+        ], "wires": [
+          {"id": "w3", "from": ["d1", "v1"], "to": ["d2", "in"]},
+          {"id": "w4", "from": ["d1", "v1"], "to": ["d3", "t1"]},
+          {"id": "w5", "from": ["d3", "t2"], "to": ["d5", "in"]}
+        ]},
+        {"w": 990, "nodes": [
+          {"id": "m0", "type": "comment", "x": 460, "y": 12, "props": {"text": "2. En marche : un cadre par geste."}},
+          {"id": "L", "type": "while", "x": 460, "y": 50, "w": 950, "h": 440, "tunnels": [], "frames": [
+            {"nodes": [
+              {"id": "E", "type": "event", "x": 30, "y": 30, "w": 850, "h": 360, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+                {"values": [{"event": "cell", "element": "releve"}], "nodes": [
+                  {"id": "a0", "type": "comment", "x": 80, "y": 16, "props": {"text": "Une case réglée : « L » dit sa ligne. Celle-là seule est contrôlée de nouveau."}},
+                  {"id": "a1", "type": "var", "x": 80, "y": 70, "props": {"var": "v1", "access": "read"}},
+                  {"id": "a2", "type": "var", "x": 80, "y": 150, "props": {"var": "v2", "access": "read"}},
+                  {"id": "a3", "type": "arr.index", "x": 220, "y": 60},
+                  {"id": "a4", "type": "arr.index", "x": 220, "y": 140},
+                  {"id": "a5", "type": "subvi", "x": 390, "y": 90, "props": {"vi": "Contrôler"}},
+                  {"id": "a6", "type": "arr.replace", "x": 540, "y": 150},
+                  {"id": "a7", "type": "var", "x": 725, "y": 168, "props": {"var": "v2", "access": "write"}}
+                ], "wires": [
+                  {"id": "w10", "from": ["a1", "out"], "to": ["a3", "a"]},
+                  {"id": "w11", "from": ["E", "row"], "to": ["a3", "i"]},
+                  {"id": "w12", "from": ["a2", "out"], "to": ["a4", "a"]},
+                  {"id": "w13", "from": ["E", "row"], "to": ["a4", "i"]},
+                  {"id": "w14", "from": ["a3", "out"], "to": ["a5", "v1"]},
+                  {"id": "w15", "from": ["a4", "out"], "to": ["a5", "v2"]},
+                  {"id": "w16", "from": ["a2", "out"], "to": ["a6", "a"]},
+                  {"id": "w17", "from": ["E", "row"], "to": ["a6", "i"]},
+                  {"id": "w18", "from": ["a5", "v3"], "to": ["a6", "x"]},
+                  {"id": "w19", "from": ["a6", "out"], "to": ["a7", "in"]}
+                ]},
+                {"values": [{"event": "pick", "element": "releve"}], "nodes": [
+                  {"id": "b0", "type": "comment", "x": 80, "y": 16, "props": {"text": "Une case choisie, à la souris ou au clavier : « L » et « C » disent où, « n » nomme sa colonne."}},
+                  {"id": "b1", "type": "format", "x": 230, "y": 70, "props": {"format": "%s : %s, ligne %d"}},
+                  {"id": "b2", "type": "var", "x": 430, "y": 100, "props": {"var": "v5", "access": "write"}}
+                ], "wires": [
+                  {"id": "w20", "from": ["E", "what"], "to": ["b1", "v1"]},
+                  {"id": "w21", "from": ["E", "name"], "to": ["b1", "v2"]},
+                  {"id": "w22", "from": ["E", "row"], "to": ["b1", "v3"]},
+                  {"id": "w23", "from": ["b1", "out"], "to": ["b2", "in"]}
+                ]},
+                {"values": [{"event": "open", "element": "pieces"}], "nodes": [
+                  {"id": "o0", "type": "comment", "x": 80, "y": 16, "props": {"text": "Une pièce ouverte dans l'arbre : « n » la nomme. Ses cotes sont lues, et l'arbre les montre."}},
+                  {"id": "o1", "type": "var", "x": 80, "y": 80, "props": {"var": "v3", "access": "read"}},
+                  {"id": "o2", "type": "subvi", "x": 230, "y": 70, "props": {"vi": "Lire une pièce"}},
+                  {"id": "o3", "type": "var", "x": 410, "y": 80, "props": {"var": "v3", "access": "write"}},
+                  {"id": "o4", "type": "var", "x": 230, "y": 160, "props": {"var": "v4", "access": "write"}},
+                  {"id": "o5", "type": "format", "x": 230, "y": 220, "props": {"format": "%s : %s"}},
+                  {"id": "o6", "type": "var", "x": 430, "y": 240, "props": {"var": "v5", "access": "write"}}
+                ], "wires": [
+                  {"id": "w30", "from": ["o1", "out"], "to": ["o2", "v1"]},
+                  {"id": "w31", "from": ["E", "name"], "to": ["o2", "v2"]},
+                  {"id": "w32", "from": ["o2", "v3"], "to": ["o3", "in"]},
+                  {"id": "w33", "from": ["E", "name"], "to": ["o4", "in"]},
+                  {"id": "w34", "from": ["E", "what"], "to": ["o5", "v1"]},
+                  {"id": "w35", "from": ["E", "name"], "to": ["o5", "v2"]},
+                  {"id": "w36", "from": ["o5", "out"], "to": ["o6", "in"]}
+                ]},
+                {"values": [{"event": "fold", "element": "pieces"}], "nodes": [
+                  {"id": "f0", "type": "comment", "x": 80, "y": 16, "props": {"text": "Refermée : rien à défaire, ses cotes restent lues."}},
+                  {"id": "f1", "type": "format", "x": 230, "y": 70, "props": {"format": "%s : %s"}},
+                  {"id": "f2", "type": "var", "x": 430, "y": 90, "props": {"var": "v5", "access": "write"}}
+                ], "wires": [
+                  {"id": "w40", "from": ["E", "what"], "to": ["f1", "v1"]},
+                  {"id": "w41", "from": ["E", "name"], "to": ["f1", "v2"]},
+                  {"id": "w42", "from": ["f1", "out"], "to": ["f2", "in"]}
+                ]},
+                {"values": [{"event": "value", "var": "v6"}, {"event": "closed"}], "nodes": [
+                  {"id": "q0", "type": "comment", "x": 80, "y": 16, "props": {"text": "« Quitter », ou la fenêtre fermée : la boucle finit."}},
+                  {"id": "q1", "type": "const.bool", "x": 770, "y": 50, "props": {"value": true}}
+                ], "wires": [
+                  {"id": "w50", "from": ["q1", "out"], "to": ["E", "t1"]}
+                ]}
+              ]}
+            ], "wires": [
+              {"id": "w2", "from": ["E", "t1"], "to": ["L", "stop"]}
+            ]}
+          ]}
+        ], "wires": []}
+      ]}
+    ],
+    "wires": []
+  }
+}

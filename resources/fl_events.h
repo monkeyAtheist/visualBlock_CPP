@@ -34,7 +34,7 @@ namespace flrt {
 constexpr int32_t kEventError = -20;   // une structure d'événements attend sans délai, et rien ne peut plus venir
 
 // La file d'une structure, et ce qu'un cadre en attend : { cadre, sorte, identifiant de la commande, ne garder que le
-// dernier } ; pour un geste sur un élément (format 51 des VI) : { cadre, sorte, cible, faux, ID de l'élément }.
+// dernier } ; pour un geste sur un élément (formats 51 et 53 des VI) : { cadre, sorte, cible, faux, ID de l'élément }.
 using EventPort = fl::panel::EventPort;
 using EventWish = fl::panel::Wish;
 constexpr int kEventValue = fl::panel::kEventValue;
@@ -44,6 +44,10 @@ constexpr int kEventDouble = fl::panel::kEventDouble;
 constexpr int kEventKey = fl::panel::kEventKey;
 constexpr int kEventFocus = fl::panel::kEventFocus;
 constexpr int kEventBlur = fl::panel::kEventBlur;
+constexpr int kEventCell = fl::panel::kEventCell;
+constexpr int kEventPick = fl::panel::kEventPick;
+constexpr int kEventOpen = fl::panel::kEventOpen;
+constexpr int kEventFold = fl::panel::kEventFold;
 
 namespace events_detail {
 // « Compteur (ms) » compte depuis son premier appel : il est fait ici, avant main, pour que l'instant d'un événement se
@@ -103,11 +107,20 @@ public:
     const std::string& source() const { return event_.source; }
     const std::string& value() const { return event_.value; }     // sa valeur et celle d'avant, en JSON (flrt::event_value, fl_panel.h)
     const std::string& before() const { return event_.before; }
-    const std::string& shown() const { return event_.shown; }     // un geste : ce que vaut la variable que montre l'élément, en JSON
+    // Un geste : ce que vaut la variable que montre l'élément, en JSON ; vide s'il n'en montre pas.
+    const std::string& shown() const
+    {
+        static const std::string none;
+        return event_.shown ? *event_.shown : none;
+    }
     int32_t time() const { return time_; }                 // l'instant du geste, en millisecondes, comme « Compteur (ms) »
     int32_t x() const { return event_.x; }                 // où est le clic, depuis le coin haut gauche de l'élément, en pixels
     int32_t y() const { return event_.y; }
     const std::string& key() const { return event_.key; }  // la touche : « A », « Entrée », « Ctrl+S »
+    // La case d'un tableur : sa ligne et sa colonne, à partir de 0 ; −1 : toute la ligne, toute la colonne, ou trop de cases à la fois.
+    int32_t row() const { return event_.row; }
+    int32_t col() const { return event_.col; }
+    const std::string& name() const { return event_.name; }   // le nom de sa colonne ; celui d'une branche ouverte ou refermée
     // Ce qui est arrivé, en un mot : un même VI de rappel, un même cadre en reçoivent de plusieurs sortes.
     std::string what() const
     {
@@ -119,6 +132,10 @@ public:
             case fl::panel::kEventKey: return "touche";
             case fl::panel::kEventFocus: return "focus reçu";
             case fl::panel::kEventBlur: return "focus perdu";
+            case fl::panel::kEventCell: return "case changée";
+            case fl::panel::kEventPick: return "case choisie";
+            case fl::panel::kEventOpen: return "branche ouverte";
+            case fl::panel::kEventFold: return "branche refermée";
             default: return "délai écoulé";
         }
     }
@@ -161,7 +178,8 @@ private:
 constexpr int32_t kUiError = -21;      // « Exécuter l'IHM » dans un VI de rappel : ce fil exécute déjà l'IHM
 
 // Une ligne de la table : une commande, et ce qui appelle ses VI de rappel, dans l'ordre de leurs éléments. Pour un geste
-// sur un élément (format 51 des VI) : sa cible (fl::panel::Wish::id), sa sorte, et l'ID de l'élément, que l'événement rend.
+// sur un élément (formats 51 et 53 des VI) : sa cible (fl::panel::Wish::id), sa sorte, et l'ID de l'élément, que l'événement
+// rend.
 struct Callback {
     const char* id;
     void (*call)(const EventTaken&);
