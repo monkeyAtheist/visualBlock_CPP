@@ -1,0 +1,54 @@
+{
+  "format": 54,
+  "description": "Le VI de rappel des huit boutons rotatifs : à moins de 5 % de sa tension nominale, la voie est verte ; sinon, elle est rouge.\nSon entrée « source » reçoit l'ID de l'élément qu'on règle : c'est ce qu'attend l'entrée « ID » des deux nœuds. Le premier lit son nom et son repère, le second écrit sa couleur.",
+  "variables": [
+    {"id": "v1", "name": "source", "type": "string", "scope": "in", "default": ""},
+    {"id": "v2", "name": "valeur", "type": "f64", "scope": "in", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "L'élément qui a appelé ce VI : son nom, et le repère de sa tension nominale."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 70, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "ihmprop", "x": 160, "y": 70, "props": {"items": ["label", "mark"], "wired": true}},
+      {"id": "n3", "type": "var", "x": 40, "y": 150, "props": {"var": "v2", "access": "read"}},
+      {"id": "n4", "type": "num.sub", "x": 300, "y": 150},
+      {"id": "n5", "type": "num.abs", "x": 370, "y": 150},
+      {"id": "n6", "type": "const.f64", "x": 220, "y": 230, "props": {"value": 0.05}},
+      {"id": "n7", "type": "num.mul", "x": 300, "y": 210},
+      {"id": "n8", "type": "cmp.le", "x": 450, "y": 170},
+      {"id": "n9", "type": "const.string", "x": 570, "y": 310, "props": {"value": "green"}},
+      {"id": "n10", "type": "const.string", "x": 570, "y": 350, "props": {"value": "red"}},
+      {"id": "n11", "type": "cmp.select", "x": 680, "y": 290},
+      {"id": "n19", "type": "var", "x": 740, "y": 250, "props": {"var": "v1", "access": "read"}},
+      {"id": "n12", "type": "ihmprop", "x": 860, "y": 290, "props": {"items": ["=color"], "wired": true}},
+      {"id": "n13", "type": "const.string", "x": 570, "y": 170, "props": {"value": "bonne"}},
+      {"id": "n14", "type": "const.string", "x": 540, "y": 210, "props": {"value": "hors tolérance"}},
+      {"id": "n15", "type": "cmp.select", "x": 680, "y": 150},
+      {"id": "n18", "type": "var", "x": 740, "y": 110, "props": {"var": "v2", "access": "read"}},
+      {"id": "n16", "type": "format", "x": 860, "y": 50, "props": {"format": "%s : %.2f V, %s"}},
+      {"id": "n17", "type": "var", "x": 1040, "y": 90, "props": {"var": "g1", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "id"]},
+      {"id": "w2", "from": ["n3", "out"], "to": ["n4", "x"]},
+      {"id": "w3", "from": ["n2", "mark"], "to": ["n4", "y"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "x"]},
+      {"id": "w5", "from": ["n2", "mark"], "to": ["n7", "x"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "y"]},
+      {"id": "w7", "from": ["n5", "out"], "to": ["n8", "x"]},
+      {"id": "w8", "from": ["n7", "out"], "to": ["n8", "y"]},
+      {"id": "w9", "from": ["n9", "out"], "to": ["n11", "t"]},
+      {"id": "w10", "from": ["n8", "out"], "to": ["n11", "s"], "route": [25]},
+      {"id": "w11", "from": ["n10", "out"], "to": ["n11", "f"]},
+      {"id": "w12", "from": ["n19", "out"], "to": ["n12", "id"]},
+      {"id": "w13", "from": ["n11", "out"], "to": ["n12", "=color"]},
+      {"id": "w14", "from": ["n13", "out"], "to": ["n15", "t"]},
+      {"id": "w15", "from": ["n8", "out"], "to": ["n15", "s"], "route": [25]},
+      {"id": "w16", "from": ["n14", "out"], "to": ["n15", "f"]},
+      {"id": "w17", "from": ["n2", "label"], "to": ["n16", "v1"]},
+      {"id": "w18", "from": ["n18", "out"], "to": ["n16", "v2"]},
+      {"id": "w19", "from": ["n15", "out"], "to": ["n16", "v3"]},
+      {"id": "w20", "from": ["n16", "out"], "to": ["n17", "in"]}
+    ]
+  }
+}

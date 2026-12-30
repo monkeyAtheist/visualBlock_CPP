@@ -2694,7 +2694,7 @@ private:
 
     // La cible d'un nœud « Propriétés » ou « Méthode » de l'IHM, et les éléments de l'IHM du programme qui la montrent. Une
     // variable du VI et un décor de sa face-avant ne se voient que si le programme part de ce VI : dans sa variante
-    // « face-avant ».
+    // « face-avant ». Rien, pour un élément qui arrive sur un fil (format 54) : la table de fl_elements.cpp le dira.
     struct IhmAim {
         std::vector<const IhmElement*> elements;
         std::string slot;   // l'identifiant de la cible, pour le runtime : « v2 », « #e3 »
@@ -2731,15 +2731,34 @@ private:
     // Ailleurs — un programme sans IHM, une bibliothèque, un VI que le programme appelle et dont la face-avant ne se voit
     // pas —, rien ne voyage : une écriture ne fait rien, une lecture rend le réglage absent.
     //   const double max_n3 = std::numeric_limits<double>::quiet_NaN();
+    // Un élément dont l'ID arrive sur un fil (format 54, fl_elements.h) : ce qu'il vise se cherche d'abord dans la table du
+    // programme, puis chaque ligne passe par lui.
+    //   const flrt::Aimed& vise_n3 = flrt::aimed(voie, "VI « Colorer », bloc n3");
+    //   const double max_n3 = flrt::aimed_get<double>(vise_n3, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
+    //   flrt::aimed_set<int32_t>(vise_n3, "digits", "Décimales", flrt::property_int(add_n4, 0, 12));
     void emitIhmProp(const NodeInfo& info)
     {
         const Node& n = *info.node;
         const BlockDef& b = *info.block;
+        const bool wired = n.props[kIhmPropWired].asBool(false);
         const IhmAim aim = ihmAim(n);
-        const bool shown = !aim.elements.empty();
+        const bool shown = wired ? props_ != nullptr : !aim.elements.empty();
         heading(b.name, n);
-        if (!shown) line("// L'IHM de ce programme ne montre pas sa cible : rien ne voyage.");
+        if (!shown) line(wired ? "// Ce programme n'a pas d'IHM : rien ne voyage." : "// L'IHM de ce programme ne montre pas sa cible : rien ne voyage.");
         else usesProps_ = true;
+        std::string target;   // l'élément reçu
+        if (wired) {
+            const auto needed = [&](const Json& item) { return startsWith(item.asString(), "=") || info.usedOut.count(item.asString()) > 0; };
+            const std::vector<Json>& rows = n.props["items"].items();
+            if (!shown) {
+                line("(void)(" + ihmWired(info) + ");");
+            } else if (std::any_of(rows.begin(), rows.end(), needed)) {
+                target = newVar("vise_" + n.id);
+                line("const flrt::Aimed& " + target + " = " + ihmWired(info) + ";");
+            } else {
+                line(ihmWired(info) + ";");   // rien n'en est lu : son ID se vérifie quand même
+            }
+        }
         for (const Json& item : n.props["items"].items()) {
             const std::string s = item.asString();
             const bool write = !s.empty() && s[0] == '=';
@@ -2760,6 +2779,7 @@ private:
                                         : key.type == Type::I32    ? std::to_string(designed.isNumber() ? static_cast<int>(std::lround(designed.asNumber())) : -1)
                                                                    : cppDoubleLiteral(designed.isNumber() ? designed.asNumber() : std::numeric_limits<double>::quiet_NaN());
             const std::string property = "flrt::property<" + type + ">(" + cppStringLiteral(aim.slot + "." + id) + ", " + cppStringLiteral(key.name + " " + aim.of) + ", " + initial + ")";
+            const std::string through = "<" + type + ">(" + target + ", " + cppStringLiteral(id) + ", " + cppStringLiteral(key.name) + ", ";
             if (write) {
                 const std::string value = unparenthesized(operand(info, *b.input(s)));
                 if (!shown) {
@@ -2777,13 +2797,24 @@ private:
                                          : key.color                 ? "flrt::property_color(" + value + ", " + listed + ")"
                                          : key.choice                ? "flrt::property_choice(" + value + ", " + listed + ")"
                                                                      : value;
-                line(property + ".set(" + kept + ");");
+                line(wired ? "flrt::aimed_set" + through + kept + ");" : property + ".set(" + kept + ");");
                 continue;
             }
             const std::string var = newVar(cppIdent(id, "reglage") + "_" + n.id);
-            line("const " + type + " " + var + " = " + (shown ? property + ".get()" : key.type == Type::String ? "std::string()" : initial) + ";");
+            const std::string absent = key.type == Type::String ? "std::string()" : initial;   // aucun élément : le réglage absent
+            line("const " + type + " " + var + " = " + (!shown ? absent : wired ? "flrt::aimed_get" + through + absent + ")" : property + ".get()") + ";");
             vars_[n.id + "." + id] = var;
         }
+    }
+
+    // Ce que vise un nœud dont l'élément arrive sur un fil (format 54) : l'appel qui le cherche dans la table du programme ;
+    // l'ID seul, dans un programme sans IHM.
+    std::string ihmWired(const NodeInfo& info)
+    {
+        const std::string id = unparenthesized(operand(info, *info.block->input(kPinIhmId)));
+        if (!props_) return id;
+        includes_.insert("\"fl_elements.h\"");
+        return "flrt::aimed(" + id + ", " + cppStringLiteral(placeName() + ", bloc " + info.node->id) + ")";
     }
 
     // Le nœud « Méthode » d'un élément de l'IHM (format 52) : un appel du runtime (flrt::method_…, fl_panel.h), là où l'IHM
@@ -2792,6 +2823,7 @@ private:
     //   flrt::method_scroll("#Journal", -1);
     //   flrt::method_clear("v5", {"v5", "v6"});   // un graphe, et ce qu'il trace
     //   flrt::method_reset({"v1", "g2"});         // une commande ; celles d'un panneau, d'onglets, de la fenêtre
+    //   flrt::aimed_focus(flrt::aimed(voie, "VI « Montrer », bloc n3"));   // l'élément dont l'ID arrive sur un fil (format 54)
     void emitIhmCall(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -2803,6 +2835,20 @@ private:
         const bool able = window ? props_ != nullptr : std::any_of(aim.elements.begin(), aim.elements.end(), [&](const IhmElement* e) { return ihmDoes(*e, method); });
         heading(b.name, n);
         const auto value = [&](const IhmMethod::Input& input) { return unparenthesized(operand(info, *b.input(input.id))); };
+        if (n.props[kIhmPropWired].asBool(false)) {
+            const std::string target = ihmWired(info);
+            if (!props_) {
+                line("// Ce programme n'a pas d'IHM : rien à faire.");
+                line("(void)(" + target + ");");
+                for (const IhmMethod::Input& input : method.inputs) line("(void)(" + value(input) + ");");
+                return;
+            }
+            std::string call = "flrt::aimed_" + method.id + "(" + target;
+            for (const IhmMethod::Input& input : method.inputs) call += ", " + value(input);
+            usesProps_ = true;
+            line(call + ");");
+            return;
+        }
         if (!able) {
             line(window ? "// Ce programme n'a pas d'IHM : rien à faire." : "// L'IHM de ce programme ne montre pas sa cible : rien à faire.");
             for (const IhmMethod::Input& input : method.inputs) line("(void)(" + value(input) + ");");
@@ -5878,6 +5924,89 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
     return {"fl_rappels.cpp", s};
 }
 
+// fl_elements.cpp (format 54 des VI) : ce qu'un ID reçu sur un fil peut viser dans l'IHM du programme (ihmNames, view.h),
+// quand l'un de ses VI a un nœud « Propriétés » ou « Méthode » dont l'élément arrive ainsi.
+//
+//   namespace {
+//
+//   const flrt::Elements elements({
+//       {"Cadran1", "#Cadran1", "de l'élément « Cadran1 »", {{"max", 10.0, nullptr}, {"unit", 0.0, "V"}}, {"focus"}, {}, {}},
+//       {"consigne", "v2", "de « consigne »", {{"max", 5.0, nullptr}}, {"focus"}, {}, {}},
+//       {"Voie9", "", "", {}, {}, {}, {}}
+//   });
+//
+//   }  // namespace
+//
+// Une ligne par nom : la cible, ce qu'on en dit, les réglages et les méthodes qu'elle a parmi ceux dont ces nœuds se servent
+// — un réglage avec ce que vaut la fiche, comme pour une cible fixe : celle du premier élément qui l'a —, ce qu'« Effacer le
+// graphe » et « Remettre à la valeur initiale » touchent. Puis, sans cible, ce qui porte un nom et n'a ici aucun élément : les
+// variables qui changent dans la fenêtre sans qu'un élément les montre (IhmShown::bare), et les éléments du projet que cette
+// IHM ne montre pas. Rien si aucun nœud n'en a besoin : le programme est celui d'avant.
+static bool elementsFile(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const std::vector<std::string>& vis, const IhmShown& shown,
+                         const FaceMain& face, GeneratedFile& out)
+{
+    std::set<std::string> keys, methods;
+    bool wired = false;
+    for (const std::string& vi : vis)
+        forEachNode(project.vis.at(vi).diagram, [&](const Node& n) {
+            if (!(n.type == kNodeIhmProp || n.type == kNodeIhmCall) || !n.props[kIhmPropWired].asBool(false)) return;
+            wired = true;
+            if (n.type == kNodeIhmCall) methods.insert(n.props[kIhmCallMethod].asString());
+            for (const Json& item : n.props["items"].items()) {
+                const std::string s = item.asString();
+                keys.insert(startsWith(s, "=") ? s.substr(1) : s);
+            }
+        });
+    if (!wired) return false;
+    const auto listed = [](const std::vector<std::string>& list) {
+        std::string s = "{";
+        for (std::size_t k = 0; k < list.size(); ++k) s += (k ? ", " : "") + cppStringLiteral(list[k]);
+        return s + "}";
+    };
+    std::vector<std::string> rows;
+    std::set<std::string> here;
+    for (const IhmName& name : ihmNames(project, root, shown)) {
+        here.insert(name.name);
+        std::vector<std::string> has;
+        for (const std::string& id : keys) {
+            IhmKey key;
+            if (!ihmKey(id, key)) continue;
+            const auto e = std::find_if(name.elements.begin(), name.elements.end(), [&](const IhmElement* one) { return ihmHas(one->kind, id); });
+            if (e == name.elements.end()) continue;
+            const Json designed = ihmDesigned(**e, key);
+            const double number = key.type == Type::Bool  ? (designed.asBool(false) ? 1.0 : 0.0)
+                                  : key.type == Type::I32 ? (designed.isNumber() ? static_cast<double>(std::lround(designed.asNumber())) : -1.0)
+                                  : key.type == Type::F64 ? (designed.isNumber() ? designed.asNumber() : std::numeric_limits<double>::quiet_NaN())
+                                                          : 0.0;
+            has.push_back("{" + cppStringLiteral(id) + ", " + cppDoubleLiteral(number) + ", " + (key.type == Type::String ? cppStringLiteral(designed.asString()) : "nullptr") + "}");
+        }
+        std::vector<std::string> does;
+        for (const std::string& id : methods) {
+            IhmMethod method;
+            if (ihmMethod(id, method) && std::any_of(name.elements.begin(), name.elements.end(), [&](const IhmElement* e) { return ihmDoes(*e, method); })) does.push_back(id);
+        }
+        const auto touched = [&](const char* method) { return listed(methods.count(method) ? ihmTouched(method, name.elements) : std::vector<std::string>()); };
+        rows.push_back("{" + cppStringLiteral(name.name) + ", " + cppStringLiteral(name.slot) + ", " + cppStringLiteral(name.of) + ", {" + join(has, ", ") + "}, " + listed(does) +
+                       ", " + touched("clear") + ", " + touched("reset") + "}");
+    }
+    for (const auto* where : {&shown.bare, &analysis.ihmNames})
+        for (const std::string& name : *where)
+            if (here.insert(name).second) rows.push_back("{" + cppStringLiteral(name) + ", \"\", \"\", {}, {}, {}, {}}");
+    if (rows.empty()) return false;
+    std::string s = banner("ce qu'un ID reçu sur un fil peut viser dans l'IHM du projet « " + project.name + " » (fl_elements.h).");
+    if (usesComplex(analysis)) s += kComplexDefine;
+    if (usesDicts(analysis)) s += kDictDefine;
+    if (usesTasks(project)) s += kTasksDefine;
+    s += face.defines;
+    s += "#include \"fl_runtime.h\"\n#include \"fl_panel.h\"\n#include \"fl_elements.h\"\n\nnamespace {\n\n";
+    s += "// Un nom, sa cible, ce qu'on en dit ; ses réglages et ses méthodes ; les graphes qu'il efface, les commandes qu'il remet à leur\n// valeur initiale.\n";
+    s += "const flrt::Elements elements({\n";
+    for (std::size_t k = 0; k < rows.size(); ++k) s += "    " + rows[k] + (k + 1 < rows.size() ? ",\n" : "\n");
+    s += "});\n\n}  // namespace\n";
+    out = {"fl_elements.cpp", s};
+    return true;
+}
+
 bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err, const std::string& face, bool ihm)
 {
     out = GeneratedProject();
@@ -6088,6 +6217,11 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         out.files.push_back(callbacksFile(project, analysis, callbacks, faceMain));
         out.sources.push_back(out.files.back().name);
     }
+    // Ce qu'un ID reçu sur un fil peut viser (format 54), si un VI du programme en attend un.
+    if (GeneratedFile elements; faced && elementsFile(project, analysis, root, needed, props.shown, faceMain, elements)) {
+        out.sources.push_back(elements.name);
+        out.files.push_back(std::move(elements));
+    }
 
     if (!project.macros.empty()) out.files.push_back(generateMacros(project));
     // Les types du projet (0.38), dès qu'il en a : fl_types.h et fl_types.cpp.
@@ -6253,6 +6387,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     out.panel = includes("fl_panel.h");
     if (dialogs && !bring({"fl_dialog.h"})) return false;
     if (out.panel && !bring({"fl_panel.h"})) return false;
+    if (includes("fl_elements.h") && !bring({"fl_elements.h"})) return false;   // un élément reçu sur un fil (format 54)
     if (desktop) {
         // La fenêtre de bureau d'une vue : desktop_transport.cpp tient le registre des commandes et des indicateurs et les
         // boîtes de dialogue (ce que panel_transport.h déclare) dans le programme même, et dessine la fenêtre avec Dear ImGui

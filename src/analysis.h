@@ -68,6 +68,9 @@ struct Terminal {
     // le disque à ce qui la nourrit ; le code n'en dépend pas.
     std::string path;
     std::vector<std::string> files;
+    // De même quand la valeur va, dans le VI, à l'entrée « ID » d'un nœud « Propriétés » ou « Méthode » de l'IHM (format 54) :
+    // l'éditeur propose les ID des éléments à la constante câblée sur l'appel.
+    bool ihm = false;
     // Entrée dont « Texte de l'argument » (0.55) lit le texte : l'appel donne aussi, en argument caché, ce qui y est câblé.
     bool texted = false;
 };
@@ -268,6 +271,10 @@ struct ViAnalysis {
     // Et pour les nœuds « Méthode » (format 52) : les méthodes de chacune de ces variables (« v3 ») et de chacun de ces
     // décors (« #d1 »), dans l'ordre de la table des éléments.
     std::map<std::string, std::vector<std::string>> ihmMethods;
+    // Les constantes de texte du VI qui sont l'ID d'un élément de l'IHM (format 54) : câblées sur l'entrée « ID » d'un nœud
+    // « Propriétés » ou « Méthode », ou sur celle d'un sous-VI qui l'y mène. Le nœud, et ce qu'il vaut. checkIhmProps dit
+    // celles que rien ne porte, et l'éditeur y fait suivre un élément qu'on renomme.
+    std::vector<std::pair<std::string, std::string>> ihmIds;
 };
 
 // Une instance d'un VI générique (0.55) : son diagramme analysé avec un type T que le projet emploie, à l'appel d'un diagramme
@@ -413,6 +420,9 @@ struct ProjectAnalysis {
     std::map<std::string, std::vector<std::string>> ihmGlobals;
     std::vector<IhmNamed> ihmElements;
     std::map<std::string, std::vector<std::string>> ihmMethods;   // de même (format 52) : « g2 », « #jauge »
+    // Ce qu'un ID reçu sur un fil (format 54) peut désigner dans les IHM du projet (ihmNames, view.h), sans doublon : celle du
+    // programme d'abord. L'éditeur les propose à la constante câblée sur l'entrée « ID » d'un nœud.
+    std::vector<std::string> ihmNames;
     // Les VI qui visent ainsi les éléments de chaque variable globale, qu'une IHM la montre ou non : la page « Variables
     // globales » de l'éditeur le dit, et une globale visée ne se retire pas (Workspace::setGlobals).
     std::map<std::string, std::vector<std::string>> ihmAimed;

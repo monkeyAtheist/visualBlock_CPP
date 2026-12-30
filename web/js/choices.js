@@ -48,8 +48,9 @@ export function expectedAt(doc, ctx, nodeId, pin, depth = 0) {
   if (!node || depth > MAX_DEPTH) return [];
   if (node.type === 'case' && pin === 'sel') return unique((node.frames || []).flatMap((f) => f.values || []));
   if (node.type === 'subvi') {
-    const inputs = ctx.analysis?.vis?.[node.props?.vi]?.interface?.inputs || [];
-    return inputs.find((t) => t.id === pin)?.values || [];
+    const input = (ctx.analysis?.vis?.[node.props?.vi]?.interface?.inputs || []).find((t) => t.id === pin);
+    // L'ID d'un élément de l'IHM (format 54), que ce sous-VI vise : les noms auxquels répondent les IHM du projet.
+    return [...(input?.values || []), ...(input?.ihm ? ctx.analysis?.ihm?.names || [] : [])];
   }
   if (isStructure(node)) {
     const tunnel = node.tunnels?.find((t) => t.id === pin);
@@ -63,8 +64,8 @@ export function expectedAt(doc, ctx, nodeId, pin, depth = 0) {
     return unique(found);
   }
   // « Propriétés » d'un élément de l'IHM (format 47) : l'écriture d'un choix attend ses valeurs, celle d'une couleur
-  // les noms de la table.
-  if (node.type === 'ihmprop') return ctx.ihm?.(node)?.inputs.find((p) => p.id === pin)?.values || [];
+  // les noms de la table. Et son entrée « ID », comme celle de « Méthode » (format 54), les noms de l'IHM.
+  if (node.type === 'ihmprop' || node.type === 'ihmcall') return ctx.ihm?.(node)?.inputs.find((p) => p.id === pin)?.values || [];
   const def = ctx.blocks?.byId?.get(node.type);
   if (!def) return [];
   const values = blockInputs(def, node.props || {}).find((p) => p.id === pin)?.values;

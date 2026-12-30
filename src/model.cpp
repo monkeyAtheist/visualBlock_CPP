@@ -5,7 +5,10 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
+#include <utility>
 
 #include "dll.h"
 #include "resources.h"
@@ -51,6 +54,9 @@ const char* const kIhmPropVar = "var";
 const char* const kIhmPropGlobal = "global";
 const char* const kIhmPropElement = "element";
 const char* const kIhmPropDecor = "decor";
+const char* const kIhmPropWired = "wired";
+const char* const kIhmPropKind = "kind";
+const char* const kPinIhmId = "id";
 const char* const kNodeIhmCall = "ihmcall";
 const char* const kIhmCallWindow = "window";
 const char* const kIhmCallMethod = "method";
@@ -179,7 +185,7 @@ const char* const kPinEventRow = "row";
 const char* const kPinEventCol = "col";
 const char* const kPinEventName = "name";
 
-const int kViFormat = 53;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 54;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -251,7 +257,9 @@ namespace {
 //        « window » : la fenêtre) et sa méthode (« method ») ;
 //   53 : gestes de l'utilisateur dans un tableur et dans un arbre : une case changée ou choisie, une branche ouverte ou
 //        refermée (« event » : « cell », « pick », « open », « fold »), et leurs VI de rappel (« onCell », « onPick »,
-//        « onOpen », « onFold » d'un élément de « panel »).
+//        « onOpen », « onFold » d'un élément de « panel ») ;
+//   54 : nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil, par son ID (« wired », et la sorte qu'on y
+//        attend, « kind »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -401,8 +409,8 @@ Json endpointJson(const Endpoint& e)
     return a;
 }
 
-// La cible d'un nœud de l'IHM : une seule, la première dite, dans l'ordre « var », « global », « element », « decor ». Rend
-// vrai s'il en a une.
+// La cible d'un nœud de l'IHM : une seule, la première dite, dans l'ordre « var », « global », « element », « decor », puis
+// « wired », vrai ou rien ; « kind » ne va qu'avec lui. Rend vrai s'il en a une.
 bool normalizeIhmTarget(Json& props)
 {
     bool aimed = false;
@@ -411,7 +419,10 @@ bool normalizeIhmTarget(Json& props)
         if (aimed || !props[target].isString() || props[target].asString().empty()) props.remove(target);
         else aimed = true;
     }
-    return aimed;
+    const bool wired = !aimed && props[kIhmPropWired].asBool(false);
+    if (props.has(kIhmPropWired) && !wired) props.remove(kIhmPropWired);
+    if (props.has(kIhmPropKind) && (!wired || !props[kIhmPropKind].isString() || props[kIhmPropKind].asString().empty())) props.remove(kIhmPropKind);
+    return aimed || wired;
 }
 
 // Le nœud « Méthode » (format 52) : sa cible, ou à défaut la fenêtre, et sa méthode, un texte non vide. Ce qu'il vise et ce
@@ -1630,8 +1641,18 @@ bool Vi::hasIhmMethods() const
     return found;
 }
 
+// Ce que le format 54 apporte aux VI : un nœud de l'IHM dont l'élément arrive sur un fil. Une version antérieure écarterait
+// cette cible, et le fil n'aurait plus de broche.
+bool Vi::hasWiredTargets() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || ((n.type == kNodeIhmProp || n.type == kNodeIhmCall) && n.props[kIhmPropWired].asBool(false)); });
+    return found;
+}
+
 int Vi::format() const
 {
+    if (hasWiredTargets()) return 54;
     if (hasGestures(true)) return 53;
     if (hasIhmMethods()) return 52;
     if (hasGestures()) return 51;
@@ -2270,6 +2291,43 @@ bool readViFile(const fs::path& file, Vi& out, std::string& err)
     }
 }
 
+namespace {
+
+// Les blocs de base, les mêmes pour tous les projets : leur catalogue ne se lit qu'une fois, et de nouveau quand son texte
+// a changé (--dev le prend sur le disque). Le relire pour chaque projet prenait presque tout le temps de l'état du
+// workspace, que l'éditeur demande après chaque enregistrement : une demi-seconde avec une cinquantaine de projets.
+struct BaseBlocks {
+    std::string text;
+    std::shared_ptr<const BlockLibrary> blocks;
+    std::vector<std::string> warnings;
+};
+
+std::shared_ptr<const BaseBlocks> baseBlocks(std::string& err)
+{
+    static const char* const kCatalog = "core.blocks.json";
+    auto fresh = std::make_shared<BaseBlocks>();
+    if (!loadResource(std::string("resources/") + kCatalog, fresh->text)) {
+        err = std::string("ressource interne manquante : ") + kCatalog;
+        return nullptr;
+    }
+    static std::mutex door;
+    static std::shared_ptr<const BaseBlocks> kept;
+    const std::lock_guard<std::mutex> lock(door);
+    if (kept && kept->text == fresh->text) return kept;
+    auto blocks = std::make_shared<BlockLibrary>();
+    try {
+        blocks->addFromJson(Json::parse(fresh->text), kCatalog, fresh->warnings);
+    } catch (const JsonError& e) {
+        err = std::string(kCatalog) + " : " + e.what();
+        return nullptr;
+    }
+    fresh->blocks = std::move(blocks);
+    kept = std::move(fresh);
+    return kept;
+}
+
+}  // namespace
+
 bool loadProject(const fs::path& dir, Project& out, std::string& err)
 {
     out = Project();
@@ -2360,17 +2418,10 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     }
 
     // Blocs de base, puis blocs du projet.
-    std::string coreText;
-    if (!loadResource("resources/core.blocks.json", coreText)) {
-        err = "ressource interne manquante : core.blocks.json";
-        return false;
-    }
-    try {
-        out.blocks.addFromJson(Json::parse(coreText), "core.blocks.json", out.warnings);
-    } catch (const JsonError& e) {
-        err = std::string("core.blocks.json : ") + e.what();
-        return false;
-    }
+    const std::shared_ptr<const BaseBlocks> base = baseBlocks(err);
+    if (!base) return false;
+    out.blocks = BlockLibrary(base->blocks);
+    out.warnings.insert(out.warnings.end(), base->warnings.begin(), base->warnings.end());
 
     const fs::path blocsDir = dir / "blocs";
     if (fs::is_directory(blocsDir, ec)) {

@@ -137,7 +137,7 @@ def test_format_47_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
+        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -166,7 +166,7 @@ def test_ce_que_l_analyse_refuse(tmp_path):
     jauge = [var("jauge", "jauge", "f64", "out", 0)]
     cas = {
         "SansCible": (seul(["max"], {}, jauge), "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la "
-                                                  "vue web, un décor de la face-avant."),
+                                                  "vue web, un décor de la face-avant, un élément reçu sur un fil."),
         "Variable": (seul(["max"], {"var": "v9"}, jauge), "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« v9 »). Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."),
         "Globale": (seul(["max"], {"global": "g9"}, jauge), "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« g9 »). Choisissez la cible de ce nœud dans sa "
                                                             "fiche, ou supprimez-le."),

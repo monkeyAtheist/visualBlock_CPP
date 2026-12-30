@@ -221,7 +221,7 @@ def test_format_52_et_modele(tmp_path):
     assert json.loads(texte["Main"])["format"] == 52 and json.loads(texte["Sans"])["format"] < 46
     assert '      {"id": "A", "type": "ihmcall", "x": 40, "y": 40, "props": {"method": "focus", "var": "nom"}},\n' in texte["Main"], texte["Main"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
+        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -244,7 +244,7 @@ def test_ce_que_l_analyse_refuse(tmp_path):
     élément pour la fenêtre, celle de la fenêtre pour un élément."""
     viser = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."
     aucune = ("Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la vue web, un décor de la face-avant, "
-              "la fenêtre.")
+              "un élément reçu sur un fil, la fenêtre.")
     cas = {
         "SansRien": (None, {}, aucune),
         "SansCible": ("focus", {}, aucune), "SansFenetre": ("close", {}, aucune),

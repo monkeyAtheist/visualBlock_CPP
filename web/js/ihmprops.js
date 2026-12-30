@@ -1,10 +1,12 @@
 // ihmprops.js — le nœud « Propriétés » d'un élément de l'IHM (format 47 des VI), vu de l'éditeur.
 //
 // Le nœud lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément de l'IHM : son libellé,
-// ses bornes, sa couleur, sa place… Sa cible est l'une de quatre (props) : une variable du VI (« var ») ou une variable
+// ses bornes, sa couleur, sa place… Sa cible est l'une de cinq (props) : une variable du VI (« var ») ou une variable
 // globale du projet (« global ») — tous les éléments qui la montrent, sur la face-avant comme sur la vue web —, un
-// élément de la vue web dessinée du projet, par son nom (« element »), un décor de la face-avant du VI (« decor »). Puis
-// une ligne par réglage (props.items), comme le nœud « Propriétés » d'un objet : « max » se lit, « =max » s'écrit.
+// élément de la vue web dessinée du projet, par son nom (« element »), un décor de la face-avant du VI (« decor »), ou
+// l'élément dont l'ID arrive sur un fil, à l'entrée « ID » du nœud (« wired », format 54 ; « kind » : la sorte qu'on y
+// attend, s'il y en a une). Puis une ligne par réglage (props.items), comme le nœud « Propriétés » d'un objet : « max » se
+// lit, « =max » s'écrit.
 //
 // Mêmes règles que le cœur (src/view.cpp, ihmKey ; src/analysis.cpp, describeIhmProp) : les réglages sont ceux de la
 // table des éléments (resources/ihm.elements.json), et leur type sur un fil ne dépend pas de l'élément. Ce qu'une cible
@@ -19,18 +21,22 @@ import { isConcrete } from './types.js';
 const IHM_PROP = 'ihmprop';
 export const isIhmProp = (node) => node?.type === IHM_PROP;
 
-// Les quatre sortes de cible, dans l'ordre où le cœur les lit (normalizeIhmProp) : une seule vaut.
-export const IHM_SORTS = [
+// Les quatre sortes de cible qu'on choisit, dans l'ordre où le cœur les lit (normalizeIhmTarget) : une seule vaut.
+const IHM_SORTS = [
   ['var', 'Variable'],
   ['global', 'Variable globale'],
   ['element', 'Élément de la vue'],
   ['decor', 'Décor'],
 ];
+// Avec celle qui arrive sur un fil : ce qu'un nœud peut viser.
+export const AIM_SORTS = [...IHM_SORTS, ['wired', 'Élément reçu sur un fil']];
+// L'entrée qui reçoit alors son ID (kPinIhmId, src/model.cpp), dans l'en-tête du nœud.
+const PIN_ID = 'id';
 
 // Les pictogrammes de l'onglet du nœud, au trait, sur 11 × 11 comme ceux des portées (util.js) : ce qu'il vise se lit sans
 // un mot. Des curseurs pour une variable, le globe d'une variable globale, une fenêtre pour un élément de la vue web qui en
-// montre une ; pour un décor, ce qu'il est. Et une fenêtre et sa croix pour celle du programme, qu'un nœud « Méthode » peut
-// viser (ihmcalls.js).
+// montre une ; pour un décor, ce qu'il est. Un fil qui entre dans un élément, pour celui dont l'ID arrive sur un fil. Et une
+// fenêtre et sa croix pour celle du programme, qu'un nœud « Méthode » peut viser (ihmcalls.js).
 export const IHM_SIGNS = {
   var: SCOPE_GLYPHS.settings,
   global: SCOPE_GLYPHS.global,
@@ -43,6 +49,7 @@ export const IHM_SIGNS = {
   image: 'M0.5 1.2h10v8.6H0.5zM0.9 9l2.9-3.4 2.1 2.2 1.4-1.4 2.7 2.6M7.4 3.7h0.01',
   html: 'M3.6 2.2L0.7 5.5l2.9 3.3M7.4 2.2l2.9 3.3-2.9 3.3',
   screens: 'M0.5 3.6h6.9v6.6H0.5zM3.4 3.6V0.8h7.1v6.8H7.4',
+  wired: 'M0.3 5.5h4.4M3 3.6l1.9 1.9L3 7.4M4.6 1h5.9v9H4.6',
   window: 'M0.5 1h10v9H0.5zM0.5 3.8h10M7.4 1.7l1.4 1.4M8.8 1.7L7.4 3.1',
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
@@ -85,8 +92,10 @@ const kindKeys = (kind) => [...(table?.common || []), ...((table?.forms?.[kind] 
 const ihmKindName = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.name || kind;
 
 // La cible d'un nœud : { sort, id } ; rien s'il n'en a pas. Celle d'un nœud « Méthode » peut être la fenêtre, sans identifiant.
+// L'élément reçu sur un fil n'en a pas non plus ; kind : la sorte qu'on y attend, ou rien.
 export function ihmTarget(node) {
   if (node?.props?.window === true) return { sort: 'window', id: '' };
+  if (node?.props?.wired === true) return { sort: 'wired', id: '', kind: node.props.kind || '' };
   for (const [sort] of IHM_SORTS) {
     const id = node?.props?.[sort];
     if (typeof id === 'string' && id) return { sort, id };
@@ -109,9 +118,19 @@ export function shownBy(doc) {
   return { vi: a?.vis?.[doc.name]?.ihm || null, project: a?.ihm || null };
 }
 
-// Les sortes des éléments que vise une cible, d'après l'analyse ; aucune si rien ne la montre, ou si on ne le sait pas.
+// Les sortes d'éléments que montrent les IHM du projet, toutes ensemble : la vue web, et la face-avant de chaque VI.
+function kindsShown(doc) {
+  const a = proj(doc.project).analysis;
+  const lists = [a?.ihm, ...Object.values(a?.vis || {}).map((v) => v.ihm)].filter(Boolean)
+    .flatMap((ihm) => [...Object.values(ihm.vars || {}), ...Object.values(ihm.globals || {}), Object.values(ihm.decors || {}), (ihm.elements || []).map((e) => e.kind)]);
+  return [...new Set(lists.flat())];
+}
+
+// Les sortes des éléments que vise une cible, d'après l'analyse ; aucune si rien ne la montre, ou si on ne le sait pas. Pour
+// un élément reçu sur un fil : celle qu'on y attend, ou toutes celles qu'il pourrait être.
 export function kindsOf(target, doc) {
   const { vi, project } = shownBy(doc);
+  if (target.sort === 'wired') return target.kind ? [target.kind] : kindsShown(doc);
   if (target.sort === 'var') return vi?.vars?.[target.id] || [];
   if (target.sort === 'global') return project?.globals?.[target.id] || [];
   if (target.sort === 'element') return (project?.elements || []).filter((e) => e.id === target.id).map((e) => e.kind);
@@ -123,7 +142,7 @@ export function kindsOf(target, doc) {
 // d'une variable, toutes les formes et tous les décors pour un élément qu'on ne connaît pas.
 export function possibleKinds(target, doc) {
   if (target.sort === 'decor') return [decorKind(decorOf(doc, target.id))];
-  if (target.sort === 'element') return [...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})];
+  if (target.sort === 'element' || target.sort === 'wired') return [...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})];
   const v = doc.resolve(target.id);
   const resolved = proj(doc.project).analysis?.vis?.[doc.name]?.vars?.[target.id]?.type;
   const type = v && isConcrete(v.type) ? v.type : resolved;
@@ -166,6 +185,7 @@ export function ihmTargetSaid(node, doc) {
   const target = ihmTarget(node);
   if (!target) return { title: 'à choisir', of: '', sign: 'var', type: 'unknown', found: false, target: null };
   if (target.sort === 'window') return { title: 'Fenêtre', of: 'de la fenêtre', sign: 'window', type: null, found: true, target };
+  if (target.sort === 'wired') return { title: target.kind ? ihmKindName(target.kind) : 'Élément reçu', of: 'de l\'élément reçu', sign: 'wired', type: 'string', found: true, target };
   if (target.sort === 'var') {
     const v = doc.variable(target.id);
     const name = v?.name || 'sans nom';
@@ -200,7 +220,16 @@ export function decorChoice(it) {
   return `${decorName(it)} : ${text ? (text.length > 32 ? text.slice(0, 31) + '…' : text) : table?.decors?.[decorKind(it)]?.a}`;
 }
 
-// Ce qu'un nœud de ce VI peut viser, par sorte : { var: [[identifiant, nom]], global, element, decor }.
+// Les sortes d'élément qu'un nœud peut dire attendre sur un fil : n'importe laquelle, puis les formes et les décors de la
+// table, chacune par son nom : [[identifiant, nom]].
+export const awaitedKinds = () => [['', 'N\'importe laquelle'],
+  ...[...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})].map((kind) => [kind, ihmKindName(kind)])];
+
+// L'entrée « ID » d'un nœud dont l'élément arrive sur un fil (format 54) : dans son en-tête, au-dessus de ses rangées. values :
+// ce que l'éditeur propose à la constante qu'on y câble (choices.js), les noms auxquels répondent les IHM du projet.
+export const idPins = (target, doc) => (target?.sort === 'wired' ? [{ id: PIN_ID, name: 'ID', type: 'string', row: -1, values: shownBy(doc).project?.names || [] }] : []);
+
+// Ce qu'un nœud de ce VI peut viser, par sorte : { var: [[identifiant, nom]], global, element, decor, wired }.
 export function ihmTargets(doc) {
   const { vi, project } = shownBy(doc);
   const off = (shown) => (vi || project) && !shown ? ' (pas sur l\'IHM)' : '';
@@ -209,6 +238,7 @@ export function ihmTargets(doc) {
     global: doc.globals().filter((g) => !doc.variable(g.id)).map((g) => [g.id, g.name + off(project?.globals?.[g.id])]),
     element: (project?.elements || []).map((e) => [e.id, `${e.id} (${ihmKindName(e.kind)})`]),
     decor: doc.panel.filter(isDecor).map((it) => [it.id, decorChoice(it)]),
+    wired: [['', 'Un élément reçu sur un fil']],
   };
 }
 
@@ -223,12 +253,20 @@ export function eventTargets(doc, form = '') {
   })).filter(({ list }) => list.length);
 }
 
+// Les réglages d'un nœud, sans rien qui dise sa cible ; puis avec celle-ci : « id » d'une sorte qu'on choisit, l'élément reçu
+// sur un fil — « id » est alors la sorte qu'on y attend, ou rien —, la fenêtre (ihmcalls.js).
+export function aimedProps(node, sort, id) {
+  const props = { ...node.props };
+  for (const [s] of [...AIM_SORTS, ['window'], ['kind']]) delete props[s];
+  props[sort] = sort === 'wired' || sort === 'window' ? true : id;
+  if (sort === 'wired' && id) props.kind = id;
+  return props;
+}
+
 // Les réglages d'un nœud qui prend une autre cible : ses lignes dont la nouvelle cible a le réglage, dans le même sens ;
 // sinon une ligne, la première qu'elle offre.
 export function ihmPropsFor(node, sort, id, doc) {
-  const props = { ...node.props };
-  for (const [s] of IHM_SORTS) delete props[s];
-  props[sort] = id;
+  const props = aimedProps(node, sort, id);
   const choices = ihmChoices({ ...node, props }, doc);
   const kept = (node.props.items || []).filter((s) => {
     const item = objPropItem(s);
@@ -241,10 +279,10 @@ export function ihmPropsFor(node, sort, id, doc) {
 
 // Le nœud vu comme un bloc (geometry.js), comme le cœur le décrit : une rangée par ligne, la broche d'une écriture à
 // gauche, celle d'une lecture à droite. title : l'ID de sa cible, tout ce qu'il écrit dans son en-tête ; name : son nom dans
-// une phrase. missing : il n'a pas de cible, ou elle n'existe plus.
+// une phrase. missing : il n'a pas de cible, ou elle n'existe plus. L'élément qui arrive sur un fil a son entrée dans l'en-tête.
 export function ihmPropDef(node, doc) {
   const said = ihmTargetSaid(node, doc);
-  const inputs = [];
+  const inputs = idPins(said.target, doc);
   const outputs = [];
   (node.props?.items || []).forEach((s, k) => {
     const { write, id } = objPropItem(s);

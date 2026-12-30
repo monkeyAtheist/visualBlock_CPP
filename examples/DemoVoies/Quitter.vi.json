@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "description": "Le VI de rappel du bouton « Quitter » : « Exécuter l'IHM » rend la main au diagramme du VI principal, qui n'a plus rien à faire.",
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "ihm.quit", "x": 40, "y": 40}
+    ],
+    "wires": []
+  }
+}

@@ -46,7 +46,7 @@ import { attachEditor, renderProblems } from './editor.js';
 import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
-import { IHM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
+import { AIM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
 import { CALL_SORTS, isIhmCall, ihmCallDef, ihmCallFor, ihmMethods, callTargets } from './ihmcalls.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
@@ -933,7 +933,8 @@ export class DiagramView {
 
   // Les noms des broches d'un bloc, chacun contre la sienne.
   drawPinNames(el, g) {
-    for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
+    // Une entrée dans l'en-tête (l'ID d'un élément de l'IHM, format 54) : le titre la nomme.
+    for (const p of g.inputs.filter((one) => !(one.row < 0))) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
     for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
   }
 
@@ -3685,9 +3686,7 @@ export class DiagramView {
         node.props.var = other;
       }),
       onCreate: create,
-      onRename: (name) => doc.change(() => {
-        doc.variable(current.id).name = name;
-      }),
+      onRename: (name) => doc.renameVariable(current.id, name),
     });
   }
 
@@ -4813,7 +4812,7 @@ export class DiagramView {
   }
 
   // Le menu « Viser » de « Propriétés » et de « Méthode » d'un élément de l'IHM (formats 47 et 52) : ce que le nœud peut
-  // viser, sorte par sorte ; la fenêtre, d'un seul geste.
+  // viser, sorte par sorte ; l'élément qui arrive sur un fil (format 54), la fenêtre, d'un seul geste.
   ihmAimItems(node) {
     const call = isIhmCall(node);
     const targets = call ? callTargets(this.doc) : ihmTargets(this.doc);
@@ -4822,9 +4821,9 @@ export class DiagramView {
       label: (now?.sort === sort && now.id === id ? '✓ ' : '') + name,
       action: () => this.setIhmTarget(node.id, sort, id),
     });
-    const sorts = (call ? CALL_SORTS : IHM_SORTS).filter(([sort]) => targets[sort].length)
-      .map(([sort, label]) => (sort === 'window' ? item(sort, targets[sort][0]) : { label, items: targets[sort].map((one) => item(sort, one)) }));
-    return { label: 'Viser', items: sorts.length ? sorts : [{ label: 'Rien à viser : ni variable, ni vue web, ni décor', disabled: true }] };
+    const sorts = (call ? CALL_SORTS : AIM_SORTS).filter(([sort]) => targets[sort].length)
+      .map(([sort, label]) => (sort === 'window' || sort === 'wired' ? item(sort, targets[sort][0]) : { label, items: targets[sort].map((one) => item(sort, one)) }));
+    return { label: 'Viser', items: sorts };
   }
 
   // Le menu « Faire » de « Méthode » (format 52) : les méthodes de ce que le nœud vise.
@@ -4845,6 +4844,14 @@ export class DiagramView {
     const now = ihmTarget(node);
     if (!node || !(isIhmProp(node) || isIhmCall(node)) || (now && now.sort === sort && now.id === target)) return;
     this.setIhmProps(node, (isIhmCall(node) ? ihmCallFor : ihmPropsFor)(node, sort, target, this.doc));
+  }
+
+  // La sorte d'élément qu'un nœud attend sur son fil (format 54), ou rien : ce qu'il offre, et ses lignes qu'elle n'a pas s'en
+  // vont.
+  setIhmKind(id, kind) {
+    const node = this.doc.node(id);
+    if (ihmTarget(node)?.sort !== 'wired' || (node.props.kind || '') === kind) return;
+    this.setIhmProps(node, (isIhmCall(node) ? ihmCallFor : ihmPropsFor)(node, 'wired', kind, this.doc));
   }
 
   // « Méthode » fait faire autre chose à ce qu'il vise (format 52) : les fils des entrées que la nouvelle méthode a aussi

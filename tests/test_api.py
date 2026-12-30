@@ -10,7 +10,7 @@ import urllib.request
 
 import pytest
 
-from harness import ROOT, Server
+from harness import ROOT, Server, ecrit
 
 
 @pytest.fixture()
@@ -27,7 +27,7 @@ def test_etat_initial_et_exemples_installes(srv):
     code, st = srv.get("/api/state")
     assert code == 200
     assert st["version"] and st["platform"] in ("linux", "macos", "windows")
-    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     by_name = {p["name"]: p for p in st["projects"]}
     assert [g["name"] for g in by_name["DemoVariables"]["globals"]] == ["limite basse (V)", "limite haute (V)", "défauts"]
     assert [(g["name"], g.get("const")) for g in by_name["DemoSequence"]["globals"]] == [("tolérance basse (V)", True), ("tolérance haute (V)", True)]
@@ -46,6 +46,51 @@ def test_blocs_du_projet(srv):
     _, perso = srv.get("/api/blocks?project=DemoBlocsCpp")
     assert "geo.hypot" in {b["id"] for b in perso["blocks"]}
     assert "Géométrie" in perso["categories"]
+    # Les blocs de base, partagés entre les projets, viennent d'abord ; ceux d'un projet les suivent, pour lui seul.
+    assert perso["blocks"][:len(core["blocks"])] == core["blocks"] and perso["classes"] == core["classes"] != []
+    assert srv.get("/api/blocks?project=Demo")[1] == core
+
+
+def test_le_catalogue_des_blocs_se_lit_une_fois(tmp_path):
+    """L'éditeur demande l'état du workspace après chaque enregistrement, et l'outil charge pour cela chacun de ses projets :
+    le catalogue des blocs de base, le même pour tous, ne se lit qu'une fois. Changé sur le disque (--dev), il est relu sans
+    relancer l'outil ; ce qui l'empêche de se lire est dit, et ne dure pas."""
+    source = open(os.path.join(ROOT, "resources", "core.blocks.json"), encoding="utf-8").read()
+    os.makedirs(tmp_path / "resources")
+    catalogue = str(tmp_path / "resources" / "core.blocks.json")
+    ecrit(catalogue, source)
+    with Server(dev=str(tmp_path)) as srv:
+        ids = lambda: {b["id"] for b in srv.get("/api/blocks?project=Demo")[1]["blocks"]}
+        assert "num.add" in ids() and "essai.relu" not in ids()
+        change = json.loads(source)
+        somme = next(b for b in change["blocks"] if b["id"] == "num.add")
+        change["blocks"] += [{**somme, "id": "essai.relu", "name": "Relu"}, somme]
+        ecrit(catalogue, change)
+        assert "essai.relu" in ids()
+        for projet in ("Demo", "DemoBoucles"):                    # ce qui y est écarté est dit à chaque projet, comme avant
+            dit = [d["message"] for d in srv.post("/api/check", {"project": projet})[1]["diagnostics"]]
+            assert "core.blocks.json : bloc « num.add » ignoré — identifiant déjà utilisé" in dit, dit
+        ecrit(catalogue, source[:-20])
+        code, refus = srv.get("/api/blocks?project=Demo")
+        assert code != 200 and "core.blocks.json : " in refus["error"], refus
+        ecrit(catalogue, source)
+        assert "num.add" in ids() and "essai.relu" not in ids()
+
+        # Ce que coûte un état, en temps de calcul de l'outil — celui que la machine passe à autre chose n'y compte pas. Un
+        # catalogue changé avant chaque état y ajoute une lecture, et une seule : elle sert d'étalon.
+        def cout(change):
+            def calcul():
+                with open(f"/proc/{srv.proc.pid}/stat", encoding="utf-8") as f:
+                    champs = f.read().rsplit(")", 1)[1].split()
+                return (int(champs[11]) + int(champs[12])) / os.sysconf("SC_CLK_TCK")
+            debut = calcul()
+            for k in range(20):
+                if change:
+                    ecrit(catalogue, source + "\n" * (k + 1))
+                assert len(srv.get("/api/state")[1]["projects"]) > 50
+            return (calcul() - debut) / 20
+        etat, relu = cout(False), cout(True)
+        assert etat < 10 * (relu - etat), f"un état : {etat * 1000:.0f} ms ; une lecture du catalogue : {(relu - etat) * 1000:.0f} ms"
 
 
 def test_verification_avec_vi_non_enregistre(srv):
@@ -732,7 +777,7 @@ def test_exemples_et_import(srv):
     import shutil
     ws = srv.workspace
     _, res = srv.get("/api/examples")
-    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert res["examples"][0]["description"].startswith("VI principal de l'exemple")
     assert all(e["description"] for e in res["examples"])
 
@@ -821,8 +866,8 @@ def test_parcourir_les_dossiers(srv):
     srv.post("/api/project/create", {"name": "Jetable"})
     srv.post("/api/project/delete", {"project": "Jetable"})
     _, ls = lister(srv, ws, marks=1)
-    assert ls["isWorkspace"] and ls["projects"] == 56 and not ls["truncated"]
-    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert ls["isWorkspace"] and ls["projects"] == 57 and not ls["truncated"]
+    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert all(d["project"] for d in ls["dirs"])                                      # la corbeille, dossier caché, n'y figure pas
     assert lister(srv, ws)[1]["projects"] == 0                                        # sans « marks », personne n'a regardé dans les dossiers
     _, ls = lister(srv, os.path.join(ws, "Demo") + os.sep)
@@ -1014,7 +1059,7 @@ def test_changer_de_workspace(srv):
 
     # Retour au premier : rien n'y a changé.
     code, st = srv.post("/api/workspace/open", {"path": ws})
-    assert code == 200 and len(st["projects"]) == 56 and st["recentWorkspaces"] == [other]
+    assert code == 200 and len(st["projects"]) == 57 and st["recentWorkspaces"] == [other]
     assert read_json(srv.config) == {"workspace": ws, "recent": [other]}
 
     code, res = srv.post("/api/workspace/open", {"path": os.path.join(ws, "Demo")})

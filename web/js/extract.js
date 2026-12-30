@@ -226,8 +226,8 @@ export function planExtraction(doc, ids, tools) {
     return { error: 'La sélection contient une structure d\'événements qui écoute une variable ou un décor de ce VI : dans un sous-VI, elle ne les entendrait plus. Une variable globale, un élément de la vue web s\'écoutent de partout.' };
   }
   // Un nœud « Propriétés » ou « Méthode » de l'IHM (formats 47 et 52) qui vise une variable ou un décor de ce VI : dans un
-  // sous-VI, il viserait les siens, qu'aucune fenêtre ne montre. Une variable globale, un élément de la vue web, la fenêtre
-  // se visent de partout.
+  // sous-VI, il viserait les siens, qu'aucune fenêtre ne montre. Une variable globale, un élément de la vue web, un élément
+  // reçu sur un fil (format 54), la fenêtre se visent de partout.
   const aimsHere = (list) => list.reduce((found, n) => found || (aimsIhm(n) && (doc.variable(n.props.var) || n.props.decor) ? n : null)
     || (n.frames || []).reduce((inner, f) => inner || aimsHere(f.nodes || []), null), null);
   const aiming = aimsHere(nodes);
@@ -235,7 +235,7 @@ export function planExtraction(doc, ids, tools) {
     const [name, lost] = aiming.type === 'ihmcall' ? ['Méthode', 'il n\'agirait plus sur cet élément'] : ['Propriétés', 'il ne réglerait plus cet élément'];
     return {
       error: `La sélection contient un nœud « ${name} » qui vise une variable ou un décor de ce VI : dans un sous-VI, ${lost}. `
-        + 'Une variable globale, un élément de la vue web se visent de partout.',
+        + 'Une variable globale, un élément de la vue web, un élément reçu sur un fil se visent de partout.',
     };
   }
 

@@ -836,6 +836,7 @@ def labo(srv, page, noeuds=(), fils=(), vis=None, modele=None, variables=None, f
 # Ce qu'un cadran offre à lire : les réglages de sa forme, dans l'ordre de la table, puis ceux de tout élément.
 PARTOUT = ["Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation", "Grisé", "Invisible", "Dans", "Onglet"]     # de tout élément
 LUS_SEULEMENT = ("Rang de tabulation", "Dans", "Onglet")
+RECU = "Élément reçu sur un fil"        # ce qu'un nœud peut viser partout : tests/test_ui_element_recu.py
 CADRAN_OFFRE = ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Valeur en chiffres", "Graduations", "Divisions",
                 "Repère", "Gras", "Italique", "Police", "Couleur des lettres"] + PARTOUT
 BOITE = ["Couleur du fond", "Couleur de la bordure", "Épaisseur de la bordure", "Arrondi"]
@@ -905,7 +906,7 @@ def test_poser_le_noeud_depuis_la_palette(app):  # noqa: F811
     assert signe(page, nid) == ("var", "t-f64") and noeud.locator("title").first.text_content() == "Propriétés de « consigne »"
     expect(page.locator("#inspector .insp-title")).to_have_text("Propriétés")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « consigne »")
-    assert inspector(page, "ihmprop-sort").input_value() == "var" and choix(page, "ihmprop-sort") == ["Variable", "Décor"]
+    assert inspector(page, "ihmprop-sort").input_value() == "var" and choix(page, "ihmprop-sort") == ["Variable", "Décor", RECU]
     assert inspector(page, "ihmprop-target").input_value() == "v1" and choix(page, "ihmprop-target") == ["consigne", "jauge", "marche", "stop"]
     assert inspector(page, "ihmprop-0").input_value() == "label" and inspector(page, "ihmprop-mode-0").input_value() == "read"
     aide(page, "proprietesihm", "lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément de l'IHM")
@@ -928,7 +929,8 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     titre(page).click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
     assert choix(page, "ihmprop-0") == CADRAN_OFFRE and rangees(page) == ["Maximum"]
-    assert champ(page, "ihmprop-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.")
+    assert champ(page, "ihmprop-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. "
+                                                   "Un élément reçu sur un fil : celui dont l'ID arrive à l'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs.")
     assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s'il est le VI principal.")
     # L'aide d'une ligne : ce que dit la table du réglage, puis ce qu'il vaut absent.
     assert champ(page, "ihmprop-0") == ("Ligne 1", "Le haut de l'échelle, ou la plus grande valeur qu'une commande accepte ; absent : 100 pour une échelle, sans borne pour un champ. "
@@ -1063,7 +1065,7 @@ def test_les_menus_du_noeud(app):  # noqa: F811
     # Ce qu'il vise.
     titre(page).click(button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Viser").click()
-    assert lignes_du_menu(page, 1) == ["Variable", "Décor"]
+    assert lignes_du_menu(page, 1) == ["Variable", "Décor", "Un élément reçu sur un fil"]
     page.locator(".menu").nth(1).locator(":scope > .menu-item", has_text="Variable").click()
     assert lignes_du_menu(page, 2) == ["consigne", "✓ jauge", "marche", "stop"]
     page.locator(".menu").nth(2).locator(":scope > .menu-item", has_text="marche").click()
@@ -1124,7 +1126,7 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     expect(titre(page)).to_have_text("jauge")
     titre(page).click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
-    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor"]
+    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Élément de la vue", "Décor", RECU]
     assert choix(page, "ihmprop-target") == ["consigne", "jauge", "marche (pas sur l'IHM)", "stop"]
     # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » de la barre.
     assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres",
@@ -1279,7 +1281,7 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
 
     # Dans « Main » : le nœud vise une variable du VI, puis un décor de sa face-avant.
     refus = ("La sélection contient un nœud « Propriétés » qui vise une variable ou un décor de ce VI : dans un sous-VI, il ne réglerait plus cet élément. "
-             "Une variable globale, un élément de la vue web se visent de partout.")
+             "Une variable globale, un élément de la vue web, un élément reçu sur un fil se visent de partout.")
     open_vi(page, "Main", project="Labo")
     for sorte in ("var", "decor"):
         titre(page).click(button="right")
@@ -1369,7 +1371,7 @@ def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
     """Le nœud qu'on pose vise d'abord ce que l'IHM montre : la première variable du VI qui a un élément ; à défaut la
     première variable globale montrée, puis le premier élément de la vue web. Si rien n'est montré : la première variable
     du VI, que sa fiche dit « pas sur l'IHM » ; à défaut un décor de la face-avant. Sans rien à viser, il est posé nu : sa
-    fiche et son menu le disent, et l'analyse ne lui reproche que sa cible."""
+    fiche et son menu n'offrent que l'élément qu'un fil lui dira, et l'analyse ne lui reproche que sa cible."""
     srv, page = app
     # « consigne » n'est pas sur la face-avant : « jauge » est la première que l'IHM montre.
     labo(srv, page, nom="Pose1", face_=[dict(e, hidden=True) if e.get("var") == "v1" else e for e in LABO_FACE])
@@ -1399,7 +1401,7 @@ def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
     open_vi(page, "Decor", project="Pose4")
     nid = pose(page)
     expect(titre(page, nid)).to_have_text("Texte1")
-    assert inspector(page, "ihmprop-sort").input_value() == "decor" and choix(page, "ihmprop-sort") == ["Décor"]
+    assert inspector(page, "ihmprop-sort").input_value() == "decor" and choix(page, "ihmprop-sort") == ["Décor", RECU]
     assert broches(page, nid) == ["text:string▸"]
     # Un VI sans rien : le nœud est nu.
     open_vi(page, "Vide", project="Pose4")
@@ -1409,17 +1411,13 @@ def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
     assert page.locator(f'.node[data-id="{nid}"] title').first.text_content() == "Propriétés : cible à choisir" and signe(page, nid) == ("var", "t-unknown")
     assert broches(page, nid) == []
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible à choisir")
-    expect(inspector(page, "ihmprop-none")).to_have_text(
-        "Rien à viser ici : ce VI n'a ni variable ni décor sur sa face-avant, et le projet ni variable globale ni vue web dessinée. Posez une variable, "
-        "puis choisissez-la ici.")
-    expect(inspector(page, "ihmprop-sort")).to_have_count(0)
+    assert inspector(page, "ihmprop-sort").input_value() == "" and choix(page, "ihmprop-sort") == ["Choisir…", RECU]
     expect(page.locator("#inspector .insp-diag.error")).to_have_text(
         ["Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la vue web, un décor de la "
-         "face-avant."])
+         "face-avant, un élément reçu sur un fil."])
     titre(page, nid).click(button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Viser").click()
-    assert lignes_du_menu(page, 1) == ["Rien à viser : ni variable, ni vue web, ni décor"]
-    expect(page.locator(".menu").nth(1).locator(":scope > .menu-item")).to_be_disabled()
+    assert lignes_du_menu(page, 1) == ["Un élément reçu sur un fil"]
     page.keyboard.press("Escape")
     _, noeuds = enregistre(srv, page, "Vide", nom="Pose4")
     assert noeuds == {nid: {"items": []}}, noeuds
@@ -1522,7 +1520,7 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
         # Rien ne dit sa forme : sa ligne garde son nom, et la fiche offre les réglages de toutes les formes.
         offerts = choix(page, "ihmprop-0")
         assert rangees(page, nid) == ["Maximum"] and all(r in offerts for r in ("Maximum", "Historique", "Action mécanique", "Sens")), offerts
-    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Décor"]   # la sorte du moment reste offerte
+    assert choix(page, "ihmprop-sort") == ["Variable", "Variable globale", "Décor", RECU]   # la sorte du moment reste offerte
     # Un élément de vue web, sans vue dessinée.
     expect(titre(page, "Q3")).to_have_text("fantome")
     expect(page.locator('.node[data-id="Q3"]')).not_to_have_class(re.compile(r"\bmissing\b"))

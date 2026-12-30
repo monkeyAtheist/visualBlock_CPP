@@ -667,7 +667,8 @@ export function describeNode(node, ctx) {
   // par des fils droits. La sortie d'un exemplaire d'un groupe répété se range en face de la première
   // entrée de cet exemplaire. Les autres sorties prennent, dans l'ordre, les lignes qui restent.
   // Une broche peut dire sa rangée (« Propriétés » d'un objet, 0.42 : une rangée par ligne, son entrée ou sa sortie) ;
-  // les autres entrées prennent la leur dans l'ordre.
+  // les autres entrées prennent la leur dans l'ordre. La rangée −1 est l'en-tête : l'entrée « ID » d'un nœud de l'IHM dont
+  // l'élément arrive sur un fil (format 54), que le titre nomme.
   ins.forEach((p, i) => {
     if (p.row === undefined) p.row = i;
   });
@@ -693,7 +694,7 @@ export function describeNode(node, ctx) {
     taken.add(free);
   }
   const rows = Math.max(1, ...ins.map((p) => p.row + 1), ...outs.map((p) => p.row + 1));
-  const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
+  const inW = Math.max(0, ...ins.filter((p) => p.row >= 0).map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
   const ihm = style === 'ihmprop' || style === 'ihmcall';   // un nœud de l'IHM : son en-tête commence par un onglet
   const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || ihm ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);

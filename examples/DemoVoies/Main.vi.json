@@ -1,0 +1,61 @@
+{
+  "format": 50,
+  "description": "Un banc d'alimentation à huit voies, que le même diagramme sert toutes : une boucle prépare les huit boutons rotatifs, un seul VI de rappel les surveille, un autre les remet à zéro.\nLe nœud « Propriétés » ou « Méthode » y vise un élément reçu sur un fil : celui dont l'ID — « Voie1 », « Voie2 »… — arrive à son entrée « ID ». « Exécuter » (F5) lance le programme dans sa fenêtre : c'est la face-avant de ce VI (Ctrl+E). Réglez une voie : le bouton passe au vert près de sa tension nominale, que son repère montre.",
+  "variables": [
+    {"id": "v1", "name": "Voie1", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v2", "name": "Voie2", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v3", "name": "Voie3", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v4", "name": "Voie4", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v5", "name": "Voie5", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v6", "name": "Voie6", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v7", "name": "Voie7", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v8", "name": "Voie8", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v9", "name": "remettre", "type": "bool", "scope": "in", "default": false},
+    {"id": "v10", "name": "quitter", "type": "bool", "scope": "in", "default": false}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 700, "h": 400, "text": "Les voies"},
+    {"var": "v1", "x": 40, "y": 50, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v2", "x": 210, "y": 50, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v3", "x": 380, "y": 50, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v4", "x": 550, "y": 50, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v5", "x": 40, "y": 230, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v6", "x": 210, "y": 230, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v7", "x": 380, "y": 230, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"var": "v8", "x": 550, "y": 230, "w": 150, "h": 160, "style": "knob", "on": "Surveiller", "min": 0, "unit": "V", "digits": 2},
+    {"global": "g1", "x": 20, "y": 435, "w": 330},
+    {"var": "v9", "x": 370, "y": 435, "w": 180, "style": "button", "on": "Remettre", "action": "latch-release", "text": "Tout remettre à zéro"},
+    {"var": "v10", "x": 570, "y": 435, "w": 150, "style": "button", "on": "Quitter", "action": "latch-release", "text": "Quitter"}
+  ],
+    "ihm": {"on": true, "title": "Banc à huit voies", "zone": {"x": 10, "y": 10, "w": 720, "h": 490}, "end": "close", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Huit voies, un seul diagramme : l'ID de chacune — « Voie1 », « Voie2 »… — se compose dans la boucle, et dit à « Préparer une voie » quel élément régler."}},
+      {"id": "n1", "type": "comment", "x": 40, "y": 60, "props": {"text": "Un nom et une tension nominale par\nvoie. Ailleurs, ils viendraient d'un\nfichier."}},
+      {"id": "n2", "type": "const.string_array", "x": 40, "y": 140, "props": {"value": ["cœur", "mémoire", "entrées", "logique", "bus", "relais", "moteur", "télécom"]}},
+      {"id": "n3", "type": "const.f64_array", "x": 40, "y": 200, "props": {"value": [1.2, 1.8, 2.5, 3.3, 5, 12, 24, 48]}},
+      {"id": "F", "type": "for", "x": 420, "y": 60, "w": 460, "h": 220, "tunnels": [{"id": "t1", "kind": "in", "y": 90, "mode": "index"}, {"id": "t2", "kind": "in", "y": 150, "mode": "index"}], "frames": [
+        {
+          "nodes": [
+            {"id": "f1", "type": "num.inc", "x": 60, "y": 30},
+            {"id": "f2", "type": "format", "x": 130, "y": 24, "props": {"format": "Voie%d"}},
+            {"id": "f3", "type": "subvi", "x": 290, "y": 60, "props": {"vi": "Préparer une voie"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["F", "i"], "to": ["f1", "x"]},
+            {"id": "w2", "from": ["f1", "out"], "to": ["f2", "v1"]},
+            {"id": "w3", "from": ["f2", "out"], "to": ["f3", "v1"]},
+            {"id": "w4", "from": ["F", "t1"], "to": ["f3", "v2"]},
+            {"id": "w5", "from": ["F", "t2"], "to": ["f3", "v3"]}
+          ]
+        }
+      ]},
+      {"id": "n4", "type": "comment", "x": 920, "y": 60, "props": {"text": "Attend les gestes : « Surveiller »,\n« Remettre », « Quitter »."}},
+      {"id": "n5", "type": "ihm.run", "x": 920, "y": 140}
+    ],
+    "wires": [
+      {"id": "w6", "from": ["n2", "out"], "to": ["F", "t1"]},
+      {"id": "w7", "from": ["n3", "out"], "to": ["F", "t2"]}
+    ]
+  }
+}

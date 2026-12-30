@@ -21,6 +21,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -585,18 +586,22 @@ struct ClassDef {
 
 class BlockLibrary {
 public:
+    BlockLibrary() = default;
+    // Part des blocs d'une bibliothèque déjà lue, sans les recopier : ceux de base, les mêmes pour tous les projets.
+    explicit BlockLibrary(std::shared_ptr<const BlockLibrary> base);
+
     // Ajoute les blocs d'un document JSON. Les blocs invalides sont ignorés et signalés dans errors.
     void addFromJson(const Json& doc, const std::string& origin, std::vector<std::string>& errors);
     const BlockDef* find(const std::string& id) const;
-    const std::vector<BlockDef>& all() const { return blocks_; }
     const ClassDef* findClass(Type t) const;   // propriétés et méthodes d'un type de valeur (0.19)
     Json toJson() const;   // { "categories": [...], "blocks": [...], "classes": [...] } pour l'éditeur
 
 private:
+    std::shared_ptr<const BlockLibrary> base_;   // partagée ; blocks_ et classes_ n'ont que ce qui s'y ajoute
     std::vector<BlockDef> blocks_;
     std::vector<ClassDef> classes_;
     std::map<std::string, std::size_t> index_;
-    std::vector<std::string> categories_;
+    std::vector<std::string> categories_;        // toutes, celles de la base comprises
 };
 
 // Remplace les « $nom » d'un gabarit ($$ donne un $ littéral). resolve renvoie false pour un nom

@@ -1,20 +1,20 @@
 // ihmcalls.js — le nœud « Méthode » d'un élément de l'IHM (format 52 des VI), vu de l'éditeur.
 //
 // Le nœud fait faire quelque chose à un élément de l'IHM, ou à la fenêtre du programme, pendant qu'il tourne : lui donner
-// le clavier, effacer un graphe, montrer une ligne, fermer la fenêtre. Sa cible est l'une des quatre du nœud « Propriétés »
+// le clavier, effacer un graphe, montrer une ligne, fermer la fenêtre. Sa cible est l'une des cinq du nœud « Propriétés »
 // (ihmprops.js), ou la fenêtre (« window » : vrai). Sa méthode (« method ») est l'une de celles de la table des éléments
 // (« methods », resources/ihm.elements.json), et les entrées de la méthode sont les broches du nœud.
 //
 // Mêmes règles que le cœur (src/view.cpp, ihmMethod et ihmDoes ; src/analysis.cpp, describeIhmCall). Ce qu'une cible offre
 // vient de l'analyse du projet, qui connaît chaque élément (analysis.vis[VI].ihm.methods, analysis.ihm.methods).
 
-import { IHM_SORTS, elementTable, shownBy, kindsOf, possibleKinds, ihmTarget, ihmTargets, ihmTargetSaid, firstTarget } from './ihmprops.js';
+import { AIM_SORTS, elementTable, shownBy, kindsOf, possibleKinds, ihmTarget, ihmTargets, ihmTargetSaid, idPins, aimedProps, firstTarget } from './ihmprops.js';
 
 const IHM_CALL = 'ihmcall';
 export const isIhmCall = (node) => node?.type === IHM_CALL;
 
 // Les sortes de cible : celles de « Propriétés », puis la fenêtre. Ce qu'un nœud de ce VI peut viser, sorte par sorte.
-export const CALL_SORTS = [...IHM_SORTS, ['window', 'Fenêtre']];
+export const CALL_SORTS = [...AIM_SORTS, ['window', 'Fenêtre']];
 export const callTargets = (doc) => ({ ...ihmTargets(doc), window: [['', 'Fenêtre du programme']] });
 
 const WIRE = { int: 'i32', number: 'f64', bool: 'bool', string: 'string' };
@@ -55,13 +55,11 @@ export function ihmMethods(node, doc) {
 // Le nœud qui prend une autre cible : il garde sa méthode si la nouvelle cible l'a ; sinon, celle qui n'est faite que pour
 // elle — « Effacer le graphe » —, ou la première qu'elle offre.
 export function ihmCallFor(node, sort, id, doc) {
-  const props = { ...node.props };
-  for (const [s] of CALL_SORTS) delete props[s];
-  props[sort] = sort === 'window' ? true : id;
+  const props = aimedProps(node, sort, id);
   const next = { ...node, props };
   const offered = ihmMethods(next, doc);
   if (!offered.some((m) => m.id === props.method)) {
-    const kinds = sort === 'window' ? [] : kindsOf({ sort, id }, doc);
+    const kinds = sort === 'window' ? [] : sort === 'wired' ? [id].filter(Boolean) : kindsOf({ sort, id }, doc);
     const own = offered.find((m) => m.of.length === 1 && kinds.includes(m.of[0])) || offered[0];
     delete props.method;
     if (own) props.method = own.id;
@@ -77,7 +75,8 @@ export function ihmCallDef(node, doc) {
   return {
     kind: IHM_CALL, title: said.title, method: method ? method.name : 'méthode à choisir',
     name: 'Méthode' + (method ? ` « ${method.name} »` : '') + (said.of ? ` ${said.of}` : ''), sign: said.sign, type: said.type,
-    inputs: (method?.inputs || []).map((p, k) => ({ ...p, row: k + 1 })), outputs: [], missing: !said.target || !said.found || !method, said,
+    inputs: [...idPins(said.target, doc), ...(method?.inputs || []).map((p, k) => ({ ...p, row: k + 1 }))], outputs: [],
+    missing: !said.target || !said.found || !method, said,
   };
 }
 

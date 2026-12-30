@@ -148,7 +148,7 @@ def test_format_50_et_modele(tmp_path):
     assert texte.count('"on"') == 4 and '"pageVar": "onglet", "on": "Noter"}' in texte and '"menuVar": "choix", "on": "Noter"}' in texte, texte
     assert json.loads(lit(d, "Sans.vi.json"))["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
+        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out    # le VI est écarté du projet, et l'outil le dit
 

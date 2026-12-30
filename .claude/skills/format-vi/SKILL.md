@@ -23,11 +23,11 @@ Dans l'ordre :
    efface la donnée au premier enregistrement. Un nœud nouveau dont les `props` passent telles quelles n'a rien à y
    ajouter : `normalizeNode` ne retouche que les sortes qu'il connaît, et le serveur rend le VI tel que le cœur l'a lu
    (les nœuds `ihmprop`, format 47, et `ihmcall`, format 52).
-3. Les dix-huit suites qui écrivent un VI « au format à venir » pour vérifier qu'il est refusé : `test_classes`,
-   `test_clusters`, `test_evenements`, `test_famille_systeme`, `test_gestes`, `test_gestes_cases`, `test_globales_ihm`,
-   `test_image`, `test_liaisons`, `test_methodes`, `test_nombres`, `test_parallele`, `test_proprietes`, `test_rappels`,
-   `test_son`, `test_ssh`, `test_video`, `test_web` — chercher `json.dump({"format": ` ; le nombre passe à N + 1, et son
-   commentaire dit ce qu'est N.
+3. Les dix-neuf suites qui écrivent un VI « au format à venir » pour vérifier qu'il est refusé : `test_classes`,
+   `test_clusters`, `test_element_recu`, `test_evenements`, `test_famille_systeme`, `test_gestes`, `test_gestes_cases`,
+   `test_globales_ihm`, `test_image`, `test_liaisons`, `test_methodes`, `test_nombres`, `test_parallele`,
+   `test_proprietes`, `test_rappels`, `test_son`, `test_ssh`, `test_video`, `test_web` — chercher
+   `json.dump({"format": ` ; le nombre passe à N + 1, et son commentaire dit ce qu'est N.
 4. Un essai du format dans la suite de la nouveauté : le VI qui s'en sert s'écrit au format N ; celui qui ne s'en sert
    pas garde le sien ; une valeur inconnue est écartée ; le texte écrit est celui attendu, clé par clé.
 5. Les exemples qui se servent de la nouveauté : leur `"format"` et leur donnée, par remplacement exact
@@ -35,5 +35,5 @@ Dans l'ordre :
 6. Les documents : `docs/architecture.md` § 4 (la donnée, ses valeurs, son format) ; `README.md` (« Le format N ») ;
    `docs/etat.md` (le tableau des chiffres) ; `CLAUDE.md` et `.claude/rules/essais.md` s'ils citent le nombre.
 
-Vérifier : la suite de la nouveauté, les dix-huit suites du point 3, `tests/test_api.py`, et une suite `test_ui_*` qui
+Vérifier : la suite de la nouveauté, les dix-neuf suites du point 3, `tests/test_api.py`, et une suite `test_ui_*` qui
 enregistre un VI depuis l'éditeur.

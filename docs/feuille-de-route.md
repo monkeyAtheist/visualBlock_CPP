@@ -140,7 +140,7 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 | | La suite du « lot C » : les gestes sur un élément — clic, double clic, touche, focus —, pour la structure d'événements comme pour les VI de rappel | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoGestes`) |
 | | La fin du « lot C » : le nœud « Méthode » — donner le clavier à un élément, le remettre à sa valeur initiale, effacer un graphe, montrer une ligne, mettre la fenêtre au premier plan, la fermer | **fait le 30 décembre, sans numéro de version encore** (`DemoMethodes`) |
 | 4.4 | La suite (« lot D ») : ce qu'un tableur et un arbre disent au diagramme — une case changée ou choisie, une branche ouverte ou refermée —, pour la structure d'événements et pour les VI de rappel, la fenêtre de bureau comprise | **fait le 30 décembre, sans numéro de version encore** (`DemoCases`) |
-| | La fin du « lot D » : viser un élément par son ID sur un fil, avec les nœuds « Propriétés » et « Méthode », pour qu'un même sous-VI serve à plusieurs | à faire |
+| | La fin du « lot D » : viser un élément par son ID sur un fil, avec les nœuds « Propriétés » et « Méthode », pour qu'un même sous-VI serve à plusieurs | **fait le 30 décembre, sans numéro de version encore** (`DemoVoies`) |
 
 **Contenu.**
 - 4.1, fait : le mode d'emploi est dans `README.md` (« Attendre ce que fait l'utilisateur : la structure
@@ -188,10 +188,13 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   ainsi ce qu'on y fait, dans la fenêtre de bureau aussi : l'onglet changé, l'article et la branche choisis, la valeur
   d'un tableur, par leur variable ; la case changée ou choisie, la branche ouverte ou refermée, par un geste. Il en
   reste, s'il les demande : dire quelle ligne a été ajoutée ou retirée, refuser une saisie, déplacer une branche.
-- 4.4, la fin : viser un élément par son ID, reçu sur un fil — celui que rend déjà la borne « source » d'un cadre, ou
-  l'entrée « source » d'un VI de rappel —, pour qu'un même sous-VI serve à plusieurs éléments, par le nœud
-  « Propriétés » comme par le nœud « Méthode ». À trancher en le faisant : ce qui arrive quand aucun élément n'a cet ID,
-  et ce que le nœud propose sans connaître la sorte de sa cible.
+- 4.4, un élément reçu sur un fil, fait : le mode d'emploi est dans `README.md` (« Un nœud pour plusieurs éléments »),
+  la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Un élément reçu sur un fil », § 9), ce qui a été tranché
+  dans `docs/face-avant.md` (décisions 432 à 442). Les nœuds « Propriétés » et « Méthode » prennent une entrée « ID »,
+  un texte : celui de la fiche d'un élément, ou le nom d'une variable, que donnent déjà la borne « source » d'un cadre
+  et l'entrée « source » d'un VI de rappel. Un même sous-VI, une boucle, un VI de rappel servent ainsi à plusieurs
+  éléments. Il en reste, s'il les demande : lire et écrire la valeur d'un élément reçu, donner la liste des éléments de
+  l'IHM.
 
 **Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
 par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
@@ -208,7 +211,9 @@ nœud `ihmcall` du cœur (`ihmDoes`, `src/view.cpp` ; `emitIhmCall`, `src/codege
 l'éditeur, `obey` pour les pages et pour la fenêtre de bureau ; le format 52 des VI ; et, pour les cases et les
 branches, `changedCells` (`web/js/table.js`, et son double dans `desktop_transport.cpp`), `userGestures`
 (`resources/panel_events.h`), la forme d'un geste (`IhmGesture::form`, `src/model.cpp`) ; le format 53 des VI et le
-format 10 des vues.
+format 10 des vues ; et, pour l'élément reçu sur un fil, `resources/fl_elements.h` et la table du programme
+(`elementsFile`, `src/codegen.cpp` ; `ihmNames`, `src/view.cpp`), les constantes qui suivent un ID (`renameElements`,
+`followName`, `web/js/doc.js`) ; le format 54 des VI.
 
 **À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
 « Propriétés » dans son nouvel aspect. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de rappel : il ne l'a
@@ -216,10 +221,11 @@ pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qu
 valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur hors bornes doit être
 une erreur plutôt qu'une valeur ramenée. Ce qu'il dit des VI de rappel, une fois `DemoRappels` essayé chez lui, des
 gestes, une fois `DemoGestes` essayé, et du nœud « Méthode », une fois `DemoMethodes` essayé ; s'il lui faut aussi le
-clic droit, la souris qui passe, la molette. Ce qu'il dit des cases et des branches, une fois `DemoCases` essayé. Si la
-fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur ne le permet pas, une
-fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui (`docs/face-avant.md`, décisions 117 à
-136, 170 à 189, 194 à 199), et 4.3 après eux (320 à 358, 400 à 417), puis 4.4 (418 à 431).
+clic droit, la souris qui passe, la molette. Ce qu'il dit des cases et des branches, une fois `DemoCases` essayé, et
+d'un élément reçu sur un fil, une fois `DemoVoies` essayé. Si la fermeture de la fenêtre doit pouvoir être refusée par
+le diagramme : une fenêtre de navigateur ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et
+4.2 ont choisi sans lui (`docs/face-avant.md`, décisions 117 à 136, 170 à 189, 194 à 199), et 4.3 après eux (320 à 358,
+400 à 417), puis 4.4 (418 à 442).
 
 ### Lot 5 — les éléments avancés et les graphes
 

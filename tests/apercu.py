@@ -96,6 +96,8 @@ docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtr
 cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
 docs/cases.png : la fenêtre du programme DemoCases : une mesure du relevé tapée, dont la ligne seule est contrôlée une seconde fois ;
 une pièce de l'arbre ouverte, dont les cotes viennent d'être lues (une case, une branche, après la 0.62).
+docs/voies.png : la fenêtre du programme DemoVoies : les huit boutons rotatifs que la boucle a préparés, dont cinq ont été tournés
+et que leur VI de rappel a colorés (un élément reçu sur un fil, après la 0.62).
 docs/vue-bureau-tableur.png : le même devis, au même instant que docs/tableur.png, dans une fenêtre de bureau : une copie de
 l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (le tableur et l'arbre dans
 la fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
@@ -122,6 +124,8 @@ le texte d'un décor, celui qui lit le maximum ; et sa fiche — ce qu'il vise, 
 docs/methodes-ihm.png : DemoMethodes, le cadre « remarque » de sa structure d'événements, dont trois nœuds « Méthode » se suivent :
 remettre le champ, montrer la dernière ligne du carnet, donner le clavier au champ ; et la fiche du deuxième — ce qu'il vise, ce
 qu'il fait, ce que vaut son entrée sans fil (le nœud « Méthode » de l'IHM, après la 0.62).
+docs/element-recu.png : DemoVoies, le sous-VI « Préparer une voie », son nœud « Propriétés » choisi : l'ID reçu câblé dans son
+en-tête, ses trois écritures ; et sa fiche — « Vise », « Sorte » (un élément reçu sur un fil, après la 0.62).
 docs/rappels.png : la face-avant du VI principal de DemoRappels, en mode « Modifier », le bouton « Marche » choisi : sa fiche, et
 son VI de rappel, « Commuter », au champ « Au changement » ; à gauche, les VI de rappel rangés sous le VI principal (les VI de
 rappel de l'IHM, après la 0.62).
@@ -1350,6 +1354,34 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # Un élément reçu sur un fil (format 54 des VI, après la 0.62) : la fenêtre du programme DemoVoies. Cinq voies tournées au
+    # clavier : trois à leur tension nominale, une au bout de son échelle, une qui en est loin. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoVoies", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoVoies", "build", "bin", "DemoVoies" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 720, "height": 490}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        for voie, touche, fois in ((1, "PageUp", 10), (2, "PageUp", 10), (6, "PageUp", 10), (7, "End", 1), (5, "PageUp", 14)):
+            fenetre.locator(f'.face-item[data-key="v:v{voie}"] [tabindex]').first.focus()
+            for _ in range(fois):
+                fenetre.keyboard.press(touche)
+            fenetre.locator(f'.face-item[data-key="v:v{voie}"] .fe[style*="--tc"]').wait_for()      # son VI de rappel l'a colorée
+        fenetre.evaluate("() => document.activeElement.blur()")
+        fenetre.mouse.move(2, 2)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "voies.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator('.face-item[data-key="v:v10"] button').click()               # « Quitter » : la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
     # Leur fiche : l'onglet « Vue web » de DemoVueTableur, le tarif choisi, sa colonne « Prix (€) » réglée — le canevas en cerne
     # le titre, la fiche dit son titre, sa largeur, ses décimales. La palette est amenée sur « Tableur » et « Arbre », parmi les
     # commandes. La fenêtre de la capture est plus large de deux cents pixels que les autres : celle de la vue, 960 × 540, y
@@ -1594,6 +1626,22 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "methodes-ihm.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Un élément reçu sur un fil (format 54 des VI, après la 0.62) : le sous-VI « Préparer une voie » de DemoVoies, son nœud
+    # « Propriétés » choisi ; l'ID de l'élément arrive dans son en-tête. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVoies")
+    show(editeur, "DemoVoies", "Préparer une voie")
+    editeur.locator(".tab.active", has_text="Préparer une voie").wait_for()
+    editeur.locator('.node[data-id="n6"] .nt-title', has_text="Bouton rotatif").click()
+    editeur.locator('#inspector [data-key="ihmprop-kind"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "element-recu.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Les VI de rappel de l'IHM (format 50 des VI, après la 0.62) : la face-avant du VI principal de DemoRappels, en mode

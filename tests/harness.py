@@ -45,7 +45,8 @@ class Server:
 
     Les réglages de l'utilisateur (dernier workspace ouvert) vont dans un fichier du dossier
     temporaire, jamais dans celui de la personne qui lance les tests. opener : programme lancé à la
-    place de l'explorateur de fichiers."""
+    place de l'explorateur de fichiers. dev : relire web/ et resources/ sur le disque, ceux du dépôt, ou
+    ceux d'un autre dossier quand c'est un chemin ; ce qui y manque est pris dans l'outil."""
 
     def __init__(self, dev=DEV, workspace=None, opener=None):
         self.dev = dev
@@ -64,7 +65,7 @@ class Server:
     def start(self):
         cmd = [BINARY, "serve", self.workspace, "--port", str(self.port), "--no-browser"]
         if self.dev:
-            cmd += ["--dev", ROOT]
+            cmd += ["--dev", self.dev if isinstance(self.dev, str) else ROOT]
         env = dict(os.environ, FILAIRE_CONFIG=self.config)
         if self.opener:
             env["FILAIRE_OPENER"] = self.opener

@@ -483,7 +483,7 @@ def test_format_37_et_types_5(tmp_path):
         with open(os.path.join(d, "types.json"), encoding="utf-8") as f:
             assert json.load(f)["format"] == 5
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 54, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 53 : une case d'un tableur, une branche d'un arbre
+        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
     code_, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 
