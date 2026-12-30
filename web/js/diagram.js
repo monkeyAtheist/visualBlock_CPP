@@ -7,6 +7,7 @@
 // sur la feuille de chaque nœud dessiné.
 
 import { h, s, clamp, snap, clone, SCOPE_GLYPHS } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, emit, proj, projectInfo, openVi, openGlobals, openMacros, openViMacros, createViWith, runCheck, reportError, Refusal, saveSettings, gatesOn,
   typeNatures, projectTypes, memberKey, overloadSig, viOverloads, viShown, memberShown, shownText, viCalls,
@@ -217,6 +218,7 @@ export class DiagramView {
     this.svg = wrap.querySelector('svg');
     this.hint = wrap.querySelector('#empty-hint');
     this.cartouche = wrap.querySelector('#cartouche');
+    this.updateChrome = this.updateChrome.bind(this);   // la même fonction à chaque fois, pour held.js
     this.doc = null;
     this.geo = new Map();      // id de nœud -> géométrie (nœuds dessinés)
     this.pos = new Map();      // id de nœud -> position sur la feuille (nœuds dessinés)
@@ -1257,6 +1259,7 @@ export class DiagramView {
 
   // Cartouche (nom, projet, état, échelle) et message d'accueil d'une feuille vide.
   updateChrome() {
+    if (heldIn(this.cartouche, this.updateChrome)) return;
     const doc = this.doc;
     this.cartouche.hidden = !doc;
     this.hint.hidden = !!doc && doc.nodes.length > 0;

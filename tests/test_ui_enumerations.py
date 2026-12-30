@@ -9,10 +9,11 @@ import os
 
 from playwright.sync_api import expect
 
+from harness import Server
 from test_core import node, wire as fil
 from test_structures import struct
-from test_ui import activate, app, browser, center, choose, new_project, open_vi, pin, place, run, saved_vi, wire  # noqa: F401
-from test_ui_clusters import ouvre_types, saisit, types_du_projet
+from test_ui import FENETRE, activate, app, browser, center, choose, new_project, open_vi, pin, place, run, saved_vi, wire  # noqa: F401
+from test_ui_clusters import ajoute, d_un_trait, ouvre_types, saisit, types_du_projet
 from test_ui_execution import select_structure, shown_frame
 from test_ui_extraction import output, prepared
 from test_ui_structures import drag, expect_no_error, save, spot
@@ -267,6 +268,177 @@ def test_vers_l_enumeration_variables_et_valeurs_qui_changent(app):
     expect(page.locator('.node[data-id="n5"] .nt-value')).to_have_text("? (v2)")
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator("#dock .diag.error").first).to_contain_text("Cette constante vaut une valeur que l'énumération « État » n'a pas, ou n'a plus")
+
+
+def test_une_valeur_retiree_ne_cede_pas_sa_place(app):
+    """Une constante, le cas d'une condition désignent une valeur par son identifiant. Retirée, elle le laissait à la
+    première valeur ajoutée ensuite : la constante « Marche » devenait « Alarme », et l'erreur qui disait la perte
+    s'effaçait. Une valeur neuve en prend un qui n'a pas servi. Celle que l'on nomme comme la disparue retrouve le sien,
+    et tout se rétablit ; ce que l'on fait aussitôt sur sa ligne, au clavier ou d'un clic, n'est pas perdu."""
+    srv, page = app
+    vis = {"Main": ([node("n1", "enum", 80, 60, type="État", value="v2"), show("n2", 480, 60),
+                     struct("n3", "case", 240, 160, 200, 120, frames=[([], [], {"values": ["v2"]}), ([], [], {"default": True})],
+                            selector="enum", type="État")],
+                    [fil(1, ("n1", "out"), ("n2", "x")), fil(2, ("n1", "out"), ("n3", "sel"))])}
+    avec_types(srv, page, "Essai", vis, [ETAT])
+    count_requests(page)
+    valeurs = lambda: [(v["id"], v["name"]) for v in types_du_projet(srv, "Essai")[0]["values"]]
+    constante = page.locator('.node[data-id="n1"] .nt-value')
+    expect(constante).to_have_text("Marche")
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    fautes = page.locator("#dock .diag.error", has_text="n'a pas, ou n'a plus")
+    expect(fautes).to_have_count(0)
+
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v2"]').click()
+    expect(fautes).to_have_count(2)                             # la constante, et le cas de la condition
+    # Une autre valeur ne prend la place de personne.
+    assert ajoute(page, "t1") == "v4"
+    saisit(page, "v-name-t1-v4", "Alarme")
+    expect(fautes).to_have_count(2)
+    open_vi(page, "Main", project="Essai")
+    expect(constante).to_have_text("? (v2)")
+    # La même, reposée sous son nom : ce qui la désignait la retrouve. Le curseur, passé à la case suivante, y reste.
+    ouvre_types(page, "Essai")
+    assert ajoute(page, "t1") == "v5"
+    saisit(page, "v-name-t1-v5", "Marche")
+    expect(fautes).to_have_count(0)
+    expect(page.locator('#page [data-key="v-value-t1-v2"]')).to_be_focused()
+    assert valeurs() == [("v1", "Arrêt"), ("v3", "Défaut"), ("v4", "Alarme"), ("v2", "Marche")]
+
+    # Le nom saisi, et aussitôt un geste sur la même ligne : c'est elle qui le reçoit, sous l'identifiant qu'elle reprend.
+    def renomme_et(geste):
+        page.locator('#page [data-key="v-delete-t1-v2"]').click()
+        idle(page)
+        neuve = ajoute(page, "t1")
+        d_un_trait(page, (f"v-name-t1-{neuve}", "Marche"), geste(neuve))
+    renomme_et(lambda v: f"v-up-t1-{v}")
+    assert valeurs() == [("v1", "Arrêt"), ("v3", "Défaut"), ("v2", "Marche"), ("v4", "Alarme")]
+    renomme_et(lambda v: (f"v-value-t1-{v}", "12"))
+    assert types_du_projet(srv, "Essai")[0]["values"][-1] == {"id": "v2", "name": "Marche", "value": 12}
+    renomme_et(lambda v: (f"v-desc-t1-{v}", "il tourne"))
+    assert types_du_projet(srv, "Essai")[0]["values"][-1]["description"] == "il tourne"
+    renomme_et(lambda v: f"v-delete-t1-{v}")
+    assert valeurs() == [("v1", "Arrêt"), ("v3", "Défaut"), ("v4", "Alarme")]
+    open_vi(page, "Main", project="Essai")
+    expect(constante).to_have_text("? (v2)")
+
+
+def test_une_valeur_deja_choisie_garde_la_sienne(app):
+    """Une valeur ajoutée, puis choisie par une constante avant d'avoir son nom, garde son identifiant quand elle prend celui
+    d'une disparue : la constante la suit, et celle qui désignait la disparue le dit toujours. Le champ d'un cluster qui la
+    prend pour valeur initiale, sur la même page, la garde de même. Une valeur qui était déjà là, renommée, garde aussi son
+    identifiant."""
+    srv, page = app
+    vis = {"Main": ([node("n1", "enum", 80, 60, type="État", value="v2"), node("n2", "enum", 80, 160, type="État", value="v1"),
+                     node("n3", "enum", 80, 260, type="État", value="v3")], [])}
+    avec_types(srv, page, "Essai", vis, [ETAT, {"id": "t2", "kind": "cluster", "name": "Réglage", "fields": [{"id": "f1", "name": "au départ", "type": "État"}]}])
+    count_requests(page)
+    constantes = page.locator(".node .nt-value")
+    expect(constantes).to_have_text(["Marche", "Arrêt", "Défaut"])
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v2"]').click()
+    idle(page)
+    assert ajoute(page, "t1") == "v4"
+    open_vi(page, "Main", project="Essai")
+    page.locator('.node[data-id="n2"]').click()
+    page.locator('#inspector [data-key="value"]').select_option("v4")
+    expect(constantes).to_have_text(["? (v2)", "valeur 3", "Défaut"])
+    ouvre_types(page, "Essai")
+    saisit(page, "v-name-t1-v4", "Marche")
+    open_vi(page, "Main", project="Essai")
+    expect(constantes).to_have_text(["? (v2)", "Marche", "Défaut"])
+    # « Défaut » prend le nom de la valeur qu'on vient de retirer : la même valeur, sous un autre nom.
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v4"]').click()
+    idle(page)
+    saisit(page, "v-name-t1-v3", "Marche")
+    open_vi(page, "Main", project="Essai")
+    expect(constantes).to_have_text(["? (v2)", "? (v4)", "Marche"])
+    # Retirée à son tour, puis reposée : « Marche » est la dernière à avoir porté ce nom.
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v3"]').click()
+    idle(page)
+    saisit(page, f"v-name-t1-{ajoute(page, 't1')}", "Marche")
+    open_vi(page, "Main", project="Essai")
+    expect(constantes).to_have_text(["? (v2)", "? (v4)", "Marche"])
+    # Et choisie, avant d'avoir son nom, comme valeur initiale d'un champ.
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v3"]').click()
+    idle(page)
+    neuve = ajoute(page, "t1")
+    assert neuve == "v5"
+    page.locator('#page [data-key="f-default-t2-f1"]').select_option(neuve)
+    idle(page)
+    saisit(page, f"v-name-t1-{neuve}", "Marche")
+    etat, reglage = types_du_projet(srv, "Essai")
+    assert ([(v["id"], v["name"]) for v in etat["values"]], reglage["fields"][0]["default"]) == ([("v1", "Arrêt"), ("v5", "Marche")], "v5")
+
+
+def test_une_valeur_retiree_sous_son_nom_d_office(app):
+    """« valeur 4 », choisie par une constante sans avoir reçu de nom, puis retirée : la valeur que l'on ajoute porte d'office
+    le même nom, et c'est donc elle que la constante retrouve. Nommée « Alarme », c'en est une autre : la constante le dit."""
+    srv, page = app
+    avec_types(srv, page, "Essai", {"Main": ([node("n1", "enum", 80, 60, type="État", value="v3")], [])}, [ETAT])
+    count_requests(page)
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    faute = page.locator("#dock .diag.error", has_text="n'a pas, ou n'a plus (« v4 »)")
+    ouvre_types(page, "Essai")
+    assert ajoute(page, "t1") == "v4"
+    open_vi(page, "Main", project="Essai")
+    page.locator('.node[data-id="n1"]').click()
+    page.locator('#inspector [data-key="value"]').select_option("v4")
+    expect(page.locator('.node[data-id="n1"] .nt-value')).to_have_text("valeur 4")
+    ouvre_types(page, "Essai")
+    page.locator('#page [data-key="v-delete-t1-v4"]').click()
+    expect(faute).to_have_count(1)
+    assert ajoute(page, "t1") == "v4"
+    expect(faute).to_have_count(0)
+    saisit(page, "v-name-t1-v4", "Alarme")
+    expect(faute).to_have_count(1)
+    expect(page.locator('#page [data-key="v-value-t1-v5"]')).to_be_focused()
+    # Le nom corrigé aussitôt, elle garde celui qu'elle vient de prendre ; rendue à son nom d'office, c'est de nouveau l'autre.
+    derniere = lambda: [(v["id"], v["name"]) for v in types_du_projet(srv, "Essai")[0]["values"]][3:]
+    saisit(page, "v-name-t1-v5", "Alerte")
+    assert derniere() == [("v5", "Alerte")]
+    saisit(page, "v-name-t1-v5", "valeur 4")
+    assert derniere() == [("v4", "valeur 4")]
+    saisit(page, "v-name-t1-v4", "Alerte")
+    assert derniere() == [("v5", "Alerte")]
+    open_vi(page, "Main", project="Essai")
+    expect(page.locator('.node[data-id="n1"] .nt-value')).to_have_text("? (v4)")
+
+
+def test_un_nom_refuse_ne_laisse_rien(browser):
+    """« Defaut » et « Défaut » porteraient le même nom dans le code C++ : le serveur refuse le second, et la valeur que l'on
+    nommait garde le sien, le curseur où il était. Une autre, nommée « Défaut » une fois la place libre, retrouve l'identifiant
+    de la disparue ; ce que l'on règle ensuite sur la première ne la touche pas. (Un refus du serveur s'écrit dans la console
+    du navigateur, où « app » n'admet rien : l'essai ouvre sa page lui-même.)"""
+    with Server() as srv:
+        page = browser.new_page(viewport=dict(FENETRE))
+        page.goto(srv.url + "/")
+        page.wait_for_selector(".node")
+        avec_types(srv, page, "Essai", {"Main": ([node("n1", "enum", 80, 60, type="État", value="v3")], [])}, [ETAT])
+        count_requests(page)
+        ouvre_types(page, "Essai")
+        page.locator('#page [data-key="v-delete-t1-v3"]').click()
+        idle(page)
+        saisit(page, "v-name-t1-v2", "Defaut")
+        assert ajoute(page, "t1") == "v4"
+        saisit(page, "v-name-t1-v4", "Défaut")
+        expect(page.locator(".toast").last).to_contain_text("porteraient le même nom dans le code C++")
+        expect(page.locator('#page [data-key="v-name-t1-v4"]')).to_have_value("valeur 3")
+        expect(page.locator('#page [data-key="v-value-t1-v4"]')).to_be_focused()
+        # Refusé encore, avec un clic aussitôt : la valeur monte d'un rang, sous l'identifiant qu'elle garde.
+        d_un_trait(page, ("v-name-t1-v4", "Défaut"), "v-up-t1-v4")
+        assert [v["id"] for v in types_du_projet(srv, "Essai")[0]["values"]] == ["v1", "v4", "v2"]
+        assert ajoute(page, "t1") == "v5"
+        saisit(page, "v-name-t1-v2", "Marche")
+        saisit(page, "v-name-t1-v5", "Défaut")
+        saisit(page, "v-desc-t1-v4", "à nommer")
+        assert [(v["id"], v["name"], v.get("description")) for v in types_du_projet(srv, "Essai")[0]["values"]] == [
+            ("v1", "Arrêt", None), ("v4", "valeur 3", "à nommer"), ("v2", "Marche", None), ("v3", "Défaut", None)]
+        page.close()
 
 
 def test_exemple_trames_dans_l_editeur(app):

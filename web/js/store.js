@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { clone, splitArgs } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
-import { Doc, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacksProvider, setIdConstantsProvider } from './doc.js';
+import { Doc, GivenIds, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacksProvider, setIdConstantsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import { callbacksOf } from './structures.js';
@@ -1160,11 +1160,8 @@ export async function ensureSignalType(project) {
   await changeTypes(project, (types) => {
     const names = new Set(types.map((t) => t.name));
     for (let k = 2; names.has(name); k++) name = `Signal ${k}`;
-    const ids = new Set(types.map((t) => t.id));
-    let id = 't1';
-    for (let k = 1; ids.has(id); k++) id = 't' + k;
     return [...types, {
-      id, kind: 'cluster', name,
+      id: typeIds(project).next(new Set(types.map((t) => t.id))), kind: 'cluster', name,
       description: 'Un signal : ses valeurs, l\'abscisse de la première (t0) et l\'écart entre deux valeurs (dt). Un graphe le trace avec ses abscisses.',
       fields: [{ id: 'f1', name: 'Y', type: 'f64[]' }, { id: 'f2', name: 't0', type: 'f64' }, { id: 'f3', name: 'dt', type: 'f64', default: 1 }],
     }];
@@ -1569,9 +1566,20 @@ export async function removeGlobal(project, id) {
 // relus.
 const typesQueue = new Map();
 
+// Les identifiants qu'ont portés les types d'un projet, ou les champs et les valeurs de l'un d'eux (t), depuis que l'éditeur
+// est ouvert : celui de ce qui est retiré ne se redonne pas, un nœud, une vue, un autre type le nomment peut-être encore.
+export function typeIds(project, t = null) {
+  const given = proj(project).typeIds ||= new Map();
+  const key = t ? t.id : '';
+  if (!given.has(key)) given.set(key, new GivenIds(!t ? 't' : isEnumType(t) ? 'v' : 'f'));
+  return given.get(key);
+}
+
 function queueTypes(project, compute) {
   const run = async () => {
     const before = projectInfo(project)?.types || [];
+    typeIds(project).note(before);
+    for (const t of before) typeIds(project, t).note(t.values || t.fields || []);
     const types = compute(before);
     const renamed = types.some((t) => before.some((o) => o.id === t.id && o.name !== t.name));
     // Une classe retirée (0.41) emporte ses membres : leurs onglets se ferment.
@@ -1637,6 +1645,8 @@ function queueTypes(project, compute) {
 export function changeTypes(project, compute) {
   return queueTypes(project, compute);
 }
+// Attend que ce qu'on a déjà changé aux types d'un projet soit écrit, ou refusé.
+export const typesWritten = (project) => typesQueue.get(project)?.catch(() => {});
 
 // Les types d'un projet, et celui d'un nom donné.
 export const projectTypes = (project) => projectInfo(project)?.types || [];

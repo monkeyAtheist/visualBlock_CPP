@@ -9,6 +9,7 @@
 // active, s'il n'a pas de modification en cours ; sinon l'enregistrement le refuse, et demande.
 
 import { h } from './util.js';
+import { heldIn } from './held.js';
 import { S, on, proj, activePage, reportError, viCalls, projectFiles, fileText, fileEdited, reloadFile, saveFile } from './store.js';
 import { attachEditor } from './editor.js';
 import { askConfirm } from './dialogs.js';
@@ -96,7 +97,7 @@ function build(page) {
     h('div', { class: 'fp-head' }, h('h1', {}, `code/${page.file}`), h('span', { class: 'fp-kind' }, kindText(page.file)), helpButton('fichiers', 'Fichiers C/C++'), reload, store),
     h('div', { class: 'cf multi fp-edit' }, gutter, h('div', { class: 'cf-box' }, pre, input)),
     notes);
-  const view = { root, input, gutter, notes, store, lines: 0, top: 0, left: 0, editor: null };
+  const view = { root, input, gutter, notes, store, lines: 0, top: 0, left: 0, editor: null, refresh: () => refresh(page) };
   const number = () => {
     const n = input.value.split('\n').length;
     if (n === view.lines) return;
@@ -134,6 +135,7 @@ function refresh(page) {
   const view = page.view;
   if (!view) return;
   view.store.disabled = !page.dirty;
+  if (heldIn(view.notes, view.refresh)) return;
   const found = (proj(page.project).analysis?.diagnostics || []).filter((d) => d.file === page.file);
   const info = projectFiles(page.project).find((f) => f.name === page.file);
   const row = (kind, line, text) => h('li', {}, h('button', { class: 'fp-note ' + kind, onclick: () => goto(page, line) }, h('span', { class: 'lib-line' }, `ligne ${line}`), ' ', text));

@@ -5,6 +5,7 @@
 // appellent. Chaque ligne a son menu, au clic droit comme par son bouton « ⋯ ».
 
 import { h, s, clamp, scopeGlyph, symClass } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, proj, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, openTypes, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
@@ -784,7 +785,7 @@ const treeName = (shown) => h('span', { class: 'tree-name' }, shown.name, shown.
 
 export function renderTree() {
   const root = document.getElementById('tree');
-  if (!S.info) return;
+  if (!S.info || heldIn(root, renderTree)) return;
   if (treeOf !== S.info.workspace) {
     treeOf = S.info.workspace;
     restoreTree();
@@ -1203,6 +1204,7 @@ function paletteItem(item, doc) {
 
 export function renderPalette() {
   const root = document.getElementById('palette');
+  if (heldIn(root, renderPalette)) return;
   const doc = activeDoc();
   root.replaceChildren();
   if (!doc) {

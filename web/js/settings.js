@@ -6,6 +6,7 @@
 //   « sur ce poste »       par le navigateur de la fenêtre.
 
 import { h, s } from './util.js';
+import { heldIn } from './held.js';
 import { S, on, saveSettings, reportError, gatesOn, loadState, reveal } from './store.js';
 import { api } from './api.js';
 import { icon } from './icons.js';
@@ -187,6 +188,7 @@ export function showSettings(tab = null) {
 
   // Le contenu est refait à chaque changement : il dit toujours ce qui est retenu. Le clavier reste sur le réglage touché.
   function render() {
+    if (heldIn(panel, render)) return;
     const key = document.activeElement?.closest?.('.settings-window') ? document.activeElement.dataset.key || document.activeElement.dataset.themeChoice : null;
     const top = body.scrollTop;
     nav.replaceChildren(...TABS.map(([id, label]) => h('button', {

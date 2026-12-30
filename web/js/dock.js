@@ -1,6 +1,7 @@
 // dock.js — panneau du bas : console (compilation et exécution), liste d'erreurs, code C++ généré.
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
@@ -78,6 +79,7 @@ let toolsProject = null;   // projet dont le champ des arguments montre la saisi
 
 function renderTools() {
   const tools = document.getElementById('dock-tools');
+  if (heldIn(tools, renderTools)) return;
   tools.replaceChildren();
   if (currentTab === 'console') {
     const project = activeProject();
@@ -291,6 +293,7 @@ const errorCount = (project) => (proj(project).analysis?.diagnostics || []).filt
 // erreurs, elles suivent sous son nom : ce sont elles qui empêchent F5 de compiler.
 function renderErrors() {
   const root = pane('errors');
+  if (heldIn(root, renderErrors)) return;
   const count = document.getElementById('err-count');
   const shown = shownProject();
   const active = activeProject();

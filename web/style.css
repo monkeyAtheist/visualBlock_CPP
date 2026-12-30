@@ -371,6 +371,8 @@ button:disabled { cursor: default; }
 .tb.primary:hover:not(:disabled), .btn.primary:hover:not(:disabled) { background: var(--ink-2); }
 .tb.primary:disabled, .btn.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: var(--on-ink); }
 .tb.primary svg { fill: var(--on-ink); }
+/* La flèche d'« Exécuter » se retrace à chaque vérification : c'est son cadre que la souris tient, pas son tracé. */
+#run-arrow > * { pointer-events: none; }
 .tb.primary.broken svg { fill: var(--hi); }
 .btn.danger, .insp-actions > button.danger { color: var(--err); }
 .btn.primary.danger { background: var(--err); border-color: var(--err); color: var(--on-color); }
@@ -2971,6 +2973,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
   white-space: nowrap;
 }
 .sb-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Ce qu'un bouton montre est remplacé à chaque vérification : c'est lui que la souris tient, pas son icône ni son texte. */
+button.sb-item > * { pointer-events: none; }
 button.sb-item:hover { background: var(--surface); color: var(--ink); }
 .sb-item.ic { flex: none; padding: 0 6px; }
 .sb-item:focus-visible { outline-offset: -2px; }

@@ -28,6 +28,7 @@
 // réglée de chacune de ses barres de menus, ses textes.
 
 import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
+import { heldIn } from './held.js';
 import {
   S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, saveView, closeTabs,
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, typeNatures,
@@ -2004,6 +2005,7 @@ function render(force = false) {
 
 function renderBar() {
   const page = shown;
+  if (!page || heldIn(ui.bar, renderBar)) return;
   const hand = handWritten(page);
   const count = page.sel.size;
   const pane = paneOf(page);
@@ -2085,6 +2087,7 @@ function palRow(spec, sym, name, title, cls = '', badge = null) {
 
 function renderPalette() {
   const page = shown;
+  if (!page || heldIn(ui.side, renderPalette)) return;
   const hand = handWritten(page);
   const vars = variablesOf(page);
   const uses = new Map();
@@ -2178,7 +2181,7 @@ function renderCanvas(force) {
   ui.tag.textContent = page.tabbing ? 'Ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir. Échap pour finir.'
     : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '') + (desktop(page) ? ', de bureau' : '');
   ui.sheet.classList.toggle('tabbing', !!page.tabbing);
-  renderScreens(page);
+  renderScreens();
   // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
   if (screen) ui.top.dataset.ecranMontre = screen;
   else delete ui.top.dataset.ecranMontre;
@@ -2238,7 +2241,9 @@ function dimScreenLinks(page, screens, screen, vars) {
 
 // Les écrans de la vue, au-dessus de la fenêtre : un onglet chacun, dans l'ordre — celui qu'on dessine est marqué —,
 // puis de quoi en ajouter un. Un clic y passe ; le clic droit le renomme, le recopie, le range, le retire.
-function renderScreens(page) {
+function renderScreens() {
+  const page = shown;
+  if (!page || heldIn(ui.screens, renderScreens)) return;
   const screens = screensOf(page.model);
   const current = screenOf(page);
   ui.screens.replaceChildren(

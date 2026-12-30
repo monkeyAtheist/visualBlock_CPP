@@ -3,6 +3,7 @@
 // sert, et les VI qui s'en servent. Chaque modification part aussitôt vers globals.json.
 
 import { h, scopeGlyph } from './util.js';
+import { heldIn } from './held.js';
 import {
   on, proj, projectInfo, activePage, activeDoc, openVi, openView, showFace, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError, typeNatures,
 } from './store.js';
@@ -25,11 +26,12 @@ export function initGlobalsPage(diagramView) {
 
 function schedule() {
   if (pending) return;
-  pending = setTimeout(() => {
+  pending = setTimeout(function draw() {
+    const root = document.getElementById('page');
+    if (heldIn(root, draw)) return;
     pending = 0;
     // La page des macros (0.25) partage cet emplacement : un rendu à vide y suspendrait le champ qui a le focus.
     if (activePage()?.kind !== 'globals') return;
-    const root = document.getElementById('page');
     rebuild(root, render);
     if (focusName) {
       const el = root.querySelector(`[data-key="g-name-${focusName}"]`);

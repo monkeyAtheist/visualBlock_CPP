@@ -627,7 +627,7 @@ clusters ». Sur « Choisir d'où viennent les branches d'un arbre », son choix
 C'est ce qui était construit (décisions 360 et 372) : rien ne change au tableur ni à l'arbre. La table à deux dimensions
 seulement, la feuille de calcul et ses formules, l'arbre tout dessiné ou tout donné par le diagramme ne sont donc pas
 demandés. Il n'a rien écrit avec ces deux choix. L'arbre relu à cette occasion a montré un défaut de l'éditeur, plus
-ancien que le lot, et son voisin : les décisions 385 à 387.
+ancien que le lot, et ses voisins : les décisions 385 à 387, puis 389 et 390.
 
 ## Ses idées et la feuille de route
 
@@ -2427,6 +2427,21 @@ raison. Plus ancien qu'elles, et corrigé de même.
      n'est sauté : une glissière fait toujours un événement par pas. Cela vaut pour la fenêtre d'une face-avant, pour une
      vue web et pour un VI exécuté dans l'éditeur ; la fenêtre de bureau règle dans le programme même, et n'a pas ce
      défaut.
+
+Les types du projet avaient le même défaut que les variables (décision 386), et n'ont pas été corrigés avec elles :
+essayé le même jour, corrigé ensuite, à part.
+
+389. **Un champ, un attribut, une valeur que l'on retire d'un type ne cède pas sa place au suivant.** Un nœud, une
+     constante, le cas d'une condition, une colonne d'un tableur, la valeur initiale d'un autre champ les désignent par
+     un identifiant. Il était redonné au premier que l'on ajoutait : une constante « Marche » valait « Alarme »,
+     « Désassembler » montrait « masse » à la place de « y », et l'erreur qui disait la perte s'effaçait. Une classe
+     supprimée cédait de même ses attributs à la suivante, pour qui en héritait. Ce que l'on ajoute prend maintenant un
+     identifiant qui n'a pas servi.
+390. **Ajouté sous le nom d'un disparu, c'est le même qui revient**, comme une variable (décision 387) : la constante,
+     le cas, le nœud et ses fils le retrouvent. Cela vaut pour ce qu'on vient d'ajouter et que rien n'a encore pu
+     désigner ; un champ déjà là que l'on renomme reste lui-même, quel que soit son nouveau nom. Un type supprimé, puis
+     un autre du même nom : ce n'est pas le même, puisque ses champs ne reviennent pas avec lui. L'éditeur s'en
+     souvient tant qu'il est ouvert ; relancé, il ne peut plus redonner que le dernier identifiant du type.
 
 ## Le principe
 
