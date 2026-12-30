@@ -315,8 +315,9 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.tree-row.project[data-project="DemoCadence"] .tree-name').click()      # replié : la liste reste courte
     page.locator('.tree-row.project[data-project="DemoCadence"]').click(button="right")
     page.wait_for_timeout(300)
+    menu = page.locator(".menu").bounding_box()          # tout le menu, jusqu'à « Supprimer »
     out = os.path.join(ROOT, "docs", "projets.png")
-    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": 520 + HAUT})
+    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": menu["y"] + menu["height"] + 16})
     print("capture écrite :", out)
 
     # Le menu de pose, sur un projet neuf où quelques blocs viennent d'être posés : ils figurent parmi
@@ -1745,6 +1746,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     assert code == 200, res
     page.reload()
     page.wait_for_selector(".tab.active")
+    show(page, "DemoBibliotheque")
     page.locator('.tree-row.project[data-project="DemoBibliotheque"]').click(button="right")
     page.locator(".menu-item", has_text="Options du projet…").click()
     page.locator(".rub-item", has_text="Exécution").click()
