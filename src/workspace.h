@@ -207,6 +207,13 @@ Json userPrefs();
 // ou systeme ; grid : un booléen), et enregistre le tout. Faux, et err : une valeur inconnue, ou le fichier ne s'écrit pas.
 bool saveUserPrefs(const Json& values, std::string& err);
 
+// Ce qui manque à une option, et laquelle : sa clé (« build.debug.includes »), sa place dans sa liste, ce qu'il faut en dire.
+struct OptionNote {
+    std::string key;
+    int index = -1;
+    std::string text;   // « Le dossier d'en-têtes « x » n'existe pas. »
+};
+
 struct PreparedBuild {
     GeneratedProject generated;
     BuildRequest request;
@@ -221,19 +228,27 @@ struct PreparedBuild {
     std::vector<std::string> before;       // les commandes à lancer avant elle, et après, si elle a produit quelque chose
     std::vector<std::string> after;
     fs::path copyTo;                       // le dossier où copier ce qu'elle produit, en entier ; vide : aucun
-    std::vector<std::string> notes;        // ce qui y manque, à dire avant de compiler : « Le dossier « x » n'existe pas. »
+    std::vector<OptionNote> notes;         // ce qui y manque, à dire avant de compiler
     // Ce que ses commandes, ses chemins et sa ligne de commande peuvent nommer : FILAIRE_PROJET (le dossier du projet),
     // FILAIRE_SORTIE (le fichier produit), FILAIRE_BIN (son dossier), FILAIRE_MODE (« debug » ou « release »).
     Variables variables;
 };
 
-// Écrit le code généré dans <projet>/build/gen (en retirant les fichiers périmés) et prépare la
-// compilation. L'analyse doit provenir du même projet.
+// Ce que fera la compilation d'un projet : son code, ses sources, ses options, ce qu'elle produira. Rien n'est écrit.
+// L'analyse doit provenir du même projet.
 //
 // face (0.59) : le nom d'un VI à exécuter seul, depuis sa face-avant. Son programme, build/bin/face_<VI>, partage le dossier
 // de génération et les objets du programme du projet : ses fichiers s'ajoutent aux autres, et rien n'est retiré.
 //
 // ihm (0.61) : faux pour le programme console d'un projet dont le VI principal porte une IHM (voir generateProject).
+bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
+                   const std::string& face = std::string(), bool ihm = true);
+// Ce que ses options en disent à elles seules, sans générer son code : le fichier produit, ce qui manque (notes), de quoi
+// dire ce qu'« Exécuter » lancerait (planRun). Un projet qui a des erreurs le dit aussi.
+void describeOptions(const Project& project, bool debug, PreparedBuild& out);
+
+// La prépare : la même, puis le code généré est écrit dans <projet>/build/gen (en retirant les fichiers périmés), avec ce qui
+// se copie à côté du programme.
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
                   const std::string& face = std::string(), bool ihm = true);
 

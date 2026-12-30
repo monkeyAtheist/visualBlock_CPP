@@ -236,7 +236,7 @@ def test_une_variable_d_environnement(tmp_path, monkeypatch):
     assert code_ == 0 and out.splitlines()[-1] == "42", out
     regle(d, build={"includes": ["%SDK_ABSENT%/include"]})
     code_, out = cli("build", d)
-    assert code_ == 1 and "La variable d'environnement « SDK_ABSENT », que nomment les options du projet, n'existe pas." in out, out
+    assert code_ == 1 and "Attention : La variable d'environnement « SDK_ABSENT » n'existe pas." in out, out
 
 
 def test_deux_fichiers_du_meme_nom(tmp_path):
@@ -248,8 +248,6 @@ def test_deux_fichiers_du_meme_nom(tmp_path):
     vi["diagram"]["nodes"][0]["props"]["text"] = '#include "calculs.h"\n' + vi["diagram"]["nodes"][0]["props"]["text"]
     ecrit(os.path.join(d, "Main.vi.json"), vi)
     code_, out = cli("run", d)
-    if "undefined reference" in out:
-        pytest.skip("les sous-dossiers de code/ ne sont pas encore lus (lot « projets textuels »)")
     assert code_ == 0 and out.splitlines()[-1] == "12", out
 
 
@@ -302,6 +300,72 @@ def test_nettoyer(tmp_path):
         code_, out = cli("clean", d)
         assert code_ == 0 and "0 fichier retiré" in out and not os.path.exists(os.path.join(d, "build")), out
         assert cli("run", d)[1].splitlines()[-1] == "bonjour"
+
+
+# --- ce que la page des options en montre ----------------------------------------------------------------------------------------
+
+def rapport(srv, projet, **demande):
+    st, r = srv.get("/api/project/options?project=" + projet + "".join(f"&{k}={v}" for k, v in demande.items()))
+    assert st == 200, r
+    return r
+
+
+def test_ou_en_est_le_projet(tmp_path):
+    """La page des options demande où en est le projet : le fichier qu'il produit, ce qu'« Exécuter » lancerait, les lignes de
+    commande de chaque mode, celles mêmes que lance une compilation. Demander n'écrit rien."""
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Page", codes={"aide.c": "int aide(void) { return 1; }\n"}, build={"name": "banc", "optimize": "3", "debug": {"defines": ["ESSAI"]}},
+                      run={"args": "--gain 2 \"un deux\""})
+        r = rapport(srv, "Page")
+        bin_ = os.path.join(d, "build", "bin")
+        assert r == {"output": {"path": os.path.join(bin_, "banc"), "name": "banc", "folder": bin_, "exists": False},
+                     "run": {"line": 'build/bin/banc --gain 2 "un deux"', "dir": d}, "notes": []}
+        # Les lignes de commande d'un mode : une de chaque sorte, dans l'ordre de la compilation ; l'édition de liens à la fin.
+        modes = {mode: rapport(srv, "Page", debug=mode, commands=1)["commands"] for mode in (0, 1)}
+        assert not os.path.exists(os.path.join(d, "build")), "demander où en est le projet n'écrit rien"
+        for mode, dit in modes.items():
+            assert dit["dir"] == os.path.join(d, "build") and [x["what"] for x in dit["lines"]] == ["gen/main.cpp", "../code/aide.c", "link"], dit
+            code_, out = cli("build", d, "--rebuild", *(["--debug"] if mode else []))
+            assert code_ == 0, out
+            lancees = [x[2:] for x in out.splitlines() if x.startswith("  ")]
+            for ligne in dit["lines"]:
+                assert ligne["line"] in lancees, (ligne, out)
+        assert "-DESSAI" in modes[1]["lines"][0]["line"] and "-DESSAI" not in modes[0]["lines"][0]["line"] and " -O3 " in modes[0]["lines"][0]["line"]
+        # Compilé : sa taille, son heure.
+        r = rapport(srv, "Page")["output"]
+        fichier = os.stat(os.path.join(bin_, "banc"))
+        assert r["exists"] is True and r["size"] == fichier.st_size and abs(r["time"] - fichier.st_mtime) <= 2, (r, fichier)
+        assert srv.get("/api/project/options?project=Absent")[0] == 404
+
+
+def test_ce_qui_manque_aux_options(tmp_path, monkeypatch):
+    """Chaque chose qui manque se dit de son option et de sa place dans la liste, dans les deux modes à la fois, une seule fois."""
+    monkeypatch.delenv("RIEN", raising=False)
+    with Server() as srv:
+        d = programme(srv.workspace, nom="Page")
+        os.makedirs(os.path.join(d, "vendor", "include"))
+        ecrit(os.path.join(d, "logo.ico"), "ceci n'est pas une image")
+        regle(d, build={"icon": "logo.ico", "includes": ["vendor/include", "vendor/absent"], "copy": "%RIEN%/livraison", "files": ["a.txt"],
+                        "debug": {"libs": ["m", "lib/nulle.a"]}, "release": {"libdirs": ["%RIEN%/lib"], "flags": ["-DX=${RIEN}"]}}, run={"args": "x %RIEN%", "env": {"A": "1", "B": "%RIEN%"}})
+        attendu = {("build.includes", 1): "Le dossier d'en-têtes « vendor/absent » n'existe pas.",
+                   ("build.debug.libs", 1): "La bibliothèque « lib/nulle.a » n'existe pas.",
+                   ("build.release.libdirs", 0): "Le dossier de bibliothèques « %RIEN%/lib » n'existe pas.",
+                   ("build.release.flags", 0): "La variable d'environnement « RIEN » n'existe pas.",
+                   ("build.files", 0): "À copier à côté du programme, mais introuvable : ",
+                   ("build.copy", None): "La variable d'environnement « RIEN » n'existe pas.",
+                   ("run.args", None): "La variable d'environnement « RIEN » n'existe pas.",
+                   ("run.env", 1): "La variable d'environnement « RIEN » n'existe pas.",
+                   ("build.icon", None): "L'icône du projet, « logo.ico », "}
+        for mode in (0, 1):
+            notes = [(n["key"], n.get("index"), n["text"]) for n in rapport(srv, "Page", debug=mode)["notes"]]
+            assert len(set(notes)) == len(notes), notes
+            for (cle, rang), texte in attendu.items():
+                assert any(n[:2] == (cle, rang) and n[2].startswith(texte) for n in notes), (cle, rang, notes)
+            assert {n[:2] for n in notes} == set(attendu), notes
+        # Un dossier de travail absent : rien ne serait lancé, et c'est cette option qui le dit.
+        regle(d, build={}, run={"dir": "absent"})
+        r = rapport(srv, "Page")
+        assert "le dossier de travail n'existe pas" in r["run"]["error"] and [n["key"] for n in r["notes"]] == ["run.dir"], r
 
 
 # --- les étapes ------------------------------------------------------------------------------------------------------------------

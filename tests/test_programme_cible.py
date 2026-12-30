@@ -18,7 +18,7 @@ from harness import Server, ecrit
 from test_bibliotheque import EXEMPLE
 from test_code import code
 from test_core import cli, make_project, node, wire
-from test_options_projet import lu, regle
+from test_options_projet import lu, rapport, regle
 
 # Un programme qui dit ce qu'il a reçu.
 TEMOIN = r'''#include <cstdio>
@@ -86,7 +86,7 @@ def test_ligne_de_commande(tmp_path):
     regle(d, run={"args": "--gain 2 \"un deux\" --titre='trois quatre' %BANC_MODE%${FILAIRE_MODE}", "env": {"BANC_NOM": "été %FILAIRE_MODE%"}})
     rendu, out = cli("run", d)
     assert rendu == 0 and "[--gain][2][un deux][--titre=trois quatre][%BANC_MODE%release] été release, dans P" in out.splitlines(), out
-    assert "La variable d'environnement « BANC_MODE », que nomme la ligne de commande du projet, n'existe pas." in out
+    assert "Attention : La variable d'environnement « BANC_MODE » n'existe pas." in out
     assert fin(cli("run", d, "--", "a b", "c")[1]) == "[a b][c] été release, dans P"
     assert fin(cli("run", d, "--")[1]) == " été release, dans P"
     regle(d, run={"dir": "données", "args": "x"})
@@ -215,3 +215,24 @@ def test_dans_l_editeur(tmp_path, hote):
         os.remove(os.path.join(d, "banc", "hote"))
         fini, entrees, dit = joue()
         assert not fini["ok"] and entrees[-1]["k"] == "err" and "le programme cible est introuvable" in entrees[-1]["t"], dit
+
+
+def test_ce_que_la_page_en_dit(tmp_path, hote):
+    """La page des options montre ce qu'« Exécuter » lancerait, ou pourquoi il ne lancerait rien, sans rien copier ni compiler."""
+    with Server() as srv:
+        d = dll(srv.workspace, hote)
+        demande = lambda: rapport(srv, "DemoBibliotheque")
+        r = demande()
+        assert "ne s'exécute pas seule" in r["run"]["error"] and r["notes"] == [] and r["output"]["name"] == "libDemoBibliotheque.so", r
+        regle(d, run={"program": "banc/absent"})
+        r = demande()
+        assert r["run"]["error"] == f"le programme cible est introuvable : {d}/banc/absent" and [n["key"] for n in r["notes"]] == ["run.program"], r
+        regle(d, run={"program": "banc/hote", "args": "%FILAIRE_SORTIE% -v", "copy": True})
+        r = demande()
+        assert r["run"] == {"line": f"banc/hote {d}/build/bin/libDemoBibliotheque.so -v", "dir": f"{d}/banc"} and r["notes"] == [], r
+        assert os.listdir(os.path.join(d, "banc")) == ["hote"] and not os.path.exists(os.path.join(d, "build"))
+        # Une autre DLL du même nom, à côté du programme cible.
+        assert cli("build", d)[0] == 0
+        ecrit(os.path.join(d, "banc", "libDemoBibliotheque.so"), "une ancienne")
+        regle(d, run={"program": "banc/hote"})
+        assert [(n["key"], n["text"][:40]) for n in demande()["notes"]] == [("run.copy", "Une autre « libDemoBibliotheque.so » est")]

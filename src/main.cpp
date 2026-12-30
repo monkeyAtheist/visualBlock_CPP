@@ -313,8 +313,8 @@ int commandProject(const std::string& command, const Options& opt)
     } else {
         forgetBuild(build);
         std::printf("Compilation avec %s\n", toolchain->name.c_str());
-        for (const std::vector<std::string>* notes : {&std::as_const(build).notes, &plan.notes})
-            for (const std::string& note : *notes) std::printf("Attention : %s\n", note.c_str());
+        for (const OptionNote& note : build.notes) std::printf("Attention : %s\n", note.text.c_str());
+        for (const std::string& note : plan.notes) std::printf("Attention : %s\n", note.c_str());
         std::fflush(stdout);
         // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
         Compilation compilation;
@@ -347,7 +347,7 @@ int commandProject(const std::string& command, const Options& opt)
     RunPlan launch = planRun(build, opt.programArgs);
     for (const std::string& note : launch.notes) std::printf("%s\n", note.c_str());
     std::fflush(stdout);
-    for (const std::string& warning : launch.warnings) std::fprintf(stderr, "Attention : %s\n", warning.c_str());
+    for (const OptionNote& warning : launch.warnings) std::fprintf(stderr, "Attention : %s\n", warning.text.c_str());
     if (!launch.error.empty()) {
         std::fprintf(stderr, "Erreur : %s.\n", launch.error.c_str());
         return 1;

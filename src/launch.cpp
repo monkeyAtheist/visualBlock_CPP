@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
+#include <set>
 #include <system_error>
 
+#include "analysis.h"
 #include "options.h"
 #include "textproject.h"
 #include "util.h"
@@ -149,13 +151,18 @@ bool deliver(const PreparedBuild& build, std::string& said, std::string& err)
     return true;
 }
 
-RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std::string>>& args)
+RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std::string>>& args, bool dry)
 {
     RunPlan plan;
     const ProjectOptions& options = build.options;
     const fs::path bin = build.executable.parent_path();
-    std::vector<std::string> unknown;
-    const auto expand = [&](const std::string& text) { return expandVariables(text, build.variables, &unknown); };
+    // Le texte d'une option, ses variables remplacées ; une variable qui n'existe pas se dit de cette option-là.
+    const auto expand = [&](const std::string& text, const char* key, int index = -1) {
+        std::vector<std::string> unknown;
+        const std::string value = expandVariables(text, build.variables, &unknown);
+        for (const std::string& name : unknown) plan.warnings.push_back({key, index, "La variable d'environnement « " + name + " » n'existe pas."});
+        return value;
+    };
     std::error_code ec;
 
     plan.command.env.push_back({kConsoleVariable, "1"});   // un projet textuel : sa sortie passe par Filaire, et part aussitôt
@@ -166,7 +173,8 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
             plan.error = "une bibliothèque ne s'exécute pas seule, et le projet ne nomme pas de programme cible";
             return plan;
         }
-        const std::string wanted = expand(options.program);
+        plan.errorKey = "run.program";
+        const std::string wanted = expand(options.program, "run.program");
         bool inPath = false;
         const fs::path program = findProgram(build.projectDir, wanted, inPath);
         if (program.empty()) {
@@ -184,7 +192,7 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
         const fs::path beside = program.parent_path() / build.executable.filename();
         if (options.besideProgram && build.request.output == "dll") {
             std::vector<std::string> names;
-            for (const auto& product : products(build)) {
+            for (const auto& product : dry ? std::vector<std::pair<fs::path, std::string>>() : products(build)) {
                 bool copied = false;
                 if (!copyFile(product.first, program.parent_path() / toPath(product.second), copied, plan.error)) return plan;
                 if (copied) names.push_back(product.second);
@@ -192,11 +200,11 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
             if (!names.empty()) plan.notes.push_back("Copié à côté du programme cible : " + join(names, ", "));
         } else if (build.request.output == "dll" && fs::is_regular_file(beside, ec) && !fs::equivalent(beside, build.executable, ec) &&
                    (fs::file_size(beside, ec) != fs::file_size(build.executable, ec) || fs::last_write_time(beside, ec) != fs::last_write_time(build.executable, ec))) {
-            plan.warnings.push_back("Une autre « " + file + " » est à côté du programme cible : c'est elle qu'il chargera. Cochez « Copier la DLL à côté du programme », ou retirez-la.");
+            plan.warnings.push_back({"run.copy", -1, "Une autre « " + file + " » est à côté du programme cible : c'est elle qu'il chargera. Cochez « Copier la DLL à côté du programme », ou retirez-la."});
         }
         const std::string host = machineOf(program), library = machineOf(build.executable);
         if (!host.empty() && !library.empty() && host != library)
-            plan.warnings.push_back("Le programme cible est en " + host + ", et « " + file + " » en " + library + " : il ne pourra pas la charger.");
+            plan.warnings.push_back({"run.program", -1, "Le programme cible est en " + host + ", et « " + file + " » en " + library + " : il ne pourra pas la charger."});
         // FILAIRE_SORTIE : le chemin de la DLL, pour qui la charge par son chemin.
         plan.command.env.insert(plan.command.env.end(), build.variables.begin(), build.variables.end());
     } else {
@@ -206,17 +214,18 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
     if (args) {
         plan.command.args = *args;
     } else {
-        for (const std::string& a : splitArguments(options.args)) plan.command.args.push_back(expand(a));
+        for (const std::string& a : splitArguments(options.args)) plan.command.args.push_back(expand(a, "run.args"));
     }
     if (!options.dir.empty()) {
-        dir = optionPath(build.projectDir, expand(options.dir));
+        dir = optionPath(build.projectDir, expand(options.dir, "run.dir"));
         if (!fs::is_directory(dir, ec)) {
+            plan.errorKey = "run.dir";
             plan.error = "le dossier de travail n'existe pas : " + nativePath(dir);
             return plan;
         }
     }
     plan.command.cwd = nativePath(dir);
-    for (const auto& variable : options.env) plan.command.env.push_back({variable.first, expand(variable.second)});
+    for (std::size_t k = 0; k < options.env.size(); ++k) plan.command.env.push_back({options.env[k].first, expand(options.env[k].second, "run.env", static_cast<int>(k))});
 
     // Là où se cherchent les bibliothèques : le dossier de la DLL pour un programme cible, puis ceux que nomme la liaison.
     std::vector<std::string> folders;
@@ -243,8 +252,93 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
         plan.command.env.push_back({name, plan.command.pathPrepend + (value.empty() ? std::string() : kPathSeparator + value)});
     }
 #endif
-    for (const std::string& name : unknown) plan.warnings.push_back("La variable d'environnement « " + name + " », que nomme la ligne de commande du projet, n'existe pas.");
+    plan.errorKey.clear();
     return plan;
+}
+
+Json optionsReport(const Project& project, bool debug, const Toolchain* toolchain)
+{
+    Json out = Json::object();
+    PreparedBuild build;
+    describeOptions(project, debug, build);
+    std::error_code ec;
+
+    Json product = Json::object();
+    product.set("path", nativePath(build.executable));
+    product.set("name", fromPath(build.executable.filename()));
+    product.set("folder", nativePath(build.executable.parent_path()));
+    const bool exists = fs::is_regular_file(build.executable, ec);
+    product.set("exists", exists);
+    if (exists) {
+        product.set("size", static_cast<double>(fs::file_size(build.executable, ec)));
+        product.set("time", unixTime(fs::last_write_time(build.executable, ec)));
+    }
+    out.set("output", product);
+
+    // Un programme de l'autre mode n'a pas les mêmes options : ce qui manque se cherche dans les deux.
+    std::vector<OptionNote> notes = build.notes;
+    PreparedBuild other;
+    describeOptions(project, !debug, other);
+    notes.insert(notes.end(), other.notes.begin(), other.notes.end());
+
+    const RunPlan plan = planRun(build, std::nullopt, true);
+    notes.insert(notes.end(), plan.warnings.begin(), plan.warnings.end());
+    Json run = Json::object();
+    if (plan.error.empty()) {
+        Command shown = plan.command;
+        const fs::path program = toPath(shown.exe).lexically_relative(project.dir);
+        if (!program.empty() && *program.begin() != "..") shown.exe = nativePath(program);   // « banc\\hote.exe », plutôt que son chemin entier
+        run.set("line", shown.display());
+        run.set("dir", shown.cwd);
+    } else {
+        run.set("error", plan.error);
+        if (!plan.errorKey.empty()) notes.push_back({plan.errorKey, -1, "Rien à exécuter : " + plan.error + "."});
+    }
+    out.set("run", run);
+
+    Json list = Json::array();
+    std::vector<std::string> seen;
+    for (const OptionNote& note : notes) {
+        const std::string id = note.key + "\n" + std::to_string(note.index) + "\n" + note.text;
+        if (std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
+        seen.push_back(id);
+        Json j = Json::object();
+        j.set("key", note.key);
+        if (note.index >= 0) j.set("index", note.index);
+        j.set("text", note.text);
+        list.push(j);
+    }
+    out.set("notes", list);
+    if (!toolchain) return out;
+
+    // Une ligne de chaque sorte : un source en C++, un en C, les ressources, l'édition de liens. Les autres sources ne diffèrent
+    // que par leur nom.
+    Json shown = Json::object();
+    std::string err;
+    if (!describeBuild(project, analyzeProject(project), debug, build, err)) {
+        shown.set("error", err);
+    } else {
+        const CompilePlan steps = compilePlan(*toolchain, build.request);
+        Json lines = Json::array();
+        const auto line = [&lines](const std::string& what, const Command& command) {
+            Json j = Json::object();
+            j.set("what", what);
+            j.set("line", command.display());
+            lines.push(j);
+        };
+        shown.set("dir", nativePath(build.request.buildDir));
+        std::set<std::string> kinds;
+        for (const CompileStep& step : steps.objects) {
+            const std::string extension = fromPath(toPath(step.source).extension());
+            const std::string kind = extension == ".c" ? "c" : extension == ".rc" ? "rc" : "cpp";
+            if (!step.shared && kinds.insert(kind).second) line(step.source, step.command);
+        }
+        if (steps.error.empty()) line(steps.whole() ? "" : "link", steps.link);
+        else shown.set("error", steps.error);
+        shown.set("lines", lines);
+    }
+    out.set("commands", shown);
+    return out;
 }
 
 std::string explainExit(int code)

@@ -1,5 +1,6 @@
 #include "util.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -245,6 +246,15 @@ std::vector<UserFolder> userFolders()
         }
     }
     return out;
+}
+
+double unixTime(fs::file_time_type time)
+{
+    // Le C++17 n'a pas de conversion entre l'horloge des fichiers et celle du système : leur écart, pris une fois.
+    static const auto skew = std::chrono::system_clock::now().time_since_epoch() -
+                             std::chrono::duration_cast<std::chrono::system_clock::duration>(fs::file_time_type::clock::now().time_since_epoch());
+    const auto sys = std::chrono::duration_cast<std::chrono::system_clock::duration>(time.time_since_epoch()) + skew;
+    return static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(sys).count());
 }
 
 bool isHiddenEntry(const fs::path& p)

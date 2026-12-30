@@ -2664,6 +2664,17 @@ std::string faceRunDir(const PreparedBuild& build)
 
 namespace {
 
+// L'icône que nomme le projet, telle que Windows la lit ; faux, et pourquoi, si elle manque ou n'en est pas une.
+bool readIcon(const Project& project, std::string& data, std::string& err)
+{
+    const fs::path file = optionPath(project.dir, expandVariables(project.options.icon, {}));
+    std::string why;
+    if (!readFile(file, data)) err = "L'icône du projet est introuvable : " + nativePath(file);
+    else if (!toIcon(data, why)) err = "L'icône du projet, « " + project.options.icon + " », " + why + ".";
+    else return true;
+    return false;
+}
+
 // Les ressources de Windows que le projet demande (son icône, sa version), parmi les fichiers générés. Elles s'écrivent sur
 // tous les systèmes : le code généré ne dépend pas de celui où l'on compile.
 bool addResources(const Project& project, GeneratedProject& generated, std::string& err)
@@ -2672,16 +2683,8 @@ bool addResources(const Project& project, GeneratedProject& generated, std::stri
     if (generated.output == "lib" || !hasResources(options)) return true;
     std::string icon;
     if (!options.icon.empty()) {
-        const fs::path file = optionPath(project.dir, expandVariables(options.icon, {}));
-        std::string data, why;
-        if (!readFile(file, data)) {
-            err = "L'icône du projet est introuvable : " + nativePath(file);
-            return false;
-        }
-        if (!toIcon(data, why)) {
-            err = "L'icône du projet, « " + options.icon + " », " + why + ".";
-            return false;
-        }
+        std::string data;
+        if (!readIcon(project, data, err)) return false;
         icon = "icone.ico";
         generated.files.push_back({icon, data});
     }
@@ -2741,41 +2744,65 @@ void applyOptions(const Project& project, bool whole, PreparedBuild& out)
         out.options.args.clear();
     }
     out.executable = builtExecutable(request);
+    if (request.output != "exe" && !project.text) {
+        // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle. Il garde le nom du projet, comme les
+        // fonctions qu'il déclare, quel que soit celui que les options donnent au fichier produit. Un projet textuel a les siens.
+        out.header = out.executable.parent_path() / toPath(projectIdent(project) + ".h");
+    }
     out.variables = {{"FILAIRE_PROJET", nativePath(project.dir)},
                      {"FILAIRE_SORTIE", nativePath(out.executable)},
                      {"FILAIRE_BIN", nativePath(out.executable.parent_path())},
                      {"FILAIRE_MODE", request.debug ? "debug" : "release"}};
-    std::vector<std::string> unknown;   // les variables d'environnement qui n'existent pas
-    const auto expand = [&](const std::string& text) { return expandVariables(text, out.variables, &unknown); };
+    // Le texte d'une option, ses variables remplacées ; une variable qui n'existe pas se dit de cette option-là.
+    OptionNote at;
+    const auto note = [&](const std::string& text) { out.notes.push_back({at.key, at.index, text}); };
+    const auto expand = [&](const std::string& text) {
+        std::vector<std::string> unknown;
+        const std::string value = expandVariables(text, out.variables, &unknown);
+        for (const std::string& name : unknown) note("La variable d'environnement « " + name + " » n'existe pas.");
+        return value;
+    };
     std::error_code ec;
 
     request.cstandard = options.cstandard;
     request.options = options.forMode(request.debug);
     CompileOptions& own = request.options;
-    for (std::string& dir : own.includes) {
-        const std::string text = expand(dir);
-        if (!fs::is_directory(optionPath(project.dir, text), ec)) out.notes.push_back("Le dossier d'en-têtes « " + text + " » n'existe pas.");
-        dir = buildPath(text);
-        request.includeDirs.push_back(dir);
-    }
-    for (std::string& dir : own.libdirs) {
-        const std::string text = expand(dir);
-        if (!fs::is_directory(optionPath(project.dir, text), ec)) out.notes.push_back("Le dossier de bibliothèques « " + text + " » n'existe pas.");
-        dir = buildPath(text);
-    }
-    for (std::string& lib : own.libs) {
-        const std::string text = expand(lib);
-        if (text.find_first_of("/\\") == std::string::npos) continue;   // un nom : l'éditeur de liens la cherche
-        if (!fs::is_regular_file(optionPath(project.dir, text), ec)) out.notes.push_back("La bibliothèque « " + text + " » n'existe pas.");
-        lib = buildPath(text);
-    }
-    for (std::vector<std::string>* list : {&own.flags, &own.cflags, &own.cxxflags, &own.ldflags})
-        for (std::string& line : *list) line = expand(line);
-    for (const std::string& file : options.files) {
+    // Une liste de ce mode : celle que le projet dit pour les deux, puis la sienne.
+    const auto each = [&](const char* name, std::vector<std::string> CompileOptions::*list, const auto& change) {
+        const std::size_t common = (options.both.*list).size();
+        for (std::size_t k = 0; k < (own.*list).size(); ++k) {
+            at.key = k < common ? "build." + std::string(name) : std::string(request.debug ? "build.debug." : "build.release.") + name;
+            at.index = static_cast<int>(k < common ? k : k - common);
+            std::string& entry = (own.*list)[k];
+            entry = change(expand(entry));
+        }
+    };
+    each("includes", &CompileOptions::includes, [&](const std::string& text) {
+        if (!fs::is_directory(optionPath(project.dir, text), ec)) note("Le dossier d'en-têtes « " + text + " » n'existe pas.");
+        request.includeDirs.push_back(buildPath(text));
+        return buildPath(text);
+    });
+    each("libdirs", &CompileOptions::libdirs, [&](const std::string& text) {
+        if (!fs::is_directory(optionPath(project.dir, text), ec)) note("Le dossier de bibliothèques « " + text + " » n'existe pas.");
+        return buildPath(text);
+    });
+    each("libs", &CompileOptions::libs, [&](const std::string& text) {
+        if (text.find_first_of("/\\") == std::string::npos) return text;   // un nom : l'éditeur de liens la cherche
+        if (!fs::is_regular_file(optionPath(project.dir, text), ec)) note("La bibliothèque « " + text + " » n'existe pas.");
+        return buildPath(text);
+    });
+    const auto same = [](const std::string& text) { return text; };
+    each("flags", &CompileOptions::flags, same);
+    each("cflags", &CompileOptions::cflags, same);
+    each("cxxflags", &CompileOptions::cxxflags, same);
+    each("ldflags", &CompileOptions::ldflags, same);
+    at.key = "build.files";
+    for (at.index = 0; at.index < static_cast<int>(options.files.size()); ++at.index) {
         std::string missing;
-        addCopies(optionPath(project.dir, expand(file)), out.generated.copies, missing);
-        if (!missing.empty()) out.notes.push_back("À copier à côté du programme, mais introuvable : " + missing);
+        addCopies(optionPath(project.dir, expand(options.files[static_cast<std::size_t>(at.index)])), out.generated.copies, missing);
+        if (!missing.empty()) note("À copier à côté du programme, mais introuvable : " + missing);
     }
+    at.index = -1;
     out.before = options.before;
     if (whole) {
         if (options.window) request.windowed = *options.window && !request.gui;
@@ -2784,15 +2811,15 @@ void applyOptions(const Project& project, bool whole, PreparedBuild& out)
             request.resources = "gen/ressources.rc";
             if (!options.icon.empty()) request.resourceFiles = {"gen/icone.ico"};
         }
+        at.key = "build.copy";
         if (!options.copy.empty()) out.copyTo = optionPath(project.dir, expand(options.copy));
         out.after = options.after;
     }
-    for (const std::string& name : unknown) out.notes.push_back("La variable d'environnement « " + name + " », que nomment les options du projet, n'existe pas.");
 }
 
 }  // namespace
 
-bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
+bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     out = PreparedBuild();
     if (project.text ? !generateTextProject(project, out.generated, err) : !generateProject(project, analysis, out.generated, err, face, ihm)) return false;
@@ -2800,39 +2827,7 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     if (!face.empty()) out.stamp = out.generated.exeName + ".json";
     else if (out.generated.output != "exe") out.stamp = "compilation_" + out.generated.output + ".json";   // chaque sortie a la sienne
 
-    const fs::path buildDir = project.dir / "build";
-    const fs::path genDir = buildDir / "gen";
-    std::error_code ec;
-    fs::create_directories(genDir, ec);
-    fs::create_directories(buildDir / "bin", ec);
-    fs::create_directories(buildDir / "obj", ec);
-    if (!fs::is_directory(genDir, ec)) {
-        err = "Impossible de créer le dossier de génération : " + nativePath(genDir);
-        return false;
-    }
-
-    // Retire les fichiers d'une génération précédente qui ne sont plus produits (VI supprimé ou renommé). Le programme d'un VI
-    // exécuté seul (0.59) partage ce dossier : il n'y retire rien, et le programme du projet y laisse ce qui est à lui.
-    std::set<std::string> wanted;
-    for (const GeneratedFile& f : out.generated.files) wanted.insert(f.name);
-    std::vector<fs::path> stale;
-    for (const auto& entry : fs::directory_iterator(genDir, ec)) {
-        const std::string name = fromPath(entry.path().filename());
-        const bool faces = startsWith(name, "face_") || startsWith(name, "fl_panel") || startsWith(name, "panel_transport.") ||
-                           startsWith(name, "ihm_transport.") || startsWith(name, "fl_dialog.");
-        if (face.empty() && !faces && entry.is_regular_file(ec) && !wanted.count(name)) stale.push_back(entry.path());
-    }
-    for (const fs::path& p : stale) fs::remove(p, ec);
-
-    // N'écrit que ce qui a changé : les dates des fichiers restent utiles aux outils externes.
-    for (const GeneratedFile& f : out.generated.files) {
-        const fs::path path = genDir / toPath(f.name);
-        std::string current;
-        if (readFile(path, current) && current == f.content) continue;
-        if (!writeFile(path, f.content, &err)) return false;
-    }
-
-    out.request.buildDir = buildDir;
+    out.request.buildDir = project.dir / "build";
     out.request.exeName = out.generated.exeName;
     out.request.output = out.generated.output;
     out.request.debug = debug;
@@ -2877,16 +2872,63 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const CodeFile& f : project.codeFiles)
         if (f.compiled() && !project.isExcluded(f.name)) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     applyOptions(project, face.empty(), out);
+    return true;
+}
+
+void describeOptions(const Project& project, bool debug, PreparedBuild& out)
+{
+    out = PreparedBuild();
+    out.generated.output = out.request.output = project.type;
+    out.generated.exeName = out.request.exeName = executableName(project);
+    out.request.buildDir = project.dir / "build";
+    out.request.debug = debug;
+    out.request.standard = project.standard;
+    applyOptions(project, true, out);
+    std::string icon, why;
+    if (project.type != "lib" && !project.options.icon.empty() && !readIcon(project, icon, why)) out.notes.push_back({"build.icon", -1, why});
+}
+
+bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
+{
+    if (!describeBuild(project, analysis, debug, out, err, face, ihm)) return false;
+    const fs::path& buildDir = out.request.buildDir;
+    const fs::path genDir = buildDir / "gen";
+    std::error_code ec;
+    fs::create_directories(genDir, ec);
+    fs::create_directories(buildDir / "bin", ec);
+    fs::create_directories(buildDir / "obj", ec);
+    if (!fs::is_directory(genDir, ec)) {
+        err = "Impossible de créer le dossier de génération : " + nativePath(genDir);
+        return false;
+    }
+
+    // Retire les fichiers d'une génération précédente qui ne sont plus produits (VI supprimé ou renommé). Le programme d'un VI
+    // exécuté seul (0.59) partage ce dossier : il n'y retire rien, et le programme du projet y laisse ce qui est à lui.
+    std::set<std::string> wanted;
+    for (const GeneratedFile& f : out.generated.files) wanted.insert(f.name);
+    std::vector<fs::path> stale;
+    for (const auto& entry : fs::directory_iterator(genDir, ec)) {
+        const std::string name = fromPath(entry.path().filename());
+        const bool faces = startsWith(name, "face_") || startsWith(name, "fl_panel") || startsWith(name, "panel_transport.") ||
+                           startsWith(name, "ihm_transport.") || startsWith(name, "fl_dialog.");
+        if (face.empty() && !faces && entry.is_regular_file(ec) && !wanted.count(name)) stale.push_back(entry.path());
+    }
+    for (const fs::path& p : stale) fs::remove(p, ec);
+
+    // N'écrit que ce qui a changé : les dates des fichiers restent utiles aux outils externes.
+    for (const GeneratedFile& f : out.generated.files) {
+        const fs::path path = genDir / toPath(f.name);
+        std::string current;
+        if (readFile(path, current) && current == f.content) continue;
+        if (!writeFile(path, f.content, &err)) return false;
+    }
     // Les licences de Dear ImGui et de SDL3, à côté du programme qui les contient : c'est avec lui qu'elles se donnent.
     if (std::string notice; !out.generated.desktop.empty() && desktopNotice(out.request.desktop, notice)) {
         const fs::path file = out.executable.parent_path() / toPath(out.generated.exeName + kDesktopNotice);
         std::string current;
         if (!(readFile(file, current) && current == notice) && !writeFile(file, notice, &err)) return false;
     }
-    if (out.generated.output != "exe" && !project.text) {
-        // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle. Il garde le nom du projet, comme les
-        // fonctions qu'il déclare, quel que soit celui que les options donnent au fichier produit. Un projet textuel a les siens.
-        out.header = out.executable.parent_path() / toPath(projectIdent(project) + ".h");
+    if (!out.header.empty()) {
         for (const GeneratedFile& f : out.generated.files) {
             if (f.name != libraryFile(project) + ".h") continue;
             std::string current;

@@ -464,8 +464,8 @@ private:
         if (!fresh) {
             forgetBuild(build);
             add("info", "Compilation avec " + toolchain.name + "…");
-            for (const std::vector<std::string>* notes : {&std::as_const(build).notes, &plan.notes})
-                for (const std::string& note : *notes) add("warn", note);
+            for (const OptionNote& note : build.notes) add("warn", note.text);
+            for (const std::string& note : plan.notes) add("warn", note);
             // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
             const CompileResult result = compiling([&](Compilation& compilation, const CompileSink& sink) { return compilation.run(toolchain, build, plan, order.force, sink); });
             said = result.output;
@@ -535,7 +535,7 @@ private:
             return;
         }
         for (const std::string& note : launch.notes) add("info", note);
-        for (const std::string& warning : launch.warnings) add("warn", warning);
+        for (const OptionNote& warning : launch.warnings) add("warn", warning.text);
         if (!launch.error.empty()) {
             add("err", "Erreur : " + launch.error + ".");
             finish(false, -1);
@@ -959,15 +959,10 @@ private:
             double size;      // octets, pour un fichier
             double mtime;     // secondes depuis 1970 ; 0 si le système ne la donne pas
         };
-        // C++17 n'a pas de conversion entre l'horloge des fichiers et celle du système : leur écart, pris une fois.
-        const auto skew = std::chrono::system_clock::now().time_since_epoch()
-            - std::chrono::duration_cast<std::chrono::system_clock::duration>(fs::file_time_type::clock::now().time_since_epoch());
-        const auto stamp = [&skew](const fs::directory_entry& e) {
+        const auto stamp = [](const fs::directory_entry& e) {
             std::error_code e3;
             const fs::file_time_type t = e.last_write_time(e3);
-            if (e3) return 0.0;
-            const auto sys = std::chrono::duration_cast<std::chrono::system_clock::duration>(t.time_since_epoch()) + skew;
-            return static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(sys).count());
+            return e3 ? 0.0 : unixTime(t);
         };
         std::vector<Found> found;
         bool truncated = false;
@@ -1614,6 +1609,13 @@ private:
         } else if (post && path == "/api/project/options") {
             // Une ou plusieurs options du projet (options.h) : { "build.debug.optimize": "g", "run.args": null }.
             if (!ws_.setOptions(body["project"].asString(), body["set"], err)) fail(400, err);
+        } else if (get && path == "/api/project/options") {
+            // Où en est le projet, pour la page de ses options : ce qu'il produit, ce qu'« Exécuter » lancerait, ce qui manque à
+            // ses options et, si on les demande (« commands »), les lignes de commande d'un mode.
+            Project p;
+            if (!ws_.load(req.param("project"), p, err)) fail(404, err);
+            const bool debug = req.param("debug").empty() ? ws_.settings()["debug"].asBool(false) : req.param("debug") == "1";
+            out = optionsReport(p, debug, req.param("commands") == "1" ? &pickToolchain(std::string()) : nullptr);
         } else if (post && path == "/api/project/clean") {
             if (job_.running()) fail(409, "Une compilation ou une exécution est en cours : arrêtez-la d'abord.");
             Project p;
