@@ -77,8 +77,9 @@ def banc(root, nom="Banc"):
     return projet(root, {"Main": principal(), "Doubler": doubler()}, types=[MESURE], nom=nom)
 
 
-def sans_fin(root, nom="SansFin"):
-    """Deux tâches qui tournent jusqu'à ce qu'on arrête le programme : l'une compte vite, l'autre lentement."""
+def sans_fin(root, nom="SansFin", lent=20):
+    """Deux tâches qui tournent jusqu'à ce qu'on arrête le programme : l'une compte vite, l'autre lentement, un tour toutes
+    les « lent » millisecondes."""
     def compte(nid, ms):
         return struct(nid, "while", 40, 30, 280, 120, frames=[([
             node(nid + "a", "num.inc", 80, 30), const(nid + "b", "i32", ms, 40, 80), node(nid + "c", "time.wait", 160, 70),
@@ -89,7 +90,7 @@ def sans_fin(root, nom="SansFin"):
 
     def tache(nid, y, ms):
         return struct(nid, "task", 100, y, 360, 190, frames=[frame([compte(nid + "w", ms)])])
-    return projet(root, {"Main": ([tache("n1", 40, 5), tache("n2", 280, 20)], [], [])}, nom=nom)
+    return projet(root, {"Main": ([tache("n1", 40, 5), tache("n2", 280, lent)], [], [])}, nom=nom)
 
 
 def en_panne(root, nom="Panne"):

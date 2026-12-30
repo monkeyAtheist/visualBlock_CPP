@@ -282,23 +282,26 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
 # --- ce que deviennent les repères ----------------------------------------------------------------------------------------------
 
 def test_les_reperes_suivent_le_vi(app):  # noqa: F811
-    """Un bloc supprimé emporte son point d'arrêt quand le VI s'enregistre ; jusque-là, annuler le rend. Ce qui reste se
-    retrouve à la prochaine ouverture, avec son nom, même VI fermé."""
+    """Un bloc supprimé emporte son point d'arrêt et la sonde de son fil quand le VI s'enregistre ; jusque-là, annuler les rend.
+    Ce qui reste se retrouve à la prochaine ouverture, avec son nom, même VI fermé."""
     srv, page = app
     ouvre(srv, page)
     menu_du_bloc(page, "n4", "Poser un point d'arrêt")
     menu_du_fil(page, "w14", "Poser une sonde")
+    menu_du_fil(page, "w13", "Poser une sonde")
     menu_du_bloc(page, "n9", "Poser un point d'arrêt")
     page.locator('.dock-tabs [data-tab="debug"]').click()
-    assert liste(page, "break") == [["Additionner"], ["Condition"]]
+    assert liste(page, "break") == [["Additionner"], ["Condition"]] and len(liste(page, "probe")) == 2
     page.mouse.click(*sur_le_bloc(page, "n4"))
     page.keyboard.press("Delete")
     expect(page.locator('.node[data-id="n4"]')).to_have_count(0)
     assert points(page) == ["on-node"] and liste(page, "break") == [["Additionner"], ["Condition"]]
     page.keyboard.press("Control+z")
     expect(page.locator(".dbg-break")).to_have_count(2)
+    expect(page.locator(".dbg-probe")).to_have_count(2)
     page.keyboard.press("Control+y")
     expect(page.locator(".dbg-break")).to_have_count(1)
+    expect(page.locator(".dbg-probe")).to_have_count(1)
     save(page)
     expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(1)
     assert liste(page, "break") == [["Condition"]]
@@ -314,6 +317,42 @@ def test_les_reperes_suivent_le_vi(app):  # noqa: F811
     page.locator("#pane-debug .dbg-row.break .dbg-go").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
     expect(page.locator('.node.selected[data-id="n9"]')).to_have_count(1)
+    # Un VI enregistré ne touche pas aux repères des autres : ce fil de « Doubler » n'a pas son pareil dans « Main ».
+    open_vi(page, "Doubler", "Banc")
+    menu_du_fil(page, "w3", "Poser un point d'arrêt")
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(2)
+    open_vi(page, "Main", "Banc")
+    page.mouse.click(*sur_le_bloc(page, "n9"))
+    page.keyboard.press("Delete")
+    save(page)
+    expect(page.locator("#pane-debug .dbg-row.break")).to_have_count(1)
+    assert liste(page, "break")[0][1] == "Doubler"
+    # Un VI renommé garde les siens.
+    page.locator('.tree-row.vi[data-project="Banc"]', has_text="Doubler").click(button="right")
+    page.locator(".menu-item", has_text="Renommer").click()
+    page.locator(".dialog input").fill("Deux fois")
+    page.locator(".dialog button[type=submit]").click()
+    expect(page.locator("#pane-debug .dbg-row.break small")).to_have_text("Deux fois")
+
+
+def test_une_relecture_en_retard(app):  # noqa: F811
+    """Les repères se relisent quand l'état du workspace change. Posé pendant que la réponse tarde, un point d'arrêt reste : elle
+    ne le connaît pas."""
+    srv, page = app
+    ouvre(srv, page)
+    menu_du_bloc(page, "n4", "Poser un point d'arrêt")
+    expect(page.locator("#chk-debug")).to_be_checked()
+    tenus, retient = [], [True]
+    page.route("**/api/debug/marks?*", lambda r: tenus.append(r) if retient[0] else r.continue_())
+    page.locator("#chk-debug").uncheck()                 # un réglage changé : l'état du workspace l'est aussi
+    page.wait_for_timeout(200)
+    [tenu] = [r for r in tenus if "project=Banc" in r.request.url]
+    menu_du_bloc(page, "n9", "Poser un point d'arrêt")
+    expect(page.locator(".dbg-break.on-node")).to_have_count(2)
+    retient[0] = False
+    tenu.fulfill(json={"breaks": [{"vi": "Main", "node": "n4"}], "probes": []})
+    page.wait_for_timeout(200)
+    assert points(page) == ["on-node"] * 2
 
 
 def test_un_cadre_cache(app):  # noqa: F811
@@ -382,6 +421,22 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     expect(survole(page, "wn1w1").locator(".dbg-value")).to_have_text(re.compile(r"^\d+$"))       # la dernière valeur reste
 
 
+def test_une_tache_finit_son_bloc(app):  # noqa: F811
+    """À l'arrêt, une autre tâche est encore dans son bloc, comme le principal, qui les attend toutes les deux : l'onglet le
+    dit. Elle le finit et attend à son tour, sans que l'éditeur ramène à l'arrêt celui qui regarde déjà un autre VI."""
+    srv, page = app
+    ouvre(srv, page, lambda racine: sans_fin(racine, lent=4000))
+    menu_du_bloc(page, "n1wa", "Poser un point d'arrêt")
+    arrete(page, "F5")
+    expect(page.locator("#pane-debug .dbg-thread small")).to_have_text(["dans un bloc"] * 2)
+    open_vi(page, "Moyenne", "Demo")
+    expect(page.locator("#pane-debug .dbg-thread small")).to_have_count(1)
+    page.wait_for_timeout(200)
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Moyenne")
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
 def test_la_valeur_en_direct(app):  # noqa: F811
     """Le programme tourne : la bulle et la sonde suivent la valeur du fil, sans l'arrêter."""
     srv, page = app
@@ -426,6 +481,8 @@ def test_compile_sans_debogage(app):  # noqa: F811
     menu_du_bloc(page, "n1wa", "Poser un point d'arrêt")
     expect(page.locator("#toasts")).to_contain_text("dès la prochaine exécution")
     expect(page.locator("#chk-debug")).to_be_checked()
+    menu_du_bloc(page, "n1wc", "Poser un point d'arrêt")            # la case est cochée, le programme en cours n'en sait rien
+    expect(page.locator("#toasts")).to_contain_text("Le programme en cours a été compilé sans « Débogage »")
     expect(page.locator(LIBELLE)).to_have_text("Exécution…")
     page.locator("#btn-stop").click()
     fini(page)

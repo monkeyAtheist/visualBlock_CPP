@@ -636,7 +636,6 @@ struct Session {
         std::istringstream lines(text);
         std::string line;
         while (std::getline(lines, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
             const std::vector<std::string> f = fieldsOf(line);
             if (f.size() < 3) continue;
             Marks& m = marks[f[1]];

@@ -15,6 +15,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 
@@ -243,7 +244,7 @@ def test_poser_pendant_la_pause(lance):
 
 
 def test_pause(lance):
-    """« Pause » arrête au premier bloc venu ; on y renonce tant qu'aucun ne l'a atteinte."""
+    """« Pause » arrête au premier bloc venu, et rien n'avance tant qu'elle dure."""
     p = lance("boucle", 2000)
     p.etat("")
     assert p.fais("pause") == {"ok": True}
@@ -255,6 +256,19 @@ def test_pause(lance):
     assert p.fais("pause") == {"ok": True}, "déjà en pause : rien à faire"
     p.fais("continue")
     p.attend("running")
+
+
+def test_renoncer_a_une_pause(lance):
+    """« Continuer » avant qu'un bloc ait atteint la pause demandée : elle n'a plus lieu. Un second « Continuer », parti avant que
+    l'éditeur sache que le programme est reparti, ne fait rien."""
+    p = lance("boucle", 3000)
+    p.etat("")
+    for _ in range(20):
+        p.fais("pause")
+        assert p.fais("continue") == {"ok": True}      # atteinte ou non entre les deux
+        assert p.fais("continue") == {"ok": True}
+    time.sleep(0.05)
+    assert p.etat("")["state"] == "running"
 
 
 def test_pause_au_depart(lance):
@@ -296,6 +310,32 @@ def test_entrer_et_sortir(lance):
     assert p.valeur("Séquence", "n3:i")["got"]["v"] == 1
     assert p.pas("out") == [("Séquence", "n6")]
     assert p.valeur("Séquence", "n3.total")["got"]["v"] == 5
+    p.fais("continue")
+    assert p.fin()[0] == 0
+
+
+def test_des_structures_imbriquees(lance):
+    """Une boucle dans une boucle : sortie de la seconde, la première en est toujours au même tour, et ce qui y passe alors est
+    de ce tour. Une condition : « Bloc suivant » passe son cadre, « Entrer » y va, « Sortir » en sort."""
+    p = lance("imbriquees", marques=[("B", "Imbriquées", "n4")])
+    for i in range(2):
+        st = p.attend()
+        assert p.ou(st) == [("Imbriquées", "n4")]
+        tours = st["threads"][0]["calls"][0]["turns"]
+        assert set(tours) == {"", "n1"}                                            # la seconde boucle a fini
+        assert p.valeur("Imbriquées", "n2.total")["got"]["turn"] == p.valeur("Imbriquées", "n1:i")["got"]["turn"] == tours["n1"]
+        assert p.valeur("Imbriquées", "n2:i")["got"]["turn"] > tours["n1"]
+        if i == 0:
+            p.fais("continue")
+    p.marque([])
+    assert p.pas("over") == [("Imbriquées", "n5")]
+    assert p.pas("over") == [("Imbriquées", "n7")] and p.dit() == ["bloc n6"]
+    p.fais("continue")
+    assert p.fin()[0] == 0
+    p = lance("imbriquees", marques=[("B", "Imbriquées", "n5")])
+    p.attend()
+    assert p.pas("into") == [("Imbriquées", "n6")]
+    assert p.pas("out") == [("Imbriquées", "n7")]
     p.fais("continue")
     assert p.fin()[0] == 0
 
@@ -351,6 +391,9 @@ def test_la_recursion(lance):
     code, fin = p.fin()
     assert code == 0 and p.dit() == ["120", "fini"]
     assert fin["vis"]["Factorielle"]["n2.out"] == {"n": 4, "turn": fin["vis"]["Factorielle"]["n2.out"]["turn"], "v": 120}
+    # Deux cents appels l'un dans l'autre : les valeurs de tous ne sont pas gardées, le compte des passages l'est.
+    fin = lance("factorielle", 200).fin()[1]
+    assert [fin["vis"]["Factorielle"][fil]["n"] for fil in ("n1.out", "n2.out")] == [200, 199]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -392,6 +435,8 @@ def test_chaque_sorte_de_valeur(lance):
     assert lu["image"] == {"w": 640, "h": 480}
     assert lu["son"] == {"n": 44100, "fe": 22050, "voies": 2}
     assert lu["file"] == {"~r": "File « mesures » (3)"}
+    long = p.valeur("Valeurs", "nom long")["got"]["v"]["~r"]
+    assert re.fullmatch("File « aé+", long) and 150 <= len(long) <= 250, "coupé entre deux caractères aussi"
     assert lu["inconnu"] == {"~r": "…"}
     assert lu["vide"] == []
     assert lu["lignes"] == [[1, 2], [], [3]]
@@ -402,7 +447,7 @@ def test_chaque_sorte_de_valeur(lance):
 
 def test_une_sonde(lance):
     """Une sonde suit le programme qui tourne : l'état revient dès que sa valeur a changé, pas à chaque passage."""
-    p = lance("boucle", 1500, marques=[("P", "Boucle", "n2.out"), ("P", "Boucle", "n3.out"), ("P", "Ailleurs", "n1.out")])
+    p = lance("boucle", 1500, marques=[("P", "Boucle", "n2.out"), ("P", "Boucle", "n3.out"), ("P", "Ailleurs", "n1.out"), ("P", "Boucle", "n2.out")])
     st = p.etat("")
     assert [(s["vi"], s["wire"]) for s in st["probes"]] == [("Boucle", "n2.out"), ("Boucle", "n3.out"), ("Ailleurs", "n1.out")]
     assert "got" not in st["probes"][2], "ce VI n'a pas ce fil, ou n'a pas tourné"
@@ -423,6 +468,20 @@ def test_une_sonde_garde_plus(lance):
     st = p.attend()
     assert st["probes"][0]["got"]["v"] == {"~n": 1000000, "~": list(range(1000))}
     assert p.valeur("Valeurs", "million")["got"]["v"]["~"] == list(range(1000))
+
+
+def test_un_vi_generique(lance):
+    """Un VI générique a une fonction par type, sous un seul nom : un point d'arrêt vaut pour toutes, et la valeur d'un fil est
+    celle du dernier appel, quel que soit son type ; après la fin aussi."""
+    p = lance("generique", marques=[("B", "Double", "n1"), ("B", "Générique", "n3")])
+    assert p.ou() == [("Générique", "n1"), ("Double", "n1")]
+    p.fais("continue")
+    assert p.ou() == [("Générique", "n2"), ("Double", "n1")]
+    p.fais("continue")
+    assert p.ou() == [("Générique", "n3")]
+    assert p.valeur("Double", "n1.out")["got"]["v"] == "abab"
+    p.fais("continue")
+    assert p.fin()[1]["vis"]["Double"]["n1.out"]["v"] == "abab"
 
 
 def test_apres_la_fin(lance):
@@ -495,12 +554,42 @@ def test_chacun_son_point_d_arret(lance):
 
 
 def test_entrer_dans_une_tache(lance):
-    """« Entrer » sur une tâche va dans le fil d'exécution qu'elle lance ; quand il finit, on revient à qui l'a lancée."""
+    """« Entrer » sur une tâche va dans le fil d'exécution qu'elle lance."""
     p = lance("taches", pause=True)
     assert p.ou() == [("Tâches", "n1")]
-    # Le premier fil d'exécution n'a pas de bloc entre le lancement de la tâche et le suivant : le premier arrivé des deux.
-    vu = p.pas("into")
-    assert vu in ([("Tâches", "n2")], [("Tâches", "n3")])
+    assert p.pas("into") == [("Tâches", "n2")]
+    p.fais("continue")
+    assert p.fin()[0] == 0
+
+
+def test_la_tache_conduite_finit(lance):
+    """Le pas à pas conduit une tâche jusqu'à son bout : la suite est à ce qui l'a lancée, arrêté à son prochain bloc."""
+    p = lance("taches", marques=[("B", "Tâches", "n2")])
+    for tour in range(4):
+        st = p.attend()
+        assert p.ou(st) == [("Tâches", "n2")]
+        if tour < 3:
+            p.fais("continue")
+    p.marque([])
+    assert p.fais("over", st["thread"]) == {"ok": True}
+    st = p.attend()
+    assert st["why"] == "step" and p.ou(st) == [("Tâches", "n5")]
+    p.fais("continue")
+    assert p.fin()[0] == 0
+
+
+def test_la_pile_d_une_tache(lance):
+    """La pile d'une tâche continue par ce qui a appelé le VI où elle est, dans un autre fil d'exécution. Ce que le VI a reçu
+    avant de la lancer est toujours du même appel."""
+    p = lance("appelant", marques=[("B", "Tâches", "n2"), ("B", "Tâches", "n6")])
+    st = p.attend()
+    assert p.ou(st) == [("Appelant", "n1"), ("Tâches", "n2")]
+    tours = next(t for t in st["threads"] if t["id"] == st["thread"])["calls"][-1]["turns"]
+    assert p.valeur("Tâches", "n9.out")["got"]["turn"] == tours[""] < tours["n1"]
+    p.marque([("B", "Tâches", "n6")])
+    p.fais("continue")
+    assert p.ou() == [("Appelant", "n1"), ("Tâches", "n6")]
+    p.marque([])
     p.fais("continue")
     assert p.fin()[0] == 0
 
@@ -596,6 +685,10 @@ def test_le_jeton_et_l_hote(lance):
     p.fais("pause")
     p.attend()
     assert p.fais("danser")["ok"] is False
+    # Un corps démesuré n'est pas attendu : la liaison se ferme aussitôt.
+    with socket.create_connection(("127.0.0.1", p.port), timeout=3) as s:
+        s.sendall(b"POST /do HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Length: 100000000\r\n\r\n" % p.port)
+        assert s.recv(100) == b""
     assert p.fais("continue") == {"ok": True}
 
 

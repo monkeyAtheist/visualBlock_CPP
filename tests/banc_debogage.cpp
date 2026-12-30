@@ -66,8 +66,10 @@ struct Son {
     int32_t rate() const { return 22050; }
     int32_t channels() const { return 2; }
 };
-struct File {};
-std::string to_string(const File&) { return "File « mesures » (3)"; }
+struct File {
+    std::string nom = "mesures";
+};
+std::string to_string(const File& f) { return "File « " + f.nom + " » (3)"; }
 struct Inconnu {};
 
 // Un sous-VI : deux blocs.
@@ -100,12 +102,34 @@ static void Sequence()
     fl_dbg.out(4, total); fl_dbg.at(5); dit("bloc n6");
 }
 
+// Une boucle dans une boucle, une valeur entre les deux ; puis une condition, dont le cadre a son bloc.
+static void Imbriquees()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Imbriquées", {"n1", "n2", "n3", "n4", "n5", "n6", "n7"}, {"n1:i", "n2:i", "n4.out", "n2.total"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    for (int32_t i = 0; i < 2; ++i) {
+        fl::dbg::Turn fl_in_n1(fl_dbg, 0); fl_dbg.out(0, i); fl_dbg.at(1);
+        int32_t total = 0;
+        for (int32_t j = 0; j < 3; ++j) {
+            fl::dbg::Turn fl_in_n2(fl_dbg, 1); fl_dbg.out(1, j); fl_dbg.at(2);
+            total += j;
+        }
+        fl_dbg.out(3, total); fl_dbg.at(3);
+        fl_dbg.out(2, total + i);
+    }
+    fl_dbg.at(4);
+    if (fl_unit.vi.size() > 1) {
+        fl::dbg::Scope fl_in_n5(fl_dbg); fl_dbg.at(5); dit("bloc n6");
+    }
+    fl_dbg.at(6);
+}
+
 // Chaque sorte de valeur.
 static void Valeurs()
 {
     static fl::dbg::Unit& fl_unit = fl::dbg::unit("Valeurs", {"n1"},
         {"bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "grand", "f32", "f64", "nan", "inf", "moins", "enum", "texte", "octets", "long", "coupe",
-         "complexe", "tableau", "vrais", "million", "textes", "cluster", "clusters", "dict", "dicten", "matrice", "image", "son", "file", "inconnu", "vide", "lignes", "jamais"}); fl::dbg::Frame fl_dbg(fl_unit);
+         "complexe", "tableau", "vrais", "million", "textes", "cluster", "clusters", "dict", "dicten", "matrice", "image", "son", "file", "nom long", "inconnu", "vide", "lignes", "jamais"}); fl::dbg::Frame fl_dbg(fl_unit);
     int k = 0;
     const auto garde = [&](const auto& v) { fl_dbg.out(k++, v); };
     garde(true);
@@ -145,6 +169,7 @@ static void Valeurs()
     garde(Image());
     garde(Son());
     garde(File());
+    garde(File{"a" + accents});
     garde(Inconnu());
     garde(std::vector<double>());
     garde(std::vector<std::vector<int32_t>>{{1, 2}, {}, {3}});
@@ -188,30 +213,61 @@ static int Factorielle(int n)
     fl_dbg.out(0, n);
     if (n <= 1) return 1;
     fl_dbg.at(1);
-    const int f = n * Factorielle(n - 1);
+    const int f = static_cast<int>(static_cast<long long>(n) * Factorielle(n - 1) % 1000003);
     fl_dbg.out(1, f);
     return f;
 }
 
-// Deux tâches, chacune dans son fil d'exécution, puis une boucle dont les tours se partagent deux fils.
+// Un VI générique : une fonction par type, chacune avec son suivi, toutes sous le même nom.
+template <typename T>
+static T Double(const T& v)
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Double", {"n1"}, {"n1.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    const T deux = v + v;
+    fl_dbg.out(0, deux);
+    return deux;
+}
+static void Generique()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Générique", {"n1", "n2", "n3"}, {"n1.out", "n2.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    fl_dbg.out(0, Double(int32_t{4})); fl_dbg.at(1);
+    fl_dbg.out(1, Double(std::string("ab"))); fl_dbg.at(2);
+    dit("bloc n3");
+}
+
+// Deux tâches, chacune dans son fil d'exécution, puis une boucle dont les tours se partagent deux fils. La première n'avance
+// que quand la seconde est partie, et la seconde a des blocs à exécuter tant que la première n'a pas fini : où que l'on
+// arrête l'une, l'autre est là pour s'arrêter aussi, même sur une machine chargée.
 static void Taches()
 {
-    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Tâches", {"n1", "n2", "n3", "n4", "n5", "n6", "n7"}, {"n2.out", "n4.out", "n5:i", "n6.out"}); fl::dbg::Frame fl_dbg(fl_unit);
-    fl_dbg.at(0);
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Tâches", {"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"}, {"n2.out", "n4.out", "n5:i", "n6.out", "n9.out"}); fl::dbg::Frame fl_dbg(fl_unit);
+    std::atomic<bool> premiere{false}, seconde{false}, finie{false};
+    fl_dbg.out(4, 12); fl_dbg.at(0);
     std::thread a([&] {
         fl::dbg::Frame fl_dbg_n1(fl_dbg, 0);
+        premiere = true;
+        while (!seconde) dors(1);
         for (int k = 0; k < 4; ++k) {
             fl::dbg::Turn fl_in_n1(fl_dbg_n1, 0); fl_dbg_n1.at(1);
             fl_dbg_n1.out(0, Moyenne(k, k));
-            dors(1);
+            dors(5);
         }
+        finie = true;
     });
+    while (!premiere) dors(1);
     fl_dbg.at(2);
     std::thread b([&] {
         fl::dbg::Frame fl_dbg_n3(fl_dbg, 2);
+        seconde = true;
         for (int k = 0; k < 4; ++k) {
             fl::dbg::Turn fl_in_n3(fl_dbg_n3, 2); fl_dbg_n3.at(3);
             fl_dbg_n3.out(1, k * 100);
+            dors(1);
+        }
+        while (!finie) {
+            fl::dbg::Turn fl_in_n3(fl_dbg_n3, 2); fl_dbg_n3.at(7);
             dors(1);
         }
     });
@@ -231,6 +287,14 @@ static void Taches()
     autre.join();
     fl_dbg.at(6);
     dit("tâches finies");
+}
+
+// Le VI qui l'appelle : la pile d'une tâche continue par lui.
+static void Appelant()
+{
+    static fl::dbg::Unit& fl_unit = fl::dbg::unit("Appelant", {"n1"}, {}); fl::dbg::Frame fl_dbg(fl_unit);
+    fl_dbg.at(0);
+    Taches();
 }
 
 static void Fautif(int n)
@@ -277,11 +341,14 @@ int main(int argc, char** argv)
     const std::string scene = argc > 1 ? argv[1] : "";
     const int n = argc > 2 ? std::atoi(argv[2]) : 0;
     if (scene == "sequence") Sequence();
+    else if (scene == "imbriquees") Imbriquees();
     else if (scene == "valeurs") Valeurs();
     else if (scene == "boucle") Boucle(n);
     else if (scene == "factorielle") dit(std::to_string(Factorielle(n)));
     else if (scene == "lecture") Lecture();
+    else if (scene == "generique") Generique();
     else if (scene == "taches") Taches();
+    else if (scene == "appelant") Appelant();
     else if (scene == "attrape") Attrape();
     else if (scene == "cadence") {
         const auto debut = std::chrono::steady_clock::now();
