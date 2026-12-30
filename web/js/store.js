@@ -1380,12 +1380,22 @@ export async function duplicateProject(project, newName) {
 
 export async function renameProject(oldName, newName) {
   await saveRunArgs(oldName);   // la ligne de commande qu'on vient de taper suit le projet, dans son project.json
-  await api.renameProject(oldName, newName);
+  // Une vérification prévue ou en route porte l'ancien nom : l'outil ne trouverait plus ce projet.
+  const p = S.projects.get(oldName);
+  if (p) {
+    clearTimeout(p.timer);
+    p.seq++;
+  }
+  try {
+    await api.renameProject(oldName, newName);
+  } catch (err) {
+    scheduleCheck(oldName, 0);
+    throw err;
+  }
   // Les onglets ouverts suivent le projet sous son nouveau nom, modifications en cours comprises.
   for (const tab of S.tabs) {
     if (tab.project === oldName) tab.project = newName;
   }
-  const p = S.projects.get(oldName);
   if (p) {
     S.projects.delete(oldName);
     p.name = newName;
