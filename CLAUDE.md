@@ -31,7 +31,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 
 - Windows : `build.bat` (MinGW-w64) donne `filaire.exe` et `filaire-console.exe` ; `build_msvc.bat` existe, jamais essayé.
 - Linux : `./build.sh` donne `./filaire` ; pour les essais, `tools/construire.sh` donne `out/filaire` (CMake, incrémental).
-- `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `diagnose`, `toolchains`, `embed`, `serve`,
+- `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `clean`, `diagnose`, `toolchains`, `embed`, `serve`,
   `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`,
   `--sortie exe|dll|lib` (un programme, une DLL, une bibliothèque statique, à la place de ce que dit le projet).
 - **Pendant le travail, lancer avec `--dev <racine>`** juste après la sous-commande (`filaire serve --dev . …`) :
@@ -130,5 +130,6 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Qu'a demandé l'utilisateur pour la face-avant, pour la vue web, pour la fenêtre de bureau ? | `docs/face-avant.md` |
 | Comment est faite la fenêtre de bureau d'une vue, d'où viennent ses bibliothèques ? | `docs/architecture.md` § 7 et § 8, « La fenêtre de bureau » ; `tiers/LISEZ-MOI.md` |
 | Qu'a-t-il demandé et choisi pour l'interface de l'éditeur (thème, menus, paramètres) ? | `docs/interface.md` |
+| Qu'a-t-il demandé pour les options d'un projet et le programme cible d'une DLL ? | `docs/options-projet.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
 | Comment vérifier, empaqueter ? | `tools/README.md` |

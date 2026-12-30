@@ -50,6 +50,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **L'interface de l'éditeur** (après la 0.62.0, pas encore dans une version livrée) : un thème sombre (clair, sombre, ou
   comme le système), une barre de menus, une barre d'outils à pictogrammes, une barre d'état, des panneaux qui se replient,
   une fenêtre « Paramètres ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+- **Les options d'un projet** (après la 0.62.0, pas encore dans une version livrée) : une page qui règle ce qu'il produit,
+  comment il se compile et ce qu'« Exécuter » lance ; un programme cible et sa ligne de commande pour une DLL. Essayées sous
+  Linux et sous Wine ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -2380,6 +2383,19 @@ captures du mode d'emploi se font depuis dans une fenêtre plus haute (`FENETRE`
 Trouvé au passage, et corrigé : dans la barre de la face-avant d'un VI qui n'est pas le VI principal, le mot « null »
 s'affichait à la place de la case « IHM du programme » (présent dans la 0.62.0).
 
+## Après la 0.62, pas encore dans une version : les options d'un projet, et le programme cible d'une DLL
+
+Demandé le 30 décembre 2026, à 17 h 04 : « un menu projet qui pourrait être interessant d'analyser pour améliorer le notre,
+comme par exemple les différentes options de build d'un projet », et « lorsque l'on fait un projet dll on puisse définir une
+programme cible avec des lignes commandes (comme dans CPM) ». `docs/options-projet.md` garde ses mots, ce que fait CPM, ce qui
+a été choisi sans lui. Fait sur une branche à part, sans changer le numéro de version :
+- `project.json`, au format 3, porte les options du projet ; un projet qui n'en a pas ne change pas ;
+- la page « Options du projet » : sept rubriques, une recherche, une vue d'ensemble, les lignes de commande ;
+- le programme cible d'une bibliothèque, ses arguments, son dossier, ses variables ; « Exécuter » compile, puis le lance ;
+- des étapes avant et après la compilation, la copie du résultat, l'icône et la version, « Nettoyer » ;
+- le menu du projet, regroupé ; la ligne de commande de la console, gardée dans le projet ; `filaire clean` ;
+- le C++23, et la norme des fichiers C.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2455,6 +2471,8 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   20 h 45, par carte). Il n'a rien dit du reste : ni des premiers événements, ni de la place du nœud « Propriétés ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
+- Un projet qui produit une DLL peut nommer un programme cible et sa ligne de commande, « comme dans CPM », son extension de VS
+  Code ; le menu et les options de build de CPM servent de modèle à ceux de Filaire (30 décembre, 17 h 04).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
   vue dessinée — sa fenêtre de bureau ; pour la face-avant et une page écrite à la main, elle reste à faire.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
@@ -2463,6 +2481,11 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 
 ## Ce qui est en suspens avec lui
 
+- **Les options d'un projet** (30 décembre). Une question posée le jour même, sans réponse encore : les programmes qui chargent
+  ses DLL tournent-ils tous en 64 bits, ou certains en 32 ? En 32, il faudra choisir un compilateur par projet. Ce qui a été
+  choisi sans lui, à lui dire : `docs/options-projet.md` ; ce qui pèse le plus : un réglage s'enregistre dès qu'on le quitte,
+  sans bouton ; la ligne de commande d'un programme est dans le projet, et non plus dans son navigateur ; « Exécuter » sur une
+  DLL lance son programme cible ; « Norme du C++ » a quitté le menu du projet pour la page.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
@@ -2856,6 +2879,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 | `docs/architecture.md` | comment c'est fait, module par module ; les essais ; l'histoire et les raisons de chaque version (§ 12) |
 | `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
 | `docs/feuille-de-route.md` | les lots à venir et leur contenu |
+| `docs/options-projet.md` | les options d'un projet et le programme cible d'une DLL : ce que l'utilisateur a demandé, ce que fait CPM, ce qui est décidé |
 | `docs/face-avant.md` | la face-avant, la vue web et sa fenêtre de bureau : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
 | `tiers/LISEZ-MOI.md` | les bibliothèques tierces de la fenêtre de bureau : d'où elles viennent, leurs versions, comment les refaire |
 | `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |

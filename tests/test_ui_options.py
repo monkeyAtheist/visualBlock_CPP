@@ -135,7 +135,7 @@ def test_chercher_un_reglage(app):
     expect(page.locator(".rub-item", has_text="Compilateur").locator(".rub-found")).to_have_text("1")
     assert page.locator(".rub-item.none").count() == 6
     champ.fill("-O2")
-    expect(page.locator(".po-found .po-name").first).to_have_text("Optimisation")
+    expect(page.locator(".po-found .po-name > span").first).to_have_text("Optimisation")
     expect(page.locator(".po-modes")).to_have_count(1)
     champ.fill("dossier")
     trouves = page.locator(".po-found")
@@ -363,12 +363,70 @@ def test_un_choix_par_mode(app):
     # La vue d'ensemble dit ce qui est réglé ; chaque ligne y mène, et sait le remettre d'office.
     rubrique_(page, "Vue d'ensemble")
     assert page.locator(".po-chosen-go").evaluate_all("(l) => l.map((e) => [...e.children].map((x) => x.textContent).join(' : '))") == [
-        "Optimisationdébogage : Pour déboguer (-Og)", "Optimisationoptimisé : Vitesse, au plus (-O3)", "Avertissements : Étendus (-Wall -Wextra)"]
+        "Optimisationdébogage : Débogage (-Og)", "Optimisationoptimisé : Maximale (-O3)", "Avertissements : Étendus (-Wall -Wextra)"]
     page.get_by_label("Remettre d'office : Signaler").click()
     attend(page, srv, "Demo", lambda m: "warnings" not in m["build"])
     page.locator(".po-chosen-go").first.click()
     expect(page.locator(".po-title")).to_have_text("Compilateur")
     expect(deb).to_be_focused()
+
+
+# --- la place ----------------------------------------------------------------------------------------------------------------------
+
+# Ce qui dépasse de sa carte ou de sa section, une liste qui coupe le choix qu'elle montre (listes), un champ où l'on ne peut rien lire.
+CE_QUI_NE_TIENT_PAS = """([ou, listes]) => {
+  const dit = [], corps = document.querySelector('.po-body');
+  const nom = (e) => e.dataset?.key || e.closest('[data-key]')?.dataset.key || e.className || e.tagName;
+  if (corps.scrollWidth > corps.clientWidth + 1) dit.push(`${ou} : la page défile de côté`);
+  for (const boite of corps.querySelectorAll('.po-card, .sec-body, .po-pre')) {
+    const droite = boite.getBoundingClientRect().right + 0.5;
+    for (const e of boite.querySelectorAll('*')) {
+      const r = e.getBoundingClientRect();
+      if (r.width && r.right > droite) dit.push(`${ou} : ${nom(e)} dépasse de ${Math.round(r.right - droite)} px`);
+    }
+  }
+  const toile = document.createElement('canvas').getContext('2d');
+  for (const c of corps.querySelectorAll('select, input[type=text]')) {
+    const large = c.getBoundingClientRect().width;
+    if (large && large < 60) dit.push(`${ou} : ${nom(c)} fait ${Math.round(large)} px`);
+    if (!large || !listes || c.tagName !== 'SELECT') continue;
+    const style = getComputedStyle(c);
+    toile.font = style.font;
+    const choix = c.selectedOptions[0].text;
+    if (toile.measureText(choix).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 16 > large) dit.push(`${ou} : ${nom(c)} coupe « ${choix} »`);
+  }
+  return dit;
+}"""
+
+
+def test_rien_ne_depasse(app):
+    """Chaque rubrique d'une DLL dont tout est réglé, dans des fenêtres de plus en plus étroites, les deux colonnes ouvertes : rien
+    ne sort de sa carte ni de sa section, et chaque liste montre son choix entier — sauf dans la plus petite."""
+    srv, page = app
+    d = os.path.join(srv.workspace, "DemoBibliotheque")
+    os.makedirs(os.path.join(d, "banc"))
+    with open(os.path.join(d, "banc", "essai"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(os.path.join(d, "banc", "essai"), 0o755)
+    code, res = srv.post("/api/project/options", {"project": "DemoBibliotheque", "set": {
+        "build.name": "statistiques", "build.version.number": "1.4", "build.version.product": "Statistiques de mesure", "build.files": ["donnees/*.csv"],
+        "build.debug.optimize": "g", "build.release.optimize": "fast", "build.warnings": "strict", "build.defines": ["VOIES=8"], "build.debug.defines": ["TRACE"],
+        "build.includes": ["vendor/include"], "build.flags": ["-march=native"], "build.release.cxxflags": ["-fno-rtti"], "build.libs": ["m"],
+        "build.libdirs": ["vendor/lib"], "build.ldflags": ["-Wl,--as-needed"], "build.before": ["echo avant", "echo encore"], "build.after": ["echo après"],
+        "run.program": "banc/essai", "run.args": '--voies 8 "%FILAIRE_SORTIE%"', "run.env": {"BANC_MODE": "%FILAIRE_MODE%"}}})
+    assert code == 200, res
+    page.reload()
+    page.wait_for_selector("#tree .tree-row")
+    options(page, "DemoBibliotheque")
+    dit = []
+    for largeur, hauteur in ((1440, 954), (1280, 860), (1024, 768), (900, 600)):
+        page.set_viewport_size({"width": largeur, "height": hauteur})
+        for nom in ("Vue d'ensemble", "Sortie", "Exécution", "Compilateur", "Liaison", "Étapes", "Lignes de commande"):
+            rubrique_(page, nom)
+            if nom in ("Exécution", "Lignes de commande"):
+                expect(page.locator(".po-pre").first).to_be_visible()
+            dit += page.evaluate(CE_QUI_NE_TIENT_PAS, [f"{largeur} × {hauteur}, {nom}", largeur > 900])
+    assert not dit, "\n".join(dit)
 
 
 # --- compiler, exécuter ------------------------------------------------------------------------------------------------------------

@@ -1012,7 +1012,8 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-project { padding: 1px 7px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink-2); font-size: 12px; }
 .po-state { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--slate); font-size: 12px; }
 .po-state > .ico { color: var(--ok); }
-.po-body { min-height: 0; overflow: auto; padding: 14px 20px 24px; }
+/* Sa place dépend de la fenêtre et des volets, qu'on tire et qu'on replie : ses réglages se rangent d'après elle (@container). */
+.po-body { container: options / inline-size; min-height: 0; overflow: auto; padding: 14px 20px 24px; }
 .po-body > * { max-width: 860px; }
 .po-title { margin: 0 0 10px; font-size: 16px; }
 .po-body .sec { margin-bottom: 12px; border: 1px solid var(--line-2); background: var(--surface); }
@@ -1055,9 +1056,9 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-new .field:not(:focus) { background: transparent; border-style: dashed; }
 
 .po-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 460px; }
-.po-two .field { width: 100%; }
+.po-two .field { width: 100%; text-overflow: ellipsis; }
 .po-modes { padding: 0; color: var(--slate); font-size: 12px; }
-.po-modes em { margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; font-size: 10.5px; font-style: normal; }
+.po-modes em { margin-left: 6px; padding: 0 5px; white-space: nowrap; border: 1px solid var(--line); border-radius: 2px; font-size: 10.5px; font-style: normal; }
 
 .po-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--slate); font-size: 12px; }
 .po-var { padding: 0 6px; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--ink-2); font-size: 11.5px; line-height: 17px; }
@@ -1067,12 +1068,12 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-act { display: inline-flex; align-items: center; gap: 6px; }
 .po-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .po-cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.po-card { display: grid; align-content: start; gap: 2px; padding: 9px 12px 10px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); text-align: left; min-width: 0; }
+.po-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 9px 12px 10px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); text-align: left; min-width: 0; }
 .po-card:hover { border-color: var(--ink); }
-.po-card-head { display: flex; align-items: center; gap: 6px; min-height: 18px; color: var(--slate); font-size: 12px; }
+.po-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 18px; color: var(--slate); font-size: 12px; }
 .po-card-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .po-card-line { color: var(--slate); font-size: 12px; overflow-wrap: anywhere; }
-.po-badge { margin-left: auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 9px; color: var(--slate); font-size: 11px; line-height: 16px; }
+.po-badge { margin-left: auto; padding: 0 6px; white-space: nowrap; border: 1px solid currentColor; border-radius: 9px; color: var(--slate); font-size: 11px; line-height: 16px; }
 .po-badge.ok { color: var(--ok); }
 .po-badge.bad { color: var(--err); }
 
@@ -1092,11 +1093,28 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .po-cmd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; font-weight: 600; }
 .po-cmd-head .mini.ic { display: grid; place-items: center; width: 26px; height: 22px; padding: 0; }
 .po-pre { margin: 0; padding: 7px 9px; border: 1px solid var(--line-2); background: var(--sheet); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 1080px) {
-  #page.options { grid-template-columns: 172px minmax(0, 1fr); }
+@container options (max-width: 640px) {
+  .po-cards.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-cards.three > :last-child { grid-column: 1 / -1; }
+}
+@container options (max-width: 560px) {
+  .po-row { grid-template-columns: 140px minmax(0, 1fr); gap: 3px 10px; }
+  .po-row:has(> .po-control > .po-list) { grid-template-columns: minmax(0, 1fr); }
+}
+@container options (max-width: 470px) {
   .po-row { grid-template-columns: minmax(0, 1fr); }
   .po-modes > span:first-child { display: none; }
+}
+/* La place d'un champ seul : ce qui le suit passe dessous. */
+@container options (max-width: 380px) {
   .po-cards, .po-cards.three { grid-template-columns: minmax(0, 1fr); }
+  .po-line { flex-wrap: wrap; }
+  .po-line > .po-name-in { flex-basis: 70px; }
+  .po-line > .po-eq + .field { flex-basis: 90px; }
+  .po-tools { margin-left: auto; }
+}
+@media (max-width: 1080px) {
+  #page.options { grid-template-columns: 172px minmax(0, 1fr); }
 }
 
 /* Page d'une bibliothèque (0.49) : ses fichiers, son en-tête, ses fonctions, les types qu'elle crée. */

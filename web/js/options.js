@@ -358,9 +358,9 @@ function list(c, id, lanes, { pair = false, path: pick = null, order = true, pla
 // --- Les choix qui diffèrent d'un mode à l'autre -----------------------------------------------------
 // Deux listes côte à côte, une par mode. project.json peut le dire pour les deux à la fois : changer l'un le redit pour l'autre.
 
-const OPTIMIZE = [['0', 'Aucune (-O0)'], ['g', 'Pour déboguer (-Og)'], ['1', 'Un peu (-O1)'], ['2', 'Vitesse (-O2)'], ['3', 'Vitesse, au plus (-O3)'], ['s', 'Taille (-Os)'], ['fast', 'Calcul approché (-Ofast)']];
+const OPTIMIZE = [['0', 'Aucune (-O0)'], ['g', 'Débogage (-Og)'], ['1', 'Légère (-O1)'], ['2', 'Vitesse (-O2)'], ['3', 'Maximale (-O3)'], ['s', 'Taille (-Os)'], ['fast', 'Approchée (-Ofast)']];
 const SYMBOLS = [['none', 'Aucun'], ['normal', 'Oui (-g)'], ['full', 'Complets (-g3)']];
-const WARNINGS = [['', 'Ceux d\'office'], ['none', 'Aucun (-w)'], ['all', 'Courants (-Wall)'], ['extra', 'Étendus (-Wall -Wextra)'], ['strict', 'Stricts (-Wpedantic -Wshadow -Wconversion)']];
+const WARNINGS = [['', 'Ceux d\'office'], ['none', 'Aucun (-w)'], ['all', 'Courants (-Wall)'], ['extra', 'Étendus (-Wall -Wextra)'], ['strict', 'Stricts (-Wconversion…)']];
 
 function twoModes(c, name, options, usual) {
   return h('div', { class: 'po-two' }, ['debug', 'release'].map((mode) => {
@@ -511,13 +511,15 @@ const RUBRICS = [
       },
       {
         id: 'code', title: 'Code produit', fields: [
-          { key: 'build.optimize', label: 'Optimisation', twin: true, words: 'vitesse taille -O0 -O2 -O3 -Os débogage optimisé release', draw: (c) => twoModes(c, 'optimize', OPTIMIZE, { debug: 'aucune', release: '-O2' }), say: (v) => labelOf(OPTIMIZE, v) },
+          { key: 'build.optimize', label: 'Optimisation', twin: true, words: 'vitesse taille -O0 -O2 -O3 -Os débogage optimisé release',
+            why: 'Débogage (-Og) : un programme facile à suivre pas à pas, et moins lent que sans rien. Approchée (-Ofast) relâche les règles du calcul à virgule : un résultat peut changer.', draw: (c) => twoModes(c, 'optimize', OPTIMIZE, { debug: '-O0', release: '-O2' }), say: (v) => labelOf(OPTIMIZE, v) },
           { key: 'build.symbols', label: 'Symboles', twin: true, words: 'débogage -g gdb informations', why: 'De quoi suivre le programme dans un débogueur : le nom de ses fonctions et de ses variables.', draw: (c) => twoModes(c, 'symbols', SYMBOLS, { debug: 'oui', release: 'aucun' }), say: (v) => labelOf(SYMBOLS, v) },
         ],
       },
       {
         id: 'avertissements', title: 'Avertissements', fields: [
-          { key: 'build.warnings', label: 'Signaler', name: 'Avertissements', words: 'warning -Wall -Wextra -w niveau avertissement', draw: (c) => [choice(c, 'build.warnings', WARNINGS), exceptions(c, 'warnings', (v) => labelOf(WARNINGS, v))], say: (v) => labelOf(WARNINGS, v) },
+          { key: 'build.warnings', label: 'Signaler', name: 'Avertissements', words: 'warning -Wall -Wextra -Wpedantic -Wshadow -Wconversion -w niveau avertissement',
+            why: 'Sur votre code ; celui que Filaire écrit autour n\'en donne pas. Stricts : les étendus, et -Wpedantic -Wshadow -Wconversion.', draw: (c) => [choice(c, 'build.warnings', WARNINGS), exceptions(c, 'warnings', (v) => labelOf(WARNINGS, v))], say: (v) => labelOf(WARNINGS, v) },
           { key: 'build.werror', label: 'Arrêter au premier', name: 'Avertissement = erreur', words: '-Werror erreur avertissement', why: 'Un avertissement arrête la compilation, comme une erreur.', draw: (c) => [check(c, 'build.werror', 'Un avertissement est une erreur'), exceptions(c, 'werror', yes)], say: yes },
         ],
       },
@@ -715,9 +717,9 @@ function overview(c) {
         labelOf(OUTPUTS, info.type || 'exe'), out?.exists ? `${sizeText(out.size)}, ${whenText(out.time)}` : null),
       card('compilateur', 'chip', 'Compilateur', chain?.name || 'Aucun compilateur trouvé', chain ? null : ['Manque', 'bad'],
         [hasCpp(c) ? labelOf(STANDARDS, info.standard || 'c++17') : labelOf(CSTANDARDS, c.get('cstandard') || 'c11'), S.info.settings.debug ? 'débogage' : 'optimisé'].join(', ')),
-      card('execution', 'run', 'Exécution', isExe(c) ? report?.run?.line || out?.name || info.name : target || 'Pas de programme cible',
-        report?.run ? (report.run.error ? (isExe(c) || target ? ['Impossible', 'bad'] : null) : isExe(c) ? null : ['Programme cible', 'ok']) : null,
-        report?.run?.error ? (isExe(c) || target ? sentence(report.run.error) : 'Celui qui charge la bibliothèque, pour l\'essayer') : report?.run ? (isExe(c) ? null : report.run.line) : null,
+      card('execution', 'run', isExe(c) ? 'Exécution' : 'Programme cible', isExe(c) ? report?.run?.line || out?.name || info.name : target || 'Aucun',
+        report?.run?.error && (isExe(c) || target) ? ['Impossible', 'bad'] : null,
+        report?.run?.error ? (isExe(c) || target ? sentence(report.run.error) : 'Celui qui charge la bibliothèque, pour l\'essayer') : isExe(c) ? null : runArgs(c.project),
         report?.run?.dir ? `dans ${folderName(c, report.run.dir)}` : null),
       !faced ? null : card('sortie', 'panel-left', 'IHM', labelOf(IHMS, projectIhm(c.project)), null)),
     chosen(c),
