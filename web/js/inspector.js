@@ -35,6 +35,7 @@ import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { renderFileSheet } from './filesheet.js';
+import { foldSheet } from './sections.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
@@ -146,7 +147,10 @@ function schedule() {
     const root = document.getElementById('inspector');
     if (heldIn(root, draw)) return;
     pending = 0;
-    rebuild(root, render);
+    rebuild(root, (el) => {
+      render(el);
+      foldSheet(el);   // ses titres ouvrent des sections, qui se replient
+    });
   }, 0);
 }
 
@@ -534,7 +538,7 @@ function specializeFields(doc, node) {
   const fields = [
     field('Cadre affiché', select('shown', String(shown), frames, (v) => view.showFrame(node, Number(v))),
       'Chaque appel garde le premier cadre qui accepte son type T, dans l\'ordre des cadres ; à défaut, le cadre par défaut.'),
-    h('div', { class: 'insp-field' }, h('span', { class: 'insp-label' }, 'Sortes de type'), kinds),
+    h('div', { class: 'insp-field broad' }, h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' }, 'Sortes de type')), kinds),
     field('Types précis', precise, 'Des types du projet, séparés par des virgules : f64, string, u8[], Mesure…'),
     h('label', { class: 'insp-check' }, fallback, 'Cadre par défaut : les types qu\'aucun cadre n\'accepte'),
     h('div', { class: 'insp-actions' },
@@ -923,7 +927,7 @@ function renderVi(root, doc) {
   }
 
   if (!isMain && !doc.cls) {   // un membre de classe n'est pas un VI principal
-    put(root, h('div', { class: 'insp-actions' },
+    put(root, h('div', { class: 'insp-actions insp-end' },
       h('button', { class: 'btn', onclick: () => setMain(doc.project, doc.name).catch(reportError) }, 'Définir comme VI principal')));
   }
 }
@@ -996,7 +1000,7 @@ function accessList(root, doc, node, v, shown, accesses) {
       view.focusNode(r.id);
     }));
   }
-  put(root, h('p', { class: 'insp-ref' }, `Repère dans le code C++ : [${node.id}]`));
+  put(root, h('p', { class: 'insp-ref insp-end' }, `Repère dans le code C++ : [${node.id}]`));
 }
 
 // Propriétés d'un accès à une variable : l'accès lui-même (quelle variable, lecture ou écriture),
@@ -1308,7 +1312,7 @@ function countField(range, node) {
     onclick: () => view.setInputCount(node.id, range.count + delta),
   }, label);
   return h('div', { class: 'insp-field' },
-    h('span', { class: 'insp-label' }, range.label),
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' }, range.label)),
     h('div', { class: 'insp-count' },
       step(-1, '−', range.remove),
       h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
@@ -1763,6 +1767,6 @@ function renderNode(root, doc, node) {
     put(root, pinList('Entrées', g.inputs, '▸'), pinList('Sorties', g.outputs, '◂'));
   }
   if (node.type !== 'comment') {
-    put(root, h('p', { class: 'insp-ref' }, `Repère dans le code C++ : [${node.id}]`));
+    put(root, h('p', { class: 'insp-ref insp-end' }, `Repère dans le code C++ : [${node.id}]`));
   }
 }

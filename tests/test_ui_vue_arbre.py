@@ -27,7 +27,7 @@ from test_ui_ihm import voit
 from test_ui_vue_apercu import apercu, journal
 from test_ui_vue_apercu import ligne as ligne_simulee
 from test_ui_vue_dessinee import (
-    canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, pose, regle, sur_le_disque, verifie_le_projet,
+    canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, pose, pourquoi, regle, sur_le_disque, verifie_le_projet,
 )
 from test_ui_vue_style import fichier
 from test_ui_vue_web import atelier, fenetre, sans_fenetre  # noqa: F401
@@ -274,7 +274,7 @@ def test_un_arbre_de_milliers_de_branches(ouvre):
 
 # --- dans l'éditeur, onglet « Vue web » ------------------------------------------------------------------------------------------
 
-LE_CANEVAS = ", sur 8 étages au plus. Le canevas cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle."
+LE_CANEVAS = "Sur 8 étages au plus. Le canevas cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle."
 NOM_REFUSE = "Un nom de branche : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »."
 ACTIONS = ("vi-node-add", "vi-node-child", "vi-node-del", "vi-node-up", "vi-node-down", "vi-node-in", "vi-node-out")
 NEUVES = [{"id": "branche1", "title": "Branche 1", "open": True, "items": [{"id": "branche2", "title": "Branche 2"}]}]
@@ -324,8 +324,8 @@ def test_poser_un_arbre(atelier):  # noqa: F811
     vu = canevas(page)
     assert vu["places"]["arbre1"] == [20, 20, 220, 200] and (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (["arbre1"], "Arbre", "Commande — sans variable", True)
     assert dessine(page, "arbre1") == ["▾ Branche 1 ■", "  · Branche 2"]
-    assert fiche_lue(page, "vi-loose", "vi-var", "vi-kind", "vi-role", "vi-node-count") == [
-        "Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.", "", "tree", "control", "2 branches" + LE_CANEVAS]
+    assert fiche_lue(page, "vi-loose", "vi-var", "vi-kind", "vi-role", "vi-node-count") == ["À lier à une variable", "", "tree", "control", "2 branches"]
+    assert pourquoi(page, "vi-node-count") == LE_CANEVAS
     # Lié à une commande de texte : ses branches restent.
     fiche_refaite(page, lambda: regle(page, "vi-var", "choix"))
     assert canevas(page)["sorte"] == "Commande — chaîne" and choix_de(page, "vi-kind") == ["Champ de texte", "Arbre"] and dessine(page, "arbre1") == ["▾ Branche 1 ■", "  · Branche 2"]
@@ -361,8 +361,8 @@ def test_poser_un_arbre(atelier):  # noqa: F811
 def test_regler_les_branches(atelier):  # noqa: F811
     """La fiche d'un arbre règle une branche à la fois, choisie dans la liste « Branche » ou d'un clic sur le canevas, qui la
     cerne et s'ouvre jusqu'à elle — le temps qu'on la règle : l'arbre se dessine ensuite comme au départ du programme. Son
-    titre ; son nom, refusé s'il est mal fait ou déjà pris dans l'arbre ; grisée ; ouverte au départ. « + Branche » en ajoute
-    une après elle, « + Sous-branche » dedans ; « Monter » et « Descendre » la déplacent parmi ses voisines ; « Ranger
+    titre ; son nom, refusé s'il est mal fait ou déjà pris dans l'arbre ; grisée ; ouverte au départ. « Branche » en ajoute
+    une après elle, « Sous-branche » dedans ; « Monter » et « Descendre » la déplacent parmi ses voisines ; « Ranger
     dedans » la met dans celle au-dessus d'elle, « Sortir » l'en sort ; « Supprimer » la retire, avec celles qu'elle
     contient. Un geste s'annule. Un arbre a cinq cents branches au plus, sur huit étages : au-delà, la fiche refuse."""
     srv, page, _ = atelier
@@ -371,7 +371,7 @@ def test_regler_les_branches(atelier):  # noqa: F811
     choisit(page, "plan")
     assert dessine(page, "plan") == ["▾ Moteur ■"] + DESSIN[1:] and not canevas(page)["modifie"]
     assert branches(page) == ["Moteur", "    Vitesse", "    Couple", "Pompe", "    Débit", "    Pression", "        amont", "        aval", "Journal"]
-    assert fiche_lue(page, "vi-node-count", "vi-node-at", "vi-node-title", "vi-node-id", "vi-node-dimmed", "vi-node-open") == ["9 branches" + LE_CANEVAS, "moteur", "Moteur", "moteur", "0", "1"]
+    assert fiche_lue(page, "vi-node-count", "vi-node-at", "vi-node-title", "vi-node-id", "vi-node-dimmed", "vi-node-open") == ["9 branches", "moteur", "Moteur", "moteur", "0", "1"]
     assert eteints(page) == ["vi-node-up", "vi-node-in", "vi-node-out"]
     # Une branche que l'arbre ne montre pas au départ : le canevas s'ouvre jusqu'à elle.
     regle(page, "vi-node-at", "aval")
@@ -382,7 +382,7 @@ def test_regler_les_branches(atelier):  # noqa: F811
     clique_la_branche(page, "plan", "couple")
     assert dessine(page, "plan") == ["▾ Moteur", "  · Vitesse", "  · Couple ■", "▸ Pompe", "· Journal"] and fiche_lue(page, "vi-node-at", "vi-node-dimmed") == ["couple", "1"]
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-kind")).to_have_text("Vue « principale » du projet « Arbres »")
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Projet « Arbres »")
     assert dessine(page, "plan") == DESSIN
     clique_la_branche(page, "plan", "vitesse")
     # Son titre, son nom.
@@ -421,7 +421,7 @@ def test_regler_les_branches(atelier):  # noqa: F811
     assert dessine(page, "plan")[:4] == ["▾ Pompe ■", "  · Débit", "  ▸ Pression", "▾ Moteur"] and fiche_lue(page, "vi-node-open") == ["1"]
     fiche_refaite(page, lambda: fiche(page, "vi-node-del").click())
     apres = ["▾ Moteur ■", "  · tours", "  · Branche 1", "  · Couple", "  · Branche 2", "· Journal"]
-    assert dessine(page, "plan") == apres and fiche_lue(page, "vi-node-count") == ["6 branches" + LE_CANEVAS]
+    assert dessine(page, "plan") == apres and fiche_lue(page, "vi-node-count") == ["6 branches"]
     page.keyboard.press("Control+z")
     expect(pose(page, "plan").locator(".fn-line")).to_have_count(9)
     page.keyboard.press("Control+y")
@@ -431,10 +431,10 @@ def test_regler_les_branches(atelier):  # noqa: F811
         {"id": "moteur", "title": "Moteur", "open": True, "items": [{"id": "tours", "dimmed": True}, {"id": "branche1", "title": "Branche 1"}, {"id": "couple", "title": "Couple", "dimmed": True},
                                                                     {"id": "branche2", "title": "Branche 2"}]}, {"id": "journal", "title": "Journal"}]
     assert verifie_le_projet(srv, "Arbres") == []
-    # Tout retirer : l'arbre le dit, et « + Branche » en remet une.
+    # Tout retirer : l'arbre le dit, et « Branche » en remet une.
     for _ in range(2):
         fiche_refaite(page, lambda: fiche(page, "vi-node-del").click())
-    assert fiche_lue(page, "vi-node-count") == ["Il n'a aucune branche : « + Branche » en ajoute une."] and pose(page, "plan").locator(".fe-tree").inner_text() == "aucune branche"
+    assert fiche_lue(page, "vi-node-count") == ["Aucune branche"] and pose(page, "plan").locator(".fe-tree").inner_text() == "aucune branche"
     assert eteints(page) == list(ACTIONS[1:]) and fiche(page, "vi-node-at").count() == 0
     fiche_refaite(page, lambda: fiche(page, "vi-node-add").click())
     assert dessine(page, "plan") == ["· Branche 1 ■"]
@@ -461,7 +461,7 @@ def test_regler_les_branches(atelier):  # noqa: F811
 
 
 def test_les_branches_viennent_d_une_variable(atelier):  # noqa: F811
-    """« D'où elles viennent », dans la fiche : dessinées ici, ou données par un tableau de textes du VI — on ne choisit que
+    """« Origine », dans la fiche : dessinées ici, ou données par un tableau de textes du VI — on ne choisit que
     parmi ceux-là. La fiche dit alors ce que vaut un chemin, et règle ce qui sépare ses morceaux ; le canevas dessine les
     branches de la valeur de départ de cette variable. Celles qu'on avait dessinées sont gardées : on y revient. « Tout
     ouvert » vaut pour les deux."""
@@ -471,9 +471,10 @@ def test_les_branches_viennent_d_une_variable(atelier):  # noqa: F811
     assert choix_de(page, "vi-nodes-from") == ["Dessinées ici", "mots", "mots lu", "chemins", "chemins lu"]
     fiche_refaite(page, lambda: regle(page, "vi-nodes-from", "mots"))
     assert dessine(page, "plan") == ["· un", "· deux"] and fiche(page, "vi-node-at").count() == 0 and fiche(page, "vi-node-add").count() == 0
-    assert fiche_lue(page, "vi-sep", "vi-nodes-hint") == ["", "Le texte « Moteur/Vitesse » donne la branche « Vitesse » de la branche « Moteur ». Le diagramme reçoit ce texte quand on la choisit."]
+    assert fiche_lue(page, "vi-sep", "vi-nodes-hint") == ["", "Un chemin par branche : « Moteur/Vitesse »"]
+    assert pourquoi(page, "vi-nodes-hint") == "Ce texte donne la branche « Vitesse » de la branche « Moteur ». Le diagramme le reçoit quand on la choisit."
     fiche_refaite(page, lambda: regle(page, "vi-sep", "."))
-    assert fiche_lue(page, "vi-nodes-hint")[0].startswith("Le texte « Moteur.Vitesse » donne")
+    assert fiche_lue(page, "vi-nodes-hint") == ["Un chemin par branche : « Moteur.Vitesse »"]
     fiche_refaite(page, lambda: regle(page, "vi-unfolded", "1"))
     enregistre(page)
     assert sur_le_disque(d)["items"][0] == {**ELEMENTS[4], "more": ["mots"], "sep": ".", "unfolded": True} and verifie_le_projet(srv, "Arbres") == []
@@ -639,14 +640,16 @@ def test_regler_un_arbre_sur_la_feuille(app):  # noqa: F811
     page.mouse.click(b["x"] + 60, b["y"] + b["height"] / 2)
     expect(champ(page, "node-id")).to_have_value("couple")
     assert sur_la_face(page, "choix") == ["▾ Moteur", "  · Vitesse", "  · Couple ■", "▸ Pompe", "· Journal"]
-    expect(champ(page, "node-count")).to_have_text("9 branches, sur 8 étages au plus. La feuille cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle.")
+    expect(champ(page, "node-count")).to_have_text("9 branches")
+    assert champ(page, "node-count").get_attribute("title") == "Sur 8 étages au plus. La feuille cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle."
     regle_la_face(page, "node-dimmed", "0")
     champ(page, "node-child").click()
     expect(champ(page, "node-id")).to_have_value("branche1")
     assert sur_la_face(page, "choix")[2:4] == ["  ▾ Couple", "    · Branche 1 ■"]
     prend(page, "v:luchoix")
     regle_la_face(page, "nodes-from", "chemins")
-    expect(champ(page, "nodes-hint")).to_have_text("Le texte « Moteur/Vitesse » donne la branche « Vitesse » de la branche « Moteur ». Le diagramme écrit ce texte pour la montrer.")
+    expect(champ(page, "nodes-hint")).to_have_text("Un chemin par branche : « Moteur/Vitesse »")
+    assert champ(page, "nodes-hint").get_attribute("title") == "Ce texte donne la branche « Vitesse » de la branche « Moteur ». Le diagramme l'écrit pour la montrer."
     forme, lus = elements(page, srv, "Arbres")
     assert forme == 42 and lus["luchoix"]["more"] == ["chemins"] and lus["luchoix"]["style"] == "tree"
     assert lus["choix"]["nodes"][0]["items"][1] == {"id": "couple", "title": "Couple", "open": True, "items": [{"id": "branche1", "title": "Branche 1"}]}
@@ -676,9 +679,9 @@ def test_l_aide_dit_un_arbre(app):  # noqa: F811
     for texte in ("la forme d'un texte qu'on choisit parmi des branches rangées les unes dans les autres", "le diagramme reçoit son nom", "le chevron, ou un double-clic, l'ouvre et la referme",
                   "→ ouvre, ← referme, puis remonte à la branche qui contient", "ouvre toutes les voisines", "des lettres vont au titre qui commence par elles",
                   "Un indicateur montre la branche que le diagramme nomme, et s'ouvre jusqu'à elle",
-                  "« Branches », dans la fiche d'un arbre", "« + Branche », « + Sous-branche », « Monter », « Descendre », « Ranger dedans », « Sortir », « Supprimer »",
+                  "« Branches », dans la fiche d'un arbre", "« Branche » et « Sous-branche » en ajoutent, « Monter », « Descendre », « Ranger dedans », « Sortir », « Supprimer »",
                   "ce que reçoit le diagramme, et qui ne sert qu'une fois dans l'arbre", "« Grisée », « Ouverte au départ »", "« Tout ouvert » les montre toutes dès le départ",
-                  "« D'où elles viennent », dans la fiche d'un arbre", "un chemin par branche, « Moteur/Vitesse » pour « Vitesse » dans « Moteur »", "L'arbre suit le tableau ; ce qu'on avait ouvert le reste",
+                  "« Origine », dans la fiche d'un arbre", "un chemin par branche, « Moteur/Vitesse » pour « Vitesse » dans « Moteur »", "L'arbre suit le tableau ; ce qu'on avait ouvert le reste",
                   "« Séparateur » remplace la barre oblique"):
         expect(corps).to_contain_text(texte)
     assert corps.locator("dd code", has_text="*").count() == 1 and "`" not in corps.inner_text()

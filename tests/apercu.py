@@ -1246,7 +1246,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
     editeur.locator('.vd-screen[data-screen="mesures"]').click()
     editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
-    for dedans in ('.vd-side [data-key="vd-pal-screens"]', '#inspector [data-key="vw-screen-var"]'):
+    for dedans in ('.vd-side [data-key="sec-pal-screens"]', '#inspector [data-key="vw-screen-var"]'):
         editeur.locator(dedans).evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
             if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
     editeur.mouse.move(900, 950)
@@ -1266,7 +1266,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
     editeur.locator('.vd-sheet .vue-item[data-key="classeur"] .fd-tab[data-onglet="mesures"]').click()
     editeur.locator('#inspector [data-key="vi-pages-var"]').wait_for()
-    editeur.locator('.vd-side [data-key="vd-pal-holders"]').evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+    editeur.locator('.vd-side [data-key="sec-pal-holders"]').evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
         if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
@@ -1548,7 +1548,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator('.vd-sheet .vue-item[data-key="regime"]').click(position={"x": 4, "y": 4})
     editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'regime'")
     # La palette, montée jusqu'à ses commandes ; la fiche, descendue jusqu'au bout.
-    for dedans, haut in ((editeur.locator(".vd-side .pal-sub", has_text="Commandes"), True), (editeur.locator('#inspector [data-key="vi-zone-add"]'), False)):
+    for dedans, haut in ((editeur.locator(".vd-side .sec-name", has_text="Commandes"), True), (editeur.locator('#inspector [data-key="vi-zone-add"]'), False)):
         dedans.evaluate("""(n, haut) => { for (let s = n.parentElement; s; s = s.parentElement) {
             if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
                 s.scrollTop = haut ? s.scrollTop + n.getBoundingClientRect().top - s.getBoundingClientRect().top : s.scrollHeight; return; } } }""", haut)

@@ -2,6 +2,7 @@
 // Le menu de pose, ouvert par un clic droit sur la feuille, est dans pose.js.
 
 import { h } from './util.js';
+import { icon } from './icons.js';
 import { typeClass, typeLabel } from './types.js';
 
 const overlays = () => document.getElementById('overlays');
@@ -92,7 +93,7 @@ function buildMenu(items, parent) {
   const menu = h('div', { class: 'menu' + (parent ? ' sub' : ''), role: 'menu' });
   const marks = items.some((it) => it && typeof it === 'object' && 'checked' in it);
   // La coche est dessinée par la feuille de style : le texte d'une entrée reste son libellé, sans rien devant.
-  const mark = (it) => (marks ? h('span', { class: 'menu-mark' + (it.checked ? ' on' : ''), 'aria-hidden': 'true' }) : null);
+  const mark = (it) => (marks ? h('span', { class: 'menu-mark' + (it.checked ? ' on' : ''), 'aria-hidden': 'true' }) : it.icon ? icon(it.icon) : null);
   let sub = null;         // sous-menu ouvert : { button, el }
   let closing = 0;
   const closeSub = () => {
