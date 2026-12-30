@@ -299,6 +299,13 @@ def test_arguments_et_erreurs(atelier):
     expect(faute.locator(".diag-vi")).to_have_text("sonde.cpp")
     expect(faute).to_contain_text("code/capteurs/sonde.cpp, ligne 5")
     expect(fichier(page, "capteurs/sonde.cpp").locator(".dot-error")).to_have_count(1)
+    # Replié, son dossier répond de ce qu'il cache.
+    expect(dossier(page, "capteurs").locator(".dot-error")).to_have_count(0)
+    dossier(page, "capteurs").click()
+    expect(fichier(page, "capteurs/sonde.cpp")).to_have_count(0)
+    expect(dossier(page, "capteurs").locator(".dot-error")).to_have_count(1)
+    dossier(page, "capteurs").click()
+    expect(fichier(page, "capteurs/sonde.cpp")).to_be_visible()
     faute.click()
     expect(page.locator(".tab.active")).to_have_attribute("title", "Capteur / capteurs/sonde.cpp")
     page.wait_for_function("() => { const e = document.querySelector('.fp textarea'); return e.value.slice(e.selectionStart, e.selectionEnd) === '    return m + 1;'; }")
