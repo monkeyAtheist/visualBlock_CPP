@@ -599,7 +599,7 @@ function drawCaptions(doc, size = {}) {
 }
 
 // Qui est ouverte, quand la feuille sert : une fenêtre l'est quand le diagramme l'a ouverte, ou dès le départ, et que toutes
-// celles dont elle dépend le sont. Les autres sont pâles, et leur onglet barré. follow : le programme vient de le dire ; celle
+// celles dont elle dépend le sont. Les autres sont pâles, et leur onglet pointillé. follow : le programme vient de le dire ; celle
 // qui s'ouvre se montre.
 function paintOpen(doc, follow = false) {
   const editing = doc.faceMode === 'edit';

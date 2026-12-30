@@ -1126,6 +1126,7 @@ def une_vue(srv, page):
 def une_face_a_fenetres(srv, page):
     programme_du_banc(srv.workspace, "FaceBanc")
     page.reload()
+    count_requests(page)
     open_vi(page, "Main", project="FaceBanc")
     page.locator("#btn-face").click()
     page.locator("#face-edit").click()
