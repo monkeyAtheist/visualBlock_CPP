@@ -138,6 +138,8 @@ après la 0.62). Sautée sans écran virtuel (xvfb, openbox) ou sans la SDL3 du 
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
+docs/options-projet.png : la page « Options du projet » de DemoBibliotheque, qui produit une DLL, sur sa rubrique « Exécution » :
+le programme cible, ses arguments, ses variables d'environnement, et la commande qui sera lancée (après la 0.62).
 docs/chemins.png : un diagramme dont les blocs attendent des chemins : le petit dossier à droite de deux constantes et d'une
 entrée du VI, pas à droite du motif ; la fiche de la constante choisie et son bouton « Parcourir… » (après la 0.62).
 docs/chemins-navigateur.png : le navigateur de fichiers ouvert par ce petit dossier, réglé pour « Lire un fichier texte » : le
@@ -1731,6 +1733,24 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator(".settings-window .theme-card").first.wait_for()
     page.wait_for_timeout(200)
     out = os.path.join(ROOT, "docs", "parametres.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    page.keyboard.press("Escape")
+    # Les options d'un projet qui produit une DLL (après la 0.62) : un banc d'essai, à lui, est le programme qui la charge.
+    cible = os.path.join(srv.workspace, "DemoBibliotheque", "banc", "essai")
+    os.makedirs(os.path.dirname(cible), exist_ok=True)
+    shutil.copy2(BINARY, cible)
+    code, res = srv.post("/api/project/options", {"project": "DemoBibliotheque", "set": {
+        "build.name": "statistiques", "build.debug.defines": ["TRACE"], "run.program": "banc/essai", "run.args": '--voies 8 "%FILAIRE_SORTIE%"', "run.env": {"BANC_MODE": "%FILAIRE_MODE%"}}})
+    assert code == 200, res
+    page.reload()
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoBibliotheque"]').click(button="right")
+    page.locator(".menu-item", has_text="Options du projet…").click()
+    page.locator(".rub-item", has_text="Exécution").click()
+    page.locator(".po-pre", has_text="--voies 8").wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "options-projet.png")
     page.screenshot(path=out)
     print("capture écrite :", out)
     # Le navigateur de fichiers (après la 0.62). Un dossier personnel d'essai, pour que ses emplacements s'y voient — le

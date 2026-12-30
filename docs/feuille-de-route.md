@@ -504,7 +504,11 @@ l'icône dans l'exécutable, une fenêtre sans barre de titre.
 ### Lot 7 — le build avancé
 
 Voir « Notes de conception : build avancé et bibliothèques », `docs/architecture.md` § 12.
-- Des configurations nommées par projet (Release, Debug, celles de l'utilisateur), et un menu de build.
+- **Les options d'un projet, et le programme cible d'une DLL : faits le 30 décembre, sur une branche, sans numéro de version
+  encore** (`docs/options-projet.md`), sur sa demande du jour et le modèle de son application CPM : ce qui est produit, les
+  options du compilateur et de l'éditeur de liens pour les deux modes, les bibliothèques et leurs dossiers, des étapes avant et
+  après, l'icône et la version, ce qu'« Exécuter » lance. Restent, si l'usage les demande : des projets à compiler d'abord, un
+  programme cible pris dans un autre projet, une console à part, l'export des options, des configurations nommées.
 - Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
 - La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
   **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/library.cpp`, `resources/fl_export.h`,

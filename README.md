@@ -190,7 +190,7 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **Deux défauts de l'éditeur corrigés** (0.50), trouvés en refaisant les captures de ce README : un double clic sur un VI de l'arborescence l'ouvrait dans deux onglets, deux copies du même VI dont l'une, enregistrée, effaçait les modifications de l'autre ; et un VI lent à venir (un gros VI, un dossier sur OneDrive) prenait, en arrivant, la place de la page affichée entre-temps. Un VI ne s'ouvre plus qu'une fois, et le dernier onglet demandé l'emporte.
 - **Pas encore** (0.50) : la caméra, la vidéo et le son (les versions suivantes) ; le GIF, le TIFF et le WebP ; du texte écrit sur une image ; les tableaux d'images. **Rien n'a été exécuté sous Windows** : la capture et la visionneuse le sont ici contre un faux Windows, et votre essai de `DemoImage` dira le reste. Voir « Limites ».
 
-- **Les bibliothèques (DLL).** (0.49) Comme vous l'avez validé le 19 décembre à 11 h 11 : un programme appelle les fonctions d'une DLL comme des blocs, celle d'un pilote d'instrument, d'un fournisseur ou de votre équipe. Elle se déclare dans le projet, par le menu « ⋯ » de celui-ci, « Ajouter une bibliothèque (DLL)… », avec son en-tête `.h`. Voir « Bibliothèques (DLL) ».
+- **Les bibliothèques (DLL).** (0.49) Comme vous l'avez validé le 19 décembre à 11 h 11 : un programme appelle les fonctions d'une DLL comme des blocs, celle d'un pilote d'instrument, d'un fournisseur ou de votre équipe. Elle se déclare dans le projet, par le menu « ⋯ » de celui-ci, « Ajouter », « Bibliothèque (DLL)… », avec son en-tête `.h`. Voir « Bibliothèques (DLL) ».
 - **Sa page** (0.49) : le fichier de la DLL sous Windows (« ftd2xx.dll ») et sous Linux, la convention d'appel par défaut, le codage des chaînes `char*`, les macros à définir avant de lire l'en-tête ; puis l'en-tête, collé ou importé tel quel ; puis ses fonctions, une case chacune. Chaque modification s'enregistre aussitôt dans le dossier `dll/` du projet : `<nom>.json`, la définition, et `<nom>.h`, l'en-tête.
 - **L'en-tête d'un fournisseur se lit tel quel** (0.49) : `typedef`, `struct`, `enum`, `#define`, `#if`, `#ifdef` et `#else`, `#include` d'un autre en-tête du dossier `dll/`, `#pragma pack`, `extern "C"`, `WINAPI`, `__stdcall`, `__declspec(dllimport)`, les annotations `_In_` et `_Out_writes_(n)` de Windows, les types de `windows.h` (`DWORD`, `HANDLE`, `LPCSTR`…) et de `stdint.h`. Ce que la lecture ne comprend pas se dit sous l'en-tête, ligne par ligne, et le reste se lit quand même. Essayé sur des extraits des en-têtes de FTDI (D2XX), de PEAK (PCAN-Basic) et de NI-DAQmx.
 - **Une case par fonction** (0.49) : cochée, la fonction devient un bloc de la famille « Bibliothèques », rangé sous le nom de sa bibliothèque dans le menu de pose et dans l'arbre du projet, d'où il se glisse sur un diagramme. Une entrée par paramètre que la fonction lit, une sortie par paramètre qu'elle écrit, et son « résultat ». Le commentaire de l'en-tête devient sa description.
@@ -450,7 +450,7 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **« Appeler une macro »** (0.28), dans la famille Constantes : une macro-fonction vue comme un bloc, une entrée par paramètre, de 0 à 16 pour « ... » (sa poignée, son menu, ses propriétés). Il rend une valeur du type de sa première entrée, ou du type que la page des macros lui donne (« Son appel rend »), ou rien pour une instruction : `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);`, `TRACER(titre, x);`. Le chevron de son titre choisit une autre macro.
 - **#ifdef, #ifndef et #if dans le menu de pose** (0.28), parmi les structures (le groupe « Compilation conditionnelle »), et dans « Placer dans » : la désactivation selon une condition de la 0.25, posée avec sa directive. La macro testée, ou la condition, se saisit aussitôt.
 - **Ctrl+Espace dans un nœud de code C++** (0.28) propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI, `FL_DEBUG`. La liste suit ce que l'on tape ; Entrée ou Tab insère, une macro-fonction avec ses parenthèses, le curseur entre elles.
-- **La norme du C++ d'un projet** (0.28) : C++17, comme avant, ou C++20, dans le menu du projet (« Norme du C++ ») ou dans les propriétés de sa page des macros. Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique.
+- **La norme du C++ d'un projet** (0.28) : C++17, comme avant, ou C++20, dans les options du projet (« Compilateur ») ou dans les propriétés de sa page des macros. Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique.
 - **Des macros vérifiées ligne par ligne** (0.28) : un paramètre en double ou mal placé, un `#` qui ne précède pas un paramètre, un `##` au bord du corps, `__VA_ARGS__` hors d'une macro variadique, `__VA_OPT__` en C++17, un `//` qui emporterait la suite d'un corps de plusieurs lignes, un `#else` sans `#if`, un `#if` sans `#endif`, une condition qui ne se lit pas, une macro définie deux fois sur un même chemin de compilation. Chaque faute est attachée à sa ligne, marquée sur la page ; un clic dans l'onglet Erreurs y mène.
 - **Les blocs booléens dessinés en portes logiques, par défaut** (0.28) : Et, Ou, Non… ont désormais la forme de leur porte dès la première ouverture. « Dessiner les blocs booléens avec leur symbole », dans le menu d'un bloc booléen ou du workspace, les rend à leurs pastilles ; un workspace qui l'avait choisi les garde.
 
@@ -825,7 +825,7 @@ Le panneau **Workspace**, en haut à gauche, montre le dossier ouvert et ce qu'i
 
 ![Le panneau Workspace : le projet actif, ses sous-VI, le menu d'un projet](docs/projets.png)
 
-**Projet actif.** Un projet du workspace est le projet actif : son nom est en gras, suivi de la marque « actif ». C'est lui que compilent et exécutent **F5** et **Ctrl+B**, quel que soit le VI affiché ; on peut donc relire un VI d'un projet pendant qu'on en met un autre au point. Il se choisit par le clic droit sur un projet, « Définir comme projet actif », ou dans la liste « Projet » de la barre d'outils, à côté du bouton Exécuter. Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou dupliqué) devient le projet actif. Chaque projet garde ses propres arguments de programme, saisis à droite des onglets Console, Erreurs et Code C++. La liste d'erreurs est celle du projet affiché ; quand le projet actif en est un autre et qu'il contient des erreurs, elles suivent sous son nom.
+**Projet actif.** Un projet du workspace est le projet actif : son nom est en gras, suivi de la marque « actif ». C'est lui que compilent et exécutent **F5** et **Ctrl+B**, quel que soit le VI affiché ; on peut donc relire un VI d'un projet pendant qu'on en met un autre au point. Il se choisit par le clic droit sur un projet, « Définir comme projet actif », ou dans la liste « Projet » de la barre d'outils, à côté du bouton Exécuter. Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou dupliqué) devient le projet actif. Chaque projet garde sa ligne de commande, saisie à droite des onglets Console, Erreurs et Code C++ : elle est dans ses options (« Options du projet », plus bas), et part avec lui. La liste d'erreurs est celle du projet affiché ; quand le projet actif en est un autre et qu'il contient des erreurs, elles suivent sous son nom.
 
 **Sous-VI.** Les VI se rangent selon leurs appels : le VI principal d'abord, et sous chaque VI les sous-VI qu'il appelle. Un sous-VI appelé de deux endroits figure sous chacun ; un VI que personne n'appelle reste au premier niveau. L'arborescence suit le diagramme ouvert sans attendre son enregistrement. Le menu « ⋯ » du panneau propose aussi une liste simple, par ordre de nom.
 
@@ -834,7 +834,7 @@ Le panneau **Workspace**, en haut à gauche, montre le dossier ouvert et ce qu'i
 | Sur | Actions |
 | --- | --- |
 | le workspace (bouton « ⋯ », ou clic droit hors d'une ligne) | Nouveau projet, Ajouter un exemple, Importer un projet ; Ouvrir un autre workspace, Nouveau workspace, workspaces récents ; Ouvrir le dossier du workspace, Ouvrir la corbeille |
-| un projet | Définir comme projet actif ; Nouveau VI, Variables globales ; Nouveau fichier C/C++, Ajouter des fichiers C/C++ ; IHM du programme (Aucune, Face avant du VI principal, Vue web ; Dessiner la vue web, Ouvrir le dossier de la vue web) ; Renommer, Dupliquer, Ouvrir le dossier du projet ; Supprimer |
+| un projet | Définir comme projet actif ; Exécuter (« Choisir un programme cible » pour une bibliothèque qui n'en a pas), Compiler, Tout recompiler, Nettoyer ; Ajouter (un VI, un fichier C/C++ neuf ou existant, une bibliothèque DLL) ; Variables globales, Types, Macros ; Options du projet, Sortie, IHM du programme (Aucune, Face avant du VI principal, Vue web ; Dessiner la vue web, Ouvrir le dossier de la vue web) ; Renommer, Dupliquer, Ouvrir le dossier du projet ; Supprimer |
 | Vue web (sous un projet qui a choisi la sienne) | Ouvrir, Ouvrir le dossier de la vue web |
 | Variables globales | Ouvrir, Ajouter une variable globale |
 | un VI | Ouvrir, Définir comme VI principal ; Renommer, Dupliquer ; Supprimer |
@@ -853,6 +853,40 @@ Renommer un projet renomme son dossier et son exécutable ; les VI ouverts suive
 **Le navigateur de fichiers.** *Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, joué dans Chromium, et sous Wine avec MinGW-w64 pour ce que l'outil lit du disque ; jamais dans Edge ni sous un vrai Windows.* Votre demande du 26 décembre : « il faudrait rajouter un vrai file browser pour les projets (importer, créer etc...) car actuellement le système me semble un peu archaique. » C'est une boîte qui se tient comme l'explorateur de Windows. À gauche, les emplacements : le workspace ouvert, votre dossier, le Bureau, les Documents et les Téléchargements là où Windows les range (dans OneDrive s'il les sauvegarde), les dossiers où vous avez choisi récemment, les lecteurs. En haut, le chemin, dont chaque dossier se clique ; le crayon, Ctrl+L ou un clic sur le dossier montré en font un champ, où un chemin se saisit ou se colle, guillemets compris (« D: » y vaut la racine du lecteur) ; à côté, précédent, suivant, remonter, actualiser, et un champ qui filtre le dossier montré. Au centre, les dossiers puis les fichiers, avec leur date, leur sorte et leur taille ; un clic sur un en-tête trie. En bas : « Nouveau dossier », « Éléments cachés » pour voir ce que le système cache, et une phrase qui dit ce que le bouton fera de votre choix. Au clavier : les flèches, Entrée pour ouvrir un dossier ou prendre un fichier, Retour arrière pour remonter, Alt+← et Alt+→ pour revenir sur vos pas, les premières lettres d'un nom pour y sauter, F5 pour relire le dossier, Échap pour refermer. La boîte retient, pour chaque usage, le dossier de votre dernier choix. Elle est dessinée par Filaire, et n'est pas la boîte de Windows : une page de navigateur ne reçoit pas le chemin d'un fichier choisi dans celle-ci. Ce choix a été fait sans attendre votre réponse, et il reste modifiable : la boîte de Windows peut s'ajouter, à côté ou à la place. La même boîte fait choisir le fichier ou le dossier qu'attend un bloc : « Choisir un fichier ou un dossier », plus haut.
 
 ![Le navigateur de fichiers pour « Importer un projet » : dans le dossier montré, deux projets et un workspace portent leur marque, les fichiers sont estompés. Le projet « Banc thermique » est sélectionné : la boîte dit qu'il sera copié dans le workspace, et son bouton, « Importer ce projet »](docs/navigateur.png)
+
+## Options du projet
+
+*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, et sous Wine avec MinGW-w64 ; jamais avec MSVC ni sous un vrai Windows.*
+
+Ce que le projet produit, comment il se compile, ce qu'« Exécuter » lance : une page, que vous ouvrez par le clic droit sur le projet, « Options du projet… », par le menu « Projet » ou par **Alt+Entrée**. Un réglage s'enregistre dans `project.json` dès que vous quittez son champ : il suit le projet, et la ligne de commande de Filaire s'en sert aussi. Ce que vous ne réglez pas reste d'office.
+
+![Les options d'un projet qui produit une DLL, rubrique « Exécution » : son programme cible, ses arguments, ses variables d'environnement, et la commande qui sera lancée](docs/options-projet.png)
+
+| Rubrique | Ce qu'on y règle |
+| --- | --- |
+| Vue d'ensemble | Ce que la dernière compilation a produit, ce qui serait lancé, et tout ce que vous avez réglé : un clic y mène, la croix le remet d'office. Compiler, tout recompiler, nettoyer, exécuter |
+| Sortie | Un programme, une DLL ou une bibliothèque statique ; son nom ; un dossier où le copier ; des fichiers à poser à côté ; l'IHM, la console ; l'icône et la version que Windows montre |
+| Exécution | Le programme cible d'une bibliothèque ; les arguments, le dossier de travail, les variables d'environnement |
+| Compilateur | Les normes du C++ (C++17, C++20, C++23) et du C ; l'optimisation, les symboles ; les avertissements ; les définitions ; les dossiers d'en-têtes ; des options écrites à la main |
+| Liaison | Les bibliothèques à lier, où les chercher ; des options pour l'éditeur de liens |
+| Étapes | Des commandes, avant et après la compilation |
+| Lignes de commande | Celles que Filaire lance, à relire ou à copier |
+
+**Chercher.** Le champ en haut à gauche trouve un réglage par son nom, ou par l'option du compilateur que vous connaissez : « -O2 », « include ».
+
+**Partout, Débogage, Optimisé.** Les deux modes sont ceux de la case « Débogage ». L'optimisation et les symboles se choisissent pour chacun, côte à côte ; une définition, un dossier, une bibliothèque, une option dit pour lequel elle vaut.
+
+**Un programme cible pour une DLL.** Une bibliothèque ne s'exécute pas seule. Dans « Exécution », nommez le programme qui la charge : un banc d'essai, votre application, ou un programme du PATH comme `python`. **F5** compile alors la DLL, puis lance ce programme avec vos arguments ; ce qu'il écrit est dans la console, et « Arrêter » l'arrête. Il trouve la DLL de deux façons : son dossier passe en tête du PATH, d'office ; ou elle est copiée à côté de lui, si vous cochez la case. S'il attend son chemin, donnez-le-lui dans les arguments : `"%FILAIRE_SORTIE%"`. Filaire prévient quand une autre DLL du même nom est déjà à côté du programme, et quand l'un est en 32 bits et l'autre en 64.
+
+**Variables.** `%FILAIRE_SORTIE%` est le fichier produit, `%FILAIRE_BIN%` son dossier, `%FILAIRE_PROJET%` celui du projet, `%FILAIRE_MODE%` « debug » ou « release ». Elles valent dans un argument, un chemin, une option, une étape ; une variable d'environnement de votre poste aussi : `%TEMP%`, ou `${TEMP}`.
+
+**Des chemins qui suivent le projet.** Un fichier choisi dans le projet s'écrit depuis son dossier : `vendor/include`. Le projet se déplace, ou se donne, sans que ses options changent.
+
+**Étapes.** Une commande par ligne, lancée dans le dossier du projet : écrire une source avant, signer la DLL après. Si l'une échoue, la compilation s'arrête là. Celles d'après ne tournent que si quelque chose a été recompilé.
+
+**Nettoyer** retire de `build/` ce que les compilations y ont écrit ; un fichier que vous y avez mis reste, et Filaire le nomme.
+
+**Ce qui ne va pas.** Une valeur refusée reste dans son champ, avec la raison. Un dossier ou une bibliothèque qui manque se dit sous son réglage, et dans la console à la compilation.
 
 ## Câbler
 
@@ -2555,7 +2589,7 @@ Une macro-fonction (0.28) a des paramètres : `#define CARRE(x) ((x) * (x))`. Su
 
 Elle s'emploie dans un nœud de code C++, où la complétion la propose, ou par le bloc **« Appeler une macro »**, dans la famille Constantes. Celui-ci a une entrée par paramètre (a1, a2… dans le VI enregistré) et, pour `...`, de 0 à 16 entrées (v, v2…), que règlent sa poignée, son menu ou ses propriétés. Chaque entrée reçoit ce qu'on lui câble, de tout type. Ce que rend l'appel se choisit sur la page des macros (« Son appel rend ») : par défaut, une valeur du type de la première entrée, `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);` ; un type donné, flottant, entier, booléen ou chaîne ; rien, et le bloc est une instruction, `TRACER(titre, x);`. Une instruction ne rend jamais rien. Un argument dont une virgule n'est pas entre parenthèses (`std::array<int32_t, 2>{3, 8}`) est mis entre parenthèses, pour rester un seul argument.
 
-**La norme du C++** d'un projet (0.28) se choisit dans son menu (« Norme du C++ ») ou dans les propriétés de sa page des macros : C++17, par défaut, ou C++20. `project.json` ne la nomme que pour le C++20 (`"standard": "c++20"`). Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique, comme pour le C++20, pour que `__VA_ARGS__` y suive la norme.
+**La norme du C++** d'un projet (0.28) se choisit dans ses options (« Compilateur ») ou dans les propriétés de sa page des macros : C++17, par défaut, C++20 ou, après la 0.62, C++23. `project.json` ne nomme que ces deux-là (`"standard": "c++20"`). Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique, comme pour le C++20, pour que `__VA_ARGS__` y suive la norme.
 
 ### Écrire une macro
 
@@ -3241,7 +3275,7 @@ Un projet produit un programme, ou une **bibliothèque** que d'autres programmes
 
 **Choisir.** Clic droit sur le projet, « Sortie » : programme (.exe), bibliothèque (.dll), bibliothèque statique (.lib) ; le même choix est dans les propriétés du VI principal. Puis, dans les propriétés de chaque VI à offrir (ou son menu dans l'arborescence) : « Exporter ce VI ». La fiche montre le nom de sa fonction, `Projet_VI`, ou dit pourquoi il ne s'exporte pas. Une bibliothèque n'a pas besoin de VI principal.
 
-**Compiler.** « Compiler » (ou F5, qui n'exécute rien ici) met dans `build/bin` la bibliothèque et son en-tête, `Projet.h`. Avec MinGW : `Projet.dll`, `libProjet.dll.a` (pour s'y lier avec MinGW) et `Projet.def` (dont Visual Studio tire sa bibliothèque d'importation : la commande est dans l'en-tête) ; ou `Projet.lib`. La DLL se suffit : aucune DLL de MinGW n'est à livrer avec elle. En ligne de commande : `filaire build <projet> --sortie dll`.
+**Compiler.** « Compiler » (ou F5, qui n'exécute rien ici, sauf un programme cible : plus bas) met dans `build/bin` la bibliothèque et son en-tête, `Projet.h`. Avec MinGW : `Projet.dll`, `libProjet.dll.a` (pour s'y lier avec MinGW) et `Projet.def` (dont Visual Studio tire sa bibliothèque d'importation : la commande est dans l'en-tête) ; ou `Projet.lib`. La DLL se suffit : aucune DLL de MinGW n'est à livrer avec elle. En ligne de commande : `filaire build <projet> --sortie dll`.
 
 **Ce qui s'exporte.** Les nombres ; les booléens et les énumérations, des `int32_t` ; les chaînes, des `char*` en UTF-8 ; les tableaux à une dimension de nombres ou de booléens, un pointeur et un nombre d'éléments. Une sortie est un pointeur, et peut être `NULL` si l'on n'en veut pas. Un cluster, une matrice, une image, un objet, un tableau de chaînes, un VI générique : pas encore, et la vérification le dit. Les paramètres suivent le tableau des variables du VI, les entrées puis les sorties.
 
@@ -3250,6 +3284,8 @@ Un projet produit un programme, ou une **bibliothèque** que d'autres programmes
 **.dll ou .lib ?** Une DLL va à côté du programme, et tous les compilateurs savent l'appeler. Une `.lib` entre dans le programme, qui doit alors être compilé par le même compilateur C++ : celle de MinGW ne va pas avec Visual Studio.
 
 **Essayer un VI.** Une bibliothèque ne s'exécute pas seule : ouvrez la face-avant du VI (Ctrl+E), « Exécuter ce VI ».
+
+**L'essayer dans le programme qui la charge.** Nommez ce programme dans les options du projet, « Exécution », « Programme cible » : F5 compile la bibliothèque, puis le lance avec vos arguments. Voir « Options du projet ».
 
 **L'exemple `DemoBibliotheque`** exporte trois VI ; `programme/appel.cpp` est un petit programme C++ qui les appelle, avec en tête la commande qui le compile.
 
@@ -3267,7 +3303,7 @@ Une **bibliothèque** (0.49) est une DLL que le programme appelle : le pilote d'
 
 ### Déclarer une bibliothèque
 
-Menu « ⋯ » du projet, **« Ajouter une bibliothèque (DLL)… »** : son nom (celui de la DLL sans « .dll », des lettres sans accent, des chiffres, « _ » ou « - »). Sa page s'ouvre, et la bibliothèque prend sa ligne dans l'arbre du projet, ses fonctions dessous. Sur la page :
+Menu « ⋯ » du projet, « Ajouter », **« Bibliothèque (DLL)… »** : son nom (celui de la DLL sans « .dll », des lettres sans accent, des chiffres, « _ » ou « - »). Sa page s'ouvre, et la bibliothèque prend sa ligne dans l'arbre du projet, ses fonctions dessous. Sur la page :
 
 | Réglage | Ce qu'il dit |
 | --- | --- |
@@ -5191,7 +5227,7 @@ Ces erreurs décrivent le diagramme tel qu'il a été compilé : celles d'un VI 
 
 Au-delà de quelques lignes, votre code a sa place dans un vrai fichier. Un projet peut contenir des fichiers `.c`, `.cpp` et `.h` écrits à la main, dans son dossier `code/` : Filaire les ouvre, les édite, les compile et les lie avec le code des VI. L'exemple `DemoFichiers` en mêle trois sortes à un diagramme.
 
-- **En créer, en ajouter** : clic droit sur le projet, « Nouveau fichier C/C++… » ou « Ajouter des fichiers C/C++… », qui copie ceux que vous choisissez. Un fichier rangé dans `code/` par un autre programme apparaît aussi.
+- **En créer, en ajouter** : clic droit sur le projet, « Ajouter », « Nouveau fichier C/C++… » ou « Fichiers C/C++ existants… », qui copie ceux que vous choisissez. Un fichier rangé dans `code/` par un autre programme apparaît aussi.
 - **Écrire** : un clic sur le fichier l'ouvre dans un onglet, avec l'éditeur du nœud de code : coloration, complétion, bulle des paramètres, numéros des lignes. Ctrl+S l'enregistre ; F5 et Ctrl+B enregistrent d'abord tous les fichiers modifiés du projet.
 - **Appeler une fonction depuis un diagramme** : déclarez-la dans un en-tête du dossier. Elle devient un bloc, rangé sous l'en-tête dans l'arborescence et dans la famille « Fichiers C/C++ » du menu de pose ; le commentaire qui la précède devient l'aide du bloc.
 - **Appeler un VI depuis un fichier** : `#include "vi_Carre.h"`, puis `vi_Carre(x, y);`. L'onglet « Code C++ » du VI montre sa déclaration exacte.
@@ -5704,6 +5740,7 @@ filaire check  <projet>
 filaire gen    <projet> [--face <VI>]
 filaire build  <projet> [--toolchain gcc|clang|msvc] [--debug] [--rebuild] [--face <VI>]
 filaire run    <projet> [--toolchain ...] [--debug] [--rebuild] [--face <VI>] [-- arguments du programme]
+filaire clean  <projet>
 filaire diagnose <projet> <fichier>
 filaire toolchains
 ```
@@ -5711,6 +5748,8 @@ filaire toolchains
 Sous Windows, la ligne de commande passe par `filaire-console.exe`. `filaire.exe`, application fenêtrée, n'a pas de console à lui : lancé d'un terminal, il y écrit, mais le terminal ne l'attend pas et rend la main aussitôt.
 
 `--app` ouvre l'éditeur dans une fenêtre d'application (le navigateur installé, Edge, Chrome ou Chromium, en mode application) et arrête Filaire quand elle se ferme ; `--navigateur` l'ouvre dans un onglet du navigateur par défaut ; `--no-browser`, nulle part. Sans option, `filaire.exe` ouvre une fenêtre d'application, `filaire-console.exe` et `filaire` un onglet. Sans `<workspace>`, l'éditeur reprend le dernier workspace ouvert depuis son menu, s'il existe encore ; sinon `./workspace`. `<projet>` est le dossier du projet. `check` renvoie un code de sortie non nul s'il trouve une erreur : il s'intègre tel quel dans un script ou une intégration continue. `run` rend le code de sortie du programme : 1 quand il s'est arrêté sur une erreur que rien n'a attrapée. `--debug` compile sans optimisation, avec les symboles, et définit `FL_DEBUG` : les structures de désactivation réglées « selon le mode Débogage » exécutent alors leur cadre Actif.
+
+`build` et `run` suivent les options du projet. `run` lance son programme, ou, pour une bibliothèque, son programme cible ; les arguments donnés après `--` remplacent ceux du projet. `clean` retire de `build/` ce que les compilations y ont écrit, et nomme ce qui reste.
 
 `--face <VI>` (0.59) génère, compile ou exécute le programme d'un VI exécuté seul, comme depuis sa face-avant : `build/bin/face_<VI>`, à côté du programme du projet. Voir « Face-avant ».
 
@@ -5728,9 +5767,9 @@ Le compilateur est cherché dans le PATH puis, sous Windows, aux emplacements ha
 
 Depuis la 0.34.1, `build`, `run`, « Compiler » et « Exécuter » ne repassent par le compilateur que si la compilation donnerait autre chose que l'exécutable déjà là. Après une compilation réussie, Filaire écrit une marque, `build/compilation.json` : l'empreinte de ce que la compilation a consommé.
 
-- **Ce que l'empreinte compte** : le compilateur (son chemin, sa version, sa cible), la ligne de commande entière (les options, le mode Débogage, la norme du C++, les sources), le contenu de chaque fichier généré dans `build/gen`, runtime compris, et celui de chaque fichier du dossier `blocs` du projet, sous-dossiers compris. Elle compare des contenus, pas des dates : un VI réenregistré tel quel, ou dont on a seulement déplacé des blocs, ne fait rien recompiler.
+- **Ce que l'empreinte compte** : le compilateur (son chemin, sa version, sa cible), la ligne de commande entière (les options, le mode Débogage, la norme du C++, les sources), le contenu de chaque fichier généré dans `build/gen`, runtime compris, et celui de chaque fichier du dossier `blocs` du projet, sous-dossiers compris ; après la 0.62, les en-têtes lus dans les dossiers que nomment les options du projet, et les bibliothèques qu'elles lient. Elle compare des contenus, pas des dates : un VI réenregistré tel quel, ou dont on a seulement déplacé des blocs, ne fait rien recompiler.
 - **Ce qui fait recompiler** : une empreinte différente ; un exécutable absent, ou qui n'est plus celui que la compilation avait produit ; une marque absente ou illisible. Une compilation qui échoue, ou qu'on arrête, retire la marque : rien ne passe pour à jour tant qu'une compilation n'a pas réussi de nouveau.
-- **Ce que l'empreinte ne voit pas** : un en-tête ou une bibliothèque qu'un bloc C++ irait chercher hors du projet, et une mise à jour du compilateur qui garderait son chemin et son numéro de version. « Compiler » en tenant Maj, Ctrl+Maj+B ou `--rebuild` recompilent alors quand même.
+- **Ce que l'empreinte ne voit pas** : un en-tête ou une bibliothèque qu'un bloc C++ irait chercher hors du projet sans que ses options le disent, et une mise à jour du compilateur qui garderait son chemin et son numéro de version. « Compiler » en tenant Maj, Ctrl+Maj+B ou `--rebuild` recompilent alors quand même.
 - **Deux machines, un dossier.** Un projet rangé dans un dossier synchronisé (OneDrive…) et ouvert sur deux PC est recompilé sur chacun quand leurs compilateurs ne visent pas le même processeur, ou ne sont pas les mêmes : l'exécutable de l'un n'est jamais lancé sur l'autre.
 - Les avertissements que le compilateur avait donnés sont gardés dans la marque, et rendus aux blocs de la même façon quand on ne recompile pas.
 
@@ -5817,6 +5856,7 @@ Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à le
 
 ## Limites de la version 0.62.0
 
+- Options du projet (après la 0.62) : la page jouée dans Chromium, sous Linux ; les compilations, l'icône, la version et le programme cible d'une DLL sous Linux et sous Wine, avec MinGW-w64 ; **jamais dans Edge, ni sous un vrai Windows, ni avec MSVC**, dont les lignes de commande sont écrites et n'ont jamais été exécutées. Pas encore : un projet à compiler avant un autre, un programme cible pris dans un autre projet du workspace, un compilateur choisi par projet (32 bits), un programme lancé dans sa propre console, des options reprises d'un projet à l'autre.
 - Cadrans, barres, interrupteurs (après la 0.62) : l'éditeur et la fenêtre du programme joués dans Chromium, sous Linux ; **jamais dans Edge, ni sous un vrai Windows, ni avec MSVC**, et le bouton rotatif jamais au doigt, sur un écran tactile. Un cadran a une aiguille, et un arc de 240° qui ne se règle pas ; il montre, c'est le bouton rotatif qui règle. Une échelle est linéaire. Une barre, un réservoir, un thermomètre prennent d'un coup la couleur de la zone où est la valeur : pas de tranches le long de la barre. Un nombre s'écrit avec un point. De l'apparence d'un élément, seule sa couleur se règle. Une vue qui a une forme nouvelle est au format 4 : un Filaire d'avant la refuse, en disant que son format est plus récent ; sur une face-avant, il dessine à sa place la forme d'office du type. La fenêtre de bureau d'une vue dessine ces formes depuis le 29 décembre (ses limites : plus bas).
 - Ranger les éléments (après la 0.62) : l'éditeur joué dans Chromium, sous Linux ; **jamais dans Edge, ni sous un vrai Windows**. « Même largeur » et « Même hauteur » prennent la plus grande des tailles choisies : ni la plus petite, ni une taille écrite. Plusieurs éléments s'alignent entre eux : ils ne se centrent pas ensemble dans la fenêtre, et ne s'alignent pas sur un de ses bords. Une place rangée est au pixel, pas à la grille. Sur une face-avant, ranger fixe la place de tous les éléments, et un élément seul ne se centre que si la face-avant est l'IHM du programme. Pas de raccourci au clavier pour ranger ; pas d'ordre de tabulation sur une face-avant.
 - L'état et l'apparence d'un élément (après la 0.62) : l'éditeur et la fenêtre du programme joués dans Chromium, sous Linux ; **jamais dans Edge, ni sous un vrai Windows**, et aucune police de Windows n'a pu être essayée. Rien, sur la fiche, ne les lie à une valeur : griser un élément d'après un autre se fait dans le diagramme, avec le nœud « Propriétés ». Une police se nomme, le programme n'en emporte pas le fichier : là où elle manque, l'élément garde celle de la fenêtre. Pas de souligné, pas de style de trait pour une bordure, ni ombre ni dégradé ; le libellé n'a que la police et sa couleur. Chaque forme n'a que les réglages qui lui conviennent : un cadran n'a pas de fond, un interrupteur pas d'épaisseur de bordure.
