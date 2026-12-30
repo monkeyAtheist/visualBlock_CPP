@@ -12,6 +12,7 @@ qui reste à voir avec lui. Comment c'est fait : `docs/architecture.md` § 9, «
 | --- | --- | --- |
 | Thème sombre, barre de menus, barre d'outils à pictogrammes, barre d'état, panneaux repliables, fenêtre « Paramètres » | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
 | Le premier clic après une saisie, qui se perdait | après la 0.62.0, sans numéro encore | 30 décembre |
+| Une même disposition sur chaque page : volets repliables, boîte à outils, barres en groupes, fiches d'une ligne par réglage, « ? » à la place des textes | après la 0.62.0, sans numéro encore | 30 décembre |
 
 ## Ce qu'il a écrit
 
@@ -46,6 +47,31 @@ Lu ainsi :
 
 La troisième ligne est une lecture, non une demande précise : « plus ergonomique » laisse de la place à son goût.
 C'est pourquoi la direction lui a été montrée avant d'être finie.
+
+**30 décembre, 17 h 04** (temps universel) — un long message du chat de son projet Claude, avec huit captures de son
+éditeur et son application CPM en modèle. Il y demande aussi le débogage, l'éditeur textuel, des options de projet,
+plusieurs fenêtres à la façon de CVI et des éléments d'IHM de plus, menés à part. Ce qui touche à ce document :
+
+> Il faudrait également améliorer l'ergonomie de notre app, rendre l'interface plus proche d'un logiciel professionnel,
+> pouvoir par exemple replier les bandeau à gauche et à droite (workspace / blocs / description VI). Améliorer par
+> exemple le design des face-avant car contrairement à la vue web on a pas de bandeau à gauche pour déposer des items
+> (il faudrait uniformiser les vues de design dans la mesure du possible). […] Il faudrait également améliorer les
+> bandeau des paramètres et autres similaires car ils sont actuellement assez brouillon, enfaite beaucoup d'elements de
+> l'interface font assez amateurs et penser sur le tas, par exemple les boutons qui n'on pas forcément de lien entre eux
+> qui flotte dans le bandeau d'une fenetre comme la vue web par exemple avec Dessein - Style - Script Apercu -
+> Enregistrer - Poser les E/S etc... On a également encore beaucoup d'endroit charger en texte ou l'on pourrait
+> fortement simplifier avec quelques mots clés si nécéssaire et rajouter un "?" d'aide.
+
+Lu ainsi :
+
+| Ses mots | Ce qui est fait |
+| --- | --- |
+| « replier les bandeau à gauche et à droite » | un chevron à la tête de chaque volet ; une bande étroite reste au bord, et le rouvre |
+| « on a pas de bandeau à gauche pour déposer des items » | la palette d'éléments de la vue web, au même endroit, sur la face-avant |
+| « uniformiser les vues de design » | mêmes familles, mêmes noms, mêmes gestes, même barre, mêmes fiches |
+| « les bandeau des paramètres […] assez brouillon » | une ligne par réglage, des sections qui se replient, des noms courts |
+| « les boutons […] qui flotte dans le bandeau » | une barre d'une ligne, en groupes séparés d'un trait, dans le même ordre partout |
+| « charger en texte […] quelques mots clés […] un "?" d'aide » | plus une phrase d'explication à l'écran : elle est derrière un « ? » |
 
 ## Ce qui lui a été montré, et ce qu'il a choisi
 
@@ -105,6 +131,22 @@ et la barre de menus comme la barre d'état sont des modules à part.
   du designer et de la face-avant — « Enregistrer », juste après un texte, compris —, et sur la flèche d'« Exécuter ».
   Un panneau attend maintenant, pour se redessiner, que la souris ait lâché ce qu'elle y tient ; les autres n'attendent
   pas. Rien ne change au clavier.
+- **Une même disposition sur chaque page** (30 décembre). Ce qui se pose est à gauche, ce qui se règle à droite, et une
+  barre d'une ligne surmonte la page. Le détail : `docs/architecture.md` § 9, « Volets, barres et fiches ».
+  - *Les volets.* Un chevron replie une colonne ; il en reste une bande de 26 pixels, où le nom de ses volets la rouvre.
+    Les deux volets de gauche se replient aussi l'un sans l'autre, sous leur titre. La largeur d'une colonne se tire. Tout
+    est retenu d'une séance à l'autre.
+  - *La boîte à outils* suit la page : les blocs, ou les éléments d'une IHM. Sur une face-avant, une forme qu'on y prend
+    arrive avec la variable qu'elle montre ; un seul Ctrl+Z retire le tout.
+  - *Les barres.* « Enregistrer » a quitté celle de la vue web : la barre d'outils l'a déjà. « Poser les E/S » et
+    « Créer une variable » sont dans la palette, à côté du titre « Variables du VI », puisqu'elles posent.
+  - *Les fiches.* Les phrases d'explication ont quitté l'écran pour l'infobulle et la bulle d'un « ? ». Plus de vingt
+    réglages ont un nom plus court (« Contenu de la fenêtre » : « Contenu » ; « À la fermeture de la fenêtre » : « À la fermeture » ;
+    « D'où elles viennent » : « Origine »), et « D'office » dit partout ce qu'on a sans rien choisir. Un réglage a son nom à
+    gauche ; une liste aux choix longs (« Armement au relâchement ») prend toute la largeur, son nom au-dessus. La colonne
+    de droite a dix pixels de plus. Chaque fiche des exemples a été mesurée : rien n'y est écrasé, rien n'en dépasse.
+  - *Un défaut trouvé en chemin* : une forme posée d'un clic de la palette ne répondait plus aux flèches ni à Suppr, la
+    palette ayant quitté la page pour la colonne de gauche. Corrigé avant d'être livré, avec son essai.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
   dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
 
@@ -118,6 +160,12 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **L'image exportée d'un graphe reste sur fond blanc**, quel que soit le thème : elle part dans un rapport.
 - **Les préférences sont par personne, les réglages de compilation par workspace** (le compilateur, le débogage, le
   dessin des blocs booléens n'ont pas bougé de place).
+- **La console reste ouverte au lancement**, et les colonnes aussi : rien n'est replié tant qu'il ne l'a pas demandé.
+- **Une forme posée sur une face-avant crée une variable locale**, jamais une entrée ni une sortie : la signature d'un VI
+  se change sur son diagramme, où l'on voit ses appelants. Sur une vue web, une forme arrive sans variable, comme avant.
+- **Les noms courts ne sont que dans les fiches** : le nœud « Propriétés » garde les siens (« Couleur des lettres »), que des
+  diagrammes montrent déjà ; l'explication d'un réglage commence par ce nom-là.
+- **Une section repliée l'est pour tous les éléments** qui l'ont : replier « Apparence » une fois suffit.
 - **Pas de raccourcis nouveaux** au-delà de Ctrl+, et de F1 : ni Alt+lettre pour ouvrir un menu, ni raccourcis à
   redéfinir. Pas de réglage de la taille de l'interface.
 - **Sous 780 pixels de large, le compilateur et la case « Débogage » quittent la barre d'outils** : ils restent dans le
@@ -125,6 +173,9 @@ et la barre de menus comme la barre d'état sont des modules à part.
 
 ## Ouvert
 
+- **La disposition du 30 décembre**, à lui montrer sous son Windows et dans Edge : elle n'a été vue que dans Chromium, ici.
+  Ce qui viendrait ensuite, s'il le veut : des cases à cocher à la place des listes « Oui / Non » ; les pages du projet
+  (types, macros, variables globales) allégées de la même façon ; des groupes de couleur plutôt que des listes.
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut. Fait pour une vue web le 27 décembre,

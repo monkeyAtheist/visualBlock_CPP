@@ -50,7 +50,7 @@ function head(key, title, body, box, open, right) {
 // Une section : key, sous laquelle on retient si elle est ouverte ; son titre ; ce qu'elle contient.
 //   open    ouverte la première fois (d'office), ou repliée ; ensuite, comme on l'a laissée
 //   detail  en gris à côté du titre, et qui se lit encore quand elle est repliée : un nombre, un état
-//   why     l'explication, derrière un « ? » ; topic : le sujet de l'aide, qu'ouvre un « ? » s'il n'y a pas d'explication
+//   why     l'explication, derrière un « ? » ; topic : le sujet de l'aide, où mène l'explication, ou le « ? » lui-même
 //   tools   des boutons, au bout de la ligne
 export function section(key, title, { open = true, detail = '', why = '', topic = '', tools = [] } = {}, ...children) {
   const box = h('section', { class: 'sec', dataset: { key: 'sec-' + key } });

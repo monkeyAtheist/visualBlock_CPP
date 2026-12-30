@@ -73,19 +73,41 @@ export function rebuild(root, render) {
   el.focus();
 }
 
+const FILLED = 'input, select, textarea';
+const LONG_CHOICE = 18;   // ce qu'une liste montre d'un choix, à côté de son nom, dans une fiche de largeur ordinaire
+let fields = 0;   // les réglages dessinés depuis l'ouverture : de quoi donner à chaque commande un identifiant que nulle autre n'a
+
 // Un réglage : son nom à gauche, de quoi le changer à droite. hint : ce qu'il règle, derrière un « ? » que montre la ligne
 // quand on s'en approche ; il se lit aussi au survol du nom et de la commande. shown : une indication qui dit un état, ou ce
 // qui manque (« en ce moment… », « aucune macro… »), reste écrite sous la commande, comme un texte qui n'en est pas un.
-// Une commande qui a besoin de place (un texte de plusieurs lignes, ou ce qui porte la classe « broad ») prend toute la
-// largeur, son nom au-dessus.
+// Une commande qui a besoin de place prend toute la largeur, son nom au-dessus : un texte de plusieurs lignes, une liste dont un
+// choix ne tiendrait pas à côté du nom, ce qui porte la classe « broad », et un nom trop long pour deux lignes.
 export function field(label, control, hint, shown = false) {
   const tip = hint && !shown && typeof hint === 'string' ? hint : null;
   const el = control && control.nodeType === 1 ? control : null;
   if (tip && el && !el.title) el.title = tip;
-  const broad = !!el && (el.matches('textarea, .broad') || !!el.querySelector('textarea, .broad'));
-  return h('label', { class: 'insp-field' + (broad ? ' broad' : '') },
-    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), tip ? ask(tip, { label, quiet: true }) : null), control,
+  // Le nom désigne la commande, pas le « ? » qui la précède : un clic sur le nom y mène, et c'est lui qu'annonce un lecteur
+  // d'écran ; avec ce que dit la case, si c'en est une (« Condition », « Continuer si vrai »).
+  const own = el && (el.matches(FILLED) ? el : el.querySelector(FILLED));
+  const broad = !!el && (String(label).length > 30 || el.matches('.broad') || !!el.querySelector('textarea, .broad')
+    || (own?.matches('textarea') ?? false) || [...(own?.options || [])].some((o) => o.text.length > LONG_CHOICE));
+  if (own) {
+    own.id ||= 'field-' + (++fields);
+    const check = own.closest('.insp-check');
+    if (check) check.id = own.id + '-check';
+    if (!own.getAttribute('aria-label')) own.setAttribute('aria-labelledby', own.id + '-name' + (check ? ' ' + check.id : ''));
+  }
+  return h('label', { class: 'insp-field' + (broad ? ' broad' : ''), for: own?.id },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), id: own ? own.id + '-name' : null, title: tip }, label),
+      tip ? ask(tip, { label, quiet: true }) : null), control,
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
+}
+
+// Un réglage fait de plusieurs commandes — des cases à cocher, des lignes qu'on ajoute et qu'on retire — : son nom au-dessus,
+// sur toute la largeur. key : sa clé (data-key).
+export function fieldGroup(key, label, hint, ...controls) {
+  return h('div', { class: 'insp-field broad', role: 'group', 'aria-label': label, 'data-key': key },
+    h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' + (hint ? ' has-tip' : ''), title: hint || null }, label), hint ? ask(hint, { label, quiet: true }) : null), controls);
 }
 
 // Une ligne de la fiche qui n'est pas un réglage : un compte, un état, ce qui manque. Quelques mots ; ce qui les explique

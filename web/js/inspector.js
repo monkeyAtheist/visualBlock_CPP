@@ -20,7 +20,7 @@ import {
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
-import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { field, fieldGroup, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
 import { helpButton, showHelp } from './help.js';
 import {
@@ -536,7 +536,7 @@ function specializeFields(doc, node) {
   const fields = [
     field('Cadre affiché', select('shown', String(shown), frames, (v) => view.showFrame(node, Number(v))),
       'Chaque appel garde le premier cadre qui accepte son type T, dans l\'ordre des cadres ; à défaut, le cadre par défaut.'),
-    h('div', { class: 'insp-field broad' }, h('span', { class: 'insp-name' }, h('span', { class: 'insp-label' }, 'Sortes de type')), kinds),
+    fieldGroup(null, 'Sortes de type', '', kinds),
     field('Types précis', precise, 'Des types du projet, séparés par des virgules : f64, string, u8[], Mesure…'),
     h('label', { class: 'insp-check' }, fallback, 'Cadre par défaut : les types qu\'aucun cadre n\'accepte'),
     h('div', { class: 'insp-actions' },
@@ -1164,7 +1164,7 @@ function repeatField(v, shown, change) {
     const type = rank ? from : makeType(base, 1);
     change({ repeat: true, type, default: convertValue(v.default, type) });
   });
-  return field('Appel', h('label', { class: 'insp-check' }, box, h('span', {}, out ? 'Sortie répétable' : 'Entrée répétable')), out
+  return field('Appel', h('span', { class: 'insp-check' }, box, h('span', {}, out ? 'Sortie répétable' : 'Entrée répétable')), out
     ? 'L\'appel du VI a une sortie par élément de ce tableau, en face de chaque entrée répétable s\'il en a une, comme les éléments d\'« Indexer un tableau ». Au-delà de la taille du tableau, une sortie donne la valeur nulle du type.'
     : 'L\'appel du VI a une entrée par valeur, qu\'on ajoute comme celles d\'Additionner ; le VI les reçoit dans ce tableau.');
 }
@@ -1292,10 +1292,11 @@ function ihmCallSheet(doc, node) {
 }
 
 // Une ligne d'un nœud qui en a plusieurs — une propriété, un attribut, un champ, un réglage — : ses listes, puis une croix
-// qui retire cette ligne-là, où qu'elle soit ; le compteur, lui, retire la dernière. can : il en restera une.
+// qui retire cette ligne-là, où qu'elle soit ; le compteur, lui, retire la dernière. can : il en restera une. Deux listes ne
+// tiennent pas à côté du nom : la ligne prend alors toute la largeur, son nom au-dessus.
 function lineField(label, controls, node, k, can, hint) {
   const title = can ? 'Retirer cette ligne' : 'La seule ligne du nœud : elle ne se retire pas';
-  return field(label, h('div', { class: 'insp-pair' }, controls,
+  return field(label, h('div', { class: 'insp-pair' + (Array.isArray(controls) ? ' broad' : '') }, controls,
     h('button', {
       type: 'button', class: 'mini g-delete', 'data-key': 'item-remove-' + k, title, 'aria-label': `Retirer la ligne ${k + 1}`, disabled: can ? null : true,
       onclick: () => view.removeItem(node.id, k),
