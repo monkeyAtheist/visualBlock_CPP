@@ -2362,9 +2362,55 @@ ni le format des VI ; `project.json` d'un projet textuel est au format 3.
   `web/bib/`, refaites par `tools/bibliotheques.py`.
 - L'exemple `DemoTextuel` ; trois sujets d'aide ; huit suites d'essais.
 
-**Trouvé au passage, et corrigé** : sans Débogage, une erreur de l'éditeur de liens de MinGW-w64 ne menait pas à sa ligne,
-dans un projet textuel comme dans un projet à diagrammes ; l'environnement d'un programme lancé pouvait porter deux fois la
-même variable (`tests/test_processus.py`).
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 13, croisé) :
+- **les 99 suites de l'éditeur**, deux fois en entier, sur des copies figées. La première passe, 884 essais avec les suites
+  du cœur que le lot touche, en a vu six échouer, compris et corrigés. La seconde, sur l'arbre réuni avec la nouvelle
+  disposition des pages : 106 suites, 939 essais, un échec, dans un essai qui lisait un tableau pendant qu'il se redessinait,
+  réparé ; les quinze suites que les derniers changements touchent ont été rejouées ;
+- **les suites du cœur** qui compilent, lancent ou lisent un projet : une cinquantaine, 600 essais ; un échec, un essai qui
+  écrivait un projet « au format à venir » au numéro devenu le nôtre ;
+- **sous Wine** : `tests/test_windows.py`, 32 essais, un échec, venu de `main` (ci-dessous), réparé et rejoué ;
+- **ce que l'éditeur comprend d'un texte**, comparé à ctags sur 1 213 fichiers réels (Filaire, Dear ImGui, SDL3, les en-têtes de
+  Windows et ceux du C++) : la liste des fonctions, des types, des champs, et les 26 000 variables locales. Une quinzaine de
+  formes n'y étaient pas, dont `extern "C" int f(void)` sur une ligne ; de Filaire, Dear ImGui et SDL3, il ne manque plus rien
+  que des noms fabriqués par une macro ;
+- **ce qu'il y écrit**, sur 1 198 de ces fichiers : commenter deux fois, descendre puis monter une ligne, la copier puis
+  l'effacer, mettre puis ôter un retrait rendent le texte de départ, près de 6 000 fois chacun ; un commentaire de
+  fonction, posé 2 900 fois, est toujours juste au-dessus de la sienne. 2 426 `#include` ajoutés : aucun dans un `#if`, une
+  accolade ou une chaîne ;
+- **les fiches** : chacune mesurée dans sa colonne ; ce qu'insère chacune des 3 150 fiches C et C++, passé à g++ dans une
+  fonction, dans un fichier, dans une classe et comme expression ; les 223 en-têtes qu'elles nomment, et les 761 noms de
+  `std::`, demandés à g++ 13. Sept inséraient un code faux (un retour à la ligne dans une chaîne, un tableau écrit avant son
+  nom) : `tools/bibliotheques.py` les redresse ;
+- **ce que rien ne jouait encore** : les cinq suites d'éditeur du lot jouent 95 % des 2 370 lignes de ses écrans, et celles du
+  cœur, 94 % des 668 lignes neuves de C++ ; le reste dit une panne (un disque plein, un presse-papiers refusé). C'est ainsi que
+  s'est vu qu'un accent composé (« ^ » puis « ê ») se défaisait en deux fois ;
+- **1 745 défauts posés exprès**, un à la fois, dans les modules sans DOM : 1 417 vus. À chaque tour, ceux qui changeaient un
+  résultat sans qu'aucun essai ne le voie ont donné le leur ;
+- **la mémoire** : quatre suites du cœur (39 essais) jouées avec un outil compilé sous AddressSanitizer et UBSan, qui n'ont rien
+  relevé ; et 921 projets faits de 23 025 fichiers réels abîmés au hasard, lus par `filaire check` : aucune faute, une
+  demi-seconde pour le plus long ;
+- **les projets d'avant** : le C++ généré des 57 exemples qui existaient, comparé à celui de l'outil sans ce lot, est le même,
+  hors la feuille de style que la page d'une face-avant embarque et des guillemets autour de `../../code` dans un CMakeLists ;
+- `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
+  en-têtes, ESLint, les six essais node, l'outil compilé pour Windows par MinGW-w64 13 (croisé) ;
+- les ressources ré-embarquées : `tests/test_embedded.py`.
+
+**Trouvé au passage, et corrigé.** Dans la 0.62 : sans Débogage, une erreur de l'éditeur de liens de MinGW-w64 ne menait pas à
+sa ligne, dans un projet textuel comme dans un projet à diagrammes ; l'environnement d'un programme lancé pouvait porter deux
+fois la même variable (`tests/test_processus.py`). Dans `main` : l'essai de la fenêtre de bureau sous Wine compilait sans une
+macro que la fenêtre demande depuis la PR 30. Dans le lot : un dossier laissé hors du programme lui donnait encore ses
+en-têtes ; F12 sur une variable d'une déclaration à plusieurs noms, ou d'un `for`, n'y menait pas ; les gestes faits au tout
+début d'un fichier dont la première ligne est vide portaient sur la deuxième.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows et le g++ 16.1 de l'utilisateur ; MSVC, dont les
+lignes de commande et les messages ne sont lus qu'à travers un faux ; Firefox ; un écran tactile ; les fiches de Qt, et celles
+des soixante en-têtes que cette machine n'a pas (cJSON, Boost, `<windows.h>`…), que rien n'a compilées ; une passe complète des
+231 suites (`tools/verifier.sh`).
+**Limites.** F12, la liste des fonctions et la complétion lisent le texte, sans compiler : un nom que fabrique une macro n'y est
+pas, et entre deux surcharges un menu fait choisir. Les fiches sont en anglais. Pas de pas à pas dans ces fichiers, ni de mise
+en forme d'un fichier entier.
+**Choisi sans lui, et modifiable** : les huit décisions de `docs/code-textuel.md`.
 
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 
