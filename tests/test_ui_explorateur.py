@@ -294,6 +294,60 @@ def test_les_fiches_tiennent_dans_leur_colonne(page):
     expect(page.locator("#inspector .bib-prose")).to_have_count(0)
 
 
+def test_des_fiches_lentes_ou_illisibles(page):
+    """Les fiches arrivent après le fichier : on écrit déjà ; la liste, la complétion les prennent quand elles sont là. Si elles ne
+    se lisent pas, la liste le dit, et le fichier s'édite."""
+    autre = page.context.browser.new_page(viewport={"width": 1440, "height": 900})
+    autre.set_default_timeout(6000)
+    retenues, pannes = [], []
+    autre.on("pageerror", lambda e: pannes.append(str(e)))
+    autre.route("**/bib/cpp.json", lambda r: retenues.append(r))
+    autre.goto(page.url)
+    autre.wait_for_selector(".tree-row.project")
+    ouvre(autre, "main.cpp", "Bib")
+    vide = autre.locator("#palette-panel .empty-note")
+    expect(vide).to_have_text("Lecture des fiches…")
+    sous_mesures(autre)
+    autre.keyboard.type("std::accum")
+    expect(autre.locator(".cf-complete")).to_have_count(0)
+    autre.wait_for_timeout(300)                                        # ce que le fichier définit est lu, les fiches non
+    retenues.pop().continue_()
+    expect(autre.locator(".bib-tree > .sec").first).to_be_visible()
+    autre.keyboard.type("u")
+    expect(autre.locator(".cf-complete .cf-item").first).to_contain_text("accumulate")
+    autre.keyboard.press("Escape")
+    assert "std::accumu" in texte(autre)
+
+    autre.unroute("**/bib/cpp.json")
+    autre.route("**/bib/c.json", lambda r: r.fulfill(status=500, body="non"))
+    autre.on("dialog", lambda d: d.accept())
+    autre.goto(page.url)
+    autre.wait_for_selector(".tree-row.project")
+    ouvre(autre, "main.c", "EnC")
+    expect(vide).to_have_text("Les fiches des bibliothèques sont illisibles.")
+    zone(autre).focus()
+    autre.keyboard.press("Control+End")
+    autre.keyboard.type("int apres;")
+    assert texte(autre).endswith("int apres;")
+    autre.close()
+    assert not pannes, pannes
+
+
+def test_copier(page):
+    """« Copier » met l'appel au presse-papiers, sans toucher au fichier ; quand le navigateur refuse, il le dit."""
+    page.locator("#palette-search").fill("std::sort")
+    page.locator("#palette-search").press("Enter")
+    copie = page.locator('#inspector [data-key="bib-copy"]')
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    copie.click()
+    expect(page.locator(".toast").last).to_have_text("Copié.")
+    assert page.evaluate("() => navigator.clipboard.readText()") == page.locator('#inspector [data-key="bib-preview"]').inner_text()
+    page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refusé')); }")
+    copie.click()
+    expect(page.locator(".toast").last).to_contain_text("Le presse-papiers n'est pas accessible")
+    assert texte(page) == MAIN
+
+
 def test_un_projet_en_c(page):
     """Un fichier .c n'a que le C, un en-tête d'un projet en C aussi ; rien de « std:: » n'y est proposé."""
     ouvre(page, "main.c", "EnC")

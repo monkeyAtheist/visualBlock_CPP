@@ -4,12 +4,16 @@
 //   « pour vous »         dans le fichier de réglages de l'utilisateur, d'un workspace à l'autre (theme.js) ;
 //   « pour ce workspace »  dans le fichier du workspace (S.info.settings) : il suit le dossier ;
 //   « sur ce poste »       par le navigateur de la fenêtre.
+// Un réglage tient sur une ligne : son nom, de quoi le changer, où il est retenu. Ce qu'il fait est derrière son « ? » (ask.js).
 
 import { h, s } from './util.js';
 import { heldIn } from './held.js';
 import { S, on, saveSettings, reportError, gatesOn, loadState, reveal } from './store.js';
 import { api } from './api.js';
 import { icon } from './icons.js';
+import { ask } from './ask.js';
+import { barButton } from './bar.js';
+import { overlayOpen } from './dialogs.js';
 import { THEMES, FONTS, prefs, setPrefs, systemIsDark } from './theme.js';
 import { treeFlat, setTreeFlat } from './sidebar.js';
 import { PANELS, panelShown, setPanel } from './panels.js';
@@ -30,14 +34,15 @@ for (const name of ['state', 'prefs', 'panels', 'theme']) on(name, () => open?.r
 
 const run = (promise) => Promise.resolve(promise).catch(reportError);
 
-// Une ligne de réglage : son nom, ce qu'il fait, où il est retenu ; à droite, de quoi le changer.
+// Le titre d'une rubrique ; why : ce qu'il y a à en savoir, derrière un « ? ».
+const title = (text, why) => h('div', { class: 'set-top' }, h('h2', { class: 'set-title' }, text), why ? ask(why, { label: text }) : null);
+
+// Une ligne de réglage : son nom, et derrière un « ? » ce qu'il fait ; de quoi le changer ; au bout, où il est retenu.
 function row(name, what, scope, ...control) {
   return h('div', { class: 'set-row' },
-    h('div', {},
-      h('div', { class: 'set-name' }, name),
-      what ? h('div', { class: 'set-what' }, what) : null,
-      scope ? h('span', { class: 'set-scope', title: 'Où ce réglage est retenu' }, SCOPES[scope]) : null),
-    h('div', { class: 'set-control' }, control));
+    h('div', { class: 'set-said' }, h('span', { class: 'set-name' }, name), what ? ask(what, { label: name }) : null),
+    h('div', { class: 'set-control' }, control),
+    scope ? h('span', { class: 'set-scope', title: 'Où ce réglage est retenu' }, SCOPES[scope]) : null);
 }
 
 // La même, pour un réglage qui demande de la place : de quoi le changer vient sous son nom.
@@ -97,8 +102,7 @@ function themeThumb(value) {
 function appearance() {
   const p = prefs();
   return [
-    h('h2', { class: 'set-title' }, 'Apparence'),
-    h('p', { class: 'set-lead' }, 'L\'allure de l\'éditeur. Les programmes que vous compilez ne changent pas : la fenêtre d\'un programme à IHM reste claire.'),
+    title('Apparence', 'L\'allure de l\'éditeur. Les programmes que vous compilez ne changent pas : la fenêtre d\'un programme à IHM reste claire.'),
     wideRow('Thème', 'Clair, sombre, ou celui de Windows : l\'éditeur suit alors le réglage du système quand il change.', 'user',
       h('div', { class: 'theme-cards', role: 'group', 'aria-label': 'Thème' },
         THEMES.map(([value, label, glyph]) => h('button', {
@@ -111,14 +115,13 @@ function appearance() {
     row('Grille de la feuille', 'Les points qui quadrillent le diagramme et la face-avant. Les blocs s\'alignent sur elle même quand elle est cachée.', 'user',
       check('grid', 'Afficher la grille', p.grid, (value) => run(setPrefs({ grid: value })))),
     row('Panneaux', 'Ce qui entoure la feuille. Aussi dans le menu Affichage et dans la barre d\'état, en bas à droite.', 'local',
-      PANELS.map(([name, label]) => check('panel-' + name, label, panelShown(name), (value) => setPanel(name, value)))),
+      h('div', { class: 'set-stack' }, PANELS.map(([name, label]) => check('panel-' + name, label, panelShown(name), (value) => setPanel(name, value))))),
   ];
 }
 
 function editor() {
   return [
-    h('h2', { class: 'set-title' }, 'Éditeur'),
-    h('p', { class: 'set-lead' }, 'Ce que montrent le diagramme et l\'arborescence des projets.'),
+    title('Éditeur'),
     row('Blocs booléens', 'Et, Ou, Non, Ou exclusif… dessinés comme les portes logiques d\'un schéma, ou comme les autres blocs, avec leur symbole.', 'workspace',
       select('gates', 'Blocs booléens', [['on', 'En portes logiques'], ['off', 'Avec leur symbole']], gatesOn() ? 'on' : 'off',
         (value) => run(saveSettings({ gates: value === 'on' })))),
@@ -135,13 +138,13 @@ function compilation() {
   const wanted = S.info?.settings?.toolchain;
   const current = chains.find((t) => t.id === wanted) || chains[0] || null;
   return [
-    h('h2', { class: 'set-title' }, 'Compilation'),
-    h('p', { class: 'set-lead' }, 'Avec quoi les projets de ce workspace sont compilés. Ce qui est propre à l\'un d\'eux — ce qu\'il produit, sa norme du C++, ses bibliothèques — se règle dans ses options.'),
+    title('Compilation', 'Avec quoi les projets de ce workspace sont compilés. Ce qui est propre à l\'un d\'eux — ce qu\'il produit, sa norme du C++, ses bibliothèques — se règle dans ses options.'),
     row('Compilateur', 'Les compilateurs C++ trouvés sur ce poste : g++ (MinGW-w64), clang++, Visual Studio.', 'workspace',
       chains.length
         ? select('toolchain', 'Compilateur', chains.map((t) => [t.id, t.name]), current.id, (value) => run(saveSettings({ toolchain: value })))
         : h('p', { class: 'set-note' }, 'Aucun compilateur C++ trouvé. Installez MinGW-w64 (g++), LLVM (clang++) ou Visual Studio, ajoutez-le au PATH, puis cherchez à nouveau.'),
-      h('button', { type: 'button', class: 'btn', 'data-key': 'toolchains-refresh', onclick: () => run(api.refreshToolchains().then(loadState)) }, 'Rechercher à nouveau'),
+      // Aucun compilateur : c'est le seul geste à faire, le bouton garde son nom écrit.
+      barButton('toolchains-refresh', 'Rechercher à nouveau', { icon: 'loop', text: !chains.length, title: 'les compilateurs de ce poste', onclick: () => run(api.refreshToolchains().then(loadState)) }),
       current?.path ? h('p', { class: 'set-note' }, current.path) : null,
       current?.hint ? h('p', { class: 'set-note' }, current.hint) : null),
     row('Débogage', 'Compile sans optimisation, avec les symboles de débogage. Décoché : le programme est optimisé.', 'workspace',
@@ -152,16 +155,17 @@ function compilation() {
 function about() {
   const info = S.info || {};
   return [
-    h('h2', { class: 'set-title' }, 'À propos de Filaire'),
+    title('À propos de Filaire'),
     h('p', { class: 'set-lead' }, 'Un outil de programmation visuelle : des diagrammes de blocs reliés par des fils, dont il génère du C++17, qu\'il compile en un programme natif.'),
     h('dl', { class: 'set-facts' },
       h('dt', {}, 'Version'), h('dd', {}, info.version || ''),
       h('dt', {}, 'Système'), h('dd', {}, info.platform || ''),
       h('dt', {}, 'Workspace'), h('dd', {}, h('code', {}, info.workspace || ''), ' ',
         h('button', { type: 'button', class: 'link', onclick: () => run(reveal('workspace')) }, 'ouvrir le dossier')),
-      h('dt', {}, 'Vos préférences'), h('dd', {}, info.prefsFile ? h('code', {}, info.prefsFile) : 'aucun fichier où les retenir sur ce poste',
-        h('div', { class: 'set-what' }, 'Le thème, la police et la grille y sont retenus, avec le dernier workspace ouvert.')),
-      h('dt', {}, 'Réglages du workspace'), h('dd', {}, 'Le compilateur, le débogage et le dessin des blocs booléens restent dans le dossier du workspace.')),
+      h('dt', {}, 'Vos préférences'), h('dd', {}, info.prefsFile ? h('code', {}, info.prefsFile) : 'aucun fichier où les retenir sur ce poste', ' ',
+        ask('Le thème, la police et la grille y sont retenus, avec le dernier workspace ouvert.', { label: 'Vos préférences' })),
+      h('dt', {}, 'Réglages du workspace'), h('dd', {}, 'dans son dossier ',
+        ask('Le compilateur, le débogage et le dessin des blocs booléens restent dans le dossier du workspace.', { label: 'Réglages du workspace' }))),
   ];
 }
 
@@ -204,7 +208,7 @@ export function showSettings(tab = null) {
     body.scrollTop = 0;
   }
   const onKey = (e) => {
-    if (e.key === 'Escape' && !document.querySelector('.menu')) {
+    if (e.key === 'Escape' && !overlayOpen()) {
       e.stopPropagation();
       close();
     }
@@ -221,6 +225,6 @@ export function showSettings(tab = null) {
   (document.getElementById('overlays') || document.body).append(back);
   open = { select: selectTab, render, close };
   selectTab(tab || current);
-  body.querySelector('[aria-pressed="true"], input, select, button')?.focus();
+  body.querySelector('[aria-pressed="true"], input, select, button:not(.ask)')?.focus();
 }
 

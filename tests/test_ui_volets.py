@@ -621,6 +621,43 @@ def test_le_point_d_interrogation(app):
     assert page.locator("#inspector .insp-field .ask").evaluate_all("(l) => l.every((b) => b.tabIndex === -1)")
 
 
+def test_une_bulle_par_dessus_une_fenetre(app):
+    """Le « ? » d'un réglage, dans « Paramètres », ouvre sa bulle par-dessus la fenêtre. Échap referme la bulle, elle seule ; la
+    fenêtre, au coup suivant. Une boîte de dialogue fait de même."""
+    _, page = app
+    bulle, fenetre = page.locator(".ask-bubble"), page.locator(".settings-window")
+    page.locator("#btn-settings").click()
+    expect(fenetre).to_be_visible()
+    assert page.evaluate("document.activeElement.dataset.themeChoice") == "light"             # le clavier est au premier réglage, pas au « ? »
+    # Un réglage par ligne : son nom, son « ? », de quoi le changer, où il est retenu ; aucune phrase.
+    assert fenetre.locator(".set-row").evaluate_all("(l) => l.map((r) => r.firstChild.textContent + ' ' + r.lastChild.textContent)") == [
+        "Thème? pour vous", "Police de l'interface? pour vous", "Grille de la feuille? pour vous", "Panneaux? sur ce poste"]
+    point = fenetre.locator(".set-row", has_text="Police de l'interface").locator(".ask")
+    point.click()
+    expect(bulle).to_have_text(re.compile("^La police technique des plans, ou celle des fenêtres de Windows"))
+    assert "suivent\u00a0: leur largeur" in bulle.text_content()                               # un signe double ne commence pas une ligne
+    assert bulle.evaluate("(b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }")
+    page.keyboard.press("Escape")
+    expect(bulle).to_have_count(0)
+    expect(fenetre).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(fenetre).to_have_count(0)
+    # Une boîte de dialogue qui porte un « ? ».
+    page.evaluate("""async () => {
+        const [{ askForm }, { ask }, { h }] = await Promise.all([import('/js/dialogs.js'), import('/js/ask.js'), import('/js/util.js')]);
+        window.rendu = 'rien encore';
+        askForm({ title: 'Essai', okLabel: 'Valider', build: () => [h('input', { type: 'text' }), ask('Une explication.')], submit: () => 'oui' }).then((v) => { window.rendu = v; });
+    }""")
+    page.locator(".dialog .ask").click()
+    expect(bulle).to_have_text("Une explication.")
+    page.keyboard.press("Escape")
+    expect(bulle).to_have_count(0)
+    assert page.evaluate("window.rendu") == "rien encore" and page.locator(".dialog").count() == 1
+    page.keyboard.press("Escape")
+    expect(page.locator(".dialog")).to_have_count(0)
+    assert page.evaluate("window.rendu") is None
+
+
 def test_un_nom_designe_sa_commande(app):
     """Le nom d'un réglage désigne sa commande, et non le « ? » qui la précède : un clic sur le nom y mène sans rien ouvrir, et
     un lecteur d'écran l'annonce sous ce nom seul. Une case à cocher s'annonce avec ce qu'elle dit."""

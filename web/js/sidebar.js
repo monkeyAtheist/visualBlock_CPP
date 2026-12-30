@@ -14,7 +14,7 @@ import {
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
   isTextProject, projectIhm, setProjectIhm, openView, calledBy, viewCallbacks,
 } from './store.js';
-import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
+import { showMenu, askText, askConfirm, askForm, dialogField, nameError, toast } from './dialogs.js';
 import { pickProject, pickWorkspace, pickNewWorkspace, askExample, freeName, baseName } from './workspace.js';
 import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
@@ -23,6 +23,7 @@ import { drawCodeTree, dropOn, newFile, newFolder, addFiles, unfoldTo } from './
 import { OUTPUTS, IHMS, cleanUp } from './options.js';
 import { addToolbox, renderToolbox, plain } from './toolbox.js';
 import { section } from './sections.js';
+import { ask } from './ask.js';
 
 let view = null;
 const expanded = new Set();          // projets dépliés
@@ -139,27 +140,23 @@ async function newProject() {
   const done = await askForm({
     title: 'Nouveau projet',
     okLabel: 'Créer le projet',
-    build: (refresh) => {
-      const hint = h('span', { class: 'insp-hint', dataset: { key: 'np-ihm-hint' } }, IHM_HINTS[made.ihm]);
-      return [
-        h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet (ce sera aussi le nom de son dossier et de l\'exécutable)'), input),
-        message,
-        h('div', { class: 'kind-cards', role: 'radiogroup', 'aria-label': 'Sorte de projet' }, KINDS.map(([kind, label, what]) => h('button', {
-          type: 'button', class: 'kind-card' + (made.kind === kind ? ' on' : ''), role: 'radio', 'aria-checked': String(made.kind === kind), dataset: { key: 'np-kind-' + (kind || 'vi') },
-          onclick: () => {
-            made.kind = kind;
-            refresh();
-          },
-        }, h('b', {}, label), h('span', {}, what)))),
-        // L'IHM du programme : elle se change ensuite par le menu du projet, comme ce qu'il produit.
-        made.kind ? h('label', { class: 'dialog-label' }, h('span', {}, 'Ce qu\'il produit'), list('np-output', OUTPUTS, made.output, (v) => {
-          made.output = v;
-        })) : h('label', { class: 'dialog-label' }, h('span', {}, 'IHM du programme'), list('np-ihm', IHMS, made.ihm, (v) => {
-          made.ihm = v;
-          hint.textContent = IHM_HINTS[v];
-        }), hint),
-      ];
-    },
+    build: (refresh) => [
+      dialogField('Nom', input, ask('Ce sera aussi le nom de son dossier, et du programme ou de la bibliothèque qu\'il produit.', { label: 'Nom', quiet: true })),
+      message,
+      h('div', { class: 'kind-cards', role: 'radiogroup', 'aria-label': 'Sorte de projet' }, KINDS.map(([kind, label, what]) => h('button', {
+        type: 'button', class: 'kind-card' + (made.kind === kind ? ' on' : ''), role: 'radio', 'aria-checked': String(made.kind === kind), dataset: { key: 'np-kind-' + (kind || 'vi') },
+        onclick: () => {
+          made.kind = kind;
+          refresh();
+        },
+      }, h('b', {}, label), h('span', {}, what)))),
+      // L'IHM du programme : elle se change ensuite par le menu du projet, comme ce qu'il produit.
+      made.kind ? dialogField('Ce qu\'il produit', list('np-output', OUTPUTS, made.output, (v) => {
+        made.output = v;
+      })) : dialogField('IHM du programme', list('np-ihm', IHMS, made.ihm, (v) => {
+        made.ihm = v;
+      }), ask(IHMS.map(([v, label]) => `${label} : l${IHM_HINTS[v].slice(1)}`).join(' '), { label: 'IHM du programme', quiet: true })),
+    ],
     submit: () => {
       const v = input.value.trim();
       const err = nameError(v) || (projectNames().some((n) => sameName(n, v)) ? 'Un projet porte déjà ce nom.' : null);

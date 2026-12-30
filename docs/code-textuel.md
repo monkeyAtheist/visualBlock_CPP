@@ -85,5 +85,6 @@ Dit à la livraison ; chacun de ces choix se change.
 
 - Les deux concepteurs (tables de vérité et machines à états ; filtres numériques) et les modules de CPM.
 - Traduire en français la ligne qui dit ce que fait chaque fonction, sur les fiches.
-- Un débogage pas à pas de ces fichiers : la marge de l'éditeur sait porter une marque par ligne, et F8 à F11 sont libres.
+- Un débogage pas à pas de ces fichiers : la marge de l'éditeur sait porter une marque par ligne, et F8 à F11, les touches du
+  débogage d'un diagramme, n'y font encore rien.
 - Mettre en forme un fichier entier (l'indentation, les espaces) : rien ne le fait encore.

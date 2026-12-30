@@ -240,6 +240,23 @@ def test_garder_un_extrait(page):
     expect(page.locator(".bib-row", has_text="Une couleur")).to_have_count(0)
 
 
+def test_echap_dans_un_extrait_qu_on_ecrit(page):
+    """Ce que le champ du code propose se referme à Échap sans emporter la boîte, ni ce qu'on y a écrit ; Échap encore la ferme."""
+    va(page, "return")
+    insere(page, "Garder ce fichier comme extrait")
+    boite, code = page.locator(".dialog"), page.locator('[data-key="sn-code"]')
+    for ecrit, propose in (("std::ve", ".cf-complete"), ("std::max(", ".cf-sig")):
+        code.fill("")
+        code.press_sequentially(ecrit)
+        expect(page.locator(propose)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(propose)).to_have_count(0)
+        expect(boite).to_have_count(1)
+        assert code.input_value().startswith(ecrit)
+    page.keyboard.press("Escape")
+    expect(boite).to_have_count(0)
+
+
 def test_un_extrait_sert_de_modele(page):
     """« Nouveau fichier » propose les siens parmi ses modèles, et met l'en-tête de fichier en tête."""
     va(page, "return")
@@ -290,6 +307,22 @@ def test_une_couleur(page):
     expect(fiche(page, "aid-insert")).to_have_text("Insérer")
     fiche(page, "aid-insert").click()
     assert texte(page).startswith("#include <vector>\n#include <QColor>\n") and "    QColor(0, 128, 255, 128)return" in texte(page)
+    # La pipette du navigateur, qui garde l'opacité ; et le presse-papiers.
+    page.locator('.insp-color input[type="color"]').evaluate("(e) => { e.value = '#336699'; e.dispatchEvent(new Event('input')); }")
+    expect(fiche(page, "aid-preview")).to_have_text("QColor(51, 102, 153, 128)")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    fiche(page, "aid-copy").click()
+    expect(page.locator(".toast").last).to_have_text("Copié.")
+    assert page.evaluate("() => navigator.clipboard.readText()") == "QColor(51, 102, 153, 128)"
+
+
+def test_un_convertisseur_depuis_la_recherche(page):
+    """Entrée sur un convertisseur trouvé ouvre sa fiche : il n'a rien à insérer tant qu'on n'y a pas choisi."""
+    avant = texte(page)
+    page.locator("#palette-search").fill("Caractères")
+    page.locator("#palette-search").press("Enter")
+    expect(titre(page)).to_have_text("Caractères")
+    assert texte(page) == avant
 
 
 def test_un_nombre(page):
@@ -338,6 +371,8 @@ def test_des_caracteres(page):
     expect(fiche(page, "aid-values")).to_have_value("0xC3, 0x89, 0x74, 0xC3, 0xA9")
     fiche(page, "aid-encoding").select_option("ansi")
     expect(fiche(page, "aid-values")).to_have_value("0xC9, 0x74, 0xE9")
+    fiche(page, "aid-separator").select_option("; ")
+    expect(fiche(page, "aid-values")).to_have_value("0xC9; 0x74; 0xE9")
     fiche(page, "aid-values").fill("72, 'i' 0x21")
     expect(fiche(page, "aid-text")).to_have_value("Hi!")
     fiche(page, "aid-values").fill("72, zz")
@@ -360,6 +395,11 @@ def test_des_caracteres(page):
     va(page, "FF8800")
     page.locator(".aid-table > button").first.click()
     assert '"#\\tFF8800"' in texte(page)
+    # Au-delà des 128 premiers, ceux de Windows-1252.
+    fiche(page, "aid-find").fill("")
+    expect(page.locator(".aid-table > button")).to_have_count(128)
+    fiche(page, "aid-more").check()
+    expect(page.locator(".aid-table > button")).to_have_count(256)
 
 
 # --- les gestes ------------------------------------------------------------------------------------------------------------------

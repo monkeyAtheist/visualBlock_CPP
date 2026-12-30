@@ -2365,9 +2365,55 @@ ni le format des VI ; `project.json` d'un projet textuel est au format 3.
   `web/bib/`, refaites par `tools/bibliotheques.py`.
 - L'exemple `DemoTextuel` ; trois sujets d'aide ; huit suites d'essais.
 
-**Trouvé au passage, et corrigé** : sans Débogage, une erreur de l'éditeur de liens de MinGW-w64 ne menait pas à sa ligne,
-dans un projet textuel comme dans un projet à diagrammes ; l'environnement d'un programme lancé pouvait porter deux fois la
-même variable (`tests/test_processus.py`).
+**Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 13, croisé) :
+- **les 99 suites de l'éditeur**, deux fois en entier, sur des copies figées. La première passe, 884 essais avec les suites
+  du cœur que le lot touche, en a vu six échouer, compris et corrigés. La seconde, sur l'arbre réuni avec la nouvelle
+  disposition des pages : 106 suites, 939 essais, un échec, dans un essai qui lisait un tableau pendant qu'il se redessinait,
+  réparé ; les quinze suites que les derniers changements touchent ont été rejouées ;
+- **les suites du cœur** qui compilent, lancent ou lisent un projet : une cinquantaine, 600 essais ; un échec, un essai qui
+  écrivait un projet « au format à venir » au numéro devenu le nôtre ;
+- **sous Wine** : `tests/test_windows.py`, 32 essais, un échec, venu de `main` (ci-dessous), réparé et rejoué ;
+- **ce que l'éditeur comprend d'un texte**, comparé à ctags sur 1 213 fichiers réels (Filaire, Dear ImGui, SDL3, les en-têtes de
+  Windows et ceux du C++) : la liste des fonctions, des types, des champs, et les 26 000 variables locales. Une quinzaine de
+  formes n'y étaient pas, dont `extern "C" int f(void)` sur une ligne ; de Filaire, Dear ImGui et SDL3, il ne manque plus rien
+  que des noms fabriqués par une macro ;
+- **ce qu'il y écrit**, sur 1 198 de ces fichiers : commenter deux fois, descendre puis monter une ligne, la copier puis
+  l'effacer, mettre puis ôter un retrait rendent le texte de départ, près de 6 000 fois chacun ; un commentaire de
+  fonction, posé 2 900 fois, est toujours juste au-dessus de la sienne. 2 426 `#include` ajoutés : aucun dans un `#if`, une
+  accolade ou une chaîne ;
+- **les fiches** : chacune mesurée dans sa colonne ; ce qu'insère chacune des 3 150 fiches C et C++, passé à g++ dans une
+  fonction, dans un fichier, dans une classe et comme expression ; les 223 en-têtes qu'elles nomment, et les 761 noms de
+  `std::`, demandés à g++ 13. Sept inséraient un code faux (un retour à la ligne dans une chaîne, un tableau écrit avant son
+  nom) : `tools/bibliotheques.py` les redresse ;
+- **ce que rien ne jouait encore** : les cinq suites d'éditeur du lot jouent 95 % des 2 370 lignes de ses écrans, et celles du
+  cœur, 94 % des 668 lignes neuves de C++ ; le reste dit une panne (un disque plein, un presse-papiers refusé). C'est ainsi que
+  s'est vu qu'un accent composé (« ^ » puis « ê ») se défaisait en deux fois ;
+- **1 745 défauts posés exprès**, un à la fois, dans les modules sans DOM : 1 417 vus. À chaque tour, ceux qui changeaient un
+  résultat sans qu'aucun essai ne le voie ont donné le leur ;
+- **la mémoire** : quatre suites du cœur (39 essais) jouées avec un outil compilé sous AddressSanitizer et UBSan, qui n'ont rien
+  relevé ; et 921 projets faits de 23 025 fichiers réels abîmés au hasard, lus par `filaire check` : aucune faute, une
+  demi-seconde pour le plus long ;
+- **les projets d'avant** : le C++ généré des 57 exemples qui existaient, comparé à celui de l'outil sans ce lot, est le même,
+  hors la feuille de style que la page d'une face-avant embarque et des guillemets autour de `../../code` dans un CMakeLists ;
+- `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
+  en-têtes, ESLint, les six essais node, l'outil compilé pour Windows par MinGW-w64 13 (croisé) ;
+- les ressources ré-embarquées : `tests/test_embedded.py`.
+
+**Trouvé au passage, et corrigé.** Dans la 0.62 : sans Débogage, une erreur de l'éditeur de liens de MinGW-w64 ne menait pas à
+sa ligne, dans un projet textuel comme dans un projet à diagrammes ; l'environnement d'un programme lancé pouvait porter deux
+fois la même variable (`tests/test_processus.py`). Dans `main` : l'essai de la fenêtre de bureau sous Wine compilait sans une
+macro que la fenêtre demande depuis la PR 30. Dans le lot : un dossier laissé hors du programme lui donnait encore ses
+en-têtes ; F12 sur une variable d'une déclaration à plusieurs noms, ou d'un `for`, n'y menait pas ; les gestes faits au tout
+début d'un fichier dont la première ligne est vide portaient sur la deuxième.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows et le g++ 16.1 de l'utilisateur ; MSVC, dont les
+lignes de commande et les messages ne sont lus qu'à travers un faux ; Firefox ; un écran tactile ; les fiches de Qt, et celles
+des soixante en-têtes que cette machine n'a pas (cJSON, Boost, `<windows.h>`…), que rien n'a compilées ; une passe complète des
+231 suites (`tools/verifier.sh`).
+**Limites.** F12, la liste des fonctions et la complétion lisent le texte, sans compiler : un nom que fabrique une macro n'y est
+pas, et entre deux surcharges un menu fait choisir. Les fiches sont en anglais. Pas de pas à pas dans ces fichiers, ni de mise
+en forme d'un fichier entier.
+**Choisi sans lui, et modifiable** : les huit décisions de `docs/code-textuel.md`.
 
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 
@@ -2425,6 +2471,10 @@ part, sans changer le numéro de version, ni un format, ni le C++ généré :
   un « ? » ; à l'écran restent l'état des choses (« 3 onglets ; ici, 1 élément ») et ce qui ne va pas ;
 - **les pages d'un projet** tiennent dans leur feuille : le tableau d'une classe et celui des macros, dont les boutons se
   cachaient à droite dans une fenêtre de 1440 pixels, se plient sur deux lignes par entrée quand la place manque ;
+- **les fenêtres posées par-dessus** suivent les mêmes règles : « Paramètres » a une ligne par réglage, « Instruments » une
+  barre en groupes et une console sur trois lignes ; « Ajouter un exemple », les noms à gauche sous une recherche qui lit
+  aussi les descriptions, et à droite celle de l'exemple choisi. Dans l'onglet « Vue web », « Style », « Script »,
+  « Aperçu » et la note d'une page écrite à la main n'ont plus que quelques mots et un « ? » ;
 - **les barres de défilement** de l'éditeur sont fines, à la couleur du thème ; ce que montre un programme garde celles du
   système.
 
@@ -2433,16 +2483,21 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
 écran de plus doit suivre.
 
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, Chromium) :
-- **les 95 suites de l'éditeur**, trois fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
+- **les 95 suites de l'éditeur**, quatre fois en entier, sur des copies figées. La première passe, 830 essais, en a vu dix
   échouer : les uns lisaient l'ancienne disposition ; les autres montraient des défauts du lot, corrigés. Le plus sérieux :
   un clic sur le nom d'un réglage ouvrait son « ? » au lieu d'aller à sa commande, et un lecteur d'écran n'annonçait plus
   la commande par son nom. La seconde, après ces corrections, 792 essais : quatre échecs, tous dans l'essai lui-même
   (l'un lisait une ligne où un « ? » est venu, un autre comptait sur la durée d'un message, deux cliquaient au milieu d'un
   bloc de code, tombé entre deux lignes depuis que la feuille est moins large de quinze pixels) ; retouchés, ils passent.
-  La troisième, sur l'arbre livré, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
+  La troisième, après les tableaux qui se plient et les barres de défilement : 802 essais, trois échecs.
   Deux essais lisaient un style et une classe là où ils ne sont plus. Le dernier, plus ancien, trouvait puis mesurait la
   poignée d'un nœud pendant que le retour de la vérification le redessinait : 36 mesures sans réponse sur 2 492, aucune
-  depuis qu'il la lit d'un coup. Retouchés, ils passent ;
+  depuis qu'il la lit d'un coup. Retouchés, ils passent. La quatrième, après les fenêtres posées par-dessus : 805 essais,
+  neuf échecs, de trois causes. Le même essai, à sept tailles de fenêtre : dans « Ajouter un exemple », le bouton de choix
+  d'une ligne n'était plus qu'un pixel sous son nom ; il tient maintenant toute la ligne, sans dessin. Un essai lisait
+  l'ancienne phrase d'une vue vide. Le dernier lisait en deux temps, lui aussi, le retrait d'une ligne de macros : 30
+  lectures vides sur 4 265, aucune d'un coup. Les suites qui lisent ce qui a changé depuis, rejouées : 102 essais, aucun
+  échec ;
 - **les suites du cœur** qui lisent la page, les fiches ou leurs messages, et celles des programmes à IHM : vingt-sept,
   517 essais, aucun échec. 79 essais de la fenêtre de bureau sont sautés, faute de la SDL3 du poste, d'openbox et de
   xdotool : le programme qu'ils compilent est celui d'avant ;
@@ -2455,9 +2510,9 @@ son nom d'aujourd'hui. `docs/architecture.md` § 9, « Volets, barres et fiches 
   près ; seul le tableau d'une classe, qui se plie, change de dessin. C'est ce qui a montré deux défauts qu'aucune suite ne
   voyait : une classe de la page effaçait le bandeau des blocs de mise en forme, une autre élargissait les menus de la
   barre ; un essai garde maintenant chacun des deux ;
-- **69 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches et la feuille de style.
-  Dix n'étaient vus par aucun essai : ils le sont maintenant. Un onzième a montré un critère de recherche qui ne servait
-  à rien, retiré ;
+- **93 défauts posés exprès**, un à la fois, dans les volets, les palettes, les barres, les fiches, les fenêtres et la
+  feuille de style. Douze n'étaient vus par aucun essai : ils le sont maintenant. Un treizième a montré un critère de
+  recherche qui ne servait à rien, retiré ;
 - `tools/controles.sh` : sans remarque — g++ et clang++ avec `-Wshadow`, les branches Windows contre le faux Windows, les
   en-têtes, ESLint, les cinq essais node. MinGW-w64 n'est pas sur la machine : l'outil n'a pas été recompilé pour Windows ;
 - les ressources ré-embarquées : `tests/test_embedded.py`, et trois suites de l'éditeur (volets, mise en page, reprise de la
@@ -2520,7 +2575,8 @@ l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont
   fichier C/C++ » rangée sous « Ajouter » et le nom d'une barre : avancés, et rejoués ;
 - **après les dernières reprises des deux autres branches**, les 29 suites qu'elles touchent (319 essais) : deux échecs, une
   liste de la page qui coupait son choix à 1280 points, et un essai des macros qui lisait une page en train de se redessiner ;
-  corrigés, et rejoués ;
+  corrigés, et rejoués. Puis, leur dernier état repris (les fenêtres posées par-dessus, les boîtes en quelques mots), 26 suites,
+  318 essais : un échec, un essai qui cherchait « Nouveau fichier C/C++ » hors d'« Ajouter » ; avancé, et rejoué ;
 - `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
   essais node ;
 - les ressources ré-embarquées : `tests/test_embedded.py`.

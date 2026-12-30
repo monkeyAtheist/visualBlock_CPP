@@ -69,6 +69,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-text .fp-head { background: var(--panel); }
 .vd-text .fp-head h1 { flex: none; }
 .vd-text .fp-kind { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-text .fp-kind.warn { color: var(--warn); }
 .vd-problems { margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); }
 
 /* L'aperçu (preview.js) : à gauche le programme simulé, à droite la page de la vue, dans un cadre à la taille de sa fenêtre. */
@@ -79,8 +80,8 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vp-top { flex: 3 1 0; min-height: 0; overflow: auto; }
 .vp-journal { flex: 1 1 0; display: flex; flex-direction: column; min-height: 96px; border-top: 1px solid var(--line); }
 .vp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px 4px; }
-.vp-head h2 { flex: 1 1 100%; margin: 0; font-size: 13px; font-weight: 600; }
-.vp-hint { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
+.vp-title { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; }
+.vp-title h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .vd-note { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
 .vp-rows { display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 8px; }
 .vp-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -185,7 +186,9 @@ body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visibl
 .vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }
 .vd-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .vd-empty { left: 30px; top: 30px; right: 30px; max-width: 60ch; }
-.vd-hand { max-width: 62ch; padding: 6px 18px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
+.vd-hand { width: fit-content; max-width: 62ch; padding: 14px 18px 8px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
+.vd-hand-head { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.vd-hand-file { margin: 4px 0 8px; font: 12px var(--mono); }
 /* Un élément que rien ne lie, ou qui nomme une variable que le VI principal n'a pas. */
 .vd-sheet .vue-item.loose { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
 .vd-sheet .vue-item.missing { outline: 1px dashed var(--err); outline-offset: 4px; }

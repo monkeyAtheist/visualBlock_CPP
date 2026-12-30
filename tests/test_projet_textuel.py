@@ -255,10 +255,13 @@ def test_deux_main_et_ce_qu_on_exclut(srv):
     assert srv.post("/api/check", {"project": "Deux"})[1]["diagnostics"] == []
     fin, entrees = execute(srv, "Deux")
     assert fin["ok"] and not any("vieux" in e["t"] for e in entrees), entrees
-    for renomme, attendu in ((("essais/vieux.cpp", "essais/ancien.cpp", False), ["essais/ancien.cpp"]), (("essais", "archives/2026", True), ["archives/2026/ancien.cpp"])):
+    assert srv.post("/api/code/exclude", {"project": "Deux", "name": "outil.cpp"})[0] == 200         # un autre, qui ne bouge pas
+    for renomme, attendu in ((("essais/vieux.cpp", "essais/ancien.cpp", False), ["essais/ancien.cpp", "outil.cpp"]),
+                             (("essais", "archives/2026", True), ["archives/2026/ancien.cpp", "outil.cpp"])):
         nom, nouveau, dossier = renomme
         assert srv.post("/api/code/rename", {"project": "Deux", "name": nom, "newName": nouveau, "folder": dossier})[0] == 200
         assert manifeste(d)["exclude"] == attendu
+    assert srv.post("/api/code/exclude", {"project": "Deux", "name": "outil.cpp", "excluded": False})[0] == 200
     # Le dossier entier, puis un de ses fichiers, qui ne peut pas y revenir seul.
     assert srv.post("/api/code/exclude", {"project": "Deux", "name": "archives"})[0] == 200
     assert manifeste(d)["exclude"] == ["archives"]
@@ -266,7 +269,8 @@ def test_deux_main_et_ce_qu_on_exclut(srv):
     assert code == 400 and "« archives »" in r["error"]
     assert srv.post("/api/code/delete", {"project": "Deux", "name": "archives", "folder": True})[0] == 200
     assert "exclude" not in manifeste(d)
-    assert srv.post("/api/code/exclude", {"project": "Diagramme", "name": "x.cpp"})[0] == 400
+    code, r = srv.post("/api/code/exclude", {"project": "Deux", "name": "absent.cpp"})
+    assert code == 400 and "n'a pas de « code/absent.cpp »" in r["error"]
 
 
 def test_un_dossier_exclu_ne_donne_pas_ses_en_tetes(srv):
@@ -313,7 +317,9 @@ def test_les_dossiers_par_le_serveur(srv):
         assert poste("create", name=nom)[0] == 200, nom
     sortes = {f["name"]: f["kind"] for f in etat(srv, "P")["files"]}
     assert (sortes["LISEZMOI.md"], sortes["capteurs/donnees.csv"], sortes["outils.inl"], sortes["2048.c"]) == ("text", "text", "header", "c")
-    assert poste("rename", name="capteurs", newName="capteurs/dedans", folder=True)[0] == 400
+    for nom, nouveau in (("capteurs", "capteurs/dedans"), ("capteurs", "Capteurs/dedans"), ("capteurs", "a b"), ("capteurs", "main.cpp"), ("absent", "ailleurs")):
+        assert poste("rename", name=nom, newName=nouveau, folder=True)[0] == 400, (nom, nouveau)
+    assert poste("delete", name="absent", folder=True)[0] == 400
     assert poste("rename", name="capteurs", newName="mesure/capteurs", folder=True)[0] == 200
     assert "mesure/capteurs/usb/sonde.h" in noms(srv, "P")
     assert poste("rename", name="mesure/capteurs/usb/sonde.h", newName="sonde.h")[0] == 200
@@ -346,20 +352,24 @@ def test_dans_un_projet_a_diagrammes(srv):
     for nom, texte in (("calcul/outils.h", "#pragma once\nint doubler(int n);\n"), ("calcul/outils.cpp", '#include "outils.h"\nint doubler(int n) { return 2 * n; }\n')):
         os.makedirs(os.path.join(d, "code", "calcul"), exist_ok=True)
         ecrit(os.path.join(d, "code", nom), texte)
-    b = next(b for b in srv.get("/api/blocks?project=Diagramme")[1]["blocks"] if b["id"] == "fn.doubler")
+    blocs = {b["id"]: b for b in srv.get("/api/blocks?project=Diagramme")[1]["blocks"]}
+    b, b0 = blocs["fn.doubler"], blocs["const.i32"]["outputs"][0]["id"]
     assert b["includes"] == ['"calcul/outils.h"'] and b["group"] == "calcul/outils.h"
     vi = {"format": 1, "description": "", "diagram": {"nodes": [
-        {"id": "n1", "type": "fn.doubler", "x": 0, "y": 0, "props": {}, "inputs": {"n": 21}},
-        {"id": "n2", "type": "out.print", "x": 200, "y": 0, "props": {}}],
-        "wires": [{"id": "w1", "from": ["n1", "result"], "to": ["n2", "value"]}]}}
+        {"id": "n0", "type": "const.i32", "x": 0, "y": 0, "props": {"value": 21}},
+        {"id": "n1", "type": "fn.doubler", "x": 200, "y": 0, "props": {}},
+        {"id": "n2", "type": "console.print", "x": 400, "y": 0, "props": {}}],
+        "wires": [{"id": "w1", "from": ["n0", b0], "to": ["n1", "n"]}, {"id": "w2", "from": ["n1", b["outputs"][0]["id"]], "to": ["n2", "x"]}]}}
     ecrit(os.path.join(d, "Main.vi.json"), vi)
     code, r = cli("check", d)
-    assert code == 0 or "out.print" in r, r
-    if code == 0:
-        code, r = cli("run", d)
-        assert code == 0 and "42" in r, r
+    assert code == 0, r
+    code, r = cli("run", d)
+    assert code == 0 and "42" in r, r
     assert srv.post("/api/code/create", {"project": "Diagramme", "name": "calcul/main.cpp"})[0] == 400
     assert srv.post("/api/code/create", {"project": "Diagramme", "name": "calcul/notes.txt"})[0] == 400
+    # Chaque source y est du programme : on n'en laisse pas dehors.
+    code, r = srv.post("/api/code/exclude", {"project": "Diagramme", "name": "calcul/outils.cpp"})
+    assert code == 400 and "projet textuel" in r["error"]
 
 
 # --- le manifeste -------------------------------------------------------------------------------------------------------

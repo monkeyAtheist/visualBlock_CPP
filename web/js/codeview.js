@@ -155,14 +155,22 @@ export function codeView(opts) {
 
   // --- Changer le texte ---------------------------------------------------------------------------
 
+  // Ce qui mène du texte d'avant à celui de la zone, pour l'annulation ; null si rien n'a changé.
+  function stepFrom(old) {
+    const text = input.value;
+    const d = difference(old, text, before[0]);
+    return d && {
+      at: d.at, removed: old.slice(d.at, d.at + d.removed), added: text.slice(d.at, d.at + d.added), before, after: [input.selectionStart, input.selectionEnd],
+    };
+  }
+
   function changed(typing, { undoing = false, joined = false } = {}) {
     const text = input.value;
-    const d = difference(known, text, before[0]);
-    if (!d) return;
-    const step = {
-      at: d.at, removed: known.slice(d.at, d.at + d.removed), added: text.slice(d.at, d.at + d.added), before, after: [input.selectionStart, input.selectionEnd],
-    };
-    if (!undoing) history.push(step, typing, joined);
+    const step = stepFrom(known);
+    if (!step) return;
+    const d = { at: step.at, removed: step.removed.length, added: step.added.length };
+    // Un accent qui se compose (« ^ », puis « ê ») se retient en une fois, quand il est fini.
+    if (!undoing && composing === null) history.push(step, typing, joined);
     const move = { line: rowOf(starts, d.at) + 1, bol: starts.includes(d.at) && step.added.endsWith('\n'), removed: newlines(step.removed), added: newlines(step.added) };
     if (move.removed || move.added) for (const list of marks.values()) for (const m of list) m.line = movedLine(m.line, move);
     known = text;
@@ -395,8 +403,10 @@ export function codeView(opts) {
     before = [input.selectionStart, input.selectionEnd];
   });
   input.addEventListener('compositionend', () => {
+    const step = composing === null ? null : stepFrom(composing);
     composing = null;
-    changed(true);
+    if (step) history.push(step, true);
+    changed(true, { undoing: true });
     editor.paint();
   });
   // Le curseur a bougé sans rien écrire : ce qui suit se défera à part.
