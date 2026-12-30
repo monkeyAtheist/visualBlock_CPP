@@ -2503,7 +2503,7 @@ a été choisi sans lui. Fait sur une branche à part, sans changer le numéro d
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
 l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont repris :
 - **les essais du lot** : `tests/test_options_projet.py` (18), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
-  (2), `tests/test_ui_options.py` (12), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
+  (2), `tests/test_ui_options.py` (18), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
   programme qui la charge, l'icône et la version relues dans le fichier produit, la console cachée, les étapes ;
 - **les exemples** : à ressources égales, le code généré et les lignes de commande des 57 que `main` a aussi, dans les deux
   modes, avec g++ et avec clang++, sont ceux de `main` ; un `CMakeLists.txt` met maintenant ses dossiers entre guillemets ;
@@ -2527,6 +2527,7 @@ Trouvés en vérifiant et en relisant, et corrigés :
   ancienne version de la DLL, prise avec « lib/*.dll », se livrait à la place de la neuve ; le dossier du projet, copié, y
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
+- renommer un projet dont la ligne de commande n'était pas encore dans `project.json` affichait « Projet introuvable » ;
 - une carte de la vue d'ensemble débordait dans une fenêtre de 1280 points, et des listes coupaient leur choix :
   `test_rien_ne_depasse` mesure depuis chaque rubrique dans quatre tailles de fenêtre, et le compilateur à chaque pas de 1600
   à 1000 points. La page garde la place de sa barre de défilement.

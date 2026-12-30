@@ -28,8 +28,11 @@ def attend(page, srv, projet, verifie):
     """Attend que project.json dise ce qu'on vient de régler : l'écriture part quand on quitte le champ."""
     for _ in range(100):
         lu = manifeste(srv, projet)
-        if verifie(lu):
-            return lu
+        try:
+            if verifie(lu):
+                return lu
+        except KeyError:   # l'option cherchée n'y est pas encore
+            pass
         page.wait_for_timeout(50)
     raise AssertionError(lu)
 
@@ -71,6 +74,16 @@ def montre(page, cle, voulu):
 def neuve(page, cle):
     """Les champs de la ligne vide d'une liste."""
     return reglage(page, cle).locator(".po-new input")
+
+
+def relit(page):
+    """L'éditeur relit le workspace : ce qui a changé sur le disque se voit, et la page se redessine."""
+    page.evaluate("import('/js/store.js').then((m) => m.loadState())")
+
+
+def sections(page, *titres):
+    """Attend que la rubrique montrée ait ces sections, et pas d'autre."""
+    expect(page.locator(".po-body .sec-title")).to_have_text(list(titres))
 
 
 @pytest.fixture()
@@ -195,14 +208,17 @@ def test_une_liste(app):
         chemin.press("Enter")
     attend(page, srv, "Demo", lambda m: m["build"].get("includes") == ["un", "deux", "trois"])
     page.wait_for_function("document.querySelectorAll('[data-option=\"build.includes\"] .po-item').length === 4")
-    ligne = reglage(page, "build.includes").locator(".po-item").nth(2)
+    ligne = reglage(page, "build.includes").locator(".po-item").nth(1)
+    ligne.hover()
+    ligne.get_by_label("Descendre").click()
+    attend(page, srv, "Demo", lambda m: m["build"]["includes"] == ["un", "trois", "deux"])
+    expect(ligne.locator("input")).to_have_value("trois")
     ligne.hover()
     ligne.get_by_label("Monter").click()
-    attend(page, srv, "Demo", lambda m: m["build"]["includes"] == ["un", "trois", "deux"])
-    expect(reglage(page, "build.includes").locator(".po-item input").nth(1)).to_have_value("trois")
-    premiere = reglage(page, "build.includes").locator(".po-item").first
-    premiere.hover()
-    premiere.get_by_label("Retirer un").click()
+    attend(page, srv, "Demo", lambda m: m["build"]["includes"] == ["trois", "un", "deux"])
+    expect(ligne.locator("input")).to_have_value("un")
+    ligne.hover()
+    ligne.get_by_label("Retirer un").click()
     attend(page, srv, "Demo", lambda m: m["build"]["includes"] == ["trois", "deux"])
     # Vidée, elle s'en va ; et le champ où l'on était déjà reste celui de la suivante, avec son texte.
     expect(reglage(page, "build.includes").locator(".po-item")).to_have_count(3)
@@ -291,13 +307,18 @@ def test_ce_qui_est_refuse_et_ce_qui_manque(refus):
     expect(reglage(page, "build.name").locator(".field-error")).to_contain_text("build.name")
     expect(nom).to_have_value("a/b")
     assert "build" not in manifeste(srv, "Demo")
-    page.get_by_role("button", name="Reprendre la valeur enregistrée").click()
-    expect(nom).to_have_value("")
-    nom.fill("banc-1")
+    nom.fill("banc-1")                                                   # corrigée dans son champ
     nom.press("Enter")
     attend(page, srv, "Demo", lambda m: m.get("build") == {"name": "banc-1"})
     expect(reglage(page, "build.name").locator(".field-error")).to_have_count(0)
     expect(reglage(page, "build.name").locator(".po-said")).to_contain_text("banc-1")
+    expect(nom).to_have_value("banc-1")
+    nom.fill("c/d")                                                      # ou abandonnée
+    nom.press("Enter")
+    expect(reglage(page, "build.name").locator(".field-error")).to_contain_text("build.name")
+    page.get_by_role("button", name="Reprendre la valeur enregistrée").click()
+    expect(reglage(page, "build.name").locator(".field-error")).to_have_count(0)
+    expect(nom).to_have_value("banc-1")
 
     rubrique_(page, "Compilateur")
     nom = neuve(page, "build.defines").first
@@ -316,6 +337,15 @@ def test_ce_qui_est_refuse_et_ce_qui_manque(refus):
     nom.press("Enter")
     attend(page, srv, "Demo", lambda m: m["build"].get("defines") == ["X9"])
     expect(reglage(page, "build.defines").locator(".field-error")).to_have_count(0)
+    # Refusée une fois la ligne quittée, elle y revient, et y reste quand la page se redessine.
+    nom.fill("8Y")
+    neuve(page, "build.defines").last.fill("1")
+    page.locator(".po-title").click()
+    expect(reglage(page, "build.defines").locator(".field-error")).to_contain_text("8Y")
+    relit(page)
+    page.wait_for_timeout(150)
+    expect(nom).to_have_value("8Y")
+    expect(neuve(page, "build.defines").last).to_have_value("1")
 
     chemin = neuve(page, "build.includes")
     chemin.fill("vendor/include")
@@ -354,6 +384,15 @@ def test_un_choix_par_mode(app):
     attend(page, srv, "Demo", lambda m: m["build"] == {"debug": {"optimize": "g"}, "release": {"optimize": "3"}})
     page.locator('[data-key="po-build.warnings"]').select_option("extra")
     attend(page, srv, "Demo", lambda m: m["build"].get("warnings") == "extra")
+    # Un choix de la page vaut pour les deux modes : ce qu'un project.json écrit à la main dit d'un seul se voit, et se retire.
+    srv.post("/api/project/options", {"project": "Demo", "set": {"build.release.warnings": "strict", "build.debug.werror": True}})
+    relit(page)
+    expect(reglage(page, "build.warnings").locator(".po-said")).to_have_text("Optimisé : Stricts (-Wconversion…). Retirer")
+    expect(reglage(page, "build.werror").locator(".po-said")).to_have_text("En débogage : oui. Retirer")
+    for cle in ("build.warnings", "build.werror"):
+        reglage(page, cle).get_by_role("button", name="Retirer").click()
+        expect(reglage(page, cle).locator(".po-said")).to_have_count(0)
+    attend(page, srv, "Demo", lambda m: m["build"] == {"warnings": "extra", "debug": {"optimize": "g"}, "release": {"optimize": "3"}})
     rubrique_(page, "Lignes de commande")
     expect(page.locator(".po-pre").first).to_contain_text("-O3")
     expect(page.locator(".po-pre").first).to_contain_text("-Wall -Wextra")
@@ -369,6 +408,218 @@ def test_un_choix_par_mode(app):
     page.locator(".po-chosen-go").first.click()
     expect(page.locator(".po-title")).to_have_text("Compilateur")
     expect(deb).to_be_focused()
+
+
+def test_ce_que_regle_chaque_sorte_de_projet(app):
+    """Un programme n'a pas de programme cible ; une DLL n'a pas de fenêtre ; une bibliothèque statique n'a ni icône, ni DLL à
+    copier. La recherche ne trouve pas ce que le projet n'a pas. La norme du C vient avec un fichier C, et les vieilles normes du
+    C++ avec un projet qui n'a que du code écrit à la main."""
+    srv, page = app
+    champ = page.locator('[data-key="rub-query"]')
+    normes = page.locator('[data-key="po-standard"] option')
+    options(page, "Demo", "Sortie")
+    sections(page, "Fichier produit", "Fenêtre", "Icône et version")
+    rubrique_(page, "Exécution")
+    sections(page, "Lancement")
+    champ.fill("hôte")                                                   # le programme cible, et la DLL qu'on copie à côté
+    expect(page.locator(".po-body")).to_have_text("Aucun réglage de ce nom.")
+    champ.press("Escape")
+    rubrique_(page, "Compilateur")
+    expect(normes).to_have_text(["C++17", "C++20", "C++23"])
+    expect(reglage(page, "cstandard")).to_have_count(0)
+    assert srv.post("/api/code/create", {"project": "Demo", "name": "calcul.c"})[0] == 200
+    relit(page)
+    norme_c = page.locator('[data-key="po-cstandard"]')
+    expect(norme_c).to_have_value("c11")
+    norme_c.select_option("c17")
+    attend(page, srv, "Demo", lambda m: m.get("cstandard") == "c17")
+
+    options(page, "DemoBibliotheque", "Sortie")
+    sections(page, "Fichier produit", "Icône et version")
+    rubrique_(page, "Exécution")
+    sections(page, "Programme cible", "Lancement")
+    expect(reglage(page, "run.copy")).to_have_count(1)
+    champ.fill("hôte")
+    expect(page.locator(".po-found .po-row")).to_have_count(2)
+    champ.press("Escape")
+    rubrique_(page, "Sortie")
+    page.locator('[data-key="po-type"]').select_option("lib")
+    sections(page, "Fichier produit")
+    rubrique_(page, "Exécution")
+    sections(page, "Programme cible", "Lancement")
+    expect(reglage(page, "run.copy")).to_have_count(0)
+    champ.fill("hôte")
+    expect(page.locator(".po-found .po-row")).to_have_count(1)
+    champ.press("Escape")
+    rubrique_(page, "Liaison")
+    expect(page.locator(".po-body")).to_contain_text("Une bibliothèque statique ne se lie pas")
+
+    assert srv.post("/api/project/create", {"name": "Texte", "kind": "cpp"})[0] == 200
+    relit(page)
+    options(page, "Texte", "Compilateur")
+    expect(normes).to_have_text(["C++11", "C++14", "C++17", "C++20", "C++23"])
+
+
+def test_une_valeur_vide_ou_d_office(app):
+    """Une case décochée et « D'office » n'écrivent rien ; une variable d'environnement peut être vide, une définition aussi."""
+    srv, page = app
+    options(page, "Demo", "Sortie")
+    console = page.locator('[data-key="po-build.window"]')
+    console.select_option(label="Cachée")
+    attend(page, srv, "Demo", lambda m: m.get("build") == {"window": True})
+    console.select_option(label="Affichée")
+    attend(page, srv, "Demo", lambda m: m.get("build") == {"window": False})
+    console.select_option(label="D'office")
+    attend(page, srv, "Demo", lambda m: "build" not in m)
+
+    rubrique_(page, "Compilateur")
+    case = page.locator('[data-key="po-build.werror"]')
+    case.check()
+    attend(page, srv, "Demo", lambda m: m.get("build") == {"werror": True})
+    case.uncheck()
+    attend(page, srv, "Demo", lambda m: "build" not in m)
+
+    rubrique_(page, "Exécution")
+    nom, valeur = neuve(page, "run.env").first, neuve(page, "run.env").last
+    nom.fill("VIDE")
+    nom.press("Enter")
+    attend(page, srv, "Demo", lambda m: m.get("run") == {"env": {"VIDE": ""}})
+    nom.fill("PORT")
+    valeur.fill("COM=3")
+    valeur.press("Enter")
+    attend(page, srv, "Demo", lambda m: m.get("run") == {"env": {"VIDE": "", "PORT": "COM=3"}})
+    champs = reglage(page, "run.env").locator(".po-line:not(.po-new) input")
+    expect(champs).to_have_count(4)
+    champs.nth(0).fill("RIEN")                                           # son nom changé, elle reste vide, et à sa place
+    champs.nth(0).press("Enter")
+    attend(page, srv, "Demo", lambda m: list(m["run"]["env"].items()) == [("RIEN", ""), ("PORT", "COM=3")])
+    champs.nth(3).fill("")                                               # sa valeur vidée, elle garde son nom
+    champs.nth(3).press("Enter")
+    attend(page, srv, "Demo", lambda m: list(m["run"]["env"].items()) == [("RIEN", ""), ("PORT", "")])
+
+    # « NOM= » dans project.json : une définition vide, et non pas 1.
+    srv.post("/api/project/options", {"project": "Demo", "set": {"build.defines": ["VIDE="]}})
+    relit(page)
+    rubrique_(page, "Compilateur")
+    champs = reglage(page, "build.defines").locator(".po-line:not(.po-new) input")
+    expect(champs.nth(1)).to_have_value("")
+    expect(champs.nth(1)).to_have_attribute("placeholder", "")
+    champs.nth(0).fill("RIEN")
+    champs.nth(0).press("Enter")
+    attend(page, srv, "Demo", lambda m: m["build"]["defines"] == ["RIEN="])
+
+
+def test_inserer_une_variable(app):
+    """Les variables de Filaire s'insèrent là où l'on écrit : un chemin avec ses guillemets, sauf s'il en a déjà ; le mode sans."""
+    srv, page = app
+    options(page, "Demo", "Exécution")
+    arguments_ = page.locator('[data-key="po-run.args"]')
+    arguments_.click()
+    page.keyboard.type("--dans ")
+    page.locator('[data-key="po-var-FILAIRE_PROJET"]').click()
+    page.keyboard.type(" --mode ")
+    page.locator('[data-key="po-var-FILAIRE_MODE"]').click()
+    page.keyboard.type(' --log "')
+    page.locator('[data-key="po-var-FILAIRE_BIN"]').click()
+    page.keyboard.type('/essai.log"')
+    voulu = '--dans "%FILAIRE_PROJET%" --mode %FILAIRE_MODE% --log "%FILAIRE_BIN%/essai.log"'
+    expect(arguments_).to_have_value(voulu)
+    assert "run" not in manifeste(srv, "Demo")                           # on y écrit encore
+    page.keyboard.press("Enter")
+    attend(page, srv, "Demo", lambda m: m["run"] == {"args": voulu})
+    # Au milieu d'une étape qu'on est en train d'ajouter.
+    rubrique_(page, "Étapes")
+    etape = page.locator('[data-key="po-build.after-new-text"]')
+    etape.click()
+    page.keyboard.type("signer  -v")
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
+    page.locator('[data-key="po-var-FILAIRE_SORTIE"]').click()
+    expect(etape).to_have_value('signer "%FILAIRE_SORTIE%" -v')
+    etape.press("Enter")
+    attend(page, srv, "Demo", lambda m: m["build"] == {"after": ['signer "%FILAIRE_SORTIE%" -v']})
+
+
+def test_la_vue_d_ensemble_d_une_dll(app):
+    """Sans programme cible, rien à exécuter. Introuvable, la carte dit pourquoi ; trouvé, ce qu'il recevra et d'où il part."""
+    srv, page = app
+    options(page, "DemoBibliotheque")
+    carte = page.locator('[data-key="po-card-Programme cible"]')
+    expect(carte).to_contain_text("Aucun")
+    expect(carte.locator(".po-badge")).to_have_count(0)
+    expect(page.locator('[data-key="po-build"]')).to_be_visible()
+    expect(page.locator('[data-key="po-run"]')).to_have_count(0)
+    srv.post("/api/project/options", {"project": "DemoBibliotheque", "set": {"run.program": "banc/essai", "run.args": "-v 3"}})
+    relit(page)
+    expect(page.locator('[data-key="po-run"]')).to_be_visible()
+    expect(carte.locator(".po-badge")).to_have_text("Impossible")
+    expect(carte).to_contain_text("Le programme cible est introuvable")
+    os.makedirs(os.path.join(srv.workspace, "DemoBibliotheque", "banc"))
+    with open(os.path.join(srv.workspace, "DemoBibliotheque", "banc", "essai"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(os.path.join(srv.workspace, "DemoBibliotheque", "banc", "essai"), 0o755)
+    relit(page)
+    expect(carte.locator(".po-badge")).to_have_count(0)
+    assert carte.locator(".po-card-name, .po-card-line").all_inner_texts() == ["banc/essai", "-v 3", "dans banc"]
+    carte.click()
+    expect(page.locator(".po-title")).to_have_text("Exécution")
+    assert reglage(page, "preview").locator(".po-control > *").all_inner_texts() == ["banc/essai -v 3", "dans banc"]
+
+
+def test_la_page_garde_sa_place(app):
+    """Un dossier relu, un réglage enregistré redessinent la page sans la faire défiler ; une autre rubrique commence en haut. Une
+    ligne de commande se copie."""
+    srv, page = app
+    page.set_viewport_size({"width": 1280, "height": 620})
+    options(page, "Demo", "Compilateur")
+    expect(reglage(page, "build.includes")).to_have_count(1)
+    # Sans la souris : pour un clic, Playwright fait défiler la page quand elle se redessine sous lui.
+    page.evaluate("""async () => {
+        document.querySelector('.po-body').scrollTop = 160;
+        await (await import('/js/store.js')).changeOptions('Demo', { 'build.werror': true });
+    }""")
+    expect(page.locator('[data-key="po-build.werror"]')).to_be_checked()
+    assert page.evaluate("document.querySelector('.po-body').scrollTop") == 160
+    relit(page)
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.querySelector('.po-body').scrollTop") == 160
+    rubrique_(page, "Liaison")
+    assert page.evaluate("document.querySelector('.po-body').scrollTop") == 0
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    rubrique_(page, "Lignes de commande")
+    page.get_by_label("Copier : Édition de liens").click()
+    expect(page.locator(".toast")).to_have_text("Copié.")
+    copie = page.evaluate("navigator.clipboard.readText()")
+    assert copie == page.locator(".po-pre").last.inner_text() and " -o " in copie, copie
+
+
+def test_les_menus_d_un_projet(app):
+    """Le menu d'une DLL sans programme cible mène à celui qu'il faut choisir ; celui du projet actif aussi. « Nettoyer » y est."""
+    srv, page = app
+    ligne = page.locator('.tree-row.project[data-project="DemoBibliotheque"]')
+    ligne.click(button="right")
+    expect(page.locator(".menu-item", has_text="Exécuter")).to_have_count(0)
+    page.locator(".menu-item", has_text="Choisir un programme cible…").click()
+    expect(page.locator(".po-title")).to_have_text("Exécution")
+    programme = page.locator('[data-key="po-run.program"]')
+    expect(programme).to_be_focused()
+    activate(page, "DemoBibliotheque")
+    page.locator('.menu-top[data-menu="execution"]').click()
+    expect(page.locator('.menu-item[data-key="m-run"]')).to_contain_text("Compiler la bibliothèque")
+    expect(page.locator('.menu-item[data-key="m-run-options"]')).to_have_text("Choisir un programme cible…")
+    page.keyboard.press("Escape")
+    programme.fill("banc/essai")
+    programme.press("Enter")
+    attend(page, srv, "DemoBibliotheque", lambda m: m.get("run") == {"program": "banc/essai"})
+    page.locator('.menu-top[data-menu="execution"]').click()
+    expect(page.locator('.menu-item[data-key="m-run"]')).to_contain_text("Exécuter")
+    expect(page.locator('.menu-item[data-key="m-run-options"]')).to_have_text("Options d'exécution…")
+    page.keyboard.press("Escape")
+    os.makedirs(os.path.join(srv.workspace, "DemoBibliotheque", "build", "gen"))
+    ligne.click(button="right")
+    page.locator(".menu-item", has_text="Nettoyer").click()
+    expect(page.locator(".toast")).to_contain_text("nettoyer")
+    assert not os.path.exists(os.path.join(srv.workspace, "DemoBibliotheque", "build"))
 
 
 # --- la place ----------------------------------------------------------------------------------------------------------------------
@@ -457,6 +708,12 @@ def test_compiler_et_nettoyer(app):
     expect(page.locator(".toast")).to_contain_text("fichiers retirés de build/.")
     expect(sortie.locator(".po-badge")).to_have_text("À compiler")
     assert not os.path.exists(os.path.join(srv.workspace, "DemoBoucles", "build"))
+    # Ce qu'une compilation n'a pas écrit reste, et se dit.
+    os.makedirs(os.path.join(srv.workspace, "DemoBoucles", "build", "bin"))
+    with open(os.path.join(srv.workspace, "DemoBoucles", "build", "bin", "notes.txt"), "w", encoding="utf-8") as f:
+        f.write("à garder\n")
+    page.locator('[data-key="po-clean"]').click()
+    expect(page.locator(".toast", has_text="Rien à nettoyer.")).to_contain_text("Gardés, parce qu'ils ne viennent pas d'une compilation : notes.txt.")
     page.locator('[data-key="po-active"]').click()
     expect(page.locator(".tree-row.project.current")).to_have_attribute("data-project", "DemoBoucles")
     expect(page.locator('[data-key="po-active"]')).to_have_count(0)
@@ -526,8 +783,17 @@ def test_la_ligne_de_commande_de_la_console(app):
     champ.fill("--help")
     page.keyboard.press("F5")                                            # sans avoir quitté le champ
     expect(page.locator("#status")).to_have_text("Programme terminé", timeout=60000)
+    expect(page.locator("#console-out")).to_contain_text("Exécution de Demo --help…")
     assert manifeste(srv, "Demo")["run"] == {"args": "--help"}
     assert page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('filaire.args'))") == []
     champ.fill("")
     attend(page, srv, "Demo", lambda m: "run" not in m)                  # peu après la frappe, sans rien quitter
     expect(page.locator('[data-key="po-run.args"]')).to_have_value("")
+    # Un projet renommé aussitôt garde ce qu'on vient d'y taper.
+    page.evaluate("""async () => {
+        const store = await import('/js/store.js');
+        store.setRunArgs('Demo', '--neuf');
+        await store.renameProject('Demo', 'Banc');
+    }""")
+    attend(page, srv, "Banc", lambda m: m.get("run") == {"args": "--neuf"})
+    expect(champ).to_have_value("--neuf")
