@@ -337,7 +337,7 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
         for (const CompileStep& step : steps.objects) {
             const std::string extension = fromPath(toPath(step.source).extension());
             const std::string kind = extension == ".c" ? "c" : extension == ".rc" ? "rc" : "cpp";
-            if (!step.shared && kinds.insert(kind).second) line(step.source, step.command);
+            if (step.shared.empty() && kinds.insert(kind).second) line(step.source, step.command);
         }
         if (steps.error.empty()) line(steps.whole() ? "" : "link", steps.link);
         else shown.set("error", steps.error);

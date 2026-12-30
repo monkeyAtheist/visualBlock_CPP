@@ -49,13 +49,15 @@ def objets(journal):
 
 
 class Outil:
-    """La ligne de commande de Filaire, avec le g++ de façade."""
+    """La ligne de commande de Filaire, avec le g++ de façade, et un cache du poste à lui : ce que « Débogage » a de commun à
+    tous les projets s'y range."""
 
     def __init__(self, tmp_path, machine=None):
         self.gxx, self.journal = facade(tmp_path, machine)
+        self.cache = str(tmp_path / "cache_du_poste")
 
     def __call__(self, *args, env=None):
-        e = dict(os.environ, FILAIRE_GXX=self.gxx, **(env or {}))
+        e = dict(os.environ, FILAIRE_GXX=self.gxx, FILAIRE_CACHE_TIERS=self.cache, **(env or {}))
         r = subprocess.run([BINARY, args[0], *DEV_ARGS, *args[1:]], capture_output=True, text=True, timeout=180, env=e, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
 

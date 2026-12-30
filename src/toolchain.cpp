@@ -576,8 +576,32 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // Un objet par source, dans un dossier par mode : passer de Débogage à Release, et retour, ne refait pas tout.
     // Les objets d'une bibliothèque ne sont pas ceux d'un programme : ils ont le leur.
     const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "");
+    // Le dossier du cache du poste, un par compilateur et par jeu d'options.
+    const auto cached = [&toolchain](const std::string& cache, const std::vector<std::string>& args) {
+        const std::string target = thirdPartyTarget(toolchain.target);
+        return cache + "/" + toolchain.id + "-" + (target.empty() ? std::string("cible") : target) + "-" +
+               thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(args, "\n"));
+    };
+    // Le runtime du débogage, le même pour tous les projets du poste. -O1 : il se compile aussi vite que sans, et chaque bloc
+    // y passe.
+    std::vector<std::string> own = toolchain.extraArgs;
+    for (const char* option : {"-std=c++17", "-fwrapv", "-O1"}) own.push_back(option);
+#if !FL_WINDOWS
+    own.push_back("-pthread");
+#endif
     std::set<std::string> names;
     for (const std::string& src : request.sources) {
+        if (!request.commonCache.empty() && std::find(request.common.begin(), request.common.end(), src) != request.common.end()) {
+            CompileStep step;
+            step.source = src;
+            step.object = cached(request.commonCache, own) + "/" + fromPath(toPath(src).stem()) + ".o";
+            step.shared = "Le débogage : ce qu'il a de commun à tous les projets";
+            step.command = base;
+            step.command.args = own;
+            for (const std::string& arg : {std::string("-c"), src, std::string("-o"), step.object}) step.command.args.push_back(arg);
+            plan.objects.push_back(step);
+            continue;
+        }
         CompileStep step;
         step.source = src;
         step.object = dir + "/" + objectName(src, names) + ".o";
@@ -630,16 +654,13 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
             shared.push_back(include);
         }
         std::string where = "obj/tiers";
-        if (!desktop.cache.empty()) {
-            const std::string target = thirdPartyTarget(toolchain.target);
-            where = desktop.cache + "/" + toolchain.id + "-" + (target.empty() ? std::string("cible") : target) + "-" +
-                    thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(shared, "\n"));
-        }
+        if (!desktop.cache.empty()) where = cached(desktop.cache, shared);
+        const std::string about = "La fenêtre de bureau : ce qu'elle a de commun à tous les projets (Dear ImGui, son runtime)";
         for (const std::string& src : desktop.sources) {
             CompileStep step;
             step.source = src;
             step.object = where + "/" + fromPath(toPath(src).stem()) + ".o";
-            step.shared = true;
+            step.shared = about;
             step.includeDirs = desktop.includeDirs;
             step.command = base;
             step.command.args = shared;
@@ -654,7 +675,7 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
                 CompileStep step;
                 step.source = src;
                 step.object = where + "/" + fromPath(toPath(src).stem()) + ".o";
-                step.shared = true;
+                step.shared = about;
                 step.includeDirs = desktop.includeDirs;
                 step.command = base;
                 step.command.args = shared;
@@ -777,7 +798,8 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     }
 #else
     // Les instruments (0.30) : VISA se charge à la demande (dlopen ; dans la libc depuis la glibc 2.34). Les
-    // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49) ; le son (0.52) : ALSA.
+    // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49), et le débogage sur les diagrammes ; le son
+    // (0.52) : ALSA.
     if (request.instruments || request.web || request.dll || request.sound) plan.link.args.push_back("-ldl");
 #endif
     if (desktop.wanted) {

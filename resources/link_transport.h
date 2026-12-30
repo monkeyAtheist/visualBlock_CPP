@@ -26,6 +26,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -74,6 +75,8 @@ public:
     // Les deux bouts d'une connexion TCP : « 192.168.1.10:51234 ». Vide ailleurs.
     virtual std::string local() const { return std::string(); }
     virtual std::string remote() const { return std::string(); }
+    // Le socket du système, que waitAny surveille ; -1 : ce flux n'en a pas.
+    virtual std::intptr_t socket() const { return -1; }
 
     // --- Port série ---
     virtual bool serial() const { return false; }
@@ -123,6 +126,8 @@ public:
     virtual std::string name() const = 0;
     // Le port TCP écouté (celui que le système a choisi, s'il a été demandé à zéro) ; zéro pour un pipe.
     virtual int port() const { return 0; }
+    // Comme Stream::socket.
+    virtual std::intptr_t socket() const { return -1; }
 };
 
 // Écoute un port TCP. address vide : sur toutes les interfaces ; « 127.0.0.1 » : cette machine seulement.

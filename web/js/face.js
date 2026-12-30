@@ -25,7 +25,7 @@
 import { h, put, snap, clamp } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals,
+  S, on, emit, proj, activeDoc, projectType, projectInfo, launching, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals,
 } from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
@@ -901,7 +901,7 @@ function setDialog(doc, d) {
 // --- Exécuter le VI ---------------------------------------------------------------------------------------------------
 
 export async function runFace(doc) {
-  if (!doc || S.job.running) return;
+  if (!doc || launching()) return;
   const refusal = faceRefusal(doc);
   if (refusal) {
     toast(refusal, 'error');

@@ -10,6 +10,7 @@
 #include <system_error>
 #include <thread>
 
+#include "debugrun.h"
 #include "dll.h"
 #include "library.h"
 #include "resources.h"
@@ -1711,6 +1712,7 @@ bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::s
             err = "Impossible de renommer le dossier de la classe « " + r.first + " » : un de ses fichiers est peut-être ouvert dans un autre programme.";
             return false;
         }
+        renameDebugMarks(projectDir(project), memberKey(r.first, ""), memberKey(r.second, ""));
     }
 
     // Les accesseurs suivent leur attribut (0.43) : le membre renommé comme par renameVi, les nœuds « Méthode » qui
@@ -2439,12 +2441,14 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
         err = "Impossible de renommer le fichier du VI.";
         return false;
     }
+    renameDebugMarks(projectDir(project), oldName, newName);   // ses points d'arrêt et ses sondes le suivent
     for (const std::string& owner : overriders) {
         fs::rename(viPath(project, memberKey(owner, member)), viPath(project, memberKey(owner, newMember)), ec);
         if (ec) {
             err = "Impossible de renommer « " + member + " » de la classe « " + owner + " », qui redéfinit celle de « " + cls + " ».";
             return false;
         }
+        renameDebugMarks(projectDir(project), memberKey(owner, member), memberKey(owner, newMember));
         if (moved) moved->push_back({memberKey(owner, member), memberKey(owner, newMember)});
     }
 
@@ -2498,6 +2502,20 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
         if (changed) return writeManifest(project, manifest, err);
     }
     return true;
+}
+
+Json Workspace::debugMarks(const std::string& project) const
+{
+    const Json known = loadDebugMarks(projectDir(project));
+    Json marks = Json::object();
+    for (const char* list : {"breaks", "probes"}) {
+        Json kept = Json::array();
+        std::error_code ec;
+        for (const Json& mark : known[list].items())
+            if (fs::is_regular_file(viPath(project, mark["vi"].asString()), ec)) kept.push(mark);
+        marks.set(list, std::move(kept));
+    }
+    return marks;
 }
 
 Json Workspace::settings() const
@@ -2851,7 +2869,7 @@ void applyOptions(const Project& project, bool whole, bool walk, PreparedBuild& 
 bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     out = PreparedBuild();
-    if (project.text ? !generateTextProject(project, out.generated, err) : !generateProject(project, analysis, out.generated, err, face, ihm)) return false;
+    if (project.text ? !generateTextProject(project, out.generated, err) : !generateProject(project, analysis, out.generated, err, face, ihm, debug)) return false;
     if (face.empty() && !addResources(project, out.generated, err)) return false;
     if (!face.empty()) out.stamp = out.generated.exeName + ".json";
     else if (out.generated.output != "exe") out.stamp = "compilation_" + out.generated.output + ".json";   // chaque sortie a la sienne
@@ -2868,8 +2886,9 @@ bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
     out.request.conformingPreprocessor = variadic;
     // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
-    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI).
-    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events;
+    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI) ; le débogage, qui répond
+    // à l'éditeur pendant que le programme avance ou attend.
+    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events || out.generated.debug;
     // La fenêtre de bureau d'une vue : le diagramme a son fil, la fenêtre garde le premier. Dear ImGui et SDL3 se prennent
     // dans le dossier « tiers » de l'outil ; s'il manque, c'est la compilation qui le dira — le code, lui, est généré.
     if (!out.generated.desktop.empty()) {
@@ -2885,7 +2904,7 @@ bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool
     out.request.gui = out.generated.window;                // l'IHM (0.61) : pas de console sous Windows
     out.request.panel = out.generated.panel;               // la face-avant, les boîtes de dialogue : leur serveur sait ouvrir une fenêtre
     out.request.sound = out.generated.sound;               // le son (0.52)
-    out.request.dll = out.generated.dll;                   // les bibliothèques (0.49)
+    out.request.dll = out.generated.dll || out.generated.debug;   // les bibliothèques (0.49) ; le débogage, qui se retient en mémoire (dladdr)
     // Un projet textuel : la compilation de tout le monde, sans ce que le code généré attend d'elle. Ses sources peuvent se
     // servir des fils d'exécution : on ne sait pas lesquelles.
     out.request.plain = project.text;
@@ -2904,6 +2923,14 @@ bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool
     for (const CodeFile& f : taken)
         if (f.compiled()) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     applyOptions(project, face.empty(), true, out);
+    // Le runtime du débogage ne dépend pas du projet : il se compile une fois pour tous ceux du poste. Sauf celui d'une
+    // bibliothèque, qui a les options de la sienne (-fPIC), et celui d'un projet qui en donne au compilateur : avec
+    // « -D_GLIBCXX_DEBUG » ou « -m32 », un objet compilé sans elles n'irait pas avec les autres.
+    const CompileOptions& own = out.request.options;
+    if (out.generated.debug && out.generated.output == "exe" && own.defines.empty() && own.flags.empty() && own.cxxflags.empty()) {
+        out.request.common = {"gen/debug_transport.cpp", "gen/link_transport.cpp"};
+        if (const fs::path cache = thirdPartyCache(); !cache.empty()) out.request.commonCache = fromPath(cache);
+    }
     return true;
 }
 
@@ -3055,10 +3082,12 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         else if (copied.count(name) || (it.depth() == 0 && produced(name))) gone.push_back(it->path());
         else kept.push_back(name);
     }
-    for (const char* folder : {"gen", "obj", "face"})
+    // De build/debug, ce que les programmes débogués ont laissé, un dossier chacun : les points d'arrêt et les sondes, à côté, restent.
+    const std::vector<std::string> written{"gen", "obj", "face", "debug"};
+    for (const std::string& folder : written)
         for (fs::recursive_directory_iterator it(build / folder, ec), end; !ec && it != end; it.increment(ec)) {
             if (it->is_directory(ec)) folders.push_back(it->path());
-            else gone.push_back(it->path());
+            else if (it.depth() > 0 || folder != "debug") gone.push_back(it->path());
         }
     for (const fs::path& path : gone) {
         fs::remove(path, ec);
@@ -3068,7 +3097,7 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
         }
         ++removed;
     }
-    for (const char* folder : {"gen", "obj", "face"}) folders.push_back(build / folder);
+    for (const std::string& folder : written) folders.push_back(build / folder);
     folders.push_back(build);
     // Les plus profonds d'abord ; un dossier où il reste quelque chose ne se laisse pas retirer, et c'est bien ainsi.
     std::sort(folders.begin(), folders.end(), [](const fs::path& a, const fs::path& b) { return a.native().size() > b.native().size(); });

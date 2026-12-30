@@ -299,7 +299,7 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
     std::set<std::string> outside;
     const bool named = !build.request.options.includes.empty();
     for (const CompileStep& step : plan.objects) {
-        if (!named && !step.shared && step.includeDirs.empty()) continue;
+        if (!named && step.shared.empty() && step.includeDirs.empty()) continue;
         for (const std::string& file : inputs.closure(step.source, step.includeDirs))
             if (!startsWith(file, "gen/")) outside.insert(file);
     }
@@ -550,18 +550,18 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     std::vector<Slot> slots(count);
     Inputs inputs(build);
     std::set<fs::path> kept;
-    bool sharedPending = false;
+    std::set<std::string> sharedPending;
     for (std::size_t i = 0; i < count; ++i) {
         const CompileStep& step = plan.objects[i];
         const fs::path object = build.request.buildDir / toPath(step.object);
         slots[i].fingerprint = objectFingerprint(toolchain, step, inputs);
         // « Tout recompiler » refait ce qui est du projet. Un objet d'une bibliothèque tierce est le même pour tous les
         // projets : il ne se refait que si son empreinte a changé.
-        if (!(force && !step.shared) && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
+        if (!(force && step.shared.empty()) && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
         kept.insert(object.filename());
         kept.insert(markOf(object).filename());
         result.reused += slots[i].state == Slot::Reused ? 1 : 0;
-        sharedPending = sharedPending || (step.shared && slots[i].state != Slot::Reused);
+        if (!step.shared.empty() && slots[i].state != Slot::Reused) sharedPending.insert(step.shared);
     }
     const int pending = static_cast<int>(count) - result.reused;
 
@@ -571,7 +571,7 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     std::set<fs::path> dirs;
     for (const CompileStep& step : plan.objects) {
         const fs::path dir = (build.request.buildDir / toPath(step.object)).parent_path();
-        if (step.shared) fs::create_directories(dir, ec);
+        if (!step.shared.empty()) fs::create_directories(dir, ec);
         else dirs.insert(dir);
     }
     for (const fs::path& dir : dirs) {
@@ -587,8 +587,8 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
                            (result.reused > 1 ? "les autres n'ont pas changé." : "l'autre n'a pas changé."));
     else if (result.reused > 0)
         say(sink.note, "Aucun fichier n'a changé : seule l'édition de liens est refaite.");
-    if (sharedPending)
-        say(sink.note, "La fenêtre de bureau : ce qu'elle a de commun à tous les projets (Dear ImGui, son runtime) est compilé pour ce poste, une fois, puis gardé.");
+    for (const std::string& what : sharedPending)
+        say(sink.note, what + " est compilé pour ce poste, une fois, puis gardé.");
 
     // 3. Les compilations, plusieurs à la fois ; ce qu'elles disent est rendu dans l'ordre des sources.
     std::mutex mu;

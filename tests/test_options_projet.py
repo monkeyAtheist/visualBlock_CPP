@@ -143,7 +143,7 @@ def test_drapeaux_des_deux_modes(tmp_path):
     d = programme(tmp_path)
     base = [x for x in lignes(d)[0] if x.startswith("-") and x not in ("-I", "-c", "-o")]
     assert base == ["-std=c++17", "-fwrapv", "-O2"]
-    assert [x for x in lignes(d, "--debug")[0] if x.startswith("-") and x not in ("-I", "-c", "-o")] == ["-std=c++17", "-fwrapv", "-g", "-O0", "-DFL_DEBUG"]
+    assert [x for x in lignes(d, "--debug")[0] if x.startswith("-") and x not in ("-I", "-c", "-o")] == ["-std=c++17", "-fwrapv", "-pthread", "-g", "-O0", "-DFL_DEBUG"]
     regle(d, build={"warnings": "extra", "optimize": "3", "defines": ["BANC=1"], "cxxflags": ["-fno-rtti"], "ldflags": ["-Wl,-z,now"],
                     "debug": {"optimize": "g", "symbols": "full", "warnings": "strict", "defines": ["TRACE"]}, "release": {"symbols": "none", "werror": True}})
     vite, lien, _ = lignes(d)

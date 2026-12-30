@@ -61,10 +61,14 @@ struct BuildRequest {
     bool system = false;                    // il se sert du système (0.48) : -luser32 -ladvapi32 sous Windows
     bool image = false;                     // il se sert d'images (0.50) : -lgdi32 -luser32 -lshell32 sous Windows
     bool sound = false;                     // il se sert d'un son (0.52) : -ldl hors de Windows (ALSA)
-    bool dll = false;                       // il appelle des bibliothèques (0.49) : -ldl hors de Windows
+    bool dll = false;                       // il appelle des bibliothèques (0.49), ou se débogue sur ses diagrammes : -ldl hors de Windows
     bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
     DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3
+    // Des sources du runtime où rien ne dépend du projet (« gen/debug_transport.cpp ») : optimisées même en Débogage, elles se
+    // compilent une fois pour tous les projets du poste, dans ce dossier. Vide : avec les autres sources du projet.
+    std::vector<std::string> common;
+    std::string commonCache;
     // --- Les options du projet (options.h) : prepareBuild les pose, leurs chemins vus de buildDir ---
     std::string cstandard = "c11";          // la norme de ses fichiers C
     CompileOptions options;                 // ses choix et ses listes pour ce mode
@@ -79,9 +83,10 @@ struct CompileStep {
     std::string source;   // relatif au dossier de build : « gen/vi_Main.cpp », « ../blocs/filtre.cpp »
     std::string object;   // de même : « obj/release/vi_Main.o »
     std::vector<std::string> reads;   // ce qu'elle lit sans l'inclure : l'icône d'un fichier de ressources
-    // Un source d'une bibliothèque tierce (Dear ImGui), le même pour tous les projets : son objet est gardé dans le cache
-    // du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a changé.
-    bool shared = false;
+    // Un source d'une bibliothèque tierce (Dear ImGui) ou du runtime, le même pour tous les projets : son objet est gardé
+    // dans le cache du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a
+    // changé. shared dit alors ce que c'est, pour le message qui l'annonce ; vide : un source du projet.
+    std::string shared;
     // Les dossiers d'en-têtes que cette étape ajoute à ceux de la compilation (ceux de Dear ImGui et de SDL3, en entier) :
     // ce que le source y inclut compte dans son empreinte.
     std::vector<std::string> includeDirs;

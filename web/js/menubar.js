@@ -20,6 +20,7 @@ import { cleanUp } from './options.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
 import { designerEdit, designerPanes, designerPreview } from './designer.js';
+import { debugMenu } from './debugpanel.js';
 import { fileEditMenu } from './filepage.js';
 
 let view = null;      // la vue du diagramme
@@ -170,6 +171,8 @@ function runMenu() {
     { key: 'm-run-vi', label: 'Exécuter ce VI seul', hint: 'Ctrl+R', disabled: !doc, action: () => runFace(doc) },
     // La vue web montrée, jouée sans compiler : son sous-onglet « Aperçu », qui repart si on y est déjà.
     { key: 'm-preview', label: 'Aperçu de la vue web, sans compiler', disabled: !preview, action: () => preview() },
+    '-',
+    ...debugMenu(),
     '-',
     {
       key: 'm-toolchain',

@@ -256,9 +256,9 @@ def test_taches_dans_une_condition_et_une_desactivation(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["un", "livraison"]
     assert run_exe(d, "--code=5")[1] == "autre\nlivraison\n"
+    cpp = generated(d)
     code, out = cli("run", d, "--debug")
     assert code == 0 and program_output(out) == ["un", "débogage"], out
-    cpp = generated(d)
     assert ("            tache_n10.join();   // attend la fin de la tâche [n10], et relance son erreur\n"
             "            break;\n") in cpp
     assert "        tache_n12.join();   // attend la fin de la tâche [n12], et relance son erreur\n    }\n#else\n" in cpp \

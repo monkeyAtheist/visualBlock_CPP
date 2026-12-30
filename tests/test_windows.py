@@ -47,6 +47,8 @@ from harness import ROOT, Server, ecrit
 from test_code import code as noeud_de_code
 from test_code import diagnostics
 from test_core import cli, make_project, node, wire
+from test_debogage import SORTIE as SORTIE_DU_BANC, Debogueur, banc as banc_du_debogage, bibliotheque as bibliotheque_a_deboguer, doubler, sans_fin
+from test_debogage_transport import BANC as BANC_DEBOGAGE, LIAISON, RESOURCES, TRANSPORT as TRANSPORT_DEBOGAGE, Programme as ProgrammeDebogue
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
@@ -1364,6 +1366,150 @@ def test_le_navigateur_de_fichiers(tmp_path, outil):
         finally:
             registre("%USERPROFILE%\\Desktop")
         assert dict(lieux())["desktop"] == maison + "\\Desktop"
+
+
+# --- déboguer ----------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def banc_debogage(tmp_path_factory):
+    """Le banc de tests/test_debogage_transport.py, compilé pour Windows : sans un avertissement."""
+    exe = str(tmp_path_factory.mktemp("banc_debogage") / "banc.exe")
+    r = subprocess.run([GXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-I", RESOURCES, "-static", "-o", exe,
+                        BANC_DEBOGAGE, TRANSPORT_DEBOGAGE, LIAISON, "-lws2_32"], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    return exe
+
+
+def test_le_programme_debogue(tmp_path, prefixe, banc_debogage):
+    """Ce qu'un programme compilé avec « Débogage » (après la 0.62) fait de propre à Windows : le dossier de l'exécution, au
+    nom accentué, reçu par l'environnement, dont un programme qu'il lance n'hérite pas ; ses liaisons par Winsock ; ses
+    tâches arrêtées ensemble ; ses dernières valeurs écrites en finissant ; et, lancé à la main, rien de tout cela."""
+    lances = []
+
+    def lance_banc(*args, **options):
+        d = tmp_path / f"exécution {len(lances)}"
+        lances.append(ProgrammeDebogue(WINE, d, banc_debogage, *args, env={**prefixe, "FILAIRE_DEBUG": windows(str(d))}, **options))
+        return lances[-1]
+
+    try:
+        p = lance_banc("sequence", marques=[("B", "Séquence", "n2")])
+        assert p.ou() == [("Séquence", "n2")] and p.dit() == ["bloc n1"]
+        assert p.pas("into") == [("Séquence", "n2"), ("Moyenne", "n1")]
+        assert p.pas("out") == [("Séquence", "n3")]
+        assert p.valeur("Séquence", "n2.out")["got"] == {"n": 1, "turn": p.valeur("Séquence", "n1.out")["got"]["turn"], "v": 4}
+        assert p.fais("continue") == {"ok": True}
+        code, fin = p.fin()
+        assert code == 0 and {k: v.get("v") for k, v in fin["vis"]["Séquence"].items()} == {"n1.out": 3, "n2.out": 4, "n3:i": 2, "n4.out": 4, "n3.total": 5}
+        p = lance_banc("taches", marques=[("B", "Tâches", "n2")])
+        st = p.attend()
+        while not all(t["stopped"] for t in st["threads"] if t.get("from")):      # l'autre tâche finit d'abord son bloc
+            st = p.attend()
+        assert len(st["threads"]) >= 2 and p.ou(st)[-1] == ("Tâches", "n2")
+        p.marque([])
+        assert p.fais("continue") == {"ok": True}
+        assert p.fin()[0] == 0 and p.dit() == ["tâches finies", "fini"]
+        p = lance_banc("enfant")
+        assert p.fin()[0] == 0 and "FILAIRE_DEBUG=(absente)" in p.dit()
+    finally:
+        for p in lances:
+            p.ferme()
+    seul = tmp_path / "seul"
+    seul.mkdir()
+    code, out, err = wine(prefixe, banc_debogage, "sequence", cwd=seul)
+    assert (code, out.splitlines()[-1], err, os.listdir(seul)) == (0, "fini", "", [])
+
+
+def test_deboguer(tmp_path, outil):
+    """Déboguer sur le diagramme (après la 0.62), avec l'outil de Windows : ce que l'éditeur lui demande, jusqu'au programme.
+    Le workspace a un nom accentué, que le programme reçoit par son environnement. Un point d'arrêt dans une boucle, une
+    sonde, le sous-VI où l'on entre et d'où l'on sort, les dernières valeurs quand il a fini ; puis un programme qui ne finit
+    pas : un point d'arrêt posé en route l'arrête, « Arrêter » le termine, et ses dernières valeurs restent."""
+    ws = tmp_path / "débogage d'été"
+    banc_du_debogage(ws)
+    sans_fin(ws)
+    with ServeurWindows(outil, str(ws)) as srv:
+        dbg = Debogueur(srv, "Banc")
+        dbg.reperes([{"vi": "Main", "node": "n4"}], [{"vi": "Main", "wire": "n4.out"}])
+        dbg.lance()
+        assert dbg.ou(dbg.attend("paused", 300)) == [("Main", "n4")]
+        assert dbg.fais("continue")["ok"] and dbg.ou() == [("Main", "n4")]
+        assert [dbg.valeur("Main", w)["v"] for w in ("n2:i", "n3.v2", "n2:t1", "n4.out")] == [1, 2, 0, 0]
+        assert dbg.pas("over") == [("Main", "n5")] and dbg.pas("over") == [("Main", "n3")]
+        assert dbg.pas("into") == [("Main", "n3"), ("Doubler", "n2")]
+        assert dbg.pas("out") == [("Main", "n4")]
+        st = dbg.appelle("GET", "/api/debug/state?since=")
+        assert [(p["vi"], p["wire"], p["got"].get("v")) for p in st["probes"]] == [("Main", "n4.out", 2)]
+        dbg.reperes()
+        assert dbg.fais("continue")["ok"]
+        fin = dbg.attend("done")
+        etat, sortie = srv.wait_job(180)
+        assert etat["exitCode"] == 0 and "".join(e["t"] for e in sortie if e["k"] == "out").split() == SORTIE_DU_BANC, sortie
+        assert (fin["vis"]["Main"]["n4.out"]["n"], fin["vis"]["Main"]["n4.out"]["v"]) == (3, 6)
+        dbg = Debogueur(srv, "SansFin")
+        dbg.lance()
+        dbg.attend("running", 300)
+        dbg.reperes([{"vi": "Main", "node": "n2wa"}])
+        st = dbg.attend("paused")
+        assert st["why"] == "break" and dbg.ou(st)[-1] == ("Main", "n2wa")
+        compte = dbg.valeur("Main", "n2w:i")["v"]
+        assert srv.post("/api/job/stop", {})[0] == 200
+        fin = dbg.attend("done")
+        assert fin["over"] and fin["vis"]["Main"]["n2w:i"]["v"] >= compte
+
+
+HOTE_DE_LIB = r"""// Un programme cible : il charge la DLL, l'appelle trois fois, puis la rend. Un argument de plus : il se lance d'abord une fois.
+#include <windows.h>
+#include <process.h>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+int main()
+{
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argc > 2) {
+        wchar_t moi[1024];
+        GetModuleFileNameW(nullptr, moi, 1024);
+        const std::wstring chemin = L"\"" + std::wstring(argv[1]) + L"\"";
+        if (_wspawnl(_P_WAIT, moi, L"hote", chemin.c_str(), nullptr) != 0) return 5;
+    }
+    const HMODULE dll = LoadLibraryW(argv[1]);
+    const auto doubler = dll ? reinterpret_cast<int32_t (*)(int32_t, int32_t*)>(reinterpret_cast<void*>(GetProcAddress(dll, "Lib_Doubler"))) : nullptr;
+    int32_t y = 0;
+    for (int32_t k = 1; k <= 3; ++k) {
+        if (!doubler || doubler(k, &y) != 0) return 1;
+        std::printf("%d\n", static_cast<int>(y));
+        std::fflush(stdout);
+    }
+    return FreeLibrary(dll) ? 0 : 6;
+}
+"""
+
+
+def test_deboguer_une_dll(tmp_path, outil):
+    """F5 dans une bibliothèque, avec l'outil de Windows : la DLL est compilée, son programme cible lancé, et chacun de ses
+    appels s'arrête dans le VI. Il se lance d'abord une seconde fois : des deux programmes qui chargent la DLL, le premier à
+    l'appeler est débogué, l'autre va jusqu'au bout sans attendre. Il rend la DLL avant de finir ; il finit bien."""
+    ws = tmp_path / "débogage d'été"
+    ws.mkdir()
+    d = bibliotheque_a_deboguer(ws, {"Doubler": doubler()}, ["Doubler"])
+    os.makedirs(os.path.join(d, "banc"))
+    ecrit(str(tmp_path / "hote.cpp"), HOTE_DE_LIB)
+    r = subprocess.run([GXX, "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "hote.cpp"), "-o", os.path.join(d, "banc", "hote.exe")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+    regle(d, run={"program": "banc\\hote", "args": '"%FILAIRE_SORTIE%" deux'})
+    with ServeurWindows(outil, str(ws)) as srv:
+        dbg = Debogueur(srv, "Lib")
+        dbg.reperes([{"vi": "Doubler", "node": "n4"}])
+        dbg.lance()
+        dbg.attend("paused", 300)
+        for k in (1, 2, 3):
+            assert dbg.ou() == [("Doubler", "n4")] and (dbg.valeur("Doubler", "n1.out")["v"], dbg.valeur("Doubler", "n2.out")["v"]) == (k, 2 * k)
+            assert dbg.fais("continue")["ok"]
+        fin = dbg.attend("done")
+        etat, sortie = srv.wait_job(180)
+        assert etat["exitCode"] == 0 and "".join(e["t"] for e in sortie if e["k"] == "out").split() == ["2", "4", "6"] * 2, sortie
+        assert list(fin["vis"]) == ["Doubler"] and fin["vis"]["Doubler"]["n2.out"]["v"] == 6
 
 
 def test_ce_que_windows_cache(tmp_path, outil):
