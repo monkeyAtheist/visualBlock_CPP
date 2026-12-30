@@ -320,14 +320,55 @@ def test_lancer_pendant_que_ca_s_ecrit(app):
     lu = {nom: json.load(open(os.path.join(srv.workspace, "Demo", nom + ".json"), encoding="utf-8")) for nom in ("project", "globals", "types", "macros")}
     assert lu["project"]["run"] == {"args": "--x=3"} and lu["project"]["build"] == {"defines": ["NEUF=1"]}
     assert "neuve" in str(lu["globals"]) and "Neuf" in str(lu["types"]) and "NEUVE" in str(lu["macros"])
-    # Un changement de nom attend de même.
+    # Une copie, un changement de nom attendent de même : la ligne de commande, une option.
     page.evaluate("""async () => {
         const store = await import('/js/store.js');
-        store.setRunArgs('Demo', '--x=4');
-        store.saveRunArgs('Demo');
-        await store.renameProject('Demo', 'Banc');
+        for (const [geste, nom] of [['duplicateProject', 'Copie'], ['renameProject', 'Banc']]) {
+            store.setRunArgs('Demo', '--' + nom);
+            store.saveRunArgs('Demo');
+            store.changeOptions('Demo', { 'build.name': nom.toLowerCase() });
+            await store[geste]('Demo', nom);
+        }
     }""")
-    assert manifeste(srv, "Banc")["run"] == {"args": "--x=4"}
+    for nom in ("Copie", "Banc"):
+        assert manifeste(srv, nom)["run"] == {"args": "--" + nom} and manifeste(srv, nom)["build"]["name"] == nom.lower()
+
+
+def test_f5_prend_ce_qu_on_tape(app):
+    """F5, F10 et Ctrl+B valident le champ où l'on est, comme Ctrl+S : une constante dans sa fiche, une option. Dans la console, où
+    l'on relance souvent, il garde le clavier."""
+    srv, page = app
+    page.locator('.node[data-id="n5"]').click()
+    page.locator('#inspector [data-key="value"]').fill("Essai = ")
+    page.keyboard.press("F5")
+    expect(page.locator("#console-out")).to_contain_text("Essai = 9.75", timeout=60000)
+    expect(page.locator("#status")).to_have_text("Programme terminé")
+    options(page, "Demo", "Compilateur")
+    neuve(page, "build.defines").first.click()
+    page.keyboard.type("BANC")
+    page.keyboard.press("F5")
+    expect(page.locator("#console-out")).to_contain_text("-DBANC", timeout=60000)
+    expect(page.locator("#status")).to_have_text("Programme terminé", timeout=60000)
+    assert manifeste(srv, "Demo")["build"] == {"defines": ["BANC"]}
+    page.locator(".rub-item", has_text="Sortie").click()
+    page.locator('[data-key="po-build.name"]').click()
+    page.keyboard.type("banc")
+    page.keyboard.press("Control+b")
+    expect(page.locator("#status")).to_have_text("Compilation réussie", timeout=60000)
+    assert os.path.exists(os.path.join(srv.workspace, "Demo", "build", "bin", "banc"))
+    champ = page.locator("#dock-tools .args")
+    champ.click()
+    page.keyboard.type("--x=2")
+    page.keyboard.press("F5")
+    expect(page.locator("#console-out")).to_contain_text("--x=2…", timeout=60000)
+    expect(page.locator("#status")).to_have_text("Programme terminé")
+    expect(champ).to_be_focused()
+    page.locator('[data-key="po-build.name"]').fill("pas")
+    page.keyboard.press("F10")
+    expect(page.locator("#run-label")).to_have_text("En pause", timeout=60000)
+    page.keyboard.press("F5")
+    expect(page.locator("#status")).to_have_text("Programme terminé", timeout=60000)
+    assert manifeste(srv, "Demo")["build"]["name"] == "pas" and os.path.exists(os.path.join(srv.workspace, "Demo", "build", "bin", "pas"))
 
 
 def test_une_ligne_commencee_reste(app):
