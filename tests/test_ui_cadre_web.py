@@ -5,7 +5,7 @@ Dans la fenêtre d'un programme : ce que montre chaque sorte de texte — un fic
 se dit d'une page qui manque ; ce qui sépare la page du programme, dont elle ne lit rien ; un fichier qu'on récrit ; ce que le
 diagramme écrit, sans que la page clignote ; ses réglages, changés sans la refaire ; le thème ; le clavier qui y entre et en sort ;
 d'autres fenêtres ; l'échelle de l'écran ; l'exemple livré. Sur la face-avant d'un VI, dans l'éditeur et dans son programme. Dans
-l'onglet « Vue web » : la palette, la fiche, le format du modèle, l'aperçu, la vue d'une fenêtre de bureau. L'aide.
+l'onglet « IHM » : la palette, la fiche, le format du modèle, l'aperçu, la vue d'une fenêtre de bureau. L'aide.
 
 Le diagramme et ce que le cœur en fait : tests/test_cadre_web.py ; ce qui donne les pages : tests/test_frame_transport.py ; la fenêtre de
 bureau : tests/test_vue_bureau_cadre_web.py.
@@ -503,7 +503,7 @@ def test_l_exemple(tmp_path, fenetre):  # noqa: F811
     assert i.sortie() == 0
 
 
-# --- dans l'éditeur : l'onglet « Vue web » -------------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » -------------------------------------------------------------------------------------------
 
 def des_notes(d):
     """Un dossier « notes » dans ce projet, à côté de ses VI."""
@@ -689,7 +689,7 @@ def test_dans_la_fenetre_d_une_face_avant(tmp_path, fenetre):  # noqa: F811
 # --- l'aide ---------------------------------------------------------------------------------------------------------------------------
 
 def test_l_aide_dit_le_cadre_web(app):  # noqa: F811
-    """« Face-avant » dit ce qu'il montre, ce que « Page » accepte et ce qui reste à la page ; « Vue web », où le prendre, et ce qu'en a
+    """« Face-avant » dit ce qu'il montre, ce que « Page » accepte et ce qui reste à la page ; « Dessiner l'IHM », où le prendre, et ce qu'en a
     une fenêtre de bureau."""
     _, page = app
     page.locator("#btn-help").click()
@@ -700,6 +700,6 @@ def test_l_aide_dit_le_cadre_web(app):  # noqa: F811
     for texte in ("Un cadre web", "« Page », dans la fiche d'un cadre web", "Un fichier qu'on récrit se recharge de lui-même", "Ce qui reste à la page d'un cadre web"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« Cadre web »", "la page d'un cadre web — son nom et un bouton, qui l'ouvre dans le navigateur du poste —"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

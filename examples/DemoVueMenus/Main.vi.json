@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Un compteur que pilotent deux barres de menus, dessinées dans l'onglet « Vue web » (sous le projet) : celle du haut, couchée, avec ses menus « Fichier », « Compteur » et « Aide » ; celle de gauche, debout, dont le menu se déroule vers la droite. Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit — « plus », « moins », « zero », « quitter » —, puis vide la variable pour attendre le choix suivant. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "description": "Un compteur que pilotent deux barres de menus, dessinées dans l'onglet « IHM » (sous le projet) : celle du haut, couchée, avec ses menus « Fichier », « Compteur » et « Aide » ; celle de gauche, debout, dont le menu se déroule vers la droite. Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit — « plus », « moins », « zero », « quitter » —, puis vide la variable pour attendre le choix suivant. « Exécuter » (F5) lance le programme dans sa fenêtre.",
   "variables": [
     {"id": "v1", "name": "choix", "type": "string", "scope": "local", "default": ""},
     {"id": "v2", "name": "compteur", "type": "i32", "scope": "out", "default": 0},
@@ -16,7 +16,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : deux barres de menus, collées en haut et à gauche de la fenêtre. Leur variable est « choix », un texte : chaque article choisi y écrit son nom. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet) : deux barres de menus, collées en haut et à gauche de la fenêtre. Leur variable est « choix », un texte : chaque article choisi y écrit son nom. F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "while", "x": 40, "y": 100, "w": 980, "h": 860, "tunnels": [], "frames": [
         {
           "nodes": [

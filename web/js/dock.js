@@ -385,13 +385,13 @@ function renderProjectErrors(root, project, titled) {
     // Celle d'un type (0.38), à la page des types : les messages du cœur y parlent du type ou de son champ.
     const page = row >= 0 ? 'macros' : d.vi || d.file ? null
       : /^(Le|Les|Un|Deux) (types?|champs?) |^La valeur initiale du champ |^types\.json/.test(d.message) ? 'types'
-        : /^La vue web |^La commande d'arrêt de la vue web |^ihm\/[^ ]+\/vue\.ihm\.json/.test(d.message) ? 'view'   // celle de la vue web, à son éditeur
+        : /^L'IHM « |^La commande d'arrêt de l'IHM « |^ihm\/[^ ]+\/vue\.ihm\.json/.test(d.message) ? 'view'   // celle de la vue web, à son éditeur
           : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
       title: d.file ? `Ouvrir code/${d.file} à la ligne ${d.line}` : row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.element ? 'Afficher l\'élément concerné, sur la face-avant du VI'
         : d.vi ? 'Afficher le bloc concerné'
-        : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types' : page === 'view' ? 'Ouvrir la vue web, sur l\'élément concerné'
+        : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types' : page === 'view' ? 'Ouvrir l\'IHM, sur l\'élément concerné'
           : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
         if (d.file) {

@@ -125,7 +125,7 @@ def test_format_57_des_vi(tmp_path):
 
 # --- ce que la vérification en dit -----------------------------------------------------------------------------------------------
 
-VUE = "La vue web « principale » : "
+VUE = "L'IHM « principale » : "
 
 
 def test_une_page_que_rien_n_a(tmp_path):
@@ -188,7 +188,7 @@ def test_ses_rappels(tmp_path):
     d = vue(projet(str(tmp_path), {"Main": ([], [], [STOP]), "Clic": rappel}, nom="Rappels"),
             {"format": 15, "window": {"w": 500, "h": 380, "stop": "stop"}, "items": [cadre("fixe", 0, 0, url="aide/index.html", onClick="Clic", onFocus="Clic")]}, FICHIERS)
     code, dits = bilan(d)
-    pas = "avertissement : La vue web « principale » : l'élément « fixe » (un cadre web) nomme le VI de rappel « Clic » (« Au clic »), que sa page n'appellera pas : ce qu'on y fait est à elle."
+    pas = "avertissement : L'IHM « principale » : l'élément « fixe » (un cadre web) nomme le VI de rappel « Clic » (« Au clic »), que sa page n'appellera pas : ce qu'on y fait est à elle."
     assert code == 0 and pas in dits and not [x for x in dits if "Au focus reçu" in x], dits
     choisit_bureau(d)
     assert not [x for x in bilan(d)[1] if "sa page" in x and "rappel" in x]

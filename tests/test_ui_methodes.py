@@ -651,7 +651,7 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     titre(page).click()
     expect(inspector(page, "ihmcall-method")).to_have_value("scroll")
     assert choix(page, "ihmcall-method") == [REMETTRE, MONTRER]                        # un texte affiché ne prend pas le clavier
-    assert champ(page, "ihmcall-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. "
+    assert champ(page, "ihmcall-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de l'IHM du projet, un décor de la face-avant : celui-là seul. "
                                                    "Un élément reçu sur un fil : celui dont l'ID arrive à l'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs. "
                                                    "La fenêtre : celle du programme, quel que soit le VI d'où il part.")
     assert champ(page, "ihmcall-method") == ("Fait", "L'élément défile jusqu'à cette ligne : la fin d'un journal, la ligne en défaut d'un tableur.")
@@ -757,7 +757,7 @@ def test_une_vue_web_et_une_cible_perdue(app):  # noqa: F811
     titre(page, "X").click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible introuvable")
     assert choix(page, "ihmcall-target")[0] == "perdu (introuvable)"
-    expect(fautes(page)).to_have_text(["La vue web « principale » n'a pas, ou n'a plus, d'élément « perdu ». Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le. Ou "
+    expect(fautes(page)).to_have_text(["L'IHM « principale » n'a pas, ou n'a plus, d'élément « perdu ». Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le. Ou "
                                        "redonnez cet ID à l'élément, dans l'éditeur de la vue."])
 
 
@@ -794,7 +794,7 @@ def test_le_noeud_suit_un_element_qui_change_d_id(app):  # noqa: F811
     idle(page)
     renomme(page, "arret", "quitter")
     dit_et_efface(page, "« arret » devient « quitter » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
-    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    assert onglets(page) == ["Main•", ">IHM•", "Autre•"]
     par_le_menu(page, "m-save-all", "fichier")
     expect(page.locator(".tab .dot-dirty")).to_have_count(0)
     for vi, props in (("Main", {"P": {"element": "quitter", "method": "focus"}}), ("Autre", {"A": {"element": "quitter", "method": "reset"}})):
@@ -833,7 +833,7 @@ def test_copier_dans_un_autre_vi(app):  # noqa: F811
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(
         "La sélection contient un nœud « Méthode » qui vise une variable ou un décor de ce VI : dans un sous-VI, il n'agirait plus sur cet élément. "
-        "Une variable globale, un élément de la vue web, un élément reçu sur un fil se visent de partout.")
+        "Une variable globale, un élément de l'IHM du projet, un élément reçu sur un fil se visent de partout.")
     expect(page.locator(".dialog")).to_have_count(0)
     page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
     titre(page, "F").click()

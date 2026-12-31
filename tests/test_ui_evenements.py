@@ -580,7 +580,7 @@ def test_une_structure_qui_ecoute_ce_vi_ne_devient_pas_un_sous_vi(app):
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(
         "La sélection contient une structure d'événements qui écoute une variable ou un décor de ce VI : dans un sous-VI, elle ne les "
-        "entendrait plus. Une variable globale, un élément de la vue web s'écoutent de partout.")
+        "entendrait plus. Une variable globale, un élément de l'IHM du projet s'écoutent de partout.")
     expect(page.locator(".dialog")).to_have_count(0)
     assert sorted(f for f in os.listdir(os.path.join(srv.workspace, "Evt")) if f.endswith(".vi.json")) == ["Main.vi.json"]
 

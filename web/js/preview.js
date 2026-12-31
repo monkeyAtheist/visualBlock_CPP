@@ -1,4 +1,4 @@
-// preview.js — le sous-onglet « Aperçu » de l'onglet « Vue web » : la page de la vue, jouée sans compiler.
+// preview.js — le sous-onglet « Aperçu » de l'onglet « IHM » : la page de la vue, jouée sans compiler.
 //
 // À droite, la vraie page de la vue, dans un cadre à la taille de sa fenêtre : celle que le programme servirait, avec le
 // modèle et les textes tels qu'ils sont dans l'éditeur, enregistrés ou non. L'outil la sert à une autre adresse de la

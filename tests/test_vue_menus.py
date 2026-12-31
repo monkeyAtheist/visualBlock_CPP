@@ -6,7 +6,7 @@ variable qui reçoit le nom de l'article choisi (« var »), une commande de tex
 du programme.
 
 Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La page dans un navigateur — les menus déroulés aux quatre
-bords, le clavier, l'article qui arrive au diagramme — et l'onglet « Vue web » de l'éditeur sont dans
+bords, le clavier, l'article qui arrive au diagramme — et l'onglet « IHM » de l'éditeur sont dans
 tests/test_ui_vue_menus.py. L'exemple DemoVueMenus est joué ici sans fenêtre, par ses variables.
 
     python3 -m pytest tests/test_vue_menus.py
@@ -48,7 +48,7 @@ ELEMENTS = [
 NOM = " (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »). Il est ignoré."
 VUE = "ihm/principale/vue.ihm.json"
 BARRE = VUE + " : la barre de menus « menus »"
-LA_VUE = "La vue web « principale »"
+LA_VUE = "L'IHM « principale »"
 CHOISI = LA_VUE + " : l'article choisi dans la barre de menus « menus » "
 EXEMPLE = os.path.join(ROOT, "examples", "DemoVueMenus")
 

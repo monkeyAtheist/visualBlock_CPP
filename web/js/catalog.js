@@ -167,7 +167,7 @@ export function catalog(doc) {
       items.push({
         group: 'IHM', family: 'IHM', sub: null, label: 'Propriétés d\'un élément', symbol: '≡', glyph: 'settings', type: 'ihmprop', props: ihmFirstProps(doc),
         description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : son libellé, '
-          + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de la vue web, '
+          + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de l\'IHM du projet, '
           + 'un décor de la face-avant, ou l\'élément dont l\'ID arrive sur un fil. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
         keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node référence refnum id réglage libellé couleur bornes maximum minimum unité texte place taille',
       });

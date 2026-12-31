@@ -11,6 +11,7 @@ filaire.js compris, et le menu de l'éditeur sont dans tests/test_ui_vue_web.py.
 
     python3 -m pytest tests/test_vue_web.py
 """
+import glob
 import json
 import os
 import re
@@ -108,7 +109,7 @@ def test_un_projet_choisit_sa_vue(tmp_path):
     code, out = cli("gen", d)
     assert code == 0, out
     principal = genere(d, "main.cpp")
-    assert "dont la vue web « principale » est l'IHM du programme" in principal.splitlines()[0]
+    assert "dont l'IHM « principale » est l'IHM du programme" in principal.splitlines()[0]
     assert "ihm.width = 500;" in principal and "ihm.height = 380;" in principal and 'ihm.stop = "arreter";' in principal
     assert "kPanel" not in principal and "panel.json" not in principal and "closeAtEnd = true" not in principal
     assert 'flrt::Control<double> gain("gain"' in principal and 'flrt::Indicator<double> produit("produit"' in principal
@@ -169,12 +170,12 @@ def test_sans_la_cle_rien_ne_change(tmp_path):
     choisit(avec)
     assert verifie(avec) == (0, [], []) and cli("gen", avec)[0] == 0
     principal = genere(avec, "main.cpp")
-    assert "kPanel" not in principal and "vue web « principale »" in principal and "Compteur d'essai" not in principal
+    assert "kPanel" not in principal and "dont l'IHM « principale »" in principal and "Compteur d'essai" not in principal
     assert list(fichiers_de(genere(avec, "fl_ihm_page.cpp"))) == BOITES + ["index.html", "filaire.js", "vue.json"]
     # Une IHM inconnue.
     choisit(avec, kind="sdl")
     code, erreurs, _ = verifie(avec)
-    assert code == 1 and erreurs == ["project.json : l'IHM « sdl » n'est pas connue de cette version de l'outil (« web », une vue web)."]
+    assert code == 1 and erreurs == ["project.json : l'IHM « sdl » n'est pas connue de cette version de l'outil (« web », l'IHM du projet)."]
     code, out = cli("build", avec)
     assert code == 1 and "l'IHM « sdl » n'est pas connue" in out, out
     # Un format plus récent.
@@ -187,7 +188,7 @@ def test_sans_la_cle_rien_ne_change(tmp_path):
     manifeste["type"] = "dll"
     with open(os.path.join(avec, "project.json"), "w", encoding="utf-8") as f:
         json.dump(manifeste, f)
-    assert "Le projet produit une bibliothèque, qui n'a pas d'IHM : sa vue web « principale » ne sert pas." in verifie(avec)[2]
+    assert "Le projet produit une bibliothèque, qui n'ouvre pas de fenêtre : son IHM « principale » ne sert pas." in verifie(avec)[2]
 
 
 # --- ce que l'onglet « Erreurs » dit d'une vue ------------------------------------------------------------------------------
@@ -195,37 +196,37 @@ def test_sans_la_cle_rien_ne_change(tmp_path):
 REFUS = [
     # (ce qui ne va pas, le modèle, les fichiers, la vue choisie, l'erreur)
     ("le nom de la vue", MODELE, None, "ma vue", "project.json : « ma vue » ne convient pas au nom d'une vue (des lettres sans accent, des chiffres, « - » et « _ », quarante au plus)."),
-    ("le dossier absent", MODELE, None, "autre", "La vue web « autre » : son dossier, ihm/autre, n'existe pas dans le projet."),
-    ("le modèle absent", None, None, None, "La vue web « principale » : son modèle, ihm/principale/vue.ihm.json, n'existe pas ou ne se lit pas."),
+    ("le dossier absent", MODELE, None, "autre", "L'IHM « autre » : son dossier, ihm/autre, n'existe pas dans le projet."),
+    ("le modèle absent", None, None, None, "L'IHM « principale » : son modèle, ihm/principale/vue.ihm.json, n'existe pas ou ne se lit pas."),
     ("un modèle qui n'est pas du JSON", '{"page": ', None, None, "ihm/principale/vue.ihm.json : "),
     ("un modèle qui n'est pas un objet", "[1, 2]", None, None, "ihm/principale/vue.ihm.json : un objet JSON est attendu."),
     ("un format plus récent", {**MODELE, "format": 16}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
     ("ni éléments ni page", {"format": 1}, None, None,
-     "La vue web « principale » n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": \"index.html\" » à "
+     "L'IHM « principale » n'a ni éléments ni page : ouvrez-la dans l'éditeur (« IHM », sous le projet) pour la dessiner, ou ajoutez « \"page\": \"index.html\" » à "
      "ihm/principale/vue.ihm.json pour l'écrire à la main."),
     ("une page dans un sous-dossier", {**MODELE, "page": "pages/index.html"}, {"pages/index.html": PAGE}, None,
-     "La vue web « principale » : sa page, « pages/index.html », doit être à la racine de son dossier, ihm/principale — le programme la sert à « / », et ses liens partent de là."),
-    ("une page absente", {**MODELE, "page": "accueil.html"}, None, None, "La vue web « principale » : sa page, ihm/principale/accueil.html, n'existe pas."),
+     "L'IHM « principale » : sa page, « pages/index.html », doit être à la racine de son dossier, ihm/principale — le programme la sert à « / », et ses liens partent de là."),
+    ("une page absente", {**MODELE, "page": "accueil.html"}, None, None, "L'IHM « principale » : sa page, ihm/principale/accueil.html, n'existe pas."),
     ("une page dont le nom diffère par une majuscule", MODELE, {"Index.html": PAGE}, None,
-     "La vue web « principale » : sa page, ihm/principale/index.html, n'existe pas ; le dossier contient « Index.html », et les noms se comparent à la lettre près, majuscules comprises."),
+     "L'IHM « principale » : sa page, ihm/principale/index.html, n'existe pas ; le dossier contient « Index.html », et les noms se comparent à la lettre près, majuscules comprises."),
     ("un nom de fichier que la page ne peut pas demander", MODELE, {"index.html": PAGE, "images/été 1.png": b"x"}, None,
      "ihm/principale/images/été 1.png : ce nom ne convient pas à un fichier de la vue, que la page demande tel quel. Renommez-le avec des lettres sans accent, des chiffres, « - », « _ » et « . »."),
     ("un rôle inconnu", {**MODELE, "vars": [{"var": "seuil", "role": "bouton"}]}, None, None,
      "ihm/principale/vue.ihm.json : le rôle « bouton » de « seuil » n'est pas connu (« control », une commande, ou « indicator », un indicateur)."),
     ("une variable que le VI n'a pas", {**MODELE, "vars": [{"var": "vitesse"}]}, None, None,
-     "La vue web « principale » lie « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
+     "L'IHM « principale » lie « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
     ("le rôle d'une entrée", {**MODELE, "vars": [{"var": "gain", "role": "indicator"}]}, None, None,
-     "La vue web « principale » donne à « gain » le rôle d'un indicateur (« indicator »), mais c'est une entrée du VI principal « Main » : la page la règle, c'est une commande."),
+     "L'IHM « principale » donne à « gain » le rôle d'un indicateur (« indicator »), mais c'est une entrée du VI principal « Main » : la page la règle, c'est une commande."),
     ("le rôle d'une sortie", {**MODELE, "vars": [{"var": "produit", "role": "control"}]}, None, None,
-     "La vue web « principale » donne à « produit » le rôle d'une commande (« control »), mais c'est une sortie du VI principal « Main » : le diagramme l'écrit, c'est un indicateur."),
+     "L'IHM « principale » donne à « produit » le rôle d'une commande (« control »), mais c'est une sortie du VI principal « Main » : le diagramme l'écrit, c'est un indicateur."),
     ("deux rôles pour une variable", {**MODELE, "vars": [{"var": "seuil", "role": "control"}, {"var": "seuil"}, {"var": "mémo"}, {"var": "memo", "role": "control"}]}, None, None,
-     "La vue web « principale » nomme deux fois « mémo », une fois en commande et une fois en indicateur."),
+     "L'IHM « principale » nomme deux fois « mémo », une fois en commande et une fois en indicateur."),
     ("une commande d'arrêt qui n'existe pas", {**MODELE, "window": {"stop": "stop"}}, None, None,
-     "La commande d'arrêt de la vue web « principale » (« stop » : « stop ») : le VI principal « Main » n'a pas de variable « stop » (ni de ce nom, ni de cet identifiant)."),
+     "La commande d'arrêt de l'IHM « principale » (« stop » : « stop ») : le VI principal « Main » n'a pas de variable « stop » (ni de ce nom, ni de cet identifiant)."),
     ("une commande d'arrêt qui est un indicateur", {**MODELE, "window": {"stop": "tours"}}, None, None,
-     "La commande d'arrêt de la vue web « principale » (« stop » : « tours ») n'est pas une commande booléenne du VI principal « Main »."),
+     "La commande d'arrêt de l'IHM « principale » (« stop » : « tours ») n'est pas une commande booléenne du VI principal « Main »."),
     ("une commande d'arrêt qui n'est pas un booléen", {**MODELE, "window": {"stop": "gain"}}, None, None,
-     "La commande d'arrêt de la vue web « principale » (« stop » : « gain ») n'est pas une commande booléenne du VI principal « Main »."),
+     "La commande d'arrêt de l'IHM « principale » (« stop » : « gain ») n'est pas une commande booléenne du VI principal « Main »."),
 ]
 
 
@@ -277,7 +278,7 @@ def test_une_vue_trop_lourde(tmp_path):
     l'outil le refuse en disant ce qu'ils pèsent."""
     d = compteur(tmp_path, MODELE, {"index.html": PAGE, "film.bin": b"\0" * (8 * 1024 * 1024)})
     code, erreurs, _ = verifie(d)
-    assert code == 1 and erreurs == ["Les fichiers de la vue web « principale » pèsent 8,0 Mo : le programme les emporte, et sa compilation devient trop longue au-delà de 8,0 Mo."]
+    assert code == 1 and erreurs == ["Les fichiers de l'IHM « principale » pèsent 8,0 Mo : le programme les emporte, et sa compilation devient trop longue au-delà de 8,0 Mo."]
     os.remove(os.path.join(d, "ihm", "principale", "film.bin"))
     assert verifie(d) == (0, [], [])
 
@@ -342,9 +343,9 @@ def test_ce_qui_ne_se_lie_pas(tmp_path):
     vue(d, {"page": "index.html", "window": {"stop": "limite"}, "vars": [{"var": "copie"}, {"var": "file"}, {"var": "limite"}, {"var": "g1", "role": "control"}, {"var": "ailleurs"}]})
     code, erreurs, _ = verifie(d)
     assert code == 1 and erreurs == [
-        "La vue web « principale » lie « file » (file d'attente de flottants (DBL)) : ce type ne se montre pas sur une IHM.",
-        "La vue web « principale » nomme deux fois « limite », une fois en commande et une fois en indicateur.",
-        "La commande d'arrêt de la vue web « principale » (« stop » : « limite ») n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, "
+        "L'IHM « principale » lie « file » (file d'attente de flottants (DBL)) : ce type ne se montre pas sur une IHM.",
+        "L'IHM « principale » nomme deux fois « limite », une fois en commande et une fois en indicateur.",
+        "La commande d'arrêt de l'IHM « principale » (« stop » : « limite ») n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, "
         "ou par « vars ».",
     ], erreurs
     vue(d, {"page": "index.html", "vars": [{"var": "copie"}, {"var": "m1"}, {"var": "limite"}, {"var": "g1"}, {"var": "g2", "role": "control"}]})
@@ -558,7 +559,7 @@ def test_ouvrir_le_dossier_de_la_vue(tmp_path):
             time.sleep(0.05)
         assert note.read_text().splitlines() == [dossier]
         code, res = srv.post("/api/reveal", {"what": "view", "project": "Sans"})
-        assert code == 404 and res["error"] == "Le projet « Sans » n'a pas de vue web." and not os.path.exists(os.path.join(str(ws), "Sans", "ihm"))
+        assert code == 404 and res["error"] == "Le projet « Sans » n'a pas d'IHM à lui." and not os.path.exists(os.path.join(str(ws), "Sans", "ihm"))
         assert srv.post("/api/reveal", {"what": "view", "project": "Absent"})[0] == 404
 
 
@@ -627,3 +628,30 @@ def test_exemple_tel_que_l_outil_l_ecrit(tmp_path):
         assert srv.post("/api/project/ihm", {"project": "DemoVueWeb", "kind": "web"}) == (200, {"ok": True, "rewritten": False})
     assert {f: lit(d, *f.split("/")) for f in avant} == avant
     assert json.loads(avant["Main.vi.json"])["format"] == 42
+
+
+# --- le nom que lit l'utilisateur ------------------------------------------------------------------------------------------------
+
+LUS = ("web/*.html", "web/js/*.js", "src/*.cpp", "src/*.h", "resources/*.cpp", "resources/*.h", "resources/*.json", "resources/vue/*", "examples/*/*.json", "README.md")
+RESTENT = ("la vue web, que vous avez décrite", "la vue web et son éditeur visuel", "la vue web du système")   # le mode d'emploi : ce qu'il demandait, et Edge
+
+
+def test_le_nom_que_lit_l_utilisateur():
+    """L'IHM qu'un projet a à lui s'appelle « IHM » partout où l'utilisateur lit : l'éditeur, l'aide, ce que disent l'outil et le
+    runtime, les exemples, le mode d'emploi. Le code la nomme encore « vue », ses commentaires aussi ; et l'ancien nom reste
+    un mot de recherche, pour qui le tape encore."""
+    restes = []
+    for motif in LUS:
+        chemins = sorted(glob.glob(os.path.join(ROOT, *motif.split("/"))))
+        assert chemins, motif
+        for chemin in chemins:
+            if os.path.basename(chemin) == "embedded_assets.cpp": continue   # les mêmes textes, comprimés ou non
+            code = chemin.endswith((".js", ".cpp", ".h"))
+            texte = open(chemin, encoding="utf-8").read()
+            if chemin.endswith(".html"): texte = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group().count("\n"), texte, flags=re.S)
+            for n, ligne in enumerate(texte.split("\n"), 1):
+                if re.search(r"""\b(keywords|words)"?: ['"]""", ligne): continue
+                if code: ligne = re.sub(r"(^|\s)(//|\*|/\*).*", "", ligne)
+                for g in RESTENT: ligne = ligne.replace(g, "")
+                if m := re.search(r"vues?\s+web", ligne, re.I): restes.append(f"{os.path.relpath(chemin, ROOT)}:{n} : {ligne[max(0, m.start() - 60):m.end() + 30].strip()}")
+    assert restes == [], "\n".join(restes)

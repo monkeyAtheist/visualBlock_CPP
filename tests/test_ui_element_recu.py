@@ -266,7 +266,7 @@ def test_les_constantes_suivent_un_element_de_la_vue(app):  # noqa: F811
     suivent = "« {} » devient « {} » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue."
     renomme(page, "titre", "entete")
     dit_et_efface(page, suivent.format("titre", "entete"))
-    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    assert onglets(page) == ["Main•", ">IHM•", "Autre•"]
     assert ecrites(srv, "Main") == {"c": "titre", "cs": "titre", "muette": "titre", "cb": "titre"}                 # rien n'est écrit
     expect_no_error(page)
     page.keyboard.press("Control+z")

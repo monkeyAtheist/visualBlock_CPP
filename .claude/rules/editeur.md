@@ -61,7 +61,7 @@ paths:
   ce qu'appellent les pages des utilisateurs : on en ajoute, on n'en renomme pas. Ses essais : `tests/test_ui_vue_web.py`.
 - `viewsheet.js` et `vue.js` sont **la page d'un programme à vue web dessinée** (`vue.html`, `vue.css`), avec les modules
   d'une face-avant cités plus haut : même règle, rien du reste de l'éditeur. `viewsheet.js` dessine aussi le canevas de
-  l'onglet « Vue web » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
+  l'onglet « IHM » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
   conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et la table des éléments (« fits »,
   `resources/ihm.elements.json`, que lit `viewForms`, `src/view.cpp`) — et `tests/test_vue_dessinee.py` et
   `tests/test_elements.py` les tiennent d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
@@ -131,7 +131,7 @@ paths:
   Les essais : `tests/test_ui_globales_ihm.py`.
 - **Les textes d'une vue web et son canevas** (troisième étape) : `weblang.js` découpe et colore le CSS, le JavaScript et
   le HTML pour l'éditeur de code (`editor.js`, `opts.language`), dit ce qui cloche et ce que la liste propose ; il
-  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « Vue web » est un arbre à part
+  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « IHM » est un arbre à part
   (shadow DOM, hôte `.vd-page`) qui reprend la page du programme : la feuille de style de la vue s'y applique sans toucher
   à l'éditeur. Tout ce qui y entre de l'utilisateur passe par `tamed`, `loadsElsewhere` et `blockHtml` (`designer.js`) :
   rien ne s'y charge d'ailleurs que du dossier de la vue, rien ne s'y exécute, rien n'atteint l'hôte de l'arbre. Le thème

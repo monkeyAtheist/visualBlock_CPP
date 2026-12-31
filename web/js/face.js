@@ -925,8 +925,8 @@ function ihmSheet(rootEl, doc) {
       h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
       h('span', {}, 'Cette face-avant')),
     on ? remark('ihm-hint', 'Dans sa fenêtre, sans console', 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.')
-      : webView(doc) ? remark('ihm-hint', 'Le programme ouvre la vue web',
-        'Le projet a choisi une vue web : cette face-avant reste pour le labo. Cochée, c\'est de nouveau elle que le programme ouvre, et la vue web reste dans son dossier.')
+      : webView(doc) ? remark('ihm-hint', 'Le programme ouvre l\'IHM du projet',
+        'Le projet a son IHM à lui : cette face-avant reste pour le labo. Cochée, c\'est de nouveau elle que le programme ouvre, et l\'IHM du projet reste dans son dossier.')
         : remark('ihm-hint', 'Le programme reste dans la console', 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
   if (!on) return;
   put(rootEl,

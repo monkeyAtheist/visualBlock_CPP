@@ -277,7 +277,7 @@ std::string where(const View& view)
 
 std::string label(const View& view)
 {
-    return "La vue web « " + view.name + " »";
+    return "L'IHM « " + view.name + " »";
 }
 
 // Un morceau de chemin que la page demande tel quel, sans rien y coder : des lettres sans accent, des chiffres, « - »,
@@ -408,7 +408,7 @@ void listFiles(View& view)
                                 "sans accent, des chiffres, « - », « _ » et « . ».");
     if (odd.size() > 5) view.problems.push_back(label(view) + " : " + std::to_string(odd.size() - 5) + " autres fichiers ont un nom qui ne convient pas.");
     if (total > kViewBytes)
-        view.problems.push_back("Les fichiers de la vue web « " + view.name + " » pèsent " + megabytes(total) + " : le programme les emporte, et sa compilation devient trop "
+        view.problems.push_back("Les fichiers de l'IHM « " + view.name + " » pèsent " + megabytes(total) + " : le programme les emporte, et sa compilation devient trop "
                                 "longue au-delà de " + megabytes(kViewBytes) + ".");
 }
 
@@ -1050,7 +1050,7 @@ void readModel(View& view, const Json& j, const std::string& model)
 void checkPage(View& view, const std::string& model)
 {
     if (view.page.empty()) {
-        view.problems.push_back(label(view) + " n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": "
+        view.problems.push_back(label(view) + " n'a ni éléments ni page : ouvrez-la dans l'éditeur (« IHM », sous le projet) pour la dessiner, ou ajoutez « \"page\": "
                                               "\"index.html\" » à " + model + " pour l'écrire à la main.");
     } else if (view.page.find('/') != std::string::npos || view.page.find('\\') != std::string::npos) {
         view.problems.push_back(label(view) + " : sa page, « " + view.page + " », doit être à la racine de son dossier, " + where(view) +
@@ -1612,7 +1612,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     if (!screen.empty()) {
         std::string why;
         const VarInfo* v = find(screen, why);
-        const std::string said = "L'écran montré par la vue web « " + view.name + " » (« screen » : « " + screen + " »)";
+        const std::string said = "L'écran montré par l'IHM « " + view.name + " » (« screen » : « " + screen + " »)";
         if (!v) {
             links.errors.push_back(said + " : " + why);
         } else if (!(isNumeric(v->type) || v->type == Type::String)) {
@@ -1676,7 +1676,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     if (!stop.empty()) {
         std::string why;
         const VarInfo* v = find(stop, why);
-        const std::string said = "La commande d'arrêt de la vue web « " + view.name + " » (« stop » : « " + stop + " »)";
+        const std::string said = "La commande d'arrêt de l'IHM « " + view.name + " » (« stop » : « " + stop + " »)";
         if (v && controlOf(*v) && v->type == Type::Bool) links.stop = v->id;
         else if (v && v->scope == "global") links.errors.push_back(said + " n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, ou par « vars ».");
         else if (v) links.errors.push_back(said + " n'est pas une commande booléenne " + ofMain + ".");
@@ -1707,11 +1707,11 @@ bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& 
         result.diagnostics.push_back(d);
     };
     if (!project.hasView()) {
-        report("error", "project.json : l'IHM « " + project.ihmKind + " » n'est pas connue de cette version de l'outil (« web », une vue web).");
+        report("error", "project.json : l'IHM « " + project.ihmKind + " » n'est pas connue de cette version de l'outil (« web », l'IHM du projet).");
         return false;
     }
     if (project.isLibrary()) {
-        report("warning", "Le projet produit une bibliothèque, qui n'a pas d'IHM : sa vue web « " + project.view.name + " » ne sert pas.");
+        report("warning", "Le projet produit une bibliothèque, qui n'ouvre pas de fenêtre : son IHM « " + project.view.name + " » ne sert pas.");
         return false;
     }
     links = viewLinks(project, result);
@@ -2368,7 +2368,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 take(faces[kv.first].vars, var);
                 if (main) take(view.vars, var, true);
                 if (aimed.empty())
-                    warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent "
+                    warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni l'IHM « " + project.view.name + " » ne montrent "
                                                                    : "La face-avant de ce VI ne montre pas ") +
                                 named + "." + nothing + " Posez la variable sur l'IHM, ou retirez ce nœud.");
             } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
@@ -2380,7 +2380,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 for (const auto& face : faces) take(face.second.globals, global);
                 take(view.globals, global, true);
                 if (aimed.empty())
-                    warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni la vue web du projet." + nothing +
+                    warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni l'IHM du projet." + nothing +
                                 " Posez-la sur l'IHM, ou retirez ce nœud.");
             } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
                 named = "l'élément « " + element + " »";
@@ -2394,9 +2394,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 }
                 // Une vue dessinée qui n'a pas cet élément : l'analyse du VI l'a refusé. Ici, le projet sans vue dessinée.
                 else if (!(links && project.view.drawn()))
-                    warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : " +
+                    warn(n, "Ce nœud vise " + named + " d'une IHM dessinée, et le projet n'en a pas : " +
                                 (call ? std::string("il ne fait rien.") : std::string("il ne change rien, et ses lectures rendent le réglage absent.")) +
-                                " Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
+                                " Choisissez « IHM du projet » dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
             } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
                 if (const auto it = faces[kv.first].decors.find(decor); it != faces[kv.first].decors.end()) {
                     aimed.push_back(&it->second);
@@ -2549,18 +2549,18 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
                     if (!w.var.empty() && vi.findVariable(w.var)) {
                         take(faces[kv.first].vars);
                         if (main) take(view.vars);
-                        nowhere = main && drawn ? "ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent cette variable"
+                        nowhere = main && drawn ? "ni la face-avant de ce VI ni l'IHM « " + project.view.name + " » ne montrent cette variable"
                                                 : "la face-avant de ce VI ne montre pas cette variable";
                     } else if (!w.var.empty()) {
                         aimedIn(result.ihmAimed[w.var], kv.first);
                         for (const auto& face : faces) take(face.second.globals);
                         take(view.globals);
-                        nowhere = "aucune IHM ne montre cette variable globale : ni une face-avant, ni la vue web du projet";
+                        nowhere = "aucune IHM ne montre cette variable globale : ni une face-avant, ni l'IHM du projet";
                     } else if (!w.element.empty()) {
                         for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
                             if (e.id == w.element) aimedIn(e.aimed, kv.first);
                         if (const auto it = view.elements.find(w.element); it != view.elements.end()) aimed.push_back(&it->second);
-                        nowhere = "c'est un élément d'une vue web dessinée, et le projet n'en a pas";
+                        nowhere = "c'est un élément d'une IHM dessinée, et le projet n'en a pas";
                     } else {
                         if (const auto it = faces[kv.first].decors.find(w.decor); it != faces[kv.first].decors.end()) aimed.push_back(&it->second);
                         nowhere = "la face-avant de ce VI ne montre pas ce décor";
@@ -3331,9 +3331,9 @@ bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, c
     const bool desktop = viewDesktop(view);
     std::vector<ViewAsset> assets;
     if (!(desktop ? viewDesktopAssets(project, analysis, links, assets, err) : viewAssets(project, analysis, links, assets, err))) return false;
-    std::string s = desktop ? banner("la vue de l'IHM : vue.json, ce que l'outil sait de la vue web « " + view.name + " » (" + where(view) +
+    std::string s = desktop ? banner("vue.json, ce que l'outil sait de l'IHM « " + view.name + " » (" + where(view) +
                                      "), et les images qu'elle nomme. Le programme les lit lui-même pour dessiner sa fenêtre de bureau.")
-                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine l'IHM « " : "les fichiers de l'IHM « ") + view.name + " » (" +
                                      where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
     s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
     std::string table;

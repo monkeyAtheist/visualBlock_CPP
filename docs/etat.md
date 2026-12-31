@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 68 fichiers, 65 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 117 fichiers, 60 000 lignes (`web/js/` : 115 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 257 suites pytest, 4 056 essais, 168 000 lignes ; six essais node (`tests/`) |
+| Essais | 257 suites pytest, 4 057 essais, 168 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2514,6 +2514,11 @@ virtuel ; deux dans des suites voisines. Ces suites voisines : 124 groupes d'ess
 corrigés. `tools/controles.sh` : sans remarque, l'outil compilé pour Windows par MinGW-w64 compris. Avec le g++ 16.1 de
 Windows, la version de son poste : l'outil sans un avertissement, et huit essais. Sous Wine, les 43 essais de
 `tests/test_windows.py` : un échec, de l'essai lui-même, qui partageait son bureau avec celui d'avant, corrigé.
+Le lot a ensuite été repris sur les décorations et sur le `main` du 31 décembre (8a64f9d), avec le nom « IHM », que dit
+la section suivante : 1 533 essais rejoués, de 95 suites, et quatre échecs. Trois venaient de textes que ce nom a changés.
+Le dernier montrait un vrai défaut, de ceux que seul un vrai Windows fait voir : la liaison se fermait aussitôt la
+réponse partie, et sur un poste comme le sien la fin d'une longue page se serait perdue (`docs/architecture.md` § 8, « La
+fin d'une longue réponse »). Corrigés et rejoués ; les contrôles et le g++ 16.1 aussi, sans remarque.
 
 **Pas vérifié** : Edge, et donc qu'il isole ces pages comme Chromium ; un vrai Windows, pour l'éditeur comme pour la
 fenêtre de bureau — l'adresse `127.0.0.2` n'y a été ouverte que sous Wine — ; MSVC ; Firefox ; un site public connu, que
@@ -2525,6 +2530,22 @@ dans la page ne vont pas au diagramme. Une page lue sur le disque peut lire ce q
 navigateur par une fenêtre de bureau, elle ne se recharge plus une fois le programme fermé.
 
 **Choisi sans lui, et modifiable** : les décisions 484 à 495 de `docs/face-avant.md`.
+
+## Après la 0.62, pas encore dans une version : « Vue web » s'appelle « IHM »
+
+Demandé le 31 décembre à 9 h 38 (temps universel) : « Il faudrait également mettre à jour le nom de "Vue web" en IHM car
+celle-ci peut être du compiler ming maintenant et donc non une vue web ». C'est fait partout où l'on lit : l'onglet, la
+ligne sous le projet, les menus, l'aide, ce que disent l'outil et les programmes, les exemples, le mode d'emploi. Dans
+« IHM du programme », le choix s'appelle « IHM du projet ». Les projets n'en sont pas changés : ni leurs fichiers, ni
+leurs dossiers, ni leur format. Le code la nomme encore « vue », et les documents « vue web » là où ils racontent.
+
+**Vérifié**, sous Linux. Un essai lit ce que disent l'éditeur, l'aide, l'outil, les exemples et le mode d'emploi, et
+refuse l'ancien nom (`test_le_nom_que_lit_l_utilisateur`, `tests/test_vue_web.py`) ; les 1 533 essais dits plus haut ont
+été joués avec le nouveau. Les 71 scènes du mode d'emploi rejouées : onze images refaites, où l'ancien nom se lisait.
+
+**Pas vérifié** : Edge ; un vrai Windows.
+
+**Choisi sans lui, et modifiable** : les décisions 640 à 642 de `docs/face-avant.md`.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 

@@ -74,7 +74,7 @@ TIERS = os.path.join(ROOT, "tiers")
 TIERS_EN_TETES = [x for sous in (("sdl3", "include"), ("imgui",), ("imgui", "backends")) for x in ("-isystem", os.path.join(TIERS, *sous))]
 # Ce que l'outil demande de Dear ImGui (kDefines, src/tiers.cpp).
 MACROS = "-DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEBUG_TOOLS -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_USE_WCHAR32"
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 
 
 def cache_du_poste():
@@ -194,7 +194,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     assert code == 0, out
     assert fichiers_generes(d) == sorted(GEN_BUREAU + IMAGES)                 # la vue a une image : de quoi la décoder
     principal = genere(d, "main.cpp")
-    assert principal.splitlines()[0].endswith("exécute le VI principal « Main », dont la vue web « principale » est l'IHM du programme, dans une fenêtre de bureau.")
+    assert principal.splitlines()[0].endswith("exécute le VI principal « Main », dont l'IHM « principale » est l'IHM du programme, dans une fenêtre de bureau.")
     assert principal.index("#define FLRT_DESKTOP_IMAGES") < principal.index('#include "fl_desktop.h"')
     assert "const fl::panel::Asset* ihm_page(std::size_t& count);" in principal
     assert '    return flrt::panel_desktop("Compteur", &flrt::ihm_page, &flrt::desktop_decode, nullptr, nullptr, [&]() {\n        flp::vi_Main(' in principal
@@ -204,7 +204,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     assert principal.endswith('        flp::vi_Main(gain, total, pas, arreter, produit, tours);\n\n        flrt::show("produit", produit.get());\n        flrt::show("tours", tours.get());\n'
                               '        flrt::show("total", total.get());\n    });\n}\n')
     page = genere(d, "fl_ihm_page.cpp")
-    assert "la vue de l'IHM : vue.json, ce que l'outil sait de la vue web « principale » (ihm/principale), et les images qu'elle nomme." in page.splitlines()[0]
+    assert "vue.json, ce que l'outil sait de l'IHM « principale » (ihm/principale), et les images qu'elle nomme." in page.splitlines()[0]
     servis = fichiers_de(page)
     assert list(servis) == ["vue.json", "logo.png"] and servis["logo.png"] == ("image/png", POINT_PNG)
     v = vue_json(d)

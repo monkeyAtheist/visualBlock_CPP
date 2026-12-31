@@ -5,7 +5,7 @@ barre d'écrans ou un bouton d'écran ; ce que l'outil en lit, en écarte et en 
 l'éditeur ; l'exemple DemoVueEcrans.
 
 Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La page dans un navigateur — un écran à la fois, la barre, les
-boutons, le clavier — et l'onglet « Vue web » de l'éditeur sont dans tests/test_ui_vue_ecrans.py.
+boutons, le clavier — et l'onglet « IHM » de l'éditeur sont dans tests/test_ui_vue_ecrans.py.
 
     python3 -m pytest tests/test_vue_ecrans.py
 """
@@ -251,7 +251,7 @@ def test_ce_qu_une_vue_a_ecrans_ecarte(tmp_path):
     assert "screens" not in v and "screen" not in v and [(x["id"], x["kind"]) for x in v["items"]] == [("barre", "nav"), ("suite", "goto"), ("champ", "field")]
 
 
-ECRAN_MONTRE = "L'écran montré par la vue web « principale » (« screen » : "
+ECRAN_MONTRE = "L'écran montré par l'IHM « principale » (« screen » : "
 REFUS = [
     # (ce qui ne va pas, le modèle, l'erreur)
     ("une variable que le VI n'a pas", modele("vitesse"),
@@ -329,7 +329,7 @@ def test_une_variable_globale_dit_l_ecran(tmp_path):
         res = srv.post("/api/check", {"project": "Ecrans", "overrides": {}})[1]
         assert {g: x.get("view") for g, x in res["globals"].items()} == {"g1": True, "g2": None, "g3": None}
         retire = lambda gid: srv.post("/api/project/globals", {"project": "Ecrans", "globals": [g for g in variables if g["id"] != gid]})  # noqa: E731
-        assert retire("g1") == (400, {"error": "La variable globale « écran du banc » est encore liée par la vue web « principale » : retirez-en d'abord ses éléments."})
+        assert retire("g1") == (400, {"error": "La variable globale « écran du banc » est encore liée par l'IHM « principale » : retirez-en d'abord ses éléments."})
         assert retire("g3")[0] == 200
 
 

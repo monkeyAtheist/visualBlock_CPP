@@ -310,7 +310,7 @@ def test_une_variable_du_projet_et_un_sous_vi(app):  # noqa: F811
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(
         "La sélection contient une structure d'événements qui écoute une variable ou un décor de ce VI : dans un sous-VI, elle ne les "
-        "entendrait plus. Une variable globale, un élément de la vue web s'écoutent de partout.")
+        "entendrait plus. Une variable globale, un élément de l'IHM du projet s'écoutent de partout.")
     expect(page.locator(".dialog")).to_have_count(0)
     page.locator(".toast").evaluate_all("(l) => l.forEach((e) => e.remove())")
     choisir(page)
@@ -647,9 +647,9 @@ def test_les_champs_dans_la_vue_web(app):  # noqa: F811
     lignes_ = page.locator("#inspector .insp-pin.pick")
     expect(lignes_).to_have_count(4)
     assert [(b.locator(".pin-name").inner_text(), b.locator(".pin-type").inner_text(), b.get_attribute("title")) for b in lignes_.all()][2:] == [
-        ("VI de rappel", "« Noter », vue web", "Montrer cette commande sur la vue web"), ("VI de rappel", "« Noter », focus perdu, vue web", "Montrer cet élément sur la vue web")]
+        ("VI de rappel", "« Noter », IHM du projet", "Montrer cette commande sur l'IHM du projet"), ("VI de rappel", "« Noter », focus perdu, IHM du projet", "Montrer cet élément sur l'IHM du projet")]
     lignes_.last.click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("IHM")
     expect(fiche(page, "vi-id")).to_have_value("Bascule")
     inspector(page, "vi-onBlur").select_option("")
     expect(inspector(page, "vi-onBlur")).to_have_count(0)

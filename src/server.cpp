@@ -703,7 +703,7 @@ private:
     // L'aperçu d'une vue web (0.62, troisième étape)
     // ----------------------------------------------------------------------------------------------------------
     //
-    // L'onglet « Vue web » montre la page de la vue telle que le programme la servirait, sans rien compiler : ce que
+    // L'onglet « IHM » montre la page de la vue telle que le programme la servirait, sans rien compiler : ce que
     // rend viewAssets — avec le modèle et les textes que l'éditeur n'a pas encore enregistrés — est gardé ici, et servi
     // à la racine d'une autre adresse de la boucle locale, au port qui suit celui de l'éditeur. À la racine, parce que
     // la page demande « /vue.json », et les siennes ce qu'elles veulent ; à une autre adresse, parce que c'est ce qui
@@ -805,7 +805,7 @@ private:
     {
         Project p;
         loadWithOverrides(body["project"].asString(), body["overrides"], p, body["view"]);
-        if (!p.hasView()) fail(400, "Ce projet n'a pas de vue web.");
+        if (!p.hasView()) fail(400, "Ce projet n'a pas d'IHM à lui.");
         // Les textes que l'éditeur n'a pas enregistrés : à la place de ceux du disque, ou en plus d'eux.
         ViewTexts texts;
         for (const Json::Member& m : body["texts"].members()) {
@@ -1586,7 +1586,7 @@ private:
                 if (what == "view") {   // le dossier de sa vue web, où sa page s'écrit : celui que le projet a choisi, s'il existe
                     Project p;
                     std::error_code ec;
-                    if (!ws_.load(name, p, err) || !p.hasView() || !fs::is_directory(p.view.dir, ec)) fail(404, "Le projet « " + name + " » n'a pas de vue web.");
+                    if (!ws_.load(name, p, err) || !p.hasView() || !fs::is_directory(p.view.dir, ec)) fail(404, "Le projet « " + name + " » n'a pas d'IHM à lui.");
                     dir = p.view.dir;
                 } else if (what == "bin") {   // ce que sa dernière compilation a produit ; rien encore : le projet
                     std::error_code ec;

@@ -5,7 +5,7 @@ sont celles de l'éditeur et de la page (holdersOf, web/js/viewsheet.js), et l'e
 variable qui dit l'onglet montré (« var ») et le rôle qu'elle a ; ce que vue.json en porte, pour la page du programme.
 
 Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La page dans un navigateur — ce qui est posé dedans, coupé à
-leur bord, l'onglet montré, le clavier — et l'onglet « Vue web » de l'éditeur sont dans tests/test_ui_vue_conteneurs.py.
+leur bord, l'onglet montré, le clavier — et l'onglet « IHM » de l'éditeur sont dans tests/test_ui_vue_conteneurs.py.
 L'exemple DemoVueOnglets est joué ici sans fenêtre, par ses variables.
 
     python3 -m pytest tests/test_vue_conteneurs.py
@@ -246,8 +246,8 @@ def test_huit_conteneurs_l_un_dans_l_autre(tmp_path):
 
 
 REFUS = [
-    ("inconnue", "ailleurs", "La vue web « principale » : l'onglet montré par « vues » (« var » : « ailleurs ») : le VI principal « Main » n'a pas de variable « ailleurs » (ni de ce nom, ni de cet identifiant)."),
-    ("un booléen", "appui", "La vue web « principale » : l'onglet montré par « vues » (« var » : « appui ») : « appui » (booléen) ne dit pas un onglet. Il faut un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom."),
+    ("inconnue", "ailleurs", "L'IHM « principale » : l'onglet montré par « vues » (« var » : « ailleurs ») : le VI principal « Main » n'a pas de variable « ailleurs » (ni de ce nom, ni de cet identifiant)."),
+    ("un booléen", "appui", "L'IHM « principale » : l'onglet montré par « vues » (« var » : « appui ») : « appui » (booléen) ne dit pas un onglet. Il faut un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom."),
 ]
 
 

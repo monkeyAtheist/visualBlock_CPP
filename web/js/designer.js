@@ -1,6 +1,6 @@
 // designer.js — l'éditeur de la vue web d'un projet (« UI designer ») : son canevas, et la fiche de ce qu'on y choisit.
 //
-// L'onglet « Vue web » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : dans la boîte à outils de l'éditeur, à gauche
+// L'onglet « IHM » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : dans la boîte à outils de l'éditeur, à gauche
 // (toolbox.js, elementpalette.js), les variables du VI principal, les variables globales du projet et les éléments qu'on
 // peut poser ; au milieu, la fenêtre du programme, où ils se posent, se déplacent et se
 // redimensionnent ; à droite (inspector.js), la fiche de la fenêtre ou de l'élément choisi. Le canevas est dessiné par le
@@ -2056,7 +2056,7 @@ function renderText(page, key) {
 }
 
 function build() {
-  const bar = viewBar('La vue web');
+  const bar = viewBar('L\'IHM du projet');
   bar.classList.add('vd-bar');
   // La fenêtre du programme, dans son arbre à part : la page de vue.html, et sa feuille, où les éléments se posent.
   const sheet = h('div', { class: 'face-sheet editing vd-sheet', id: 'filaire-feuille', tabindex: '0' });
@@ -2238,7 +2238,7 @@ function renderBar() {
     drawn ? barGroup('Affichage', zoomSelect(page)) : null,
     barGroup('La vue',
       barButton('vd-folder', 'Dossier de la vue', { icon: 'folder', title: `${page.dir} : ses images, sa feuille de style (perso.css), son script (perso.js)`, onclick: () => reveal('view', page.project).catch(reportError) }),
-      helpButton('vueweb', 'la vue web et son éditeur')));
+      helpButton('vueweb', 'l\'IHM du projet et son éditeur')));
 }
 
 function zoomSelect(page) {
@@ -2997,7 +2997,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const bound = list.filter((it) => !it.decor && !it.loose).length;
   const loose = list.filter((it) => !it.decor && it.loose && !it.alone).length;
   put(rootEl,
-    titleLine('Vue web', 'vueweb', 'la vue web et son éditeur'),
+    titleLine('IHM', 'vueweb', 'l\'IHM du projet et son éditeur'),
     h('p', { class: 'insp-kind' }, `Projet « ${page.project} »`));
   if (chosen.length > 1) {
     put(rootEl,
@@ -3467,7 +3467,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     // Un bouton mène à un écran, ou il ouvre une fenêtre, ou ferme la sienne.
     const to = it.decor === 'goto' && typeof it.props.to === 'string' ? it.props.to : '';
     put(rootEl,
-      titleLine(movesPopup(to) ? 'Bouton de fenêtre' : DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
+      titleLine(movesPopup(to) ? 'Bouton de fenêtre' : DECORS[it.decor], 'vueweb', 'l\'IHM du projet et son éditeur'),
       h('p', { class: 'insp-kind' }, movesPopup(to) ? (opensPopup(to) ? 'Ouvre une fenêtre' : 'Ferme sa fenêtre') : movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre'
         : isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
       name, where);
@@ -3540,7 +3540,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   if (it.missing) varChoices.push([it.item.var, `${it.item.var} (absente du VI principal${withGlobals ? ' et des variables globales' : ''})`]);
   const global = !it.loose && isGlobal(it.v);
   put(rootEl,
-    titleLine(title, 'vueweb', 'la vue web et son éditeur'),
+    titleLine(title, 'vueweb', 'l\'IHM du projet et son éditeur'),
     h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? ALONE_SAYS[it.item.kind][0] : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
     it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
       `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'en ont' : 'Le VI principal n\'en a pas'} de ce nom : choisissez-en une autre, ou retirez l'élément.`, { warn: true })

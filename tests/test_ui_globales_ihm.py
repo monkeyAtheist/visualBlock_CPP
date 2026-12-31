@@ -1,7 +1,7 @@
 """Les variables globales du projet sur une IHM, à l'écran. Dans l'éditeur : le clic droit sur la face-avant d'un VI, qui
 pose une globale en commande ou en indicateur ; sa fiche — son rôle, son action : un bouton y commute, il ne s'arme pas — ;
 « Exécuter ce VI », où la fenêtre règle ce qu'un sous-VI lit et montre ce qu'il écrit ; la commande d'arrêt de l'IHM ; une
-globale retirée du projet. L'onglet « Vue web » : la section « Variables globales » de sa palette, la fiche d'un élément lié
+globale retirée du projet. L'onglet « IHM » : la section « Variables globales » de sa palette, la fiche d'un élément lié
 à une globale, l'onglet « Erreurs ». Dans la fenêtre du programme, jouée par Chromium : la face-avant et la vue dessinée,
 qui montrent et règlent des globales ; la page écrite à la main (filaire.js). L'exemple DemoGlobalesIHM ; l'aide.
 
@@ -271,7 +271,7 @@ def test_l_arret_de_l_ihm_et_la_page_des_globales(app):
         assert [g["id"] for g in json.load(f)["variables"]] == ["g1", "g2", "g3", "g4", "g5"]
 
 
-# --- l'onglet « Vue web » ----------------------------------------------------------------------------------------------------------
+# --- l'onglet « IHM » ----------------------------------------------------------------------------------------------------------
 
 def dessine_le_banc(srv, page, modele=None, elements=None):
     """Le banc, dont l'IHM est une vue web : l'éditeur rechargé, l'onglet de la vue ouvert. Rend le dossier du projet."""
@@ -288,7 +288,7 @@ def modele_du(d):
 
 
 def test_la_vue_web_lie_des_globales(atelier):
-    """La palette de l'onglet « Vue web » a une section « Variables globales » : celles du projet dont le type se montre,
+    """La palette de l'onglet « IHM » a une section « Variables globales » : celles du projet dont le type se montre,
     une constante sous son signe. Un clic en pose une, en indicateur ; sa fiche dit ce qu'elle devient pour tous les VI, et
     son rôle s'y choisit — pas celui d'une constante. Un bouton lié à une globale commute : sa fiche ne propose pas de
     l'armer. Un élément sans variable se lie à une globale par sa fiche, et lui donne son rôle ; l'onglet « Erreurs »
@@ -340,7 +340,7 @@ def test_la_vue_web_lie_des_globales(atelier):
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator(".diag")).to_have_count(1)
     assert page.locator(".diag .diag-msg").inner_text() == (
-        "La vue web « principale » règle la variable globale « mesure », une commande, et le diagramme l'écrit (VI « Mesurer ») : une écriture du diagramme remplace ce qu'on "
+        "L'IHM « principale » règle la variable globale « mesure », une commande, et le diagramme l'écrit (VI « Mesurer ») : une écriture du diagramme remplace ce qu'on "
         "vient de régler dans la fenêtre, et un réglage fait entre une lecture et l'écriture qui la suit se perd. Liez-la en indicateur si seul le diagramme doit l'écrire.")
     regle_la_vue(page, "vi-role", "indicator")
     expect(page.locator(".diag")).to_have_count(0)
@@ -351,7 +351,7 @@ def test_la_vue_web_lie_des_globales(atelier):
     comptes = page.locator(".vd-pal[data-var]").evaluate_all("(l) => Object.fromEntries(l.map((e) => [e.dataset.var, e.querySelector('.pal-count')?.textContent ?? '']))")
     assert comptes == {"g1": "1", "g2": "1", "g3": "1", "g4": "1", "g5": "", "g6": ""}
     page.locator(".vd-sheet").click(position={"x": 400, "y": 300})          # un endroit vide : plus rien n'est choisi
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert choix_de(page, "vw-stop") == ["Tout s'arrête", "« arrêt » à vrai"]
     regle_la_vue(page, "vw-stop", "g3")
     page.keyboard.press("Control+s")
@@ -364,13 +364,13 @@ def test_la_vue_web_lie_des_globales(atelier):
     assert code == 0 and "avertissement" not in out, out
     # La page des globales dit que la vue les lie, et y mène.
     page.locator('.tree-row.globals[data-project="Banc"]').click()
-    expect(page.locator('#page tbody[data-global="g4"] .g-usage')).to_have_text("dans la vue web")
-    expect(page.locator('#page tbody[data-global="g1"] .g-usage')).to_have_text("lue dans Mesurerdans la vue web")
+    expect(page.locator('#page tbody[data-global="g4"] .g-usage')).to_have_text("dans l'IHM du projet")
+    expect(page.locator('#page tbody[data-global="g1"] .g-usage')).to_have_text("lue dans Mesurerdans l'IHM du projet")
     page.locator('#page tbody[data-global="g4"] .g-delete').click()
     page.locator(".dialog button", has_text="Supprimer la variable").click()
-    expect(page.locator(".toast.error").last).to_have_text("Cette variable globale est encore liée par la vue web : retirez-en d'abord ses éléments.")
+    expect(page.locator(".toast.error").last).to_have_text("Cette variable globale est encore liée par l'IHM du projet : retirez-en d'abord ses éléments.")
     page.locator('#page tbody[data-global="g4"] .g-usage button.link').click()
-    expect(page.locator(".tab.active")).to_have_attribute("title", "Banc / Vue web")
+    expect(page.locator(".tab.active")).to_have_attribute("title", "Banc / IHM")
 
 
 # --- dans la fenêtre du programme ------------------------------------------------------------------------------------------------
@@ -568,7 +568,7 @@ def test_une_page_ecrite_a_la_main_lit_et_regle_des_globales(programmes, fenetre
 # --- l'exemple, l'aide -------------------------------------------------------------------------------------------------------------
 
 def test_l_exemple_dans_l_editeur(atelier):
-    """L'exemple DemoGlobalesIHM, tel qu'un workspace neuf le reçoit. Sa ligne « Vue web » ouvre le canevas : onze éléments
+    """L'exemple DemoGlobalesIHM, tel qu'un workspace neuf le reçoit. Sa ligne « IHM » ouvre le canevas : onze éléments
     aux places de son modèle, dont huit liés à des globales ; la palette le dit — le VI principal n'a rien à montrer, chaque
     globale a ses éléments. Rien n'y est à redire, et l'ouvrir ne modifie rien. La face-avant du VI principal montre les
     mêmes globales ; « Exécuter ce VI » lance le banc : la tension suit la consigne, le compte avance, « Arrêter » le finit.
@@ -607,15 +607,15 @@ def test_l_exemple_dans_l_editeur(atelier):
     assert int(lue(page, "g5")) >= 5 and not page.locator(".tab.active .dot-dirty").count()
     # La page des globales : où chacune est montrée.
     page.locator('.tree-row.globals[data-project="DemoGlobalesIHM"]').click()
-    expect(page.locator('#page tbody[data-global="g6"] .g-usage')).to_have_text("lue dans Mainsur la face-avant de Maindans la vue web")
-    expect(page.locator('#page tbody[data-global="g2"] .g-usage')).to_have_text("lue dans Jugersur la face-avant de Juger, Maindans la vue web")
+    expect(page.locator('#page tbody[data-global="g6"] .g-usage')).to_have_text("lue dans Mainsur la face-avant de Maindans l'IHM du projet")
+    expect(page.locator('#page tbody[data-global="g2"] .g-usage')).to_have_text("lue dans Jugersur la face-avant de Juger, Maindans l'IHM du projet")
 
 
 def test_l_aide_parle_des_globales_sur_une_ihm(app):
     """Le sujet « Variables globales » de l'aide dit comment une globale se pose sur une IHM, et ce qui en découle : la
     face-avant, la vue web, la constante, le bouton qui commute, l'avertissement, la suppression refusée, le code écrit à
     la main, l'exemple. Les
-    sujets « Face-avant », « IHM du programme » et « Vue web » y renvoient ; la fiche d'une globale posée mène à l'aide de
+    sujets « Face-avant », « IHM du programme » et « Dessiner l'IHM » y renvoient ; la fiche d'une globale posée mène à l'aide de
     la face-avant."""
     srv, page = app
     ouvre(srv, page, banc(POSEES))
@@ -627,7 +627,7 @@ def test_l_aide_parle_des_globales_sur_une_ihm(app):
     expect(aide.locator(".help-topic.active")).to_have_attribute("data-topic", "faceavant")
     expect(aide.locator(".help-body")).to_contain_text("« Poser une variable globale en indicateur », « … en commande »")
     assert aide.locator(".help-topic").count() == 61
-    for sujet, textes in (("globales", ("Une variable globale se pose aussi sur une IHM", "« Utilisation », sur la page", "Sur une face-avant", "Sur une vue web", "Une constante sur une IHM",
+    for sujet, textes in (("globales", ("Une variable globale se pose aussi sur une IHM", "« Utilisation », sur la page", "Sur une face-avant", "Sur l'IHM du projet", "Une constante sur une IHM",
                                         "il commute, il ne s'arme pas", "l'écriture du diagramme remplace le réglage", "Supprimer une globale posée sur une IHM", "Sans IHM", "Dans un nœud de code",
                                         "flg::consigne.get()", "DemoGlobalesIHM")),
                           ("ihm", ("Une variable globale dans la zone", "Ce peut être une variable globale posée en commande")),

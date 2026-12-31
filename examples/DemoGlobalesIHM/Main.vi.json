@@ -1,6 +1,6 @@
 {
   "format": 45,
-  "description": "Un banc de mesure qui vit par les variables globales du projet.\nLa fenêtre du programme, une vue web dessinée (la ligne « Vue web », sous le projet), règle la consigne et montre la tension, le voyant et le compte des mesures : ce sont des variables globales, que les sous-VI Mesurer et Juger lisent et écrivent. Ce VI n'a ni entrée ni sortie, et rien ne passe par lui.\n« Exécuter » (F5) lance le programme dans sa fenêtre. La face-avant (Ctrl+E) montre les mêmes globales, pour le labo : un clic droit sur sa feuille en pose une autre.",
+  "description": "Un banc de mesure qui vit par les variables globales du projet.\nLa fenêtre du programme, dessinée dans l'éditeur (la ligne « IHM », sous le projet), règle la consigne et montre la tension, le voyant et le compte des mesures : ce sont des variables globales, que les sous-VI Mesurer et Juger lisent et écrivent. Ce VI n'a ni entrée ni sortie, et rien ne passe par lui.\n« Exécuter » (F5) lance le programme dans sa fenêtre. La face-avant (Ctrl+E) montre les mêmes globales, pour le labo : un clic droit sur sa feuille en pose une autre.",
   "panel": {"items": [
     {"global": "g1", "role": "control", "x": 40, "y": 40, "w": 220, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
     {"global": "g2", "x": 40, "y": 110, "unit": "V", "digits": 2},

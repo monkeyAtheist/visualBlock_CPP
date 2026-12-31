@@ -1059,7 +1059,7 @@ def test_une_reponse_du_serveur_pendant_l_appui(app):  # noqa: F811
     une_vue(srv, page)
     elements = page.locator(".vd-sheet .vue-item").count()
     ajoute_une_globale("DemoVueEcrans")
-    page.locator('.tab[title="DemoVueEcrans / Vue web"]').click()
+    page.locator('.tab[title="DemoVueEcrans / IHM"]').click()
     clic_pose(page, ".vd-side .pal-item", repond)
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(elements + 1)
 

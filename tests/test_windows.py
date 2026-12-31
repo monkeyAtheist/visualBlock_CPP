@@ -543,7 +543,7 @@ def test_une_vue_web(tmp_path, outil, lance):
     assert p.sortie() == 0
     tours = int(p.sorties[1].split(" = ")[1])
     assert p.sorties == [p.sorties[0], f"tours = {tours}", f"total = {100 + tours}"] and tours >= 3
-    # L'éditeur : « Vue web », choisie pour un projet qui n'en a pas.
+    # L'éditeur : « IHM », choisie pour un projet qui n'en a pas.
     neuf = projet(tmp_path / "w", {"Main": boucle()}, nom="Neuf")
     with ServeurWindows(outil, str(tmp_path / "w")) as srv:
         assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "web"}) == (200, {"ok": True, "rewritten": False, "created": "ihm/principale"})

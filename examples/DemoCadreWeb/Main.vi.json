@@ -1,6 +1,6 @@
 {
   "format": 47,
-  "description": "Un banc d'essai de pompe dont la fenêtre montre deux pages web, chacune dans un « cadre web » dessiné dans l'onglet « Vue web » (sous le projet) : la notice, un fichier HTML rangé avec la vue, avec ses styles et son script ; les relevés, un tableau que le diagramme écrit en HTML dans une variable de texte. Sous 4 bar, la ligne est en rouge, et la notice s'ouvre au bon chapitre. F5 le lance dans sa fenêtre.",
+  "description": "Un banc d'essai de pompe dont la fenêtre montre deux pages web, chacune dans un « cadre web » dessiné dans l'onglet « IHM » (sous le projet) : la notice, un fichier HTML rangé avec la vue, avec ses styles et son script ; les relevés, un tableau que le diagramme écrit en HTML dans une variable de texte. Sous 4 bar, la ligne est en rouge, et la notice s'ouvre au bon chapitre. F5 le lance dans sa fenêtre.",
   "variables": [
     {"id": "v1", "name": "débit", "type": "f64", "scope": "in", "default": 30},
     {"id": "v2", "name": "relever", "type": "bool", "scope": "in", "default": false},

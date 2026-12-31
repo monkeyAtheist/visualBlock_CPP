@@ -4,7 +4,7 @@ saisie, au clavier comme dans un tableur ; les lignes et les colonnes qu'on ajou
 qu'on choisit, à la souris et au clavier ; copier et coller ; les colonnes que règle sa fiche ; un tableau que le
 programme change pendant une saisie ; un long tableau ; une fenêtre mise à l'échelle ; un onglet caché.
 
-Puis dans l'éditeur, onglet « Vue web » : la palette, la fiche et ses colonnes, « Aperçu », la page reprise à la main ;
+Puis dans l'éditeur, onglet « IHM » : la palette, la fiche et ses colonnes, « Aperçu », la page reprise à la main ;
 la face-avant d'un VI, avant, pendant et après son exécution ; l'aide ; l'exemple DemoVueTableur.
 
 Ce que calcule le tableur sans la page est dans tests/editeur.test.mjs ; ce que le cœur en lit et ce que le programme en
@@ -641,7 +641,7 @@ def test_dans_un_onglet_cache(programmes, fenetre):  # noqa: F811
     assert page.evaluate("document.querySelector('#voies .fe-table').scrollTop") == haut and choix(page, "voies")["la"] == "59.4"
 
 
-# --- dans l'éditeur, onglet « Vue web » ------------------------------------------------------------------------------------------
+# --- dans l'éditeur, onglet « IHM » ------------------------------------------------------------------------------------------
 
 LE_CANEVAS = " Le canevas cerne son titre ; un clic sur un autre, dans le tableur choisi, la règle."
 
@@ -1018,7 +1018,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):  # noqa: F811
 
 
 def test_l_exemple_dans_l_editeur(atelier):  # noqa: F811
-    """L'exemple DemoVueTableur, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, qui montre
+    """L'exemple DemoVueTableur, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas, qui montre
     chaque élément tel que la fenêtre s'ouvrira — le tarif et ses clés, un arbre et des tableaux encore vides, que le
     diagramme remplira. Un clic sur un titre du tarif, choisi, règle sa colonne. L'onglet n'est pas modifié, et l'outil n'y
     trouve rien à redire."""
@@ -1044,7 +1044,7 @@ def test_l_exemple_dans_l_editeur(atelier):  # noqa: F811
 # --- l'aide ----------------------------------------------------------------------------------------------------------------------
 
 def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
-    """« ? », dans la fiche d'un tableur, mène au sujet « Vue web », qui dit la forme et renvoie à « Face-avant » : ce qu'il
+    """« ? », dans la fiche d'un tableur, mène au sujet « Dessiner l'IHM », qui dit la forme et renvoie à « Face-avant » : ce qu'il
     montre de chaque sorte de valeur, et qu'un tableau de clusters commence vide ; comment on règle une case ; ses lignes,
     ses clés, ses colonnes ; choisir, copier et coller ; ses colonnes, dans la fiche ; ses autres réglages. Le sujet « Vue
     web » dit aussi l'exemple, et que la fenêtre de bureau les dessine et les joue de même."""
@@ -1053,7 +1053,7 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
     choisit(page, "voies")
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     corps = aide.locator(".help-body")
     for texte in ("Un tableur, un arbre", "deux formes de la palette : l'une pour un tableau, une matrice, un dictionnaire, l'autre pour un texte", "sont dans « Face-avant »",
                   "un clic sur le titre d'une colonne, ou sur une branche, de l'élément choisi seul la désigne dans sa fiche", "Un script de la page lit et règle la valeur entière",

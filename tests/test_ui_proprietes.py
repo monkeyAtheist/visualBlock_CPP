@@ -929,9 +929,9 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     titre(page).click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable « jauge »")
     assert choix(page, "ihmprop-0") == CADRAN_OFFRE and rangees(page) == ["Maximum"]
-    assert champ(page, "ihmprop-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. "
+    assert champ(page, "ihmprop-sort") == ("Vise", "Une variable : tous les éléments qui la montrent. Un élément de l'IHM du projet, un décor de la face-avant : celui-là seul. "
                                                    "Un élément reçu sur un fil : celui dont l'ID arrive à l'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs.")
-    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s'il est le VI principal.")
+    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur l'IHM du projet s'il est le VI principal.")
     # L'aide d'une ligne : ce que dit la table du réglage, puis ce qu'il vaut absent.
     assert champ(page, "ihmprop-0") == ("Ligne 1", "Le haut de l'échelle, ou la plus grande valeur qu'une commande accepte ; absent : 100 pour une échelle, sans borne pour un champ. "
                                                    "Absent, il se lit « pas un nombre » (NaN) ; l'écrire ainsi le retire.")
@@ -1137,7 +1137,7 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     assert choix(page, "ihmprop-target") == ["titre (Texte)", "barre (Barre)", "niveau (Champ)", "arret (Bouton)"]
     assert signe(page) == ("text", "decor")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Élément de la vue « titre »")
-    assert champ(page, "ihmprop-target") == ("ID", "L'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».")
+    assert champ(page, "ihmprop-target") == ("ID", "L'élément de l'IHM du projet qui a cet ID : celui de sa fiche, dans l'onglet « IHM ».")
     assert choix(page, "ihmprop-0") == TEXTE_OFFRE
     assert broches(page) == ["text:string▸"]
     inspector(page, "ihmprop-0").select_option("align")
@@ -1152,7 +1152,7 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     assert choix(page, "ihmprop-target") == ["niveau", "secret (pas sur l'IHM)"]
     assert signe(page) == ("global", "t-f64")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Variable globale « niveau »")
-    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur la vue web.")
+    assert champ(page, "ihmprop-target") == ("ID", "Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur l'IHM du projet.")
     assert choix(page, "ihmprop-0")[:10] == ["Libellé", "Libellé caché", "Couleur du libellé", "Minimum", "Maximum", "Pas", "Unité", "Décimales", "Base", "Prise en compte"]
     expect_no_error(page)
     idle(page)
@@ -1162,13 +1162,13 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     inspector(page, "ihmprop-target").select_option("g2")
     expect(titre(page)).to_have_text("secret")
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
-        "Aucune IHM ne montre la variable globale « secret » : ni une face-avant, ni la vue web du projet." + absent + " Posez-la sur l'IHM, ou retirez ce nœud.")
+        "Aucune IHM ne montre la variable globale « secret » : ni une face-avant, ni l'IHM du projet." + absent + " Posez-la sur l'IHM, ou retirez ce nœud.")
     assert "Historique" in choix(page, "ihmprop-0") and "Sens" in choix(page, "ihmprop-0")
     inspector(page, "ihmprop-sort").select_option("var")
     inspector(page, "ihmprop-target").select_option("v3")
     expect(titre(page)).to_have_text("marche")
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
-        "Ni la face-avant de ce VI ni la vue web « principale » ne montrent « marche »." + absent + " Posez la variable sur l'IHM, ou retirez ce nœud.")
+        "Ni la face-avant de ce VI ni l'IHM « principale » ne montrent « marche »." + absent + " Posez la variable sur l'IHM, ou retirez ce nœud.")
     # « Texte » est d'un bouton, qu'une commande peut être ; « Contour » d'un voyant, qu'un indicateur peut être.
     offerts = choix(page, "ihmprop-0")
     assert all(r in offerts for r in ("Action mécanique", "Texte", "Contour")), offerts
@@ -1281,7 +1281,7 @@ def test_copier_coller_et_sous_vi(app):  # noqa: F811
 
     # Dans « Main » : le nœud vise une variable du VI, puis un décor de sa face-avant.
     refus = ("La sélection contient un nœud « Propriétés » qui vise une variable ou un décor de ce VI : dans un sous-VI, il ne réglerait plus cet élément. "
-             "Une variable globale, un élément de la vue web, un élément reçu sur un fil se visent de partout.")
+             "Une variable globale, un élément de l'IHM du projet, un élément reçu sur un fil se visent de partout.")
     open_vi(page, "Main", project="Labo")
     for sorte in ("var", "decor"):
         titre(page).click(button="right")
@@ -1413,7 +1413,7 @@ def test_ce_que_vise_le_noeud_qu_on_pose(app):  # noqa: F811
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible à choisir")
     assert inspector(page, "ihmprop-sort").input_value() == "" and choix(page, "ihmprop-sort") == ["Choisir…", RECU]
     expect(page.locator("#inspector .insp-diag.error")).to_have_text(
-        ["Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la vue web, un décor de la "
+        ["Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de l'IHM du projet, un décor de la "
          "face-avant, un élément reçu sur un fil."])
     titre(page, nid).click(button="right")
     page.locator(".menu > .menu-item.has-sub", has_text="Viser").click()
@@ -1594,8 +1594,8 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
     expect(inspector(page, "ihmprop-target")).to_have_value("fantome")
     assert choix(page, "ihmprop-target") == ["fantome"]
     expect(page.locator("#inspector .insp-diag.warning")).to_have_text(
-        "Ce nœud vise l'élément « fantome » d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le réglage absent. "
-        "Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.")
+        "Ce nœud vise l'élément « fantome » d'une IHM dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le réglage absent. "
+        "Choisissez « IHM du projet » dans les propriétés du projet, ou donnez une autre cible à ce nœud.")
     offerts = choix(page, "ihmprop-0")
     assert all(r in offerts for r in ("Texte", "Maximum", "Historique", "Action mécanique", "Sens")), offerts
     data, gardes = enregistre(srv, page, nom="Main1")
@@ -1609,7 +1609,7 @@ def test_un_fichier_ecrit_a_la_main(app):  # noqa: F811
     titre(page, "Q3").click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Cible introuvable")
     assert choix(page, "ihmprop-target") == ["fantome (introuvable)", "titre (Texte)", "barre (Barre)", "niveau (Champ)", "arret (Bouton)"]
-    expect(fautes(page)).to_have_text(["La vue web « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans sa fiche, ou "
+    expect(fautes(page)).to_have_text(["L'IHM « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans sa fiche, ou "
                                        "supprimez-le. Ou redonnez cet ID à l'élément, dans l'éditeur de la vue."])
     inspector(page, "ihmprop-target").select_option("titre")
     expect(titre(page, "Q3")).to_have_text("titre")
@@ -1910,17 +1910,17 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
     que la vue n'a plus. Un ID refusé ne change rien ; un élément passé devant les autres n'a pas changé d'ID."""
     srv, page = app
     suivi(srv, page)
-    assert onglets(page) == ["Main", ">Vue web"]
+    assert onglets(page) == ["Main", ">IHM"]
     # « titre », le premier du dessin, passe devant : chacun change de place dans la vue, aucun nœud ne bouge.
     choisit(page, "titre")
     inspector(page, "vi-front").click()
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
-    assert onglets(page) == ["Main", ">Vue web•"]
+    assert onglets(page) == ["Main", ">IHM•"]
     expect(page.locator(".toast")).to_have_count(0)
     page.keyboard.press("Control+z")
     renomme(page, "titre", "entete")
     dit_et_efface(page, "« titre » devient « entete » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
-    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    assert onglets(page) == ["Main•", ">IHM•", "Autre•"]
     assert vises(srv, "Main") == ["titre", "barre", "titre"] and vises(srv, "Autre") == ["titre"]          # rien n'est écrit
     expect_no_error(page)
     # Refusés : le nœud garde sa cible.
@@ -1961,7 +1961,7 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
     # De même pour ce que rétablira Ctrl+Y : annulée d'abord, l'ID changé ensuite, puis refaite.
     page.keyboard.press("Control+z")
     expect(pin(page, "P", "text")).to_have_count(1)
-    onglet(page, "Vue web").click()
+    onglet(page, "IHM").click()
     renomme(page, "mot", "mots")
     dit_et_efface(page, "« mot » devient « mots » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     open_vi(page, "Main", project="Labo")
@@ -1985,12 +1985,12 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     with page.expect_request(re.compile(r"/api/vi\?.*vi=Autre")):
         renomme(page, "titre", "un")
     renomme(page, "un", "deux")
-    assert len(retenues) == 1 and onglets(page) == ["Main•", ">Vue web•"]
+    assert len(retenues) == 1 and onglets(page) == ["Main•", ">IHM•"]
     retenues.append(None)                                                          # la suite passe sans attendre
     retenues[0].continue_()
     dit_et_efface(page, "« un » devient « deux » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     page.unroute_all()
-    assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
+    assert onglets(page) == ["Main•", ">IHM•", "Autre•"]
     open_vi(page, "Autre", project="Labo")
     expect(titre(page, "A")).to_have_text("deux")
     expect_no_error(page)
@@ -2001,7 +2001,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
         page.locator(".dialog button", has_text="Fermer sans enregistrer").click()
         expect(page.locator(".dialog")).to_have_count(0)
 
-    ferme("Vue web", "Fermer")
+    ferme("IHM", "Fermer")
     dit_et_efface(page, "« deux » redevient « titre » : ce qui le vise dans « Main », « Autre » suit.")
     expect(titre(page, "A")).to_have_text("titre")
     open_vi(page, "Main", project="Labo")
@@ -2039,7 +2039,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     renomme(page, "quatre", "cinq")
     dit_et_efface(page, "« quatre » devient « cinq » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     idle(page)
-    ferme("Vue web", "Tout fermer")
+    ferme("IHM", "Tout fermer")
     idle(page)
     expect(page.locator(".tab")).to_have_count(0)
     expect(page.locator(".toast")).to_have_count(0)

@@ -4,7 +4,7 @@ le diagramme reçoit son nom ; au clavier, comme dans tout arbre ; une branche g
 indicateur montre la branche que le diagramme nomme, et s'ouvre jusqu'à elle. Ses branches peuvent venir d'un tableau de
 textes, un chemin par branche, que le programme change en marche. Un arbre de milliers de branches.
 
-Puis dans l'éditeur, onglet « Vue web » : la palette, la fiche et ses branches, un arbre que rien ne lie, « Aperçu », la
+Puis dans l'éditeur, onglet « IHM » : la palette, la fiche et ses branches, un arbre que rien ne lie, « Aperçu », la
 page reprise à la main ; la face-avant d'un VI, avant et pendant son exécution ; l'aide.
 
 Ce que calcule l'arbre sans la page est dans tests/editeur.test.mjs ; ce que le cœur en lit et ce que le programme en
@@ -272,7 +272,7 @@ def test_un_arbre_de_milliers_de_branches(ouvre):
     expect(page.locator("#suivi .fn-line.on")).to_have_text("Voie 19999")
 
 
-# --- dans l'éditeur, onglet « Vue web » ------------------------------------------------------------------------------------------
+# --- dans l'éditeur, onglet « IHM » ------------------------------------------------------------------------------------------
 
 LE_CANEVAS = "Sur 8 étages au plus. Le canevas cerne celle qu'on règle ici ; un clic sur une autre, dans l'arbre choisi, la règle."
 NOM_REFUSE = "Un nom de branche : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »."

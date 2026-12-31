@@ -100,7 +100,7 @@ function usage(project, g, analysis) {
       h('button', { class: 'link', title: `Ouvrir la face-avant de « ${name} », où cette variable a son élément`, onclick: () => showOnFace(project, name) }, name),
     ])) : null,
     viewed ? h('div', { class: 'g-view' }, 'dans ',
-      h('button', { class: 'link', title: 'Ouvrir la vue web du projet, qui lie cette variable', onclick: () => openView(project) }, 'la vue web')) : null,
+      h('button', { class: 'link', title: 'Ouvrir l\'IHM du projet, qui lie cette variable', onclick: () => openView(project) }, 'l\'IHM du projet')) : null,
     aimed.length ? h('div', { class: 'g-aimed' }, 'visée dans ', aimed.map((name, i) => [
       i ? ', ' : '',
       h('button', { class: 'link', title: `Ouvrir « ${name} » sur ce qui y vise les éléments de cette variable : un nœud « Propriétés », une structure d'événements`, onclick: () => show(project, name, g.id) }, name),

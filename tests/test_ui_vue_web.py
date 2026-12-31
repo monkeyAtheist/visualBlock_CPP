@@ -731,7 +731,7 @@ def test_une_page_que_le_programme_ne_connait_pas(programmes, fenetre, browser):
 
         page.route("http://vue.invalid/**", sert)
         page.goto("http://vue.invalid/")
-        seule = "filaire : vue.json ne se lit pas : cette page n'est pas servie par un programme à vue web"
+        seule = "filaire : vue.json ne se lit pas : cette page n'est pas servie par le programme dont elle est l'IHM"
         expect(etat_de(page)).to_have_text(seule)
         assert seule in dits and page.evaluate("typeof filaire.lire") == "function" and page.evaluate("filaire.lire('tours')") is None
     finally:
@@ -990,14 +990,14 @@ def ihm_dite(srv, projet_):
 
 def test_l_ihm_du_programme_dans_le_menu_du_projet(atelier):
     """Le menu d'un projet dit l'IHM de son programme et la change : aucune, la face-avant du VI principal, une vue web.
-    « Vue web » crée la vue la première fois — une vue dessinée, encore vide —, dit où elle se dessine et ouvre son
+    « IHM » crée la vue la première fois — une vue dessinée, encore vide —, dit où elle se dessine et ouvre son
     onglet ; « Dessiner la vue web » l'ouvre aussi, « Ouvrir le dossier de la vue web » montre son dossier. Revenir à la
     face-avant ou à « Aucune » retire la vue du project.json, pas du disque, et ferme son onglet. Le VI principal, ouvert
     dans l'éditeur, suit : il est enregistré avec ce que le menu a choisi. Une vue qui ne va pas se lit dans l'onglet
     « Erreurs »."""
     srv, page, note = atelier
-    AUCUNE, FACE, WEB, DESSINER, DOSSIER = "Aucune", "Face avant du VI principal", "Vue web", "Dessiner la vue web", "Ouvrir le dossier de la vue web"
-    onglet = page.locator('.tab[title="DemoBoucles / Vue web"]')
+    AUCUNE, FACE, WEB, DESSINER, DOSSIER = "Aucune", "Face avant du VI principal", "IHM du projet", "Dessiner l'IHM", "Ouvrir le dossier de l'IHM"
+    onglet = page.locator('.tab[title="DemoBoucles / IHM"]')
     assert menu_ihm(page, "DemoIHM") == ([AUCUNE, "✓ " + FACE, WEB, DESSINER, DOSSIER], [DESSINER, DOSSIER])
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)
@@ -1012,7 +1012,7 @@ def test_l_ihm_du_programme_dans_le_menu_du_projet(atelier):
     # Un projet sans IHM choisit une vue web : elle est créée, vide, et son onglet s'ouvre.
     assert menu_ihm(page, "DemoBoucles") == (["✓ " + AUCUNE, FACE, WEB, DESSINER, DOSSIER], [DESSINER, DOSSIER])
     page.get_by_role("menuitem", name=WEB, exact=True).click()
-    expect(page.locator(".toast")).to_have_text("La vue web du projet est créée dans ihm/principale. Elle se dessine dans l'onglet « Vue web », sous le projet : posez-y des éléments, "
+    expect(page.locator(".toast")).to_have_text("L'IHM du projet est créée dans ihm/principale. Elle se dessine dans l'onglet « IHM », sous le projet : posez-y des éléments, "
                                                 "liés aux variables du VI principal.")
     expect(onglet).to_have_class(re.compile(r"\bactive\b"))
     expect(page.locator(".vd-empty")).to_contain_text("La vue est vide.")
@@ -1026,7 +1026,7 @@ def test_l_ihm_du_programme_dans_le_menu_du_projet(atelier):
     # son onglet, qui n'a plus rien à dessiner, se ferme.
     choisit_ihm(page, "DemoBoucles", FACE)
     expect(onglet).to_have_count(0)
-    expect(page.locator(".toast", has_text="La vue web")).to_have_count(1)                # rien de neuf n'est annoncé
+    expect(page.locator(".toast", has_text="L'IHM du projet")).to_have_count(1)                # rien de neuf n'est annoncé
     assert menu_ihm(page, "DemoBoucles") == ([AUCUNE, "✓ " + FACE, WEB, DESSINER, DOSSIER], [DESSINER, DOSSIER])
     page.keyboard.press("Escape")
     assert "ihm" not in manifeste(srv, "DemoBoucles") and manifeste(srv, "DemoBoucles")["format"] == 1 and ihm_du_vi(srv, "DemoBoucles")["on"] is True
@@ -1065,7 +1065,7 @@ def test_l_ihm_du_programme_dans_le_menu_du_projet(atelier):
     choisit_ihm(page, "DemoBoucles", WEB)
     expect(page.locator("#err-count")).to_have_text("1")
     page.locator(".dock-tabs button", has_text="Erreurs").click()
-    expect(page.locator(".diag.error .diag-msg")).to_have_text("La vue web « principale » : l'élément « v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable "
+    expect(page.locator(".diag.error .diag-msg")).to_have_text("L'IHM « principale » : l'élément « v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable "
                                                                "« vitesse » (ni de ce nom, ni de cet identifiant).")
     with open(os.path.join(d, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
         assert json.load(f) == modele
@@ -1085,9 +1085,9 @@ def test_la_case_de_la_face_avant(atelier):
     expect(case).not_to_be_checked()
     expect(page.locator("#face-zone")).to_have_count(0)
     expect(page.locator('#inspector [data-key="ihm-on"]')).not_to_be_checked()
-    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_text("Le programme ouvre la vue web")
+    expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_text("Le programme ouvre l'IHM du projet")
     expect(page.locator('#inspector [data-key="ihm-hint"]')).to_have_attribute(
-        "title", "Le projet a choisi une vue web : cette face-avant reste pour le labo. Cochée, c'est de nouveau elle que le programme ouvre, et la vue web reste dans son dossier.")
+        "title", "Le projet a son IHM à lui : cette face-avant reste pour le labo. Cochée, c'est de nouveau elle que le programme ouvre, et l'IHM du projet reste dans son dossier.")
     case.check()
     expect(page.locator("#face-zone")).to_have_count(1)
     expect(page.locator('#inspector [data-key="ihm-on"]')).to_be_checked()
@@ -1106,18 +1106,18 @@ def test_la_case_de_la_face_avant(atelier):
 
 def test_nouveau_projet_avec_sa_vue_web(atelier):
     """La boîte « Nouveau projet » demande l'IHM du programme — aucune d'office — et dit ce que chacune donne. Avec « Vue
-    web », le projet naît avec sa vue, dessinée et encore vide, et une ligne « Vue web » dans l'arbre ; F5 compile le
+    web », le projet naît avec sa vue, dessinée et encore vide, et une ligne « IHM » dans l'arbre ; F5 compile le
     programme, qui ouvre sa fenêtre (ici, il écrit son adresse) : la vue s'y dessine, vide, et le programme finit quand
     on la ferme."""
     srv, page, _ = atelier
     page.locator("#btn-new-project").click()
     choix = page.locator('.dialog [data-key="np-ihm"]')
-    assert choix.locator("option").all_inner_texts() == ["Aucune", "Face avant du VI principal", "Vue web"] and choix.input_value() == "none"
+    assert choix.locator("option").all_inner_texts() == ["Aucune", "Face avant du VI principal", "IHM du projet"] and choix.input_value() == "none"
     page.get_by_role("button", name="Explication : IHM du programme").click()
     expect(page.locator(".ask-bubble > p")).to_have_text(
         "Aucune : le programme parle dans la console. Face avant du VI principal : le programme ouvre la face-avant de son VI principal dans "
-        "une fenêtre à lui. Vue web : le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se "
-        "dessine dans l'éditeur : « Vue web », sous le projet.")
+        "une fenêtre à lui. IHM du projet : le programme ouvre dans sa fenêtre une IHM à lui, liée aux variables de son VI principal. Elle se "
+        "dessine dans l'éditeur : « IHM », sous le projet.")
     page.keyboard.press("Escape")
     choix.select_option("web")
     page.locator(".dialog button[type=submit]").click()                 # sans nom
@@ -1128,11 +1128,11 @@ def test_nouveau_projet_avec_sa_vue_web(atelier):
     page.locator('.dialog [data-key="np-name"]').fill("Atelier")
     page.keyboard.press("Enter")
     expect(page.locator(".tab.active")).to_have_attribute("title", "Atelier / Main")
-    expect(page.locator(".toast")).to_contain_text("La vue web du projet est créée dans ihm/principale")
+    expect(page.locator(".toast")).to_contain_text("L'IHM du projet est créée dans ihm/principale")
     assert manifeste(srv, "Atelier") == {"format": 2, "name": "Atelier", "type": "exe", "main": "Main", "ihm": {"kind": "web", "view": "principale"}}
     assert os.listdir(os.path.join(srv.workspace, "Atelier", "ihm", "principale")) == ["vue.ihm.json"]
-    expect(page.locator('.tree-row.view[data-project="Atelier"]')).to_have_text(re.compile("Vue web"))
-    assert menu_ihm(page, "Atelier")[0][2] == "✓ Vue web"
+    expect(page.locator('.tree-row.view[data-project="Atelier"]')).to_have_text(re.compile("IHM"))
+    assert menu_ihm(page, "Atelier")[0][2] == "✓ IHM du projet"
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)
     assert srv.post("/api/check", {"project": "Atelier", "overrides": {}})[1]["diagnostics"] == []     # la vue de départ, vide : rien à redire
@@ -1163,14 +1163,14 @@ def test_nouveau_projet_avec_sa_vue_web(atelier):
 
 
 def test_l_aide_dit_la_vue_web(atelier):
-    """L'aide a son sujet « Vue web » : choisir l'IHM, le dossier de la vue et son modèle, ce que filaire.js donne à la
+    """L'aide a son sujet « Dessiner l'IHM » : choisir l'IHM, le dossier de la vue et son modèle, ce que filaire.js donne à la
     page."""
     _, page, _ = atelier
     page.locator("#btn-help").click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
     aide.locator('.help-topic[data-topic="vueweb"]').click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« IHM du programme »", "ihm/principale", "vue.ihm.json", "filaire.js", "filaire.ecouter", "filaire.ecrire", "filaire.appuyer", "filaire.suivre", "f(valeur, instant, rang)",
                   "--sans-ihm", "DemoVueWeb"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

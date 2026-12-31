@@ -5677,7 +5677,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
 
     const bool view = window && !face->view.empty();
     const bool desktop = view && face->desktop;
-    std::string s = banner(view ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la vue web « " + face->view +
+    std::string s = banner(view ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont l'IHM « " + face->view +
                                       (desktop ? " » est l'IHM du programme, dans une fenêtre de bureau." : " » est l'IHM du programme.")
                            : window ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la face-avant est l'IHM du programme."
                            : face ? "point d'entrée du VI « " + viName + " » du projet « " + project.name + " », exécuté seul depuis sa face-avant."
@@ -5719,7 +5719,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     s += "\n";
     if (window && project.options.window.value_or(true)) {   // le projet peut garder sa console (options.h)
         s += "#if defined(_MSC_VER)\n";
-        s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa vue web. (MinGW : -mwindows, à l'édition de liens.)\n"
+        s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de son IHM. (MinGW : -mwindows, à l'édition de liens.)\n"
                   : "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
         s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
     }
@@ -5727,7 +5727,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         if (desktop) {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : vue.json, et les images que la vue nomme\n}\n\n";
         } else if (view) {
-            s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : les fichiers de la vue web, filaire.js et vue.json\n}\n\n";
+            s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : les fichiers de l'IHM du projet, filaire.js et vue.json\n}\n\n";
         } else {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : la page de l'IHM, la même pour tous les programmes\n}\n\n";
             s += "namespace {\n// La face-avant du VI principal, telle que la page la lit (panel.json) ; un zéro la termine.\nconst unsigned char " + panel + "[] = {" +
@@ -6533,7 +6533,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     if (window) {
         const std::string refusal = faceRefusal(project, analysis, root);
         if (!refusal.empty()) {
-            err = (view ? "L'IHM du programme est une vue web, liée aux variables de son VI principal, qui ne s'y prête pas. "
+            err = (view ? "L'IHM du programme est celle du projet, liée aux variables de son VI principal, qui ne s'y prête pas. "
                         : "L'IHM du programme est la face-avant de son VI principal, qui ne s'y prête pas. ") + refusal;
             return false;
         }

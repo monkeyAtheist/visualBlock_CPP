@@ -327,10 +327,10 @@ def test_une_forme_qui_ne_convient_pas(tmp_path):
     code, erreurs, avis = verifie(d)
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert code == 0 and erreurs == [] and avis == [
-        "La vue web « principale » : l'élément « a » (un cadran) ne convient pas à « marche » (booléen, une commande) : il est dessiné comme un bouton." + suite,
-        "La vue web « principale » : l'élément « b » (un bouton lumineux) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite,
-        "La vue web « principale » : l'élément « c » (un bouton rotatif) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
-        "La vue web « principale » : l'élément « e » (un interrupteur à bascule) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
+        "L'IHM « principale » : l'élément « a » (un cadran) ne convient pas à « marche » (booléen, une commande) : il est dessiné comme un bouton." + suite,
+        "L'IHM « principale » : l'élément « b » (un bouton lumineux) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite,
+        "L'IHM « principale » : l'élément « c » (un bouton rotatif) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
+        "L'IHM « principale » : l'élément « e » (un interrupteur à bascule) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
     ], avis
 
 
@@ -546,10 +546,10 @@ def test_le_format_11_d_une_vue(tmp_path):
         {"id": "e", "kind": "picture", "var": "r", "x": 0, "y": 200}, {"id": "f", "kind": "gauge", "var": "im", "x": 300, "y": 200}]}, {})
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert verifie(d) == (0, [], [
-        "La vue web « principale » : l'élément « a » (un afficheur 7 segments) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
-        "La vue web « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
-        "La vue web « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
-        "La vue web « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
+        "L'IHM « principale » : l'élément « a » (un afficheur 7 segments) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "L'IHM « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
+        "L'IHM « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
+        "L'IHM « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
 
 
 def test_les_fichiers_dans_la_table():
@@ -645,9 +645,9 @@ def test_le_format_13_d_une_vue(tmp_path):
         {"id": "a", "kind": "files", "x": 0, "y": 0}, {"id": "b", "kind": "files", "var": "t", "x": 0, "y": 200}, {"id": "c", "kind": "files", "var": "c", "x": 300, "y": 200}]}, {})
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert verifie(d) == (0, [], [
-        "La vue web « principale » : l'élément « a » (un explorateur de fichiers) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
-        "La vue web « principale » : l'élément « b » (un explorateur de fichiers) ne convient pas à « dit » (chaîne, un indicateur) : il est dessiné comme un afficheur de texte." + suite,
-        "La vue web « principale » : l'élément « c » (un explorateur de fichiers) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite])
+        "L'IHM « principale » : l'élément « a » (un explorateur de fichiers) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "L'IHM « principale » : l'élément « b » (un explorateur de fichiers) ne convient pas à « dit » (chaîne, un indicateur) : il est dessiné comme un afficheur de texte." + suite,
+        "L'IHM « principale » : l'élément « c » (un explorateur de fichiers) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite])
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

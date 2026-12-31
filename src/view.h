@@ -1,5 +1,5 @@
 // view.h — la vue web d'un projet : la page que le programme sert à sa fenêtre à la place de la face-avant de son VI
-// principal, et qui lit et règle ses variables. Elle est dessinée dans l'éditeur visuel (l'onglet « Vue web »), ou écrite
+// principal, et qui lit et règle ses variables. Elle est dessinée dans l'éditeur visuel (l'onglet « IHM »), ou écrite
 // à la main.
 //
 // Le projet la choisit dans project.json : "ihm": {"kind": "web", "view": "principale"}. Sans cette clé, rien ne change :

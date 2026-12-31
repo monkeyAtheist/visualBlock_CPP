@@ -737,7 +737,7 @@ def test_renommer_recopier_ranger_retirer_un_ecran(atelier):
     enregistre(page)
     lu = sur_le_disque(d)
     assert lu["format"] == 3 and "screens" not in lu and lu["window"] == {"title": "Écrans", "w": 500, "h": 380, "stop": "arrêter"} and not [e for e in lu["items"] if "screen" in e]
-    vue_ = "La vue web « principale »"
+    vue_ = "L'IHM « principale »"
     assert verifie_le_projet(srv, "Ecrans") == [
         ["warning", f"{vue_} : la barre d'écrans « barre » n'a rien à montrer : la vue n'a pas d'écrans. Ajoutez-en dans l'éditeur de la vue."],
         ["warning", f"{vue_} : le bouton d'écran « avant » ne mène nulle part : la vue n'a pas d'écrans. Ajoutez-en dans l'éditeur de la vue."],
@@ -779,7 +779,7 @@ def test_l_ecran_d_un_element(atelier):
     d = dessine_dans(srv, page, modele(elements=ELEMENTS + EGARES), nom="Ecrans", vis={"Main": navigue()})
     assert list(canevas(page)["places"]) == SUR["accueil"] + ["perdu", "ailleurs"]
     egare = ["warning", "ihm/principale/vue.ihm.json : l'élément « ailleurs » est sur l'écran « disparu », que la vue n'a pas. Il est montré sur tous les écrans."]
-    perdu = ["warning", "La vue web « principale » : le bouton d'écran « perdu » mène à « nulle », un écran que la vue n'a pas : il ne fait rien."]
+    perdu = ["warning", "L'IHM « principale » : le bouton d'écran « perdu » mène à « nulle », un écran que la vue n'a pas : il ne fait rien."]
     assert verifie_le_projet(srv, "Ecrans") == [egare, perdu]
     # La fiche d'un élément : son écran.
     choisit(page, "saisie")
@@ -954,7 +954,7 @@ def test_la_variable_de_l_ecran_montre(atelier):
     enregistre(page)
     assert "screen" not in sur_le_disque(d)["window"]
     # Le modèle écrit à la main : un booléen, puis une variable que le VI n'a pas.
-    dit_ = "L'écran montré par la vue web « principale » (« screen » : "
+    dit_ = "L'écran montré par l'IHM « principale » (« screen » : "
     for nom, variable, choix, erreur in (
             ("Faux", "drapeau", "« drapeau » (ni un nombre ni un texte)",
              "« drapeau ») : « drapeau » (booléen) ne dit pas un écran. Il faut un nombre, le rang de l'écran à partir de 0, ou un texte, son nom."),
@@ -1037,7 +1037,7 @@ def test_les_ecrans_au_menu_edition(atelier):
 
 
 def test_l_aide_dit_les_ecrans(atelier):
-    """Le sujet « Vue web » de l'aide dit les écrans : en ajouter, les renommer, les ranger ; l'écran d'un élément ; la
+    """Le sujet « Dessiner l'IHM » de l'aide dit les écrans : en ajouter, les renommer, les ranger ; l'écran d'un élément ; la
     barre et le bouton d'écran ; la variable de l'écran montré, en commande ou en indicateur ; ce qui se passe dans la
     fenêtre quand elle change d'écran ; ce que le script et la feuille de style en savent ; le modèle ; l'exemple. La
     fiche d'une barre d'écrans y mène."""
@@ -1048,7 +1048,7 @@ def test_l_aide_dit_les_ecrans(atelier):
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("Plusieurs écrans", "« + Écran », au-dessus du canevas", "ce qui était dessiné devient le premier écran", "Ctrl+Z le rend",
                   "Le premier de la liste est celui que la fenêtre montre au départ", "retirer l'avant-dernier rend à la vue son seul écran",
                   "L'écran d'un élément", "« Tous les écrans »", "« Mettre sur l'écran », au clic droit", "un graphe déroulant garde ses points",
@@ -1213,7 +1213,7 @@ def test_l_apercu_d_une_vue_a_ecrans(atelier):
 
 
 def test_l_exemple_dans_l_editeur(atelier):
-    """L'exemple DemoVueEcrans, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas sur le premier de
+    """L'exemple DemoVueEcrans, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas sur le premier de
     ses trois écrans, « Réglages », avec ses onglets au-dessus de la fenêtre ; chaque onglet dessine son écran, aux
     places de son modèle, avec ce qui est sur tous les écrans. La fiche dit la variable de l'écran montré, « écran »,
     une commande de texte. Rien n'y est à redire, et le parcourir ne modifie rien."""

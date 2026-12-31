@@ -165,14 +165,14 @@ def test_ce_que_l_analyse_refuse(tmp_path):
     lui reproche que cela — ; une écriture sans fil."""
     jauge = [var("jauge", "jauge", "f64", "out", 0)]
     cas = {
-        "SansCible": (seul(["max"], {}, jauge), "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la "
-                                                  "vue web, un décor de la face-avant, un élément reçu sur un fil."),
+        "SansCible": (seul(["max"], {}, jauge), "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de "
+                                                  "l'IHM du projet, un décor de la face-avant, un élément reçu sur un fil."),
         "Variable": (seul(["max"], {"var": "v9"}, jauge), "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« v9 »). Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."),
         "Globale": (seul(["max"], {"global": "g9"}, jauge), "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« g9 »). Choisissez la cible de ce nœud dans sa "
                                                             "fiche, ou supprimez-le."),
         "Decor": (seul(["text"], {"decor": "d9"}, jauge, [{"id": "d1", "kind": "text", "x": 1, "y": 1, "text": "Titre"}]),
                   "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI. Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."),
-        "Element": (seul(["text"], {"element": "fantome"}, jauge), "La vue web « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans "
+        "Element": (seul(["text"], {"element": "fantome"}, jauge), "L'IHM « principale » n'a pas, ou n'a plus, d'élément « fantome ». Choisissez la cible de ce nœud dans "
                                                                    "sa fiche, ou supprimez-le. Ou redonnez cet ID à l'élément, dans l'éditeur de la vue."),
         "Inconnu": (seul(["max", "couleur"], JAUGE, jauge), "Ce nœud montre un réglage que les éléments d'une IHM n'ont pas, ou qui ne se lit pas depuis un diagramme (« couleur ») "
                                                             ": retirez cette ligne."),
@@ -228,9 +228,9 @@ def test_ce_que_l_analyse_signale(tmp_path):
     assert dits == {
         "Locale": [("P", "La face-avant de ce VI ne montre pas « mémoire »." + absent + " Posez la variable sur l'IHM, ou retirez ce nœud.")],
         "Retiree": [("P", "La face-avant de ce VI ne montre pas « jauge »." + absent + " Posez la variable sur l'IHM, ou retirez ce nœud.")],
-        "Globale": [("P", "Aucune IHM ne montre la variable globale « niveau » : ni une face-avant, ni la vue web du projet." + absent + " Posez-la sur l'IHM, ou retirez ce nœud.")],
-        "Element": [("P", "Ce nœud vise l'élément « titre » d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le réglage absent. "
-                          "Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.")],
+        "Globale": [("P", "Aucune IHM ne montre la variable globale « niveau » : ni une face-avant, ni l'IHM du projet." + absent + " Posez-la sur l'IHM, ou retirez ce nœud.")],
+        "Element": [("P", "Ce nœud vise l'élément « titre » d'une IHM dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le réglage absent. "
+                          "Choisissez « IHM du projet » dans les propriétés du projet, ou donnez une autre cible à ce nœud.")],
         "Reglage": [("P", "« Texte à vrai » n'est pas un réglage de « jauge » (un cadran) : cette ligne ne change rien, et sa lecture rend le réglage absent. Retirez-la, ou "
                           "choisissez un autre réglage."),
                     ("P", "« Action mécanique » n'est pas un réglage de « jauge » (un cadran) : cette ligne ne change rien, et sa lecture rend le réglage absent. Retirez-la, ou "

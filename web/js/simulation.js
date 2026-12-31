@@ -1,6 +1,6 @@
 // simulation.js — le programme simulé de l'aperçu d'une vue web.
 //
-// Le sous-onglet « Aperçu » de l'onglet « Vue web » (preview.js) montre la vraie page de la vue, sans compiler le
+// Le sous-onglet « Aperçu » de l'onglet « IHM » (preview.js) montre la vraie page de la vue, sans compiler le
 // programme : ce module tient la place de celui-ci. Il garde la valeur de chaque variable liée, telle qu'elle voyage, et
 // répond à la page comme le runtime (resources/panel_transport.cpp, resources/fl_panel.h) : le bonjour ; l'état — ce qui
 // a changé depuis la version que la page connaît, les écritures tracées, la fin du diagramme — ; le réglage d'une

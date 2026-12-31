@@ -2,7 +2,7 @@
 
 Dans la fenêtre d'un programme : ce que peint chaque figure, ses facettes, son dégradé, son ombre ; un titre qui interrompt le
 trait d'un cadre ; ce que le diagramme règle pendant que le programme tourne ; la souris qui passe au travers, sauf où un clic est
-attendu ; d'autres fenêtres, dont les dessins naissent cachés. Dans la fenêtre d'une face-avant. Dans l'onglet « Vue web » : la
+attendu ; d'autres fenêtres, dont les dessins naissent cachés. Dans la fenêtre d'une face-avant. Dans l'onglet « IHM » : la
 famille « Traits et formes » de la palette, la fiche d'un trait, d'une forme, d'un cadre, celle de plusieurs, un trait qu'on
 tourne ou qu'on allonge, un cadre posé sur une plaque, une page reprise à la main. Sur la face-avant d'un VI. L'aide.
 
@@ -294,7 +294,7 @@ def test_dans_la_fenetre_d_une_face_avant(tmp_path, fenetre):  # noqa: F811
     expect(boite("d3").locator(".fd-rim")).to_have_attribute("stroke-width", "5")
 
 
-# --- dans l'éditeur : l'onglet « Vue web » --------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » --------------------------------------------------------------------------------------
 
 def cles(page):
     """Les réglages que la fiche montre d'un dessin, dans l'ordre : ce qu'il dessine, puis son apparence."""
@@ -676,7 +676,7 @@ def test_une_face_avant_qu_on_rouvre(app):  # noqa: F811
 # --- l'aide ---------------------------------------------------------------------------------------------------------------------
 
 def test_l_aide_dit_les_traits_et_les_formes(app):  # noqa: F811
-    """« Face-avant » dit ce qu'on pose et comment cela se règle ; « Vue web » y renvoie."""
+    """« Face-avant » dit ce qu'on pose et comment cela se règle ; « Dessiner l'IHM » y renvoie."""
     _, page = app
     page.locator("#btn-help").click()
     aide = page.locator(".help-window")
@@ -686,6 +686,6 @@ def test_l_aide_dit_les_traits_et_les_formes(app):  # noqa: F811
     for texte in ("« Traits et formes »", "« Direction »", "« Pointes de flèche »", "« Style du trait »", "« Dégradé vers »", "« Sans fond »", "« Relief », « Ombre »", "« Devant », « Derrière »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     expect(aide.locator(".help-body")).to_contain_text("Traits et formes")
     assert json.dumps(aide.locator(".help-body").inner_text()).count("`") == 0

@@ -1,5 +1,5 @@
 // weblang.js — ce que l'éditeur de code (editor.js) sait du CSS, du JavaScript et du HTML : la feuille de style, le script
-// et la page d'une vue web, que l'on écrit dans l'onglet « Vue web » (designer.js).
+// et la page d'une vue web, que l'on écrit dans l'onglet « IHM » (designer.js).
 //
 // Pour chacun des trois, webLanguage(nom) rend :
 //   tokens(texte)            le texte en morceaux, { type, text, start, end, cls }, qui le couvrent en entier ; « cls » est la
@@ -328,7 +328,7 @@ export function cssLoads(text, local) {
   return false;
 }
 
-// Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « Vue web ») : chaque adresse « url(…) »
+// Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « IHM ») : chaque adresse « url(…) »
 // y devient ce qu'en dit resolve(adresse) — rien : elle ne mène nulle part —, et les règles « @import », qui chargeraient
 // d'autres feuilles, en sont retirées.
 export function cssRehomed(text, resolve) {

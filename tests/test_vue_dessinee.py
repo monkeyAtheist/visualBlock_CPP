@@ -5,7 +5,7 @@ dans l'éditeur ; ce que l'outil génère (la page qui dessine la vue, ses modul
 ce que l'outil donne à l'éditeur de la vue (la lire, l'enregistrer, y ajouter une image, vérifier une vue qui n'est pas
 encore enregistrée) ; l'exemple DemoVueDessinee.
 
-Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La page dans un navigateur et l'onglet « Vue web » de l'éditeur
+Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La page dans un navigateur et l'onglet « IHM » de l'éditeur
 sont dans tests/test_ui_vue_dessinee.py ; la page écrite à la main, dans tests/test_vue_web.py.
 
     python3 -m pytest tests/test_vue_dessinee.py
@@ -61,7 +61,7 @@ NOMS = {"button": "un bouton", "switch": "un interrupteur", "check": "une case �
         "gauge": "un cadran", "tank": "un réservoir", "thermo": "un thermomètre", "big": "un grand afficheur",
         "table": "un tableur", "tree": "un arbre", "seven": "un afficheur 7 segments", "clock": "une horloge", "picture": "un afficheur d'image",
         "files": "un explorateur de fichiers", "web": "un cadre web"}
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 
 
 def nom_dessine(forme, role):
@@ -107,10 +107,10 @@ def test_une_vue_dessinee(tmp_path):
     code, out = cli("gen", d)
     assert code == 0, out
     principal = genere(d, "main.cpp")
-    assert "dont la vue web « principale » est l'IHM du programme" in principal.splitlines()[0]
+    assert "dont l'IHM « principale » est l'IHM du programme" in principal.splitlines()[0]
     assert "ihm.width = 500;" in principal and "ihm.height = 380;" in principal and 'ihm.stop = "arreter";' in principal and "kPanel" not in principal
     page = genere(d, "fl_ihm_page.cpp")
-    assert "la page qui dessine la vue web « principale » (ihm/principale)" in page.splitlines()[0]
+    assert "la page qui dessine l'IHM « principale » (ihm/principale)" in page.splitlines()[0]
     servis = fichiers_de(page)
     assert list(servis) == [f[0] for f in PAGE_DESSINEE] + ["logo.png", "perso.css", "perso.js", "filaire.js", "vue.json"]
     for adresse, source, mime in PAGE_DESSINEE:
@@ -284,7 +284,7 @@ REFUS = [
     ("une courbe de plus que le VI n'a pas", [{"id": "a", "kind": "chart", "var": "produit", "more": ["vitesse"]}], {},
      VUE + " : l'élément « a » (un graphe déroulant) trace aussi « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
     ("une commande d'arrêt que rien ne lie", [{"id": "a", "kind": "field", "var": "gain"}], {"window": {"stop": "seuil"}},
-     "La commande d'arrêt de la vue web « principale » (« stop » : « seuil ») n'est pas une commande booléenne du VI principal « Main »."),
+     "La commande d'arrêt de l'IHM « principale » (« stop » : « seuil ») n'est pas une commande booléenne du VI principal « Main »."),
     ("trop d'éléments", [{"kind": "label", "x": k} for k in range(2001)], {}, VUE + " a plus de 2000 éléments."),
 ]
 
@@ -589,7 +589,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
             assert code == 400 and refus["error"] == "Le modèle de la vue ne se lit pas.", mauvais
         assert lit(d, "ihm", "principale", "vue.ihm.json") == ecrit
         # Un projet sans vue web, un projet absent.
-        sans = "Le projet « Sans » n'a pas de vue web : choisissez « Vue web » dans « IHM du programme », au menu du projet."
+        sans = "Le projet « Sans » n'a pas d'IHM à lui : choisissez « IHM du projet » dans « IHM du programme », au menu du projet."
         assert srv.get("/api/view?project=Sans") == (404, {"error": sans})
         assert srv.post("/api/view/save", {"project": "Sans", "model": modele, "digest": ""}) == (400, {"error": sans})
         assert srv.post("/api/view/page", {"project": "Sans"}) == (400, {"error": sans}) and not os.path.exists(os.path.join(str(ws), "Sans", "ihm"))
@@ -755,7 +755,7 @@ def test_les_textes_de_la_vue(tmp_path):
         assert code == 400 and refus["error"].startswith("« latin.css » n'est pas un texte en UTF-8")
         os.remove(chemin("latin.css"))
         # Un projet sans vue web, un projet absent, pas de jeton.
-        sans = "Le projet « Sans » n'a pas de vue web : choisissez « Vue web » dans « IHM du programme », au menu du projet."
+        sans = "Le projet « Sans » n'a pas d'IHM à lui : choisissez « IHM du projet » dans « IHM du programme », au menu du projet."
         assert srv.get("/api/view/text?project=Sans&name=perso.css") == (400, {"error": sans})
         assert srv.post("/api/view/text", {"project": "Sans", "name": "perso.css", "text": "a", "digest": ""}) == (400, {"error": sans})
         assert not os.path.exists(os.path.join(str(tmp_path), "Sans", "ihm"))

@@ -69,27 +69,27 @@ docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la te
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
 docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa page écrite à la main, la consigne montée d'une
 marche que la courbe suit, trois relevés (la vue web, après la 0.62).
-docs/vue-dessinee.png : l'onglet « Vue web » de DemoVueDessinee : la palette, la fenêtre du programme sur le canevas, la glissière
+docs/vue-dessinee.png : l'onglet « IHM » de DemoVueDessinee : la palette, la fenêtre du programme sur le canevas, la glissière
 de la consigne choisie, et sa fiche (la vue dessinée, après la 0.62).
-docs/globales-ihm.png : l'onglet « Vue web » de DemoGlobalesIHM, dont le VI principal n'a pas une variable : la section « Variables
+docs/globales-ihm.png : l'onglet « IHM » de DemoGlobalesIHM, dont le VI principal n'a pas une variable : la section « Variables
 globales » de la palette, la fenêtre du programme, la glissière de la consigne choisie et sa fiche (les variables globales sur
 une IHM, après la 0.62).
 docs/vue-style.png : le même onglet de DemoVueDessinee, sur son sous-onglet « Style » : sa feuille de style colorée, une règle de
 plus en cours d'écriture, et la liste ouverte sur les couleurs du thème (la vue web, troisième étape, après la 0.62).
 docs/vue-theme.png : le même encore, la vue réglée sur le thème « Sombre » dans sa fiche : le canevas la montre sombre, dans
 l'éditeur resté clair (la vue web, troisième étape, après la 0.62).
-docs/vue-ecrans.png : l'onglet « Vue web » de DemoVueEcrans : les onglets de ses trois écrans au-dessus de la fenêtre du
+docs/vue-ecrans.png : l'onglet « IHM » de DemoVueEcrans : les onglets de ses trois écrans au-dessus de la fenêtre du
 canevas, l'écran « Mesures » dessiné avec ce qui est sur tous — la barre d'écrans, « Précédent », « Suivant » —, la section
 « Écrans » de la palette, et, dans la fiche de la vue, ses écrans et la variable de l'écran montré (plusieurs écrans dans une
 même fenêtre, après la 0.62).
-docs/vue-onglets.png : l'onglet « Vue web » de DemoVueOnglets : dans la fenêtre du canevas, le panneau « Réglages » et les
+docs/vue-onglets.png : l'onglet « IHM » de DemoVueOnglets : dans la fenêtre du canevas, le panneau « Réglages » et les
 onglets, « Mesures » dessiné ; les onglets choisis, leur fiche — leurs onglets, la place de leur barre, la variable de l'onglet
 montré — et la section « Conteneurs » de la palette (un panneau, des onglets, après la 0.62).
-docs/vue-menus.png : l'onglet « Vue web » de DemoVueMenus : dans la fenêtre du canevas, la barre de menus du haut, choisie,
+docs/vue-menus.png : l'onglet « IHM » de DemoVueMenus : dans la fenêtre du canevas, la barre de menus du haut, choisie,
 son menu « Compteur » déroulé, et la barre de gauche, debout ; la fiche de la barre — l'entrée qu'on règle, son titre, son nom,
 le bord, la variable de l'article choisi — et, dans la palette, « Barre de menus » sous « Décor » (une barre de menus, après la
 0.62).
-docs/vue-fenetres.png : l'onglet « Vue web » de DemoVueFenetres : sur la planche, la fenêtre du programme et, à côté et dessous, les
+docs/vue-fenetres.png : l'onglet « IHM » de DemoVueFenetres : sur la planche, la fenêtre du programme et, à côté et dessous, les
 cinq autres, chacune sous son onglet et avec ce qu'on lit dessous ; « Réglages » choisie, sa fiche — dont elle dépend, comment
 elle s'ouvre — et, dans la palette, « Écrans et fenêtres » (plusieurs fenêtres, après la 0.62).
 docs/fenetres.png : la fenêtre du programme du même exemple pendant qu'il tourne : « Réglages » ouverte dans elle, « Seuil d'alarme »
@@ -102,7 +102,7 @@ popup », son titre, son texte, ses cases, sa nature, ce qu'il faut cocher pour 
 docs/tableur.png : la fenêtre du programme DemoVueTableur pendant qu'il tourne : le catalogue, un arbre, l'article qu'on vient
 d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quantité en cours de saisie ; le total (un tableur, un
 arbre, après la 0.62).
-docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
+docs/vue-tableur.png : l'onglet « IHM » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
 cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
 docs/cases.png : la fenêtre du programme DemoCases : une mesure du relevé tapée, dont la ligne seule est contrôlée une seconde fois ;
 une pièce de l'arbre ouverte, dont les cotes viennent d'être lues (une case, une branche, après la 0.62).
@@ -124,7 +124,7 @@ bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le
 docs/tableau-de-bord-bureau.png : le même tableau de bord, au même instant, dans une fenêtre de bureau : une copie de
 l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (les cadrans dans la
 fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
-docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran et
+docs/elements.png : l'onglet « IHM » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran et
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/indicateurs.png : la fenêtre du programme d'un projet écrit pour la capture, « Poste de contrôle », pendant qu'il tourne :
 deux afficheurs 7 segments, une tension et un compte ; une horloge à aiguilles et l'heure en chiffres, à dix heures huit d'où
@@ -1386,7 +1386,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         out = os.path.join(ROOT, "docs", "vue-bureau.png")
         png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
         print("capture écrite :", out)
-    # La vue dessinée (deuxième étape de la vue web, après la 0.62) : l'onglet « Vue web » de DemoVueDessinee — la palette, la
+    # La vue dessinée (deuxième étape de la vue web, après la 0.62) : l'onglet « IHM » de DemoVueDessinee — la palette, la
     # fenêtre du programme sur le canevas, et la fiche de la glissière « consigne », choisie. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
     editeur.goto(srv.url + "/")
@@ -1401,7 +1401,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-dessinee.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Les variables globales sur une IHM (après la 0.62) : l'onglet « Vue web » de DemoGlobalesIHM, dont le VI principal n'a pas
+    # Les variables globales sur une IHM (après la 0.62) : l'onglet « IHM » de DemoGlobalesIHM, dont le VI principal n'a pas
     # une variable — la section « Variables globales » de la palette, la fenêtre du programme sur le canevas, et la fiche de la
     # glissière « consigne », liée à une globale et posée en commande. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
@@ -1453,7 +1453,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-theme.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Les écrans d'une vue (après la 0.62) : l'onglet « Vue web » de DemoVueEcrans — au-dessus de la fenêtre du canevas, les
+    # Les écrans d'une vue (après la 0.62) : l'onglet « IHM » de DemoVueEcrans — au-dessus de la fenêtre du canevas, les
     # onglets de ses trois écrans ; l'écran « Mesures » dessiné, avec ce qui est sur tous : le titre, la barre d'écrans, les
     # boutons « Précédent » et « Suivant », le bouton « Arrêter ». La palette est descendue à sa section « Écrans » ; la fiche
     # de la vue montre la sienne, et la variable de l'écran montré, sans qu'on la descende. Deux pixels par point.
@@ -1471,7 +1471,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-ecrans.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Un panneau, des onglets (après la 0.62) : l'onglet « Vue web » de DemoVueOnglets — dans la fenêtre du canevas, le panneau
+    # Un panneau, des onglets (après la 0.62) : l'onglet « IHM » de DemoVueOnglets — dans la fenêtre du canevas, le panneau
     # « Réglages » et les onglets, qui dessinent « Mesures ». Un clic sur cet onglet choisit les onglets : leur fiche dit leur
     # liste, la place de leur barre et la variable de l'onglet montré. La palette est descendue jusqu'au bout : ses sections
     # « Conteneurs » et « Écrans ». Deux pixels par point.
@@ -1490,7 +1490,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-onglets.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Une barre de menus (après la 0.62) : l'onglet « Vue web » de DemoVueMenus — en haut de la fenêtre du canevas, la barre
+    # Une barre de menus (après la 0.62) : l'onglet « IHM » de DemoVueMenus — en haut de la fenêtre du canevas, la barre
     # « menus » ; à gauche, debout, la barre « cote ». Un clic sur le titre « Compteur » choisit la barre et ce menu : le canevas
     # le déroule, et la fiche règle cette entrée. Sur le canevas, c'est la boîte de l'élément qui reçoit la souris : on clique
     # au milieu du titre, là où il est. La palette est amenée sur sa ligne « Barre de menus », sous « Décor ». Deux pixels
@@ -1511,7 +1511,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-menus.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Plusieurs fenêtres (après la 0.62) : l'onglet « Vue web » de DemoVueFenetres. La planche montre la fenêtre du programme et ses
+    # Plusieurs fenêtres (après la 0.62) : l'onglet « IHM » de DemoVueFenetres. La planche montre la fenêtre du programme et ses
     # cinq autres ; un clic sur l'onglet « Réglages » la choisit, et la fiche descend jusqu'à son comportement. La palette est
     # amenée sur « Écrans et fenêtres ». La fenêtre de la capture est plus haute : toutes y tiennent. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 1100), device_scale_factor=2).new_page()
@@ -1731,7 +1731,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
-    # Leur fiche : l'onglet « Vue web » de DemoVueTableur, le tarif choisi, sa colonne « Prix (€) » réglée — le canevas en cerne
+    # Leur fiche : l'onglet « IHM » de DemoVueTableur, le tarif choisi, sa colonne « Prix (€) » réglée — le canevas en cerne
     # le titre, la fiche dit son titre, sa largeur, ses décimales. La palette est amenée sur « Tableur » et « Arbre », parmi les
     # commandes. La fenêtre de la capture est plus large de deux cents pixels que les autres : celle de la vue, 960 × 540, y
     # tient entre la palette et la fiche. Deux pixels par point.
@@ -1917,7 +1917,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         out = os.path.join(ROOT, "docs", "tableau-de-bord-bureau.png")
         png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
         print("capture écrite :", out)
-    # Leur fiche : l'onglet « Vue web » de DemoTableauDeBord, le cadran « regime » choisi — la palette et ses formes, la vue
+    # Leur fiche : l'onglet « IHM » de DemoTableauDeBord, le cadran « regime » choisi — la palette et ses formes, la vue
     # sombre sur le canevas, et la fiche du cadran, de son ID aux réglages de son échelle : la couleur, la valeur en
     # chiffres, les graduations, les divisions, le repère, les zones de couleur. La fenêtre de la capture est plus large de
     # deux cents pixels que les autres : celle de la vue, 1000 × 520, y tient entre la palette et la fiche.

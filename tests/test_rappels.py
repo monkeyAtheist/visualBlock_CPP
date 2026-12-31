@@ -29,7 +29,7 @@ from test_variables import const, rd, var, wr
 from test_vue_web import lit, verifie, vue
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoRappels")
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 # Ce que les VI de rappel d'ici écrivent : des variables globales, que l'IHM montre.
 GLOBALES = [
     {"id": "g1", "name": "consigne", "type": "f64", "default": 1.5},

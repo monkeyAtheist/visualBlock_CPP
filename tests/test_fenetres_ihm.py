@@ -29,7 +29,7 @@ from test_rappels import execute
 from test_variables import const, rd, var, wr
 from test_vue_web import lit, verifie, vue, vue_json
 
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 MODELE = "ihm/principale/vue.ihm.json"
 EXEMPLE = os.path.join(ROOT, "examples", "DemoVueFenetres")
 

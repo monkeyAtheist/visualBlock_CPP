@@ -73,7 +73,7 @@ function editMenu() {
   // entrée y est grisée quand le geste n'aurait rien à faire — rien de choisi, rien à coller.
   const drawn = designerEdit();
   const off = (can) => (drawn ? !can : !on);
-  // Et les commandes de la barre de l'onglet « Vue web », qui n'ont de sens que sur lui : elles ne sont au menu que là.
+  // Et les commandes de la barre de l'onglet « IHM », qui n'ont de sens que sur lui : elles ne sont au menu que là.
   const arrange = !drawn ? [] : [
     '-',
     { key: 'm-view-front', label: 'Mettre devant', disabled: !drawn.some, action: () => drawn.front() },
@@ -116,7 +116,7 @@ function viewMenu() {
   return [
     { key: 'm-diagram', label: 'Diagramme', hint: 'Ctrl+E', checked: !!doc && !doc.face, disabled: !doc, action: () => showFace(doc, false) },
     { key: 'm-face', label: 'Face-avant', hint: 'Ctrl+E', checked: !!doc?.face, disabled: !doc, action: () => showFace(doc, true) },
-    ...(panes.length ? ['-', { head: 'Vue web' }, ...panes.map((p, k) => ({ key: 'm-view-pane-' + k, label: p.label, checked: p.checked, action: p.show }))] : []),
+    ...(panes.length ? ['-', { head: 'IHM' }, ...panes.map((p, k) => ({ key: 'm-view-pane-' + k, label: p.label, checked: p.checked, action: p.show }))] : []),
     '-',
     { key: 'm-fit', label: 'Afficher tout le diagramme', hint: 'F', disabled: !on, action: () => view.fit() },
     { key: 'm-zoom-100', label: 'Taille réelle (100 %)', disabled: !on, action: () => view.zoomStep(0) },
@@ -171,7 +171,7 @@ function runMenu() {
     '-',
     { key: 'm-run-vi', label: 'Exécuter ce VI seul', hint: 'Ctrl+R', disabled: !doc, action: () => runFace(doc) },
     // La vue web montrée, jouée sans compiler : son sous-onglet « Aperçu », qui repart si on y est déjà.
-    { key: 'm-preview', label: 'Aperçu de la vue web, sans compiler', disabled: !preview, action: () => preview() },
+    { key: 'm-preview', label: 'Aperçu de l\'IHM, sans compiler', disabled: !preview, action: () => preview() },
     '-',
     ...debugMenu(),
     '-',

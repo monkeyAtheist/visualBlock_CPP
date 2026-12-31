@@ -23,6 +23,8 @@ la vraie hauteur de chaque élément — est fait ce soir-là. Et plusieurs fen�
 LabWindows/CVI : faites ce soir-là aussi.
 Dans la nuit du 30 au 31 décembre, il a demandé des popups : des blocs qui informent, font cocher, choisir, écrire, et
 attendent la réponse. Elles sont faites cette nuit-là.
+Le 31 décembre au matin, il a demandé que la « vue web » s'appelle « IHM » : c'est son nom partout où l'on lit, « l'IHM du
+projet » dans une phrase (décisions 640 à 642). Ce document dit encore « vue web » : le code aussi la nomme « vue ».
 
 ## Où on en est
 
@@ -804,6 +806,22 @@ L'annonce, à 1 h 07 :
 Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne disait pas est choisi sans lui (décisions 580
 à 597).
 
+**31 décembre, 9 h 38 (temps universel)** — un nom :
+
+> Il faudrait également mettre à jour le nom de "Vue web" en IHM car celle-ci peut être du compiler ming maintenant et
+> donc non une vue web
+
+Répondu à 9 h 39 :
+
+> Compris : « Vue web » devient « IHM » dans tout Filaire, puisque la même IHM s'ouvre dans le navigateur ou se compile
+> en fenêtre de bureau.
+>
+> - L'onglet et la ligne sous le projet s'appelleront « IHM ».
+> - Dans « IHM du programme », les choix seront « Aucune », « Face avant du VI principal » et « IHM du projet ».
+> - Les menus, l'aide, les messages et le mode d'emploi suivront. Le mot « web » ne restera que là où l'on parle du
+>   navigateur.
+> - Vos projets s'ouvriront comme avant, rien ne change dans leurs fichiers.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -909,6 +927,7 @@ Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne dis
 - La suite des éléments d'une IHM, cinquième lot (31 décembre, son message de 0 h 14) : « un cadre "webviewer" si cela
   est possible », dans une vue web et sur la face-avant d'un VI ; dans la fenêtre de bureau, un bouton qui ouvre la page
   dans le navigateur. Y mettre Edge lui a été proposé, avec ce que cela coûte ; il n'en a rien dit.
+- « Vue web » s'appelle « IHM » (31 décembre, son message de 9 h 38), partout où l'on lit.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -2843,6 +2862,20 @@ web et sur la face-avant d'un VI ; une fenêtre de bureau en a ce que dit la dé
 495. **Ce qui n'y est pas**, et qu'il peut demander : une page qui parle au diagramme ; une barre d'adresse, « Précédent
      » ; la page elle-même dans une fenêtre de bureau. Un site qui refuse d'être montré dans une autre page n'y laisse
      que le signe d'erreur du navigateur : aucun réglage n'y peut rien.
+
+Le nom de l'IHM d'un projet, le 31 décembre au matin : « mettre à jour le nom de "Vue web" en IHM ». Sa raison est la
+bonne : la même IHM s'ouvre dans un navigateur, ou se compile en fenêtre de bureau. Ce qui lui a été répondu est cité plus
+haut.
+
+640. **« IHM » là où l'on choisit et où l'on ouvre** : l'onglet, la ligne sous le projet, « Dessiner l'IHM », « Ouvrir le
+     dossier de l'IHM », « Aperçu de l'IHM », le sujet d'aide. Dans « IHM du programme », le choix s'appelle « IHM du
+     projet », et c'est son nom dans les phrases : la face-avant d'un VI est aussi une IHM. Le dessin lui-même reste « la
+     vue ».
+641. **« Web » reste au navigateur** : le « Cadre web », et ce qui ne vaut que dans une fenêtre d'Edge ou de Chrome. Le
+     réglage « Fenêtre » — « Du navigateur » ou « De bureau » — n'a pas changé.
+642. **Rien ne change dans les fichiers** : `"kind": "web"` dans `project.json`, `ihm/<vue>/vue.ihm.json`, les noms des
+     exemples. L'ancien nom se tape encore dans les recherches — la palette des blocs, les options —, et les récits de
+     `docs/` gardent leurs mots. Un essai (`tests/test_vue_web.py`) refuse qu'un texte montré le reprenne.
 
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.

@@ -1,4 +1,4 @@
-"""« Reprendre la page à la main », à l'écran. Dans l'onglet « Vue web » d'une vue dessinée, la commande écrit une fois pour
+"""« Reprendre la page à la main », à l'écran. Dans l'onglet « IHM » d'une vue dessinée, la commande écrit une fois pour
 toutes le HTML de la vue dans son dossier : chaque élément du dessin y est, à sa place — un décor écrit tel quel, un
 élément lié en boîte qui dit ce qu'elle montre (data-filaire) —, et la vue devient une vue écrite à la main, qui garde les
 éléments de l'outil. Ce que la commande annonce avant d'écrire, ce qu'elle écrit, ce qu'elle change au modèle, ce que
@@ -366,7 +366,7 @@ def test_une_page_a_la_main_pose_des_elements(atelier):  # noqa: F811
 
 
 def test_l_aide_dit_comment_reprendre_la_page(atelier):  # noqa: F811
-    """Le sujet « Vue web » de l'aide dit ce que fait « Reprendre la page à la main » — la page écrite une fois pour toutes,
+    """Le sujet « Dessiner l'IHM » de l'aide dit ce que fait « Reprendre la page à la main » — la page écrite une fois pour toutes,
     le dessin gardé —, et comment une page écrite à la main pose un élément de Filaire : la boîte, son attribut
     data-filaire, le module qu'elle charge."""
     srv, page, _ = atelier

@@ -1,6 +1,6 @@
 // previewbridge.js — le pont de l'aperçu : ce que la page d'une vue demande à son programme va à l'éditeur, qui le simule.
 //
-// Le sous-onglet « Aperçu » de l'onglet « Vue web » montre la page d'une vue sans compiler son programme. L'outil sert
+// Le sous-onglet « Aperçu » de l'onglet « IHM » montre la page d'une vue sans compiler son programme. L'outil sert
 // alors à cette page ce que le programme lui servirait (src/server.cpp, « L'aperçu d'une vue web »), et place ce texte en
 // tête de filaire.js. Ni la page ni filaire.js ne changent : ils demandent toujours /hello, /state, /set, /answer et
 // /bye — et, pour les fichiers du disque, /files, /places et /browse, pour un cadre web, /frame — à l'adresse d'où vient la page. Ici, ces demandes

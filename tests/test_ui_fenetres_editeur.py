@@ -1,4 +1,4 @@
-"""Plusieurs fenêtres dans une IHM, dans l'éditeur (après la 0.62). L'onglet « Vue web » : une planche les montre toutes, sous
+"""Plusieurs fenêtres dans une IHM, dans l'éditeur (après la 0.62). L'onglet « IHM » : une planche les montre toutes, sous
 celle du programme, et défile vers le bas ; au-dessus d'elle, un onglet par fenêtre, qui y mène. On en ajoute d'un clic, on en
 lâche une sur une autre, dont elle dépend alors ; un élément y entre quand on l'y lâche, et une fenêtre se déplace, se
 redimensionne, se copie et se supprime avec ce qu'elle contient. Sa fiche dit dont elle dépend, comment elle s'ouvre, ce que
@@ -73,7 +73,7 @@ def passe_a(page, nom, ou=".vd"):
     if ou == ".vd" and nom:
         expect(fiche(page, "vi-id")).to_have_value(nom)
     elif ou == ".vd":
-        expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+        expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
 
 
 def lus(page, *noms):
@@ -171,7 +171,7 @@ def test_la_planche_montre_toutes_les_fenetres(atelier):  # noqa: F811
     boite = box_of(pose(page, "journal"))
     assert vue_["y"] <= boite["y"] and boite["y"] + boite["height"] <= vue_["y"] + vue_["height"] and defilement(page)[0] > 0
     passe_a(page, "")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert defilement(page)[0] == 0 and canevas(page)["choisis"] == []
     assert fiche_lue(page, "vw-popups", "vw-popup-count") == ["Autres fenêtres", "2 fenêtres en plus de celle-ci"]
     # Choisir un élément passe à sa fenêtre.
@@ -257,7 +257,7 @@ def test_ajouter_une_fenetre(atelier):  # noqa: F811
     assert lu["format"] == 12 and lu["items"][:2] == VUE["items"][:2]
     assert lu["items"][2:4] == [{"id": "fenetre1", "kind": "popup", "x": 0, "y": 350, "text": "Fenêtre 1"}, {"id": "fenetre2", "kind": "popup", "x": 0, "y": 670, "text": "Fenêtre 2"}]
     assert verifie_le_projet(srv) == [
-        ["warning", f"La vue web « principale » : rien n'ouvre la fenêtre « {e['id']} ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
+        ["warning", f"L'IHM « principale » : rien n'ouvre la fenêtre « {e['id']} ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
                     "(nœud « Méthode », « Ouvrir la fenêtre »)."] for e in lu["items"][2:]]
 
 
@@ -620,7 +620,7 @@ def test_ce_qui_ouvre_et_ce_qui_ferme(atelier):  # noqa: F811
     expect(fiche(page, "vi-menu-id")).to_have_value("reg")
     assert choix_de(page, "vi-menu-to")[-1] == "Ouvrir « reglages » (absente)"
     enregistre(page)
-    vue_ = "La vue web « principale »"
+    vue_ = "L'IHM « principale »"
     assert verifie_le_projet(srv) == [
         ["warning", f"{vue_} : le bouton d'écran « aller1 » ouvre « fenetre1 », une fenêtre que la vue n'a pas : il ne fait rien."],
         ["warning", f"{vue_} : l'article « reg » de la barre de menus « menus1 » ouvre « reglages », une fenêtre que la vue n'a pas : il est grisé, et ne se choisit pas."]]
@@ -658,7 +658,7 @@ def test_defiler_vers_le_bas(atelier):  # noqa: F811
     assert defilement(page)[0] == ici
     page.locator(".tab", has_text="Main").first.click()
     expect(page.locator(".vd")).to_be_hidden()
-    page.locator(".tab", has_text="Vue web").click()
+    page.locator(".tab", has_text="IHM").click()
     expect(page.locator(".vd-stage")).to_be_visible()
     assert defilement(page)[0] == ici
     # Tiré jusqu'au bord du haut : la planche défile vers le haut tant qu'on l'y tient, et il la suit.
@@ -1187,7 +1187,7 @@ def test_les_fenetres_d_un_vi_qui_n_est_pas_l_ihm(app):  # noqa: F811
 
 
 def test_l_exemple_dans_l_editeur(app):  # noqa: F811
-    """DemoVueFenetres, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre la planche, où ses six fenêtres sont
+    """DemoVueFenetres, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre la planche, où ses six fenêtres sont
     toutes, chacune avec son onglet et ce qu'on lit dessous ; rien n'y dépasse de rien. Regarder ne marque rien comme modifié, et le
     projet se vérifie sans une remarque. Son diagramme (F5 le joue) nomme « Alarme » et « Journal » sur ses nœuds."""
     srv, page = app
