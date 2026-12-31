@@ -674,7 +674,9 @@ def test_defiler_vers_le_bas(atelier):  # noqa: F811
     # Et vers le bas. Il faut s'y tenir un quart de seconde : un geste qui ne fait que passer au bord ne fait rien défiler.
     page.keyboard.press("Control+z")
     defile_a(page, 0)
-    page.evaluate("""() => { const s = document.querySelector('.vd-scroll'), bas = s.getBoundingClientRect().top + s.clientHeight, t = window.auBord = { la: 0, defile: 0 };
+    # Deux images : ce défilement-là est dit, et l'on n'écoute que le suivant.
+    page.evaluate("""async () => { await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+        const s = document.querySelector('.vd-scroll'), bas = s.getBoundingClientRect().top + s.clientHeight, t = window.auBord = { la: 0, defile: 0 };
         window.addEventListener('pointermove', (e) => { if (e.clientY > bas - 28) t.la ||= performance.now(); }, true);
         s.addEventListener('scroll', () => { t.defile ||= performance.now(); }); }""")
     x, y = coin(page, "gain", 6, 6)

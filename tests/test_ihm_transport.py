@@ -644,6 +644,7 @@ def verifie_dialogues(lance):
     i = lance("--dialogues", "--tours=5", env=VITE)
     d = i.boite()
     assert d == {"id": 1, "kind": "message", "title": "Banc", "text": "Bonjour.\nLe banc commence.", "buttons": ["OK"], "value": "", "check": "", "cancel": False}
+    i.attend(lambda p: p.sorties)                                                   # ce qu'il écrit, c'est un autre fil qui le lit
     assert i.sorties == ["banc : départ"] and i.valeurs["dit"] == "" and i.valeurs["tours"] == 0    # le diagramme attend
     # Elle reste là tant qu'on n'y a pas répondu, pour une page qui arrive ou se recharge.
     assert i.etat(0)["dialog"] == d and i.etat(0, page="p2")["dialog"] == d
