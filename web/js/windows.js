@@ -487,12 +487,17 @@ function newBook(o) {
     where = '';
     o.dialog(dialog);
   }
+  // Rend celles que cela change : elle, et celles qui dépendent d'elle, qui se ferment avec elle.
   function put(id, on) {
-    if (on === open.has(id)) return false;
-    if (on) open.add(id);
-    // Celles qui dépendent d'elle se ferment avec elle.
-    else for (const k of [...open]) for (let up = k; up; up = above(up)) if (up === id) open.delete(k);
-    return true;
+    if (on === open.has(id)) return [];
+    if (on) {
+      open.add(id);
+      return [id];
+    }
+    const under = (k) => k === id || (k !== '' && under(above(k)));
+    const gone = [...open].filter(under);
+    for (const k of gone) open.delete(k);
+    return gone;
   }
   function bring(id) {
     if (!id || !seen(id)) return;
@@ -518,13 +523,19 @@ function newBook(o) {
     settle();
     if (on) bring(id);
     if (on && !pageOf(id)) lead('');   // on l'ouvre d'une autre fenêtre : la principale, où elle est, passe devant
-    if (!changed) return;
-    const mine = { version: Infinity, late: null };
-    asked.set(id, mine);
+    if (!changed.length) return;
+    // Le programme ferme lui aussi celles qui dépendent d'elle : ce qu'il en disait avant ne les rouvre pas.
+    const waits = changed.map((k) => [k, { version: Infinity, late: null }]);
+    for (const [k, mine] of waits) asked.set(k, mine);
     o.send({ id: `#${id}.shown`, value: on }).then((res) => {
-      if (asked.get(id) !== mine) return;
-      mine.version = res && res.ok && Number.isFinite(res.version) ? res.version : 0;
-      if (mine.late && mine.late.version >= mine.version && put(id, mine.late.on)) settle();
+      const version = res && res.ok && Number.isFinite(res.version) ? res.version : 0;
+      let news = false;
+      for (const [k, mine] of waits) {
+        if (asked.get(k) !== mine) continue;
+        mine.version = version;
+        if (mine.late && mine.late.version >= version && put(k, mine.late.on).length) news = true;
+      }
+      if (news) settle();
     }).catch(() => { /* le programme n'est plus là */ });
     if (shut) o.shut(id);
   }

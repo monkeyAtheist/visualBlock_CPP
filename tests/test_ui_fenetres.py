@@ -1163,6 +1163,32 @@ def web(programmes, fenetre):
     return b
 
 
+def test_ce_qu_on_en_disait_avant_ne_rouvre_rien(web):
+    """Une fenêtre fermée et rouverte d'un trait : celle qui dépendait d'elle s'est fermée avec elle. Ce que le programme en disait
+    juste avant, et que la page ne reçoit qu'après, ne la rouvre pas."""
+    page, etats = web.page, []
+    bouton = lambda nom: page.locator(f'.face-item[data-key="{nom}"] button')        # noqa: E731
+    vues = lambda: [web.fen(nom).is_visible() for nom in ("Reglages", "Detail")]     # noqa: E731
+    bouton("Ouvre").click()
+    expect(web.fen("Reglages")).to_be_visible()
+    web.ouvertes("Journal", "Reglages")
+    page.route(re.compile(r"/state\?"), etats.append)
+    web.i.regle("nom", "un tour")                                         # la demande en cours finit, la suivante est retenue ici
+    web.attend(lambda _: etats)
+    bouton("Creuse").click()
+    expect(web.fen("Detail")).to_be_visible()
+    web.ouvertes("Detail", "Journal", "Reglages")
+    demande = etats.pop()
+    reponse = demande.fetch()
+    assert reponse.json()["values"]["#Detail.shown"] is True
+    web.croix("Reglages").evaluate("(croix) => { croix.click(); document.querySelector('[data-key=\"Ouvre\"] button').click(); }")
+    assert vues() == [True, False]
+    web.ouvertes("Journal", "Reglages")
+    demande.fulfill(response=reponse)
+    web.attend(lambda _: etats)                                           # elle l'a lu, et demande la suite
+    assert vues() == [True, False]
+
+
 def test_un_bouton_un_article_ouvrent_et_ferment(web):
     """Dans une vue, un bouton d'écran et un article de menu ouvrent une fenêtre, ou ferment celle où ils sont ; dans la fenêtre du
     programme, elle-même. Une fenêtre déjà ouverte passe devant. Fermée par eux, le diagramme l'apprend, comme par sa croix. Le bouton
