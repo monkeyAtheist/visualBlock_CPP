@@ -838,7 +838,7 @@ PARTOUT = ["Gauche", "Haut", "Largeur", "Hauteur", "Rang de tabulation", "Grisé
 LUS_SEULEMENT = ("Rang de tabulation", "Dans", "Onglet")
 RECU = "Élément reçu sur un fil"        # ce qu'un nœud peut viser partout : tests/test_ui_element_recu.py
 CADRAN_OFFRE = ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Valeur en chiffres", "Graduations", "Divisions",
-                "Repère", "Gras", "Italique", "Police", "Couleur des lettres"] + PARTOUT
+                "Repère", "Design", "Gras", "Italique", "Police", "Couleur des lettres"] + PARTOUT
 BOITE = ["Couleur du fond", "Couleur de la bordure", "Épaisseur de la bordure", "Arrondi"]
 TEXTE_OFFRE = ["Texte", "Couleur", "Taille des lettres", "Gras", "Italique", "Police"] + BOITE + ["Alignement"] + PARTOUT
 
@@ -1130,7 +1130,7 @@ def test_une_vue_web_une_globale_et_ce_que_rien_ne_montre(app):  # noqa: F811
     assert choix(page, "ihmprop-target") == ["consigne", "jauge", "marche (pas sur l'IHM)", "stop"]
     # Un cadran sur la face-avant, une barre dans la vue : « Base » vient du cadran, « Sens » et « Remplissage » de la barre.
     assert choix(page, "ihmprop-0") == ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Sens", "Valeur en chiffres",
-                                         "Graduations", "Divisions", "Remplissage", "Repère", "Taille des lettres", "Gras", "Italique", "Police", "Couleur des lettres"] + BOITE + PARTOUT
+                                         "Graduations", "Divisions", "Remplissage", "Repère", "Design", "Taille des lettres", "Gras", "Italique", "Police", "Couleur des lettres"] + BOITE + PARTOUT
     # Un élément de la vue, par son ID : le premier d'abord, et son premier réglage.
     inspector(page, "ihmprop-sort").select_option("element")
     expect(titre(page)).to_have_text("titre")
@@ -1658,7 +1658,7 @@ def test_la_poignee_et_le_compteur(app):  # noqa: F811
     expect(inspector(page, "inputs")).to_have_text("3")
     compteur = inspector(page, "inputs").locator("xpath=ancestor::*[contains(@class, 'insp-field')]")
     expect(compteur.locator(".insp-label")).to_have_text("Nombre de réglages")
-    expect(compteur.locator(".insp-label")).to_have_attribute("title", "De 1 à 49. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 26 lus, 23 écrits
+    expect(compteur.locator(".insp-label")).to_have_attribute("title", "De 1 à 51. Sur le diagramme : la poignée sous le bloc, ou son menu.")     # 27 lus, 24 écrits
     assert inspector(page, "inputs-less").get_attribute("title") == "Retirer le dernier réglage" and inspector(page, "inputs-more").get_attribute("title") == "Ajouter un réglage"
     inspector(page, "inputs-less").click()
     expect(page.locator('.pin[data-node="P"]')).to_have_count(2)

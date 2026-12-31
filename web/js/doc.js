@@ -32,6 +32,8 @@ import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
 import { DIRECTIVES } from './macrolist.js';
 import { holdersOf, parentsOf, dockOf, MENU_LINES } from './sheet.js';
+import { onPanel } from './elements.js';
+import { NEW_DESIGN } from './scale.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
@@ -602,6 +604,7 @@ export class Doc {
     this.view = { x: 0, y: 0, k: 1, fitted: false };
     this.sel = { nodes: new Set(), wires: new Set() };
     this.cache = null;
+    this.faceWas = null;   // ce qu'était la face-avant au début du geste en cours (begin)
   }
 
   toJson() {
@@ -657,6 +660,7 @@ export class Doc {
   // Toute modification passe par begin() ... commit() (ou change()) : c'est ce qui alimente l'annulation.
   begin() {
     this.fresh = null;
+    this.faceWas = this.faceState();
     this.undoStack.push(this.snapshot());
     if (this.undoStack.length > 200) this.undoStack.shift();
     this.redoStack.length = 0;
@@ -664,6 +668,8 @@ export class Doc {
 
   commit() {
     this.prune();
+    if (this.faceWas) this.settleDesigns(this.faceWas);   // annuler, rétablir rendent ce qui était écrit
+    this.faceWas = null;
     this.cleanSelection();
     this.dirty = true;
     this.version++;
@@ -1191,7 +1197,7 @@ export class Doc {
     for (const it of shows) setMore(it, it.more.map((id) => (id === from ? to : id)));
     const { key, item, always } = this.onFace(to);
     const control = (tellers.length > 0 || stops) && this.onFace(from).control && !this.resolve(to)?.const;
-    if (!item && !always && (tellers.length || shows.length || control)) this.setPanelItem(key, { role: control ? 'control' : null, hidden: true });
+    if (!item && !always && (tellers.length || shows.length || control)) this.setPanelItem(key, { role: control ? 'control' : null, hidden: true, design: NEW_DESIGN });
     if (!stops) return false;
     if (this.onFace(to).control) this.ihm.stop = to;
     else delete this.ihm.stop;
@@ -1481,6 +1487,36 @@ export class Doc {
       else item[k] = v;
     }
     return item;
+  }
+
+  // --- Les familles de design (« design », scale.js) ---
+  //
+  // Un élément neuf a celle des éléments neufs ; un élément d'avant garde le sien, au trait, et n'en dit rien. Une entrée, une
+  // sortie se montre d'elle-même, sans rien d'écrit : sur une face-avant où l'on n'a rien posé ni réglé (bareFace), toutes ont
+  // la famille des neufs. Ce qu'un geste y écrit ne redessine pas les autres : chacune garde la famille qu'elle montrait, et
+  // celle qui arrive a celle des neufs. Une face-avant qui ne dirait plus que cela n'en garde rien : elle est comme neuve.
+  get bareFace() {
+    return !this.panel.length && !this.ihm;
+  }
+
+  // Les entrées et les sorties que la face-avant montre, ou montrera : le type de certaines n'est pas encore connu.
+  faceState() {
+    return { bare: this.bareFace, shown: new Set(this.variables.filter((v) => v.scope !== 'local' && (onPanel(v.type) || !isConcrete(v.type))).map((v) => v.id)) };
+  }
+
+  settleDesigns(was) {
+    const { bare, shown } = this.faceState();
+    const settle = (ids, design) => {
+      for (const id of ids) if (!this.panelItem('v:' + id)?.design) this.setPanelItem('v:' + id, { design });
+    };
+    if (bare !== was.bare) settle([...shown].filter((id) => was.shown.has(id)), was.bare ? NEW_DESIGN : 'ink');
+    if (this.bareFace) return;
+    settle([...shown].filter((id) => !was.shown.has(id) && !this.panelItem('v:' + id)), NEW_DESIGN);
+    const plain = (id) => {
+      const item = this.panelItem('v:' + id);
+      return item?.design === NEW_DESIGN && Object.keys(item).length === 2;
+    };
+    if (!this.ihm && this.panel.length === shown.size && [...shown].every(plain)) this.panel = [];
   }
 
   // Met des éléments au bout de la face-avant, ou à son début, dans l'ordre où ils y étaient : le dernier décor se dessine devant.

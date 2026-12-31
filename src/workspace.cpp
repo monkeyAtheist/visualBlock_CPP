@@ -929,6 +929,19 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
             return false;
         }
         if (vi.ihmOn() != on) {
+            // Où rien n'était posé ni réglé, l'éditeur montrait ses entrées et ses sorties dans la famille de design des éléments
+            // neufs, « Moderne » : elles la gardent (web/js/doc.js, settleDesigns).
+            if (!vi.hasPanel() && !vi.hasIhm()) {
+                for (const Variable& v : vi.variables) {
+                    if (v.scope == "local") continue;
+                    PanelItem item;
+                    item.var = v.id;
+                    item.data = Json::object();
+                    item.data.set("var", v.id);
+                    item.data.set("design", "soft");
+                    vi.panel.push_back(std::move(item));
+                }
+            }
             if (!vi.hasIhm()) vi.ihm = Json::object();
             vi.ihm.set("on", on);
             // Relu avant d'être écrit : une IHM qui ne disait rien de sa zone prend celle d'office, et le fichier est celui

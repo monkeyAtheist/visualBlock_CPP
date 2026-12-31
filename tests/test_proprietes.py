@@ -63,7 +63,7 @@ def banc(cible=None, lues=("max", "unit", "digits", "hideLabel"), ecrites=("max"
     (« texte ») et les décimales (« chiffres ») de sa cible ; puis un autre nœud, à sa droite, en lit des réglages, que
     quatre indicateurs montrent. La cible, à défaut : la sortie « jauge », un cadran de la face-avant."""
     cible = JAUGE if cible is None else cible
-    sources = {"max": "maxi", "label": "texte", "digits": "chiffres", "text": "texte", "color": "texte", "unit": "texte", "w": "chiffres", "x": "chiffres",
+    sources = {"max": "maxi", "label": "texte", "digits": "chiffres", "text": "texte", "color": "texte", "design": "texte", "unit": "texte", "w": "chiffres", "x": "chiffres",
                "step": "maxi", "history": "chiffres"}
     lus = [rd("r" + k, sources[k], 20, 20 + 60 * n) for n, k in enumerate(ecrites)]
     ecrit = struct("C", "case", 40, 60, 320, 260, frames=[
@@ -71,7 +71,7 @@ def banc(cible=None, lues=("max", "unit", "digits", "hideLabel"), ecrites=("max"
         ([], []),
     ])
     sorties = {"max": "lu_max", "unit": "lu_unite", "digits": "lu_chiffres", "hideLabel": "lu_cache", "text": "lu_unite", "size": "lu_chiffres", "bold": "lu_cache",
-               "x": "lu_place", "w": "lu_place", "color": "lu_unite", "dir": "lu_unite", "mark": "lu_max", "label": "lu_unite", "readout": "lu_cache",
+               "x": "lu_place", "w": "lu_place", "color": "lu_unite", "design": "lu_unite", "dir": "lu_unite", "mark": "lu_max", "label": "lu_unite", "readout": "lu_cache",
                "history": "lu_chiffres", "tab": "lu_chiffres"}
     lit = prop("PL", 420, 60, lues, cible)
     dedans = [rd("re", "ecrire", 10, 10), ecrit, lit] + [wr("w" + k, sorties[k], 620, 60 + 60 * n) for n, k in enumerate(lues)]

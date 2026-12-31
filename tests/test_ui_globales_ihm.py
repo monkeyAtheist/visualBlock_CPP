@@ -165,8 +165,9 @@ def test_poser_une_globale_sur_la_face_avant(app):
     save(page)
     vi = saved_vi(srv, "Banc", "Main")
     assert vi["format"] == 45
-    assert vi["panel"]["items"] == [{"global": "g1", "x": 420, "y": 100, "role": "control"}, {"global": "g2", "x": 420, "y": 180}, {"global": "g4", "x": 420, "y": 260},
-                                    {"global": "g3", "x": 420, "y": 340, "role": "control", "style": "switch"}]
+    assert vi["panel"]["items"] == [{"design": "soft", **e} for e in (
+        {"global": "g1", "x": 420, "y": 100, "role": "control"}, {"global": "g2", "x": 420, "y": 180}, {"global": "g4", "x": 420, "y": 260},
+        {"global": "g3", "x": 420, "y": 340, "role": "control", "style": "switch"})]
     code, out = cli("check", os.path.join(srv.workspace, "Banc"))
     assert code == 0 and "avertissement" not in out, out
 

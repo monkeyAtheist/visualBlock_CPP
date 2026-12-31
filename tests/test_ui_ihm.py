@@ -25,7 +25,7 @@ from test_face_avant import boucle, projet
 from test_ihm import IHM, ZONE, avec_ihm, demandes, dialogues, erreur
 from test_ihm_transport import Ihm
 from test_ui import activate, app, box_of, browser, open_vi  # noqa: F401
-from test_ui_face_avant import choisit, execute, face, item, lu, modifier, utiliser
+from test_ui_face_avant import choisit, execute, face, item, lu, modifier, sans_famille, utiliser
 from test_ui_graphes import cadre, graphe, rampes, vue
 from test_ui_structures import save
 from test_ui_variables import inspector
@@ -301,7 +301,7 @@ def test_une_variable_qui_en_rejoint_une_autre(app):
 
     # Une courbe de plus : elle devient celle de l'autre, même si la feuille ne montre pas cette autre.
     lus, _ = joint("w2", "couple", "frein")
-    assert lus["vitesse"]["more"] == ["effort", "frein"] and lus["frein"] == {"var": "frein", "hidden": True} and "couple" not in lus
+    assert lus["vitesse"]["more"] == ["effort", "frein"] and lus["frein"] == {"var": "frein", "hidden": True, "design": "soft"} and "couple" not in lus
     face(page)
     modifier(page)
     choisit(page, "vitesse")
@@ -316,11 +316,11 @@ def test_une_variable_qui_en_rejoint_une_autre(app):
     annule("w2", "couple")
     # Les branches d'un arbre.
     lus, _ = joint("w6", "chemins", "liste")
-    assert lus["choix"]["more"] == ["liste"] and lus["liste"] == {"var": "liste", "hidden": True} and "chemins" not in lus
+    assert lus["choix"]["more"] == ["liste"] and lus["liste"] == {"var": "liste", "hidden": True, "design": "soft"} and "chemins" not in lus
     annule("w6", "chemins")
     # La commande d'arrêt : une commande la reprend, un indicateur ne le peut pas.
     lus, reste = joint("r8", "arrêter", "fin")
-    assert reste == {**ihm, "stop": "fin"} and lus["fin"] == {"var": "fin", "role": "control", "hidden": True}
+    assert reste == {**ihm, "stop": "fin"} and lus["fin"] == {"var": "fin", "role": "control", "hidden": True, "design": "soft"}
     face(page)
     page.locator(".face-sheet").click(position={"x": 700, "y": 500})
     assert fiche(page, "stop").evaluate("(e) => e.selectedOptions[0].textContent") == "« fin » à vrai"
@@ -370,7 +370,7 @@ def test_nommer_la_variable_qu_on_vient_de_creer(app):
     expect(item(page, "v4")).to_have_class(re.compile(r"\bselected\b"))
     nomme("n4", "graphe déroulant", "couple")
     noms, elements = lu_()
-    assert noms == {"vitesse": "v3", "couple": "v1"} and elements == [{"var": "v1", "style": "chart", "x": 300, "y": 200}]
+    assert noms == {"vitesse": "v3", "couple": "v1"} and sans_famille(elements) == [{"var": "v1", "style": "chart", "x": 300, "y": 200}]
     face(page)
     expect(item(page, "v1")).to_have_class(re.compile(r"\bselected\b"))                     # le graphe est resté choisi
     page.locator(".face-sheet").click(button="right", position={"x": 20, "y": 120})
@@ -379,11 +379,13 @@ def test_nommer_la_variable_qu_on_vient_de_creer(app):
     expect(page.locator('#inspector [data-key="fa-menu-new"]')).to_have_count(0)
     nomme("n5", "article", "ordre")
     noms, elements = lu_()
+    elements = sans_famille(elements)
     assert noms == {"vitesse": "v3", "couple": "v1", "ordre": "v2"} and elements[1]["menuVar"] == "v2" and elements[2] == {"var": "v2", "role": "control", "hidden": True}, elements
     page.locator("#btn-undo").click()
     expect(page.locator('.node.k-var[data-id="n5"] .nt-var')).to_have_text("article")
     save(page)
     noms, elements = lu_()
+    elements = sans_famille(elements)
     assert noms["article"] == elements[1]["menuVar"] == elements[2]["var"] not in ("v1", "v2", "v3"), elements
 
 

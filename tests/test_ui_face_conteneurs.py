@@ -254,8 +254,8 @@ def test_ajouter_un_panneau_et_des_onglets(app):
     # Derrière ce qui est là : le dernier venu est le premier de la liste.
     forme, lus = elements(page, srv)
     assert forme == 48 and list(lus)[:2] == ["d2", "d1"]
-    assert lus["d1"] == {"id": "d1", "kind": "panel", "name": "Panneau1", "x": 520, "y": 60, "w": 240, "h": 160}
-    assert lus["d2"] == {"id": "d2", "kind": "tabs", "name": "vues", "x": 520, "y": 260, "w": 320, "h": 200,
+    assert lus["d1"] == {"id": "d1", "kind": "panel", "name": "Panneau1", "x": 520, "y": 60, "w": 240, "h": 160, "design": "soft"}
+    assert lus["d2"] == {"id": "d2", "kind": "tabs", "name": "vues", "x": 520, "y": 260, "w": 320, "h": 200, "design": "soft",
                          "pages": [{"id": "onglet1", "title": "Onglet 1"}, {"id": "onglet2", "title": "Onglet 2"}]}
     for _ in range(5):
         page.keyboard.press("Control+z")

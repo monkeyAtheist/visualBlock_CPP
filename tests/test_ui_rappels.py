@@ -335,7 +335,7 @@ def test_la_variable_d_une_barre_y_tient_aussi(app):  # noqa: F811
     expect(page.locator(".toast.info")).to_have_text("Une variable « autre » existait déjà : « choix » l'a rejointe (Ctrl+Z pour annuler).")
     save(page)
     panneau = lambda: saved_vi(srv, "Banc", "Main")["panel"]["items"]                                      # noqa: E731
-    assert panneau() == [{**MENU, "y": 40, "menuVar": "autre"}, {"var": "autre", "role": "control", "hidden": True}], panneau()
+    assert panneau() == [{**MENU, "y": 40, "menuVar": "autre"}, {"var": "autre", "role": "control", "hidden": True, "design": "soft"}], panneau()
     page.locator("#btn-undo").click()
     expect(page.locator('.node.k-var[data-id="rchoix"] .nt-var')).to_have_text("choix")
     # Sa lecture retirée du diagramme, « choix » reste, pour le VI de rappel de la barre.

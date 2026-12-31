@@ -49,7 +49,7 @@ import { helpButton } from './help.js';
 import { GRID, rectOf, extentOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { WHENS, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor, actionHelp } from './elements.js';
 import {
-  globalRemark, tabTools, placeFields, extraFields, formHas, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones,
+  globalRemark, tabTools, placeFields, extraFields, formHas, bornWith, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones,
 } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
@@ -377,7 +377,7 @@ function addItem(page, spec, at = null, into = null) {
       const fresh = roleChosen(v) && !m.items.some((x) => !isDecor(x.kind) && variableOf([v], x.var)) && !(m.vars || []).some((x) => variableOf([v], x.var));
       const control = fresh && spec.role ? spec.role === 'control' : v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
-      item = { id: freeName(m, kind, control), kind, var: v.id };
+      item = { id: freeName(m, kind, control), kind, var: v.id, ...bornWith(kind) };
       if (roleChosen(v) && control) item.role = 'control';
       probe = { type: v.type, control, style: kind, props: item };
     } else {
@@ -1067,7 +1067,7 @@ function addPopup(page, at = null, over = null) {
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const id = freeName(m, 'popup');
-    item = { id, kind: 'popup', text: `Fenêtre ${id.slice(NAMES.popup.length)}` };
+    item = { id, kind: 'popup', text: `Fenêtre ${id.slice(NAMES.popup.length)}`, ...bornWith('popup') };
     placePopup(item, { drop: at && ((size) => dropSpot(at, size)), over, taken: boardRects(page), room: boardRoom(page) });
     m.items.push(item);
     page.goto = id;
@@ -1256,7 +1256,7 @@ function addAll(page) {
       if (v.scope === 'local' || isGlobal(v) || seen.has(v.id)) continue;
       const control = v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
-      const item = { id: freeName(m, kind, control), kind, var: v.id };
+      const item = { id: freeName(m, kind, control), kind, var: v.id, ...bornWith(kind) };
       if (screen) item.screen = screen;
       const size = sizeOf({ type: v.type, control, style: kind, props: item });
       item.x = control ? 40 : Math.max(40, snap(win.w / 2 + 20, GRID));

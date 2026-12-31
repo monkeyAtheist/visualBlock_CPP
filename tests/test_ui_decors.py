@@ -595,7 +595,7 @@ def test_sur_la_face_avant(app):  # noqa: F811
     vi = saved_vi(srv, "Face", "Main")
     assert vi["format"] == 55 and [{k: v for k, v in i.items() if k not in ("x", "y")} for i in vi["panel"]["items"] if "kind" in i] == [
         {"id": "d1", "kind": "line", "name": "Trait1", "w": 260, "dash": "dot"}, {"id": "d2", "kind": "line", "name": "Trait2", "way": "v"}, {"id": "d3", "kind": "line", "name": "Trait3", "ends": "end"},
-        {"id": "d4", "kind": "shape", "name": "Forme1", "figure": "ellipse", "relief": "raised"}, {"id": "d5", "kind": "clock", "name": "Horloge1", "hideLabel": True}], vi["panel"]["items"]
+        {"id": "d4", "kind": "shape", "name": "Forme1", "figure": "ellipse", "relief": "raised"}, {"id": "d5", "kind": "clock", "name": "Horloge1", "design": "soft", "hideLabel": True}], vi["panel"]["items"]
     utiliser(page)
     expect(decor(page, "d1").locator(".face-grip")).to_have_count(0)
     execute(page, "En cours…")

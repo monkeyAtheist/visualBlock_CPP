@@ -36,6 +36,7 @@ import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, 
 import { showPose, rememberPosed } from './pose.js';
 import { plotStyles } from './plot.js';
 import { PLOTS } from './elements.js';
+import { bornWith } from './elementfields.js';
 import { catalog } from './catalog.js';
 import {
   repeatOf, inputRange, subviDef, REPEAT_PROP, memberDef, classOf, itemRange, resizeItems, blockInputs, blockOutputs, hasItems, itemsClass, isBundle, overlaps,
@@ -2750,7 +2751,7 @@ export class DiagramView {
         default: isConcrete(type) ? defaultValue(type) : undefined,
       });
       // Un graphe (0.60) : la variable a déjà son indicateur sur la face-avant, sous cette forme.
-      if (props.panel && typeof props.panel === 'object') doc.setPanelItem('v:' + v.id, { ...props.panel });
+      if (props.panel && typeof props.panel === 'object') doc.setPanelItem('v:' + v.id, { ...bornWith(props.panel.style), ...props.panel });
       return { var: v.id, access };
     }
     if (item.type === 'comment') return { text: props.text ?? 'Commentaire' };

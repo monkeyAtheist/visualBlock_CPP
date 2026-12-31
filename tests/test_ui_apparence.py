@@ -22,7 +22,7 @@ from playwright.sync_api import expect
 from test_core import cli
 from test_face_avant import TYPES, boucle, projet
 from test_ui import app, box_of, browser, saved_vi  # noqa: F401
-from test_ui_elements import cles, recopie, regle_la_face
+from test_ui_elements import DESIGN, cles, recopie, regle_la_face
 from test_ui_face_avant import choisit as choisit_sur_la_face
 from test_ui_face_avant import cadre, ecrit, execute, face, item, modifier, utiliser
 from test_ui_structures import save
@@ -68,13 +68,14 @@ GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"tex
          "tree": {"nodes": [{"id": "abc", "title": "Abc", "open": True, "items": [{"id": "def", "title": "Def"}]}, {"id": "ghi", "title": "Ghi"}]}}
 # La valeur d'essai de chaque réglage ; « Gras » se règle à l'inverse de ce que la forme vaut d'office.
 VALEUR = {"dimmed": True, "invisible": True, "font": "serif", "size": 22, "italic": True, "ink": "#c00000", "labelInk": "#c00000", "fill": "#ffe08a", "border": "#c00000",
-          "borderWidth": 5, "radius": 12}
+          "borderWidth": 5, "radius": 11}                     # aucune famille de design ne donne cet arrondi
 # Un arrondi ne se voit que sur un fond ou une bordure ; une épaisseur, que sur une bordure : ce à quoi on les compare.
 SUR = {"radius": {"fill": "#d0e8ff", "border": "#204060", "borderWidth": 2}, "borderWidth": {"border": "#204060"}}
 
 # Ce qu'une boîte du canevas peint, lu sur chacune de ses balises : ses lettres là où il y en a, ses bordures, son fond,
-# ses coins, son ombre, son contour, les traits d'un dessin, l'image d'un graphe ; et, de sa boîte à chaque balise, ce qui
-# pâlit ou cache. Ni ses classes ni ses variables : seulement ce qu'elles donnent.
+# ses coins, son ombre, son contour, les traits et les teintes d'un dessin, l'image d'un graphe, ce que la feuille ajoute devant et
+# derrière une balise ; et, de sa boîte à chaque balise, ce qui pâlit ou cache. Ni ses classes ni ses variables : seulement ce
+# qu'elles donnent.
 PEINT = """async () => {
   const arbre = %s;
   await new Promise((suite) => requestAnimationFrame(() => requestAnimationFrame(suite)));      // un graphe se dessine à l'image suivante
@@ -95,8 +96,13 @@ PEINT = """async () => {
       if (s.boxShadow !== 'none') l.push('ombre', s.boxShadow);
       if (s.outlineStyle !== 'none') l.push('contour', s.outlineColor, s.outlineWidth, s.outlineStyle);
       if (e instanceof SVGGeometryElement || e.tagName === 'text') l.push('trait', s.fill, s.stroke, s.strokeWidth, e.tagName === 'text' ? [s.fontFamily, s.fontSize, s.fontWeight, s.fontStyle].join(',') : e.getAttribute('d'));
+      if (e.tagName === 'stop') l.push('teinte', s.stopColor);
       if (e.tagName === 'CANVAS') l.push('image', e.toDataURL());
-      if (l.length) lignes.push(ici + '|' + e.tagName + '|' + l.join(','));
+      for (const ou of ['::before', '::after']) {
+        const p = getComputedStyle(e, ou);
+        if (p.content !== 'none' && p.content !== 'normal') l.push(ou, p.backgroundColor, p.backgroundImage, p.borderTopColor, p.borderTopWidth, p.borderTopLeftRadius, p.boxShadow);
+      }
+      if (l.length) lignes.push(ici + '|' + e.tagName + '|' + l.join(',').replace(/url\\("#[^"]*"\\)/g, 'un de ses dégradés'));      // leur nom est à lui
       for (const enfant of e.children) va(enfant, ici);
     };
     va(boite, '');
@@ -106,21 +112,18 @@ PEINT = """async () => {
 }""" % ARBRE
 
 
-def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
-    """La table dit, pour chaque forme et chaque décor, ce qu'il prend de l'état et de l'apparence ; la feuille de style
-    le dessine. Ici, chaque forme est posée sur le canevas d'une vue une fois nue, puis une fois par réglage : ce qu'elle
-    peint change avec un réglage qu'elle prend, et ne change pas avec un réglage qu'elle ne prend pas — une forme qui
-    gagne un réglage dans la table sans que la feuille le dessine, ou l'inverse, fait échouer cet essai. Ce que toutes ont,
-    sauf une, la table le dit à cette ligne (« without ») : une fenêtre est ouverte ou fermée, jamais invisible. Un arrondi
-    se compare sur un fond et une bordure, une épaisseur sur une bordure : seuls, ils ne se voient pas."""
-    srv, page, _ = atelier
+def reglages_vus(srv, page, famille=None):
+    """Pose chaque forme et chaque décor sur le canevas d'une vue — ceux qui ont une famille de design, si l'on en donne une, et dans
+    cette famille (tests/test_ui_familles.py) — : une fois nu, puis une fois par réglage. Rend ce qui ne va pas — la forme, le réglage,
+    pourquoi — et combien de réglages ont été essayés."""
     items, cas = [], []
-    for rang, (forme, ligne) in enumerate({**TABLE["forms"], **TABLE["decors"]}.items()):
+    lignes = {nom: ligne for nom, ligne in {**TABLE["forms"], **TABLE["decors"]}.items() if famille is None or "design" in ligne["keys"]}
+    for rang, (forme, ligne) in enumerate(lignes.items()):
         prend = (set(ligne["keys"]) | set(TABLE["common"])) - set(ligne.get("without", []))
         colonne = [0]
 
         def pose_(nom, reglages):
-            e = {"id": f"{forme}_{nom}", "kind": forme, "screen": "e1", "x": 20 + 260 * colonne[0], "y": 20 + 260 * rang, **GARNI.get(forme, {}), **reglages}
+            e = {"id": f"{forme}_{nom}", "kind": forme, "screen": "e1", "x": 20 + 260 * colonne[0], "y": 20 + 260 * rang, **GARNI.get(forme, {}), **({"design": famille} if famille else {}), **reglages}
             if forme in TABLE["forms"]:
                 e["var"] = VARIABLE[forme]
             items.append(e)
@@ -136,9 +139,20 @@ def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
     dessine_dans(srv, page, modele, {"point.png": POINT_PNG}, vis={"Main": ([], [], VARIABLES)}, types=TYPES)
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(len(items))
     lu = page.evaluate(PEINT)
-    ecarts = [(forme, cle, "la table le donne, il ne se voit pas" if prend else "il se voit, la table ne le donne pas")
-              for forme, cle, prend, nu, regle_ in cas if (lu[nu] != lu[regle_]) != prend]
-    assert ecarts == [] and len(cas) == 12 * (len(TABLE["forms"]) + len(TABLE["decors"]))
+    return [(forme, cle, "la table le donne, il ne se voit pas" if prend else "il se voit, la table ne le donne pas")
+            for forme, cle, prend, nu, regle_ in cas if (lu[nu] != lu[regle_]) != prend], len(cas)
+
+
+def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
+    """La table dit, pour chaque forme et chaque décor, ce qu'il prend de l'état et de l'apparence ; la feuille de style
+    le dessine. Ici, chaque forme est posée sur le canevas d'une vue une fois nue, puis une fois par réglage : ce qu'elle
+    peint change avec un réglage qu'elle prend, et ne change pas avec un réglage qu'elle ne prend pas — une forme qui
+    gagne un réglage dans la table sans que la feuille le dessine, ou l'inverse, fait échouer cet essai. Ce que toutes ont,
+    sauf une, la table le dit à cette ligne (« without ») : une fenêtre est ouverte ou fermée, jamais invisible. Un arrondi
+    se compare sur un fond et une bordure, une épaisseur sur une bordure : seuls, ils ne se voient pas."""
+    srv, page, _ = atelier
+    ecarts, essayes = reglages_vus(srv, page)
+    assert ecarts == [] and essayes == 12 * (len(TABLE["forms"]) + len(TABLE["decors"]))
 
 
 # --- dans la fenêtre du programme ------------------------------------------------------------------------------------------------
@@ -381,7 +395,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     choisit(page, "gain")
     lus = cles(page)
     assert lus[lus.index("vi-when") + 1:lus.index("vi-place")] == ["vi-on", "vi-onClick", "vi-events",          # son VI de rappel, puis son état
-                                                                   "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
+                                                                   "vi-state", "vi-dimmed", "vi-invisible", "vi-look", *("vi-" + c for c in DESIGN), "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
                                                                    "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
     assert fiche_lue(page, "vi-state", "vi-look") == ["État", "Apparence"]
     assert fiche_lue(page, *("vi-" + c for c in ETAT + APPARENCE)) == ["0", "0", "", "", "0", "0", "", "", "", "", "", ""]
@@ -445,7 +459,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     # Ce qu'une forme vaut d'office ne s'écrit pas : un bouton a ses lettres grasses, un champ non.
     choisit(page, "arret")
     lus = cles(page)
-    assert lus[lus.index("vi-look") + 1:lus.index("vi-place")] == ["vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
+    assert lus[lus.index("vi-look") + 1:lus.index("vi-place")] == ["vi-" + c for c in DESIGN + APPARENCE if c != "labelInk"]
     assert fiche_lue(page, "vi-bold") == ["1"]
     regle_et_voit(page, "vi-bold", "0", "arret", "fl-regular")
     expect(pose(page, "arret").locator(".fe-key")).to_have_css("font-weight", "400")
@@ -550,12 +564,13 @@ def test_plusieurs_elements_choisis_se_reglent_ensemble(atelier):
     choisit(page, "gain")
     choisit_aussi(page, "arret")
     lus = cles(page)
-    assert lus[lus.index("vw-state"):] == ["vw-state", "vw-dimmed", "vw-invisible", "vw-look", "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-ink", "vw-fill", "vw-border", "vw-borderWidth",
+    assert lus[lus.index("vw-state"):] == ["vw-state", "vw-dimmed", "vw-invisible", "vw-look", *("vw-" + c for c in DESIGN), "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-ink", "vw-fill", "vw-border", "vw-borderWidth",
                                            "vw-radius", "vw-remove"]
     choisit_aussi(page, "titre")
     lus = cles(page)
     assert [c for c in lus if c in RANGER] == RANGER and lus[lus.index("vw-state"):] == [
-        "vw-state", "vw-dimmed", "vw-invisible", "vw-look", "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-fill", "vw-border", "vw-borderWidth", "vw-radius", "vw-remove"]
+        "vw-state", "vw-dimmed", "vw-invisible", "vw-look", *("vw-" + c for c in DESIGN), "vw-font", "vw-size", "vw-bold", "vw-italic", "vw-fill", "vw-border", "vw-borderWidth", "vw-radius",
+        "vw-remove"]
     # Ce qu'ils ont en commun se lit ; le reste dit « (différents) ».
     assert fiche_lue(page, *("vw-" + c for c in ("dimmed", "invisible", "font", "size", "bold", "italic", "fill", "border", "borderWidth", "radius"))) == ["", "0", "~", "", "", "0", "", "~", "", ""]
     assert choix_de(page, "vw-dimmed") == ["(différents)", "Oui", "Non"] and choix_de(page, "vw-invisible") == ["Oui", "Non"]
@@ -598,7 +613,7 @@ def test_plusieurs_elements_choisis_se_reglent_ensemble(atelier):
     choisit(page, "gain")
     choisit_aussi(page, "produit")
     lus = cles(page)
-    assert lus[lus.index("vw-look") + 1:] == ["vw-" + c for c in APPARENCE] + ["vw-remove"]
+    assert lus[lus.index("vw-look") + 1:] == ["vw-" + c for c in DESIGN + APPARENCE] + ["vw-remove"]
 
 
 # --- sur la face-avant d'un VI ------------------------------------------------------------------------------------------------------
@@ -633,7 +648,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     modifier(page)
     choisit_sur_la_face(page, "gain")
     lus = cles(page)
-    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in APPARENCE] + [
+    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in DESIGN + APPARENCE] + [
         "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-office", "fa-show", "fa-del"]
     assert fiche_lue(page, "fa-state", "fa-look") == ["État", "Apparence"]
     regle_la_face(page, "fill", "amber")
@@ -673,7 +688,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     item(page, "tours").click(position={"x": 4, "y": 4}, modifiers=["Shift"])
     expect(page.locator('#inspector [data-key="face-count"]')).to_have_text(re.compile("^2 éléments choisis"))
     lus = cles(page)
-    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in APPARENCE]
+    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in DESIGN + APPARENCE]
     regle_la_face(page, "invisible", "1")
     expect(item(page, "tours")).to_have_class(a_la_classe("fl-invisible"))
     # En « Modifier », l'invisible se voit, très pâle, et se choisit.

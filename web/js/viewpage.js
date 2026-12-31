@@ -16,7 +16,7 @@
 // Il ne prend à scale.js, qui ne connaît rien non plus, que la couleur d'un texte et ce que posent l'état et l'apparence
 // d'un décor.
 
-import { colorOf, lookOf } from './scale.js';
+import { colorOf, designClasses, designOf, lookOf } from './scale.js';
 
 // Le module que la page charge pour garder les éléments de l'outil : c'est à son nom que le cœur reconnaît une telle page
 // (kKitModule, src/view.cpp), et lui donne ce module, ses feuilles de style, et les types du projet dans vue.json.
@@ -45,11 +45,12 @@ function gotoText(item, screens, popups) {
 // l'atteignent.
 function decorHtml(decor, item, html, screens, popups) {
   const off = lookOf(item).off ? ' inert' : '';
+  const family = designClasses(designOf(item)).map((x) => ' ' + x).join('');
   if (decor === 'frame') return `<div class="fd fd-frame"${off}>${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
-  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens, popups))}</button>`;
+  if (decor === 'goto') return `<button type="button" class="fd fd-goto${family}" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens, popups))}</button>`;
   if (decor === 'nav') {
     const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-vers="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
-    return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}" role="navigation" aria-label="Écrans"${off}>${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
+    return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}${family}" role="navigation" aria-label="Écrans"${off}>${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
   }
   if (decor === 'image') {
     if (!item.src) return `<div class="fd fd-image fd-empty"${off}>Image</div>`;

@@ -350,9 +350,10 @@ def acces(vi, vid):
 
 
 def element(vi, cle):
-    """Un élément de la face-avant enregistrée, sans sa place."""
+    """Un élément neuf de la face-avant enregistrée, sans sa place ni sa famille de design : celle des éléments neufs."""
     it = next(x for x in vi["panel"]["items"] if cle in (x.get("var"), x.get("id"), x.get("global")))
-    return {k: v for k, v in it.items() if k not in ("var", "x", "y")}
+    assert it["design"] == "soft", it
+    return {k: v for k, v in it.items() if k not in ("var", "x", "y", "design")}
 
 
 def pal(page, forme, role=""):

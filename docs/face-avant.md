@@ -69,6 +69,7 @@ projet » dans une phrase (décisions 640 à 642). Ce document dit encore « vue
 | La suite des éléments d'une IHM, troisième lot : un petit dossier au bout d'un champ de texte, qui ouvre la boîte de Windows où choisir un fichier ou un dossier ; un explorateur de fichiers à poser ; dans une vue web, sur une face-avant et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, quatrième lot : des décorations — des traits, des flèches, des rectangles, des ellipses et d'autres formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief — ; une horloge sans variable sur une face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Les formats 14 des vues et 55 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La suite des éléments d'une IHM, cinquième lot : un cadre web — une page HTML entière, avec ses styles et ses scripts, dans un encadré : un fichier de la vue ou du disque, un site, ou du HTML qu'écrit le diagramme —, dans une vue web et sur la face-avant d'un VI, avec ou sans variable ; dans la fenêtre de bureau, un bouton qui ouvre la page dans le navigateur (`DemoCadreWeb`). Les formats 15 des vues et 57 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
+| La suite des éléments d'une IHM, sixième lot : cinq familles de design — Encre, Moderne, Relief, Pupitre, Néon —, au choix dans la fiche de chaque élément ; un élément neuf naît en Moderne, ce qui était posé garde son dessin. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Aucun format de plus | après la 0.62.0, sans numéro encore | 31 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 | Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
@@ -701,8 +702,8 @@ design d'un élément neuf, d'après l'image jointe » :
 - « Relief » : « Un élément neuf naît en Relief, métal clair et volumes. Ce qui est déjà fait garde son dessin. »
 
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles
-dans ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour les familles de design, le dernier de ces
-lots ; les autres sont dessinés comme avant (décisions 391 à 399, 450 à 495).
+dans ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaut depuis le dernier de ces lots, les familles de
+design (décisions 496 à 499 et 620 à 626) ; les éléments des autres étaient jusque-là dessinés comme avant.
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -927,6 +928,9 @@ Répondu à 9 h 39 :
 - La suite des éléments d'une IHM, cinquième lot (31 décembre, son message de 0 h 14) : « un cadre "webviewer" si cela
   est possible », dans une vue web et sur la face-avant d'un VI ; dans la fenêtre de bureau, un bouton qui ouvre la page
   dans le navigateur. Y mettre Edge lui a été proposé, avec ce que cela coûte ; il n'en a rien dit.
+- La suite des éléments d'une IHM, sixième lot (31 décembre, la même demande) : « plusieurs familles de design pour les
+  boutons / voyants etc... (que l'on choisie en paramètres de l'item) », aux mêmes endroits ; un élément neuf naît en «
+  Moderne », son choix du 30 décembre.
 - « Vue web » s'appelle « IHM » (31 décembre, son message de 9 h 38), partout où l'on lit.
 
 **Ce qu'il a demandé, et qui reste**
@@ -940,9 +944,8 @@ Répondu à 9 h 39 :
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : les familles de design, un élément neuf naissant en « Moderne » (sixième lot).
-  Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu estimes que l'on doit le faire en
-  priorités ».
+- De sa demande du 30 décembre, 17 h 04 : le designer d'éléments à lui, qu'il range lui-même à la fin « sauf si tu
+  estimes que l'on doit le faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2862,6 +2865,42 @@ web et sur la face-avant d'un VI ; une fenêtre de bureau en a ce que dit la dé
 495. **Ce qui n'y est pas**, et qu'il peut demander : une page qui parle au diagramme ; une barre d'adresse, « Précédent
      » ; la page elle-même dans une fenêtre de bureau. Un site qui refuse d'être montré dans une autre page n'y laisse
      que le signe d'erreur du navigateur : aucun réglage n'y peut rien.
+
+La suite des éléments d'une IHM, sixième lot, le 31 décembre : les familles de design. Ses mots : « avoir plusieurs
+familles de design pour les boutons / voyants etc... (que l'on choisie en paramètres de l'item) ». Il en avait vu cinq
+brouillons le 30 décembre, et choisi « Moderne » pour un élément neuf (plus haut, sous son message). Tout le reste est
+choisi sans lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+
+496. **Cinq familles, un seul réglage**, « Design », en tête de « Apparence » : Encre, le dessin au trait d'avant ;
+     Moderne, des aplats doux et des coins ronds ; Relief, du métal clair, des touches bombées, des écrans à cristaux
+     liquides ; Pupitre, des collerettes noires, des voyants et des chiffres à diodes ; Néon, des traits qui brillent
+     sur un fond sombre. On la choisit sur un échantillon, pas sur un nom ; pour plusieurs éléments choisis, d'un geste.
+497. **Toutes les formes l'ont**, des boutons aux graphes, et ce qui a des boutons ou un titre : barre et boutons
+     d'écran, panneau, onglets, barre de menus, fenêtre. Un texte, un cadre, un trait, une forme, une image, un bloc de
+     HTML n'en ont pas : ce qu'on leur règle est déjà tout leur dessin.
+498. **Ce qu'on règle à un élément passe devant** : sa couleur, son fond, sa bordure, ses lettres se voient dans chaque
+     famille, chacune à sa façon. Une touche bombée à qui l'on règle un fond rouge est une touche rouge, bombée.
+499. **Ce qui est déjà posé ne change pas d'un point.** Un élément qui ne dit pas sa famille est en Encre, et
+     l'enregistrer n'y ajoute rien ; une copie a la famille de son modèle. Aucun format ne monte : un Filaire d'avant
+     ouvre le fichier, et dessine tout en Encre.
+620. **Une face-avant où l'on n'a rien fait est neuve** : ses entrées et ses sorties, qui s'y montrent d'elles-mêmes, y
+     sont en Moderne, sans que le VI en dise rien. Le premier geste — déplacer, régler, en faire l'IHM du projet — écrit
+     la famille de chacune : aucune ne change de dessin sous sa main. Sur une face-avant déjà faite, ce qui était là
+     reste en Encre, et l'entrée qu'on ajoute au diagramme arrive en Moderne.
+621. **Chaque famille a ses deux thèmes**, clair et sombre. Le métal du Relief et du Pupitre, l'écran d'un afficheur, la
+     nuit du Néon gardent leur matière dans les deux ; ce qui est écrit à côté — un libellé, un état — suit la fenêtre.
+622. **Tout ce qui est écrit s'y lit** : le contraste que demandent les règles d'accessibilité du web, mesuré sur
+     l'image, dans chaque famille et dans les deux thèmes. Des couleurs du brouillon en ont été foncées, ou éclaircies.
+     Vrai se distingue de faux sans la couleur, et ce qui a le clavier se voit.
+623. **L'heure en chiffres et le grand afficheur ont un écran** en Relief, en Pupitre et en Néon, comme un afficheur 7
+     segments ; en Encre et en Moderne, ils s'écrivent sur la fenêtre, comme avant.
+624. **Le diagramme peut en changer** : « Design » est une ligne du nœud « Propriétés », et un voyant peut passer au
+     Néon quand une alarme se déclare. Un nom que personne ne connaît rend Encre.
+625. **La fenêtre de bureau les dessine toutes**, elle aussi à la main, et ses images sont comparées à celles de la
+     page. Un élément grisé posé sur un dégradé y est un peu plus pâle que dans la page.
+626. **Ce qui n'y est pas**, et qu'il peut demander : une famille à lui, avec ses couleurs — c'est ce que voudra le
+     designer d'items personnels, prévu à la fin — ; choisir celle des éléments neufs, ou celle de toute une vue ;
+     reprendre les couleurs de Windows.
 
 Le nom de l'IHM d'un projet, le 31 décembre au matin : « mettre à jour le nom de "Vue web" en IHM ». Sa raison est la
 bonne : la même IHM s'ouvre dans un navigateur, ou se compile en fenêtre de bureau. Ce qui lui a été répondu est cité plus

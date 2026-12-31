@@ -26,12 +26,15 @@ from test_elements import EXEMPLE
 from test_face_avant import projet
 from test_ui import app, box_of, browser, saved_vi  # noqa: F401
 from test_ui_face_avant import choisit as choisit_sur_la_face
-from test_ui_face_avant import ecrit, execute, face, item, modifier, utiliser
+from test_ui_face_avant import ecrit, execute, face, item, modifier, sans_famille, utiliser
 from test_ui_structures import save
 from test_ui_vue_dessinee import ARBRE, canevas, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, glisse, pose, regle, sur_le_disque
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_variables import rd, var, wr
 from test_vue_web import vue
+
+# La famille de design ouvre l'« Apparence » de la fiche, et y montre un échantillon de chacune (tests/test_ui_familles.py).
+DESIGN = ["design", *("design-" + f for f in ("ink", "soft", "relief", "desk", "neon"))]
 
 # --- les programmes de ces essais ------------------------------------------------------------------------------------------------
 
@@ -545,7 +548,7 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
     assert cles(page) == ["vi-id", "vi-var", "vi-kind", "vi-label", "vi-hideLabel", "vi-min", "vi-max", "vi-unit", "vi-digits", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark",
                           "vi-zones", "vi-zone-set", "vi-zone-set-none", "vi-zone-set-rise", "vi-zone-set-fall", "vi-zone-set-cold", "vi-zone-set-band", "vi-zone-add",
                           "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
-                          "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
+                          "vi-state", "vi-dimmed", "vi-invisible", "vi-look", *("vi-" + c for c in DESIGN), "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
                           "vi-place", "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
     assert fiche_lue(page, "vi-kind", "vi-min", "vi-max", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark") == ["gauge", "", "", "", "1", "1", "", ""]
     assert choix_de(page, "vi-color") == ["D'office", "Vert", "Rouge", "Orange", "Bleu", "Autre…"] and choix_de(page, "vi-scale") == ["Oui", "Non"]
@@ -591,7 +594,7 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
     expect(pose(page, "cadran1").locator(".fe-dial-value")).to_have_count(0)
     assert dessine(page, "cadran1") == {"echelle": [], "zones": ["var(--led-amber)"], "repere": 1, "chiffres": 0, "couleur": "var(--t-bool)", "forme": "gauge", "debout": False}
     enregistre(page)
-    cadran = {"id": "cadran1", "kind": "gauge", "var": "produit", "x": 20, "y": 20, "max": 50, "ticks": 2, "color": "green", "mark": 40, "zones": [{"from": 30, "color": "amber"}],
+    cadran = {"id": "cadran1", "kind": "gauge", "var": "produit", "x": 20, "y": 20, "design": "soft", "max": 50, "ticks": 2, "color": "green", "mark": 40, "zones": [{"from": 30, "color": "amber"}],
               "scale": False, "readout": False}
     assert sur_le_disque(d) == {"format": 4, "window": {"w": 640, "h": 480}, "items": [cadran]}
     # En barre : mêmes réglages, et le modèle n'a plus besoin du format 4. Debout, elle reprend sa taille d'office.
@@ -730,7 +733,7 @@ def test_une_barre_couchee_ou_debout_ses_couleurs_son_remplissage(atelier):
     enregistre(page)
     ecrit_ = sur_le_disque(d)
     assert ecrit_ == {"format": 2, "window": {"w": 640, "h": 480}, "items": [
-        {"id": "barre1", "kind": "bar", "var": "produit", "x": 20, "y": 20, "w": 126, "h": 260, "dir": "v", "scale": True, "max": 100, "zones": ecrit_["items"][0]["zones"], "paint": "blend"}]}
+        {"id": "barre1", "kind": "bar", "var": "produit", "x": 20, "y": 20, "w": 126, "h": 260, "design": "soft", "dir": "v", "scale": True, "max": 100, "zones": ecrit_["items"][0]["zones"], "paint": "blend"}]}
     # « Une seule couleur » retire les zones ; « Remplissage » s'en va avec elles.
     fiche(page, "vi-zone-set-none").click()
     expect(fiche(page, "vi-paint")).to_have_count(0)
@@ -744,7 +747,7 @@ def test_une_barre_couchee_ou_debout_ses_couleurs_son_remplissage(atelier):
     assert canevas(page)["places"]["barre2"][2] == 200 and fiche_lue(page, "vi-dir", "vi-scale") == ["h", "1"]
     enregistre(page)
     neuves = [{k: v for k, v in x.items() if k not in ("x", "y")} for x in sur_le_disque(d)["items"][1:]]
-    assert neuves == [{"id": "glissiere1", "kind": "slider", "role": "control", "dir": "v"}, {"id": "barre2", "kind": "bar", "role": "indicator", "scale": True}], neuves
+    assert neuves == [{"id": "glissiere1", "kind": "slider", "role": "control", "design": "soft", "dir": "v"}, {"id": "barre2", "kind": "bar", "role": "indicator", "design": "soft", "scale": True}], neuves
 
 
 def test_le_couvercle_et_le_texte_d_etat(atelier):
@@ -779,7 +782,7 @@ def test_le_couvercle_et_le_texte_d_etat(atelier):
     expect(pose(page, "voyant1").locator(".fe-state")).to_have_count(0)
     expect(fiche(page, "vi-onText")).to_have_count(0)
     enregistre(page)
-    assert [{k: v for k, v in x.items() if k not in ("x", "y")} for x in sur_le_disque(d)["items"]] == [
+    assert [{k: v for k, v in x.items() if k not in ("x", "y", "design")} for x in sur_le_disque(d)["items"]] == [
         {"id": "reservoir1", "kind": "tank", "role": "indicator", "lid": "dome"}, {"id": "voyant1", "kind": "check", "var": "arreter", "onText": "en marche", "hideText": True}]
     regle(page, "vi-hideText", "")
     expect(fiche(page, "vi-onText")).to_have_value("en marche")
@@ -840,7 +843,7 @@ def test_les_formes_nouvelles_sur_la_face_avant(app):
     expect(item(page, "alarme").locator(".fe-led")).to_have_class(re.compile(r"\bled-square\b"))
     save(page)
     vi = saved_vi(srv, "Cadrans", "Main")
-    regles = {x["var"]: {k: v for k, v in x.items() if k not in ("var", "x", "y")} for x in vi["panel"]["items"]}
+    regles = {x["var"]: {k: v for k, v in x.items() if k not in ("var", "x", "y")} for x in sans_famille(vi["panel"]["items"])}
     assert regles == {"regime": {"style": "gauge", "max": 50, "zones": [{"from": 40, "color": "red"}], "mark": 45}, "consigne": {"style": "knob", "max": 50, "step": 0.5},
                       "niveau": {"style": "tank", "max": 10}, "marche": {"style": "toggle"}, "alarme": {"shape": "square", "color": "#c00"}}, regles
     assert vi["format"] < 43, vi["format"]                                        # ces formes ne demandent pas un format récent
@@ -924,7 +927,7 @@ def test_la_place_et_la_taille_au_pixel_sur_la_face_avant(app):
     expect(item(page, "niveau").locator(".fe-lid")).to_be_visible()
     save(page)
     vi = saved_vi(srv, "Places", "Main")
-    regles = {x["var"]: {k: v for k, v in x.items() if k != "var"} for x in vi["panel"]["items"]}
+    regles = {x["var"]: {k: v for k, v in x.items() if k != "var"} for x in sans_famille(vi["panel"]["items"])}
     assert set(regles) == set(depart) and {k: [v["x"], v["y"]] for k, v in regles.items() if k != "regime"} == {k: v[:2] for k, v in depart.items() if k != "regime"}
     zones = regles["regime"].pop("zones")
     assert [z["color"] for z in zones] == ["blue", "green", "red"] and regles["regime"] == {"x": x + 7, "y": y, "style": "bar", "scale": True, "h": 260, "w": 119, "dir": "v", "paint": "zones"}

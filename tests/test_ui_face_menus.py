@@ -44,6 +44,7 @@ SUR_LA_FEUILLE = [
     {"var": "choix", "role": "control", "x": 40, "y": 180}, {"var": "vu", "x": 320, "y": 180}, {"var": "arreter", "x": 40, "y": 260}, {"var": "tours", "x": 320, "y": 260},
 ]
 CACHEE = {"var": "choix", "role": "control", "hidden": True}
+NOUVELLE = {**CACHEE, "design": "soft"}                            # celle que l'éditeur vient de créer : un élément neuf est de la famille Moderne
 
 
 def dit(page, cle, mots, pourquoi):
@@ -280,7 +281,7 @@ def test_ajouter_une_barre_de_menus(app):  # noqa: F811
     assert [champ(page, c).input_value() for c in ("id", "menu-at", "menu-title", "menu-dimmed", "dock", "menu-var")] == ["Menu1", "0", "Menu 1", "0", "top", ""]
     assert champ(page, "menu-to").count() == 0 and champ(page, "undocked").count() == 0 and champ(page, "text").count() == 0
     forme, lus = elements(page, srv, "Menus")
-    assert forme == 49 and lus["d1"] == {"id": "d1", "kind": "menu", "name": "Menu1", "x": 120, "y": 40, "w": 320, "h": 30, "menus": NEUVE}
+    assert forme == 49 and lus["d1"] == {"id": "d1", "kind": "menu", "name": "Menu1", "x": 120, "y": 40, "w": 320, "h": 30, "design": "soft", "menus": NEUVE}
     # Sans fenêtre, le bord ne dit que le sens : elle se dresse là où elle est, et garde sa longueur.
     regle(page, "dock", "left")
     assert place(page) == [120, 40, 160, 320] and champ(page, "undocked").count() == 0
@@ -521,13 +522,13 @@ def test_la_variable_de_l_article(app):  # noqa: F811
     assert champ(page, "menu-var").get_attribute("title").startswith("Une variable de texte du VI, ou une variable globale du projet : elle reçoit le nom de l'article qu'on choisit.")
     regle(page, "menu-var", "choix")
     lus = elements(page, srv, "Menus")[1]
-    assert lus["d1"]["menuVar"] == "choix" and lus["choix"] == CACHEE
+    assert lus["d1"]["menuVar"] == "choix" and lus["choix"] == NOUVELLE
     expect(item(page, "choix")).to_have_count(0)
     assert champ(page, "menu-new").count() == 0 and champ(page, "menu-idle").count() == 0
     assert champ(page, "menu-var").get_attribute("title").endswith("La feuille ne la montre pas : un clic droit sur le fond l'y met (« Remettre »).")
     regle(page, "menu-var", "g1")
     lus = elements(page, srv, "Menus")[1]
-    assert lus["d1"]["menuVar"] == "g1" and lus["g1"] == {"global": "g1", "role": "control", "hidden": True} and "choix" not in lus
+    assert lus["d1"]["menuVar"] == "g1" and lus["g1"] == {"global": "g1", "role": "control", "hidden": True, "design": "soft"} and "choix" not in lus
     regle(page, "menu-var", "saisi")                                               # une entrée est déjà une commande
     lus = elements(page, srv, "Menus")[1]
     assert lus["d1"]["menuVar"] == "saisi" and sorted(lus) == ["d1", "note"]
@@ -541,7 +542,7 @@ def test_la_variable_de_l_article(app):  # noqa: F811
     prend(page, "v:choix")
     page.keyboard.press("Delete")
     expect(item(page, "choix")).to_have_count(0)
-    assert elements(page, srv, "Menus")[1]["choix"] == CACHEE
+    assert elements(page, srv, "Menus")[1]["choix"] == NOUVELLE
     prend(page, "d:d1")
     assert champ(page, "menu-var").input_value() == "choix"
     regle(page, "menu-var", "")
@@ -552,7 +553,7 @@ def test_la_variable_de_l_article(app):  # noqa: F811
     expect(item(page, "choix")).to_be_visible()
     prend(page, "d:d1")
     regle(page, "menu-var", "")
-    assert elements(page, srv, "Menus")[1]["choix"] == {"var": "choix", "role": "control"}
+    assert elements(page, srv, "Menus")[1]["choix"] == {"var": "choix", "role": "control", "design": "soft"}
     assert journal == []
 
 
@@ -574,7 +575,7 @@ def test_creer_la_variable_de_la_barre(app):  # noqa: F811
         assert champ(page, "menu-place").count() == (nom == "choix")
     champ(page, "menu-place").click()
     expect(champ(page, "menu-idle")).to_have_count(0)
-    assert elements(page, srv, "Menus")[1]["choix"] == CACHEE
+    assert elements(page, srv, "Menus")[1]["choix"] == NOUVELLE
     # « Créer sa variable ».
     prend(page, "d:d1")
     expect(champ(page, "menu-idle")).to_have_count(1)
@@ -587,7 +588,7 @@ def test_creer_la_variable_de_la_barre(app):  # noqa: F811
         vi = json.load(f)
     creee = next(v for v in vi["variables"] if v["name"] == "article")
     assert (creee["type"], creee["scope"], creee.get("default", "")) == ("string", "local", "")
-    assert lus["d1"]["menuVar"] == creee["id"] and lus[creee["id"]] == {"var": creee["id"], "role": "control", "hidden": True}
+    assert lus["d1"]["menuVar"] == creee["id"] and lus[creee["id"]] == {"var": creee["id"], "role": "control", "hidden": True, "design": "soft"}
     lecture = [n for n in vi["diagram"]["nodes"] if n.get("props", {}).get("var") == creee["id"]]
     assert [(n["props"]["access"], n["y"] >= 400) for n in lecture] == [("read", True)]      # la boucle finit à 400 px
     page.keyboard.press("Control+z")

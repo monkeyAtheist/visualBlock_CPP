@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 61 (`examples/`) |
 | Sujets de l'aide | 61 (`web/js/help.js`) |
 | Cœur C++ | 63 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 68 fichiers, 65 000 lignes (`resources/`) |
+| Runtime des programmes | 68 fichiers, 67 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 117 fichiers, 60 000 lignes (`web/js/` : 115 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 257 suites pytest, 4 057 essais, 168 000 lignes ; six essais node (`tests/`) |
+| Essais | 260 suites pytest, 4 141 essais, 170 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -130,10 +130,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La suite des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : une barre et un réservoir
   couchés ou debout dès la palette, gradués, aux couleurs de leur remplissage, un couvercle ; une horloge, un afficheur
   7 segments, un afficheur d'image ; un petit dossier au bout d'un champ de texte, un explorateur de fichiers ; des
-  traits, des formes, du relief ; une page web dans un cadre (`DemoCadreWeb`). Dans une vue web, sur la face-avant d'un
-  VI et dans la fenêtre de bureau, où la page d'un cadre s'ouvre dans le navigateur. Ce sont les cinq premiers lots de
-  deux demandes, du 30 et du 31 décembre. Essayés sous Linux, et sous Wine pour les fichiers et ce qui donne les pages ;
-  ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  traits, des formes, du relief ; une page web dans un cadre (`DemoCadreWeb`) ; cinq familles de design, au choix de
+  chaque élément. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau, où la page d'un cadre s'ouvre
+  dans le navigateur. Ce sont les six lots de deux demandes, du 30 et du 31 décembre. Essayés sous Linux, et sous Wine
+  pour les fichiers et ce qui donne les pages ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -2547,6 +2547,52 @@ refuse l'ancien nom (`test_le_nom_que_lit_l_utilisateur`, `tests/test_vue_web.py
 
 **Choisi sans lui, et modifiable** : les décisions 640 à 642 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, sixième lot
+
+Des familles de design, demandées dans le même message que les barres et les décorations : « plusieurs familles de design
+pour les boutons / voyants etc... (que l'on choisie en paramètres de l'item) ». Dans l'IHM du projet, dans sa fenêtre de
+bureau et sur la face-avant d'un VI. Aucun format ne monte : un Filaire d'avant garde le réglage, et dessine en Encre.
+
+- **Cinq dessins** pour chaque élément, des boutons aux graphes : Encre, celui d'avant ; Moderne ; Relief ; Pupitre ;
+  Néon. « Design », en tête de « Apparence », en montre cinq échantillons ; plusieurs éléments choisis en changent d'un
+  geste, et le diagramme en change aussi, par la propriété du même nom.
+- **Un élément neuf naît en Moderne** : son choix du 30 décembre, à 17 h 26 (temps universel), devant une image des cinq.
+  Ce qui était posé garde son dessin, au pixel près. Sur une face-avant où l'on n'a rien fait, les entrées et les sorties
+  sont en Moderne, et le VI n'en dit rien ; le premier geste écrit la famille de chacune.
+- **Le même dessin partout** : la page et la fenêtre de bureau ont les mêmes mesures et les mêmes couleurs, écrites deux
+  fois et comparées, dans les deux thèmes.
+- **Des textes qui se lisent** : dans chaque famille et chaque thème, un contraste d'au moins 4,5 (3 pour de grandes
+  lettres), mesuré sur l'image.
+
+**Corrigé en passant**, pour des éléments d'avant aussi. Dans la fenêtre de bureau, à 125 % et à 150 %, des coins ronds
+flous : des onglets, une barre de menus et sa liste, le cerne du clavier ; à toute échelle, de petits écarts avec la
+page : la place d'un grand nombre trop long, celle des chiffres dans les polices qui ne leur donnent pas à tous la même
+largeur, les boutons d'une barre d'écrans trop étroite, un titre coupé dont il ne restait que les points. Dans la page :
+les lettres d'un bouton lumineux sur un fond réglé, le petit dossier d'un champ au fond sombre, le cerne noir d'un bouton
+rotatif pris à la souris.
+
+**Vérifié**, sous Linux. Quatre-vingt-quatre essais neufs : neuf sur la table et le modèle ; vingt-sept dans la page d'un
+programme compilé, sur la face-avant et dans l'éditeur ; quarante-huit dans la fenêtre de bureau. Quarante-cinq de
+ceux-là comparent leurs images à celles de la page : à un, deux ou quatre pixels par point, sur les deux rendus de SDL,
+le logiciel et OpenGL (Mesa). 284 fautes posées exprès, une à une, dans la page, les éditeurs et la fenêtre : treize
+passent encore, neuf qui ne changent rien à ce qu'on voit, quatre d'un pixel ou d'une nuance au plus. Les suites
+voisines : 1 600 essais de 90 suites, quatre échecs, tous dans des essais qui lisaient ce qu'un élément neuf enregistrait
+avant ce lot. Les 72 scènes du mode d'emploi rejouées, onze images refaites.
+
+**Ce que coûte une image** de la fenêtre de bureau, pour quarante-huit éléments montrés ensemble, sur cette machine :
+2 ms de calcul en Encre, 4 en Moderne, 8 en Pupitre et en Néon, 10 en Relief. Les ombres et les lueurs se gardent d'une
+image à l'autre : sans cela, Relief et Néon en demandaient 25.
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
+complète des 260 suites (`tools/verifier.sh`).
+
+**Limites.** Cinq familles, et pas d'autre à faire soi-même : ce sera le designer d'items, prévu à la fin. Un texte, un
+cadre, un trait, une forme, une image, un bloc de HTML n'en ont pas. Dans la fenêtre de bureau, un élément grisé posé sur
+un dégradé est un peu plus pâle que dans la page ; sur un poste sans carte graphique, ces quarante-huit éléments ne se
+redessinent qu'une vingtaine de fois par seconde en Relief, en Pupitre ou en Néon, au lieu de près de cinquante.
+
+**Choisi sans lui, et modifiable** : les décisions 496 à 499 et 620 à 626 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -3090,9 +3136,10 @@ g++ 16.1 de WinLibs) :
   autres sont connus, l'un de Wine, l'autre d'une machine chargée. Les neuf autres suites, à part ;
 - **au g++ 16.1 de Windows**, l'outil, l'exemple et la fenêtre de bureau se compilent sans un avertissement.
 
-**Corrigé en passant**, dans la fenêtre de bureau : à 125 % et à 150 %, le bord de tout ce qui a des coins ronds était
-flou ; une liste dépliée sortait de la fenêtre quand elle n'y tenait ni dessous ni dessus. Et, dans la fenêtre d'une
-face-avant, l'erreur qui arrête un programme se montre comme une popup de nature « Erreur ».
+**Corrigé en passant**, dans la fenêtre de bureau : à 125 % et à 150 %, le bord de presque tout ce qui a des coins ronds
+était flou — ce qui en restait, des onglets, une barre de menus, l'a été avec les familles de design — ; une liste
+dépliée sortait de la fenêtre quand elle n'y tenait ni dessous ni dessus. Et, dans la fenêtre d'une face-avant, l'erreur
+qui arrête un programme se montre comme une popup de nature « Erreur ».
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC.
 **Limites.** Une popup à la fois ; elle ne sort pas de la fenêtre du programme, ne se déplace pas, et une boîte de Windows
 passe devant. Trois boutons au plus ; une image au plus, fixe. Le diagramme ne referme pas une popup ouverte : ni
@@ -3502,7 +3549,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 108
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 109
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

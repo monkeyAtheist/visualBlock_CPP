@@ -16,12 +16,12 @@ import { api } from './api.js';
 import { field, fieldGroup, gallery, select, textInput, remark, listTools } from './fields.js';
 import { barGroup, barButton } from './bar.js';
 import { toast } from './dialogs.js';
-import { rangeOf, partOf, numberOf, colorOf, zonesOf, fontOf, FONTS, FAMILIES } from './scale.js';
+import { rangeOf, partOf, numberOf, colorOf, zonesOf, fontOf, FONTS, FAMILIES, designOf, designClasses, NEW_DESIGN } from './scale.js';
 import { scaleShown, isUpright } from './elements.js';
 import { tableKind, columnsOf, columnSettings, gridWidth } from './table.js';
 import { SEPARATOR } from './tree.js';
 import { branchFields } from './treeedit.js';
-import { splitType, isFloatBase } from './types.js';
+import { splitType, isFloatBase, typeClass } from './types.js';
 import { wishOf, kindsOf } from './files.js';
 import { decorSign, figureOf, turnOf, turns, reliefOf, turnedLine } from './decor.js';
 import { patternsText } from './paths.js';
@@ -42,6 +42,9 @@ export async function loadElementTable() {
 export const elementEvent = (key) => table?.events?.[key] || { name: 'Au changement', hint: '' };
 // Un élément de cette sorte prend-il le clavier sans être une commande — une liste, un graphe, un tableur, un panneau ?
 export const takesKeyboard = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.focus === true;
+
+// Ce qu'un élément de cette sorte prend en naissant, s'il en a une : la famille de design des éléments neufs.
+export const bornWith = (kind) => ((table?.forms?.[kind] || table?.decors?.[kind])?.keys?.includes('design') ? { design: NEW_DESIGN } : {});
 
 // Une forme a-t-elle ce réglage ? Vrai tant qu'on ne sait pas.
 export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[style].keys || []).includes(key);
@@ -455,7 +458,7 @@ export const stateFields = (it, { set, prefix, text }) => [
 
 // Ces réglages, dans l'ordre où une fiche les montre.
 const STATE = ['dimmed', 'invisible'];
-const LOOK = ['font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'fade', 'hollow', 'border', 'borderWidth', 'radius'];
+const LOOK = ['design', 'font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'fade', 'hollow', 'border', 'borderWidth', 'radius'];
 
 // Sous « Apparence », un mot par réglage : son nom entier, celui que montre un nœud « Propriétés », ouvre son explication.
 const BRIEF = { size: 'Taille', ink: 'Lettres', labelInk: 'Libellé', fill: 'Fond', border: 'Bordure', borderWidth: 'Épaisseur', ends: 'Flèche', dash: 'Trait', thick: 'Épaisseur' };
@@ -485,6 +488,10 @@ function hasFont(name) {
 
 // Les noms qu'une police réglée cite, sans ses guillemets.
 const fontNames = (said) => String(said).split(',').map((x) => x.trim().replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
+
+// L'échantillon d'une famille de design : un interrupteur allumé, tel qu'elle le dessine.
+const designSign = (design) => h('span', { class: ['fe', typeClass('bool'), 'fe-control', 'fs-switch', 'on', 'insp-design', ...designClasses(design)].join(' ') },
+  h('span', { class: 'fe-body' }, h('span', { class: 'fe-switch' }, h('span', { class: 'fe-knob' }))));
 
 // De quoi régler d'un geste un élément, ou plusieurs éléments choisis : le champ de chaque sorte de réglage, qui montre ce
 // qu'ils ont en commun.
@@ -530,9 +537,19 @@ function sharedControls(list, { write, prefix, again }) {
     return gallery(`${prefix}-${k}`, now === MIXED ? '?' : now, values.map(([v, name]) => [v, name, draw(v)]),
       (v) => all((line, it) => (patchOf ? patchOf(v, it) : { [k]: v === first ? null : v })));
   };
+  // La famille de design : un échantillon de chacune. Celle qu'on choisit s'écrit toujours : d'une entrée que rien ne réglait,
+  // une face-avant ne montre pas forcément la première (doc.js, bareFace). Ceux des éléments choisis qui n'en ont pas — un
+  // texte, un trait — restent comme ils sont.
+  const design = () => {
+    const able = lines.map((line) => (line.keys || []).includes('design'));
+    const seen = list.filter((it, n) => able[n]).map((it) => designOf(it.props));
+    if (!seen.length) return null;
+    return gallery(`${prefix}-design`, seen.every((v) => v === seen[0]) ? seen[0] : '?', table.keys.design.values.map(([v, name]) => [v, name, designSign(v)]),
+      (v) => write(list.filter((it, n) => able[n]).map((it) => [it.key, { design: v }])));
+  };
   // La ligne d'un réglage : son nom court, son champ ; « ? » dit le reste.
   const row = (k, control) => field(BRIEF[k] || table.keys[k].name, control, (BRIEF[k] ? `${table.keys[k].name}. ` : '') + table.keys[k].hint);
-  return { has, all, shared, text, yesNo, number, color, pictured, row };
+  return { has, all, shared, text, yesNo, number, color, pictured, design, row };
 }
 
 // Ce que dessinent un trait, une forme, un cadre (decor.js), pour la fiche d'un élément ou celle de plusieurs : ce qu'ils
@@ -580,11 +597,11 @@ export function drawnFields(list, { write, prefix, again }) {
 export function lookFields(list, { write, prefix, again, skip = [] }) {
   const c = sharedControls(list, { write, prefix, again });
   if (!c) return [];
-  const { all, text, yesNo, number, color } = c;
+  const { all, text, yesNo, number, color, design } = c;
   // Ce qui n'a pas d'effet ne se montre pas : le fond d'une forme qui n'en a pas, l'arrondi de ce qui n'est pas un rectangle.
   const hollow = c.shared((props) => props.hollow === true) === true;
   const square = list.every((it) => it.decor !== 'shape' || figureOf(it.props || {}) === 'rect');
-  const has = (k) => !skip.includes(k) && c.has(k) && !(hollow && (k === 'fill' || k === 'fade')) && (k !== 'radius' || square);
+  const has = (k) => !skip.includes(k) && (k === 'design' || c.has(k)) && !(hollow && (k === 'fill' || k === 'fade')) && (k !== 'radius' || square);
   // La police : celle de la forme, l'une des trois qui ne nomment aucun fichier, ou « Autre… », qui ouvre un champ où
   // écrire le nom d'une police du PC.
   const font = () => {
@@ -614,6 +631,7 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
   const build = {
     dimmed: () => yesNo('dimmed'),
     invisible: () => yesNo('invisible'),
+    design,
     size: () => number('size'),
     bold: () => yesNo('bold'),
     italic: () => yesNo('italic'),
@@ -626,7 +644,11 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     borderWidth: () => number('borderWidth'),
     radius: () => number('radius'),
   };
-  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font() : [c.row(k, build[k]())]));
+  const rows = (keys) => keys.filter(has).flatMap((k) => {
+    if (k === 'font') return font();
+    const control = build[k]();
+    return control ? [c.row(k, control)] : [];
+  });
   const state = rows(STATE);
   const look = rows(LOOK);
   return [

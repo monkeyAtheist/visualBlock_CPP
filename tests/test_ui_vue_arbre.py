@@ -353,7 +353,7 @@ def test_poser_un_arbre(atelier):  # noqa: F811
     expect(pose(page, "arbre2").locator(".fn-line")).to_have_count(2)
     enregistre(page)
     ecrit = sur_le_disque(d)
-    assert ecrit["format"] == 8 and ecrit["items"][1] == {"id": "arbre1", "kind": "tree", "var": "choix", "x": 20, "y": 20, "nodes": [{**NEUVES[0], "title": "La mienne"}]}
+    assert ecrit["format"] == 8 and ecrit["items"][1] == {"id": "arbre1", "kind": "tree", "var": "choix", "x": 20, "y": 20, "design": "soft", "nodes": [{**NEUVES[0], "title": "La mienne"}]}
     assert ecrit["items"][0] == {"id": "texte", "kind": "tree", "var": "choix", "x": 300, "y": 20, "nodes": NEUVES} and ecrit["items"][2]["nodes"] == NEUVES
     assert verifie_le_projet(srv, "Arbres") == []
 

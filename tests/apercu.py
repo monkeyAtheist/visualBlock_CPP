@@ -138,6 +138,9 @@ relief, son cadre gravé, ses commandes et l'heure (les décorations, après la 
 docs/cadre-web.png : la fenêtre du programme DemoCadreWeb pendant qu'il tourne : deux cadres web, la notice d'une pompe, dont le
 script lit la courbe sous la souris, et les relevés, que le diagramme écrit en HTML ; le débit, « Relever » (le cadre web, après
 la 0.62).
+docs/familles.png : la fenêtre du programme d'un projet écrit pour la capture, « Cinq pupitres », pendant qu'il tourne : le même
+panneau cinq fois, une fois par famille de design — un cadran, un afficheur 7 segments, une barre, un interrupteur, un voyant, un
+bouton lumineux, un champ, un bouton (les familles de design, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -441,6 +444,40 @@ DECORATIONS = {"format": 14, "window": {"title": "Circuit de refroidissement", "
     {"id": "heure", "kind": "clock", "x": 648, "y": 296, "w": 174, "h": 40, "dial": "digits", "hideLabel": True},
     {"id": "arreter", "kind": "button", "var": "arrêter", "x": 648, "y": 346, "w": 174, "h": 40, "text": "Arrêter"},
 ]}
+
+
+def cinq_pupitres():
+    """Le VI de la capture des familles de design : à chaque tour, il recopie ce que règlent les commandes."""
+    interieur = ([
+        rd("rc", "v1", 40, 40), wr("wc", "v2", 200, 40), rd("rm", "v3", 40, 100), wr("wm", "v4", 200, 100),
+        rd("ra", "v6", 40, 160), node("c", "const.i32", 40, 220, value=50), node("at", "time.wait", 200, 220),
+    ], [
+        wire(1, ("rc", "out"), ("wc", "in")), wire(2, ("rm", "out"), ("wm", "in")), wire(3, ("ra", "out"), ("L", "stop")), wire(4, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 420, "h": 320, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "consigne", "f64", "in", 62.5), var("v2", "mesure", "f64", "out", 0), var("v3", "marche", "bool", "in", True),
+                 var("v4", "tourne", "bool", "out", False), var("v5", "alarme", "bool", "in", True), var("v6", "arrêter", "bool", "in", False)]
+    return [boucle], [], variables
+
+
+# Une même console, un panneau par famille de design ; le panneau en est aussi.
+def console(k, famille, nom):
+    dans = {"in": f"p{k}", "design": famille}
+    return [
+        {"id": f"p{k}", "kind": "panel", "x": 12 + 204 * k, "y": 12, "w": 196, "h": 486, "text": nom, "design": famille},
+        {"id": f"cadran{k}", "kind": "gauge", "var": "mesure", "x": 12, "y": 8, "w": 170, "h": 138, "hideLabel": True, "unit": "%", "digits": 0, "zones": [[75, "red"]], **dans},
+        {"id": f"chiffres{k}", "kind": "seven", "var": "mesure", "x": 12, "y": 152, "w": 170, "h": 50, "hideLabel": True, "digits": 1, "places": 4, **dans},
+        {"id": f"barre{k}", "kind": "bar", "var": "mesure", "x": 12, "y": 212, "w": 170, "hideLabel": True, "unit": "%", "digits": 0, **dans},
+        {"id": f"marche{k}", "kind": "switch", "var": "marche", "x": 12, "y": 252, "w": 104, "hideLabel": True, "onText": "marche", "offText": "arrêt", **dans},
+        {"id": f"tourne{k}", "kind": "led", "var": "tourne", "x": 122, "y": 252, "w": 62, "hideLabel": True, "hideText": True, **dans},
+        {"id": f"alarme{k}", "kind": "lit", "var": "alarme", "x": 12, "y": 290, "w": 170, "text": "Alarme", "color": "red", **dans},
+        {"id": f"consigne{k}", "kind": "field", "var": "consigne", "x": 12, "y": 338, "w": 170, "label": "Consigne", "unit": "%", **dans},
+        {"id": f"arreter{k}", "kind": "button", "var": "arrêter", "x": 12, "y": 402, "w": 170, "text": "Arrêter", **dans},
+    ]
+
+
+PUPITRES = {"format": 5, "window": {"title": "Cinq pupitres", "w": 1036, "h": 510, "stop": "arrêter", "end": "close"}, "items": [
+    it for k, (famille, nom) in enumerate((("ink", "Encre"), ("soft", "Moderne"), ("relief", "Relief"), ("desk", "Pupitre"), ("neon", "Néon"))) for it in console(k, famille, nom)]}
 
 
 def sans_cartouche(page):
@@ -2027,6 +2064,32 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(circuit)
+    # Les familles de design (après la 0.62) : la fenêtre du programme d'un projet écrit pour la capture, « Cinq pupitres », pendant
+    # qu'il tourne. Le projet s'en va ensuite. Deux pixels par point.
+    pupitres = vue(projet(srv.workspace, {"Main": cinq_pupitres()}, nom="Pupitres"), PUPITRES, {})
+    code, res = srv.post("/api/build", {"project": "Pupitres", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(pupitres, "build", "bin", "Pupitres" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 1036, "height": 510}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator('#chiffres4 svg[aria-label="62.5"]').wait_for()
+        fenetre.locator("#tourne4 .fe-led.on, #tourne4 .on .fe-led").first.wait_for()
+        fenetre.mouse.move(3, 505)
+        fenetre.wait_for_timeout(500)                                                # les transitions d'un interrupteur, d'une aiguille
+        out = os.path.join(ROOT, "docs", "familles.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter0 button").click()                                  # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+        shutil.rmtree(pupitres)
     # Le cadre web (après la 0.62) : la fenêtre du programme DemoCadreWeb pendant qu'il tourne. Quatre relevés, du plus grand débit au
     # plus petit : le premier est sous 4 bar, en rouge ; après le dernier, la notice est au chapitre « Courbe », que la souris lit.
     # Sans animation : la notice défile en douceur, et la souris viserait à côté. Deux pixels par point, par un navigateur à cette
