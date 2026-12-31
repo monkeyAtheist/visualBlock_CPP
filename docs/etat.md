@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Essais | 243 suites pytest, 3 649 essais, 155 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2653,14 +2653,46 @@ Quatre des autres lots du même jour ont repris cette disposition avant sa fusio
 la limite d'une colonne recouvrait trois pixels de la page, un module des fiches ne se chargeait plus sans navigateur, et
 les menus élargis.
 
+**Relu sur les captures, le 31 décembre**, une fois réunis les autres lots du même jour : les captures du mode d'emploi
+(`docs/*.png`) montraient encore la disposition d'avant. Rejouées par `tests/apercu.py`, comparées aux anciennes, puis
+regardées une à une : des 77, 60 sont remplacées ; les autres ne différaient que par une valeur mesurée ou quelques
+pixels. `vue-bureau-menus.png` n'a pas de scène : elle est restée. Les légendes du mode d'emploi disent ce que
+montrent les nouvelles. Ces images ont montré ce que les essais ne mesuraient pas, corrigé avec elles :
+- une phrase à la place d'un nom : les bornes d'une structure, dans sa fiche, ont maintenant un nom et un type, et le
+  reste derrière un « ? » ; l'action mécanique d'un bouton n'est plus expliquée sous elle, mais derrière le sien ;
+- des noms coupés : bien des projets, dans l'arborescence, par leurs propres boutons — « + VI » et « ⋯ » viennent au survol,
+  ou quand le clavier y arrive, et plus aucun nom n'est coupé dans les 59 exemples dépliés (432 lignes) ; le projet
+  actif, dans une barre d'outils à moitié vide, qui passait aussi sur deux lignes à certaines largeurs de fenêtre (ses listes
+  se resserrent maintenant d'elles-mêmes) ; le champ des arguments, au-dessus de la console, dont le nom s'abrège au lieu de
+  se couper ; « Synchronisation », au menu de pose ;
+- les champs d'un cluster et les variables globales, qui se plient comme les classes et les macros quand la page est étroite ;
+- un deux-points, un point-virgule, un guillemet fermant en tête de ligne, un guillemet ouvrant en fin de ligne : 3 561 signes
+  doubles dans l'aide, 1 362 dans 389 fiches, plus aucun n'est mal placé ;
+- des titres coupés, des mots qui manquaient, une colonne de noms de travers dans « Programme simulé » ; la page d'une
+  bibliothèque, dont la fiche parlait d'un bloc sélectionné ;
+- **des bornes noires au bout d'un fil de couleur** : le tunnel, le registre à décalage, le sélecteur d'une énumération, d'un
+  cluster, d'un objet, d'un U8 (`typeClass`, `docs/architecture.md` § 9). Un vrai défaut de l'éditeur, que rien ne lisait ;
+- des exemples mal rangés : une sortie de `DemoSon` cachée sous un bloc, des tunnels posés sur la borne « N », des commentaires
+  barrés par des fils. Vingt-deux projets rangés ; un essai parcourt maintenant les 296 cadres des 99 VI et refuse ce qui se
+  gêne : 86 fautes sur les fichiers d'avant, aucune depuis. Le C++ généré est le même, hors deux instructions sans rapport dont
+  l'ordre s'inverse dans `DemoSon`, et une espace insécable de plus dans le texte de deux vues.
+
+**Vérifié le 31 décembre**, sous Linux, quatre suites à la fois, sur des copies figées de l'arbre. Les 104 suites de
+l'éditeur : 1 000 essais, un échec, un essai qui cherchait dans une fiche une phrase passée derrière un « ? » ; retouché, il
+passe. Après les corrections venues des images suivantes, les 62 suites qu'elles touchent, dont 54 de l'éditeur : 791 essais,
+aucun échec. `tests/test_son.py` et `tests/test_video.py`, que l'absence de SciPy et d'OpenCV fait sauter en entier : 26
+essais passent une fois ces modules installés. Après la barre d'outils et le dernier exemple rangé, les dix-huit suites qui
+passent par eux : 255 essais, aucun échec. `tools/controles.sh` : sans remarque. Les ressources ré-embarquées
+(`tests/test_embedded.py`). Le C++ des 59 exemples, engendré par le même outil avant et après leur rangement, puis comparé.
+Trois essais de plus : le signe double qui suit son mot, les diagrammes des exemples, la barre d'outils à chaque largeur de
+fenêtre ; les deux derniers échouent sur les fichiers d'avant.
+
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows, dont la police (Bahnschrift) n'a pas les
 largeurs de celle qui la remplace ici : les fiches et les barres sont à regarder chez lui ; Firefox ; un écran tactile, où
-rien ne se survole ; une passe complète des 223 suites (`tools/verifier.sh`).
+rien ne se survole ; une passe complète des suites (`tools/verifier.sh`).
 **Limites.** La description d'un bloc reste écrite dans sa fiche, exprès : c'est elle qu'on vient y lire. Les réglages
-« Oui / Non » sont encore des listes. Dans une fenêtre plus étroite, colonnes ouvertes, les pages d'un projet défilent
-encore de côté : les variables globales à partir de 1400 pixels, les macros de 1360, les types de 1330. Les captures du mode
-d'emploi (`docs/*.png`) montrent encore la disposition d'avant : elles se referont quand les autres lots demandés le même
-jour, qui changent les mêmes écrans, y seront réunis.
+« Oui / Non » sont encore des listes. Dans une fenêtre étroite, colonnes ouvertes, les pages d'un projet défilent encore de
+côté : les variables globales et les macros à partir de 1 240 pixels, les types de 1 200.
 **Choisi sans lui, et modifiable** : les décisions 550 à 557, et ce que `docs/interface.md` range sous « Ce qui a été
 choisi sans lui ».
 
