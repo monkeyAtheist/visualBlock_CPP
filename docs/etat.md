@@ -2780,9 +2780,9 @@ vrais clics et de vraies touches : 74 contrôles, tous bons au dernier passage. 
 d'adresse, à sa place et à sa taille, devant les autres ; « Mettre au premier plan » l'y ramène, avec ou sans clic ; la
 croix et Alt+F4 la ferment, et le diagramme l'apprend ; tout se ferme avec le programme.
 Quatre défauts que rien n'avait montrés sous Linux, corrigés, chacun avec son essai :
-- la page d'un programme restait parfois vide, trois fois sur soixante : la fin d'une réponse de plus de 64 Ko s'y
-  perdait quand la connexion se fermait trop tôt (`docs/architecture.md` § 8, « La fin d'une longue réponse »). Avec la
-  correction, aucune perte sur 3 900 demandes, dans les programmes comme dans l'éditeur ;
+- la page d'un programme restait vide une fois sur deux : la fin d'une réponse de plus de 64 Ko se perdait quand la
+  connexion se fermait trop tôt (`docs/architecture.md` § 8, « La fin d'une longue réponse »), trois demandes sur
+  soixante dans un programme, une sur trois cents dans l'éditeur. Avec la correction, aucune sur 3 900 ;
 - à 150 %, une fenêtre grandissait d'un pixel ou deux chaque fois qu'on la rouvrait ;
 - un long texte dans une petite boîte écrasait son libellé ;
 - à 150 %, un tableau dont les colonnes tenaient dans sa largeur montrait quand même une barre de défilement.
