@@ -274,6 +274,8 @@ typedef unsigned long ULONG;
 #define FILE_APPEND_DATA 0x0004
 #define FILE_SHARE_DELETE 0x00000004
 #define OPEN_ALWAYS 4
+#define CREATE_ALWAYS 2
+#define MOVEFILE_REPLACE_EXISTING 1
 #define FILE_ATTRIBUTE_NORMAL 0x00000080
 #define CSTR_LESS_THAN 1
 #define CSTR_EQUAL 2
@@ -441,6 +443,8 @@ DWORD FormatMessageW(DWORD, const void*, DWORD, DWORD, LPWSTR, DWORD, void*);
 DWORD GetModuleFileNameW(HMODULE, LPWSTR, DWORD);
 DWORD GetFileAttributesW(LPCWSTR);
 BOOL CreateDirectoryW(LPCWSTR, LPSECURITY_ATTRIBUTES);   // la fenêtre d'un programme à IHM (0.61) : le dossier de son profil
+BOOL MoveFileExW(LPCWSTR, LPCWSTR, DWORD);               // … et ce qui y est réglé d'avance
+BOOL DeleteFileW(LPCWSTR);
 DWORD GetFullPathNameW(LPCWSTR, DWORD, LPWSTR, LPWSTR*);
 
 // L'image (0.50) : image_transport.cpp (la capture de l'écran, d'une fenêtre ; gdi32).

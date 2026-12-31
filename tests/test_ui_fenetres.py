@@ -6,18 +6,21 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
+from harness import chromium_des_essais
 from test_core import cli
 from test_face_avant import projet
 from test_fenetres_ihm import EXEMPLE, LUES, ZONE, dessin, programme_du_banc
 from test_fenetres_ihm import banc as le_vi
 from test_ihm_transport import Ihm
 from test_ui import box_of, browser  # noqa: F401
+from test_ui_ihm import port_libre
 from test_ui_proprietes import sans_fenetre  # noqa: F401
 from test_vue_web import vue
 
@@ -684,6 +687,54 @@ window.open = (adresse, nom, ...reste) => {
   if (!adresse) tirees.push(nom);
   return ouvre(adresse, nom, ...reste);
 };"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_une_fenetre_laissee_sur_l_autre_ecran(programmes, tmp_path, browser, nom):  # noqa: F811
+    """Un poste à deux écrans, où le programme lance lui-même Chromium. L'utilisateur mène « Journal » sur l'autre écran et la retaille ;
+    le diagramme la ferme et la rouvre : elle y revient, à cette place et à cette taille. De même quand l'utilisateur l'a fermée. Le
+    navigateur la garderait sinon sur l'écran de la fenêtre du programme (allowScreens, ihm_transport.cpp)."""
+    sorte, port, profil = browser.browser_type, port_libre(), str(tmp_path / "profil")
+    i = Ihm(programmes[nom], bonjour=False, adresse=False, env={
+        "FILAIRE_IHM_BROWSER": chromium_des_essais() or sorte.executable_path, "FILAIRE_IHM_PROFILE": profil, "FILAIRE_IHM_GRACE_MS": "400",
+        "FILAIRE_IHM_FLAGS": f"--headless=new --no-sandbox --screen-info={{1600x900}}{{1280x1024}} --remote-debugging-port={port}"})
+    try:
+        navigateur = None
+        for _ in range(150):
+            try:
+                navigateur = sorte.connect_over_cdp(f"http://127.0.0.1:{port}")
+                break
+            except PlaywrightError:
+                time.sleep(0.2)
+        assert navigateur and i.p.poll() is None, i.erreurs
+        [contexte] = navigateur.contexts
+        for _ in range(100):
+            page = next((p for p in contexte.pages if re.search(r"/\?t=\w+$", p.url)), None)
+            if page:
+                break
+            time.sleep(0.05)
+        i.adresse(page.url)
+        b = Banc(i, page, nom == "Vue")
+        ou = "[screenX, screenY, innerWidth, innerHeight, screen.availLeft]"
+        journal = b.vraie("Journal")
+        journal.wait_for_function(ou + ".slice(2, 4).join() === '360,200'")
+        assert journal.evaluate("screen.availLeft") == 0
+        for tour, ferme in enumerate((lambda: b.ordonne("referme"), lambda: journal.close(run_before_unload=True))):
+            cdp = contexte.new_cdp_session(journal)
+            la = cdp.send("Browser.getWindowForTarget")
+            cdp.send("Browser.setWindowBounds", {"windowId": la["windowId"], "bounds": {"left": 1900, "top": 120, "width": 500, "height": 400}})
+            journal.wait_for_function(ou + "[0] === 1900")
+            avant = journal.evaluate(ou)
+            assert avant[1] == 120 and avant[4] == 1600 and avant[2] == 500, avant
+            ferme()
+            b.attend_vraies()
+            b.attend(lambda v: v.get("#Journal.shown") is False)
+            b.ordonne("journalise", tour == 0)
+            journal = b.vraie("Journal")
+            journal.wait_for_function(f"{ou}.join() === '{','.join(map(str, avant))}'")
+    finally:
+        i.tue()
+        subprocess.run(["pkill", "-9", "-f", profil], check=False)
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])

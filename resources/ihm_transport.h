@@ -36,7 +36,7 @@ struct WindowSettings {
     int width = 0;        // la taille de la fenêtre, en pixels ; zéro : celle que choisit le navigateur
     int height = 0;
     Start start = Start::Sized;
-    bool others = false;  // agrandie, sa page en ouvrira d'autres, qui gardent leur taille : voir windowArguments
+    bool others = false;  // sa page en ouvrira d'autres : agrandie, elle l'est seule (windowArguments) ; elles vont sur chaque écran (openWindow)
 };
 
 // Ce navigateur est-il Microsoft Edge ? Son plein écran se demande autrement que celui de Chrome.
@@ -56,7 +56,8 @@ std::string profileDir(const std::string& app);
 std::vector<std::string> windowArguments(const WindowSettings& settings, const std::string& profile, bool edge = false);
 
 // Ouvre la fenêtre. onExit, s'il est donné, est appelé depuis un autre fil quand le navigateur lancé s'arrête, avec sa
-// durée de vie en millisecondes. Rend faux, et dit pourquoi, si rien n'a pu être lancé.
+// durée de vie en millisecondes. Rend faux, et dit pourquoi, si rien n'a pu être lancé. Si sa page doit en ouvrir d'autres, le
+// profil à elle permet d'avance aux pages du programme (http://127.0.0.1) de les poser sur un autre écran que le leur.
 bool openWindow(const Browser& browser, const WindowSettings& settings, std::function<void(long long)> onExit, std::string& error);
 
 // Arrête le navigateur lancé par openWindow, s'il tourne encore : le dernier recours, quand la page n'a pas su fermer sa

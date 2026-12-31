@@ -5874,7 +5874,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "    " + ihm + ".height = " + std::to_string(face->height) + ";\n";
         if (face->closeAtEnd) s += "    " + ihm + ".closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
         if (face->start == 1) s += "    " + ihm + ".start = 1;   // la fenêtre s'ouvre agrandie\n";
-        if (face->start == 1 && face->apart) s += "    " + ihm + ".others = true;   // et elle seule : celles qu'elle ouvrira gardent leur taille\n";
+        if (face->start != 2 && face->apart) s += "    " + ihm + ".others = true;   // sa page en ouvrira d'autres\n";
         if (face->start == 2) s += "    " + ihm + ".start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
         if (!face->stop.empty()) s += "    " + ihm + ".stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
         s += "    " + ihm + ".assets = " + assets + ".data();\n";

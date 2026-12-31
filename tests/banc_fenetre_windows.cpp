@@ -44,6 +44,12 @@ namespace faux {
 std::map<std::wstring, std::wstring> env;
 std::map<std::wstring, std::wstring> registry;   // « HKCU\<clé> », « HKLM\<clé> » -> la valeur par défaut de la clé
 std::set<std::wstring> files;
+std::map<std::wstring, std::string> contents;    // ce que contiennent ceux qu'on a écrits
+std::map<void*, std::pair<std::wstring, std::size_t>> reads;   // un fichier ouvert : son nom, et jusqu'où on l'a lu
+bool locked = false;                             // un autre programme les tient : aucun ne s'ouvre
+std::size_t room = std::string::npos;            // la place qui reste sur le disque
+int refusals = 0;                                // combien de fois encore un antivirus refuse de renommer un fichier
+DWORD lastError = 0;
 std::set<std::wstring> dirs;
 std::vector<std::wstring> made;                  // les dossiers demandés à CreateDirectoryW, dans l'ordre
 std::vector<std::wstring> lines;                 // les lignes de commande données à CreateProcessW
@@ -214,12 +220,52 @@ BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES)
     return TRUE;
 }
 
+DWORD GetLastError() { return faux::lastError; }
+
 HANDLE CreateFileW(LPCWSTR path, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD, HANDLE)
 {
     const std::wstring p = path;
-    if (disposition != OPEN_ALWAYS || !faux::dirs.count(faux::parent(p))) return INVALID_HANDLE_VALUE;
+    faux::lastError = !faux::dirs.count(faux::parent(p)) ? ERROR_PATH_NOT_FOUND : disposition == OPEN_EXISTING && !faux::files.count(p) ? ERROR_FILE_NOT_FOUND : faux::locked ? 32 : 0;
+    if (faux::lastError) return INVALID_HANDLE_VALUE;   // 32 : ERROR_SHARING_VIOLATION
     faux::files.insert(p);
-    return faux::handle();
+    if (disposition == CREATE_ALWAYS) faux::contents[p].clear();
+    void* h = faux::handle();
+    faux::reads[h] = {p, 0};
+    return h;
+}
+
+// Par morceaux, plus petits que ce qu'on demande.
+BOOL ReadFile(HANDLE h, LPVOID buffer, DWORD size, LPDWORD n, OVERLAPPED*)
+{
+    auto& [path, at] = faux::reads.at(h);
+    const std::string& all = faux::contents[path];
+    const std::size_t part = (std::min)({static_cast<std::size_t>(size), std::size_t{5000}, all.size() - at});
+    std::memcpy(buffer, all.data() + at, part);
+    at += part;
+    *n = static_cast<DWORD>(part);
+    return TRUE;
+}
+
+BOOL WriteFile(HANDLE h, const void* data, DWORD size, LPDWORD n, OVERLAPPED*)
+{
+    const std::size_t part = (std::min)(static_cast<std::size_t>(size), faux::room);
+    faux::contents[faux::reads.at(h).first].append(static_cast<const char*>(data), part);
+    *n = static_cast<DWORD>(part);
+    return part == size ? TRUE : FALSE;
+}
+
+BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
+{
+    if (flags != MOVEFILE_REPLACE_EXISTING || !faux::files.count(from) || faux::refusals-- > 0) return FALSE;
+    faux::contents[to] = faux::contents[from];
+    faux::files.insert(to);
+    return DeleteFileW(from);
+}
+
+BOOL DeleteFileW(LPCWSTR path)
+{
+    faux::contents.erase(path);
+    return faux::files.erase(path) > 0 ? TRUE : FALSE;
 }
 
 BOOL CloseHandle(HANDLE h)
@@ -574,8 +620,32 @@ int main()
         for (int k = 0; k < 2000 && faux::opened() > 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
     opens("agrandie", edge, fl::ihm::Start::Maximized);
+    const std::wstring normal = wide("C:\\Users\\Jérôme\\AppData\\Local\\Filaire\\IHM\\Mon_banc\\Default"), prefs = normal + L"\\Preferences";
+    say("sans_permission", faux::dirs.count(normal) ? "un dossier" : "rien");
     w.others = true;
     opens("agrandie_seule", edge, fl::ihm::Start::Maximized);
+    // Elle en ouvre d'autres : elles iront sur chaque écran. La permission s'écrit dans le profil ; elle s'ajoute à ce qui y est, sans
+    // rien perdre si le fichier ne s'ouvre pas, ou si le disque est plein.
+    say("permission", faux::contents[prefs]);
+    const std::string before = "{\"long\":\"" + std::string(40000, 'x') + "\",\"profile\":{\"name\":\"é\"}}";
+    const auto again = [&](const char* what) {
+        faux::contents[prefs] = before;
+        opens(what, edge, fl::ihm::Start::Maximized);
+        const std::string now = faux::contents[prefs];
+        say((std::string("permission_") + what).c_str(), (now == before ? "rien de changé" : now.size() > 40011 ? now.substr(40011) : now) + (faux::files.count(prefs + L".filaire") ? ", et un reste" : ""));
+    };
+    again("ajoutee");
+    faux::refusals = 3;
+    again("retenue");
+    faux::refusals = 1000;
+    again("refusee");
+    faux::refusals = 0;
+    faux::locked = true;
+    again("tenue");
+    faux::locked = false;
+    faux::room = 100;
+    again("sans_place");
+    faux::room = std::string::npos;
     opens("plein_edge", edge, fl::ihm::Start::Fullscreen);
     opens("plein_chrome", chrome, fl::ihm::Start::Fullscreen);
     w.start = fl::ihm::Start::Sized;

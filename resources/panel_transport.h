@@ -255,7 +255,7 @@ struct Ihm {
     int height = 0;
     bool closeAtEnd = false;      // la fenêtre se ferme quand le diagramme a fini
     int start = 0;                // la fenêtre au démarrage (0.62) : 0, à la taille donnée ; 1, agrandie ; 2, en plein écran
-    bool others = false;          // agrandie, elle ouvrira d'autres fenêtres, qui gardent leur taille (format 56 des VI, 12 des vues)
+    bool others = false;          // sa page en ouvrira d'autres (format 56 des VI, 12 des vues)
     // La commande booléenne que la fermeture de la fenêtre met à vrai (son identifiant) : le diagramme finit alors de
     // lui-même, dix secondes au plus. Vide : fermer la fenêtre arrête le programme sur-le-champ.
     std::string stop;
