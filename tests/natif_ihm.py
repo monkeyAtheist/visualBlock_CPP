@@ -5,8 +5,9 @@
 
 « preparer » compile les programmes, et les lance une fois sans ouvrir de fenêtre : un antivirus retient volontiers, une minute parfois,
 un exécutable qu'il n'a jamais vu. « jouer » attend que personne ne se serve du poste, comme
-tests/natif_fenetre.py, dont il prend les gestes ; si quelqu'un revient au clavier ou à la souris, il ferme tout et s'arrête. Ses
-images : une fenêtre à la fois, jamais l'écran. Il faut l'outil compilé par build.bat (ou FILAIRE), g++ dans le PATH.
+tests/natif_fenetre.py, dont il prend les gestes ; si quelqu'un revient au clavier ou à la souris, il ferme tout et s'arrête. Il ne lit,
+ne nomme, ne clique et ne ferme que les fenêtres de ses programmes. Ses images : une fenêtre à la fois, jamais l'écran. Il faut
+l'outil compilé par build.bat (ou FILAIRE), g++ dans le PATH.
 
 Ce que Playwright cache — il dit à chaque page qu'elle a le clavier, et ses clics n'en donnent à aucune fenêtre — se voit ici : les
 pages ne sont que lues, par le port de débogage ; les clics et les touches sont de vrais clics et de vraies touches.
@@ -23,11 +24,16 @@ import subprocess
 import sys
 import time
 import traceback
+import types
 import urllib.parse
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 sys.path.insert(0, ICI)
+# Les programmes viennent de suites qui importent, pour d'autres essais, des modules que Python n'a pas sous Windows.
+if os.name == "nt":
+    for absent in ("pty", "termios", "tty"):
+        sys.modules.setdefault(absent, types.ModuleType(absent))
 
 LARGE, HAUT = 560, 360                                                  # la zone du banc (ZONE, tests/test_fenetres_ihm.py)
 PROGRAMMES = {"vue": ("Vue", {}), "face": ("Face", {}), "agrandie": ("VueAgrandie", {"start": "maximized"}), "bureau": ("Bureau", {"kind": "desktop"})}
@@ -449,8 +455,9 @@ def joue_bureau(poste, exe, dossier, dit):
 
 # --- le poste -----------------------------------------------------------------------------------------------------------------------
 
-def windows():
-    """Le poste de Windows, par son API : les gestes et les images sont ceux de tests/natif_fenetre.py."""
+def windows(racine):
+    """Le poste de Windows, par son API : les gestes et les images sont ceux de tests/natif_fenetre.py. racine : le dossier des
+    essais ; une fenêtre est à eux quand la ligne de commande de son programme le nomme — l'exécutable, ou le profil du navigateur."""
     import ctypes
     from ctypes import wintypes
 
@@ -459,13 +466,22 @@ def windows():
     u32.GetDpiForWindow.argtypes = [ctypes.c_void_p]
     u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
 
+    def executable(pid):
+        """Le chemin d'un programme : Wine ne dit pas la ligne de commande."""
+        h, taille, nom = n.k32.OpenProcess(0x1000, False, pid), wintypes.DWORD(1024), ctypes.create_unicode_buffer(1024)
+        if h:
+            n.k32.QueryFullProcessImageNameW(P(h), 0, nom, ctypes.byref(taille))
+            n.k32.CloseHandle(P(h))
+        return nom.value
+
     class Poste:
         Revenu = n.Revenu
         env = {"FILAIRE_IHM_BROWSER": ""}                               # celui que le programme trouve
         options = []
 
         def __init__(self):
-            self.deja, self.main = set(), n.Gestes(None)
+            self.main = n.Gestes(None)
+            n.k32.SetThreadExecutionState(0x80000003)                   # l'écran reste allumé tant que l'essai tourne ; aucun réglage ne change
 
         def libre(self, calme):
             return n.calme() >= calme and not n.occupe()
@@ -474,6 +490,10 @@ def windows():
             return n.occupe() or "quelqu'un s'en sert"
 
         def reprend(self):
+            self.main.envoie(Entree(0, Quoi(mi=Souris(1, 0, 0, 1, 0, 0))))   # un écran éteint se rallume
+            time.sleep(1)
+            if n.occupe():
+                raise n.Revenu()
             self.main = n.Gestes(None)
 
         def surveille(self):
@@ -496,12 +516,21 @@ def windows():
             return b.value
 
         def marque(self):
-            self.deja = set(self.toutes(""))
+            limite = time.time() + 10
+            while self.siennes() or self.siennes("SDL_app"):
+                assert time.time() < limite, "des fenêtres de la partie d'avant sont encore là"
+                time.sleep(0.1)
+
+        def sienne(self, h):
+            """Cette fenêtre est-elle celle d'un programme de l'essai, ou du navigateur qu'il a lancé ? Toute autre est à l'utilisateur."""
+            pid = wintypes.DWORD()
+            u32.GetWindowThreadProcessId(P(h), ctypes.byref(pid))
+            return racine.lower() in (n.ligne_de_commande(pid.value) or executable(pid.value)).lower()
 
         def siennes(self, classe="Chrome_WidgetWin_1"):
             rend = []
             for h in self.toutes(classe):
-                if h in self.deja or not self.titre(h):
+                if not self.sienne(h) or not self.titre(h):
                     continue
                 x0, y0, x1, y1 = n.rectangle(h)
                 page = u32.FindWindowExW(P(h), None, "Chrome_RenderWidgetHostHWND", None)
@@ -512,13 +541,13 @@ def windows():
 
         def devant(self):
             h = u32.GetForegroundWindow()
-            return self.titre(h) if h and h not in self.deja else f"(une autre : {n.classe(h) if h else 'aucune'})"
+            return self.titre(h) if h and self.sienne(h) else f"(une autre : {n.classe(h) if h else 'aucune'})"
 
         def ordre(self):
             """Les fenêtres du programme, du premier plan vers le fond ; « … » : celles d'un autre, qui les couvrent."""
             rend = []
             for h in self.toutes(""):
-                nom = self.titre(h) if h not in self.deja else ("" if n.classe(h) in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW") else "…")
+                nom = self.titre(h) if self.sienne(h) else ("" if n.classe(h) in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW") else "…")
                 if nom and not (nom == "…" and rend[-1:] == ["…"]):
                     rend.append(nom)
             return rend
@@ -556,6 +585,8 @@ def windows():
                 u32.SetCursorPos(*self.main.souris)
                 self.main.envoie(Entree(0, Quoi(mi=Souris(0, 0, 0, 1, 0, 0))))
             time.sleep(0.15)
+            dessous = u32.GetAncestor(P(u32.WindowFromPoint(wintypes.POINT(*self.main.souris))), 2)
+            assert dessous and self.sienne(dessous), "une autre fenêtre est sous la souris"
             self.main.envoie(Entree(0, Quoi(mi=Souris(0, 0, 0, 2, 0, 0))), Entree(0, Quoi(mi=Souris(0, 0, 0, 4, 0, 0))))
 
         def touches(self, h, _):
@@ -637,7 +668,7 @@ def principal(args, poste=None):
     if quoi != "jouer":
         print(__doc__)
         return 2
-    poste = poste or windows()
+    poste = poste or windows(racine)
     rates = []
     for partie in args or ["exemple", "vue", "face", "agrandie", "bureau"]:
         dossier = os.path.join(racine, time.strftime(partie + "-%H%M%S"))
@@ -656,10 +687,10 @@ def principal(args, poste=None):
                 dit("jamais libre :", poste.pourquoi())
                 return 3
             time.sleep(1)
-        poste.reprend()
         dit("=====", partie)
         e = None
         try:
+            poste.reprend()
             if partie == "bureau":
                 rates += joue_bureau(poste, chemin("Bureau"), dossier, dit)
             else:
