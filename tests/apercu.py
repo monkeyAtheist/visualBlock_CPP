@@ -121,6 +121,9 @@ les réglages de son échelle — couleur, graduations, divisions, repère, zone
 docs/indicateurs.png : la fenêtre du programme d'un projet écrit pour la capture, « Poste de contrôle », pendant qu'il tourne :
 deux afficheurs 7 segments, une tension et un compte ; une horloge à aiguilles et l'heure en chiffres, à dix heures huit d'où
 que se fasse la capture ; l'image d'une caméra simulée, une cible sur un fond bleu (les indicateurs, après la 0.62).
+docs/fichiers.png : la fenêtre du programme d'un projet écrit pour la capture, « Carnet de mesures », pendant qu'il tourne :
+un explorateur de fichiers sur le dossier « Banc 2 », « essai 7.csv » choisi, sa courbe à droite ; dessous, un champ de texte
+et le petit dossier à son bout (les fichiers, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -163,6 +166,7 @@ remplie et l'appel tel qu'il s'écrira (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
+import calendar
 import json
 import math
 import os
@@ -291,6 +295,53 @@ INDICATEURS = {"format": 11, "window": {"title": "Poste de contrôle", "w": 860,
     {"id": "heure", "kind": "clock", "x": 284, "y": 262, "w": 200, "h": 56, "dial": "digits", "hideLabel": True},
     {"id": "camera", "kind": "picture", "var": "caméra", "x": 514, "y": 24, "w": 322, "h": 292, "label": "Caméra", "fit": "cover"},
 ]}
+
+
+# Ce que « Carnet de mesures » fait d'un fichier : une valeur par ligne.
+LECTURE = """courbe.clear();
+if (!existe) return;
+for (const std::string& ligne : flrt::read_lines(fichier, "Lire les mesures"))
+    if (!ligne.empty()) courbe.push_back(std::strtod(ligne.c_str(), nullptr));
+"""
+
+
+def carnet_de_mesures():
+    """Le VI de la capture des fichiers : à chaque tour, les mesures du fichier choisi dans l'explorateur, sur un graphe."""
+    interieur = ([
+        rd("rf", "v1", 40, 40), node("la", "file.exists", 40, 120),
+        {**node("lit", "code", 240, 40, title="Lire les mesures", text=LECTURE, inputs=[{"id": "fichier", "name": "fichier", "type": "string"}, {"id": "existe", "name": "existe", "type": "bool"}],
+                outputs=[{"id": "courbe", "name": "courbe", "type": "f64[]"}]), "w": 420, "h": 160},
+        wr("wc", "v3", 700, 40), rd("ra", "v4", 40, 260), node("c", "const.i32", 40, 320, value=50), node("at", "time.wait", 200, 320),
+    ], [
+        wire(5, ("rf", "out"), ("la", "p")), wire(6, ("la", "file"), ("lit", "existe")), wire(1, ("rf", "out"), ("lit", "fichier")), wire(2, ("lit", "courbe"), ("wc", "in")), wire(3, ("ra", "out"), ("L", "stop")), wire(4, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 860, "h": 440, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "fichier", "string", "in", ""), var("v2", "rapport", "string", "in", ""), var("v3", "courbe", "f64[]", "out"), var("v4", "arrêter", "bool", "in", False)]
+    return [boucle], [], variables
+
+
+FICHIERS = {"format": 13, "window": {"title": "Carnet de mesures", "w": 860, "h": 430, "stop": "arrêter", "end": "close"}, "items": [
+    {"id": "fichier", "kind": "files", "var": "fichier", "x": 24, "y": 20, "w": 400, "h": 304, "label": "Mesures", "root": "Mesures", "files": "Mesures|*.csv;*.txt"},
+    {"id": "courbe", "kind": "graph", "var": "courbe", "x": 448, "y": 20, "w": 388, "h": 304, "label": "Tension", "xLabel": "échantillon", "yLabel": "V"},
+    {"id": "rapport", "kind": "text", "var": "rapport", "x": 24, "y": 344, "w": 640, "label": "Rapport", "browse": "save", "files": "Rapports|*.txt;*.md"},
+    {"id": "arreter", "kind": "button", "var": "arrêter", "x": 688, "y": 362, "w": 148, "h": 40, "text": "Arrêter"},
+]}
+
+
+def dossier_de_mesures(projet_):
+    """Les fichiers que montre l'explorateur : une oscillation amortie par essai, un dossier d'archives, un relevé. Leurs dates
+    sont fixées : une capture refaite montre les mêmes."""
+    banc = os.path.join(projet_, "Mesures", "Banc 2")
+    os.makedirs(os.path.join(banc, "Archives"))
+    for n in range(1, 13):
+        with open(os.path.join(banc, f"essai {n}.csv"), "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(f"{5 * math.exp(-k / (30 + 6 * n)) * math.cos(k / (2 + n / 3)):.4f}\n" for k in range(120 + 10 * n))
+        jour = calendar.timegm((2026, 12, 6 + 2 * n, 8, 15 + 3 * n, 0))
+        os.utime(os.path.join(banc, f"essai {n}.csv"), (jour, jour))
+    with open(os.path.join(banc, "relevé.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("Banc 2 : douze essais, du 8 au 30 décembre.\n")
+    for nom in ("relevé.txt", "Archives"):
+        os.utime(os.path.join(banc, nom), (jour, jour))
 
 
 def sans_cartouche(page):
@@ -1699,6 +1750,38 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(poste)
+
+    # Les fichiers (après la 0.62) : la fenêtre du programme d'un projet écrit pour la capture, « Carnet de mesures », pendant
+    # qu'il tourne, lancé dans son dossier, comme Filaire le lance. « Banc 2 » ouvert d'un double-clic, « essai 7.csv » choisi :
+    # sa courbe à droite. Le projet s'en va ensuite. Deux pixels par point.
+    carnet = vue(projet(srv.workspace, {"Main": carnet_de_mesures()}, nom="CarnetDeMesures"), FICHIERS, {})
+    dossier_de_mesures(carnet)
+    code, res = srv.post("/api/build", {"project": "CarnetDeMesures", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(carnet, "build", "bin", "CarnetDeMesures" + (".exe" if os.name == "nt" else ""))], cwd=carnet,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 860, "height": 430}, device_scale_factor=2, timezone_id="Europe/Paris").new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#fichier .fx-row", has_text="Banc 2").dblclick()
+        fenetre.locator("#fichier .fx-row", has_text="essai 7.csv").click()
+        fenetre.locator("#rapport input").fill("Rapports/banc-2.txt")
+        fenetre.locator("#rapport input").press("Enter")
+        fenetre.locator("#courbe [data-points='190']").wait_for()                              # ses 190 mesures sont tracées
+        fenetre.mouse.click(850, 424)                                                 # sur le fond : plus rien n'a le clavier
+        fenetre.wait_for_timeout(400)
+        out = os.path.join(ROOT, "docs", "fichiers.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+        shutil.rmtree(carnet)
     # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
     # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
     # et sa fiche : le cadre affiché, les événements qu'il traite, une case par commande, puis ceux de la fenêtre. Deux

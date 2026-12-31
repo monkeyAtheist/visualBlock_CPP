@@ -13,8 +13,8 @@ corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne 
 L'outil lui-même y passe aussi : filaire-console.exe, compilé comme le fait build.bat, vérifie, génère (les mêmes fichiers
 que sous Linux, à l'octet près), compile et exécute un projet, et sert l'éditeur : F5, « Exécuter ce VI » depuis la
 face-avant — ce que fait l'utilisateur. Son compilateur est un g++.exe de substitution (tests/wine/gxx_shim.cpp), qui
-passe la main au compilateur croisé de Linux. Et le navigateur de fichiers de l'éditeur : les emplacements que nomme le
-registre (le Bureau rangé dans OneDrive), les lecteurs, ce que Windows cache.
+passe la main au compilateur croisé de Linux ; un projet en 32 bits en trouve un second à côté. Et le navigateur de fichiers de
+l'éditeur : les emplacements que nomme le registre (le Bureau rangé dans OneDrive), les lecteurs, ce que Windows cache.
 
 Les fils détachés (0.62) : sous Windows, les fils de MinGW-w64 (winpthreads, jusqu'à son correctif d'octobre 2026) recyclent
 la fiche d'un fil que l'on détache alors qu'il a déjà fini, et le fil créé juste après peut ne jamais tourner, ou planter
@@ -29,6 +29,8 @@ Il faut les deux outils ; sans eux, ces essais sont sautés :
 
     apt-get install g++-mingw-w64-x86-64-posix wine64
     apt-get install xvfb openbox xdotool              # pour la fenêtre de bureau ; sans eux, son essai est sauté
+    apt-get install g++-mingw-w64-i686-posix          # pour un projet en 32 bits ; sans lui, son essai est sauté
+    dpkg --add-architecture i386 && apt-get update && apt-get install wine32:i386    # pour lancer aussi son programme cible
     python3 -m pytest tests/test_windows.py
 """
 import http.client
@@ -40,6 +42,7 @@ import subprocess
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -49,6 +52,7 @@ from test_code import diagnostics
 from test_core import cli, make_project, node, wire
 from test_debogage import SORTIE as SORTIE_DU_BANC, Debogueur, banc as banc_du_debogage, bibliotheque as bibliotheque_a_deboguer, doubler, sans_fin
 from test_debogage_transport import BANC as BANC_DEBOGAGE, LIAISON, RESOURCES, TRANSPORT as TRANSPORT_DEBOGAGE, Programme as ProgrammeDebogue
+from test_dll import ESSAI as DLL_ESSAI, appels as appels_d_une_dll, projet as projet_a_dll
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
@@ -62,6 +66,7 @@ from test_vue_apercu import a_l_adresse
 from test_fenetres_ihm import programme_du_banc
 from test_vue_bureau import (MACROS, OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+from test_vue_bureau_fichiers import programme_des_fichiers
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
@@ -70,6 +75,7 @@ from test_vue_tableur import ARBRE, TYPES
 from test_vue_web import MODELE as MODELE_VUE
 from test_vue_web import PAGE as PAGE_VUE
 from test_vue_web import POINT_PNG, vue, vue_json
+from test_web import valeurs as valeurs_affichees
 
 GXX = shutil.which("x86_64-w64-mingw32-g++")
 WINE = shutil.which("wine64") or ("/usr/lib/wine/wine64" if os.path.exists("/usr/lib/wine/wine64") else None)
@@ -111,11 +117,12 @@ def prefixe(tmp_path_factory):
         subprocess.run([SERVEUR, "-k"], env=env, timeout=60, **muet)
 
 
-def croise(d):
+def croise(d, compilateur=(GXX,)):
     """Compile pour Windows le programme que l'outil vient de générer dans <projet>/build/gen, comme il le ferait lui-même
     sous Windows : les sources que son CMakeLists.txt nomme, chacune en objet et avec ses options — à -O2, où g++ appelait dans
     le vide les interfaces de Windows (tests/test_fenetre.py) —, puis l'édition de liens (-static ; -mwindows pour un programme à
-    IHM ; les bibliothèques de Windows qu'il demande). Rend le chemin de l'exécutable, à côté de celui de Linux."""
+    IHM ; les bibliothèques de Windows qu'il demande). Rend le chemin de l'exécutable, à côté de celui de Linux. Le compilateur
+    se donne avec ses options."""
     gen = os.path.join(d, "build", "gen")
     with open(os.path.join(gen, "CMakeLists.txt"), encoding="utf-8") as f:
         cmake = f.read()
@@ -132,13 +139,13 @@ def croise(d):
     faits = []
     for src in sources:
         obj = os.path.join(objets, os.path.basename(src)[:-4] + ".o")
-        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", "-O2", "-Wall", "-Wextra", "-Werror", "-I", gen, "-c", os.path.join(gen, src), "-o", obj], capture_output=True, text=True, timeout=600)
+        r = subprocess.run([*compilateur, "-std=c++17", "-fwrapv", "-O2", "-Wall", "-Wextra", "-Werror", "-I", gen, "-c", os.path.join(gen, src), "-o", obj], capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (src, r.stderr[:3000])
         faits.append(obj)
     sortie = os.path.join(d, "build", "bin", exe + ".exe")
     os.makedirs(os.path.dirname(sortie), exist_ok=True)
     fenetre = ["-mwindows"] if "WIN32_EXECUTABLE ON" in cmake else []
-    r = subprocess.run([GXX, "-static", *fenetre, "-o", sortie, *faits, *sorted(set(libs))], capture_output=True, text=True, timeout=600)
+    r = subprocess.run([*compilateur, "-static", *fenetre, "-o", sortie, *faits, *sorted(set(libs))], capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stderr[:3000]
     return sortie
 
@@ -162,6 +169,27 @@ def windows_neuf(env):
     (« Couldn't create window », selon l'ordre où les essais se jouent)."""
     if SERVEUR:
         subprocess.run([SERVEUR, "-k"], env=env, timeout=60, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def mene_la_boite(p, titre, touches, env, delai=60):
+    """La boîte des fichiers qu'ouvre le programme p, menée au clavier dès qu'elle l'a : ces touches, et l'on attend qu'elle se ferme ; restée
+    là, elle les reçoit encore. Rend ce que rend le programme, une fois fini."""
+    def x(*args):
+        return subprocess.run(["xdotool", *args], env=env, capture_output=True, text=True, timeout=30).stdout.split()
+
+    limite = time.time() + delai
+    while p.poll() is None and time.time() < limite:
+        time.sleep(0.1)
+        ouvertes = x("search", "--onlyvisible", "--name", f"^{titre}$")
+        if not ouvertes or x("getactivewindow") != ouvertes[-1:]:
+            continue
+        time.sleep(0.3)                                                                       # son champ prend le clavier un instant après elle
+        for touche in touches:
+            x(*touche)
+        ferme = time.time() + 5
+        while time.time() < ferme and set(ouvertes) & set(x("search", "--onlyvisible", "--name", f"^{titre}$")):
+            time.sleep(0.1)
+    return p.wait(5)
 
 
 def wine(env, exe, *args, cwd=None, entree=None, delai=60, **plus):
@@ -1019,6 +1047,70 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, tableurs, ecran):
 
 
 @a_l_ecran
+def test_les_fichiers_d_une_fenetre_de_bureau(tmp_path, outil, ecran):
+    """L'explorateur de fichiers et le petit dossier d'un champ dans une fenêtre de bureau, sous Windows : le programme de
+    tests/test_vue_bureau_fichiers.py, qui en joue le reste. Les lecteurs, sous « Ce PC » ; un chemin que le diagramme écrit avec des
+    « / », dans une autre casse, avec un point à la fin d'un nom de dossier ; la vraie boîte des fichiers de Windows, ouverte devant
+    la fenêtre et validée au clavier."""
+    env = outil[1]
+    projet_ = programme_des_fichiers(tmp_path / "w", "Fichiers", "desktop")
+    code, out = filaire(outil, "build", "Fichiers", cwd=tmp_path / "w", delai=1200)
+    assert code == 0, out[-3000:]
+    d = tmp_path / "Mesures"
+    (d / "archives").mkdir(parents=True)
+    for nom in ("essai 1.csv", "Essai 2.csv", "notes.txt"):
+        (d / nom).write_text("x", encoding="utf-8")
+    ici = windows(str(d))
+    champ = lambda nom, y, **plus: {"id": nom, "kind": "text", "var": nom, "x": 460, "y": y, "w": 420, "hideLabel": True, **plus}  # noqa: E731
+    elements = [{"id": "x", "kind": "files", "var": "fichier", "x": 10, "y": 10, "w": 440, "h": 280, "hideLabel": True, "root": ici}, champ("lire", 10), champ("cible", 50), champ("lu_fichier", 90), champ("lu_lire", 130),
+                {"id": "aller", "kind": "button", "var": "aller", "x": 460, "y": 170, "w": 100}]
+    autrement = ici.replace("\\", "/").lower() + "./notes.txt"                                       # Windows laisse tomber ce point
+    scenario = f"""
+        voir:x~notes.txt
+        clic:x/1
+        voir:lu_fichier={ici}\\essai 1.csv
+        etat:choisi.json
+        clic:cible
+        taper:C:/windows/
+        touche:Entrée
+        clic:aller
+        voir:x~users
+        etat:lecteur.json
+        clic:cible
+        touche:Ctrl+A
+        taper:{autrement}
+        touche:Entrée
+        clic:aller
+        voir:x~notes.txt
+        etat:autrement.json
+        clic:lire/parcourir
+        voir:lu_lire={ici}\\Essai 2.csv
+        etat:boite.json
+        fermer
+    """
+    dossier = tmp_path / "passe"
+    dossier.mkdir()
+    (dossier / "scenario.txt").write_text("\n".join(x.strip() for x in scenario.strip().splitlines()), encoding="utf-8")
+    (dossier / "vue.json").write_text(json.dumps({**vue_json(projet_), "items": elements}, ensure_ascii=False), encoding="utf-8")
+    windows_neuf(env)
+    with open(dossier / "dit.txt", "wb") as f:
+        p = subprocess.Popen([WINE, str(tmp_path / "w" / "Fichiers" / "build" / "bin" / "Fichiers.exe")], cwd=dossier, stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+                             env={**env, **ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_VUE": "vue.json", "FILAIRE_BUREAU_TRACE": "1"})
+    try:
+        code = mene_la_boite(p, "Choisir un fichier", [("key", "ctrl+a"), ("type", ici + "\\Essai 2.csv"), ("key", "Return")], dict(os.environ, **ecran), 90)
+        dit = (dossier / "dit.txt").read_text(encoding="utf-8")
+        assert code == 0 and "scénario" not in dit, dit
+    finally:
+        if p.poll() is None:
+            p.kill()
+    choisi, lecteur, autre, boite = (releve(dossier, n)["files"]["x"] for n in ("choisi", "lecteur", "autrement", "boite"))
+    assert (choisi["folder"], choisi["steps"][:2], choisi["steps"][-1], choisi["chosen"]) == (ici, ["Ce PC", "Z:"], "Mesures", "essai 1.csv")
+    assert (lecteur["folder"], lecteur["steps"], lecteur["chosen"], lecteur["rises"]) == ("C:\\", ["Ce PC", "C:"], None, True)
+    # Le dossier se lit tel que le diagramme l'a écrit ; sa ligne est choisie quand même.
+    assert (autre["folder"], autre["chosen"]) == (ici.lower(), "notes.txt") and boite["chosen"] == "notes.txt"
+
+
+@a_l_ecran
 def test_une_fenetre_de_bureau_ne_tourne_pas_a_vide(tmp_path, tableurs, ecran):
     """D'une image à la suivante, la fenêtre attend, et ne fait rien d'autre. Sous Windows, SDL compte ses attentes en
     millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passait à tourner à vide — treize mille tours par
@@ -1320,6 +1412,98 @@ def test_un_programme_cible_et_des_options(tmp_path, outil):
     assert sorted(os.listdir(os.path.join(p, "build", "bin", "Lie"))) == ["Main.vi.json", "notices", "project.json", "vendor"]
     code, out = filaire(outil, "clean", windows(p))
     assert code == 0 and "Gardé" not in out and not os.path.exists(os.path.join(p, "build")), out
+
+
+@pytest.mark.skipif(not shutil.which("i686-w64-mingw32-g++-posix"), reason="il faut g++-mingw-w64-i686-posix")
+def test_une_dll_en_32_bits(tmp_path, outil):
+    """Un projet DLL en 32 bits, sous Windows, avec deux MinGW-w64 dépliés côte à côte : le compilateur choisi est dans « mingw64 »,
+    l'autre dans « mingw32 ». Tant qu'il manque, l'outil dit où le déplier. La DLL, son icône et sa version sont en 32 bits ; un
+    programme cible en 32 bits la charge et l'appelle ; « clean » ne laisse rien."""
+    exe, env = outil
+    substitut = tmp_path / "passe-plats"                                               # tests/wine/run.sh, sous ses deux noms
+    (substitut / "st").mkdir(parents=True)
+    for nom in ("run.sh", "run32.sh"):
+        shutil.copy(os.path.join(ROOT, "tests", "wine", "run.sh"), substitut / nom)
+        os.chmod(substitut / nom, 0o755)
+    ailleurs = tmp_path / "compilateur"
+    gxx = os.path.join(env["GXX_SHIM_DIR"], "g++.exe")
+
+    def deplie(nom):
+        (ailleurs / nom / "bin").mkdir(parents=True)
+        for programme in ("g++.exe", "ar.exe", "windres.exe"):
+            shutil.copy(gxx, ailleurs / nom / "bin" / programme)
+        return windows(str(ailleurs / nom / "bin" / "g++.exe"))
+    deux = exe, {**env, "GXX_SHIM_DIR": str(substitut), "FILAIRE_GXX": deplie("mingw64")}
+    d = tmp_path / "Été" / "DemoBibliotheque"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoBibliotheque"), d)
+    ecrit(str(d / "logo.png"), png(48))
+    regle(str(d), format=3, build={"name": "pilote32", "bits": "32", "icon": "logo.png", "version": {"number": "2.1"}}, run={"program": "banc\\hote"})
+    code, out = filaire(deux, "build", windows(str(d)))
+    assert code == 1 and f"Ce poste n'a pas de compilateur 32 bits. Dépliez l'archive d'un MinGW-w64 « i686 » dans {windows(str(ailleurs))} : Filaire l'y trouvera." in out, out[-2000:]
+
+    etroit = deplie("mingw32")
+    (d / "banc").mkdir()
+    ecrit(str(tmp_path / "hote.cpp"), HOTE.replace("pilote64", "pilote32"))
+    r = subprocess.run(["i686-w64-mingw32-g++-posix", "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "hote.cpp"), "-o", str(d / "banc" / "hote.exe"), "-lversion"], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+    # Un Windows sans la moitié 32 bits de Wine (wine32) ne lance pas ce programme cible : la DLL se compile, sans s'essayer.
+    lance = os.path.isdir(os.path.join(env["WINEPREFIX"], "drive_c", "windows", "syswow64"))
+    code, out = filaire(deux, "run" if lance else "build", windows(str(d)))
+    assert code == 0 and "Compilation avec g++ " in out and ", 32 bits" in out and "Attention" not in out, out[-3000:]
+    assert f"{etroit} -msse2 -mfpmath=sse " in out and " -F pe-i386 gen/ressources.rc obj/release-dll-32/ressources.o" in out, out[-3000:]
+    octets = (d / "build" / "bin" / "pilote32.dll").read_bytes()
+    pe = int.from_bytes(octets[0x3C:0x40], "little")
+    assert octets[pe + 4:pe + 6] == b"\x4c\x01"                                          # 0x14C : un processeur x86, en 32 bits
+    assert "pilote32.dll.lib /machine:x86" in (d / "build" / "bin" / "DemoBibliotheque.h").read_text(encoding="utf-8")
+    if lance:
+        assert {f"chargée de {windows(str(d))}\\build\\bin\\pilote32.dll", "I = 1.50 V", "icône oui", "FileVersion = 2.1"} <= set(out.splitlines()), out[-3000:]
+        # En 64 bits, il ne la chargerait pas ; la DLL 32 bits, elle, est restée compilée.
+        assert "Le programme cible est en 32 bits, et « pilote32.dll » en 64 bits" in filaire(deux, "run", windows(str(d)), "--bits", "64")[1]
+        assert "seule l'édition de liens est refaite" in filaire(deux, "build", windows(str(d)))[1]
+    code, out = filaire(deux, "clean", windows(str(d)))
+    assert code == 0 and "Gardé" not in out and not (d / "build").exists(), out
+
+
+# Une fonction __stdcall d'une DLL 32 bits a trois noms possibles : le sien, celui que lui donne Visual Studio, celui de MinGW.
+CONVENTIONS = """
+int __stdcall ecart(int a, int b);
+int __stdcall ecart_msvc(int a, double b);
+int __stdcall ecart_mingw(int a, int b);
+"""
+EXPORTS = {64: ("ecart", "ecart_msvc", "ecart_mingw"), 32: ("ecart = ecart@8", "_ecart_msvc@12 = ecart_msvc@12", "ecart_mingw@8")}
+
+
+@pytest.mark.parametrize("bits", [64, 32])
+def test_une_dll_appelee(tmp_path, prefixe, bits):
+    """Un programme de Windows appelle la DLL de tests/test_dll.py, compilée pour lui, en 64 et en 32 bits : les mêmes résultats que
+    sous Linux — nombres, tableaux, chaînes, struct rendue ou passée par adresse, adresses. Une fonction __stdcall se trouve sous
+    chacun de ses noms. Une DLL de l'autre architecture se dit."""
+    cible = {64: "x86_64", 32: "i686"}
+    if not shutil.which("i686-w64-mingw32-g++-posix") or bits == 32 and not os.path.isdir(os.path.join(prefixe["WINEPREFIX"], "drive_c", "windows", "syswow64")):
+        pytest.skip("il faut g++-mingw-w64-i686-posix, et wine32 pour l'essai en 32 bits")
+    dll = tmp_path / "mesure"
+    dll.mkdir()
+    ecrit(str(dll / "conventions.c"), "".join(ligne.replace(";", " { return a - (int)b; }\n") for ligne in CONVENTIONS.splitlines()))
+    for n, noms in EXPORTS.items():
+        ecrit(str(dll / f"{n}.def"), "EXPORTS\n" + "".join(f"  {nom}\n" for nom in noms))
+        subprocess.run([f"{cible[n]}-w64-mingw32-gcc-posix", "-shared", "-static", "-O1", "-o", str(dll / f"{n}.dll"), os.path.join(DLL_ESSAI, "mesure.c"),
+                        str(dll / "conventions.c"), str(dll / f"{n}.def")], check=True, timeout=300)
+
+    p, fonctions, attendu = appels_d_une_dll()
+    noms = ["ecart", "ecart_msvc", "ecart_mingw"]
+    for i, nom in enumerate(noms):
+        p.sortie(nom, (p.bloc(f"dll.mesure.{nom}", a=50 + i, b=8.0 if nom == "ecart_msvc" else 8), "result"))
+    d = projet_a_dll(tmp_path, p, str(dll / f"{bits}.dll"), fonctions + noms, extra=CONVENTIONS)
+    genere(d, "--bits", str(bits))
+    exe = croise(d, (GXX,) if bits == 64 else ("i686-w64-mingw32-g++-posix", "-msse2", "-mfpmath=sse"))
+    shutil.copy(dll / f"{bits}.dll", os.path.join(os.path.dirname(exe), "mesure.dll"))
+    code, sortie, erreurs = wine(prefixe, exe)
+    assert code == 0, (sortie, erreurs)
+    assert valeurs_affichees(sortie.splitlines()) == {**attendu, "ecart": "42", "ecart_msvc": "43", "ecart_mingw": "44"}
+
+    shutil.copy(dll / f"{96 - bits}.dll", os.path.join(os.path.dirname(exe), "mesure.dll"))
+    code, sortie, erreurs = wine(prefixe, exe)
+    assert code == 1 and "« mesure » (mesure.dll) ne se charge pas : elle n'est pas faite pour ce programme" in erreurs, (code, sortie, erreurs)
 
 
 def dit(entrees):
@@ -1733,6 +1917,64 @@ def test_un_programme_demande_ses_peripheriques_a_windows(tmp_path, prefixe, blo
 
 
 # --- la face-avant d'un VI exécuté seul --------------------------------------------------------------------------------------
+
+@a_l_ecran
+def test_les_fichiers_d_une_ihm(tmp_path, prefixe, ecran):  # noqa: F811
+    """Ce que montre un explorateur de fichiers posé sur une IHM, et la boîte qu'ouvre le petit dossier d'un champ (disk_transport.cpp),
+    contre le code de Wine : ses recherches, ses dossiers de l'utilisateur, sa boîte des fichiers, par COM, menée au clavier. Le banc
+    est celui de tests/test_disk_transport.py."""
+    runtime = os.path.join(ROOT, "resources")
+    sources = [os.path.join(ROOT, "tests", "banc_disque.cpp"), *(os.path.join(runtime, f + "_transport.cpp") for f in ("disk", "panel", "link", "ihm"))]
+    objet = lambda source: str(tmp_path / (os.path.basename(source)[:-4] + ".o"))  # noqa: E731
+    exe = str(tmp_path / "banc.exe")
+    with ThreadPoolExecutor(4) as fils:
+        faits = list(fils.map(lambda s: subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", runtime, "-c", s, "-o", objet(s)], capture_output=True, text=True, timeout=600), sources))
+    faits.append(subprocess.run([GXX, "-static", "-o", exe, *map(objet, sources), "-lws2_32", "-lgdi32", "-ldwmapi", "-lole32"], capture_output=True, text=True, timeout=600))
+    assert [r.stderr[:2000] for r in faits] == [""] * len(faits)
+
+    ici = tmp_path / "ici"
+    fond = ici / ("l" * 200) / ("l" * 200)                                                   # plus de 260 caractères
+    for dossier in (ici / "Mesures" / "archives", fond):
+        dossier.mkdir(parents=True)
+    for chemin, taille in (("Mesures/essai 10.csv", 30), ("Mesures/Essai 2.csv", 20), ("Mesures/notes.txt", 7), ("Mesures/.secret", 5), (fond / "au fond.txt", 3)):
+        (ici / chemin).write_bytes(b"x" * taille)
+        os.utime(ici / chemin, (1798466700, 1798466700 + taille))
+
+    def demande(*lignes):
+        code, sortie, erreurs = wine(prefixe, exe, cwd=ici, entree="".join("\t".join(x) + "\n" for x in lignes))
+        assert code == 0, erreurs
+        return [json.loads(x) for x in sortie.splitlines()]
+
+    racine = windows(str(ici))
+    lu, encore, profond, ordinateur, absent, ou, places = demande(("liste", "Mesures"), ("liste", racine + "\\Mesures\\notes.txt"), ("liste", windows(str(fond))), ("liste", ""), ("liste", "C:\\rien"), ("ici",), ("places",))
+    assert (lu["error"], lu["path"], lu["parent"]) == ("", racine + "\\Mesures", racine)
+    assert lu["entries"][0][:3] == ["archives", True, 0] and lu["entries"][1:] == [["Essai 2.csv", False, 20, 1798466720], ["essai 10.csv", False, 30, 1798466730], ["notes.txt", False, 7, 1798466707]]
+    assert encore == dict(lu, file="notes.txt", stamp=encore["stamp"])
+    assert (profond["error"], profond["path"], [x[0] for x in profond["entries"]]) == ("", windows(str(fond)), ["au fond.txt"])
+    assert ordinateur["top"] is True and {"C:", "Z:"} <= {x[0] for x in ordinateur["entries"]}
+    assert absent["error"] == "Dossier introuvable : C:\\rien"
+    assert ou == {"here": racine, "sep": "\\", "box": True}
+    maison = dict(places)["home"]
+    assert maison.startswith("C:\\users\\") and ["desktop", maison + "\\Desktop"] in places and ["root", "Z:\\"] in places, places
+
+    def boite(sorte, titre, fichiers, valeur, *touches):
+        """La boîte ouverte, puis menée au clavier jusqu'à ce qu'elle réponde."""
+        windows_neuf(prefixe)
+        with open(tmp_path / "demande.txt", "w", encoding="utf-8") as f:
+            f.write("\t".join(("boite", sorte, titre, fichiers, valeur)) + "\n")
+        with open(tmp_path / "demande.txt", encoding="utf-8") as f, open(tmp_path / "reponse.txt", "wb") as g:
+            p = subprocess.Popen([WINE, exe], cwd=ici, stdin=f, stdout=g, stderr=subprocess.DEVNULL, env={**prefixe, **ecran})
+        assert mene_la_boite(p, titre, touches, dict(os.environ, **ecran)) == 0
+        return json.loads((tmp_path / "reponse.txt").read_text(encoding="utf-8"))
+
+    valider, tout, essai = ("key", "Return"), ("key", "ctrl+a"), "Mesures\\Essai 2.csv"
+    # Elle s'ouvre sur le fichier que l'on a déjà ; un nom tapé sans extension prend la première de sa sorte.
+    assert boite("open", "Choisir un fichier", "Texte|*.txt;*.csv", essai, valider) == [0, racine + "\\Mesures\\Essai 2.csv", ""]
+    assert boite("save", "Ranger les mesures", "Mesures|*.csv|Images|*.png", essai, tout, ("type", "neuf"), valider) == [0, racine + "\\Mesures\\neuf.csv", ""]
+    assert boite("folder", "Choisir un dossier", "", "Mesures\\archives", valider) == [0, racine + "\\Mesures\\archives", ""]
+    assert boite("open", "Choisir un fichier", "", "", ("key", "Escape")) == [1, "", ""]
+    assert not (ici / "Mesures" / "neuf.csv").exists()
+
 
 def test_face_avant(tmp_path, prefixe, lance):
     """Le VI exécuté depuis sa face-avant, comme l'éditeur le lance : « --filaire-face=<dossier> ». Le programme ne voit

@@ -20,15 +20,16 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : un
-// afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément
-// a un VI de rappel pour ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément
-// en a un pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un
-// élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ;
-// 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table
-// des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 :
-// une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 12;
+// 13 : un explorateur de fichiers (« files ») ; 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de
+// menu qui referme la sienne ; 11 : un afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock »,
+// « picture ») ; 10 : une vue dont un élément a un VI de rappel pour ce qu'on fait dans un tableur, dans un arbre (« onCell »,
+// « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
+// (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un
+// panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton
+// rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi
+// passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à
+// la main.
+const int kViewFormat = 13;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
@@ -63,7 +64,7 @@ const int kMaxItemSide = 10000;
 
 // Les fichiers que le programme sert lui-même sous ces noms, et les adresses de son serveur (panel_transport.h) : un
 // fichier du dossier ne peut pas les porter.
-const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer", "picture"};
+const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer", "picture", "files", "places", "browse"};
 // Le dossier où le programme sert la page qui dessine une vue, sa feuille de style et ses modules.
 const char* const kDrawnDir = "filaire/";
 
@@ -86,6 +87,8 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/scale.js", "web/js/scale.js", "text/javascript; charset=utf-8"},
     {"filaire/js/shapes.js", "web/js/shapes.js", "text/javascript; charset=utf-8"},
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/files.js", "web/js/files.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
 // Le module qui dessine une vue, tel qu'une page le nomme : une page écrite à la main qui le charge garde les éléments de
@@ -152,8 +155,8 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto",
-                                     "panel", "tabs", "menu", "popup"};
+                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "files", "group", "chart", "graph", "xy", "label", "frame", "image", "nav",
+                                     "goto", "panel", "tabs", "menu", "popup"};
 
 bool desktopDraws(const std::string& kind)
 {
@@ -3003,6 +3006,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             if (kit) {
                 if (!v.def.isNull()) vj.set("default", v.def);
                 if (!v.base.empty()) vj.set("base", Json(v.base));
+                if (bound->second) pathJson(info->second, vj);
             }
             variables.push(vj);
         }
@@ -3023,6 +3027,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         if (kit) {
             if (!g.def.isNull()) vj.set("default", g.def);
             if (!g.base.empty()) vj.set("base", Json(g.base));
+            if (bound->second) pathJson(info->second, vj);
         }
         variables.push(vj);
     }
@@ -3104,6 +3109,43 @@ bool viewKeepsElements(const View& view)
     for (const ViewFile& file : view.files) {
         std::string data;
         if (isPageName(file.path) && readFile(view.dir / toPath(file.path), data) && namesKit(file.path, data)) return true;
+    }
+    return false;
+}
+
+bool ihmPicksFiles(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const IhmShown& shown, bool view)
+{
+    // La valeur de cette variable est-elle un chemin du disque ?
+    const auto isPath = [&](const std::string& id, bool global) {
+        if (global) {
+            const auto g = analysis.globals.find(id);
+            return g != analysis.globals.end() && !g->second.path.empty();
+        }
+        const auto vi = analysis.vis.find(root);
+        if (vi == analysis.vis.end()) return false;
+        const auto v = vi->second.vars.find(id);
+        return v != vi->second.vars.end() && !v->second.path.empty();
+    };
+    for (const auto* where : {&shown.vars, &shown.globals}) {
+        for (const auto& kv : *where) {
+            for (const IhmElement& e : kv.second) {
+                if (!e.control || e.type != Type::String) continue;
+                if (e.kind == "files") return true;
+                // Un champ de texte d'une ligne : ce que dit sa fiche, sinon ce qu'attend le diagramme (wishOf, web/js/files.js).
+                if (e.kind != "text" || e.data["lines"].asInt(1) > 1) continue;
+                const std::string browse = e.data["browse"].asString();
+                if (browse != "none" && (!browse.empty() || isPath(kv.first, where == &shown.globals))) return true;
+            }
+        }
+    }
+    // Une page écrite à la main qui garde les éléments de l'outil ne dit les siens que dans son texte.
+    if (!view || project.view.drawn() || !viewKeepsElements(project.view)) return false;
+    for (const std::string& id : shown.commands)
+        if (isPath(id, analysis.globals.count(id) > 0)) return true;
+    for (const ViewFile& file : project.view.files) {
+        std::string data;
+        if (isPageName(file.path) && readFile(project.view.dir / toPath(file.path), data) && namesKit(file.path, data) &&
+            (data.find("browse") != std::string::npos || data.find("files") != std::string::npos)) return true;
     }
     return false;
 }

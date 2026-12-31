@@ -18,7 +18,7 @@ from harness import Server, ecrit
 from test_bibliotheque import EXEMPLE
 from test_code import code
 from test_core import cli, make_project, node, wire
-from test_options_projet import lu, rapport, regle
+from test_options_projet import MULTILIB, faux_gxx, lu, poste, rapport, regle  # noqa: F401
 
 # Un programme qui dit ce qu'il a reçu.
 TEMOIN = r'''#include <cstdio>
@@ -171,18 +171,83 @@ def test_la_dll_a_cote_du_programme(tmp_path, hote):
     assert rendu == 0 and "Attention : Une autre « libDemoBibliotheque.so » est à côté du programme cible : c'est elle qu'il chargera." in out, out
 
 
-def test_trente_deux_et_soixante_quatre_bits(tmp_path, hote):
-    """Un programme cible d'un autre processeur que la DLL ne peut pas la charger : c'est dit avant de le lancer. (Le même programme,
-    dont l'en-tête se dit en 32 bits.)"""
-    d = dll(tmp_path, hote, program="banc/hote32")
-    octets = bytearray(open(hote, "rb").read())
+def se_dit_en_32_bits(d, hote_):
+    """banc/hote32 : le même programme, dont l'en-tête se dit en 32 bits. Rend ce qu'il disait."""
+    octets = bytearray(open(hote_, "rb").read())
     ici = octets[18]
     octets[18:20] = b"\x03\x00"
     chemin = os.path.join(d, "banc", "hote32")
     ecrit(chemin, bytes(octets))
     os.chmod(chemin, os.stat(chemin).st_mode | stat.S_IXUSR)
+    return ici
+
+
+def test_trente_deux_et_soixante_quatre_bits(tmp_path, hote):
+    """Un programme cible d'un autre processeur que la DLL ne peut pas la charger : c'est dit avant de le lancer, avec le réglage à
+    changer."""
+    d = dll(tmp_path, hote, program="banc/hote32")
+    ici = se_dit_en_32_bits(d, hote)
     rendu, out = cli("run", d)
-    assert rendu != 0 and f"Le programme cible est en 32 bits, et « libDemoBibliotheque.so » en {'64 bits' if ici == 0x3E else 'ARM 64 bits'} : il ne pourra pas la charger." in out, out
+    assert rendu != 0 and f"Le programme cible est en 32 bits, et « libDemoBibliotheque.so » en {'64 bits' if ici == 0x3E else 'ARM 64 bits'} : il ne pourra pas la charger. " \
+        "Mettez le projet en 32 bits (« Architecture », dans ses options)." in out, out
+
+
+def test_l_architecture_dans_l_editeur(tmp_path, hote, poste, monkeypatch):  # noqa: F811
+    """La page des options dit quel compilateur servira, et propose l'architecture du programme cible. Elle compare ce programme à ce
+    que la prochaine compilation fera, pas à la DLL d'avant. Sans compilateur 32 bits, elle dit ce qu'il faut installer, et la
+    compilation aussi."""
+    monkeypatch.setenv("FILAIRE_CLANGXX", faux_gxx(poste + "/llvm/bin", "x86_64-linux-gnu", nom="clang++", m32="autre"))
+    with Server() as srv:
+        d = dll(srv.workspace, hote, program="banc/hote32")
+        se_dit_en_32_bits(d, hote)
+        fait = "Le programme cible est en {} bits, et « libDemoBibliotheque.so » en {} bits : il ne pourra pas la charger."
+        r = rapport(srv, "DemoBibliotheque")
+        assert r["compiler"] == {"name": "g++ 13.2.0", "path": poste + "/mingw64/bin/g++", "bits": 64}, r
+        assert r["notes"] == [{"key": "run.program", "text": fait.format(32, 64), "bits": "32"}], r
+        assert cli("build", d)[0] == 0
+        regle(d, build={"bits": "32"})
+        manque = "Ce poste n'a pas de compilateur 32 bits. Installez g++-multilib."
+        r = rapport(srv, "DemoBibliotheque", commands=1)
+        assert r["compiler"] == {"error": manque} and r["notes"] == [{"key": "build.bits", "text": manque}] and r["commands"] == {"error": manque}, r
+        st, r = srv.post("/api/build", {"project": "DemoBibliotheque"})
+        assert st == 400 and r["error"] == "Ce projet est en 32 bits (« Architecture », dans ses options). " + manque, r
+        # Installé entre-temps : il est trouvé sans rien redemander. Retiré, c'est redit.
+        etroit = faux_gxx(poste + "/mingw32/bin")
+        r = rapport(srv, "DemoBibliotheque", commands=1)
+        assert r["compiler"] == {"name": "g++ 12.1.0, 32 bits", "path": etroit, "bits": 32} and r["notes"] == [], r
+        assert all(x["line"].startswith(etroit + " -msse2 -mfpmath=sse ") for x in r["commands"]["lines"]) and "obj/release-dll-32/" in r["commands"]["lines"][-1]["line"], r
+        assert srv.post("/api/build", {"project": "DemoBibliotheque"})[0] == 200
+        fini, entrees = srv.wait_job()
+        assert fini["ok"] and "Compilation avec g++ 12.1.0, 32 bits…" in "\n".join(e["t"] for e in entrees), entrees
+        regle(d, run={"program": "banc/hote"})
+        assert rapport(srv, "DemoBibliotheque")["notes"] == [{"key": "run.program", "text": fait.format(64, 32), "bits": "64"}]
+        os.remove(etroit)
+        assert rapport(srv, "DemoBibliotheque")["compiler"] == {"error": manque}
+
+        # Un plus récent ne prend la place de celui qui sert qu'une fois les compilateurs cherchés de nouveau. Chaque compilateur du
+        # workspace a le sien.
+        def sert():
+            return rapport(srv, "DemoBibliotheque")["compiler"]["path"]
+        assert faux_gxx(poste + "/mingw32/bin") == etroit == sert()
+        neuf = faux_gxx(poste + "/neuf/mingw32/bin", version="16.1.0")
+        assert sert() == etroit
+        assert srv.post("/api/toolchains/refresh", {})[0] == 200 and sert() == neuf
+        for choisi, attendu in (("clang", poste + "/llvm/bin/clang++"), ("gcc", neuf)):
+            assert srv.post("/api/settings", {"toolchain": choisi})[0] == 200 and sert() == attendu
+
+
+@pytest.mark.skipif(not MULTILIB, reason="g++-multilib absent : ce poste ne compile pas en 32 bits")
+def test_un_vrai_programme_cible_32_bits(tmp_path):
+    """Un programme cible compilé en 32 bits ne charge pas la DLL 64 bits du projet ; le projet mis en 32 bits, il la charge et
+    l'appelle."""
+    ecrit(str(tmp_path / "hote.cpp"), HOTE)
+    subprocess.run(["g++", "-m32", "-std=c++17", str(tmp_path / "hote.cpp"), "-ldl", "-o", str(tmp_path / "hote")], check=True)
+    d = dll(tmp_path, str(tmp_path / "hote"), program="banc/hote")
+    rendu, out = cli("run", d)
+    assert rendu == 3 and "Mettez le projet en 32 bits" in out and "wrong ELF class: ELFCLASS64" in out, out
+    regle(d, build={"bits": "32"})
+    rendu, out = cli("run", d)
+    assert rendu == 0 and "Attention" not in out and fin(out) == "moyenne 3", out
 
 
 def dotnet(drapeaux):

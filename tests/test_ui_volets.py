@@ -541,18 +541,18 @@ def test_toutes_les_formes_posees_se_compilent(app):
     simple(srv, page, nom="Tout")
     formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
     noms = formes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role])")
-    assert len(noms) == 31
+    assert len(noms) == 33
     for n, (forme, role) in enumerate(noms, 1):
         pal(page, forme, role).click()
         expect(page.locator(".face-item")).to_have_count(3 + n)
         expect(page.locator("#inspector .insp-kind")).to_contain_text("Commande" if role == "control" else "Indicateur")
-        assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v')}").count() == 1, (forme, role)
+        assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v').removesuffix('-file')}").count() == 1, (forme, role)
     save(page)
     d = os.path.join(srv.workspace, "Tout")
     code, sortie = cli("check", d)
     assert code == 0, sortie
     vi = saved_vi(srv, "Tout", "Main")
-    assert len(vi["variables"]) == 5 + 31 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    assert len(vi["variables"]) == 5 + 33 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
     page.locator("#face-use").click()
     execute(page)
 

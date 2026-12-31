@@ -10,6 +10,7 @@ cible ») et § 9 (« Options du projet »). Ce que voit l'utilisateur : `README
 | Lot | Version | Livré |
 | --- | --- | --- |
 | La page « Options du projet », le menu du projet, le programme cible d'une DLL | après la 0.62.0, sans numéro encore | 30 décembre, pull request 35 |
+| Un projet en 32 ou en 64 bits | de même | 31 décembre |
 
 ## Ce qu'il a écrit
 
@@ -31,6 +32,14 @@ Lu ainsi :
 | « les différentes options de build d'un projet » | une page « Options du projet », sept rubriques, enregistrée dans `project.json` |
 | « lorsque l'on fait un projet dll on puisse définir une programme cible avec des lignes commandes » | un programme cible, ses arguments, son dossier de travail, ses variables d'environnement ; « Exécuter » compile la DLL puis le lance |
 
+**31 décembre, 0 h 16** (temps universel) — à la question « Produire aussi des DLL et des programmes 32 bits, comme CPM ? », posée
+la veille, il a répondu en choisissant :
+
+> Oui, 32 ou 64 bits, au choix du projet
+
+Ce choix disait : « J'ajoute ce choix aux options du projet, dans une PR à part. Il faudra un second compilateur, un MinGW 32 bits :
+Filaire prendra celui de CPM s'il est sur votre PC. »
+
 ## Ce que fait CPM
 
 Lu dans le code de la version 0.2.71 et sur sa capture « C/C++ Build Settings ». CPM est une extension de VS Code : elle
@@ -48,10 +57,10 @@ range, compile et lance des projets C et C++.
 - **Une DLL** y a un programme cible (« External executable for DLL debugging ») : « Run » le lance, avec sa ligne de commande, son dossier de travail
   et ses variables d'environnement.
 
-Repris : tout ce qui précède, sauf les configurations 32 bits, le choix du compilateur par projet, les projets à compiler
-d'abord, l'import et l'export (« Ce qui attend », plus bas). Laissé de côté, parce que ce n'est pas le sujet de ce lot : la
-compilation à distance sous Linux, les paquets, les outils de communication, les réglages de la complétion, SDL. L'explorateur
-de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
+Repris : tout ce qui précède, sauf les projets à compiler d'abord, l'import et l'export (« Ce qui attend », plus bas). Le 32
+bits est une option du projet, et non une configuration de plus ; son compilateur se trouve, il ne se règle pas. Laissé de côté,
+parce que ce n'est pas le sujet de ce lot : la compilation à distance sous Linux, les paquets, les outils de communication, les
+réglages de la complétion, SDL. L'explorateur de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
 
 ## Ce qui est fait
 
@@ -65,6 +74,11 @@ de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
   lance avec sa ligne de commande. Il trouve la DLL sans qu'on la copie : son dossier passe en tête du PATH ; ou on demande
   de la copier à côté de lui. `%FILAIRE_SORTIE%` est le chemin de la DLL. Un programme 32 bits qui chargerait une DLL 64
   bits, une autre DLL du même nom déjà posée à côté de lui, un script qui n'est pas un programme : cela se dit avant.
+- **32 ou 64 bits** (« Architecture », rubrique « Sortie »). Une DLL ne se charge que dans un programme de la même architecture : le
+  projet dit la sienne ; d'office, c'est celle du compilateur choisi. Pour l'autre, Filaire prend un second compilateur, qu'il
+  trouve à côté du premier, dans le PATH, ou là où s'installent MinGW, MSYS2, TDM-GCC et les outils de Qt ; la page dit lequel,
+  ou, s'il n'y en a pas, où en déplier un. Un programme cible, ou une DLL que le projet appelle, de l'autre architecture
+  s'annonce, avec un bouton qui y met le projet. Les calculs donnent les mêmes nombres dans les deux.
 - **La ligne de commande d'un programme**, elle aussi, est dans le projet : le champ « Arguments » de la console et celui
   de la page sont le même.
 - **Des étapes** avant et après la compilation, dans le dossier du projet ; la première qui échoue arrête tout.
@@ -85,7 +99,10 @@ de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
   pas ne change pas d'un octet, et se compile avec les mêmes lignes de commande qu'avant.
 - **Les arguments d'exécution aussi** : ils étaient dans le navigateur, sur ce poste. Ceux qui y sont encore servent tant
   qu'on n'en écrit pas d'autres.
-- **Deux modes seulement**, ceux de la case « Débogage » : ni configuration libre, ni 32 bits.
+- **Deux modes seulement**, ceux de la case « Débogage » : pas de configuration libre. L'architecture est celle du projet, dans les
+  deux.
+- **Le compilateur 32 bits ne se choisit pas** : le plus récent de ceux que le poste a est pris, et la page le nomme. La variable
+  d'environnement `FILAIRE_GXX32` en impose un autre.
 - **« Exécuter » sur une DLL sans programme cible** compile, puis dit où en donner un ; il n'ouvre pas de question.
 - **Les avertissements demandés ne visent pas le code de Filaire** : `-Wconversion` ne regarde que ce que l'utilisateur a
   écrit, et le runtime recopié n'en reçoit aucun.
@@ -95,12 +112,11 @@ de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
 
 ## Ce qui attend
 
-- **La question posée le 30 décembre** : les programmes qui chargent ses DLL tournent-ils tous en 64 bits, ou certains en 32 ?
-  Sa barre d'état, sur sa capture, dit « D32 ». S'il en a en 32 bits, il faudra un compilateur par projet, comme CPM.
 - **Des projets compilés d'abord** : une DLL dont dépend un programme du même workspace, et le programme cible pris dans un
   autre projet du workspace au lieu d'un fichier.
 - **Une console à part** pour un programme cible qui dessine la sienne.
 - **Donner les options d'un projet à un autre** : exporter, importer.
+- **Les deux architectures d'un coup** : la même DLL en 32 et en 64 bits, d'une seule commande.
 
 ## Vérifié, et pas vérifié
 
@@ -108,4 +124,9 @@ de bibliothèques et l'éditeur textuel sont au chantier des projets textuels.
   commande qu'avant, à ce que d'autres branches y ont changé près.
 - **Sous Windows, par Wine et un MinGW-w64 croisé** : un programme cible et sa DLL, l'icône et la version lues dans le fichier
   produit, la console cachée, les étapes.
-- **Jamais essayé** : MSVC (sa ligne de commande est écrite et relue, pas exécutée), le vrai Windows, le PC ARM64.
+- **En 32 bits, le 31 décembre** : sous Linux, avec `g++-multilib` ; sous Wine, avec un MinGW-w64 croisé, puis avec les deux
+  archives de WinLibs dépliées côte à côte, g++ 16.1 en 64 et en 32 bits, la version de son compilateur. Une DLL, son icône, sa
+  version et le programme cible qui la charge ; une DLL de fournisseur appelée par un programme, ses fonctions `stdcall`
+  comprises ; les exemples, qui donnent les mêmes nombres qu'en 64 bits.
+- **Jamais essayé** : MSVC (ses lignes de commande sont écrites et relues, pas exécutées ; en 32 bits, `vcvars32.bat`), le vrai
+  Windows, le PC ARM64.

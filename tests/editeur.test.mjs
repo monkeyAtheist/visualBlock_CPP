@@ -8,8 +8,9 @@
 // élément — sa police, l'encre qui se lit sur son fond, les classes et les variables qu'elle pose — (web/js/scale.js) ;
 // ce que l'éditeur retient d'une face-avant : l'ID d'un élément, les onglets d'un décor (web/js/doc.js) ; les chiffres
 // d'un afficheur 7 segments, l'heure et les aiguilles d'une horloge (web/js/shapes.js) ; les lignes et les colonnes d'un
-// tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre (web/js/tree.js) ; la valeur d'un
-// fil, telle qu'un programme débogué la donne (web/js/debugvalue.js).
+// tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre (web/js/tree.js) ; ce qu'on fait
+// choisir sur le disque et ce qu'on voit d'un dossier (web/js/files.js) ; la valeur d'un fil, telle qu'un programme débogué
+// la donne (web/js/debugvalue.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -1266,6 +1267,85 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual([formStart('tree', {}), formStart('tree', fiche), formStart('tree', { more: ['v1'] }), formStart('tree', { nodes: [{ title: 'x' }] }), formStart('text', {})], [{ nodes: firstBranches() }, {}, {}, { nodes: firstBranches() }, {}]);
 }
 
+// --- Les fichiers du disque, dans une IHM ----------------------------------------------------------------
+// files.js dit ce qu'un champ de texte fait choisir, les sortes de fichiers d'un réglage, ce qu'on voit d'un dossier et les étapes de
+// son chemin ; les sortes et l'ordre des noms sont ceux de disk_transport.cpp (tests/test_disk_transport.py les compare).
+{
+  const { kindsOf, kindsTest, wishOf, pathOfVariable, rowsOf, pathIn, stepsOf, straightPath, columnsFor, rowStarting, sampleDisk, programDisk, choosePath } = await import('../web/js/files.js');
+  const { patternsText } = await import('../web/js/paths.js');
+  const sortes = (text) => kindsOf(text).map((k) => `${k.name} = ${k.patterns.join(' ')}`).join(', ');
+  assert.deepEqual(['*.csv;*.txt', 'Mesures|*.csv; *.txt |Images|*.png', 'Mesures|*.csv|*.png', '|*.csv', ' ; ', 'Mesures|', '', null].map(sortes),
+    ['*.csv;*.txt = *.csv *.txt', 'Mesures = *.csv *.txt, Images = *.png', 'Mesures = *.csv, *.png = *.png', '*.csv = *.csv', '', '', '', '']);
+  const convient = kindsTest(kindsOf('Mesures|*.csv|Essais|essai ?.txt'));
+  assert.deepEqual(['a.csv', 'A.CSV', 'essai 1.txt', 'essai 10.txt', 'a.csv.bak', 'csv'].map(convient), [true, true, true, false, false, false]);
+  assert.equal(kindsTest([])('tout'), true);
+  // Des sortes écrites comme on les pense.
+  assert.deepEqual(['csv, txt', '.csv;txt', '*.csv', 'Mesures|csv|Réglages|config.ini, bak', '*', 'config.ini', 'essai ?.txt', ' ', 'Mesures|'].map(patternsText),
+    ['*.csv;*.txt', '*.csv;*.txt', '*.csv', 'Mesures|*.csv|Réglages|config.ini;*.bak', '*', 'config.ini', 'essai ?.txt', '', 'Mesures|']);
+
+  // Ce qu'un champ fait choisir : ce que dit sa fiche, sinon ce qu'attend le diagramme.
+  const attend = { kind: 'save', files: ['Images|*.png', '*.csv'] };
+  const dit = (props, path) => { const w = wishOf(props, path); return w && `${w.kind} ${w.files}`; };
+  assert.deepEqual([[{}, null], [{}, attend], [{ files: '*.txt' }, attend], [{ browse: 'open' }, null], [{ browse: 'open' }, attend], [{ browse: 'folder' }, attend], [{ browse: 'none' }, attend],
+    [{ lines: 3 }, attend], [{ lines: 1 }, attend], [{ browse: 'ailleurs' }, null], [{ files: '*.txt' }, null]].map(([props, path]) => dit(props, path)),
+  [null, 'save Images|*.png|*.csv', 'save *.txt', 'open ', 'open Images|*.png|*.csv', 'folder ', null, null, 'save Images|*.png|*.csv', null, null]);
+  assert.deepEqual([null, {}, { path: 'rien' }, { path: 'open' }, { path: 'any', files: ['*.csv'] }].map(pathOfVariable), [null, null, null, { kind: 'open', files: [] }, { kind: 'any', files: ['*.csv'] }]);
+
+  // Ce qu'on voit d'un dossier : ses dossiers, puis ses fichiers, dans l'ordre des noms.
+  const fichier = (name) => ({ name, size: 1, mtime: 0 });
+  const contenu = { dirs: ['zèbre', 'Archives', 'essai 10', 'essai 2'].map((name) => ({ name, mtime: 0 })), files: ['b.csv', 'Été.txt', 'a 10.csv', 'a 9.csv', 'A 9.csv', 'étage.csv'].map(fichier) };
+  const noms = (kinds, folders) => rowsOf(contenu, kindsOf(kinds), folders).map((r) => r.name + (r.dir ? '/' : '')).join(' | ');
+  assert.equal(noms('', false), 'Archives/ | essai 2/ | essai 10/ | zèbre/ | A 9.csv | a 9.csv | a 10.csv | b.csv | étage.csv | Été.txt');
+  assert.equal(noms('*.txt', false), 'Archives/ | essai 2/ | essai 10/ | zèbre/ | Été.txt');
+  assert.equal(noms('*.txt', true), 'Archives/ | essai 2/ | essai 10/ | zèbre/');
+  assert.deepEqual(rowsOf(null, [], false), []);
+  assert.deepEqual([['/mes', 'a', '/'], ['/', 'a', '/'], ['C:\\', 'a', '\\'], ['', 'C:', '\\'], ['', 'C:\\', '\\']].map((x) => pathIn(...x)), ['/mes/a', '/a', 'C:\\a', 'C:\\', 'C:\\']);
+
+  // Les étapes d'un chemin : depuis la racine, ou l'ordinateur sous Windows ; depuis le dossier dont on ne sort pas.
+  const etapes = (...x) => stepsOf(...x).map((e) => `${e.name}=${e.path}`).join(' ');
+  assert.equal(etapes('/a/b', '/'), '/=/ a=/a b=/a/b');
+  assert.equal(etapes('C:\\a', '\\'), 'Ce PC= C:=C:\\ a=C:\\a');
+  assert.equal(etapes('', '\\'), 'Ce PC=');
+  assert.equal(etapes('/a/b/c', '/', '/a/b'), 'b=/a/b c=/a/b/c');
+  assert.equal(etapes('/a/b', '/', '/a/b'), 'b=/a/b');
+  // Ce que vaut un chemin écrit par le diagramme.
+  assert.deepEqual(['/a/./b/../c/', '/a/..', '/../a', '/'].map((p) => straightPath(p, '/')), ['/a/c', '/', '/a', '/']);
+  assert.deepEqual(['C:/a\\b\\..\\c', 'C:\\', 'c:/', '//serveur/part/a/../b'].map((p) => straightPath(p, '\\')), ['C:\\a\\c', 'C:\\', 'c:\\', '\\\\serveur\\part\\b']);
+  // Les colonnes que la largeur laisse voir, la ligne que cherche une frappe.
+  assert.deepEqual([16.9, 17, 24.9, 25].map(columnsFor), [{ size: false, date: false }, { size: true, date: false }, { size: true, date: false }, { size: true, date: true }]);
+  const vues = ['Archives', 'Réglages', 'été.txt', 'essai.csv'].map(fichier);
+  assert.deepEqual([[0, 'r'], [0, 'e'], [3, 'E'], [0, 'ess'], [3, 'a'], [-1, 'A'], [0, 'x']].map(([from, letters]) => rowStarting(vues, from, letters)), [1, 2, 3, 3, 0, 0, -1]);
+  assert.equal(rowStarting([], 0, 'a'), -1);
+
+  // Le disque d'exemple d'un canevas et d'un aperçu.
+  const disque = sampleDisk();
+  const lu = async (path, d = disque) => { const l = await d.list(path); return `${l.path} (${l.parent}) ${l.file || ''}: ${l.dirs.map((x) => x.name)} ${l.files.length}`; };
+  assert.deepEqual([await lu('.'), await lu('semaine 3'), await lu('Archives'), await lu('C:/mesures/notes.txt'), await lu('C:\\'), await lu('')],
+    ['C:\\Mesures (C:\\) : Archives,Réglages 5', 'C:\\Mesures\\semaine 3 (C:\\Mesures) : Archives,Réglages 5', 'C:\\Mesures\\Archives (C:\\Mesures) :  5', 'C:\\mesures (C:\\) notes.txt: Archives,Réglages 5',
+      'C:\\ () : Mesures 0', ' () : C: 0']);
+  assert.deepEqual([(await disque.list('.', { stamp: 'exemple' })).same, (await disque.places()).box], [true, false]);
+  assert.equal((await sampleDisk({ files: 'Modèles|*.step' }).list('.')).files.at(-1).name, 'exemple.step');   // une sorte dont il n'a rien
+
+  // Le disque que le programme montre à sa page : d'où partir ne se demande qu'une fois ; sa boîte répond quand on y a choisi.
+  const demandes = [];
+  let suite = [];
+  const programme = programDisk(async (...x) => { demandes.push(x); return suite.shift(); });
+  suite = [{ ok: false, error: 'pas encore' }, { ok: true, places: [], sep: '\\', here: 'C:\\a', box: true }];
+  await assert.rejects(programme.places(), /pas encore/);
+  assert.equal((await programme.places()).here, 'C:\\a');
+  await programme.places();
+  assert.deepEqual(demandes.splice(0), [['/places', {}], ['/places', {}]]);
+  suite = [{ ok: true }];
+  await programme.list('C:\\a', { stamp: '7' });
+  assert.deepEqual(demandes.splice(0), [['/files', { path: 'C:\\a', stamp: '7' }]]);
+  const choix = (...reponses) => { suite = reponses; return choosePath(programme, { kind: 'open', files: '*.csv' }, 'a.csv'); };
+  assert.equal(await choix({ ok: true, ticket: 3 }, { ok: true, ticket: 3 }, { ok: true, done: true, path: 'C:\\b.csv' }), 'C:\\b.csv');
+  assert.deepEqual(demandes.splice(0), [['/browse', { kind: 'open', files: '*.csv', title: 'Choisir un fichier', value: 'a.csv' }], ['/browse', { ticket: 3 }], ['/browse', { ticket: 3 }]]);
+  assert.equal(await choix({ ok: true, ticket: 4 }, { ok: true, done: true }), null);                           // refermée
+  await assert.rejects(choix({ ok: false, error: 'une boîte est déjà ouverte' }), /déjà ouverte/);
+  await assert.rejects(choix({ ok: true, ticket: 5 }, { ok: false, error: 'cette boîte n\'est plus là' }), /plus là/);
+}
+
 // --- La valeur d'un fil, dans un programme que l'on débogue ------------------------------------------
 {
   const { valueLine, valueRows, valueSize, hasParts } = await import('../web/js/debugvalue.js');
@@ -1315,4 +1395,4 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   setNamedTypes(() => null);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, la valeur d'un fil, contrôles`);
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, les fichiers, la valeur d'un fil, contrôles`);

@@ -1,7 +1,7 @@
 // elementfields.js — les réglages qu'une forme d'élément a en plus des autres : l'échelle d'un cadran, d'une barre, d'un
 // réservoir, d'un bouton rotatif — son sens, ses graduations, ses zones de couleur, son repère —, la couleur d'un élément,
 // le contour d'un voyant ; les colonnes d'un tableur, et ce qu'on y fait des lignes ; les branches d'un arbre, ou la
-// variable qui les donne (treeedit.js).
+// variable qui les donne (treeedit.js) ; le petit dossier d'un champ, le dossier d'où part un explorateur, ce qu'on y choisit.
 // Et ceux que tous les éléments ont : leur état (grisé, invisible) et leur apparence — la police, la taille, la graisse et
 // la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields).
 //
@@ -20,6 +20,8 @@ import { tableKind, columnsOf, columnSettings, gridWidth } from './table.js';
 import { SEPARATOR } from './tree.js';
 import { branchFields } from './treeedit.js';
 import { splitType, isFloatBase } from './types.js';
+import { wishOf, kindsOf } from './files.js';
+import { patternsText } from './paths.js';
 
 let table = null;
 
@@ -46,7 +48,7 @@ const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.k
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
 const EXTRA = ['dir', 'lid', 'dial', 'seconds', 'date', 'numerals', 'places', 'zeros', 'ghost', 'fit', 'sharp', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
-  'nodes', 'unfolded'];
+  'nodes', 'unfolded', 'browse', 'root', 'above', 'pick', 'files', 'details'];
 
 // Un élément qui montre ou règle une variable globale du projet : ce que cela change, dans sa fiche.
 export const globalRemark = (key, v, control) => remark(key, v.const ? 'Constante du projet' : 'Variable globale du projet',
@@ -337,8 +339,9 @@ function treeFields(it, { set, prefix, again, lists, from, sheet }) {
 // Les réglages de plus d'un élément, pour sa fiche. it : { style, props, control, type, key } ; set(retouche) le règle — une
 // clé à null retire le réglage ; prefix : le début du nom de chaque champ (« vi », « fa ») ; again() redessine la fiche,
 // quand une saisie est refusée ; fields et value : pour les colonnes d'un tableur (columnFields) ; lists et from : pour les
-// branches d'un arbre (treeFields).
-export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '' }) {
+// branches d'un arbre (treeFields) ; path : ce que le diagramme attend d'un texte dont il fait un chemin (pathOfVariable,
+// files.js) ; folder(chemin) : fait choisir un dossier du disque, et rend son chemin ou null.
+export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '', path = null, folder = async () => null }) {
   if (!table?.forms?.[it.style]) return [];
   const keys = table.forms[it.style].keys || [];
   const props = it.props || {};
@@ -390,6 +393,28 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
     addRows: () => (it.control ? yesNo('addRows', props.addRows !== false) : null),
     follow: () => (it.control ? null : yesNo('follow', props.follow === true)),
     unfolded: () => yesNo('unfolded', props.unfolded === true),
+    // Un champ de texte d'une ligne, et son petit dossier : « Selon le diagramme » dit ce qu'il en est.
+    browse: () => (!it.control || props.lines > 1 ? null : select(`${prefix}-browse`, props.browse || '',
+      table.keys.browse.values.map(([v, name]) => [v, v ? name : `${name} (${path ? 'oui' : 'non'})`]), (v) => set({ browse: v || null }))),
+    root: () => h('span', { class: 'insp-color' }, textInput(`${prefix}-root`, props.root ?? '', (v) => set({ root: v.trim() || null })),
+      barButton(`${prefix}-root-pick`, 'Parcourir…', {
+        icon: 'folder', title: 'choisir ce dossier sur le disque', onclick: () => folder(props.root || '').then((picked) => typeof picked === 'string' && set({ root: picked })),
+      })),
+    above: () => yesNo('above', props.above !== false),
+    pick: () => select(`${prefix}-pick`, props.pick === 'folder' ? 'folder' : 'file', table.keys.pick.values, (v) => set({ pick: v === 'folder' ? 'folder' : null })),
+    // Un dossier ne se choisit pas d'après ses fichiers : il n'y a de sortes que pour un fichier.
+    files: () => {
+      const wish = it.style === 'files' ? { kind: props.pick === 'folder' ? 'folder' : 'open' } : it.control ? wishOf(props, path) : null;
+      if (!wish || wish.kind === 'folder') return null;
+      const input = textInput(`${prefix}-files`, props.files ?? '', (v) => {
+        const text = patternsText(v);
+        if (!text || kindsOf(text).length) set({ files: text || null });
+        else again();   // des noms sans motif
+      });
+      input.placeholder = (it.style === 'text' && path?.files?.join('|')) || '*.csv;*.txt';
+      return input;
+    },
+    details: () => yesNo('details', props.details !== false),
   };
   return EXTRA.filter((k) => keys.includes(k)).flatMap((k) => {
     if (k === 'zones') return [zonesField(it, prefix, set, again)];

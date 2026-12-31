@@ -150,6 +150,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-clock::after { left: 50%; top: 3px; width: 4px; height: 5px; margin-left: -1px; border-width: 0 0 1.5px 1.5px; border-style: solid; border-color: var(--ink); }
 .vs-picture::before { inset: 2px 3px; border: 1px solid var(--ink); background: radial-gradient(circle at 70% 32%, var(--led-amber) 1.6px, transparent 2px), linear-gradient(to top, var(--t-bool) 42%, transparent 42%); }
 .vs-text::before { left: 4px; right: 9px; top: 5px; height: 2px; background: var(--slate); box-shadow: 0 5px 0 var(--slate); }
+.vs-file::after { right: 2px; bottom: 3px; box-sizing: border-box; width: 9px; height: 7px; border-width: 2.5px 1px 1px; border-style: solid; border-color: var(--ink); background: var(--surface); }
 .vs-list::before { left: 4px; right: 4px; top: 3px; height: 2px; background: var(--slate); box-shadow: 0 4px 0 var(--slate), 0 8px 0 var(--slate); }
 .vs-chart::before, .vs-graph::before { left: 3px; right: 3px; top: 4px; bottom: 4px; border-left: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
   background: linear-gradient(to top right, transparent 46%, var(--info) 47%, var(--info) 55%, transparent 56%); }
@@ -160,6 +161,9 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
   background: linear-gradient(var(--slate) 3px, transparent 3px 7px, var(--slate) 7px 8px, transparent 8px), repeating-linear-gradient(to right, transparent 0 6px, var(--slate) 6px 7px); }
 .vs-tree::before { left: 4px; top: 3px; width: 11px; height: 2px; background: var(--ink); box-shadow: 6px 4px 0 var(--slate), 6px 8px 0 var(--slate); }
 .vs-tree::after { left: 6px; top: 5px; width: 1px; height: 7px; background: var(--slate); }
+/* Un explorateur de fichiers : son chemin, et un dossier au-dessus de deux fichiers. */
+.vs-files::before { left: 3px; right: 3px; top: 2px; height: 3px; background: var(--slate); }
+.vs-files::after { left: 4px; top: 7px; width: 3px; height: 2px; background: var(--led-amber); box-shadow: 5px 0 0 var(--slate-2), 8px 0 0 var(--slate-2), 0 4px 0 var(--slate-2), 5px 4px 0 var(--slate-2), 8px 4px 0 var(--slate-2); }
 .vs-label::before { content: 'T'; position: static; font-weight: 700; }
 .vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
 .vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }

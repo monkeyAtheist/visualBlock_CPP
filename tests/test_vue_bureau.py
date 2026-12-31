@@ -135,9 +135,9 @@ def fichiers_generes(d):
 # Ce que l'outil génère pour le compteur d'essai, selon sa fenêtre : celle d'un navigateur, puis celle de bureau.
 RUNTIME = ["fl_algebra.h", "fl_analysis.h", "fl_bytes.h", "fl_files.h", "fl_http.h", "fl_json.h", "fl_panel.h", "fl_runtime.h", "fl_signal.h", "fl_sync.h", "fl_text.h"]
 GEN_WEB = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp",
-                  "link_transport.h", "link_transport.cpp", "fl_link.h", *RUNTIME])
+                  "disk_transport.h", "link_transport.h", "link_transport.cpp", "fl_link.h", *RUNTIME])
 GEN_BUREAU = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "panel_events.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp",
-                     *RUNTIME])
+                     "disk_transport.h", *RUNTIME])
 IMAGES = ["image_transport.h", "image_codecs.cpp"]
 
 
@@ -197,7 +197,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     assert principal.splitlines()[0].endswith("exécute le VI principal « Main », dont la vue web « principale » est l'IHM du programme, dans une fenêtre de bureau.")
     assert principal.index("#define FLRT_DESKTOP_IMAGES") < principal.index('#include "fl_desktop.h"')
     assert "const fl::panel::Asset* ihm_page(std::size_t& count);" in principal
-    assert '    return flrt::panel_desktop("Compteur", &flrt::ihm_page, &flrt::desktop_decode, [&]() {\n        flp::vi_Main(' in principal
+    assert '    return flrt::panel_desktop("Compteur", &flrt::ihm_page, &flrt::desktop_decode, nullptr, [&]() {\n        flp::vi_Main(' in principal
     for absent in ("fl::panel::Ihm", "panel_window", "panel_close", "ihm_transport", "pageCount", "kPanel"):
         assert absent not in principal, absent
     # Les sorties s'écrivent encore à la fin du diagramme, dans son fil.
@@ -223,7 +223,7 @@ def test_ce_que_l_outil_genere(tmp_path):
     sans = dessine(tmp_path, [x for x in MODELE["items"] if x["kind"] != "image"], nom="SansImage", window={**MODELE["window"], "kind": "desktop"})
     assert cli("gen", sans)[0] == 0 and fichiers_generes(sans) == GEN_BUREAU
     principal = genere(sans, "main.cpp")
-    assert "FLRT_DESKTOP_IMAGES" not in principal and '&flrt::ihm_page, nullptr, [&]() {' in principal
+    assert "FLRT_DESKTOP_IMAGES" not in principal and '&flrt::ihm_page, nullptr, nullptr, [&]() {' in principal
     assert list(fichiers_de(genere(sans, "fl_ihm_page.cpp"))) == ["vue.json"]
     v = vue_json(sans)
     assert v["desktop"] is True and all(k not in v for k in ("closable", "resizable", "movable", "top"))
@@ -4545,7 +4545,7 @@ def test_les_reglages_d_apparence_que_la_fenetre_lit():
     dessinees = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", lit(ROOT, "src", "view.cpp"), re.S).group(1))
     dites = {nom: " ".join(k for k in forme["keys"] if k in APPARENCE) for sorte in ("forms", "decors") for nom, forme in table[sorte].items() if nom in dessinees}
     assert lues == {nom: cles for nom, cles in dites.items() if cles}, "kLookKeys (resources/desktop_transport.cpp) et « keys » (resources/ihm.elements.json) ne disent pas la même chose"
-    assert len(lues) == 36 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
+    assert len(lues) == 37 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
     # Les bornes des nombres.
     for cle in ("size", "borderWidth", "radius"):
         assert f'wholeSaid(props, "{cle}", {table["keys"][cle]["min"]}, {table["keys"][cle]["max"]}, ' in runtime, cle

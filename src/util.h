@@ -63,6 +63,8 @@ std::string fileStamp();
 // Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide. Un alias (isProgramAlias) ne vaut que
 // si aucun dossier n'a de vrai fichier de ce nom.
 std::string findInPath(const std::string& program);
+// Les dossiers du PATH, dans leur ordre.
+std::vector<std::string> pathDirs();
 // Sous Windows, un programme du Microsoft Store (Python) ne se voit que par un alias, dans un dossier du PATH : un fichier
 // que le système lance, mais que rien ne peut lire ni examiner — la bibliothèque standard le dit absent. Faux ailleurs.
 bool isProgramAlias(const fs::path& p);

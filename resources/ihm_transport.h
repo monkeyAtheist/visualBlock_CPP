@@ -76,6 +76,11 @@ bool raiseWindow(const std::string& title);
 // (windowArguments), elle l'est à cet instant. Sans effet hors de Windows, où sa page s'agrandit elle-même (windows.js).
 void noteWindow();
 
+// La fenêtre où l'utilisateur vient d'agir (un HWND), pour ouvrir devant elle une boîte du système (après la 0.62) : celle du
+// navigateur lancé par openWindow qui est au premier plan, à défaut sa première fenêtre ; s'il n'y en a pas, la fenêtre au premier
+// plan. Ailleurs que sous Windows : nul.
+void* frontWindow();
+
 // Ouvre l'adresse dans le navigateur par défaut du système. Faux s'il n'y a rien pour l'ouvrir.
 bool openDefault(const std::string& url);
 

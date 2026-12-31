@@ -2,10 +2,13 @@
 fichier à écrire, un dossier, l'un ou l'autre ; « files » : les sortes de fichiers proposées), et les entrées d'un VI
 dont la valeur y va — directement, par un tunnel d'entrée, par l'entrée d'un sous-VI. Le cœur les rend avec le catalogue
 et avec l'interface du VI ; l'éditeur offre alors de parcourir le disque à la constante ou à la commande qui nourrit
-l'entrée (tests/test_ui_chemins.py). Le code généré n'en dépend pas.
+l'entrée (tests/test_ui_chemins.py). Le code des diagrammes n'en dépend pas ; l'IHM du programme, si (après la 0.62) : la
+commande dont la valeur est un chemin a un petit dossier au bout de son champ, et le programme emporte de quoi lire le disque
+(tests/test_ui_fichiers.py, tests/test_vue_bureau_fichiers.py).
 
     python3 -m pytest tests/test_chemins.py
 """
+import json
 import os
 import re
 import shutil
@@ -14,9 +17,12 @@ import subprocess
 import pytest
 
 from harness import ROOT, Server
-from test_core import make_project, node, wire
+from test_core import cli, make_project, node, wire
+from test_face_avant import ecrit, genere, projet
+from test_ihm import avec_ihm, panel_de
 from test_structures import struct
-from test_variables import const, rd, show, var
+from test_variables import const, rd, show, var, wr
+from test_vue_web import verifie, vue, vue_json
 
 TEXTE = ["Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"]
 INI = ["Fichiers INI|*.ini;*.cfg"]
@@ -213,6 +219,132 @@ def test_un_bloc_du_projet_declare_un_chemin(tmp_path):
         assert pre + f"« banc.{bid} » ignoré — {forme}" in messages, bid
     assert pre + "« banc.vide » ignoré — « files » attend au moins une sorte de fichiers (broche « x »)" in messages
     assert [d for d in diags if d["severity"] == "error"] == []
+
+
+# --- l'IHM du programme (après la 0.62) ---------------------------------------------------------------------------------------
+
+def releves(root, nom="Releves", elements=None):
+    """Un programme qui lit, écrit et parcourt des fichiers. Ses commandes sont des chemins, sauf le titre : « lu » est lu, « écrit »
+    est écrit, « rep » est parcouru, « source » va à un sous-VI qui le lit ; « copie », un indicateur, reçoit « lu » puis en donne
+    la taille ; « journal », une globale, n'est lue que par le sous-VI, qui la complète."""
+    principal = ([
+        rd("n1", "lu", 20, 40), node("n2", "file.read", 160, 40), show("n3", 320, 40),
+        rd("n4", "ecrit", 20, 120), rd("n5", "titre", 20, 160), node("n6", "file.write", 160, 120),
+        rd("n7", "rep", 20, 220), node("n8", "file.list", 160, 220), show("n9", 320, 220),
+        rd("n10", "source", 20, 300), node("n11", "subvi", 160, 300, vi="Lire"),
+        wr("n12", "copie", 160, 380), rd("n13", "copie", 20, 440), node("n14", "file.size", 160, 440), show("n15", 320, 440),
+    ], [
+        wire(1, ("n1", "out"), ("n2", "p")), wire(2, ("n2", "out"), ("n3", "x")), wire(3, ("n4", "out"), ("n6", "p")), wire(4, ("n5", "out"), ("n6", "text")),
+        wire(5, ("n7", "out"), ("n8", "p")), wire(6, ("n8", "files"), ("n9", "x")), wire(7, ("n10", "out"), ("n11", "v1")),
+        wire(8, ("n1", "out"), ("n12", "in")), wire(9, ("n13", "out"), ("n14", "p")), wire(10, ("n14", "out"), ("n15", "x")),
+    ], [var("lu", "lu", "string", "in", "a.txt"), var("ecrit", "écrit", "string", "in", ""), var("rep", "rep", "string", "in", "."), var("source", "source", "string", "in", ""),
+        var("titre", "titre", "string", "in", ""), var("n", "n", "f64", "in", 1), var("copie", "copie", "string", "out", "")])
+    lire = ([rd("n1", "v1", 20, 40), node("n2", "file.read", 160, 40), show("n3", 320, 40), rd("n4", "g1", 20, 120), const("n5", "string", "vu", 20, 160), node("n6", "file.append", 160, 120)],
+            [wire(1, ("n1", "out"), ("n2", "p")), wire(2, ("n2", "out"), ("n3", "x")), wire(3, ("n4", "out"), ("n6", "p")), wire(4, ("n5", "out"), ("n6", "text"))],
+            [var("v1", "fichier", "string", "in", "")])
+    d = projet(root, {"Main": principal + (() if elements is None else (elements,)), "Lire": lire}, nom=nom)
+    ecrit(os.path.join(d, "globals.json"), {"format": 1, "variables": [{"id": "g1", "name": "journal", "type": "string"}, {"id": "g2", "name": "note", "type": "string"}]})
+    return d
+
+
+def chemins(variables):
+    """{identifiant: (sorte de chemin, sortes de fichiers)} des variables qui sont des chemins."""
+    return {v["id"]: (v["path"], v.get("files")) for v in variables if "path" in v or "files" in v}
+
+
+def test_une_ihm_sait_quelles_variables_sont_des_chemins(tmp_path):
+    """Une variable dont la valeur va à une entrée qui attend un chemin le dit, avec les sortes de fichiers : par un fil, par
+    l'entrée d'un sous-VI ; pour une globale, dans n'importe quel VI. L'éditeur le reçoit de la vérification du projet, la page
+    d'une vue dessinée dans vue.json — pour ses commandes : on ne choisit pas la valeur d'un indicateur —, celle d'une face-avant
+    dans panel.json. Une variable d'un VI qui porte l'identifiant d'une globale la cache : ce qu'il lit est la sienne."""
+    attendues = {"lu": ("open", TEXTE), "ecrit": ("save", TEXTE), "rep": ("folder", None), "source": ("open", TEXTE)}
+    tenues = [*attendues, "titre", "n"]
+    elements = [{"var": nom, "x": 20, "y": 20 + 40 * k} for k, nom in enumerate(tenues)] + [{"global": "g1", "role": "control", "x": 400, "y": 20}, {"global": "g2", "role": "control", "x": 400, "y": 60}]
+    d = releves(tmp_path / "ws", elements=elements)
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        _, res = srv.post("/api/check", {"project": "Releves", "overrides": {}})
+    dites = {nom: (v["path"], v.get("files")) for nom, v in res["vis"]["Main"]["vars"].items() if "path" in v or "files" in v}
+    assert dites == {**attendues, "copie": ("open", None)}
+    assert {nom: (g.get("path"), g.get("files")) for nom, g in res["globals"].items()} == {"g1": ("save", TEXTE), "g2": (None, None)}
+    # La face-avant du VI, IHM du programme.
+    assert cli("gen", avec_ihm(d, {"on": True, "title": "Relevés", "zone": {"x": 0, "y": 0, "w": 600, "h": 400}}))[0] == 0
+    panel = panel_de(genere(d, "main.cpp"))
+    assert chemins(panel["variables"]) == {**attendues, "copie": ("open", None)} and chemins(panel["globals"]) == {"g1": ("save", TEXTE)}
+    # La vue dessinée du projet.
+    items = [{"id": nom, "kind": "field" if nom == "n" else "text", "var": nom, "x": 20, "y": 20 + 40 * k} for k, nom in enumerate(tenues)]
+    items += [{"id": "copie", "kind": "text", "var": "copie", "x": 400, "y": 20}, {"id": "journal", "kind": "text", "var": "g1", "role": "control", "x": 400, "y": 60},
+              {"id": "note", "kind": "text", "var": "g2", "role": "control", "x": 400, "y": 100}]
+    vue(d, {"format": 2, "window": {"w": 700, "h": 400}, "items": items}, {})
+    assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+    assert chemins(vue_json(d)["variables"]) == {**attendues, "g1": ("save", TEXTE)}
+    # Une locale nommée comme la globale, dans le seul VI qui la lisait : la globale n'est plus un chemin.
+    lire = os.path.join(d, "Lire.vi.json")
+    with open(lire, encoding="utf-8") as f:
+        texte = f.read()
+    with open(lire, "w", encoding="utf-8") as f:
+        f.write(texte.replace('"variables": [', '"variables": [{"id": "g1", "name": "à moi", "type": "string", "scope": "local"}, ', 1))
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        _, res = srv.post("/api/check", {"project": "Releves", "overrides": {}})
+    assert "path" not in res["globals"]["g1"] and res["vis"]["Lire"]["vars"]["g1"]["path"] == "save"
+
+
+UN_CHAMP = {"id": "e", "kind": "text", "var": "lu", "x": 20, "y": 20}
+
+
+@pytest.mark.parametrize("element, emporte", [
+    (UN_CHAMP, True),                                                      # son texte est un chemin : un petit dossier, d'office
+    ({**UN_CHAMP, "browse": "none"}, False), ({**UN_CHAMP, "lines": 1}, True), ({**UN_CHAMP, "lines": 4}, False),
+    ({**UN_CHAMP, "var": "titre"}, False), ({**UN_CHAMP, "var": "titre", "browse": "folder"}, True), ({**UN_CHAMP, "var": "titre", "browse": "open", "lines": 3}, False),
+    ({**UN_CHAMP, "var": "copie"}, False), ({**UN_CHAMP, "var": "copie", "browse": "open"}, False),          # un indicateur : on n'y choisit rien
+    ({**UN_CHAMP, "var": "g1", "role": "control"}, True), ({**UN_CHAMP, "var": "g1", "role": "indicator"}, False), ({**UN_CHAMP, "var": "g2", "role": "control"}, False),
+    ({**UN_CHAMP, "kind": "files", "var": "titre"}, True), ({**UN_CHAMP, "kind": "files", "var": "titre", "root": "x"}, True),
+    ({**UN_CHAMP, "kind": "tree", "var": "lu"}, False), ({**UN_CHAMP, "kind": "field", "var": "n"}, False),
+])
+def test_le_programme_emporte_de_quoi_lire_le_disque(tmp_path, element, emporte):
+    """Le programme dont l'IHM fait choisir un fichier — un explorateur, un champ au bout duquel est un petit dossier —
+    emporte de quoi lire le disque (disk_transport.cpp), et le donne à sa fenêtre : celle d'un navigateur, celle de bureau. Les
+    autres programmes ne le compilent pas, et leur page ne peut rien demander au disque."""
+    d = releves(tmp_path)
+    for genre in ("web", "desktop"):
+        vue(d, {"format": 13, "window": {"w": 700, "h": 400, "kind": genre}, "items": [element]}, {})
+        assert cli("gen", d)[0] == 0
+        fichiers, principal = os.listdir(os.path.join(d, "build", "gen")), genere(d, "main.cpp")
+        assert ("disk_transport.cpp" in fichiers, "disk_transport.cpp" in genere(d, "CMakeLists.txt"), '#include "disk_transport.h"' in principal, "fl::disk::tools()" in principal) == (emporte,) * 4, genre
+        # Ce que dit son en-tête, lui, est toujours là : la fenêtre s'en sert pour demander.
+        assert "disk_transport.h" in fichiers
+
+
+@pytest.mark.parametrize("element, emporte", [
+    ({"var": "lu", "x": 20, "y": 20}, True), ({"var": "lu", "x": 20, "y": 20, "browse": "none"}, False), ({"var": "titre", "x": 20, "y": 20}, False),
+    ({"var": "titre", "x": 20, "y": 20, "style": "files"}, True), ({"var": "titre", "x": 20, "y": 20, "browse": "save"}, True), ({"global": "g1", "role": "control", "x": 20, "y": 20}, True),
+])
+def test_la_face_avant_qui_lit_le_disque(tmp_path, element, emporte):
+    """De même pour la face-avant d'un VI, IHM du programme. Elle montre toutes les variables du VI : les autres chemins, ici,
+    n'ont pas de petit dossier. Le VI exécuté seul n'a rien à emporter : c'est l'éditeur qui montre sa face-avant, et qui
+    parcourt le disque."""
+    muets = [{"var": nom, "x": 300, "y": 20 + 40 * k, "browse": "none"} for k, nom in enumerate(("lu", "ecrit", "rep", "source")) if nom != element.get("var")]
+    d = releves(tmp_path, elements=[element, *muets])
+    avec_ihm(d, {"on": True, "title": "Relevés", "zone": {"x": 0, "y": 0, "w": 600, "h": 400}})
+    for options, attendu in (([], emporte), (["--face", "Main"], False), (["--sans-ihm"], False)):
+        assert cli("gen", d, *options)[0] == 0
+        assert ("disk_transport.cpp" in genere(d, "CMakeLists.txt")) == attendu, options
+
+
+@pytest.mark.parametrize("chemin, element, emporte", [
+    (True, {"kind": "text", "var": "nom"}, True),                             # la variable est un chemin : son champ a un petit dossier
+    (False, {"kind": "text", "var": "nom"}, False), (False, {"kind": "text", "var": "nom", "browse": "open"}, True), (False, {"kind": "files", "var": "nom"}, True),
+])
+def test_une_page_ecrite_a_la_main_qui_lit_le_disque(tmp_path, chemin, element, emporte):
+    """Une page écrite à la main ne dit que dans son texte ce qu'elle montre. Quand elle garde les éléments de l'outil, et qu'une
+    commande est un chemin, ou qu'elle parle d'un explorateur ou d'un petit dossier, le programme emporte de quoi lire le disque.
+    Une page qui n'a pas les éléments de l'outil n'en a pas l'usage."""
+    noeuds = [rd("n1", "nom", 20, 40), node("n2", "file.read" if chemin else "str.upper", 160, 40), show("n3", 320, 40)]
+    d = projet(tmp_path, {"Main": (noeuds, [wire(1, ("n1", "out"), ("n2", "p" if chemin else "s")), wire(2, ("n2", "out"), ("n3", "x"))], [var("nom", "nom", "string", "in", "")])}, nom="Main")
+    corps = "<div data-filaire='%s'></div>\n" % json.dumps(element)
+    for module, attendu in (('<script type="module" src="filaire/js/vue.js"></script>\n', emporte), ("", False)):
+        vue(d, {"format": 1, "window": {"w": 700, "h": 400}, "page": "index.html"}, {"index.html": '<!doctype html>\n' + corps + '<script src="filaire.js"></script>\n' + module})
+        assert cli("gen", d)[0] == 0
+        assert ("disk_transport.cpp" in os.listdir(os.path.join(d, "build", "gen"))) == attendu, module
 
 
 def test_l_editeur_suit_la_valeur_jusqu_aux_entrees():

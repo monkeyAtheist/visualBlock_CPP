@@ -58,7 +58,7 @@ VARIABLES = [var("cb", "marche", "bool", "in", False), var("ib", "alarme", "bool
              var("ix", "points", "Point[]", "out"), var("ii", "photo", "image", "out")]
 VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "toggle": "cb", "lit": "cb", "led": "ib", "field": "cn", "slider": "cn", "knob": "cn", "bar": "in",
             "gauge": "in", "tank": "in", "thermo": "in", "big": "in", "chart": "in", "select": "ce", "group": "cp", "text": "cs", "list": "il", "graph": "il", "xy": "ix",
-            "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii"}
+            "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii", "files": "cs"}
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},

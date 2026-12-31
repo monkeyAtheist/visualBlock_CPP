@@ -26,7 +26,7 @@ export function ask(text, { label = '', topic = '', quiet = false } = {}) {
 }
 
 // Un signe double ne commence pas une ligne, un guillemet n'en finit pas une : l'espace qui les tient ne se coupe pas.
-const bound = (text) => text.replace(/ (?=[:;!?»])/g, '\u00a0').replace(/« /g, '«\u00a0');
+export const bound = (text) => text.replace(/ (?=[:;!?»])/g, '\u00a0').replace(/« /g, '«\u00a0');
 
 function open(from, text, topic) {
   const r = from.getBoundingClientRect();

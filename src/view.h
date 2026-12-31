@@ -170,7 +170,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 12 (une fenêtre de plus)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 13 (un explorateur de fichiers)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -309,6 +309,10 @@ std::string faceDecorSaid(const Vi& vi, const std::string& id);
 IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
 // Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
 IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+// Cette IHM fait-elle choisir un fichier ou un dossier sur le disque (après la 0.62) : par un explorateur, par un champ de texte
+// au bout duquel un petit dossier ouvre la boîte « Ouvrir » ? Le programme emporte alors de quoi le lire
+// (resources/disk_transport.h), et sa page de quoi le demander. root : le VI d'où il part ; view : c'est la vue du projet.
+bool ihmPicksFiles(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const IhmShown& shown, bool view);
 // Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
 // elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
 // place sur la planche de l'éditeur, dont le programme n'a que faire. Tout autre élément est rendu tel quel.

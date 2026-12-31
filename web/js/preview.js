@@ -24,13 +24,15 @@ import { createElement, stylesFor, onPanel, shownText } from './elements.js';
 import { toWire, fromWire, initialOf } from './sheet.js';
 import { isEditable, isImage } from './types.js';
 import { newProgram, answer } from './simulation.js';
+import { sampleDisk } from './files.js';
 
 const TICK_MS = 50;      // l'horloge du programme simulé : vingt tours par seconde
 const LOG_MAX = 200;     // les lignes que garde le journal
 const STALE_MS = 400;    // après un changement de la vue, le temps de le laisser finir avant de relancer
 const SILENT_MS = 4000;  // le pont de la page donne signe de vie chaque seconde : sans rien pendant ce temps, elle ne répond plus
-// Ce que le cadre laisse à la page : ses scripts, et son adresse à elle (sans quoi ses modules ne se chargeraient pas).
-const SANDBOX = 'allow-scripts allow-same-origin';
+// Ce que le cadre laisse à la page : ses scripts, son adresse à elle (sans quoi ses modules ne se chargeraient pas), et ses
+// formulaires — dans la fenêtre du programme, le script d'une page reçoit leur « submit », et la boîte des fichiers est l'un d'eux.
+const SANDBOX = 'allow-scripts allow-same-origin allow-forms';
 
 let ui = null;           // ce qui est construit une fois
 let ctx = null;          // ce que l'onglet sait de la vue : { variables(page), fields(page), ranges(page) }
@@ -341,6 +343,23 @@ function heard(now, what) {
   }
 }
 
+// Ce que la page demande du disque (files.js). Le programme simulé n'en a pas, et l'aperçu ne montre pas à une page celui de la
+// machine : elle parcourt un disque d'exemple, dans la boîte de la page — celle de Windows ne s'ouvre que devant un programme.
+const disk = sampleDisk();
+const DISK = {
+  places: () => disk.places(),
+  files: ({ path = '', stamp = '' }) => disk.list(path, { stamp }),
+  browse: () => ({ ok: false, none: true }),
+};
+async function readDisk(now, what, body) {
+  if (what === 'places') log('info', 'La page parcourt le disque : ici, un disque d\'exemple. Le programme montrera celui du poste.');
+  let asked = null;
+  try {
+    asked = JSON.parse(body);
+  } catch { /* la demande n'est pas du JSON : elle ne dit rien */ }
+  return { status: 200, text: JSON.stringify(await DISK[what](asked && typeof asked === 'object' ? asked : {})) };
+}
+
 // Les messages du cadre : ce que la page demande à son programme, ce qu'elle a à redire. Rien n'y est cru sur parole : on
 // ne répond qu'au cadre de l'aperçu en cours, à l'adresse d'où l'outil le sert, et pour la clé qu'il lui a donnée.
 function onMessage(e) {
@@ -360,7 +379,8 @@ function onMessage(e) {
     return;
   }
   const id = Number(m.id) || 0;
-  answer(now.program, m.what, String(m.query ?? '').slice(0, 2000), String(m.body ?? '').slice(0, 4 << 20)).then((res) => {
+  const body = String(m.body ?? '').slice(0, 4 << 20);
+  (m.what in DISK ? readDisk(now, m.what, body) : answer(now.program, m.what, String(m.query ?? '').slice(0, 2000), body)).then((res) => {
     if (!res || !id || live !== now) return;
     now.frame.contentWindow?.postMessage({ filaire: 'apercu', key: now.key, id, status: res.status, text: res.text }, now.origin);
   }).catch(reportError);

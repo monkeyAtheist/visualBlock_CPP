@@ -241,8 +241,8 @@ def test_format_12_des_vues(tmp_path):
         assert [format_([{**aller, "to": to}], **ecrans) for to in ("#Reglages", "!close", "deux", "+1")] == [12, 12, 3, 3]
         assert [format_([menu(to=to)], **ecrans) for to in ("#Reglages", "!close", "deux")] == [12, 12, 6]
         assert format_([{"id": "t", "kind": "label", "x": 0, "y": 0, "onClose": "Main"}]) == 12
-        assert srv.post("/api/view/save", {"project": "P", "model": {"format": 13, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-        vue(d, {"format": 13, "window": {}, "items": []}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {"format": 14, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        vue(d, {"format": 14, "window": {}, "items": []}, {})
         assert verifie(d)[:2] == (1, [MODELE + " : format plus récent que cette version de l'outil."])
 
 

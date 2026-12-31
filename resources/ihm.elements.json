@@ -33,6 +33,12 @@
     "base":      { "name": "Base", "type": "choice", "default": "", "values": [["", "Décimale"], ["hex", "Hexadécimale"], ["bin", "Binaire"]], "hint": "Comment un entier s'écrit ; absente : comme le dit sa variable." },
     "when":      { "name": "Prise en compte", "type": "choice", "default": "commit", "values": [["commit", "À la validation"], ["input", "Pendant la saisie"]], "hint": "Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas, ou à la validation (Entrée, le relâchement)." },
     "lines":     { "name": "Lignes", "type": "int", "min": 1, "max": 3, "default": 1, "hint": "Un champ de texte d'une ligne (1), ou de plusieurs (3)." },
+    "browse":    { "name": "Parcourir", "type": "choice", "default": "", "live": false, "values": [["", "Selon le diagramme"], ["open", "Un fichier à lire"], ["save", "Un fichier à écrire"], ["folder", "Un dossier"], ["none", "Non"]], "hint": "Un petit dossier au bout du champ : il ouvre la boîte de Windows où choisir un fichier ou un dossier, et le champ en reçoit le chemin. Selon le diagramme : quand la valeur va à une entrée qui attend un chemin, comme celle de « Lire un fichier texte »." },
+    "files":     { "name": "Sortes de fichiers", "type": "string", "hint": "Celles qu'on propose : « *.csv;*.txt », ou avec leur nom, « Mesures|*.csv;*.txt|Images|*.png ». Absentes : celles qu'attend le diagramme, sinon tous les fichiers." },
+    "root":      { "name": "Dossier de départ", "type": "string", "hint": "Celui que l'explorateur montre d'abord ; un chemin relatif part du dossier courant du programme, celui du projet quand Filaire le lance. Absent : ce dossier-là." },
+    "above":     { "name": "Aller ailleurs", "type": "bool", "default": true, "hint": "On peut remonter au-dessus du dossier de départ, et passer sur un autre lecteur ; sinon, l'explorateur reste dans ce dossier." },
+    "pick":      { "name": "On y choisit", "type": "choice", "default": "file", "values": [["file", "Un fichier"], ["folder", "Un dossier"]], "hint": "Ce dont la variable reçoit le chemin quand on clique : un fichier, ou un dossier. Un double clic ouvre un dossier." },
+    "details":   { "name": "Date et taille", "type": "bool", "default": true, "hint": "La date et la taille de chaque fichier, à droite de son nom, quand la largeur le permet." },
     "dir":       { "name": "Sens", "type": "choice", "default": "h", "values": [["h", "Horizontal"], ["v", "Vertical"]], "hint": "Une barre, une glissière horizontales ou verticales ; une barre d'écrans en ligne ou en colonne." },
     "readout":   { "name": "Valeur en chiffres", "type": "bool", "default": true, "hint": "La valeur écrite à côté de la barre, sous le réservoir, au centre du cadran." },
     "scale":     { "name": "Graduations", "type": "bool", "default": true, "hint": "Les traits de l'échelle, et leur valeur." },
@@ -155,7 +161,7 @@
     "slider": { "name": "Glissière", "a": "une glissière", "since": 2, "size": [200, 0], "upright": [80, 180], "keys": ["label", "hideLabel", "labelInk", "min", "max", "step", "unit", "digits", "when", "dir", "font", "size", "bold", "italic", "ink"], "defaults": { "when": "input" } },
     "bar":    { "name": "Barre", "a": "une barre", "since": 2, "size": [200, 0], "upright": [80, 180], "keys": ["label", "hideLabel", "labelInk", "min", "max", "unit", "digits", "dir", "color", "readout", "scale", "ticks", "zones", "paint", "mark", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "scale": false } },
     "select": { "name": "Liste déroulante", "a": "une liste déroulante", "since": 2, "size": [170, 0], "keys": ["label", "hideLabel", "labelInk", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
-    "text":   { "name": "Texte", "a": "un texte", "since": 2, "size": [200, 0], "keys": ["label", "hideLabel", "labelInk", "lines", "base", "when", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
+    "text":   { "name": "Texte", "a": "un texte", "since": 2, "size": [200, 0], "keys": ["label", "hideLabel", "labelInk", "lines", "base", "when", "browse", "files", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
     "list":   { "name": "Liste", "a": "une liste", "since": 2, "focus": true, "size": [170, 150], "keys": ["label", "hideLabel", "labelInk", "digits", "base", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
     "group":  { "name": "Groupe", "a": "un groupe", "since": 2, "size": [230, 0], "keys": ["label", "hideLabel", "labelInk", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
     "chart":  { "name": "Graphe déroulant", "a": "un graphe déroulant", "since": 2, "focus": true, "size": [380, 230], "keys": ["label", "hideLabel", "labelInk", "unit", "xLabel", "yLabel", "yMin", "yMax", "plot", "history", "xMode", "names", "more", "font", "ink", "fill", "border", "borderWidth", "radius"] },
@@ -176,7 +182,8 @@
     "picture": { "name": "Afficheur d'image", "a": "un afficheur d'image", "since": 11, "fallback": "text", "size": [240, 190], "keys": ["label", "hideLabel", "labelInk", "fit", "sharp", "font", "fill", "border", "borderWidth", "radius"] },
 
     "table":  { "name": "Tableur", "a": "un tableur", "since": 8, "focus": true, "fallback": "text", "size": [320, 180], "keys": ["label", "hideLabel", "labelInk", "cols", "head", "rowNums", "stripes", "addRows", "follow", "digits", "base", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
-    "tree":   { "name": "Arbre", "a": "un arbre", "since": 8, "focus": true, "fallback": "text", "size": [220, 200], "keys": ["label", "hideLabel", "labelInk", "nodes", "more", "sep", "unfolded", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
+    "tree":   { "name": "Arbre", "a": "un arbre", "since": 8, "focus": true, "fallback": "text", "size": [220, 200], "keys": ["label", "hideLabel", "labelInk", "nodes", "more", "sep", "unfolded", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
+    "files":  { "name": "Explorateur de fichiers", "a": "un explorateur de fichiers", "since": 13, "focus": true, "fallback": "text", "size": [320, 240], "keys": ["label", "hideLabel", "labelInk", "root", "above", "pick", "files", "details", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
   },
 
   "decors": {
@@ -200,7 +207,7 @@
                                ["seven", "Afficheur 7 segments"], ["clock", "Horloge"]], "plots": true },
     "enum":    { "control": [["select", "Liste déroulante"]], "indicator": [["field", "Afficheur"]], "plots": false },
     "cluster": { "control": [["group", "Groupe"]], "indicator": [["group", "Groupe"]], "plots": true },
-    "string":  { "control": [["text", "Champ de texte"], ["tree", "Arbre"]], "indicator": [["text", "Afficheur de texte"], ["tree", "Arbre"]], "plots": false },
+    "string":  { "control": [["text", "Champ de texte"], ["tree", "Arbre"], ["files", "Explorateur de fichiers"]], "indicator": [["text", "Afficheur de texte"], ["tree", "Arbre"]], "plots": false },
     "image":   { "control": [["text", "Saisie"]], "indicator": [["picture", "Afficheur d'image"], ["text", "Texte"]], "plots": false },
     "list":    { "indicator": [["list", "Liste"], ["text", "Texte"]], "tables": true, "plots": true },
     "other":   { "control": [["text", "Saisie"]], "indicator": [["text", "Texte"]], "tables": true, "plots": true }

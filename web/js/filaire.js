@@ -834,6 +834,7 @@
       vue: lue,                 // une promesse : vue.json, dès qu'il est lu
       dessinee: () => tenirDessin(),
       dire,
+      demander: demande,        // une demande au programme, et sa réponse : le disque, qu'il lit pour la page (js/files.js)
       ferme: () => fermeture,   // la fenêtre a reçu l'ordre de se fermer : si elle est encore là, elle le dit
       // Les autres fenêtres de la vue (js/windows.js). fenetre : celle que montre cette page, '' pour la principale ; adresse(nom) :
       // celle de la page d'une fenêtre ; quitter() : fermer celle du programme, comme par sa croix.

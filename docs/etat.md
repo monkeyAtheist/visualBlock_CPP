@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 59 (`examples/`) |
 | Sujets de l'aide | 60 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
+| Runtime des programmes | 66 fichiers, 62 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 686 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 113 fichiers, 58 000 lignes (`web/js/` : 111 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 246 suites pytest, 3 824 essais, 157 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -55,8 +55,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   diagramme, les éléments d'une face-avant ou d'une vue web —, une barre d'une ligne au-dessus, à droite une fiche dont les
   explications sont derrière un « ? ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **Les options d'un projet** (après la 0.62.0, pas encore dans une version livrée) : une page qui règle ce qu'il produit,
-  comment il se compile et ce qu'« Exécuter » lance ; un programme cible et sa ligne de commande pour une DLL. Essayées sous
-  Linux et sous Wine ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  comment il se compile, en 32 ou en 64 bits, et ce qu'« Exécuter » lance ; un programme cible et sa ligne de commande pour une
+  DLL. Essayées sous Linux et sous Wine ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le débogage sur le diagramme** (après la 0.62.0, pas encore dans une version livrée) : des points d'arrêt sur un bloc, une
   structure ou un fil, le pas à pas, la valeur d'un fil sous la souris ou sous une sonde ; un programme, un VI seul, une DLL
   dans son programme cible. Essayé sous Linux, sous Wine, et, le 31 décembre, sur le PC Intel de l'utilisateur, avec son
@@ -2402,6 +2402,47 @@ sans carte graphique, la fenêtre de bureau montre les pixels d'une image agrand
 
 **Choisi sans lui, et modifiable** : les décisions 450 à 460 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, troisième lot
+
+Choisir un fichier depuis une IHM, demandé dans le même message : « pouvoir poser un file browser et/ou ajouter à une
+barre de texte en paramètre (petit icone folder ou autre sur le coté) ». Les deux sont faits, dans une vue web, sur la
+face-avant d'un VI et dans la fenêtre de bureau. Une vue qui a un explorateur passe au format 13 ; le petit dossier d'un
+champ ne change aucun format, et celui des VI ne monte pas.
+
+- **Le petit dossier au bout d'un champ de texte** ouvre la boîte de Windows, « Ouvrir » ou « Enregistrer sous », devant
+  la fenêtre du programme. Il vient de lui-même au champ dont la valeur va à une entrée qui attend un chemin ; la fiche le
+  demande ailleurs, ou l'ôte.
+- **L'explorateur de fichiers** : la liste d'un dossier du disque, qui se parcourt à la souris et au clavier, et se tient
+  à jour. Le chemin de ce qu'on y choisit va dans la variable ; un chemin que le diagramme écrit y mène.
+- **Le programme lit le disque pour sa page** : trois routes de plus (`/files`, `/places`, `/browse`), et une source de
+  runtime (`disk_transport.*`), que seul emporte un programme dont l'IHM fait choisir un fichier. Un disque d'exemple dans
+  le designer et dans l'aperçu.
+- **Trouvé au passage, et corrigé** : dans « Aperçu », un formulaire que la page envoie était bloqué sans un mot par le
+  cadre qui la montre.
+
+**Vérifié**, sous Linux. 92 essais neufs : 59 du runtime, dont 36 fautes posées dans sa source et contre un faux
+Windows ; quinze dans la page d'un programme compilé, sur la face-avant et dans l'éditeur — Chromium — ; dix-huit dans
+la fenêtre de bureau, sur un écran virtuel. 104 autres fautes ont été posées une à une dans la page, l'éditeur, la
+feuille de style et le dessin de la fenêtre ; les essais, complétés pour les 35 qu'ils laissaient passer d'abord, voient
+les autres, sauf quatre sans effet visible ; l'une n'en a un que sous Windows, et c'est Wine qui la montre. Trouvés
+ainsi, et corrigés avant la livraison : une date arrondie à la seconde d'après ; un long chemin qui montrait son début
+dans une fenêtre qu'on ouvre ; la boîte de la page dans une fenêtre basse ; la place dans un dossier, perdue au retour
+de « Modifier ». Les suites voisines, sur l'arbre réuni avec les fenêtres : 1 136 essais, dont neuf échecs, compris et
+corrigés. `tools/controles.sh` : sans remarque. Sous Wine : la vraie boîte de Windows, ouverte, menée au clavier,
+annulée, fermée avec le programme, et la liste d'un dossier et des lecteurs, par une page et par une fenêtre de bureau ;
+avec le g++ 16.1 de Windows, la version de son poste, l'outil sans un avertissement, et ces mêmes essais.
+
+**Pas vérifié** : Edge — et donc que la boîte s'ouvre bien devant sa fenêtre — ; un vrai Windows, pour l'éditeur comme
+pour la fenêtre de bureau ; un lecteur du réseau, présent ou absent ; MSVC ; Firefox ; une passe complète des 246 suites
+(`tools/verifier.sh`).
+
+**Limites.** Un fichier à la fois. L'explorateur range par nom, montre cinq mille entrées au plus, et le dit ; il ne crée,
+ne renomme et n'efface rien. « Aller ailleurs : Non » l'empêche de sortir du dossier de départ, pas le programme de lire
+le disque. Un chemin relatif part du dossier courant du programme : celui du projet quand Filaire le lance, celui de l'exe
+quand on double-clique dessus.
+
+**Choisi sans lui, et modifiable** : les décisions 461 à 474 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2748,8 +2789,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
 programme cible qui a sa propre fenêtre, ou qui vient du Microsoft Store (son alias n'a été vu que d'un faux Windows,
 `tests/banc_dossiers_windows.cpp`).
 
-**Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris
-dans un autre projet. La console d'un programme cible est celle de Filaire. Les options ne s'exportent pas.
+**Limites.** Deux modes. Pas de projets à compiler d'abord, ni de programme cible pris dans un autre projet. La console d'un
+programme cible est celle de Filaire. Les options ne s'exportent pas.
 
 ## Après la 0.62, pas encore dans une version : plusieurs fenêtres dans une IHM
 
@@ -2820,6 +2861,59 @@ qui ne dépend d'aucune a sa place dans la barre des tâches ; « Fenêtre ferm�
 garde ses valeurs et sa place ; la taille qu'on lui donne est celle de son contenu ; « Exécuter ce VI » laisse toutes
 les fenêtres sur la feuille.
 
+## Après la 0.62, pas encore dans une version : un projet en 32 ou en 64 bits
+
+Choisi le 31 décembre 2026, à 0 h 16, par carte : « Oui, 32 ou 64 bits, au choix du projet ». `docs/options-projet.md` garde sa
+réponse, et ce qui a été choisi sans lui. Fait sur une branche à part, sans changer le numéro de version :
+- « Architecture », dans la rubrique « Sortie » : celle du compilateur du workspace, 32 bits ou 64 bits (« build.bits » dans
+  `project.json`) ; la barre d'état montre celle qui n'est pas d'office, et son menu la change ; `--bits 32|64` en ligne de
+  commande ;
+- le second compilateur se trouve : à côté du premier, dans le PATH, aux endroits habituels, ou celui que nomme `FILAIRE_GXX32` ;
+  sans lui, la page et la compilation disent où en déplier un ;
+- un programme 32 bits calcule par SSE2, comme en 64 bits : les mêmes nombres ;
+- un programme cible, ou une DLL que le projet appelle, de l'autre architecture s'annonce, avec un bouton qui y met le projet ;
+- une DLL 32 bits s'appelle depuis un diagramme : ses fonctions `__stdcall` se trouvent sous le nom que leur donne Visual Studio
+  comme sous celui de MinGW, et son en-tête se lit sans `_WIN64`.
+
+`docs/architecture.md` § 4 (« Options d'un projet »), § 7 (« 32 et 64 bits ») et § 12 dit comment c'est fait.
+
+**Vérifié le 31 décembre, sous Linux** (g++ 13.3 avec `g++-multilib`, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé,
+GCC 13, en 64 et en 32 bits), sur l'arbre où la pull request 39 est reprise :
+- **les essais du lot**, dans `tests/test_options_projet.py` (25), `tests/test_programme_cible.py` (10),
+  `tests/test_ui_options.py` (21), `tests/test_dll.py` (9) et `tests/test_dll_entete.py` (10) ; et, sous Wine,
+  `test_une_dll_en_32_bits`, `test_une_dll_appelee`, en 64 et en 32 bits (`tests/test_windows.py`) ;
+- **ces essais, éprouvés** : 53 fautes posées exprès, une à une, 39 dans le cœur et 14 dans la page. 48 étaient vues ; les essais
+  qui manquaient sont écrits, et toutes le sont ;
+- **les suites d'avant, rejouées en 32 bits** : 86 de celles qui compilent et lancent des programmes, 1 125 essais, avec un g++ qui
+  ne fait que du 32 bits — 85 avant de reprendre la pull request 39, et la sienne ensuite. 1 107 passent. Les 18 autres fabriquent
+  eux-mêmes un fichier en 64 bits, un faux système de son ou un programme qui appelle la DLL : 15 passent quand ce fichier est
+  aussi en 32 bits. Des trois derniers, deux chargent une DLL dans le Python du poste, en 64 bits, et un attend `obj/release`, qui
+  est là `obj/release-32` ;
+- **les exemples** : le code généré et les 1 660 lignes de commande des 59, dans les deux modes, avec g++ et avec clang++, sont
+  ceux de `main` ; compilés et lancés en 32 bits, ils calculent les mêmes nombres qu'en 64 ;
+- **au g++ 16.1 de Windows**, la version du compilateur de l'utilisateur, avec les deux archives de WinLibs dépliées côte à côte,
+  sous Wine : l'outil trouve la seconde, fait la DLL 32 bits, son icône et sa version ; son programme cible la charge. Le code
+  généré des 58 exemples à diagrammes s'y compile en 32 bits sans un avertissement ; `DemoBlocsCpp`, `DemoTextuel` et `DemoDll`,
+  qui appelle le `msvcrt.dll` 32 bits, y sont faits et lancés par l'outil. Sa page, servie de là, nomme le compilateur trouvé, ou
+  le dossier où en déplier un ;
+- **les 30 suites que le lot touche**, dont celles de l'aide, des projets et de l'interface : 450 essais passent, aucun échec ;
+- `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
+  essais node ; les ressources ré-embarquées (`tests/test_embedded.py`).
+
+Trouvés en vérifiant, et corrigés :
+- une fonction `__stdcall` d'une DLL 32 bits faite par MinGW restait introuvable : elle y est sous « nom@8 », quand Visual Studio
+  écrit « _nom@8 », le seul que le runtime cherchait ;
+- le g++ 64 bits de WinLibs accepte `-m32` sans avoir les bibliothèques qu'il faut, et nomme les siennes par un autre chemin :
+  l'outil le croyait capable des deux, et l'édition de liens échouait ;
+- sans les instructions SSE2, g++ calculait en 32 bits sur 80 bits, et le dernier chiffre d'un résultat changeait ;
+- « Nettoyer » laissait le fichier `.def` d'une DLL de Windows, en 64 bits aussi.
+
+**Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont le choix (`vcvars32.bat`) est écrit et n'a jamais été exécuté ; une DLL
+32 bits chargée par un vrai logiciel, ou la vraie DLL 32 bits d'un fournisseur.
+
+**Limites.** Une architecture à la fois. La fenêtre de bureau d'une vue n'existe qu'en 64 bits : le projet le dit. Le compilateur
+32 bits ne se choisit pas dans la page.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2849,7 +2943,8 @@ et un PC Intel) — ce qu'il a rapporté :
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
 un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/` ; depuis le 30, un projet textuel
 et sa DLL, créés, compilés et lancés par le serveur de l'outil qui y tourne ; une DLL lancée par son programme cible, avec
-son icône et sa version ; et un programme que l'on débogue.
+son icône et sa version ; et un programme que l'on débogue ; depuis le 31, la même DLL en 32 bits, avec son programme cible, et
+une DLL appelée par un programme, en 64 et en 32 bits.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
@@ -2892,6 +2987,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
 - Plusieurs vues : « on peut commencer par plusieurs ecrans dans une même fenetre et je verrais ensujite à l'usage »
   (27 décembre, 18 h 18). On passe d'un écran à l'autre par une barre d'écrans et des boutons d'écran que l'on pose, et
   une variable du diagramme peut dire l'écran montré (18 h 36, par carte) ; pas de barre d'onglets mise d'office.
+- Des DLL et des programmes en 32 ou en 64 bits, au choix de chaque projet (31 décembre, 0 h 16, par carte).
 - Une IHM de bureau SDL : il l'attend « aussi simplement et efficacement que l'IHM web mais sans dépendre d'un
   webviewer », « une vraie application de bureau », et y accepte les bibliothèques tierces (27 décembre, 18 h 18). Faite
   avec Dear ImGui sur SDL3, sur le même modèle de vue : sa carte du 28 décembre à 17 h 59, « Oui, faire le lot ».
@@ -2913,11 +3009,11 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
 
 ## Ce qui est en suspens avec lui
 
-- **Les options d'un projet** (30 décembre). Une question posée le jour même, sans réponse encore : les programmes qui chargent
-  ses DLL tournent-ils tous en 64 bits, ou certains en 32 ? En 32, il faudra choisir un compilateur par projet. Ce qui a été
-  choisi sans lui, à lui dire : `docs/options-projet.md` ; ce qui pèse le plus : un réglage s'enregistre dès qu'on le quitte,
-  sans bouton ; la ligne de commande d'un programme est dans le projet, et non plus dans son navigateur ; « Exécuter » sur une
-  DLL lance son programme cible ; « Norme du C++ » a quitté le menu du projet pour la page.
+- **Les options d'un projet** (30 et 31 décembre). À essayer chez lui : une DLL en 32 bits, avec l'archive « i686 » de WinLibs
+  dépliée à côté de son `mingw64`. Ce qui a été choisi sans lui, à lui dire : `docs/options-projet.md` ; ce qui pèse le plus :
+  un réglage s'enregistre dès qu'on le quitte, sans bouton ; la ligne de commande d'un programme est dans le projet, et non plus
+  dans son navigateur ; « Exécuter » sur une DLL lance son programme cible ; « Norme du C++ » a quitté le menu du projet pour la
+  page.
 - **Plusieurs fenêtres dans une IHM** (30 décembre), annoncées le jour même à 17 h 12, avec une carte à laquelle il a
   répondu, et faites sans autre message de lui. À essayer chez lui, dans Edge, avec `DemoVueFenetres` : ouvrir
   « Réglages », puis « Seuil d'alarme » dans elle ; « Journal », à part, à déplacer, fermer et rouvrir ; « Quitter »,
@@ -3173,7 +3269,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 105
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

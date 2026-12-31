@@ -91,21 +91,14 @@ export function variablePath(doc, ctx, varId) {
   return found;
 }
 
-// « Images|*.png;*.jpg » -> { name: 'Images', patterns: ['*.png', '*.jpg'] } ; ce qui est mal écrit est écarté.
-export function parseFilters(files) {
-  const out = [];
-  for (const text of files || []) {
-    const bar = String(text).indexOf('|');
-    const name = bar > 0 ? text.slice(0, bar).trim() : '';
-    const patterns = bar > 0 ? text.slice(bar + 1).split(';').map((p) => p.trim()).filter(Boolean) : [];
-    if (name && patterns.length) out.push({ name, patterns });
-  }
-  return out;
-}
-
 // Ce qu'on attend, en une phrase : « Un fichier existant, pour l'entrée « chemin » de « Lire un fichier texte ». »
 const KIND_NAMES = { open: 'Un fichier existant', save: 'Un fichier à écrire', folder: 'Un dossier', any: 'Un fichier ou un dossier' };
 export const wishSentence = (found) => (found ? `${KIND_NAMES[found.kind] || KIND_NAMES.any}, ${wishText(found)}.` : '');
+
+// Des sortes de fichiers écrites comme on les pense, « csv, txt », deviennent ce que lisent les boîtes : « *.csv;*.txt ». Un nom
+// entier (« config.ini »), un motif restent tels quels, et les noms des sortes aussi (« Mesures|csv » : « Mesures|*.csv »).
+export const patternsText = (text) => text.split('|').map((part, k, all) => (k % 2 === 0 && k + 1 < all.length ? part.trim()
+  : part.split(/[;,]/).map((p) => p.trim()).filter(Boolean).map((p) => (/[*?]|[^.]\./.test(p) ? p : '*.' + p.replace(/^\./, ''))).join(';'))).join('|');
 
 // Pour qui l'on choisit, en une ligne : « pour l'entrée « chemin » de « Lire un fichier texte » ».
 export function wishText(found) {

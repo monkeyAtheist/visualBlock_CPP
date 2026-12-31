@@ -37,6 +37,7 @@ import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, takesHeight, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
+import { pathOfVariable } from './files.js';
 import {
   BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus,
   isPopup, opensPopup, popupFrame, popupTitle, POPUP_CLOSE,
@@ -48,7 +49,7 @@ export const FORMS = {
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
   rocker: 'Interrupteur à bascule', toggle: 'Interrupteur à levier', lit: 'Bouton lumineux', knob: 'Bouton rotatif',
   gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur', seven: 'Afficheur 7 segments', clock: 'Horloge',
-  picture: 'Afficheur d\'image', table: 'Tableur', tree: 'Arbre',
+  picture: 'Afficheur d\'image', table: 'Tableur', tree: 'Arbre', files: 'Explorateur de fichiers',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; trois contiennent
 // d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu »).
@@ -101,7 +102,7 @@ const SAMPLES = {
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
   rocker: ['bool', true], toggle: ['bool', true], lit: ['bool', true], knob: ['f64', true],
   gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false], seven: ['f64', false], clock: ['f64', false],
-  picture: ['image', false], table: ['f64[][]', true], tree: ['string', true],
+  picture: ['image', false], table: ['f64[][]', true], tree: ['string', true], files: ['string', true],
 };
 // Les formes qui vivent sans variable (« alone », resources/ihm.elements.json) : une horloge montre alors l'heure du PC.
 const ALONE = new Set(['clock']);
@@ -149,7 +150,8 @@ export function namesGlobal(model, g, own = []) {
 export const formsFor = (type, control, fields) => stylesFor(type, control, fields);
 
 // Les éléments d'une vue, prêts à dessiner. items : ceux du modèle ; variables : celles que la vue peut montrer, chacune
-// { id, name, scope, type, role ('control' ou 'indicator'), default, base }, et « const » pour une constante du projet ;
+// { id, name, scope, type, role ('control' ou 'indicator'), default, base }, « const » pour une constante du projet, « path » et
+// « files » quand le diagramme fait de sa valeur un chemin du disque ;
 // fields(nom) : les champs d'un cluster du projet.
 // Un décor : { key, item, props, decor }. Un élément : { key, item, props, v, type, control, style } — et, s'il n'est lié
 // à rien, « loose » : v n'est alors que de quoi le dessiner ; « alone », qu'il n'en attend pas ; « missing » dit qu'il nomme
@@ -297,7 +299,7 @@ function bodyOf(it, o) {
   // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
   if (!it.type) return { node: h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable')), handle: null };
   const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global', loose: it.loose }, {
+  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: pathOfVariable(it.v), global: it.v.scope === 'global', loose: it.loose }, {
     fields: o.fields,
     onInput: (message) => o.onInput?.(it, message),
     onGesture: (event, at) => o.onGesture?.(it, event, at),
@@ -305,6 +307,8 @@ function bodyOf(it, o) {
     trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
     view: o.viewOf ? o.viewOf(it.key) : {},
     picture: o.picture && !it.loose ? (by) => o.picture(it.v.id, by) : null,
+    browse: o.browse ? (value, wish) => o.browse(it, value, wish) : null,
+    disk: o.disk || null,
   });
   handle.set(o.value(it), false);
   return { node: handle.root, handle };
@@ -371,7 +375,8 @@ export function redressView(e, it, o) {
 // tell, gestures.js), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le graphe d'un élément garde d'un
 // dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit), popups (ses fenêtres, leurs éléments du
 // modèle), page(nom) (l'onglet que montrent des onglets ; rien : le premier), popupIn(it, table) (où va la boîte d'une fenêtre,
-// qui n'est dans aucun élément ; rien : nulle part. Sans elle, sur la feuille : la planche d'un éditeur) }.
+// qui n'est dans aucun élément ; rien : nulle part. Sans elle, sur la feuille : la planche d'un éditeur), browse(it, valeur,
+// demande) (en faire choisir le chemin sur le disque) et disk (lire un dossier : files.js) }.
 // Une boîte dit l'écran de son élément (data-ecran) : qui la dessine décide de ce qui se voit. Ce qui est dans un
 // conteneur n'en dit pas : il est sur l'écran de son conteneur.
 // Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.

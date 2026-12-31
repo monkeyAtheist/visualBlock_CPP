@@ -116,6 +116,12 @@ le petit dossier d'une commande de chemin, que la face-avant a déjà dans l'éd
 `web/js/elements.js`). La seconde voie reste ouverte : pour l'éditeur, la boîte dessinée a été prise sans que l'utilisateur
 ait tranché (`docs/etat.md`).
 
+**Et depuis le 30 décembre** (lot 5.9). Le programme sait faire l'une et l'autre : lister un dossier, donner les
+emplacements, ouvrir la boîte de Windows devant sa fenêtre (`resources/disk_transport.h` : `fl::disk::list`, `places`,
+`tools().pick`) ; et sa fenêtre a le petit dossier d'une commande de chemin. Restent les trois blocs, qui ouvriraient
+cette boîte depuis le diagramme : les mêmes fonctions, appelées par son fil, et la boîte dessinée là où le système n'en a
+pas.
+
 **Où.** `resources/fl_dialog.h`, `resources/panel_transport.cpp` (les boîtes passent par l'état : `dialog`, `/answer`),
 `web/js/dialogbox.js`, `resources/core.blocks.json`.
 
@@ -246,7 +252,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes, qui est aussi celui qu'il a fait le lendemain ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.7 | Compléter les formes : une barre et un réservoir dont la hauteur réglée est celle du dessin, couchés ou debout dès la palette, des jeux de couleurs selon le remplissage, un couvercle ; la vraie hauteur de chaque élément | **fait le 30 décembre, sans numéro de version encore** |
 | 5.8 | Des indicateurs : l'afficheur 7 segments, l'horloge, l'afficheur d'image | **fait le 30 décembre (format 11 de `vue.ihm.json`), sans numéro de version encore** |
-| 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | à faire |
+| 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | **fait le 30 décembre (format 13 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.10 | Des décorations de plusieurs styles : traits, formes, cadres en relief | à faire |
 | 5.11 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
 
@@ -261,7 +267,8 @@ de bureau (SDL).
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
   menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
-  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8). Restent le son ; l'ordre de
+  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), et de quoi choisir un fichier (lot
+  5.9). Restent le son ; l'ordre de
   tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
   eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
   énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
@@ -524,7 +531,9 @@ Voir « Notes de conception : build avancé et bibliothèques », `docs/architec
   options du compilateur et de l'éditeur de liens pour les deux modes, les bibliothèques et leurs dossiers, des étapes avant et
   après, l'icône et la version, ce qu'« Exécuter » lance. Restent, si l'usage les demande : des projets à compiler d'abord, un
   programme cible pris dans un autre projet, une console à part, l'export des options, des configurations nommées.
-- Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
+- **32 ou 64 bits, au choix du projet : fait le 31 décembre**, sur sa réponse du jour (`docs/options-projet.md`) : une option du
+  projet, et un second compilateur que Filaire trouve sur le poste. Restent, si l'usage les demande : les deux d'une seule
+  commande ; la fenêtre de bureau d'une vue en 32 bits, qui veut une seconde SDL3 dans `tiers/`.
 - La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
   **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/library.cpp`, `resources/fl_export.h`,
   l'exemple `DemoBibliotheque`). S'exportent : les nombres, les booléens, les énumérations, les chaînes, les tableaux à une

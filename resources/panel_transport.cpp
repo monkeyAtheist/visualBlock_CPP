@@ -31,6 +31,7 @@
 #include <utility>
 #include <vector>
 
+#include "disk_transport.h"
 #include "ihm_transport.h"
 #include "link_transport.h"
 #include "panel_events.h"
@@ -340,6 +341,13 @@ struct Registry {
     Answer answer;
     std::string error;                     // l'erreur qui a arrêté le diagramme
     Orders orders;                         // ce que le diagramme fait faire aux éléments (sous mu)
+    // De quoi lire le disque, quand un élément fait choisir un fichier ; et la boîte du système, une à la fois (sous mu) : son
+    // numéro, ce qu'on y a choisi.
+    const fl::disk::Tools* disk = nullptr;
+    std::uint64_t boxId = 0;
+    bool boxOpen = false;
+    fl::disk::Picked picked = fl::disk::Picked::Closed;
+    std::string pickedPath;                // le chemin choisi ; pourquoi la boîte ne s'est pas ouverte, sinon
     std::mutex askMu;                      // une boîte de dialogue à la fois ; pris avant mu
     std::atomic<bool> dialogs{false};      // une page sait montrer les boîtes de dialogue
     std::atomic<bool> closing{false};      // la fenêtre doit se fermer
@@ -975,6 +983,94 @@ std::string answerTo(const std::string& body)
     return "{\"ok\":true}";
 }
 
+// Le texte que porte ce membre ; vide s'il n'y est pas, ou n'en est pas un.
+std::string textOf(const std::vector<Member>& members, const char* name)
+{
+    std::string out;
+    const std::string* raw = memberOf(members, name);
+    return raw && stringOf(*raw, out) ? out : std::string();
+}
+
+// Ce que contient un dossier du disque (disk_transport.h, après la 0.62), pour la page.
+std::string filesOf(const fl::disk::Tools& disk, const std::vector<Member>& members)
+{
+    const fl::disk::Listing found = disk.list(textOf(members, "path"));
+    if (!found.error.empty()) return failure(found.error);
+    const std::string stamp = std::to_string(found.stamp);
+    if (stamp == textOf(members, "stamp")) return "{\"ok\":true,\"same\":true}";
+    std::string dirs;
+    std::string files;
+    for (const fl::disk::Entry& e : found.entries) {
+        std::string& to = e.folder ? dirs : files;
+        to += (to.empty() ? "{\"name\":" : ",{\"name\":") + quoted(e.name) + (e.folder ? std::string() : ",\"size\":" + std::to_string(e.size)) + ",\"mtime\":" + std::to_string(e.time) + "}";
+    }
+    return "{\"ok\":true,\"path\":" + quoted(found.path) + ",\"parent\":" + quoted(found.parent) + ",\"top\":" + (found.top ? "true" : "false") +
+           (found.file.empty() ? std::string() : ",\"file\":" + quoted(found.file)) + ",\"dirs\":[" + dirs + "],\"files\":[" + files + "],\"truncated\":" + (found.truncated ? "true" : "false") +
+           ",\"stamp\":\"" + stamp + "\"}";
+}
+
+// D'où partir, et ce que ce système sait faire.
+std::string startsOf(const fl::disk::Tools& disk)
+{
+    std::string places;
+    for (const fl::disk::Place& p : disk.places()) places += (places.empty() ? "" : ",") + ("{\"id\":" + quoted(p.id) + ",\"path\":" + quoted(p.path) + "}");
+    return "{\"ok\":true,\"places\":[" + places + "],\"sep\":" + quoted(std::string(1, disk.sep)) + ",\"here\":" + quoted(disk.here()) + ",\"box\":" + (disk.box ? "true" : "false") + "}";
+}
+
+// La boîte des fichiers du système. Elle s'ouvre dans un fil à elle, devant la fenêtre où l'utilisateur vient de cliquer ; la
+// page attend ensuite, par ce numéro, qu'il l'ait refermée. « none » : la page a la sienne.
+std::string browse(const fl::disk::Tools& disk, const std::vector<Member>& members)
+{
+    Registry& r = registry();
+    const auto none = [](const std::string& why) { return "{\"ok\":false,\"none\":true,\"error\":" + quoted(why) + "}"; };
+    if (const std::string* ticket = memberOf(members, "ticket")) {
+        const std::uint64_t id = std::strtoull(ticket->c_str(), nullptr, 10);
+        for (const Clock::time_point until = Clock::now() + std::chrono::milliseconds(kPollMs);;) {
+            {
+                const std::lock_guard<std::mutex> lock(r.mu);
+                if (id == 0 || id != r.boxId) return failure("cette boîte n'est plus là");
+                if (!r.boxOpen) {
+                    if (r.picked == fl::disk::Picked::Missing) return none(r.pickedPath);
+                    return "{\"ok\":true,\"done\":true" + (r.picked == fl::disk::Picked::Chosen ? ",\"path\":" + quoted(r.pickedPath) : std::string()) + "}";
+                }
+            }
+            if (r.stopping || Clock::now() >= until) return "{\"ok\":true,\"done\":false}";
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    if (!disk.box) return none("ce système n'a pas de boîte des fichiers à lui");
+    fl::disk::Wish wish;
+    wish.kind = textOf(members, "kind");
+    wish.title = textOf(members, "title");
+    wish.kinds = disk.kindsOf(textOf(members, "files"));
+    wish.value = textOf(members, "value");
+    std::uint64_t id = 0;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        if (r.boxOpen) return failure("une boîte est déjà ouverte : choisissez-y un fichier, ou refermez-la");
+        r.boxOpen = true;
+        id = ++r.boxId;
+    }
+    const auto closed = [](fl::disk::Picked picked, const std::string& text) {
+        Registry& reg = registry();
+        const std::lock_guard<std::mutex> lock(reg.mu);
+        reg.boxOpen = false;
+        reg.picked = picked;
+        reg.pickedPath = text;
+    };
+    try {
+        fl::ihm::launchDetached([wish, closed, pick = disk.pick] {
+            std::string path;
+            std::string why;
+            const fl::disk::Picked picked = pick(wish, fl::ihm::frontWindow(), path, why);
+            closed(picked, picked == fl::disk::Picked::Missing ? why : path);
+        });
+    } catch (const std::exception&) {
+        closed(fl::disk::Picked::Missing, "le système refuse un fil de plus");
+    }
+    return "{\"ok\":true,\"ticket\":" + std::to_string(id) + "}";
+}
+
 // La page demande qu'une des vraies fenêtres qu'elle a ouvertes passe devant : un navigateur ne le lui accorde qu'après un clic.
 std::string front(const std::string& body)
 {
@@ -1111,7 +1207,8 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
+        const bool files = r.disk && (req.path == "/files" || req.path == "/places" || req.path == "/browse");
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front" || files;
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1129,6 +1226,13 @@ void serve(std::unique_ptr<link::Stream> stream)
             }
             respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : req.path == "/front" ? front(req.body) : answerTo(req.body));
             if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
+            return;
+        }
+        if (files) {
+            std::vector<Member> members;
+            if (req.method != "POST") respond(*stream, 405, failure("méthode non permise"));
+            else if (!splitObject(req.body, members)) respond(*stream, 200, failure("la demande n'est pas un objet JSON"));
+            else respond(*stream, 200, req.path == "/files" ? filesOf(*r.disk, members) : req.path == "/places" ? startsOf(*r.disk) : browse(*r.disk, members));
             return;
         }
         if (req.path == "/state") {
@@ -1429,6 +1533,7 @@ bool openIhm(const Ihm& ihm)
         const std::lock_guard<std::mutex> lock(r.mu);
         r.assets = ihm.assets;
         r.assetCount = ihm.assetCount;
+        r.disk = ihm.disk;
         r.stop = ihm.stop;
         r.closeAtEnd = ihm.closeAtEnd;
         r.fullscreen = ihm.start == 2;

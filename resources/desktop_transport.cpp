@@ -58,6 +58,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -72,6 +73,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -85,6 +87,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 
+#include "disk_transport.h"
 #include "fl_json.h"
 #include "panel_events.h"
 #include "panel_transport.h"
@@ -144,6 +147,7 @@ struct Registry {
     // seul tant qu'elle ne l'a pas lu.
     std::atomic<bool> listening{false};
     std::atomic<bool> woken{false};
+    std::atomic<bool> read{false};              // le disque lui a répondu (told) : une image est due
     std::atomic<std::uint32_t> wakeEvent{0};
     // La boîte de dialogue en cours (sous mu) ; askMu : une à la fois, pris avant mu.
     std::mutex askMu;
@@ -175,6 +179,14 @@ void wake(Registry& r)
     // SDL_events.h le dit du filtre (« events added with SDL_PeepEvents() do not »), et SDL_PushEvent n'est, dans SDL 3.4,
     // que cet appel précédé de l'autre. Le fil qui attend est réveillé de même.
     if (SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0) <= 0) r.woken = false;   // la file est pleine, ou fermée : le prochain changement réessaiera
+}
+
+// Le disque a répondu à la fenêtre : elle a une image à faire. De n'importe quel fil.
+void told()
+{
+    Registry& r = registry();
+    r.read = true;
+    wake(r);
 }
 
 std::uint64_t bump(Registry& r)
@@ -666,7 +678,7 @@ std::vector<std::string> stylesFor(const Types& types, const std::string& type, 
     else if (isScalarCluster(types, type)) {
         out = {"group"};
         out.insert(out.end(), plots.begin(), plots.end());
-    } else if (type == "string") out = {"text", "tree"};
+    } else if (type == "string") out = control ? std::vector<std::string>{"text", "tree", "files"} : std::vector<std::string>{"text", "tree"};
     else if (type == "image") out = control ? std::vector<std::string>{"text"} : std::vector<std::string>{"picture", "text"};
     else {
         out = s.rank == 1 && s.base != "dict" && !control ? std::vector<std::string>{"list", "text"} : std::vector<std::string>{"text"};
@@ -724,6 +736,8 @@ struct Var {
     bool global = false;
     JsonValue initial;        // sa valeur avant que le programme ait rien dit
     bool hasInitial = false;
+    std::string path;         // le diagramme en attend un chemin du disque : « open », « save », « folder », « any » ; vide : non
+    std::string files;        // … de ces sortes de fichiers : « Images|*.png;*.jpg »
 };
 
 struct Screen {
@@ -848,7 +862,7 @@ bool coversItems(const std::string& kind) { return holdsItems(kind) || kind == "
 bool isFormKind(const std::string& kind)
 {
     static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture"};
+                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture", "files"};
     for (const char* form : kForms)
         if (kind == form) return true;
     return false;
@@ -866,7 +880,7 @@ bool sampleOf(const std::string& kind, std::string& type, bool& control)
                     {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false},
                     {"rocker", "bool", true}, {"toggle", "bool", true}, {"lit", "bool", true}, {"knob", "f64", true}, {"gauge", "f64", false}, {"tank", "f64", false},
                     {"thermo", "f64", false}, {"big", "f64", false}, {"table", "f64[][]", true}, {"tree", "string", true}, {"seven", "f64", false},
-                    {"clock", "f64", false},  {"picture", "image", false}};
+                    {"clock", "f64", false},  {"picture", "image", false}, {"files", "string", true}};
     for (const auto& sample : kSamples) {
         if (kind != sample.kind) continue;
         type = sample.type;
@@ -889,7 +903,7 @@ std::string formName(const std::string& kind, bool control)
                   {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"},
                   {"rocker", "Interrupteur à bascule"}, {"toggle", "Interrupteur à levier"}, {"lit", "Bouton lumineux"}, {"knob", "Bouton rotatif"}, {"gauge", "Cadran"},
                   {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}, {"table", "Tableur"}, {"tree", "Arbre"},
-                  {"seven", "Afficheur 7 segments"}, {"clock", "Horloge"}, {"picture", "Afficheur d'image"}};
+                  {"seven", "Afficheur 7 segments"}, {"clock", "Horloge"}, {"picture", "Afficheur d'image"}, {"files", "Explorateur de fichiers"}};
     for (const auto& entry : kNames)
         if (kind == entry.kind) return entry.name;
     return kind;
@@ -940,6 +954,9 @@ void defaultSize(const Types& types, Item& it)
     } else if (it.style == "tree") {
         w = 220;
         h = 200;
+    } else if (it.style == "files") {
+        w = 320;
+        h = 240;
     } else {
         const std::string& type = it.v->type;
         if (type == "bool") w = it.style == "button" ? 120.0f : 150.0f;
@@ -1273,6 +1290,10 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
                 v.initial = *initial;
                 v.hasInitial = true;
             }
+            v.path = textOf(vj, "path");
+            if (const JsonValue* files = member(vj, "files"); files && files->kind == JsonKind::Array)
+                for (const JsonValue& sort : files->items)
+                    if (sort.kind == JsonKind::String) v.files += (v.files.empty() ? "" : "|") + sort.text;
             if (!v.id.empty()) vue.vars.push_back(v);
         }
     }
@@ -4148,6 +4169,84 @@ struct TreeView {
     std::string told;                       // pour les essais : ses lignes, en JSON
 };
 
+// Un fil qui fait ce que la fenêtre ne peut pas attendre : lire un dossier, qui est peut-être sur un lecteur du réseau qui ne répond
+// plus ; tenir ouverte la boîte des fichiers du système. Il ne fait qu'une chose à la fois ; une demande remplace celle qu'il n'a pas
+// encore commencée. Il n'est ni joint ni détruit : la fenêtre se ferme sans l'attendre, et il finit avec le programme.
+class Errand {
+public:
+    void ask(std::function<void()> job);
+
+private:
+    struct Desk {
+        std::mutex mu;
+        std::condition_variable news;
+        std::function<void()> job;          // ce qu'il a à faire ; vide : rien
+        std::thread* thread = nullptr;
+    };
+    Desk* desk_ = nullptr;
+};
+
+// Un dossier lu, du fil qui l'a lu à celui de la fenêtre.
+struct DiskMail {
+    std::mutex mu;
+    int ask = 0;                            // le numéro de la demande à laquelle il répond ; 0 : rien de nouveau
+    fl::disk::Listing listing;
+};
+
+// Ce qu'un explorateur de fichiers garde d'une image à la suivante (web/js/files.js, createFiles).
+struct FilesView {
+    // Ce qu'il attend du disque : le dossier de départ ; un dossier où l'on va ; celui où mène la valeur ; le même, relu.
+    enum class For { Nothing, Start, Go, Follow, Again };
+    Errand errand;
+    std::shared_ptr<DiskMail> mail = std::make_shared<DiskMail>();
+    For waiting = For::Nothing;
+    int asks = 0;                           // le numéro de sa dernière demande : une réponse plus ancienne ne compte plus
+    Clock::time_point asked{};              // … quand
+    Clock::time_point again{};              // quand relire le dossier qu'il montre
+    std::string row;                        // la ligne où mettre le repère en arrivant là où l'on va
+    std::string led;                        // ce que la valeur nomme dans le dossier où elle mène
+    std::string from;                       // ses réglages : s'ils changent, il repart
+    bool started = false;                   // le dossier de départ a été lu, ou ne se lit pas
+    std::string home;                       // … son chemin, tel que le disque le dit ; vide : il ne se lit pas
+    fl::disk::Listing first;                // … et ce qu'il contient
+    bool seen = false;                      // il montre un dossier : listing
+    bool lost = false;                      // … qui ne se lit pas : celui de départ
+    fl::disk::Listing listing;
+    std::vector<std::size_t> rows;          // ses lignes : leur rang dans ce dossier
+    std::string trouble;                    // pourquoi le dossier demandé ne se lit pas
+    std::string followed;                   // la valeur à laquelle il est déjà allé
+    std::string named;                      // le chemin complet de ce qu'elle nomme : sa ligne est celle qu'on voit choisie
+    std::string at;                         // la ligne que désigne le clavier, par son nom ; vide : aucune
+    bool reveal = false;                    // … à montrer
+    bool leads = false;                     // la valeur vient d'y mener : c'est la ligne choisie, à montrer
+    std::string armed;                      // la ligne que la souris tient
+    bool panned = false;                    // un doigt le fait défiler
+    float sy = 0;                           // son défilement, en pixels de la fenêtre
+    float k = 0;                            // … à cette échelle
+    bool focused = false;                   // il avait le clavier
+    std::string told;                       // pour les essais : ce qu'il montre, en JSON
+};
+
+// La boîte des fichiers du système, ouverte par le petit dossier d'un champ : ce qu'elle rend, d'un autre fil.
+struct BoxMail {
+    std::mutex mu;
+    bool done = false;                      // elle est refermée
+    fl::disk::Picked how = fl::disk::Picked::Closed;
+    std::string path;
+    std::string why;
+    // Ce que SDL lit de nous tant que sa boîte est ouverte.
+    std::vector<std::string> words;
+    std::vector<SDL_DialogFileFilter> filters;
+    void tell(fl::disk::Picked with, const std::string& chosen, const std::string& trouble)
+    {
+        const std::lock_guard<std::mutex> lock(mu);
+        how = with;
+        path = chosen;
+        why = trouble;
+        done = true;
+    }
+};
+
 // Une fenêtre de plus : ouverte ou non, où elle est, qui est devant (web/js/windows.js). Une par élément de la vue, au même
 // rang ; vide de sens pour ceux qui n'en sont pas.
 struct Pane {
@@ -4182,6 +4281,11 @@ struct Common {
     std::map<std::string, PlotView> plots;
     std::map<std::string, TableView> tables;
     std::map<std::string, TreeView> trees;
+    std::map<std::string, FilesView> files;
+    std::shared_ptr<BoxMail> box;           // la boîte des fichiers du système, ouverte ; une seule à la fois
+    std::string boxFor;                     // … pour ce champ
+    int boxHost = kMain;                    // … dans cette fenêtre
+    Errand boxErrand;                       // … dans ce fil, quand elle attend qu'on la referme
     const Desktop* desktop = nullptr;       // d'où viennent les images de la vue
     std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
     std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
@@ -4254,6 +4358,10 @@ struct State {
     std::map<std::string, PlotView>& plots = all.plots;
     std::map<std::string, TableView>& tables = all.tables;
     std::map<std::string, TreeView>& trees = all.trees;
+    std::map<std::string, FilesView>& files = all.files;
+    std::shared_ptr<BoxMail>& box = all.box;
+    std::string& boxFor = all.boxFor;
+    Errand& boxErrand = all.boxErrand;
     const Desktop*& desktop = all.desktop;
     std::map<std::string, JsonValue>& defaults = all.defaults;
     std::string& dots = all.dots;
@@ -5115,15 +5223,25 @@ struct Edit {
 
 // Un champ de saisie dans la boîte [x, y, w, h] du modèle, dont le fond et le trait sont déjà dessinés. lines : faux, une
 // ligne ; vrai, plusieurs. readOnly : un texte qui se lit, se choisit et se copie, sans se modifier — la touche Tab ne s'y
-// arrête pas.
+// arrête pas. tail : d'une ligne plus longue que lui, c'est la fin qu'on voit, tant qu'on n'y écrit pas — celle d'un chemin est le
+// nom du fichier.
 Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x, float y, float w, float h, const Face& face, float css, float padX, float padY, std::string& buffer, ImU32 ink,
-             bool lines = false, bool readOnly = false, bool enabled = true, const std::function<bool(int, std::string&)>& nudge = nullptr)
+             bool lines = false, bool readOnly = false, bool enabled = true, const std::function<bool(int, std::string&)>& nudge = nullptr, bool tail = false)
 {
     const float size = g.size(face, css);
     const ImVec2 a{g.X(x), g.Y(y)};
     const ImVec2 b{g.X(x + w), g.Y(y + h)};
     const bool live = enabled && !g.inert;
     if (!readOnly) st.zones[key] = ImVec4(a.x, a.y, b.x, b.y);
+    // Une ligne écrite ici, et non par Dear ImGui.
+    const auto writeLine = [&](float top) {
+        const float pad = std::floor(padX * g.k + 0.5f);
+        const float over = tail ? (std::max)(0.0f, std::ceil(textWidth(g, face, css, buffer) * g.k) - (b.x - a.x - 2 * pad)) : 0.0f;
+        if (over > 0) g.dl->PushClipRect({a.x + pad, a.y}, {b.x - pad, b.y}, true);
+        else g.dl->PushClipRect(a, b, true);
+        write(g.dl, face, size, {a.x + pad - over, top}, col(ink), buffer.c_str(), buffer.c_str() + buffer.size());
+        g.dl->PopClipRect();
+    };
     if (g.ghost) {
         // Grisé ou invisible : son texte, sans la saisie de Dear ImGui — rien ne l'atteint. Le diagramme vient-il de le
         // griser ou de le cacher pendant qu'on y écrivait (le nœud « Propriétés ») ? Il perd le clavier, et sa saisie est
@@ -5137,24 +5255,26 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
         if (st.focus == key) st.focus.clear();
         if (st.focusAsk == key) st.focusAsk.clear();
         if (st.focusAsked == key) st.focusAsked.clear();
+        if (!lines) {
+            writeLine(textTop(face, size, a.y, b.y - a.y));
+            return gone;
+        }
         const float left = a.x + std::floor(padX * g.k + 0.5f);
         g.dl->PushClipRect(a, b, true);
-        if (lines) {
-            float top = a.y + linesPad(face, size, std::floor(padY * g.k + 0.5f));
-            for (std::size_t at = 0; at <= buffer.size() && top < b.y; top += size) {
-                const std::size_t end = (std::min)(buffer.find('\n', at), buffer.size());
-                write(g.dl, face, size, {left, top}, col(ink), buffer.c_str() + at, buffer.c_str() + end);
-                at = end + 1;
-            }
-        } else write(g.dl, face, size, {left, textTop(face, size, a.y, b.y - a.y)}, col(ink), buffer.c_str(), buffer.c_str() + buffer.size());
+        float top = a.y + linesPad(face, size, std::floor(padY * g.k + 0.5f));
+        for (std::size_t at = 0; at <= buffer.size() && top < b.y; top += size) {
+            const std::size_t end = (std::min)(buffer.find('\n', at), buffer.size());
+            write(g.dl, face, size, {left, top}, col(ink), buffer.c_str() + at, buffer.c_str() + end);
+            at = end + 1;
+        }
         g.dl->PopClipRect();
         return gone;
     }
     // Une police penchée ou épaissie faute de mieux (write) : Dear ImGui écrirait son texte tel qu'est son fichier. Tant
     // qu'un champ d'une ligne n'a pas le clavier, son texte est donc écrit ici, comme partout ailleurs, et celui de Dear
-    // ImGui est tu ; pendant la saisie, c'est le sien qu'on voit — droit, maigre.
+    // ImGui est tu ; pendant la saisie, c'est le sien qu'on voit — droit, maigre. De même pour un texte dont on voit la fin.
     const std::string id = "##" + key;
-    const bool written = !lines && (face.slant > 0 || face.thick > 0) && ImGui::GetActiveID() != ImGui::GetID(id.c_str());
+    const bool written = !lines && (tail || face.slant > 0 || face.thick > 0) && ImGui::GetActiveID() != ImGui::GetID(id.c_str());
     ImGui::PushFont(face.font, size);
     const float padTop = lines ? linesPad(face, size, std::floor(padY * g.k + 0.5f)) : (std::max)(0.0f, textTop(face, size, a.y, b.y - a.y) - a.y);
     pushEditStyle(g, std::floor(padX * g.k + 0.5f), padTop, col(ink));
@@ -5192,11 +5312,7 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
         ImGui::SetNextItemWidth(b.x - a.x);
         e.entered = ImGui::InputText(id.c_str(), buffer.data(), buffer.capacity() + 1, flags, readOnly ? nullptr : editCallback, &hooks);
     }
-    if (written) {
-        g.dl->PushClipRect(a, b, true);
-        write(g.dl, face, size, {a.x + std::floor(padX * g.k + 0.5f), a.y + padTop}, col(ink), buffer.c_str(), buffer.c_str() + buffer.size());
-        g.dl->PopClipRect();
-    }
+    if (written) writeLine(a.y + padTop);
     ImGui::EndDisabled();
     e.entered = e.entered && live;
     // Entrée laisse le clavier à un champ d'une ligne : ImGui le lui retire le temps de cette image et le lui rend à la
@@ -5265,6 +5381,7 @@ const struct {
     {"seven", "labelInk font fill border borderWidth radius"},
     {"clock", "labelInk font ink fill border"},
     {"picture", "labelInk font fill border borderWidth radius"},
+    {"files", "labelInk font size bold italic ink fill border borderWidth radius"},
     {"label", "size bold font italic fill border borderWidth radius"},
     {"frame", "font size bold italic ink fill border borderWidth radius"},
     {"image", "border borderWidth radius"},
@@ -6698,6 +6815,16 @@ struct Hour {
     std::string date;     // « mercredi 30 décembre 2026 »
 };
 
+// L'heure de ce poste à cet instant ; faux : le système ne la sait pas.
+bool localTime(std::time_t at, std::tm& t)
+{
+#if defined(_WIN32)
+    return localtime_s(&t, &at) == 0;
+#else
+    return localtime_r(&at, &t) != nullptr;
+#endif
+}
+
 // L'heure de ce poste à cet instant, donné en secondes depuis 1970 (« Horodatage »). Inconnue : zéro, ce que vaut une variable
 // que rien n'a encore écrite ; un nombre qui n'est pas fini, ou hors du calendrier.
 Hour hourOf(double instant, bool seconds)
@@ -6706,13 +6833,8 @@ Hour hourOf(double instant, bool seconds)
     static const char* const kMonths[] = {"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"};
     Hour out;
     if (instant == 0 || !std::isfinite(instant) || std::fabs(instant) > 2.6e11) return out;
-    const std::time_t at = static_cast<std::time_t>(std::floor(instant));
     std::tm t{};
-#if defined(_WIN32)
-    if (localtime_s(&t, &at) != 0) return out;
-#else
-    if (!localtime_r(&at, &t)) return out;
-#endif
+    if (!localTime(static_cast<std::time_t>(std::floor(instant)), t)) return out;
     const int year = t.tm_year + 1900;
     if (year < 1 || year > 9999 || t.tm_wday < 0 || t.tm_wday > 6 || t.tm_mon < 0 || t.tm_mon > 11) return out;
     const auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
@@ -7098,6 +7220,17 @@ void wantLetters(ImVec2 at, float height)
     ime.ViewportId = ImGui::GetMainViewport()->ID;
 }
 
+// La minuscule d'une lettre du latin, du grec ou du cyrillique qui s'écrit sur deux octets ; un autre signe reste ce qu'il est.
+unsigned lowered(unsigned cp)
+{
+    if ((cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3A9) || (cp >= 0x410 && cp <= 0x42F)) return cp + 0x20;
+    if (cp >= 0x400 && cp <= 0x40F) return cp + 0x50;
+    if (cp == 0x178) return 0xFF;
+    if (cp < 0x100 || cp > 0x17E || cp == 0x130 || cp == 0x138 || cp == 0x149) return cp;
+    const unsigned capital = (cp >= 0x139 && cp <= 0x148) || cp >= 0x179 ? 1u : 0u;   // les capitales y sont les nombres impairs
+    return (cp & 1u) == capital ? cp + 1 : cp;
+}
+
 // Un texte sans ses accents ni ses majuscules, pour y chercher ce qu'on tape. Du latin, du grec et du cyrillique ; le reste
 // d'Unicode y passe tel quel : c'est la seule approximation.
 std::string plainText(const std::string& s)
@@ -7120,9 +7253,7 @@ std::string plainText(const std::string& s)
             const char bare = cp >= 0xC0 && cp < 0xC0 + sizeof kLatin - 1 ? kLatin[cp - 0xC0] : '.';
             if (bare != '.') out += bare;
             else {
-                if ((cp >= 0xC6 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3A9) || (cp >= 0x410 && cp <= 0x42F)) cp += 0x20;
-                else if (cp >= 0x400 && cp <= 0x40F) cp += 0x50;
-                else if (cp == 0x110 || cp == 0x126 || cp == 0x132 || cp == 0x13F || cp == 0x141 || cp == 0x14A || cp == 0x152 || cp == 0x166) ++cp;
+                cp = lowered(cp);
                 out += static_cast<char>(0xC0u | (cp >> 6));
                 out += static_cast<char>(0x80u | (cp & 0x3Fu));
             }
@@ -7403,6 +7534,7 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
     if (isPlot(style)) return 180;
     if (style == "table") return 180 - kBodyTop;
     if (style == "tree") return 200 - kBodyTop;
+    if (style == "files") return 240 - kBodyTop;
     if (style == "picture") return 190 - kBodyTop;
     if (type == "bool") {
         // Un bouton a 32 px, et 3 px d'ombre dessous ; l'ombre d'un bouton lumineux déborde de sa boîte. Les autres ont la
@@ -7649,6 +7781,383 @@ void bodyList(const Ctx& g, State& st, const Spec& s, const JsonValue* value, fl
     if (st.focus == s.key && st.focusVisible) focusRing(g, x, y, w, h, 2);
 }
 
+// ----------------------------------------------------------------------------------------------------------------------
+// Le disque (web/js/files.js, web/js/filebrowser.js) : les chemins, et ce qu'un champ de texte fait choisir
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// La fenêtre ne lit le disque que par ce que le programme lui donne (Desktop::disk, disk_transport.h), et jamais dans son propre
+// fil : un lecteur du réseau qui ne répond plus la figerait.
+
+void Errand::ask(std::function<void()> job)
+{
+    if (!desk_) {
+        Desk* const desk = new Desk;
+        try {
+            desk->thread = new std::thread([desk] {
+                for (;;) {
+                    std::function<void()> next;
+                    {
+                        std::unique_lock<std::mutex> lock(desk->mu);
+                        desk->news.wait(lock, [desk] { return static_cast<bool>(desk->job); });
+                        next.swap(desk->job);
+                    }
+                    next();
+                }
+            });
+        } catch (const std::system_error&) {
+            delete desk;
+            job();   // le système n'a plus de fil à donner : la fenêtre attendra
+            return;
+        }
+        desk_ = desk;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(desk_->mu);
+        desk_->job = std::move(job);
+    }
+    desk_->news.notify_one();
+}
+
+// Les chemins, comme filebrowser.js les lit. sep : ce qui y sépare les dossiers sur ce système ; sous Windows, « / » aussi.
+
+// Le dernier nom d'un chemin.
+std::string baseName(const std::string& path)
+{
+    std::size_t end = path.size();
+    while (end > 0 && (path[end - 1] == '/' || path[end - 1] == '\\')) --end;
+    if (end == 0) return path;
+    const std::size_t cut = path.find_last_of("/\\", end - 1);
+    const std::size_t from = cut == std::string::npos ? 0 : cut + 1;
+    return path.substr(from, end - from);
+}
+
+std::string joinPath(const std::string& folder, const std::string& name, char sep)
+{
+    return !folder.empty() && folder.back() == sep ? folder + name : folder + sep + name;
+}
+
+bool isLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+bool isAbsolute(const std::string& path, char sep)
+{
+    if (sep != '\\') return !path.empty() && path[0] == '/';
+    return (path.size() >= 3 && isLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/')) || path.compare(0, 2, "\\\\") == 0;
+}
+
+// Le dossier qui contient ce chemin ; vide pour un nom seul, pour une racine.
+std::string parentOf(const std::string& path, char sep)
+{
+    const std::size_t cut = path.find_last_of(sep == '\\' ? "/\\" : "/");
+    if (cut == std::string::npos || cut + 1 == path.size()) return std::string();
+    const std::string head = path.substr(0, cut);
+    if (sep != '\\') return head.empty() ? std::string("/") : head;
+    if (head.size() == 2 && isLetter(head[0]) && head[1] == ':') return head + sep;   // le lecteur lui-même
+    return head.compare(0, 2, "\\\\") == 0 && head.find_first_of("/\\", 2) == std::string::npos ? std::string() : head;   // « \\serveur » seul n'est pas un dossier
+}
+
+// Un chemin tel qu'il se compare : sous Windows, la casse n'y compte pas.
+std::string foldedPath(const std::string& path, char sep)
+{
+    if (sep != '\\') return path;
+    std::string out;
+    for (std::size_t k = 0; k < path.size();) {
+        const std::size_t n = charBytes(path, k);
+        if (n == 1) out += path[k] == '/' ? '\\' : path[k] >= 'A' && path[k] <= 'Z' ? static_cast<char>(path[k] + ('a' - 'A')) : path[k];
+        else if (n == 2) {
+            const unsigned cp = lowered(((static_cast<unsigned char>(path[k]) & 0x1Fu) << 6) | (static_cast<unsigned char>(path[k + 1]) & 0x3Fu));
+            out += static_cast<char>(0xC0u | (cp >> 6));
+            out += static_cast<char>(0x80u | (cp & 0x3Fu));
+        } else out.append(path, k, n);
+        k += n;
+    }
+    return out;
+}
+
+bool samePath(const std::string& a, const std::string& b, char sep) { return foldedPath(a, sep) == foldedPath(b, sep); }
+
+// Ce chemin est-il celui de ce dossier, ou de quelque chose qui y est ?
+bool within(const std::string& path, const std::string& folder, char sep)
+{
+    const std::string one = foldedPath(path, sep);
+    std::string all = foldedPath(folder, sep);
+    if (one == all) return true;
+    if (all.empty() || all.back() != sep) all += sep;
+    return one.compare(0, all.size(), all) == 0;
+}
+
+// Une étape d'un chemin : son nom, et le chemin jusqu'à elle.
+struct Step {
+    std::string name;
+    std::string path;
+};
+
+// « C:\Users\moi » donne C:, Users, moi ; un partage du réseau (\\serveur\partage) tient lieu de lecteur.
+std::vector<Step> crumbsOf(const std::string& path, char sep)
+{
+    std::vector<Step> out;
+    std::string at;
+    std::size_t from = 0;
+    if (sep == '\\') {
+        if (path.size() >= 2 && isLetter(path[0]) && path[1] == ':') from = 2;
+        else if (path.compare(0, 2, "\\\\") == 0) {
+            const std::size_t server = path.find(sep, 2);
+            if (server != std::string::npos && server > 2 && server + 1 < path.size() && path[server + 1] != sep) from = (std::min)(path.find(sep, server + 1), path.size());
+        }
+        if (from > 0) {
+            at = path.substr(0, from);
+            out.push_back({at, from == 2 ? at + sep : at});
+            at = out.back().path;
+        }
+    } else if (!path.empty() && path[0] == sep) {
+        at = path.substr(0, 1);
+        out.push_back({at, at});
+        from = 1;
+    }
+    while (from < path.size()) {
+        const std::size_t to = (std::min)(path.find(sep, from), path.size());
+        if (to > from) {
+            const std::string part = path.substr(from, to - from);
+            at = at.empty() ? part : joinPath(at, part, sep);
+            out.push_back({part, at});
+        }
+        from = to + 1;
+    }
+    return out;
+}
+
+// Les étapes que montre un explorateur, de la plus haute où l'on peut aller jusqu'à ce dossier. home : celui dont on ne sort pas ;
+// vide : on va partout, et sous Windows l'ordinateur les précède toutes.
+std::vector<Step> stepsOf(const std::string& path, char sep, const std::string& home)
+{
+    std::vector<Step> out;
+    if (!home.empty()) out.push_back({baseName(home), home});
+    else if (sep == '\\') out.push_back({"Ce PC", std::string()});
+    for (const Step& step : crumbsOf(path, sep))
+        if (home.empty() || (within(step.path, home, sep) && !samePath(step.path, home, sep))) out.push_back(step);
+    return out;
+}
+
+// Le chemin d'une ligne de ce dossier ; l'ordinateur n'en a pas, et un lecteur y est le sien : « C: » est « C:\ ».
+std::string pathIn(const std::string& folder, const std::string& name, char sep)
+{
+    if (!folder.empty()) return joinPath(folder, name, sep);
+    return !name.empty() && (name.back() == '/' || name.back() == '\\') ? name : name + sep;
+}
+
+// Un chemin complet, ses « . » et ses « .. » suivis, sans séparateur à la fin : ce que vaut, pour l'explorateur, celui que le
+// diagramme écrit.
+std::string straightPath(const std::string& path, char sep)
+{
+    std::string out;
+    std::vector<std::string> names;
+    for (const Step& step : crumbsOf(sep == '\\' ? replaced(path, '/', "\\") : path, sep)) {
+        if (out.empty()) out = step.path;
+        else if (step.name == "..") {
+            if (!names.empty()) names.pop_back();
+        } else if (step.name != ".") names.push_back(step.name);
+    }
+    for (const std::string& name : names) out = joinPath(out, name, sep);
+    return out;
+}
+
+// La taille et la date d'un fichier, comme on les écrit (filebrowser.js, sizeText et dateText).
+std::string sizeText(std::uint64_t bytes)
+{
+    static const char* const kUnits[] = {"Ko", "Mo", "Go", "To"};
+    static const char* const kSpace = "\xC2\xA0";   // une espace qui ne coupe pas la ligne
+    if (bytes < 1024) return std::to_string(bytes) + (bytes == 1 ? " octet" : " octets");
+    double n = static_cast<double>(bytes) / 1024;
+    std::size_t unit = 0;
+    for (; n >= 1024 && unit < 3; ++unit) n /= 1024;
+    std::string out = fixedText(n, n < 10 ? 1 : 0);
+    if (out.size() > 2 && out.compare(out.size() - 2, 2, ".0") == 0) out.resize(out.size() - 2);
+    for (std::size_t at = out.find('.') == std::string::npos ? out.size() : 0; at > 3; at -= 3) out.insert(at - 3, kSpace);
+    return replaced(out, '.', ",") + kSpace + kUnits[unit];
+}
+
+std::string dateText(long long time)
+{
+    std::tm t{};
+    if (time == 0 || !localTime(static_cast<std::time_t>(time), t)) return std::string();
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%02d/%02d/%04d %02d:%02d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900, t.tm_hour, t.tm_min);
+    return buf;
+}
+
+// Un signe de 16 px, au trait (filebrowser.js, ICONS) ; at : son coin, en pixels de la fenêtre ; ink, fill : déjà passées par col().
+enum class Sign { Folder, File, Drive, Up };
+void sign(ImDrawList* dl, float k, ImVec2 at, Sign which, ImU32 ink, ImU32 fill = 0)
+{
+    const auto to = [&](float x, float y) { return ImVec2(at.x + x * k, at.y + y * k); };
+    const auto stroke = [&](std::initializer_list<ImVec2> points, ImDrawFlags closed = ImDrawFlags_None) {
+        for (const ImVec2& p : points) dl->PathLineTo(p);
+        dl->PathStroke(ink, 1.3f * k, closed);
+    };
+    if (which == Sign::Folder) {
+        const ImVec2 shape[] = {to(1.5f, 3.5f), to(5.8f, 3.5f), to(7.3f, 5.3f), to(14.5f, 5.3f), to(14.5f, 12.5f), to(1.5f, 12.5f)};
+        if (fill >> 24) dl->AddConcavePolyFilled(shape, 6, fill);
+        for (const ImVec2& p : shape) dl->PathLineTo(p);
+        dl->PathStroke(ink, 1.3f * k, ImDrawFlags_Closed);
+    } else if (which == Sign::File) {
+        stroke({to(3.5f, 1.5f), to(9.5f, 1.5f), to(12.5f, 4.5f), to(12.5f, 14.5f), to(3.5f, 14.5f)}, ImDrawFlags_Closed);
+        stroke({to(9.5f, 1.5f), to(9.5f, 4.5f), to(12.5f, 4.5f)});
+    } else if (which == Sign::Drive) {
+        stroke({to(1.5f, 9.5f), to(14.5f, 9.5f), to(14.5f, 13.5f), to(1.5f, 13.5f)}, ImDrawFlags_Closed);
+        stroke({to(3, 9.5f), to(4.5f, 3.5f), to(11.5f, 3.5f), to(13, 9.5f)});
+        stroke({to(11.5f, 11.5f), to(12.5f, 11.5f)});
+    } else {
+        stroke({to(8, 13), to(8, 3)});
+        stroke({to(4, 7), to(8, 3), to(12, 7)});
+    }
+}
+
+// Ce que le petit dossier d'un champ fait choisir : le titre de la boîte, ce que dit sa bulle (files.js, WISH_TITLES et WISH_TIPS).
+struct Choice {
+    const char* kind;
+    const char* title;
+    const char* tip;
+};
+const Choice kChoices[] = {
+    {"open", "Choisir un fichier", "Parcourir le disque pour choisir un fichier"},
+    {"save", "Choisir un fichier à écrire", "Parcourir le disque pour choisir où écrire le fichier"},
+    {"folder", "Choisir un dossier", "Parcourir le disque pour choisir un dossier"},
+    {"any", "Choisir un fichier ou un dossier", "Parcourir le disque pour choisir un fichier ou un dossier"},
+};
+
+// … celui de ce champ : ce que dit son réglage (« browse »), sinon ce que le diagramme attend de sa variable. Nul : il n'en a pas.
+// Comme wishOf (files.js) et ihmPicksFiles (src/view.cpp).
+const Choice* choiceOf(const State& st, const Spec& s)
+{
+    if (!st.desktop || !st.desktop->disk || !s.item || s.item->loose || !s.item->v || s.type != "string") return nullptr;
+    const std::string said = textOf(*s.props, "browse");
+    if (said == "none" || numberOf(*s.props, "lines", 1) > 1) return nullptr;
+    for (const std::string& kind : {said, s.item->v->path})
+        for (const Choice& choice : kChoices)
+            if (kind == choice.kind) return &choice;
+    return nullptr;
+}
+
+// Les extensions que SDL attend d'une sorte de fichiers : « csv;txt » pour « *.csv;*.txt » ; « * » si ses motifs disent autre chose.
+std::string extensionsOf(const std::string& patterns)
+{
+    std::string out;
+    for (std::size_t from = 0; from <= patterns.size();) {
+        const std::size_t to = (std::min)(patterns.find(';', from), patterns.size());
+        const std::string one = patterns.substr(from, to - from);
+        const bool plain = one.size() > 2 && one.compare(0, 2, "*.") == 0 && std::all_of(one.begin() + 2, one.end(), [](char c) { return isLetter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'; });
+        if (!plain) return "*";
+        out += (out.empty() ? "" : ";") + one.substr(2);
+        from = to + 1;
+    }
+    return out;
+}
+
+// La boîte que SDL a ouverte se referme : files, ce qu'on y a choisi ; nul, elle ne s'est pas ouverte. De n'importe quel fil.
+void SDLCALL boxClosed(void* userdata, const char* const* files, int)
+{
+    const std::unique_ptr<std::shared_ptr<BoxMail>> mail(static_cast<std::shared_ptr<BoxMail>*>(userdata));
+    if (!files) (*mail)->tell(fl::disk::Picked::Missing, std::string(), std::string("la boîte des fichiers ne s'ouvre pas : ") + SDL_GetError());
+    else if (!files[0]) (*mail)->tell(fl::disk::Picked::Closed, std::string(), std::string());
+    else (*mail)->tell(fl::disk::Picked::Chosen, files[0], std::string());
+    told();
+}
+
+// Fait choisir un chemin pour un champ, par la boîte des fichiers du système, devant la fenêtre : celle de Windows, dans un fil qui
+// attend qu'on la referme ; ailleurs, celle que SDL trouve — le portail du bureau, zenity. value : le chemin que le champ a déjà.
+void openBox(State& st, const Spec& s, const Choice& choice, const std::string& value)
+{
+    const fl::disk::Tools& disk = *st.desktop->disk;
+    SDL_Window* const window = SDL_GetRenderWindow(st.renderer);
+    fl::disk::Wish wish;
+    wish.kind = choice.kind;
+    wish.title = choice.title;
+    if (wish.kind != "folder") wish.kinds = disk.kindsOf(orElse(textOf(*s.props, "files"), s.item->v->files));
+    wish.value = value;
+    st.box = std::make_shared<BoxMail>();
+    st.boxFor = s.item->id;
+    st.all.boxHost = st.mine;
+    if (disk.box) {
+        void* const owner = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+        st.boxErrand.ask([mail = st.box, pick = disk.pick, owner, wish] {
+            std::string path;
+            std::string why;
+            fl::disk::Picked how = fl::disk::Picked::Missing;
+            try {
+                how = pick(wish, owner, path, why);
+            } catch (const std::exception& e) {
+                why = std::string("la boîte des fichiers ne s'ouvre pas : ") + e.what();
+            }
+            mail->tell(how, path, why);
+            told();
+        });
+        return;
+    }
+    BoxMail& mail = *st.box;
+    if (wish.kind != "folder") {
+        for (const fl::disk::Kind& kind : wish.kinds) {
+            mail.words.push_back(kind.name);
+            mail.words.push_back(extensionsOf(kind.patterns));
+        }
+        mail.words.push_back("Tous les fichiers");
+        mail.words.push_back("*");
+        for (std::size_t k = 0; k + 1 < mail.words.size(); k += 2) mail.filters.push_back({mail.words[k].c_str(), mail.words[k + 1].c_str()});
+    }
+    const std::string at = trimmed(value).empty() ? disk.here() + disk.sep : isAbsolute(value, disk.sep) ? value : joinPath(disk.here(), value, disk.sep);
+    const SDL_PropertiesID said = SDL_CreateProperties();
+    SDL_SetPointerProperty(said, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
+    SDL_SetStringProperty(said, SDL_PROP_FILE_DIALOG_TITLE_STRING, wish.title.c_str());
+    SDL_SetStringProperty(said, SDL_PROP_FILE_DIALOG_LOCATION_STRING, at.c_str());
+    SDL_SetPointerProperty(said, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, mail.filters.data());
+    SDL_SetNumberProperty(said, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(mail.filters.size()));
+    SDL_ShowFileDialogWithProperties(wish.kind == "folder" ? SDL_FILEDIALOG_OPENFOLDER : wish.kind == "save" ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE, &boxClosed,
+                                     new std::shared_ptr<BoxMail>(st.box), said);
+    SDL_DestroyProperties(said);
+}
+
+// La boîte des fichiers s'est refermée : ce qu'on y a choisi est la valeur du champ qui l'a ouverte, comme si on l'y avait tapé.
+void takeBox(State& st)
+{
+    if (!st.box) return;
+    fl::disk::Picked how = fl::disk::Picked::Closed;
+    std::string path;
+    {
+        const std::lock_guard<std::mutex> lock(st.box->mu);
+        if (!st.box->done) return;
+        how = st.box->how;
+        path = st.box->path;
+        if (how == fl::disk::Picked::Missing) {
+            // Là où l'on vient de cliquer ; si cette fenêtre n'est plus là, dans la principale.
+            const auto host = std::find_if(st.all.windows.begin(), st.all.windows.end(), [&](const State* w) { return w->mine == st.all.boxHost; });
+            State& said = host == st.all.windows.end() ? st : **host;
+            said.status = st.box->why;
+            said.statusError = true;
+        }
+    }
+    st.box.reset();
+    if (how != fl::disk::Picked::Chosen || st.ended) return;
+    for (const Item& it : st.vue.items) {
+        if (it.id != st.boxFor || it.decor || it.loose || !it.v) continue;
+        Part& p = st.parts[it.id];
+        p.typing = p.invalid = false;
+        Sink sink;
+        sink.say = [&it](const std::string& wire, bool latch, bool held, std::string& refusal) { return assign(it.v->id, wire, latch, held, refusal); };
+        sayTo(st, p, sink, flrt::json_quoted(path));
+    }
+}
+
+// Le petit dossier au bout d'un champ de texte (.fe-browse) : 28 px, dont deux sur le bord du champ. [y, h] : sa hauteur.
+void browseKey(const Ctx& g, State& st, const Spec& s, const Choice& choice, float x, float y, float h, ImU32 edge, const std::string& value)
+{
+    const std::string key = s.key + "/parcourir";
+    const Touch t = hotZone(g, st, key, x, y, 28, h, s.tab);
+    const Palette& on = g.written();
+    box(g, x, y, 28, h, t.hovered ? mix(on.ink, g.c->surface, 0.10f) : g.c->surface, edge, 1);
+    sign(g.dl, g.k, {g.X(x + 6), g.Y(y + (h - 16) / 2)}, Sign::Folder, col(t.hovered ? on.ink : on.ink2));
+    if (t.ring) focusRing(g, x, y, 28, h, 1, false);
+    if (t.hovered) hint(g, st, key, choice.tip);
+    if ((t.clicked || (t.pressed && t.byKey)) && !st.box) openBox(st, s, choice, value);
+}
+
 // Un texte coupé à 20 000 caractères, trois points à la fin : ce qu'un afficheur montre d'une valeur très longue.
 std::string capped(const std::string& s)
 {
@@ -7699,15 +8208,19 @@ void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     const auto written = [&](const JsonValue* v) { return s.type == "string" ? (v && v->kind == JsonKind::String ? v->text : std::string()) : valueText(types, s.type, v, s.base); };
     follow(p, s.key, cur, written(value));
     const BoxLook b = boxLook(g, 2, BoxSort::Input, face);
+    // Une commande dont la valeur est un chemin : un petit dossier, à droite du champ, le fait choisir sur le disque.
+    const Choice* const choice = choiceOf(st, s);
+    const float fw = choice ? (std::max)(1.0f, w - 26) : w;
     const bool filling = tall || s.sized;   // sa boîte a la hauteur de l'élément
     const float by = filling ? y : midTop(y, h, b.h);
     const float bh = filling ? (std::max)(1.0f, h) : b.h;
     const bool refused = !p.refusal.empty();
     const ImU32 ink = p.invalid ? g.c->ink : g.written().ink;
-    box(g, x, by, w, bh, p.invalid ? g.c->invalid : fillOf(g, mix(tc, g.c->surface, 0.09f)), p.invalid || refused ? g.c->err : edgeOf(g, tc), b.bw, roundOf(g));
+    box(g, x, by, fw, bh, p.invalid ? g.c->invalid : fillOf(g, mix(tc, g.c->surface, 0.09f)), p.invalid || refused ? g.c->err : edgeOf(g, tc), b.bw, roundOf(g));
     if (tall) pushScrollStyle(g);
     const std::string before = p.text;
-    const Edit e = tall ? editBox(g, st, s.key, s.tab, x + b.bw, by + b.bw, w - 2 * b.bw, bh - 2 * b.bw, tallOf(face), b.css, 7, 3, p.text, ink, true) : editBox(g, st, s.key, s.tab, x, by, w, bh, face, b.css, b.bw + 7, 0, p.text, ink);
+    const Edit e = tall ? editBox(g, st, s.key, s.tab, x + b.bw, by + b.bw, w - 2 * b.bw, bh - 2 * b.bw, tallOf(face), b.css, 7, 3, p.text, ink, true)
+                        : editBox(g, st, s.key, s.tab, x, by, fw, bh, face, b.css, b.bw + 7, 0, p.text, ink, false, false, true, nullptr, choice != nullptr);
     if (tall) popScrollStyle();
     typeInto(p, before);
     std::string wire;
@@ -7718,7 +8231,11 @@ void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     if (tall && e.entered) st.focusAsk = s.key;   // Ctrl+Entrée valide, et la saisie continue
     p.active = e.active;
     if (!e.active) p.typing = false;
-    if (e.active) focusRing(g, x, by, w, bh);
+    if (choice) {
+        const float kh = s.sized ? bh : kBoxH;
+        browseKey(g, st, s, *choice, x + w - 28, by + (bh - kh) / 2, kh, edgeOf(g, tc, refused), p.text);
+    }
+    if (e.active) focusRing(g, x, by, fw, bh);
     st.said[s.key] = p.text;
 }
 
@@ -11311,6 +11828,571 @@ std::string treeState(const TreeView& t)
     return "{\"at\":" + flrt::json_quoted(t.at) + ",\"lines\":" + (t.told.empty() ? std::string("[]") : t.told) + ",\"scroll\":[" + jsNumber(std::floor(t.sx)) + "," + jsNumber(std::floor(t.sy)) + "]}";
 }
 
+// ----------------------------------------------------------------------------------------------------------------------
+// L'explorateur de fichiers (web/js/files.js) : un dossier du disque, où l'on choisit un fichier, ou un dossier
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// En haut, le chemin du dossier, dont chaque étape se clique ; dessous, ses dossiers, puis ses fichiers, et à droite, si la largeur
+// le permet, leur date et leur taille. Un clic choisit : la variable reçoit le chemin complet de la ligne. Un double clic, Entrée
+// ouvrent un dossier ; Retour arrière remonte. Le chemin que le diagramme écrit y mène : son dossier s'ouvre, et sa ligne est celle
+// qu'on voit choisie. Une seule chose y prend le clavier, la liste. Le dossier est relu toutes les deux secondes : un fichier que le
+// programme vient d'écrire y paraît. Les fonctions qui suivent portent les noms qu'elles ont dans files.js.
+struct FilesFrame {
+    using For = FilesView::For;
+    static constexpr double kAgain = 2;      // en secondes, d'une lecture à la suivante
+    static constexpr double kLater = 10;     // … d'un dossier qui ne se lit pas
+
+    const Ctx& g;
+    State& st;
+    const Spec& s;
+    const Sink& sink;
+    const JsonValue& props;
+    FilesView& v;
+    Part& p;
+    const JsonValue* value;
+    const fl::disk::Tools* const disk;
+    const char sep;
+    const bool live;                         // on peut s'en servir
+    const bool folders;                      // on y choisit un dossier : ses fichiers ne se montrent pas
+    const bool anywhere;                     // on peut sortir du dossier de départ
+    const std::string root;                  // ce dossier, tel qu'on le règle
+    const std::vector<fl::disk::Kind> kinds;
+    const ImU32 tc;
+    const Face face;
+    const float css;
+    const double rowH;                       // la hauteur d'une ligne, celle d'un tableur, en pixels de la fenêtre
+    Inside in{};
+    float barH = 0;
+    std::ptrdiff_t chosen = -1;              // la ligne que la valeur nomme
+
+    FilesFrame(const Ctx& g_, State& st_, const Spec& s_, const JsonValue* value_, const Sink& sink_)
+        : g(g_), st(st_), s(s_), sink(sink_), props(*s_.props), v(st_.files[s_.key]), p(st_.parts[s_.key]), value(value_), disk(st_.desktop ? st_.desktop->disk : nullptr),
+          sep(disk ? disk->sep : '/'), live(!g_.inert && !g_.leaving), folders(textOf(props, "pick") == "folder"), anywhere(flagOf(props, "above", true)),
+          root(orElse(trimmed(textOf(props, "root")), ".")), kinds(disk ? disk->kindsOf(textOf(props, "files")) : std::vector<fl::disk::Kind>()),
+          tc(typeColor(*g_.c, st_.vue.types, s_.type)), face(lettered(g_, g_.regular)), css(sizedOr(g_, 13)), rowH(tableRow(props) * g_.k)
+    {
+    }
+
+    // --- Le dossier ---
+
+    std::ptrdiff_t count() const { return static_cast<std::ptrdiff_t>(v.rows.size()); }
+    const fl::disk::Entry& entry(std::ptrdiff_t k) const { return v.listing.entries[v.rows[static_cast<std::size_t>(k)]]; }
+    std::ptrdiff_t rowOf(const std::string& name) const
+    {
+        for (std::ptrdiff_t k = 0; !name.empty() && k < count(); ++k)
+            if (entry(k).name == name) return k;
+        return -1;
+    }
+    std::ptrdiff_t chosenRow() const
+    {
+        const std::string folder = foldedPath(pathIn(v.listing.path, std::string(), sep), sep);
+        const std::string named = foldedPath(v.named, sep);
+        if (named.empty() || named.compare(0, folder.size(), folder) != 0) return -1;
+        for (std::ptrdiff_t k = 0; k < count(); ++k)
+            if (entry(k).folder == folders && foldedPath(entry(k).name, sep) == named.substr(folder.size())) return k;
+        return -1;
+    }
+    bool inside(const std::string& path) const { return anywhere || (!v.home.empty() && !path.empty() && within(path, v.home, sep)); }
+    bool canRise() const
+    {
+        if (!v.seen || v.listing.top || v.listing.path.empty()) return false;
+        return anywhere ? !v.listing.parent.empty() || sep == '\\' : !v.home.empty() && !samePath(v.listing.path, v.home, sep);
+    }
+
+    // Demande un dossier au disque, qui le lit dans un autre fil.
+    void ask(For why, const std::string& path)
+    {
+        v.waiting = why;
+        v.asked = Clock::now();
+        const int number = ++v.asks;
+        v.errand.ask([mail = v.mail, read = disk->list, path, number] {
+            fl::disk::Listing said;
+            try {
+                said = read(path);
+            } catch (const std::exception& e) {
+                said.error = std::string("Le disque ne se lit pas : ") + e.what();
+            }
+            {
+                const std::lock_guard<std::mutex> lock(mail->mu);
+                mail->listing = std::move(said);
+                mail->ask = number;
+            }
+            told();
+        });
+    }
+    // Va dans un dossier ; row : la ligne où mettre le repère en y arrivant.
+    void go(const std::string& path, const std::string& row = std::string())
+    {
+        v.row = row;
+        ask(For::Go, path);
+    }
+    void rise()
+    {
+        if (!canRise()) return;
+        const std::vector<Step> steps = crumbsOf(v.listing.path, sep);
+        go(v.listing.parent, steps.empty() ? std::string() : steps.back().name);
+    }
+
+    // Va où mène la valeur : le dossier qui la contient. Un chemin qui ne mène nulle part, ou hors du dossier dont on ne sort pas,
+    // laisse l'explorateur où il est. Rend vrai s'il a fallu demander ce dossier au disque.
+    bool follow()
+    {
+        const std::string& said = v.followed;
+        v.named = said.empty() ? said : straightPath(isAbsolute(said, sep) ? said : joinPath(disk->here(), said, sep), sep);
+        if (v.named.empty()) return false;
+        const std::string parent = parentOf(v.named, sep);
+        const bool held = !parent.empty() && inside(parent);
+        if (!held && !(folders && inside(v.named))) return false;
+        const std::string to = held ? parent : v.named;
+        if (v.seen && !v.lost && samePath(v.listing.path, to, sep)) {
+            v.leads = true;
+            return false;
+        }
+        v.row.clear();
+        v.led = held ? baseName(v.named) : std::string();
+        ask(For::Follow, to);
+        return true;
+    }
+
+    // Montre ce dossier. moved : on y arrive ; sinon il est relu, et l'on reste où l'on en était.
+    void take(fl::disk::Listing next, bool moved)
+    {
+        v.listing = std::move(next);
+        v.seen = true;
+        v.lost = false;
+        v.trouble.clear();
+        v.rows.clear();
+        for (std::size_t k = 0; k < v.listing.entries.size(); ++k) {
+            const fl::disk::Entry& e = v.listing.entries[k];
+            if (e.folder || (!folders && disk->fits(e.name, kinds))) v.rows.push_back(k);
+        }
+        if (!moved) return;
+        const std::ptrdiff_t k = chosenRow();
+        v.at = !v.row.empty() ? v.row : k >= 0 ? entry(k).name : std::string();
+        v.sy = 0;
+        v.reveal = true;
+    }
+    void showFirst()
+    {
+        v.row.clear();
+        if (v.first.error.empty()) {
+            take(v.first, true);
+            return;
+        }
+        v.trouble = v.first.error;
+        v.listing = fl::disk::Listing();
+        v.listing.path = root == "." ? std::string() : root;
+        v.rows.clear();
+        v.seen = v.lost = true;
+    }
+
+    // Ce que le disque a répondu à la dernière demande.
+    void answer()
+    {
+        fl::disk::Listing next;
+        {
+            const std::lock_guard<std::mutex> lock(v.mail->mu);
+            if (v.waiting == For::Nothing || v.mail->ask != v.asks) return;
+            next = std::move(v.mail->listing);
+            v.mail->ask = 0;
+        }
+        const For why = v.waiting;
+        const bool ok = next.error.empty();
+        v.waiting = For::Nothing;
+        v.again = Clock::now() + std::chrono::milliseconds(static_cast<long long>((ok ? kAgain : kLater) * 1000));
+        if (why == For::Start) {
+            v.started = true;
+            v.home = ok ? next.path : std::string();
+            v.first = std::move(next);
+            if (follow()) return;
+            // Ses réglages viennent de changer : il reste dans le dossier qu'il montrait, s'il le peut encore.
+            if (v.seen && !v.lost && inside(v.listing.path)) go(v.listing.path, v.at);
+            else if (!v.seen || v.lost || !inside(v.listing.path)) showFirst();
+        } else if (why == For::Again) {
+            if (!ok || (!v.lost && next.stamp == v.listing.stamp)) return;   // ce qu'on voit reste
+            const bool found = v.lost;                                       // le dossier de départ est là, à présent
+            if (found) v.home = next.path;
+            take(std::move(next), found);
+            if (found) follow();
+        } else if (ok) {
+            if (why == For::Follow && !v.led.empty()) v.named = pathIn(next.path, v.led, sep);   // le disque peut nommer ce dossier autrement : « Mesures. »
+            take(std::move(next), true);
+        } else if (!v.seen || v.lost) showFirst();
+        else if (why == For::Go) v.trouble = next.error;   // on reste où l'on était
+    }
+
+    // Ce qui a changé depuis l'image d'avant : ses réglages, la valeur, ce que le disque a dit ; et l'heure de relire.
+    void keep()
+    {
+        const std::string from = root + "\n" + (anywhere ? "1" : "0") + (folders ? "1" : "0") + textOf(props, "files");
+        if (v.from != from) {
+            v.from = from;
+            v.started = false;
+            ask(For::Start, root);
+        }
+        const std::string said = value && value->kind == JsonKind::String ? value->text : std::string();
+        if (said != v.followed) {
+            v.followed = said;
+            v.named.clear();
+            if (v.started) follow();
+        }
+        answer();
+        if (v.waiting != For::Nothing) return;
+        const double left = std::chrono::duration<double>(v.again - Clock::now()).count();
+        if (left > 0) redrawIn(st, left);
+        else ask(For::Again, v.lost ? root : v.listing.path);
+    }
+
+    // --- Ce qu'on y fait ---
+
+    // Le repère va sur cette ligne, et la valeur en prend le chemin si c'est ce qu'on choisit.
+    void choose(std::ptrdiff_t k)
+    {
+        if (k < 0 || k >= count()) return;
+        v.at = entry(k).name;
+        v.reveal = true;
+        st.frames = 3;
+        if (!s.control || !live || entry(k).folder != folders) return;
+        const std::string path = pathIn(v.listing.path, v.at, sep);
+        if (path == v.followed) return;
+        v.followed = v.named = path;
+        chosen = k;
+        sayTo(st, p, sink, flrt::json_quoted(path));
+    }
+    void enter(std::ptrdiff_t k)
+    {
+        if (k >= 0 && k < count() && entry(k).folder) go(pathIn(v.listing.path, entry(k).name, sep));
+    }
+
+    // Le clavier arrive sur la liste : le repère est sur la ligne choisie, si on la voit, sinon sur la première.
+    void arrive()
+    {
+        if (count() > 0 && rowOf(v.at) < 0) v.at = entry((std::max)(std::ptrdiff_t{0}, chosen)).name;
+    }
+
+    // visible : la hauteur de ce qu'on voit de la liste.
+    void keys(float visible)
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
+        const std::ptrdiff_t at = rowOf(v.at);
+        const std::ptrdiff_t page = (std::max)(std::ptrdiff_t{1}, static_cast<std::ptrdiff_t>(visible / rowH) - 1);
+        const auto to = [&](std::ptrdiff_t k) { choose((std::max)(std::ptrdiff_t{0}, (std::min)(k, count() - 1))); };
+        const bool alt = io.KeyAlt && !io.KeyCtrl;
+        if (pressed(ImGuiKey_Backspace) || (alt && pressed(ImGuiKey_UpArrow))) rise();
+        else if ((io.KeyCtrl && !io.KeyAlt) || io.KeySuper || alt) {
+            // Avec Ctrl ou Alt, les autres touches ne sont pas à lui.
+        } else if (pressed(ImGuiKey_DownArrow)) to(at + 1);
+        else if (pressed(ImGuiKey_UpArrow)) to(at < 0 ? 0 : at - 1);
+        else if (pressed(ImGuiKey_PageDown)) to(at + page);
+        else if (pressed(ImGuiKey_PageUp)) to(at - page);
+        else if (pressed(ImGuiKey_Home)) to(0);
+        else if (pressed(ImGuiKey_End)) to(count() - 1);
+        else if (pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter)) enter(at);
+        else typeAhead(st, count(), at, [&](std::ptrdiff_t k) { return entry(k).name; }, [&](std::ptrdiff_t k) { choose(k); });
+    }
+
+    // --- Ce qu'on voit ---
+
+    // Le chemin du dossier, en haut : le bouton qui remonte, puis ses étapes. Trop long, il montre sa fin.
+    void bar()
+    {
+        const Palette& on = g.written();
+        const float line = g.T(1);
+        const ImU32 back = mix(tc, g.c->surface, 0.13f);
+        const ImU32 lit = mix(on.ink, back, 0.10f);
+        const ImVec2 a = in.a;
+        const float right = in.b.x;
+        const float bottom = (std::min)(in.b.y, a.y + barH - line);
+        fillInside(g.dl, a, in.b, in.radius, a, {right, bottom}, col(back));
+        fillInside(g.dl, a, in.b, in.radius, {a.x, bottom}, {right, bottom + line}, col(tc));
+        const auto zone = [&](const std::string& name, float x0, float y0, float x1, float y1) {
+            return hotZone(g, st, s.key + name, (x0 - g.o.x) / g.k, (y0 - g.o.y) / g.k, (x1 - x0) / g.k, (y1 - y0) / g.k, 0, false);
+        };
+        const float left = a.x + std::floor(28 * g.k + 0.5f);
+        const bool rises = canRise();
+        if (rises) {
+            const Touch t = zone("/haut", a.x, a.y, left, bottom);
+            if (t.hovered) {
+                fillInside(g.dl, a, in.b, in.radius, a, {left, bottom}, col(lit));
+                hint(g, st, s.key + "/haut", "Dossier parent (Retour arrière)");
+            }
+            if (t.clicked) rise();
+        }
+        sign(g.dl, g.k, {std::floor(a.x + (left - a.x) / 2 - 8 * g.k + 0.5f), std::floor((a.y + bottom) / 2 - 8 * g.k + 0.5f)}, Sign::Up, col(rises ? on.ink : mix(on.ink, back, 0.35f)));
+        if (!v.seen) return;
+        const std::vector<Step> steps = stepsOf(v.listing.path, sep, anywhere ? std::string() : v.home);
+        const Face strong = lettered(g, g.bold);
+        const std::string cut = "›";
+        const float cutW = textWidth(g, face, css, cut) * g.k;
+        std::vector<float> wide;
+        float whole = 0;
+        for (std::size_t k = 0; k < steps.size(); ++k) {
+            wide.push_back((textWidth(g, k + 1 == steps.size() ? strong : face, css, steps[k].name) + 8) * g.k);
+            whole += wide.back() + (k ? cutW : 0);
+        }
+        const float end = right - 6 * g.k;
+        const float tall = std::floor((normalLine(face, css) + 2) * g.k + 0.5f);
+        const float top = std::floor((a.y + bottom - tall) / 2 + 0.5f);
+        float x = left - (std::max)(0.0f, whole - (end - left));
+        g.dl->PushClipRect({left, a.y}, {end, bottom}, true);
+        for (std::size_t k = 0; k < steps.size(); ++k) {
+            const auto put = [&](const Face& f, float px, ImU32 ink, const std::string& said) {
+                const float size = g.size(f, css);
+                write(g.dl, f, size, {std::floor(px + 0.5f), textTop(f, size, top, tall)}, col(ink), said.c_str(), said.c_str() + said.size());
+            };
+            if (k) {
+                put(face, x, on.slate, cut);
+                x += cutW;
+            }
+            const bool here = k + 1 == steps.size();
+            const float x0 = (std::max)(x, left);
+            const float x1 = (std::min)(x + wide[k], end);
+            if (!here && x1 > x0 + 1) {
+                const std::string name = "/etape/" + std::to_string(k);
+                const Touch t = zone(name, x0, top, x1, top + tall);
+                if (t.hovered) {
+                    g.dl->AddRectFilled({x0, top}, {x1, top + tall}, col(lit));
+                    hint(g, st, s.key + name, orElse(steps[k].path, steps[k].name));
+                }
+                if (t.clicked) go(steps[k].path, steps[k + 1].name);
+            }
+            put(here ? strong : face, x + 4 * g.k, on.ink, steps[k].name);
+            x += wide[k];
+        }
+        g.dl->PopClipRect();
+    }
+
+    // Ce que dit la liste, quand elle n'a rien à montrer, ou pas tout.
+    std::string noteOf() const
+    {
+        if (!v.trouble.empty()) return v.trouble;
+        if (v.listing.truncated) return "Ce dossier est trop grand : tous ses fichiers ne sont pas là.";
+        if (!v.seen || count() > 0) return std::string();
+        if (folders) return "aucun dossier";
+        const bool others = std::any_of(v.listing.entries.begin(), v.listing.entries.end(), [](const fl::disk::Entry& e) { return !e.folder; });
+        return !kinds.empty() && others ? "aucun fichier de cette sorte" : "dossier vide";
+    }
+
+    void list()
+    {
+        const Palette& on = g.written();
+        const ImVec2 a{in.a.x, in.a.y + barH};
+        const ImVec2 b = in.b;
+        if (b.x - a.x < 4 || b.y - a.y < 4) return;
+        st.zones[s.key] = ImVec4(a.x, a.y, b.x, b.y);
+        const float ch = b.y - a.y;
+        const float size = g.size(face, css);
+        const float noted = g.size(face, 12);
+        const float noteLine = std::floor(normalLine(face, 12) * g.k + 0.5f);
+        const float line = g.T(1);
+        const auto top = [&](std::ptrdiff_t k) { return static_cast<float>(std::floor(static_cast<double>(k) * rowH + 0.5)); };
+
+        // Sa note, sous ses lignes ; un refus du disque reste en vue, au bas de la liste.
+        const std::string note = noteOf();
+        const bool trouble = !v.trouble.empty();
+        std::vector<std::string> said;
+        float noteH = 0;
+        float tall = 0;
+        float cw = b.x - a.x;
+        bool barY = false;
+        for (int pass = 0; pass < 2; ++pass) {
+            cw = (std::max)(1.0f, b.x - a.x - (barY ? std::floor(11 * g.k) : 0.0f));
+            said = note.empty() ? std::vector<std::string>() : wrapped(g, face, 12, note, cw / g.k - 12);
+            noteH = note.empty() ? 0.0f : std::floor(4 * g.k + 0.5f) + noteLine * static_cast<float>(said.size()) + (trouble ? line : 0.0f);
+            tall = top(count()) + noteH;
+            if (barY || tall <= ch) break;
+            barY = true;
+        }
+        if (v.k > 0 && v.k != g.k) v.sy *= g.k / v.k;
+        v.k = g.k;
+
+        // --- Le clavier ---
+
+        if (live) st.stops.push_back({s.key, s.tab, false});
+        if (live && st.focus == s.key && !v.focused) arrive();
+        if (live && st.focus == s.key && !st.dialogShown && !st.popup) {
+            wantLetters(a, static_cast<float>(rowH));
+            keys(ch);
+        }
+        bool scrolled = false;
+        const auto show = [&] {
+            const std::ptrdiff_t k = v.leads ? chosen : v.reveal ? rowOf(v.at) : -1;
+            const float was = v.sy;
+            if (k >= 0 && top(k) < v.sy) v.sy = top(k);
+            else if (k >= 0 && top(k + 1) > v.sy + ch) v.sy = top(k + 1) - ch;
+            v.sy = (std::max)(0.0f, (std::min)(v.sy, tall - ch));
+            scrolled = scrolled || v.reveal || v.leads || v.sy != was;
+            v.reveal = v.leads = false;
+        };
+        show();
+
+        // --- Une image ---
+
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+        pushScrollStyle(g);
+        ImGui::SetNextWindowContentSize({cw, tall});
+        if (scrolled) ImGui::SetNextWindowScroll({0, v.sy});
+        scrolled = false;
+        ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | (live ? 0 : ImGuiWindowFlags_NoInputs) | (barY ? ImGuiWindowFlags_AlwaysVerticalScrollbar : ImGuiWindowFlags_NoScrollbar);
+        if (ImGui::BeginChild(("##fichiers/" + s.key).c_str(), {b.x - a.x, b.y - a.y}, ImGuiChildFlags_None, flags)) {
+            if (ImGui::IsWindowAppearing()) scrolled = true;   // il se montre, ou se remontre : son défilement est celui qu'il avait
+            else v.sy = ImGui::GetScrollY();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const auto under = [&] {
+                const std::ptrdiff_t k = static_cast<std::ptrdiff_t>(std::floor((ImGui::GetIO().MousePos.y - a.y + v.sy) / rowH));
+                return k >= 0 && k < count() ? k : std::ptrdiff_t{-1};
+            };
+            ImGui::SetCursorScreenPos(a);
+            ImGui::InvisibleButton("##lignes", {cw, ch});
+            std::ptrdiff_t hot = -1;
+            if (live) {
+                if (ImGui::IsItemActivated()) {
+                    st.clickTaken = true;
+                    st.focusVisible = st.focus == s.key && st.focusVisible;
+                    st.focus = s.key;
+                    st.focusAsk.clear();
+                    st.focusAsked.clear();
+                    const std::ptrdiff_t k = under();
+                    st.hintQuiet = s.key + "/" + std::to_string(k);
+                    v.armed = k >= 0 ? entry(k).name : std::string();
+                    v.panned = false;
+                    st.frames = 3;
+                } else if (ImGui::IsItemActive() && touched()) {
+                    // Un doigt qui glisse fait défiler, et ne choisit rien.
+                    const float moved = ImGui::GetIO().MouseDelta.y;
+                    v.panned = v.panned || ImGui::IsMouseDragging(0, 8 * g.k);
+                    if (v.panned && moved != 0) {
+                        v.armed.clear();
+                        v.sy = (std::max)(0.0f, (std::min)(v.sy - moved, tall - ch));
+                        scrolled = true;
+                        st.frames = 3;
+                    }
+                }
+                if (ImGui::IsItemDeactivated()) {
+                    const std::ptrdiff_t k = ImGui::IsItemHovered() ? under() : -1;
+                    if (k >= 0 && !v.armed.empty() && entry(k).name == v.armed) {
+                        choose(k);
+                        if (ImGui::GetIO().MouseClickedLastCount[0] == 2) enter(k);
+                    }
+                    v.armed.clear();
+                }
+                if (ImGui::IsItemHovered()) hot = under();
+                // Le disque tarde : le pointeur le dit, passé un instant.
+                const double waited = v.waiting == For::Nothing || v.waiting == For::Again ? 0 : std::chrono::duration<double>(Clock::now() - v.asked).count();
+                if (waited > 0 && waited < 0.2) redrawIn(st, 0.2 - waited);
+                if (ImGui::IsItemHovered() && waited >= 0.2) ImGui::SetMouseCursor(ImGuiMouseCursor_Progress);
+                else if (hot >= 0 && s.control) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+
+            // Les colonnes : ce que la largeur laisse voir à droite des noms (files.js, columnsFor).
+            const float letters = cw / g.k / css;
+            const bool detailed = flagOf(props, "details", true);
+            const bool sizes = detailed && letters >= 17;
+            const bool dates = detailed && letters >= 25;
+            const float sizeRight = a.x + cw - 8 * g.k;
+            const float dateRight = sizeRight - (6 * css + 6) * g.k;
+            const float nameX = a.x + 28 * g.k;
+            const float nameW = ((dates ? dateRight - (9 * css + 6) * g.k : sizes ? dateRight : sizeRight) - nameX) / g.k;
+            const auto put = [&](const std::string& what, float x, float y0, float y1, ImU32 ink, bool toRight) {
+                if (what.empty()) return;
+                const float px = toRight ? x - textWidth(g, face, css, what) * g.k : x;
+                write(dl, face, size, {std::floor(px + 0.5f), textTop(face, size, y0, y1 - y0)}, col(ink), what.c_str(), what.c_str() + what.size());
+            };
+            const bool held = live && st.focus == s.key && st.focusVisible;
+            const ImU32 inkSign = col(on.ink);
+            const ImU32 fillSign = col((g.c->ledAmber & 0x00FFFFFFu) | 0x73000000u);   // 45 % d'opacité
+            for (std::ptrdiff_t k = (std::max)(std::ptrdiff_t{0}, static_cast<std::ptrdiff_t>(v.sy / rowH) - 1); k < count() && a.y + top(k) - v.sy < b.y; ++k) {
+                const fl::disk::Entry& e = entry(k);
+                const float y0 = a.y + top(k) - v.sy;
+                const float y1 = a.y + top(k + 1) - v.sy;
+                const float right = a.x + cw;
+                if (k == chosen) fillInside(dl, in.a, b, in.radius, {a.x, y0}, {right, y1}, col(mix(tc, g.c->surface, 0.24f)));
+                else if (k == hot) fillInside(dl, in.a, b, in.radius, {a.x, y0}, {right, y1}, col(mix(on.ink, g.c->surface, 0.06f)));
+                const Sign which = !e.folder ? Sign::File : v.listing.path.empty() ? Sign::Drive : Sign::Folder;
+                sign(dl, g.k, {std::floor(a.x + 6 * g.k + 0.5f), std::floor((y0 + y1) / 2 - 8 * g.k + 0.5f)}, which, inkSign, e.folder ? fillSign : 0);
+                const std::string shown = fitted(g, face, css, e.name, (std::max)(1.0f, nameW));
+                put(shown, nameX, y0, y1, on.ink, false);
+                if (dates) put(dateText(e.time), dateRight, y0, y1, on.slate, true);
+                if (sizes && !e.folder) put(sizeText(e.size), sizeRight, y0, y1, on.slate, true);
+                if (held && e.name == v.at) {
+                    const float d = g.T(2);
+                    const ImU32 ring = col(on.ink);
+                    fillInside(dl, in.a, b, in.radius, {a.x, y0}, {right, y0 + d}, ring);
+                    fillInside(dl, in.a, b, in.radius, {a.x, y1 - d}, {right, y1}, ring);
+                    fillInside(dl, in.a, b, in.radius, {a.x, y0 + d}, {a.x + d, y1 - d}, ring);
+                    fillInside(dl, in.a, b, in.radius, {right - d, y0 + d}, {right, y1 - d}, ring);
+                }
+                if (k == hot && shown != e.name) hint(g, st, s.key + "/" + std::to_string(k), e.name);   // un nom coupé se lit en entier
+                if (st.watched) {
+                    const ImVec4 z{a.x, (std::max)(y0, a.y), right, (std::min)(y1, b.y)};
+                    if (z.w > z.y) st.zones[s.key + "/" + std::to_string(k)] = z;
+                }
+            }
+            if (!said.empty()) {
+                float y = a.y + top(count()) - v.sy;
+                if (trouble) {
+                    y = (std::min)(y, b.y - noteH);
+                    fillInside(dl, in.a, b, in.radius, {a.x, y}, {a.x + cw, y + noteH}, col(g.c->invalid));
+                    fillInside(dl, in.a, b, in.radius, {a.x, y}, {a.x + cw, y + line}, col(g.c->err));
+                    y += line;
+                }
+                for (std::size_t k = 0; k < said.size(); ++k)
+                    write(dl, face, noted, {std::floor(a.x + 6 * g.k + 0.5f), textTop(face, noted, y + std::floor(2 * g.k + 0.5f) + noteLine * static_cast<float>(k), noteLine)}, col(trouble ? g.c->errText : on.slate),
+                          said[k].c_str(), said[k].c_str() + said[k].size());
+            }
+            if (st.watched) tell(sizes, dates, note);
+            if (scrolled) {
+                ImGui::SetScrollY(v.sy);
+                st.frames = (std::max)(st.frames, 2);
+            }
+        }
+        ImGui::EndChild();
+        popScrollStyle();
+        ImGui::PopStyleColor(1);
+        ImGui::PopStyleVar(2);
+    }
+
+    // Pour les essais : ce qu'on lit de lui ; ses lignes, 500 au plus.
+    void tell(bool sizes, bool dates, const std::string& note)
+    {
+        const auto quoted = [](const std::string& text) { return flrt::json_quoted(text); };
+        std::string said;
+        std::string rows;
+        for (std::ptrdiff_t k = 0; k < (std::min)(count(), std::ptrdiff_t{500}); ++k) {
+            const fl::disk::Entry& e = entry(k);
+            said += (k ? "\n" : "") + e.name;
+            rows += (k ? "," : "") + ("[" + quoted(e.name)) + "," + (e.folder ? "true" : "false") + "," + quoted(dates ? dateText(e.time) : std::string()) + "," + quoted(sizes && !e.folder ? sizeText(e.size) : std::string()) + "]";
+        }
+        std::string steps;
+        if (v.seen)
+            for (const Step& step : stepsOf(v.listing.path, sep, anywhere ? std::string() : v.home)) steps += (steps.empty() ? "" : ",") + quoted(step.name);
+        v.told = "{\"folder\":" + quoted(v.listing.path) + ",\"steps\":[" + steps + "],\"rows\":[" + rows + "],\"at\":" + quoted(v.at) + ",\"chosen\":" + (chosen < 0 ? std::string("null") : quoted(entry(chosen).name)) +
+                 ",\"rises\":" + (canRise() ? "true" : "false") + ",\"note\":" + quoted(note) + ",\"trouble\":" + (v.trouble.empty() ? "false" : "true") + ",\"scroll\":" + jsNumber(std::floor(v.sy)) + "}";
+        st.said[s.key] = said.empty() ? note : said;
+    }
+
+    void run(float x, float y, float w, float h)
+    {
+        const float bw = edgeWidth(g, s.control ? 2.0f : 1.0f);
+        box(g, x, y, w, h, g.c->surface, p.refusal.empty() ? edgeOf(g, tc) : g.c->err, bw, roundOf(g));
+        in = insideOf(g, x, y, w, h, bw);
+        if (!live && st.focus == s.key) st.focus.clear();
+        if (!disk) return;   // l'outil le donne à tout programme qui a cet élément (codegen.cpp)
+        keep();
+        chosen = chosenRow();
+        barH = static_cast<float>(std::floor(rowH + 6 * g.k + 0.5));
+        if (in.b.x - in.a.x < 4 || in.b.y - in.a.y < 4) return;
+        bar();
+        list();
+        if (st.focus == s.key && st.focusVisible) focusRing(g, x, y, w, h, 2);
+        v.focused = st.focus == s.key;
+    }
+};
+
 // --- Une image du programme ---------------------------------------------------------------------------------------------
 
 // Ôte ses couleurs à une image de count pixels (filter: grayscale(1)).
@@ -11495,6 +12577,7 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         if (isPlot(s.style)) bodyPlot(g, st, s, value, bx, by, bw, bh);
         else if (s.style == "table") TableFrame(g, st, s, value, sink).run(bx, by, bw, bh);
         else if (s.style == "tree") bodyTree(g, st, s, value, sink, bx, by, bw, bh);
+        else if (s.style == "files") FilesFrame(g, st, s, value, sink).run(bx, by, bw, bh);
         else if (s.style == "picture") bodyPicture(g, st, s, value, bx, by, bw, bh);
         else if (s.type == "bool") bodyBool(g, st, s, value, sink, bx, by, bw, bh);
         else if (isNumberType(s.type)) bodyNumber(g, st, s, value, sink, bx, by, bw, bh);
@@ -14561,6 +15644,12 @@ std::string stateOf(const Windows& windows, const Window& of, const Script& scri
         out += (first ? "" : ",") + quoted(entry.first) + ":" + treeState(entry.second);
         first = false;
     }
+    out += "},\"files\":{";   // … un explorateur, son dossier et ses lignes
+    first = true;
+    for (const auto& entry : st.files) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + (entry.second.told.empty() ? std::string("{}") : entry.second.told);
+        first = false;
+    }
     out += "},\"dots\":" + quoted(st.dots) + ",\"faces\":" + (st.faces.empty() ? std::string("{}") : st.faces) + ",\"zones\":{";
     first = true;
     for (const auto& entry : st.zones) {
@@ -15363,6 +16452,10 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     // Ce qui a changé depuis la dernière fois : les valeurs, l'écran que le diagramme demande, sa fin.
     const auto update = [&]() {
         r.woken = false;   // avant de lire : ce qui change ensuite réveillera de nouveau
+        if (r.read.exchange(false)) {
+            takeBox(st);
+            st.frames = (std::max)(st.frames, 1);   // un explorateur a son dossier
+        }
         if (pull(st)) st.frames = (std::max)(st.frames, 1);   // une valeur a changé : une image suffit à la montrer
         followScreen(st);
         followPages(st);
@@ -15681,6 +16774,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             const auto until = [](Clock::time_point t) { return (std::max)(0LL, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t - Clock::now() + std::chrono::microseconds(999)).count())); };
             if (script.active()) wait = (std::min)(wait, until(script.due));
             if (st.redrawAt != Clock::time_point{}) wait = (std::min)(wait, until(st.redrawAt));
+            if (st.box) wait = (std::min)(wait, 100LL);   // le portail d'un bureau Linux parle à SDL quand on lit ses événements
         }
 #if defined(_WIN32)
         if (wait > 0) ++wait;   // SDL y compte par millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passerait à tourner à vide

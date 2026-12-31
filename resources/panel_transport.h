@@ -21,6 +21,17 @@
 //                                 chacune sur quatre octets, celui de poids faible d'abord ; puis quatre octets par pixel —
 //                                 rouge, vert, bleu, alpha —, rangée par rangée depuis le haut. k : la montrer k fois plus
 //                                 petite. L'état ne dit d'une image que sa taille et son numéro, {"w":640,"h":480,"v":12}.
+// Le disque (après la 0.62), pour un programme dont l'IHM fait choisir un fichier (disk_transport.h) ; un autre ne les
+// connaît pas :
+//   POST /files?t=jeton      ce que contient un dossier : {"path":"mesures","stamp":"…"}. Rend {"ok":true,"path":"C:\\mesures",
+//                                 "parent":"C:\\","dirs":[{"name":…,"mtime":…}],"files":[{"name":…,"size":…,"mtime":…}],
+//                                 "stamp":"…"}, ou {"ok":true,"same":true} si rien n'y a changé depuis ce « stamp ».
+//   POST /places?t=jeton     d'où partir : {"ok":true,"places":[{"id":"desktop","path":…}],"sep":"\\","here":…,"box":true} —
+//                                 here : le dossier courant du programme ; box : ce système a sa boîte « Ouvrir ».
+//   POST /browse?t=jeton     ouvre cette boîte : {"kind":"open","files":"*.csv","title":"…","value":"…"} rend {"ok":true,
+//                                 "ticket":3} ; {"ticket":3} attend qu'elle se referme, vingt secondes au plus : {"ok":true,
+//                                 "done":true,"path":…} (sans « path » : refermée sans rien choisir), ou "done":false. Une boîte
+//                                 à la fois.
 // L'état complet (since=0) dit aussi « hears », ce que le programme attend des éléments : {"v3":["click"],"#Texte1":["key"]}.
 // Et un état porte « calls », ce que le diagramme fait faire aux éléments, une fois : [{"id":"#Texte1","do":"scroll","line":12},
 // {"id":"v1","do":"focus"}, {"id":"v5","do":"clear","trails":{"v5":40},"t":3.2}].
@@ -54,6 +65,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace fl::disk {
+struct Tools;   // disk_transport.h
+}
 
 namespace fl::panel {
 
@@ -261,6 +276,8 @@ struct Ihm {
     std::string stop;
     const Asset* assets = nullptr;
     std::size_t assetCount = 0;
+    // Le disque (disk_transport.h, après la 0.62), quand un élément fait choisir un fichier. Nul : aucun, et la page n'en lit rien.
+    const fl::disk::Tools* disk = nullptr;
 };
 
 // Ouvre l'IHM : le serveur, puis la fenêtre ; attend que la page s'y présente (une minute au plus). Rend faux si la fenêtre

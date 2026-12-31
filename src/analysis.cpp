@@ -208,9 +208,20 @@ Json variableJson(const VarInfo& v)
     j.set("writes", v.writes);
     if (v.constant) j.set("const", true);
     if (v.shared) j.set("shared", true);   // partagée entre des tâches (0.29)
+    pathJson(v, j);   // une commande de l'IHM le fait choisir
     return j;
 }
 }  // namespace
+
+void pathJson(const VarInfo& v, Json& j)
+{
+    if (v.path.empty() || v.type != Type::String) return;
+    j.set("path", v.path);
+    if (v.files.empty()) return;
+    Json files = Json::array();
+    for (const std::string& f : v.files) files.push(f);
+    j.set("files", files);
+}
 
 namespace {
 // Les lignes d'une liste de macros (0.28) : [sans FL_DEBUG, avec FL_DEBUG] chacune.
@@ -955,6 +966,24 @@ public:
         }
         // Les constantes qui sont l'ID d'un élément de l'IHM (format 54), de même.
         for (const auto& kv : project_.vis) collectIds(kv.second.diagram, result_.vis[kv.first].ihmIds);
+        // Les variables dont la valeur est un chemin du disque, de même : la commande d'une IHM le fait choisir. Une globale est
+        // lue par tous les VI — sauf par celui dont une variable porte son identifiant.
+        for (auto& kv : result_.vis) {
+            for (auto& vk : kv.second.vars) {
+                if (vk.second.scope == "global") continue;
+                const Expected wanted = expectedValues(kv.first, vk.first);
+                vk.second.path = wanted.path;
+                vk.second.files = wanted.files;
+            }
+        }
+        for (auto& gk : result_.globals) {
+            Expected wanted;
+            for (const auto& kv : project_.vis)
+                if (std::none_of(kv.second.variables.begin(), kv.second.variables.end(), [&](const Variable& v) { return v.id == gk.first; }))
+                    collectExpected(kv.second.diagram, gk.first, wanted);
+            gk.second.path = wanted.path;
+            gk.second.files = wanted.files;
+        }
         // Les membres de classe (0.47) : méthodes de classe et constantes, classes finales et à instance unique.
         checkClassMembers();
         // Les opérateurs des classes (0.46) : leur forme, que les blocs qui les appliquent lisent pendant l'analyse.

@@ -14,7 +14,8 @@
 //   disk.list(chemin, { marks, hidden })  -> { ok, path, parent, dirs, files, isProject, isWorkspace, projects,
 //                                              truncated, file } ou { ok: false, error }
 //   disk.places()                         -> { places: [{ id, path }], sep }
-//   disk.mkdir(chemin, nom)               -> { path, name }, ou lève une erreur dont le message dit pourquoi
+//   disk.mkdir(chemin, nom)               -> { path, name }, ou lève une erreur dont le message dit pourquoi ; sans elle, la
+//                                              boîte ne crée pas de dossier, et ne montre pas ce que le système cache
 
 import { h, s, wheelSideways } from './util.js';
 
@@ -44,7 +45,7 @@ const ICONS = {
 };
 // Remplace le contenu d'un élément. Ce qui est nul n'y entre pas : replaceChildren l'écrirait en toutes lettres.
 const fill = (el, ...children) => el.replaceChildren(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
-const icon = (name) => s('svg', { class: 'fb-ic', viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, s('path', { d: ICONS[name] || ICONS.folder }));
+export const icon = (name) => s('svg', { class: 'fb-ic', viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, s('path', { d: ICONS[name] || ICONS.folder }));
 
 // --- Chemins : le séparateur est celui de la machine dont on parcourt le disque -------------------------------------
 
@@ -145,7 +146,7 @@ export function sizeText(bytes) {
   return `${v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 ? 1 : 0 })}\u00a0${units[k]}`;
 }
 
-function dateText(seconds) {
+export function dateText(seconds) {
   if (!seconds) return '';
   return new Date(seconds * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
@@ -160,12 +161,13 @@ function typeText(entry) {
 // Un filtre de fichiers : { name, patterns: ['*.png', '*.jpg'] }. « * » vaut pour une suite de caractères, « ? » pour un
 // seul ; la casse ne compte pas ; « *.* » prend tout, comme sous Windows.
 const ALL_FILES = { name: 'Tous les fichiers', patterns: ['*.*'] };
-function matcher(patterns) {
+export function matcher(patterns) {
   const tests = patterns.map((p) => (p === '*.*' ? '*' : p))
     .map((p) => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i'));
   return (name) => tests.some((t) => t.test(name));
 }
-const filterLabel = (f) => `${f.name} (${f.patterns.join(';')})`;
+// Une sorte sans nom porte celui de ses motifs : il ne se dit pas deux fois.
+const filterLabel = (f) => (f.name === f.patterns.join(';') ? f.name : `${f.name} (${f.patterns.join(';')})`);
 // L'extension qu'un filtre donne à un nom saisi sans la sienne : celle de son premier motif, s'il en dit une (« *.png »).
 const filterExtension = (f) => /^\*\.([A-Za-z0-9_-]+)$/.exec(f?.patterns?.[0] || '')?.[1] || '';
 
@@ -339,8 +341,8 @@ export function browseFiles(disk, opts) {
       h('div', { class: 'fb-foot' },
         nameLine, chosenLine, note, extraEl, errorEl,
         h('div', { class: 'dialog-actions' },
-          btnNew,
-          h('label', { class: 'fb-check', title: 'Montrer aussi les fichiers et les dossiers que le système cache' }, hiddenBox, h('span', {}, 'Éléments cachés')),
+          disk.mkdir ? btnNew : null,
+          disk.mkdir ? h('label', { class: 'fb-check', title: 'Montrer aussi les fichiers et les dossiers que le système cache' }, hiddenBox, h('span', {}, 'Éléments cachés')) : null,
           h('span', { class: 'fb-spacer' }),
           h('button', { type: 'button', class: 'btn', 'data-key': 'fb-cancel', onclick: () => done(null) }, 'Annuler'),
           btnHere, btnOk)));
@@ -848,7 +850,7 @@ export function browseFiles(disk, opts) {
       else if (e.altKey && e.key === 'ArrowLeft') step(back, forward);
       else if (e.altKey && e.key === 'ArrowRight') step(forward, back);
       else if ((mod && key === 'l') || e.key === 'F4') editPath();
-      else if (mod && e.shiftKey && key === 'n') askNewFolder();
+      else if (mod && e.shiftKey && key === 'n' && disk.mkdir) askNewFolder();
       else used = false;
       if (used) {
         e.preventDefault();

@@ -36,14 +36,16 @@ inline bool desktop_decode(const unsigned char* data, std::size_t size, fl::pane
 #endif
 
 // Ouvre la fenêtre de bureau du programme, exécute « diagram » et rend le code de sortie du programme quand la fenêtre
-// est fermée. « page » rend ce que la fenêtre lit : vue.json, les images de la vue (fl_ihm_page.cpp). Une erreur que rien
-// n'a attrapée est montrée dans la fenêtre, qui reste ouverte.
-inline int panel_desktop(const char* app, const fl::panel::Asset* (*page)(std::size_t&), fl::panel::Decoder decode, const std::function<void()>& diagram)
+// est fermée. « page » rend ce que la fenêtre lit : vue.json, les images de la vue (fl_ihm_page.cpp) ; « disk », de quoi lire
+// le disque, si un élément y fait choisir un fichier (disk_transport.h). Une erreur que rien n'a attrapée est montrée dans la
+// fenêtre, qui reste ouverte.
+inline int panel_desktop(const char* app, const fl::panel::Asset* (*page)(std::size_t&), fl::panel::Decoder decode, const fl::disk::Tools* disk, const std::function<void()>& diagram)
 {
     fl::panel::Desktop desktop;
     desktop.app = app;
     desktop.assets = page(desktop.assetCount);
     desktop.decode = decode;
+    desktop.disk = disk;
     prompt_hook() = &panel_prompt;   // les saisies de la console sont demandées dans la fenêtre
     return fl::panel::runDesktop(desktop, [&](std::string& error) {
         try {
