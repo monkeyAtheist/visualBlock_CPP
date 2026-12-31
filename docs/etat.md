@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 58 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 110 fichiers, 55 000 lignes (`web/js/` : 108 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 239 suites pytest, 3 548 essais, 150 000 lignes ; six essais node (`tests/`) |
+| Essais | 239 suites pytest, 3 549 essais, 150 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2376,9 +2376,10 @@ dessins ont été comparés point par point : trente éléments, dans les deux t
 des traits et au dessin des lettres, et aux images agrandies quand il n'y a pas de carte graphique. 108 fautes ont été
 posées une à une dans le dessin, l'éditeur et la feuille de style ; les essais, complétés pour les 35 qu'ils laissaient
 passer d'abord, voient les autres, sauf trois sans effet visible — et une règle de style en trop, retirée. Les suites
-voisines : 484 essais, dont cinq échecs, compris et corrigés ; puis, sur la version réunie avec la nouvelle disposition
-des pages, 223 essais sans échec. `tools/controles.sh` : sans remarque (avertissements de g++ et de clang++, branches
-Windows contre un faux Windows, ESLint, node, MinGW).
+voisines : 484 essais, dont cinq échecs, compris et corrigés ; puis, sur l'arbre réuni avec les pull requests 32 à 36, 540
+essais, dont cinq échecs : des essais trop pressés sur une machine chargée, aucun défaut de l'outil ; corrigés, et rejoués.
+Avec la pull request 37 et les deux avertissements de g++ 16.1, 139 essais sans échec. `tools/controles.sh` : sans remarque
+(avertissements de g++ et de clang++, branches Windows contre un faux Windows, ESLint, node, MinGW).
 
 **Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une vraie
 caméra ; une passe complète des 239 suites (`tools/verifier.sh`).

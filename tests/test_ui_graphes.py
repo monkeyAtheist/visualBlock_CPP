@@ -622,7 +622,8 @@ def test_poser_depuis_le_diagramme(app):
     name_variable(page)
     # Le menu des blocs : « Variables › Graphes ».
     page.locator("#palette-search").fill("graphe")
-    assert page.locator(".pal-item").all_inner_texts()[:3] == ["Graphe déroulant", "Graphe", "Graphe XY"] or [t.split("\n")[-1] for t in page.locator(".pal-item").all_inner_texts()[:3]] == ["Graphe déroulant", "Graphe", "Graphe XY"]
+    for k, nom in enumerate(["Graphe déroulant", "Graphe", "Graphe XY"]):
+        expect(page.locator(".pal-item .pal-name").nth(k)).to_have_text(nom)
     page.locator(".pal-item", has_text="Graphe XY").first.click()
     box = page.locator("#canvas").bounding_box()
     page.mouse.click(box["x"] + 700, box["y"] + 420)
