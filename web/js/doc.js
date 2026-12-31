@@ -591,6 +591,7 @@ export class Doc {
     this.faceRun = { state: 'idle' };
     this.faceDialog = null;      // la boîte de dialogue que le VI exécuté attend qu'on referme (0.61)
     this.faceAnswered = 0;       // la dernière à laquelle on a répondu
+    this.faceNoticed = 0;        // la dernière de ses notifications qu'on a montrée
     this.converted = !!data?.converted;   // lu dans un format antérieur : voir DiagramView.settleConverted
     this.repaired = dropStrayWires(this, null);
     this.dirty = this.repaired > 0 || this.strayGlobals > 0;

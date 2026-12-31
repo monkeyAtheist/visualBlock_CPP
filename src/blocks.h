@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "json.h"
@@ -447,9 +448,13 @@ struct PinDef {
     std::string name;
     Type type = Type::Unknown;
     // Entrée facultative : valeur utilisée si rien n'est câblé. Une référence facultative (« optional », 0.36 : la
-    // session d'une requête web) part alors non créée, ce que son bloc sait lire.
+    // session d'une requête web) part alors non créée, ce que son bloc sait lire ; une image, vide.
     bool hasDefault = false;
     Json def;
+    // « edit » : tant que rien n'est câblé, l'entrée prend ce qu'on écrit dans la fiche du bloc (props[id]), à défaut sa valeur
+    // d'office — null : aucune, et la ligne qui la cite attend qu'il y en ait une (CodeLine). Le texte d'une popup se tape ainsi sans
+    // constante, et se calcule en le câblant.
+    bool edit = false;
     int repeatMax = 0;         // entrée répétable : nombre maximal d'exemplaires ; 0 pour une broche ordinaire
     int repeatDefault = 1;     // exemplaires d'un nœud qui n'en dit rien
     bool repeats = false;      // broche du groupe répété : entrée répétable, ou sortie qui se répète avec elles
@@ -505,6 +510,34 @@ struct ParamDef {
     Json def;
 };
 
+// Ce qu'on peut écrire dans la fiche d'un bloc : un nombre, un booléen, une chaîne, ou un tableau à une dimension de l'un d'eux ;
+// et v est-elle une valeur de ce type ?
+bool isWritten(Type t);
+bool isWrittenValue(Type t, const Json& v);
+
+// Une ligne d'un bloc « code », et ce qu'il faut pour qu'elle soit écrite dans le code généré (« when ») : rien, d'ordinaire. Un
+// réglage qui a l'une de ces valeurs, ou, sans elles, une autre que celle d'office ; une entrée câblée, ou qui a reçu dans la fiche
+// une autre valeur que celle d'office ; « absent » : le contraire de ces deux-là. Le code d'un bloc aux nombreux réglages ne dit ainsi
+// que ceux qui servent.
+struct LineCondition {
+    std::string id;
+    std::vector<Json> values;
+    bool absent = false;
+};
+struct CodeLine {
+    std::string text;
+    std::vector<LineCondition> when;   // toutes, à la fois
+
+    CodeLine() = default;
+    explicit CodeLine(std::string line) : text(std::move(line)) {}
+};
+
+// Ce que la vérification dit d'un nœud réglé ainsi (« remarks »), sans l'empêcher de compiler : une popup à cocher sans aucune case.
+struct Remark {
+    std::string text;
+    std::vector<LineCondition> when;   // toutes, à la fois
+};
+
 struct BlockDef {
     std::string id;
     std::string name;
@@ -514,7 +547,8 @@ struct BlockDef {
     std::vector<PinDef> outputs;
     std::vector<ParamDef> params;
     std::string expr;                    // expression C++ (bloc à une seule sortie)
-    std::vector<std::string> code;       // ou instructions C++
+    std::vector<CodeLine> code;          // ou instructions C++
+    std::vector<Remark> remarks;         // ce que la vérification en dit, selon ses réglages
     std::vector<std::string> includes;   // en-têtes nécessaires, ex. "<cmath>" ou "\"mon_bloc.h\""
     bool isInline = false;               // l'expression est recopiée chez les consommateurs (constantes)
     bool isConstant = false;             // une valeur écrite sur le diagramme (« style » : « const ») : le débogage ne s'y arrête pas
@@ -552,7 +586,8 @@ struct BlockDef {
     bool repeatsOutputs() const;
     // Nombre d'exemplaires du groupe pour un nœud aux propriétés données (1 si le bloc n'en a pas).
     int repeatCount(const Json& props) const;
-    // Entrées d'un nœud : celles du bloc, le groupe en autant d'exemplaires que le nœud en demande.
+    // Entrées d'un nœud : celles du bloc, le groupe en autant d'exemplaires que le nœud en demande ; ce qu'il écrit d'une entrée
+    // « edit » en est la valeur d'office.
     std::vector<PinDef> inputsFor(const Json& props) const;
     // Sorties d'un nœud : celles qui se répètent avec le groupe, en autant d'exemplaires.
     std::vector<PinDef> outputsFor(const Json& props) const;

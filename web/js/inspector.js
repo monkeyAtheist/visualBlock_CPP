@@ -13,7 +13,7 @@ import {
 import { api } from './api.js';
 import {
   typeLabel, typeClass, typeAbbr, isConcrete, splitType, makeType, cppType, isCluster, valueHint, convertValue, defaultValue, formatValue, isIntegerType,
-  isRealBase, isFloatBase, enumValues, isObject, GENERIC_TYPES, isGenericType, KEY_TYPES, DICT_CONSTANT_VALUES, makeDict,
+  isFloatBase, enumValues, isObject, GENERIC_TYPES, isGenericType, KEY_TYPES, DICT_CONSTANT_VALUES, makeDict,
 } from './types.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseEnum, caseValuesText, parseCaseValues,
@@ -21,6 +21,8 @@ import {
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
 import { field, fieldGroup, remark, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { inputFields, paramControl } from './blockfields.js';
+import { isPopup, previewPopup, wireInto } from './popups.js';
 import { barButton } from './bar.js';
 import { ask } from './ask.js';
 import { toast } from './dialogs.js';
@@ -43,9 +45,6 @@ import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
 import { CALL_SORTS, ihmCallDef, ihmMethod, ihmMethods, callTargets } from './ihmcalls.js';
-
-// La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
-const choiceValue = (type, text) => (isRealBase(type) ? Number(text) : type === 'bool' ? text === 'true' : text);
 
 // Une propriété marquée « when » ne s'affiche que si les autres propriétés citées ont l'une des valeurs
 // données : { transport: ['serial', 'visa'] }.
@@ -88,7 +87,7 @@ const FAMILY_TOPIC = {
   Dictionnaire: 'dictionnaires', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', IHM: 'rappels',
 };
 // Les groupes qui ont leur sujet à eux, dans une famille (0.58) : la connexion GATT, dans la famille Bluetooth.
-const GROUP_TOPIC = { 'Connexion GATT': 'gatt', 'Mesures standard': 'gatt' };
+const GROUP_TOPIC = { 'Connexion GATT': 'gatt', 'Mesures standard': 'gatt', Popup: 'popups' };
 function nodeTopic(node, def) {
   if (node.type === 'var') return 'variables';
   if (node.type === 'subvi') return 'sousvi';
@@ -1718,23 +1717,36 @@ function renderNode(root, doc, node) {
         isFloatBase(splitType(typed).base) ? 'Double (DBL) : 64 bits, 15 chiffres. Simple (SGL) : 32 bits, 7 chiffres.'
           : 'I : signé, U : sans signe ; puis le nombre de bits. Un calcul qui déborde de son type reboucle : 200 + 100 donne 44 en U8.'));
     }
+    // Une popup se voit telle que le programme l'ouvrira (popups.js).
+    if (isPopup(node)) {
+      fields.push(h('div', { class: 'insp-actions' }, h('button', {
+        class: 'btn', 'data-key': 'popup-see', title: 'La popup, telle que le programme l\'ouvrira ; un double-clic sur le bloc la montre aussi.',
+        onclick: () => previewPopup(doc, node, def),
+      }, node.type === 'popup.notify' ? 'Voir la notification' : 'Voir la popup')));
+    }
+    // Ce qui s'écrit de ses entrées, tant que rien n'y est câblé ; une valeur d'office ne s'enregistre pas.
+    fields.push(...inputFields(def, node.props, {
+      wired: (pin) => !!wireInto(doc, node, pin), redraw: schedule,
+      set: (id, v) => doc.change(() => {
+        if (JSON.stringify(v) === JSON.stringify(def.inputs.find((q) => q.id === id).default)) delete node.props[id];
+        else node.props[id] = v;
+      }),
+    }));
     for (const param of def.params || []) {
       // Une propriété qui ne vaut que pour certains réglages (0.30) : le port TCP, pour une liaison TCP.
       if (param.when && !appliesTo(def, node, param.when)) continue;
       const value = node.props[param.id] ?? param.default;
       const type = typed && param.id === 'value' ? typed : param.type;
-      if (param.choices) {
-        // Une liste de valeurs (0.30) : leurs libellés ; une valeur venue d'ailleurs reste visible.
-        const options = param.choices.map(([v, label]) => [String(v), label]);
-        if (!options.some(([v]) => v === String(value))) options.push([String(value), String(value)]);
-        fields.push(field(param.name, select(param.id, String(value), options, (v) => set(param.id, choiceValue(param.type, v)))));
+      const own = paramControl(param, value, (v) => set(param.id, v));
+      if (own) {
+        fields.push(field(param.name, own, param.about));
         continue;
       }
-      fields.push(field(param.name, valueField(param.id, type, value, (v) => set(param.id, v), schedule, null, node.props.base), valueHint(type)));
+      fields.push(field(param.name, valueField(param.id, type, value, (v) => set(param.id, v), schedule, null, node.props.base), param.about || valueHint(type)));
       // Une constante câblée sur une entrée qui attend un chemin (paths.js) : il se choisit sur le disque.
       if (def.style === 'const' && param.id === 'value' && type === 'string') fields.push(browseLine(view.pathTarget(node.id), () => view.browsePath(node.id)));
       // Une constante entière : sa base d'affichage, sur le diagramme et dans le code généré.
-      if (isIntegerType(type)) {
+      if (def.style === 'const' && isIntegerType(type)) {
         fields.push(intBaseField('int-base', node.props.base, (b) => doc.change(() => {
           if (b) node.props.base = b;
           else delete node.props.base;

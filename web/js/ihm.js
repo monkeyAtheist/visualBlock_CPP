@@ -18,7 +18,7 @@ import {
   sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceHolders, faceTargets, decorKey, shownOf, obey,
   isPopup, parentsOf, rootOf, windowsOf, popupTitle, propName,
 } from './sheet.js';
-import { openBox, programBox } from './dialogbox.js';
+import { programBox, newNotices } from './dialogbox.js';
 import { listenGestures, postsInTurn } from './gestures.js';
 import { startWindows, standWindow } from './windows.js';
 import { pictureOf } from './elements.js';
@@ -193,22 +193,27 @@ function showDialog(d) {
   if (d.id === shownId) return;   // déjà montrée, ou déjà répondue : le programme n'a pas encore lu la réponse
   shownId = d.id;
   closeBox();
-  box = programBox(document.body, d, (button, text) => {
+  box = programBox(document.body, d, (reply) => {
     box = null;
-    request('/answer', { id: d.id, button, text }).catch(() => { /* le programme n'est plus là */ });
-  }, zoneEl);
+    request('/answer', { id: d.id, ...reply }).catch(() => { /* le programme n'est plus là */ });
+  }, { behind: zoneEl, picture });
 }
+
+// Ses notifications : fermée par l'utilisateur, le programme n'en parle plus.
+const notices = newNotices(document.body, (id) => {
+  request('/answer', { notice: id }).catch(() => { /* le programme n'est plus là */ });
+});
 
 // L'erreur que rien n'a attrapée : le programme s'est arrêté dessus, et sa fenêtre reste pour la dire.
 function showError(text) {
   say('Le programme s\'est arrêté sur une erreur', true);
   closeBox();
-  box = openBox(document.body, {
-    cls: 'prog-error', heading: 'Le programme s\'est arrêté sur une erreur', text,
-    buttons: [['Fermer la fenêtre', () => closeWindow('Le programme s\'est arrêté sur une erreur.')], ['Voir la face-avant', closeBox]],
-    escape: closeBox,
-    behind: zoneEl,
-  });
+  box = programBox(document.body, {
+    kind: 'popup', nature: 'error', title: 'Le programme s\'est arrêté sur une erreur', text, buttons: ['Fermer la fenêtre', 'Voir la face-avant'], cancel: true,
+  }, ({ button }) => {
+    box = null;
+    if (button === 0) closeWindow('Le programme s\'est arrêté sur une erreur.');
+  }, { behind: zoneEl, cls: 'prog-error' });
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -336,6 +341,7 @@ async function start() {
       gestures.hear(st.hears);
     }
     if (!st.error || !ended) showDialog((here && st.dialog) || null);
+    notices.show(windows && !mine ? windows.notices(st.notices) : st.notices);
     // Les fenêtres d'abord : un élément de celle qu'on ouvre peut prendre le clavier.
     if (windows && !mine) {
       for (const [id, wire] of Object.entries(st.values)) {

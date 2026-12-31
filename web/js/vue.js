@@ -799,7 +799,7 @@ async function start() {
       liste: () => popups.map((item) => ({ nom: item.id, titre: popupTitle({ ...item, ...windows.item(item.id) }), ouverte: windows.shows(item.id) })),
       mener: (name, on) => windows.ask(name, on, !on),
     });
-    if (!mine) gate.partager({ boite: windows.hosts, etat: windows.state, fermer: windows.quit });
+    if (!mine) gate.partager({ boite: windows.hosts, avis: windows.notices, etat: windows.state, fermer: windows.quit });
     if (!drawn) {
       for (const item of popups) windows.say(item.id, item.shown === true, 0);
       windows.settle();

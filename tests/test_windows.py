@@ -60,8 +60,10 @@ from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
 from test_fenetres_ihm import programme_du_banc
+from test_popups import RENDU, SUITE, TAPE, dans_la_console, joue_l_exemple, les_six, rendu, suite
 from test_vue_bureau import (MACROS, OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+from test_vue_bureau_popups import SCENARIO
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
@@ -270,6 +272,10 @@ def lance(prefixe):
     yield lanceur
     for p in lances:
         p.tue()
+    # Arrêter l'explorateur n'arrête pas ce qu'il a lancé. Resté là, un programme garderait son bureau virtuel : l'explorateur de
+    # l'essai suivant, qui le trouverait ouvert, lui remettrait son programme et finirait aussitôt.
+    if any("explorer" in p.p.args for p in lances):
+        windows_neuf(prefixe)
 
 
 def genere(d, *options):
@@ -1767,6 +1773,40 @@ def test_boites_de_dialogue(tmp_path, prefixe, lance):
     assert sous_systeme(exe) == 3
     code, out, err = wine(prefixe, exe, cwd=d, entree="oui\nLéa\n")
     assert (code, out.splitlines(), err) == (0, ["Banc : Prêt ?", "Continuer ? (o/n) Votre nom [personne] oui = true", "nom = Léa", "validé = true"], ""), (code, out, err)
+
+
+def test_des_popups(tmp_path, prefixe, lance):
+    """Les popups (après la 0.62), sous Windows : le programme de DemoPopups, où chaque bouton de la fenêtre ouvre la sienne ; ce
+    qu'on y répond revient au diagramme, accents compris. Puis une popup de chaque sorte dans la console d'un programme qui n'a
+    pas de fenêtre, où ce qu'on tape arrive en UTF-8."""
+    d = str(tmp_path / "DemoPopups")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoPopups"), d)
+    genere(d)
+    p = lance(croise(d), cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    joue_l_exemple(p, lambda chemin, corps: p.demande("POST", chemin, corps))
+    assert p.sortie() == 0
+    d = projet(tmp_path, {"Main": les_six()}, nom="Console")
+    genere(d)
+    code, out, err = wine(prefixe, croise(d), cwd=d, entree=TAPE)
+    assert (code, err) == (0, ""), (code, out, err)
+    dans_la_console(out)
+
+
+@a_l_ecran
+def test_des_popups_de_bureau(tmp_path, outil, ecran):  # noqa: F811
+    """Les mêmes dans une fenêtre de bureau, sous Windows : la suite de tests/test_vue_bureau_popups.py, répondue au clavier et à la
+    souris, et ce que le diagramme en a reçu. Sans les polices de Windows, que Wine n'a pas, les points de suspension s'écrivent « ... »."""
+    d = vue(projet(tmp_path, {"Main": suite()}, nom="Popups"), bureau({"format": 2, "window": {"title": "Popups", "w": 620, "h": 460}, "items": []}), {})
+    code, out = filaire(outil, "build", "Popups", cwd=tmp_path, delai=1200)
+    assert code == 0, out[-3000:]
+    gestes = [x.strip() + (".json" if "etat:" in x else "") for x in SCENARIO.replace("=Choisir…", "~Choisir").strip().splitlines()]
+    (tmp_path / "scenario.txt").write_text("\n".join(gestes), encoding="utf-8")
+    code, sortie, erreurs = wine(outil[1], os.path.join(d, "build", "bin", "Popups.exe"), cwd=tmp_path, delai=180, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt")
+    assert code == 0 and "scénario" not in erreurs, (code, sortie, erreurs)
+    assert rendu(sortie.splitlines()) == RENDU, sortie
+    natures = [releve(tmp_path, f"p{k}")["dialog"]["nature"] for k in range(len(SUITE))]
+    assert natures == [reglages.get("nature", "") for _, reglages, _ in SUITE], natures
 
 
 def test_des_globales_sur_une_ihm(tmp_path, prefixe, lance):

@@ -52,6 +52,7 @@
   --invalid: #fff3f3;
   --err-text: #9c1f1f;
   --info: #2160c4;
+  --ask: #6a4cc2;                     /* une question que pose une popup */
   --led-off: #e4e9ee;
   --led-amber: #e0a010;
   --match: rgba(255, 210, 63, .5);    /* la parenthèse associée, et son filet */
@@ -195,6 +196,7 @@
   --invalid: #472021;
   --err-text: #fe6b68;
   --info: #6ea5fd;
+  --ask: #b89eff;
   --led-off: #3b434d;
   --led-amber: #f0b429;
   --match: rgba(255, 210, 63, .32);
@@ -2826,13 +2828,26 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-state.done { color: var(--ok); }
 .face-state.bad, .face-state.refused { color: var(--err); }
 .face-scroll { position: relative; z-index: 0; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
-/* Les boîtes de dialogue d'un programme (0.61) : un message, une question, une saisie (dialogbox.js). Dans la fenêtre d'un
-   programme à IHM, la boîte couvre la fenêtre ; sur la face-avant de l'éditeur, la feuille seulement : la barre (« Arrêter »)
-   et le reste de l'éditeur restent à portée. */
-.prog-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--backdrop); }
-#face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
-.prog-dialog { max-width: calc(100% - 24px); }
+/* Les boîtes de dialogue d'un programme (0.61) : un message, une question, une saisie, ses popups (dialogbox.js, qui habille
+   celles-ci : boxStyle). Dans la fenêtre d'un programme à IHM, la boîte couvre la fenêtre ; sur la face-avant de l'éditeur, la
+   feuille seulement : la barre (« Arrêter ») et le reste de l'éditeur restent à portée. */
+.prog-back { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; overflow: auto; background: var(--backdrop); }
+#face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; }
+.prog-dialog { position: relative; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto; }   /* dans une fenêtre trop petite, elle défile */
+/* Ses notifications, de même : dans les coins de la fenêtre, ou de la feuille ; la souris traverse ce qui les porte. */
+.prog-notices { position: fixed; inset: 0; z-index: 50; overflow: hidden; }
+#face > .prog-notices { position: relative; inset: auto; z-index: 4; grid-row: 3; grid-column: 1; min-width: 0; min-height: 0; }
 .prog-dialog h3 { overflow-wrap: anywhere; }
+.prog-dialog .btn { white-space: normal; }   /* un texte trop long y passe à la ligne : c'est le programme qui le choisit */
+/* La nature d'une popup, hors d'elle : au bout du titre de son bloc, et dans la fiche où elle se choisit. */
+.prog-logo.n-info { --nature: var(--info); }
+.prog-logo.n-success { --nature: var(--ok); }
+.prog-logo.n-warning { --nature: var(--warn); }
+.prog-logo.n-error { --nature: var(--err); }
+.prog-logo.n-question { --nature: var(--ask); }
+.node .prog-logo path, .insp-gallery .prog-logo path { fill: var(--nature); stroke: var(--nature); stroke-width: 1.4; stroke-linejoin: round; }
+.node .prog-logo .prog-sign, .insp-gallery .prog-logo .prog-sign { fill: none; stroke: var(--on-color); stroke-width: 2.4; stroke-linecap: round; }
+.insp-gallery .prog-logo { width: 20px; height: 20px; }
 .prog-text { margin: 0 0 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prog-dialog .field { display: block; width: 100%; margin-bottom: 4px; }
 .prog-hint { min-height: 1.3em; margin: 0 0 8px; color: var(--err); font-size: 12px; }

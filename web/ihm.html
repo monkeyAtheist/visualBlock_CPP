@@ -19,7 +19,7 @@ body.ihm { display: flex; overflow: auto; background: var(--paper); }
 body.ihm.fit { display: block; overflow: hidden; }
 body.ihm.fit #ihm-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 /* Les boîtes de dialogue grandissent avec une zone agrandie (--ihm-boxes, que js/ihm.js tient à jour), dans la fenêtre. */
-body.ihm.fit .prog-dialog { width: min(430px, calc((100vw - 32px) / var(--ihm-boxes, 1))); transform: scale(var(--ihm-boxes, 1)); }
+body.ihm.fit .prog-dialog { width: min(var(--prog-w, 430px), calc((100vw - 32px) / var(--ihm-boxes, 1))); max-height: calc((100vh - 24px) / var(--ihm-boxes, 1)); overflow: auto; transform: scale(var(--ihm-boxes, 1)); }
 body.ihm.fit .prog-text { max-height: calc(50vh / var(--ihm-boxes, 1)); }
 #ihm-sheet { position: absolute; min-width: 0; min-height: 0; background-image: none; }
 /* La page d'une autre fenêtre de la face-avant (js/windows.js) : ce qu'elle montre la remplit, depuis son coin. */

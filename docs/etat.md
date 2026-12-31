@@ -18,14 +18,14 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire ; le 55 est à un autre lot, et se refuse d'ici là) |
-| Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 59 (`examples/`) |
-| Sujets de l'aide | 60 (`web/js/help.js`) |
+| Blocs du catalogue | 535 (`resources/core.blocks.json`) |
+| Exemples | 60 (`examples/`) |
+| Sujets de l'aide | 61 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
+| Runtime des programmes | 64 fichiers, 61 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 114 fichiers, 58 000 lignes (`web/js/` : 112 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 247 suites pytest, 3 714 essais, 157 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -43,8 +43,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni dans Edge, ni avec MSVC.
 - **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
   dictionnaires, références (files, verrous, liaisons, objets…), image, son.
-- **Les 529 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
-  fichiers (texte, INI, JSON), console et boîtes de dialogue, temps, système, synchronisation, liaisons (série, TCP,
+- **Les 535 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
+  fichiers (texte, INI, JSON), console, popups et boîtes de dialogue, temps, système, synchronisation, liaisons (série, TCP,
   UDP, pipes), web (client et serveur HTTP), SSH, instruments (SCPI, VISA), bibliothèques (DLL), image, vidéo et
   caméra, son, Wi-Fi, Bluetooth et BLE.
 - **L'éditeur** : menu de pose par familles, câblage au clic, fils déplaçables, traversée des structures,
@@ -151,6 +151,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   (`DemoVueFenetres`). Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; et le fond des deux
   éditeurs défile. Essayé sous Linux, et sous Wine pour les fenêtres de bureau ; ni dans Edge, ni sous un vrai Windows,
   ni avec MSVC.
+- **Des popups sur le diagramme** (après la 0.62.0, pas encore dans une version livrée) : six blocs qui ouvrent une popup
+  dans la fenêtre du programme et rendent la réponse — informer, faire cocher, choisir, écrire un texte, donner un nombre —,
+  ou une notification qui n'arrête rien. Leurs boutons, leur image, leur nature, qui a son logo et sa couleur, se règlent
+  dans la fiche du bloc, et « Voir la popup » la montre sans rien compiler (`DemoPopups`). Dans la fenêtre d'une face-avant,
+  dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Essayées sous Linux et sous Wine ; ni dans Edge, ni sous
+  un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -2783,6 +2789,59 @@ qui ne dépend d'aucune a sa place dans la barre des tâches ; « Fenêtre ferm�
 garde ses valeurs et sa place ; la taille qu'on lui donne est celle de son contenu ; « Exécuter ce VI » laisse toutes
 les fenêtres sur la feuille.
 
+## Après la 0.62, pas encore dans une version : des popups sur le diagramme
+
+Demandées le 31 décembre 2026, à 1 h 03 et 1 h 05 (temps universel) : « rajouter des blocs popup avec des popup pouvant
+contenir des checkbox, du texte des images, un bouton A (1) et un bouton B(0) », « forcer à ce que tous soit cocher pour
+passer à la suite », « une popup prompt ou l'utilisateur saisie du texte », « diversifier les popup et leurs
+parametrages » ; puis « des popup ou on affichage seulement de l'information » et « définir la nature de la popup pour
+afficher un logo et un style en fonction ». Ses deux messages entiers, l'annonce et les décisions 580 à 597 sont dans
+`docs/face-avant.md`. Fait sur une branche à part, sans changer le numéro de version, ni aucun format :
+- **six blocs**, le groupe « Popup » de la famille IHM : « Popup », « Popup à cocher », « Popup à choix », « Popup de
+  saisie », « Popup de nombre », « Notification ». Le titre, le texte, les cases s'écrivent dans la fiche du bloc ou se
+  câblent. « bouton » vaut 1 pour A, 0 pour B, 2 pour C, −1 sans réponse ; « validé ? » n'est vrai que pour A ;
+- **leurs réglages** : de zéro à trois boutons et leurs textes ; une nature — neutre, information, réussite,
+  avertissement, erreur, question —, son logo et sa couleur ; une image ; une croix ; un délai au bout duquel elle se
+  ferme seule ; trois largeurs. A qui attend une case, toutes, une réponse, un texte ; une liste, un menu ou des boutons ;
+  une ligne, un mot de passe, plusieurs lignes ; des bornes, une unité, un curseur ;
+- **« Message », « Question » et « Saisir une valeur »** quittent la famille Console pour ce groupe ; les diagrammes qui
+  s'en servent ne changent pas ;
+- **partout le même dessin** (`web/js/dialogbox.js`) : la fenêtre d'une face-avant, une vue dessinée ou écrite à la main,
+  la face-avant exécutée dans l'éditeur ; la fenêtre de bureau le refait aux mêmes mesures. Sans IHM, la console ;
+- **dans l'éditeur** : le bloc porte le logo de sa nature et le début de son titre ; « Voir la popup », ou un double-clic,
+  la montre telle que le programme l'ouvrira ; la vérification dit qu'une popup est vide ;
+- **quatre choses de plus pour tout bloc du catalogue**, ceux des projets compris : une entrée qui s'écrit dans la fiche
+  (`edit`), une ligne de code selon un réglage (`when`), une remarque de la vérification (`remarks`), une image facultative ;
+- un exemple, `DemoPopups`, une étuve simulée dont chaque bouton ouvre une popup ; un sujet d'aide ; deux captures
+  (`docs/popups.png`, `docs/popups-fiche.png`).
+
+**Vérifié le 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13, puis le
+g++ 16.1 de WinLibs) :
+- **les essais du lot** : `tests/test_popups.py` (9), `tests/test_popups_transport.py` (28), `tests/test_ui_popups.py` (17),
+  `tests/test_vue_bureau_popups.py` (12), et deux de `tests/test_windows.py` : des programmes de Windows, l'exemple joué popup
+  par popup, les six sortes dans une console et dans la fenêtre de bureau ;
+- **ces essais, éprouvés** : 121 fautes posées exprès, une à une — 53 dans la page et l'éditeur, 27 dans le cœur, 41 dans la
+  fenêtre de bureau —, en plus des seize que la suite du transport pose elle-même. 107 étaient vues ; les essais qui
+  manquaient sont écrits, et toutes le sont ;
+- **les exemples** : le C++ et les lignes de commande des 59 que `main` a aussi, dans les deux modes, avec g++ et avec clang++,
+  sont ceux de `main`, sauf la page que portent dix d'entre eux ;
+- **les 247 suites** : 238 en une passe, sur une copie figée, où 3 468 essais passent et 17 échouent. Quinze attendaient l'état
+  d'avant — le module de plus que porte une page, le groupe qui a quitté la famille Console — et sont avancés ; les deux
+  autres sont connus, l'un de Wine, l'autre d'une machine chargée. Les neuf autres suites, à part ;
+- **au g++ 16.1 de Windows**, l'outil, l'exemple et la fenêtre de bureau se compilent sans un avertissement.
+
+**Corrigé en passant**, dans la fenêtre de bureau : à 125 % et à 150 %, le bord de tout ce qui a des coins ronds était
+flou ; une liste dépliée sortait de la fenêtre quand elle n'y tenait ni dessous ni dessus. Et, dans la fenêtre d'une
+face-avant, l'erreur qui arrête un programme se montre comme une popup de nature « Erreur ».
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC.
+**Limites.** Une popup à la fois ; elle ne sort pas de la fenêtre du programme, ne se déplace pas, et une boîte de Windows
+passe devant. Trois boutons au plus ; une image au plus, fixe. Le diagramme ne referme pas une popup ouverte : ni
+formulaire à plusieurs champs, ni barre de progression, que l'annonce garde pour la suite. Dans la console, un mot de
+passe se voit pendant qu'on le tape.
+**Choisi sans lui, et modifiable** : les décisions 580 à 597 de `docs/face-avant.md`, hors ce qui y est dit être de lui.
+Ce qui pèse le plus : un sixième bloc pour les nombres, quand l'annonce en disait cinq ; pas de croix d'office, il faut
+répondre ; après B, le bloc rend ce qu'il y avait au départ ; les trois boîtes d'avant gardées à côté des popups.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2865,6 +2924,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   concepteurs (tables de vérité et machines à états ; filtres numériques) ni ses modules (UART, sockets, CAN…).
 - Un projet qui produit une DLL peut nommer un programme cible et sa ligne de commande, « comme dans CPM », son extension de VS
   Code ; le menu et les options de build de CPM servent de modèle à ceux de Filaire (30 décembre, 17 h 04).
+- Des popups sur le diagramme : « un bouton A (1) et un bouton B(0) », leurs textes au choix ; une popup à cases qui peut
+  « forcer à ce que tous soit cocher » ; une saisie de texte ; une popup qui n'affiche que de l'information ; une nature, son
+  logo et son style, « neutre (defaults) » (31 décembre, 1 h 03 et 1 h 05).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
   vue dessinée — sa fenêtre de bureau ; pour la face-avant et une page écrite à la main, elle reste à faire.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
@@ -2885,6 +2947,11 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   bas. Ce qui a été choisi sans lui, à lui dire : `docs/face-avant.md`, décisions 501 à 520. À lui demander : si une
   fenêtre doit pouvoir exister en plusieurs exemplaires, et si la face-avant d'un sous-VI doit pouvoir s'ouvrir quand on
   l'appelle, comme sous LabVIEW.
+- **Des popups sur le diagramme** (31 décembre), annoncées à 1 h 07 et faites sans autre message de lui. À essayer chez
+  lui, dans Edge, avec `DemoPopups` : « Démarrer… » et ses trois cases, « Consigne… » et son curseur, « À propos… » et son
+  image, « Quitter… », qui se referme seule ; puis, dans l'éditeur, un double-clic sur un de ces blocs. Ce qui a été choisi
+  sans lui, à lui dire : `docs/face-avant.md`, décisions 580 à 597. À lui demander : s'il veut le formulaire à plusieurs
+  champs et la popup de progression, que l'annonce gardait pour la suite, et s'il lui manque une sorte de popup.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **Déboguer sur le diagramme** (30 décembre), annoncé le jour même et fait sans autre message de lui. À essayer chez lui,
   dans Edge, avec `DemoBoucles` : un point d'arrêt au clic droit dans la boucle, F5, F10, la souris sur les fils, une sonde ;
@@ -3131,12 +3198,13 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 105
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
   (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
-  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune.
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune ; `DemoPopups`, le 60e, de
+  nouveau (900 px).
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -3149,7 +3217,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
   essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (60
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (61
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au
@@ -3295,6 +3363,13 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   La famille « IHM », posée entre « Console » et « Système », a fait échouer `tests/test_ui_famille_systeme.py`, que
   seule la passe complète a joué : les suites du lot et leurs voisines passaient. La phrase du README qui liste les
   familles (« Sa famille ») avance avec elles ; six familles plus anciennes y manquaient.
+- **Ce qui se dit deux fois se compare.** « Voir la popup » refait dans l'éditeur ce que le programme demande à sa
+  fenêtre (`popupOf`, `web/js/popups.js` ; `PopupBox`, `resources/fl_dialog.h`). La documentation disait l'essai qui les
+  tient d'accord ; il n'existait pas. Écrit, sur trente-cinq popups dont dix-sept aux réglages bizarres, il a trouvé du
+  premier coup cinq écarts : un entier de −2,5 arrondi à −2 d'un côté, à −3 de l'autre ; 1e-05 écrit en toutes lettres ; un
+  pas, une longueur négatifs, que le programme ramène à zéro ; un tiers au seizième chiffre. Et un défaut du programme, un
+  entier de −0,4 montré « -0 ». Quand deux codes doivent dire la même chose, un essai les fait parler tous les deux,
+  et c'est aux bords qu'ils se séparent.
 
 ## Les documents
 

@@ -244,6 +244,10 @@ struct NodeInfo {
     std::map<std::string, std::string> registerVars;
 };
 
+// Ce qu'attend une ligne ou une remarque d'un bloc (« when », blocks.h) est-il là, sur ce nœud : une valeur de ce réglage ; un fil sur
+// cette entrée, ou autre chose que ce qu'ils valent d'office ; « absent », rien de cela ?
+bool holds(const NodeInfo& info, const LineCondition& condition);
+
 struct ViAnalysis {
     bool ok = false;                        // aucune erreur dans ce VI
     std::vector<std::string> order;         // nœuds du diagramme du VI, dans l'ordre d'exécution

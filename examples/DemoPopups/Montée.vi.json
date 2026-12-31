@@ -1,0 +1,64 @@
+{
+  "format": 35,
+  "description": "La montée en température, en vingt-quatre barres du bleu au rouge : l'image de la popup « À propos » de DemoPopups.",
+  "variables": [
+    {"id": "v1", "name": "montée", "type": "image", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Une image blanche ; une barre par tour de boucle, de plus en plus haute et de plus en plus rouge."}},
+      {"id": "k1", "type": "const.i32", "x": 40, "y": 90, "props": {"value": 240}},
+      {"id": "k2", "type": "const.i32", "x": 40, "y": 120, "props": {"value": 130}},
+      {"id": "n1", "type": "image.new", "x": 120, "y": 80},
+      {"id": "k3", "type": "const.i32", "x": 300, "y": 50, "props": {"value": 24}},
+      {"id": "L", "type": "for", "x": 400, "y": 40, "w": 770, "h": 380, "tunnels": [{"id": "t1", "kind": "shift", "y": 60}], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "const.i32", "x": 30, "y": 120, "props": {"value": 10}},
+            {"id": "b1", "type": "num.mul", "x": 110, "y": 100},
+            {"id": "b2", "type": "num.sqrt", "x": 110, "y": 180},
+            {"id": "b3", "type": "const.i32", "x": 110, "y": 250, "props": {"value": 24}},
+            {"id": "b4", "type": "num.mul", "x": 210, "y": 180},
+            {"id": "b5", "type": "const.i32", "x": 210, "y": 140, "props": {"value": 130}},
+            {"id": "b6", "type": "num.sub", "x": 320, "y": 130},
+            {"id": "b7", "type": "const.i32", "x": 210, "y": 270, "props": {"value": 230}},
+            {"id": "b8", "type": "num.sub", "x": 300, "y": 260},
+            {"id": "b9", "type": "const.i32", "x": 300, "y": 330, "props": {"value": 80}},
+            {"id": "b10", "type": "image.color", "x": 400, "y": 240},
+            {"id": "b11", "type": "const.i32", "x": 450, "y": 190, "props": {"value": 8}},
+            {"id": "b12", "type": "image.rectangle", "x": 570, "y": 30, "props": {"filled": true}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["L", "i"], "to": ["b1", "x"]},
+            {"id": "w2", "from": ["b0", "out"], "to": ["b1", "y"]},
+            {"id": "w3", "from": ["L", "i"], "to": ["b2", "x"]},
+            {"id": "w4", "from": ["b2", "out"], "to": ["b4", "x"]},
+            {"id": "w5", "from": ["b3", "out"], "to": ["b4", "y"]},
+            {"id": "w6", "from": ["b5", "out"], "to": ["b6", "x"]},
+            {"id": "w7", "from": ["b4", "out"], "to": ["b6", "y"]},
+            {"id": "w8", "from": ["b7", "out"], "to": ["b8", "x"]},
+            {"id": "w9", "from": ["b1", "out"], "to": ["b8", "y"]},
+            {"id": "w10", "from": ["b1", "out"], "to": ["b10", "red"]},
+            {"id": "w11", "from": ["b9", "out"], "to": ["b10", "green"]},
+            {"id": "w12", "from": ["b8", "out"], "to": ["b10", "blue"]},
+            {"id": "w13", "from": ["L", "t1"], "to": ["b12", "image"]},
+            {"id": "w14", "from": ["b1", "out"], "to": ["b12", "x"]},
+            {"id": "w15", "from": ["b6", "out"], "to": ["b12", "y"]},
+            {"id": "w16", "from": ["b11", "out"], "to": ["b12", "width"]},
+            {"id": "w17", "from": ["b4", "out"], "to": ["b12", "height"]},
+            {"id": "w18", "from": ["b10", "color"], "to": ["b12", "color"]},
+            {"id": "w19", "from": ["b12", "out"], "to": ["L", "t1"]}
+          ]
+        }
+      ]},
+      {"id": "o1", "type": "var", "x": 1220, "y": 90, "props": {"var": "v1", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w20", "from": ["k1", "out"], "to": ["n1", "width"]},
+      {"id": "w21", "from": ["k2", "out"], "to": ["n1", "height"]},
+      {"id": "w22", "from": ["k3", "out"], "to": ["L", "n"]},
+      {"id": "w23", "from": ["n1", "out"], "to": ["L", "t1"]},
+      {"id": "w24", "from": ["L", "t1"], "to": ["o1", "in"]}
+    ]
+  }
+}

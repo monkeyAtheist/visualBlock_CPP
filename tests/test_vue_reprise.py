@@ -4,7 +4,7 @@ montre (data-filaire), et la page charge le module des éléments de l'outil (fi
 reconnaît une telle page à ce nom de module : le programme lui sert alors, sous « filaire/ », la feuille de style et les
 modules qu'il sert à une vue dessinée, et vue.json lui dit de quoi dessiner les éléments — les types du projet, la
 valeur initiale de chaque variable, la feuille de style et le script de l'utilisateur. Une page écrite à la main qui ne
-nomme pas ce module ne reçoit rien de plus qu'avant.
+nomme pas ce module ne reçoit que ce qui dessine les popups du programme.
 
 Aucune fenêtre ne s'ouvre ici : FILAIRE_IHM_BROWSER=aucun. La commande de l'onglet, la page qu'elle écrit et cette page
 dans la fenêtre du programme sont dans tests/test_ui_vue_reprise.py ; le texte de la page, dans tests/editeur.test.mjs.
@@ -20,7 +20,7 @@ from test_ihm import OUI, construit, lance, programme, sans_fenetre  # noqa: F40
 from test_ihm_transport import VITE
 from test_vue_apercu import a_l_adresse, apercu
 from test_vue_dessinee import PAGE_DESSINEE
-from test_vue_web import PAGE, fichiers_de, ressource, verifie, vue, vue_json
+from test_vue_web import BOITES, PAGE, fichiers_de, ressource, verifie, vue, vue_json
 
 # Ce que le programme sert de l'outil à une page qui garde ses éléments : ce qu'il sert à une vue dessinée, sans la page.
 OUTIL = PAGE_DESSINEE[1:]
@@ -77,7 +77,7 @@ def test_une_page_qui_garde_les_elements_de_l_outil(tmp_path):
     près, sans la page qui dessine : la page est la sienne. vue.json lui donne ce qu'il donne à une vue dessinée pour
     dessiner ses éléments : les types du projet, la valeur initiale de chaque variable liée, la feuille de style et le
     script de l'utilisateur — sans « drawn » ni éléments, puisque c'est la page qui les nomme. La même vue avec une page
-    ordinaire n'a rien de tout cela : ni ces fichiers, ni ces lignes de vue.json."""
+    ordinaire n'a de tout cela que ce qui dessine les popups : ni les autres fichiers, ni ces lignes de vue.json."""
     reprise = compteur(tmp_path / "a", REPRISE, {"index.html": A_ELEMENTS, **PERSO})
     dessinee = compteur(tmp_path / "b", DESSIN, PERSO)
     simple = compteur(tmp_path / "c", REPRISE, {"index.html": PAGE, **PERSO})
@@ -99,9 +99,9 @@ def test_une_page_qui_garde_les_elements_de_l_outil(tmp_path):
     assert {v["name"]: v.get("default") for v in sue["variables"]} == {"gain": 2, "arrêter": False, "pas": 1, "total": 100, "produit": 0, "tours": 0, "seuil": 1000000, "mémo": 0}
     assert {v["name"]: v["role"] for v in sue["variables"] if v["scope"] == "local"} == {"seuil": "control", "mémo": "indicator"}
     assert {k: v for k, v in sue.items() if k not in ("types", "own", "variables")} == {k: v for k, v in de_la_dessinee.items() if k not in ("types", "own", "variables", "drawn", "items")}
-    # La page ordinaire : rien de l'outil que filaire.js, et vue.json comme avant.
+    # La page ordinaire : de l'outil, filaire.js et ce qui dessine les popups ; et vue.json comme avant.
     servis = genere_pour(simple)
-    assert sorted(servis) == ["filaire.js", "index.html", "perso.css", "perso.js", "vue.json"]
+    assert sorted(servis) == sorted(BOITES + ["filaire.js", "index.html", "perso.css", "perso.js", "vue.json"])
     ordinaire = json.loads(servis["vue.json"][1])
     assert "types" not in ordinaire and "own" not in ordinaire and all("default" not in v for v in ordinaire["variables"])
     assert [{k: x for k, x in v.items() if k != "default"} for v in sue["variables"]] == ordinaire["variables"]

@@ -198,7 +198,7 @@ def test_l_ihm_dans_l_editeur(app):
     fenetre = page.locator(".help-window")
     fenetre.locator('.help-topic[data-topic="ihm"]').click()
     expect(fenetre.locator(".help-title")).to_have_text("IHM du programme")
-    for texte in ("« IHM du programme »", "--sans-ihm", "Microsoft Edge", "« Message », « Question », « Saisir une valeur »", "elles s'ouvrent sur la face-avant"):
+    for texte in ("« IHM du programme »", "--sans-ihm", "Microsoft Edge", "les blocs du groupe « Popup », famille IHM", "l'ouvrent dans la fenêtre, et le diagramme attend la réponse"):
         expect(fenetre).to_contain_text(texte)
 
 
@@ -905,7 +905,9 @@ def test_erreur_dans_la_fenetre(programmes, fenetre):
     boite = page.locator(".prog-dialog.prog-error")
     expect(boite.locator("h3")).to_have_text("Le programme s'est arrêté sur une erreur", timeout=15000)
     expect(boite.locator(".prog-text")).to_have_text(re.compile(r"^Erreur 7 : la sonde ne répond pas \(.*Main.*\)$"))
-    assert boite.locator("button").all_inner_texts() == ["Voir la face-avant", "Fermer la fenêtre"]
+    assert boite.locator(".dialog-actions button").all_inner_texts() == ["Voir la face-avant", "Fermer la fenêtre"]
+    expect(boite.locator(".prog-logo.n-error")).to_be_visible()                                   # une popup de nature « erreur »
+    expect(boite.get_by_role("button", name="Fermer", exact=True)).to_have_count(1)               # sa croix : elle n'arrête rien
     expect(page.locator("#ihm-status")).to_have_text("Le programme s'est arrêté sur une erreur")
     expect(page.locator("#ihm-status")).to_have_class(re.compile(r"\bbad\b"))
     boite.get_by_role("button", name="Voir la face-avant").click()

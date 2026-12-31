@@ -194,7 +194,7 @@ function newArranger(o, ask, recall) {
   function block(view) {
     const want = new Set();
     const still = (all, but) => {
-      for (const n of all.children) if (n !== but && !n.matches('.fw-veil, dialog, .prog-back, #filaire-etat, #ihm-status, script')) want.add(n);
+      for (const n of all.children) if (n !== but && !n.matches('.fw-veil, dialog, .prog-back, .prog-notices, .filaire-avis, #filaire-etat, #ihm-status, script')) want.add(n);
     };
     const cover = (all) => {
       const veil = h('div', { class: 'fw-veil' });
@@ -412,6 +412,7 @@ function newBook(o) {
   const real = new Map();      // les vraies fenêtres : nom -> { handle, page (ce que donne sa page en arrivant), calls (ce qu'elle a manqué) }
   const seats = new Map();     // où l'utilisateur les a laissées : { x, y (à l'écran), w, h (leur contenu) }
   const wipes = new Map();     // la dernière fois que le diagramme a effacé chaque graphe : une page qui arrive ne le sait pas
+  const notes = new Map();     // les notifications du programme : numéro -> la page qui la montre
   let dialog = null;           // la boîte de dialogue que le programme attend qu'on referme
   let where = null;            // la page qui la montre ; null : il n'y en a pas
   let active = '';             // la page qui a le clavier, ou qui l'a eu la dernière
@@ -543,6 +544,15 @@ function newBook(o) {
     if (!by && name) o.lead(trying(() => handle.document.title));
   }
 
+  // Celles que montre cette page ('' : la principale), de toutes celles que dit l'état du programme. Chacune va dans la fenêtre qui
+  // a le clavier quand elle arrive, comme une boîte de dialogue, et y reste.
+  function notices(list, id = '') {
+    const all = Array.isArray(list) ? list : [];
+    for (const n of all) if (!notes.has(n.id)) notes.set(n.id, real.get(active)?.page ? active : '');
+    for (const k of [...notes.keys()]) if (!all.some((n) => n.id === k)) notes.delete(k);
+    return all.filter((n) => notes.get(n.id) === id);
+  }
+
   const book = {
     ask,
     send: o.send,
@@ -588,7 +598,7 @@ function newBook(o) {
 
   return {
     ...page,
-    ask, quit,
+    ask, quit, notices,
     // Le programme dit si une fenêtre est ouverte ; settle() quand il a tout dit. Tant qu'il n'a pas dit avoir pris ce qu'on
     // vient de lui demander, ce qu'il en dit est plus ancien.
     say(id, on, version) {
@@ -610,7 +620,7 @@ function newBook(o) {
       const calls = Array.isArray(st.calls) ? st.calls : [];
       for (const c of calls) if (c.do === 'clear') wipes.set(c.id, c);
       for (const [id, r] of [...real]) {
-        if (r.page) trying(() => r.page.state(st, where === id));
+        if (r.page) trying(() => r.page.state({ ...st, notices: notices(st.notices, id) }, where === id));
         else if (r.handle.closed) lost(id);
         else r.calls.push(...calls);
       }
@@ -714,7 +724,7 @@ function joinBook(o) {
       const next = early.filter(([x]) => x.version > since);
       early = null;
       const calls = [...joined.calls, ...held.flatMap(([x]) => x.calls || [])];
-      o.take({ ...st, calls }, false);
+      o.take({ ...st, calls, notices: [] }, false);   // ses notifications sont déjà dans une autre fenêtre
       o.stand(seat);
       arrange(latest);
       page.enter(o.mine);

@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
-| `examples/` | 59 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 243 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 60 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 247 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
@@ -83,7 +83,7 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 
 ## Modifier sans casser
 
-- **`resources/core.blocks.json`** (529 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
+- **`resources/core.blocks.json`** (535 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
   à la main. De même pour les gros documents : `tools/patchlib.py` (un ancien texte présent exactement une fois).
 - **Le format des VI** (`kViFormat`, `src/model.cpp`, aujourd'hui 56) : un VI ne prend un format récent que s'il se sert
   de la nouveauté (`Vi::format()`). Le monter : la procédure est dans `.claude/skills/format-vi/SKILL.md`.

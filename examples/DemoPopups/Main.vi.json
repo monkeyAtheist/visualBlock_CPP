@@ -1,0 +1,180 @@
+{
+  "format": 46,
+  "description": "Une étuve simulée dont chaque bouton ouvre une popup : des cases à cocher toutes, une réponse à choisir, un nombre au curseur, un texte, une erreur, une information et son image, une question. Sa face-avant (Ctrl+E) est l'IHM du programme : F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "démarrer", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "simuler une panne", "type": "bool", "scope": "in", "default": false},
+    {"id": "v3", "name": "choisir le programme", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "régler la consigne", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "nommer l'opérateur", "type": "bool", "scope": "in", "default": false},
+    {"id": "v6", "name": "à propos", "type": "bool", "scope": "in", "default": false},
+    {"id": "v7", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v8", "name": "en marche", "type": "bool", "scope": "out", "default": false},
+    {"id": "v9", "name": "programme", "type": "string", "scope": "out", "default": ""},
+    {"id": "v10", "name": "consigne", "type": "f64", "scope": "out", "default": 60},
+    {"id": "v11", "name": "opérateur", "type": "string", "scope": "out", "default": ""},
+    {"id": "v12", "name": "dernier bouton", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v13", "name": "rang du programme", "type": "i32", "scope": "local", "default": -1}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 10, "y": 20, "w": 420, "h": 310, "text": "L'étuve"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 450, "y": 20, "w": 260, "h": 310, "text": "Ce que le diagramme a reçu"},
+    {"var": "v1", "x": 30, "y": 50, "w": 180, "style": "button", "action": "latch-release", "text": "Démarrer…"},
+    {"var": "v2", "x": 230, "y": 50, "w": 180, "style": "button", "action": "latch-release", "text": "Simuler une panne"},
+    {"var": "v3", "x": 30, "y": 120, "w": 180, "style": "button", "action": "latch-release", "text": "Programme…"},
+    {"var": "v4", "x": 230, "y": 120, "w": 180, "style": "button", "action": "latch-release", "text": "Consigne…"},
+    {"var": "v5", "x": 30, "y": 190, "w": 180, "style": "button", "action": "latch-release", "text": "Opérateur…"},
+    {"var": "v6", "x": 230, "y": 190, "w": 180, "style": "button", "action": "latch-release", "text": "À propos…"},
+    {"var": "v7", "x": 30, "y": 260, "w": 180, "style": "button", "action": "latch-release", "text": "Quitter…"},
+    {"var": "v8", "x": 470, "y": 50, "color": "green", "onText": "oui", "offText": "non"},
+    {"var": "v12", "x": 590, "y": 50, "w": 100},
+    {"var": "v9", "x": 470, "y": 120, "w": 220},
+    {"var": "v10", "x": 470, "y": 190, "w": 220, "unit": "°C"},
+    {"var": "v11", "x": 470, "y": 260, "w": 220}
+  ],
+    "ihm": {"on": true, "title": "Étuve", "zone": {"x": 0, "y": 10, "w": 720, "h": 330}, "end": "close", "stop": "v7", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Un bouton, un cadre, une popup : le diagramme attend la réponse avant de reprendre la boucle."}},
+      {"id": "n1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Double-cliquez sur une popup pour la voir ; sa fiche en règle la nature, les boutons et le reste."}},
+      {"id": "L", "type": "while", "x": 40, "y": 90, "w": 920, "h": 340, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "E", "type": "event", "x": 40, "y": 40, "w": 790, "h": 270, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+              {
+                "values": [{"event": "value", "var": "v1"}],
+                "nodes": [
+                  {"id": "a0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Démarrer » : le bouton A n'est actif qu'une fois toutes les cases cochées."}},
+                  {"id": "a1", "type": "popup.check", "x": 170, "y": 70, "props": {"nature": "warning", "title": "Avant de démarrer", "text": "L'étuve va chauffer. Vérifiez chaque point.", "items": ["La porte est fermée", "Rien d'inflammable dans l'étuve", "L'extracteur tourne"], "rule": "all", "a": "Démarrer"}},
+                  {"id": "a2", "type": "var", "x": 390, "y": 200, "props": {"var": "v12", "access": "write"}},
+                  {"id": "a3", "type": "case", "x": 390, "y": 50, "w": 370, "h": 120, "tunnels": [], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "b1", "type": "const.bool", "x": 20, "y": 40, "props": {"value": true}},
+                        {"id": "b2", "type": "var", "x": 90, "y": 40, "props": {"var": "v8", "access": "write"}},
+                        {"id": "b3", "type": "popup.notify", "x": 215, "y": 25, "props": {"nature": "success", "title": "Étuve en marche", "text": "Elle monte à la consigne."}}
+                      ],
+                      "wires": [
+                        {"id": "w1", "from": ["b1", "out"], "to": ["b2", "in"]}
+                      ]
+                    },
+                    {
+                      "nodes": [
+
+                      ],
+                      "wires": []
+                    }
+                  ]}
+                ],
+                "wires": [
+                  {"id": "w2", "from": ["a1", "ok"], "to": ["a3", "sel"]},
+                  {"id": "w3", "from": ["a1", "button"], "to": ["a2", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v2"}],
+                "nodes": [
+                  {"id": "c0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Simuler une panne » : l'étuve s'arrête d'abord, la popup le dit ensuite."}},
+                  {"id": "c1", "type": "const.bool", "x": 60, "y": 90, "props": {"value": false}},
+                  {"id": "c2", "type": "var", "x": 120, "y": 90, "props": {"var": "v8", "access": "write"}},
+                  {"id": "c3", "type": "popup.show", "x": 300, "y": 70, "props": {"nature": "error", "title": "Surchauffe", "text": "La sonde a dépassé 160 °C. L'étuve est arrêtée.", "a": "Compris"}},
+                  {"id": "c4", "type": "var", "x": 520, "y": 110, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w4", "from": ["c1", "out"], "to": ["c2", "in"]},
+                  {"id": "w5", "from": ["c3", "button"], "to": ["c4", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v3"}],
+                "nodes": [
+                  {"id": "d0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Programme » : après « Annuler », la popup rend le choix de départ ; rien à tester."}},
+                  {"id": "d1", "type": "var", "x": 60, "y": 150, "props": {"var": "v13", "access": "read"}},
+                  {"id": "d2", "type": "popup.choose", "x": 230, "y": 70, "props": {"title": "Programme", "text": "Que fait l'étuve ?", "items": ["Palier", "Rampe de 5 °C par minute", "Cycles de 20 °C à la consigne"]}},
+                  {"id": "d3", "type": "var", "x": 470, "y": 80, "props": {"var": "v13", "access": "write"}},
+                  {"id": "d4", "type": "var", "x": 470, "y": 120, "props": {"var": "v9", "access": "write"}},
+                  {"id": "d5", "type": "var", "x": 470, "y": 180, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w6", "from": ["d1", "out"], "to": ["d2", "first"]},
+                  {"id": "w7", "from": ["d2", "rank"], "to": ["d3", "in"]},
+                  {"id": "w8", "from": ["d2", "choice"], "to": ["d4", "in"]},
+                  {"id": "w9", "from": ["d2", "button"], "to": ["d5", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v4"}],
+                "nodes": [
+                  {"id": "e0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Consigne » : un curseur entre deux bornes, qui part de la consigne d'avant."}},
+                  {"id": "e1", "type": "var", "x": 60, "y": 130, "props": {"var": "v10", "access": "read"}},
+                  {"id": "e2", "type": "popup.number", "x": 230, "y": 70, "props": {"title": "Consigne", "text": "La température que l'étuve doit tenir.", "low": 30, "high": 150, "look": "slider", "step": 5, "unit": "°C"}},
+                  {"id": "e3", "type": "var", "x": 470, "y": 80, "props": {"var": "v10", "access": "write"}},
+                  {"id": "e4", "type": "var", "x": 470, "y": 140, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w10", "from": ["e1", "out"], "to": ["e2", "value"]},
+                  {"id": "w11", "from": ["e2", "out"], "to": ["e3", "in"]},
+                  {"id": "w12", "from": ["e2", "button"], "to": ["e4", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v5"}],
+                "nodes": [
+                  {"id": "f0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Opérateur » : un texte à taper ; « Valider » attend qu'il y en ait un."}},
+                  {"id": "f1", "type": "var", "x": 60, "y": 130, "props": {"var": "v11", "access": "read"}},
+                  {"id": "f2", "type": "popup.prompt", "x": 230, "y": 70, "props": {"title": "Opérateur", "text": "Votre nom, pour le compte rendu.", "hint": "Prénom et nom", "needed": true}},
+                  {"id": "f3", "type": "var", "x": 470, "y": 80, "props": {"var": "v11", "access": "write"}},
+                  {"id": "f4", "type": "var", "x": 470, "y": 140, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w13", "from": ["f1", "out"], "to": ["f2", "value"]},
+                  {"id": "w14", "from": ["f2", "out"], "to": ["f3", "in"]},
+                  {"id": "w15", "from": ["f2", "button"], "to": ["f4", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v6"}],
+                "nodes": [
+                  {"id": "g0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« À propos » : une image, dessinée par le sous-VI « Montée ». Une croix la ferme aussi."}},
+                  {"id": "g1", "type": "subvi", "x": 60, "y": 110, "props": {"vi": "Montée"}},
+                  {"id": "g2", "type": "popup.show", "x": 250, "y": 70, "props": {"nature": "info", "title": "Étuve simulée", "text": "Une étuve met une demi-heure à atteindre 150 °C.", "a": "Fermer", "closable": true}},
+                  {"id": "g3", "type": "var", "x": 470, "y": 110, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w16", "from": ["g1", "v1"], "to": ["g2", "picture"]},
+                  {"id": "w17", "from": ["g2", "button"], "to": ["g3", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v7"}],
+                "nodes": [
+                  {"id": "h0", "type": "comment", "x": 60, "y": 16, "props": {"text": "« Quitter » : sans réponse au bout de quinze secondes, comme par « Rester »."}},
+                  {"id": "h1", "type": "popup.show", "x": 170, "y": 70, "props": {"nature": "question", "title": "Quitter l'étuve ?", "text": "Le programme se ferme, et ses réglages se perdent.", "count": 2, "a": "Quitter", "b": "Rester", "late": "b", "delay": 15}},
+                  {"id": "h2", "type": "var", "x": 400, "y": 160, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w18", "from": ["h1", "ok"], "to": ["E", "t1"]},
+                  {"id": "w19", "from": ["h1", "button"], "to": ["h2", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "closed"}],
+                "nodes": [
+                  {"id": "i0", "type": "comment", "x": 60, "y": 16, "props": {"text": "La fenêtre fermée par sa croix : la boucle finit."}},
+                  {"id": "i1", "type": "const.bool", "x": 500, "y": 70, "props": {"value": true}}
+                ],
+                "wires": [
+                  {"id": "w20", "from": ["i1", "out"], "to": ["E", "t1"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w21", "from": ["E", "t1"], "to": ["L", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

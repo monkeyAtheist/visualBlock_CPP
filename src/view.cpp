@@ -78,6 +78,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/gestures.js", "web/js/gestures.js", "text/javascript; charset=utf-8"},
     {"filaire/js/windows.js", "web/js/windows.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/dialogbox.js", "web/js/dialogbox.js", "text/javascript; charset=utf-8"},
     {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"filaire/js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
     {"filaire/js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
@@ -91,6 +92,8 @@ const char* const kDrawnPage[][3] = {
 // Le module qui dessine une vue, tel qu'une page le nomme : une page écrite à la main qui le charge garde les éléments de
 // l'outil, et le programme emporte pour elle ce qui les dessine (tout kDrawnPage, sauf la page).
 const char* const kKitModule = "filaire/js/vue.js";
+// Ce qui dessine les popups du programme, et que filaire.js charge : toute page les a, même écrite à la main sans rien garder de l'outil.
+const char* const kDialogFiles[] = {"filaire/js/dialogbox.js", "filaire/js/util.js"};
 // La première balise de cette page (web/vue.html) : le thème de la vue s'y écrit (data-theme-pref), quand il n'est pas clair.
 const char* const kPageRoot = "<html lang=\"fr\" translate=\"no\">";
 // La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
@@ -3134,30 +3137,30 @@ bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const V
         files.push_back(std::move(asset));
     }
     // Une vue dessinée : la page qui la dessine, sa feuille de style et ses modules, pris dans l'outil. Une page écrite à
-    // la main qui garde les éléments de l'outil : les mêmes, sans la page.
-    if (view.drawn() || elements) {
-        for (const auto& file : kDrawnPage) {
-            const bool page = std::string(file[0]) == "index.html";
-            if (page && !view.drawn()) continue;
-            ViewAsset asset;
-            asset.name = file[0];
-            asset.type = file[2];
-            if (!loadResource(file[1], asset.data)) {
-                err = std::string("ressource interne manquante : ") + file[1];
+    // la main qui garde les éléments de l'outil : les mêmes, sans la page. Une autre : de quoi montrer les popups du programme.
+    for (const auto& file : kDrawnPage) {
+        const std::string name = file[0];
+        const bool page = name == "index.html";
+        const bool dialogs = std::any_of(std::begin(kDialogFiles), std::end(kDialogFiles), [&](const char* one) { return name == one; });
+        if (!view.drawn() && (page || !(elements || dialogs))) continue;
+        ViewAsset asset;
+        asset.name = name;
+        asset.type = file[2];
+        if (!loadResource(file[1], asset.data)) {
+            err = std::string("ressource interne manquante : ") + file[1];
+            return false;
+        }
+        // La page dit son thème sur sa première balise : il est là avant que rien ne soit dessiné. Une vue claire
+        // garde la page de l'outil, à l'octet près.
+        if (page && viewTheme(view) != "light") {
+            const std::size_t at = asset.data.find(kPageRoot);
+            if (at == std::string::npos || asset.data.find(kPageRoot, at + 1) != std::string::npos) {
+                err = std::string("ressource interne inattendue : ") + file[1] + " n'a pas sa balise <html> telle que le thème de la vue l'attend";
                 return false;
             }
-            // La page dit son thème sur sa première balise : il est là avant que rien ne soit dessiné. Une vue claire
-            // garde la page de l'outil, à l'octet près.
-            if (page && viewTheme(view) != "light") {
-                const std::size_t at = asset.data.find(kPageRoot);
-                if (at == std::string::npos || asset.data.find(kPageRoot, at + 1) != std::string::npos) {
-                    err = std::string("ressource interne inattendue : ") + file[1] + " n'a pas sa balise <html> telle que le thème de la vue l'attend";
-                    return false;
-                }
-                asset.data.insert(at + std::string(kPageRoot).size() - 1, " data-theme-pref=\"" + viewTheme(view) + "\"");
-            }
-            out.push_back(std::move(asset));
+            asset.data.insert(at + std::string(kPageRoot).size() - 1, " data-theme-pref=\"" + viewTheme(view) + "\"");
         }
+        out.push_back(std::move(asset));
     }
     for (ViewAsset& asset : files) out.push_back(std::move(asset));
     ViewAsset library;
