@@ -2907,7 +2907,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .fe-unit { font-weight: 400; color: var(--slate); }
 .fe-body { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; min-height: 0; }
 .fe-tall > .fe-body { align-items: stretch; }
-.fe-tall:where(.fs-list, .fs-table, .fs-tree) > .fe-label { flex: none; }   /* un long tableau dans une petite boîte ne prend pas la place de son libellé : il défile */
+.fe-tall:where(.fs-list, .fs-table, .fs-tree, .fs-text) > .fe-label { flex: none; }   /* un long tableau, un long texte dans une petite boîte ne prend pas la place de son libellé : il défile */
 .fe-box {
   box-sizing: border-box;
   width: 100%;

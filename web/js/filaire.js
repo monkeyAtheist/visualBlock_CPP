@@ -611,7 +611,10 @@
     }
     // La page qui dessine la vue : elle reçoit vue.json, pose ses éléments, et dit quand c'est fait.
     tenirLue(vue);
-    if (dessin) await dessinee;
+    if (dessin) {
+      document.title = vue.title || 'Programme';   // avant perso.js, qui peut en décider autrement
+      await dessinee;
+    }
     for (const cle of new Set([...ecoutes.keys(), ...suivis.keys()])) {
       if (!trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
     }

@@ -374,6 +374,22 @@ def test_le_clavier_reste_dans_la_fenetre_devant(banc):
     tient(banc, page, "seuil")
 
 
+def test_a_qui_une_fenetre_donne_le_clavier(banc):
+    """Ramenée devant, une fenêtre ouverte le rend à ce qui l'avait dans elle ; ouverte de nouveau, elle le donne à son premier
+    élément, qui que ce soit qui l'ait eu avant qu'elle se ferme."""
+    banc.element("niveau").locator("input").click()
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+    banc.element("marche").locator("button").focus()
+    banc.element("niveau").locator("input").focus()
+    banc.ordonne("avance")
+    tient(banc, banc.page, "marche")
+    banc.ordonne("replie")
+    tient(banc, banc.page, "niveau")
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+
+
 def test_le_clavier_passe_d_une_vraie_fenetre_a_l_autre(banc):
     """Le clavier quitte la fenêtre du programme pour une autre : pour le diagramme, « Réglages », où il était, l'a perdu ; il
     l'apprend de nouveau quand on y revient."""
@@ -473,8 +489,8 @@ def avec(**elements):
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
 def test_une_modale_dans_une_autre_fenetre(programmes, fenetre, nom):
     """Une modale qui s'affiche dans une autre fenêtre la retient tout entière : ni sa barre, ni ses bords, ni sa croix ne répondent,
-    et le clavier lui reste. « Détail » est modale ici. Une autre modale la retient à son tour. Le diagramme finit pendant qu'elle est là : elle ne retient plus rien, et
-    ce qu'elle retenait ne se règle plus pour autant."""
+    et le clavier lui reste. « Détail » est modale ici. Une autre modale la retient à son tour. Le diagramme finit pendant qu'elle est
+    là : elle ne retient plus rien, et ce qu'elle retenait ne se règle plus pour autant."""
     banc = Banc(*fenetre(programmes[nom], avant=avec(Detail={"modal": True})), nom == "Vue")
     page = banc.page
     banc.ordonne("montre")
@@ -600,7 +616,14 @@ def test_ce_que_le_programme_dit_en_retard(banc):
     banc.ordonne("montre")
     expect(fen).to_be_visible()
     retenus, lues = [], []
-    page.route(re.compile(r"/set\?"), lambda route: retenus.append((route, route.fetch())))
+
+    def retient(route):
+        if "#Reglages.shown" in route.request.post_data:
+            retenus.append((route, route.fetch()))
+        else:
+            route.continue_()                                          # un geste, qui passe par là aussi
+
+    page.route(re.compile(r"/set\?"), retient)
     page.on("request", lambda r: lues.append(int(re.search(r"since=(\d+)", r.url)[1])) if "/state?" in r.url else None)
     banc.croix("Reglages").click()
     expect(fen).to_be_hidden()
@@ -778,35 +801,48 @@ def test_la_taille_d_une_vraie_fenetre(programmes, fenetre, nom):
 # pixels entiers à elle, arrondis au-dessus.
 A_150 = """
 if (window.opener) {
-  const dit = { innerWidth: 560, innerHeight: 360, outerWidth: 575, outerHeight: 398, screenX: 0, screenY: 0 };
-  for (const nom of Object.keys(dit)) Object.defineProperty(window, nom, { get: () => dit[nom] });
-  window.resizeTo = (w, h) => {
-    const [l, t] = [Math.round(w * 1.5), Math.round(h * 1.5)];
-    Object.assign(dit, { outerWidth: Math.ceil(l / 1.5), outerHeight: Math.ceil(t / 1.5), innerWidth: Math.ceil((l - 22) / 1.5), innerHeight: Math.ceil((t - 57) / 1.5) });
+  // Le cadre de la fenêtre, en pixels de l'écran, et ce qu'Edge en dit à la page et en fait, tels que mesurés à 150 %.
+  const cadre = window.cadre = { x: 90, y: 90, w: 862, h: 597 };
+  const [haut, bas] = [(v) => Math.ceil(v / 1.5), (v) => Math.floor(v / 1.5)];
+  const large = () => haut(cadre.x + cadre.w) - bas(cadre.x), grand = () => haut(cadre.y + cadre.h) - bas(cadre.y);
+  const dit = { outerWidth: large, outerHeight: grand, innerWidth: () => haut(cadre.w - 22), innerHeight: () => haut(cadre.h - 57),
+                screenX: () => Math.round(cadre.x / 1.5), screenY: () => Math.round(cadre.y / 1.5) };
+  for (const nom of Object.keys(dit)) Object.defineProperty(window, nom, { get: dit[nom] });
+  window.resizeTo = (w, h) => Object.assign(cadre, { w: Math.ceil((bas(cadre.x) + w) * 1.5) - cadre.x, h: Math.ceil((bas(cadre.y) + h) * 1.5) - cadre.y });
+  window.moveTo = (x, y) => {
+    const [w, h, l, t] = [large(), grand(), Math.floor(x * 1.5), Math.floor(y * 1.5)];
+    Object.assign(cadre, { x: l, y: t, w: Math.ceil((x + w) * 1.5) - l, h: Math.ceil((y + h) * 1.5) - t });
   };
-  window.moveTo = (x, y) => Object.assign(dit, { screenX: x, screenY: y });
 }"""
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
 def test_rouverte_a_150_pour_cent(programmes, fenetre, nom):
-    """Sur un écran à 150 %, une fenêtre qu'on ferme et rouvre ne grandit pas d'une fois à l'autre. Le diagramme change sa largeur
-    pendant qu'elle est fermée : elle se rouvre à celle-là."""
+    """Sur un écran à 150 %, une fenêtre qu'on ferme et rouvre ne grandit pas d'une fois à l'autre : ni celle que personne n'a
+    touchée, ni, passé deux pixels de page, celle que l'utilisateur a mise ailleurs. Le diagramme change sa largeur pendant qu'elle
+    est fermée : elle se rouvre à celle-là."""
     banc = Banc(*fenetre(programmes[nom], script=A_150, avant=avec(Reglages={"parent": None})), nom == "Vue")
-    tailles = []
-    for _ in range(5):
+
+    def rouvre(mene=None):
         banc.ordonne("montre")
         reglages = banc.vraie("Reglages")
-        reglages.wait_for_function("innerWidth !== 560")
-        tailles.append(reglages.evaluate("[innerWidth, innerHeight]"))
+        reglages.wait_for_function("cadre.w !== 862")
+        lu = reglages.evaluate("[cadre.x, cadre.y, cadre.w, cadre.h]")
+        if mene:
+            reglages.evaluate("([x, y, w, h]) => Object.assign(cadre, { x, y, w, h })", mene)
         banc.ordonne("replie")
         banc.attend_vraies("Journal")
-    assert tailles[0] == [281, 160] and tailles[1] in ([281, 160], [282, 160]) and tailles[1:] == [tailles[1]] * 4, tailles
+        return lu
+
+    premiere = rouvre()
+    assert 0 <= premiere[2] - 22 - 280 * 1.5 <= 3 and 0 <= premiere[3] - 57 - 160 * 1.5 <= 3, premiere
+    assert [rouvre(), rouvre([451, 601, 701, 521])] == [premiere] * 2
+    ailleurs = rouvre()
+    assert ailleurs[:2] == [451, 601] and 0 <= ailleurs[2] - 701 <= 3 and 0 <= ailleurs[3] - 521 <= 3, ailleurs
+    assert [rouvre(), rouvre()] == [ailleurs] * 2
     banc.ordonne("place")
-    banc.ordonne("montre")
-    reglages = banc.vraie("Reglages")
-    reglages.wait_for_function("innerWidth !== 560")
-    assert reglages.evaluate("[innerWidth, innerHeight]") == [241, 130]
+    x, y, w, h = rouvre()
+    assert 0 <= w - 22 - 240 * 1.5 <= 3 and 0 <= h - 57 - 130 * 1.5 <= 3, (x, y, w, h)
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
@@ -1044,7 +1080,7 @@ def test_une_vraie_fenetre_rapetisse(programmes, fenetre, nom):
 
 def test_un_graphe_dans_une_vraie_fenetre(banc):
     """Un graphe déroulant, dans une fenêtre qu'on ouvre plus tard : le programme en a gardé chaque écriture depuis le début, ou
-    depuis que le diagramme l'a effacé."""
+    depuis que le diagramme l'a effacé ; il se compte alors de zéro."""
     for k in range(1, 6):
         banc.ordonne("pas", k * 1.5)
     banc.ordonne("equipe")
@@ -1059,7 +1095,10 @@ def test_un_graphe_dans_une_vraie_fenetre(banc):
     banc.ordonne("pas", 21)
     banc.ordonne("pas", 22)
     banc.ordonne("equipe")
-    expect(banc.element("onde", banc.vraie("Outils")).locator(".fg")).to_have_attribute("data-points", "2")
+    graphe = banc.element("onde", banc.vraie("Outils")).locator(".fg")
+    expect(graphe).to_have_attribute("data-points", "2")
+    gauche, droite = map(float, graphe.get_attribute("data-view").split(",")[:2])
+    assert gauche <= 0 and 1 <= droite < 7, (gauche, droite)
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
@@ -1098,6 +1137,24 @@ def test_pendant_qu_une_vraie_fenetre_s_ouvre(programmes, fenetre, nom):
 
 
 # --- une vue web : ses boutons, ses menus, ses écrans, son script --------------------------------------------------------------
+
+def test_un_titre_des_le_depart(programmes, fenetre):
+    """Une vue qui se lit encore : ses fenêtres ont déjà un titre. Sans lui, un navigateur y écrit l'adresse du programme."""
+    retenues = []
+    _, page = fenetre(programmes["Vue"], avant=lambda contexte: contexte.route("**/vue.json", retenues.append))
+
+    def lit(p, avant, apres):
+        limite = time.time() + 6
+        while not retenues:
+            assert time.time() < limite, "la page ne demande pas la vue"
+            p.wait_for_timeout(20)
+        assert p.title() == avant
+        retenues.pop().continue_()
+        expect(p).to_have_title(apres)
+
+    lit(page, "Programme", "Banc des fenêtres")
+    lit(next(p for p in page.context.pages if p != page) if len(page.context.pages) > 1 else page.context.wait_for_event("page"), "Programme", "Journal")
+
 
 @pytest.fixture
 def web(programmes, fenetre):

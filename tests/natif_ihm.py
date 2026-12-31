@@ -277,21 +277,24 @@ def joue_banc(e, vue):
     e.page("Outils")
     e.poste.ferme(e.fenetre("Outils")["h"])
     e.verifie("sa croix aussi", bool(e.attend(lambda: e.notes("fenêtre fermée") == ["Outils", "Outils"])), notes=e.notes("fenêtre fermée"))
-    # On la laisse ailleurs : le diagramme la ferme et la rouvre, elle y revient. Puis sur l'autre écran.
-    lieux = [("ailleurs sur le même écran", (450, 600, 700, 520))] + [(f"sur l'écran {k}", lieu) for k, lieu in enumerate(e.poste.ailleurs(), 2)]
+    # On la laisse ailleurs : le diagramme la ferme et la rouvre, elle y revient ; trois fois, sans grandir. À 150 %, une place et une
+    # taille impaires n'ont pas de pixel de page à elles : c'est là qu'un navigateur arrondit. Puis sur l'autre écran.
+    lieux = [("ailleurs sur le même écran", (451, 601, 701, 521))] + [(f"sur l'écran {k}", lieu) for k, lieu in enumerate(e.poste.ailleurs(), 2)]
     ouverte = True
     for quoi, lieu in lieux:
         e.poste.pose(e.fenetre("Journal")["h"], *lieu)
         avant = e.stable(e.page("Journal"))
-        f = e.fenetre("Journal")
-        e.ordonne("referme", ouverte)
-        e.verifie(f"{quoi} : le diagramme la ferme", bool(e.attend(lambda: "Journal" not in e.pages())))
-        e.ordonne("journalise", ouverte)
-        ouverte = not ouverte
-        apres = e.stable(e.page("Journal"))
-        g = e.fenetre("Journal")
-        proche = all(abs(apres[k] - avant[k]) <= 1 for k in "xywh") and apres["densite"] == avant["densite"]
-        e.verifie(f"{quoi} : elle s'y rouvre, à sa taille", proche, avant=avant, apres=apres, systeme=(f, g))
+        cadres = [e.fenetre("Journal")["cadre"]]
+        for _ in range(3):
+            e.ordonne("referme", ouverte)
+            e.verifie(f"{quoi} : le diagramme la ferme", bool(e.attend(lambda: "Journal" not in e.pages())))
+            e.ordonne("journalise", ouverte)
+            ouverte = not ouverte
+            apres = e.stable(e.page("Journal"))
+            cadres.append(e.fenetre("Journal")["cadre"])
+        proche = all(abs(apres[k] - avant[k]) <= 1 for k in "xy") and a_sa_taille(apres, avant["w"], avant["h"]) and apres["densite"] == avant["densite"]
+        e.verifie(f"{quoi} : elle s'y rouvre, à sa taille", proche, avant=avant, apres=apres)
+        e.verifie(f"{quoi} : rouverte trois fois, elle ne grandit pas", cadres[1] == cadres[2] == cadres[3], cadres=cadres)
         e.devant("Journal", f"{quoi} : elle s'y rouvre devant")
         e.photo("Journal", "rouverte")
     # La fenêtre du programme, réduite, tient toujours les autres.
@@ -352,7 +355,7 @@ def joue_exemple(e, _):
     t = time.time()
     journal = e.page("journal")
     j = e.stable(journal)
-    e.verifie("« Journal » s'ouvre à part", (j["w"], j["h"], j["x"], j["y"]) == (340, 220, 700, 80), page=j, s=round(time.time() - t, 1))
+    e.verifie("« Journal » s'ouvre à part", a_sa_taille(j, 340, 220) and (j["x"], j["y"]) == (700, 80), page=j, s=round(time.time() - t, 1))
     e.devant("Journal", "un clic l'ouvre devant")
     e.photo("Journal", "journal")
     e.poste.ferme(e.fenetre("Journal")["h"])

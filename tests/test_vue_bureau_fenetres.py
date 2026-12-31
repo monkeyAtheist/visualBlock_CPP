@@ -205,6 +205,68 @@ fermer
 
 
 @a_l_ecran
+def test_le_clavier_revient(banc, ecran, tmp_path):  # noqa: F811
+    """Fermée, une fenêtre rend le clavier à ce qui l'avait quand elle s'est ouverte ; ramenée devant, à ce qui l'avait dans elle ;
+    ouverte de nouveau, elle le donne à son premier élément, qui que ce soit qui l'ait eu avant qu'elle se ferme. Une vraie fenêtre
+    aussi."""
+    p = joue(ecran, tmp_path, banc.exe, """
+        voir:#ouvertes=Journal
+        clic:Ouvre
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        etat:ouverte
+        clic:Creuse
+        voir:#ouvertes=Journal,Reglages,Detail
+        attendre:150
+        etat:dedans
+        clic:Detail/#croix
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        etat:revenu
+        clic:e_marche
+        clic:c_avance
+        attendre:250
+        etat:ramenee
+        clic:c_replie
+        voir:#ouvertes=Journal
+        attendre:150
+        clic:Ouvre
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        etat:rouverte
+        clic:Double
+        clic:c_referme
+        voir:#ouvertes=Reglages
+        clic:c_journalise
+        voir:#ouvertes=Reglages,Journal
+        attendre:250
+        etat:vraie
+        fermer
+    """, vue=avec(banc, "avance", "replie", "referme", "journalise", y=300))
+    assert [p.etat(n)["focus"] for n in ("ouverte", "dedans", "revenu", "ramenee", "rouverte")] == ["e_nom", "e_seuil", "Creuse", "e_marche", "e_nom"]
+    assert p.etat("vraie")["active"] == "Journal" and p.etat("vraie")["apart"]["Journal"]["focus"] == "e_mode"
+
+
+@a_l_ecran
+def test_fermee_pendant_qu_on_y_appuie(banc, ecran, tmp_path):  # noqa: F811
+    """Le diagramme ferme une fenêtre pendant que l'utilisateur y tient un bouton enfoncé : le bouton est relâché, comme quand un
+    écran s'en va."""
+    p = joue(ecran, tmp_path, banc.exe, """
+        voir:#ouvertes=Journal
+        clic:Ouvre
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        appuyer:c_replie
+        voir:#ouvertes=Journal
+        attendre:200
+        lacher
+        attendre:100
+        fermer
+    """, vue=avec(banc, "replie", dans="Reglages", x=170, y=66, change={"c_replie": {"kind": "button", "w": 90, "action": "switch-hold"}}))
+    assert [x.split(" (")[0] for x in p.reglages if x.startswith("replie")] == ["replie = true", "replie = false"], p.reglages
+
+
+@a_l_ecran
 def test_une_modale(banc, ecran, tmp_path):  # noqa: F811
     """Une fenêtre modale retient tout le reste : la fenêtre du programme, celles qui y sont, les vraies fenêtres. Rien n'y prend
     le clavier ni la souris, sous un voile ; elle, si. Un clic à côté la ramène devant. Fermée, tout est rendu."""
@@ -260,6 +322,66 @@ def test_une_modale(banc, ecran, tmp_path):  # noqa: F811
             assert proche(p.image(apres).pixel(*point), melange(ombre, p.image(avant).pixel(*point), 41 / 255), 2), (apres, point)
     papier = couleur_css(clair["paper"])[:3]
     assert p.image("apres").pixel(int(x) + 180, int(y) + 100) == papier
+
+
+@a_l_ecran
+def test_qui_est_devant_dans_une_fenetre(banc, ecran, tmp_path):  # noqa: F811
+    """La dernière qu'on touche passe devant, avec celle où elle est : « Détail », et « Réglages » avec elle, devant « Question »,
+    qui n'est pas modale ici. « Toujours devant », « Question » y reste. Un clic où les deux se recouvrent dit laquelle est dessus."""
+    scenario = """
+        voir:#ouvertes=Journal
+        clic:c_detaille
+        voir:c_detaille=vrai
+        clic:c_montre
+        voir:#ouvertes=Journal,Detail,Reglages
+        clic:c_demande
+        voir:#ouvertes=Journal,Detail,Reglages,Question
+        attendre:150
+        etat:ouverte
+        clic:Detail/#titre@0.15,0.5
+        attendre:80
+        etat:touchee
+        clic:#fenetre@0.557,0.654
+        attendre:80
+        etat:dessus
+        fermer
+    """
+    for cle, dessus in ((None, "Reglages"), ("top", "Question")):
+        dossier = tmp_path / dessus
+        dossier.mkdir()
+        question = {"modal": None, "at": [200, 120], **({cle: True} if cle else {})}
+        p = joue(ecran, dossier, banc.exe, scenario, vue=avec(banc, "detaille", "montre", "demande", y=300, change={"Question": question}))
+        assert [p.etat(n)["front"] for n in ("ouverte", "touchee", "dessus")] == ["Question", "Detail", dessus], ouvertes(p.etat("ouverte"))
+
+
+@a_l_ecran
+def test_ce_qui_s_affiche_dans_une_autre(banc, ecran, tmp_path):  # noqa: F811
+    """Une fenêtre qui s'affiche dans une modale reste libre, comme elle. Dans une fenêtre grisée, elle ne se règle pas plus que ce
+    que celle-ci contient."""
+    scenario = """
+        voir:#ouvertes=Journal
+        clic:c_detaille
+        voir:c_detaille=vrai
+        clic:c_montre
+        voir:#ouvertes=Journal,Detail,Reglages
+        attendre:150
+        etat:offerte
+        clic:e_seuil
+        touche:Ctrl+A
+        taper:9
+        touche:Entrée
+        clic:e_marche
+        attendre:200
+        etat:reglee
+        fermer
+    """
+    dedans = {"e_nom", "e_marche", "Creuse", "e_seuil", "Finit"}
+    for cle, attendu in (("modal", ("9", "vrai", dedans)), ("dimmed", ("2.5", "faux", set()))):
+        dossier = tmp_path / cle
+        dossier.mkdir()
+        p = joue(ecran, dossier, banc.exe, scenario, vue=avec(banc, "montre", "detaille", change={"Reglages": {cle: True}}))
+        reglee, arrets = p.etat("reglee"), set(p.etat("offerte")["stops"])
+        assert (reglee["said"]["e_seuil"], reglee["said"]["e_marche"], arrets & dedans) == attendu, (cle, reglee["said"], arrets)
 
 
 @a_l_ecran
@@ -461,6 +583,7 @@ def test_un_bouton_un_article_ouvrent_et_ferment(banc, ecran, tmp_path):  # noqa
         appuyer:Loupe/#titre
         glisser:40,40
         lacher
+        clic:Loupe/#titre@0.97,0.5
         attendre:100
         etat:loupe
         fermer:Outils

@@ -296,6 +296,18 @@ def test_aucun_fil_ne_se_detache_avant_d_avoir_commence():
         assert autour.index("t.detach();") < autour.rindex("gate->store(true);"), (chemin, autour)
 
 
+def test_une_reponse_se_ferme_une_fois_lue():
+    """Sur certains postes Windows, la fin d'une longue réponse se perd quand la fermeture de la liaison la suit de trop près. Ce
+    que le runtime sert à une page ou à l'outil, et qui se ferme derrière sa réponse, passe donc par finishOnceRead ;
+    tests/test_ihm_transport.py l'éprouve."""
+    vus = {}
+    for nom in sorted(os.listdir(RESOURCES)):
+        if nom.endswith("_transport.cpp") and "Connection: close" in lue(nom):
+            corps = re.search(r"\n( *)void respond\(.*?\n\1\}", lue(nom), re.S)[0]
+            vus[nom] = (corps.count("link::finishOnceRead(stream, "), corps.count("stream.finish("))
+    assert vus == {"debug_transport.cpp": (1, 0), "panel_transport.cpp": (1, 0)}
+
+
 def appels_perdus(dossier, texte):
     """Combien d'appels d'une interface de Windows g++ -O2 a remplacés par celui d'une méthode qui n'existe pas, dans cette source
     seule dans son objet, comme elle l'est dans un programme."""

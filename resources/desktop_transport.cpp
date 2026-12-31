@@ -11752,6 +11752,7 @@ void arrange(State& st)
     }
     for (const int k : came) {
         paneAt(st, k).seen = true;
+        paneAt(st, k).last.clear();   // elle commence par son premier élément, qui que ce soit qui l'ait fermée
         paneAt(st, k).back = k == came.front() ? held : std::string();
     }
     const int modal = modalNow(st.all);
@@ -15490,6 +15491,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
                 SDL_SetWindowTitle(w.window, said.c_str());
             }
             if (std::exchange(pane.seen, true)) continue;
+            pane.last.clear();
             w.from = all.active;
             w.st.entering = k;
             w.st.enterIn = 1;
@@ -15546,6 +15548,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         w.shown = false;
         w.st.arranged = false;
         w.st.front = k;
+        for (std::string* const had : {&w.st.focus, &w.st.focusAsk, &w.st.focusAsked, &w.st.kept, &w.st.had}) had->clear();   // rouverte, elle repart du premier élément
         for (const int in : vue.popups)
             if (hostOf(all, in) == k) paneAt(st, in).seen = paneAt(st, in).leaving = false;
         if (all.dialogHost == k) all.dialogHost = kMain;

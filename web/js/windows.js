@@ -251,6 +251,7 @@ function newArranger(o, ask, recall) {
     for (const id of came) {
       const box = boxOf(id);
       box.hidden = false;
+      last.delete(id);   // elle commence par son premier élément, qui que ce soit qui l'ait fermée
       if (!placed.has(id)) {
         placed.add(id);
         fit(id);
@@ -695,7 +696,13 @@ function joinBook(o) {
   hasKeyboard(() => book?.active(o.mine));
   // Où elle est quand elle s'en va. Fermée par la page principale, elle ne le sait plus au dernier moment : elle s'est déjà défaite
   // de sa barre de titre.
-  const place = () => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight, wide: window.outerWidth, tall: window.outerHeight });
+  const place = () => {
+    const at = { x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight, wide: window.outerWidth, tall: window.outerHeight };
+    // L'utilisateur n'y a pas touché : ce qu'on lui avait demandé (stood), et non ce qu'elle en dit.
+    for (const keys of [['x', 'y'], ['wide', 'tall']])
+      if (stood && keys.every((k) => Math.abs(at[k] - stood[k]) <= 3)) for (const k of keys) at[k] = stood[k];
+    return at;
+  };
   let last = null;
   window.addEventListener('beforeunload', () => {
     last = place();
@@ -766,9 +773,12 @@ export function goWindow(windows, to, node, quit) {
 // taille nouvelle, et celle de son contenu un instant plus tard : mesuré entre les deux, il serait faux. Il vaut donc un moment.
 let rim = null;
 let rimUntil = 0;
+// Ce qu'on a demandé la dernière fois pour elle : { x, y, wide, tall }. Sur un écran à 150 %, un navigateur arrondit au-dessus ce
+// qu'on lui demande, puis ce qu'il en dit, à deux pixels près : redemandé d'après ce qu'elle dit, elle grandirait un peu chaque fois
+// qu'on la rouvre.
+let stood = null;
 // Met la vraie fenêtre de cette page à la taille (w, h : son contenu) et à la place (x, y) que dit item ; au centre de l'écran,
-// sans place. wide, tall : la taille qu'elle avait elle-même quand on l'a laissée, à reprendre telle quelle. Sur un écran à 150 %, son
-// contenu se mesure à un pixel près : à partir de lui, elle grandirait un peu chaque fois qu'on la rouvre.
+// sans place. wide, tall : la taille qu'elle avait elle-même quand on l'a laissée, à reprendre telle quelle.
 export function standWindow(item, { size = true, place = true } = {}) {
   const frame = popupFrame(item);
   if (!(window.outerWidth > 0)) return;   // à peine née, elle ne le sait pas encore : sa page le redemandera
@@ -777,15 +787,17 @@ export function standWindow(item, { size = true, place = true } = {}) {
     if (now > rimUntil) rim = { w: window.outerWidth - window.innerWidth, h: window.outerHeight - window.innerHeight };
     const wide = size ? item.wide || frame.w + rim.w : window.outerWidth;
     const tall = size ? item.tall || frame.h + rim.h : window.outerHeight;
+    if (size) stood = { ...stood, wide, tall };
     if (wide !== window.outerWidth || tall !== window.outerHeight) {
       rimUntil = now + 1000;
       window.resizeTo(wide, tall);
     }
     if (!place) return;
     const s = window.screen;
-    const x = Number.isFinite(item.x) ? item.x : (s.availLeft || 0) + Math.max(0, (s.availWidth - wide) / 2);
-    const y = Number.isFinite(item.y) ? item.y : (s.availTop || 0) + Math.max(0, (s.availHeight - tall) / 2);
-    window.moveTo(Math.round(x), Math.round(y));
+    const x = Math.round(Number.isFinite(item.x) ? item.x : (s.availLeft || 0) + Math.max(0, (s.availWidth - wide) / 2));
+    const y = Math.round(Number.isFinite(item.y) ? item.y : (s.availTop || 0) + Math.max(0, (s.availHeight - tall) / 2));
+    stood = { ...stood, x, y };
+    window.moveTo(x, y);
   } catch { /* la fenêtre garde sa taille et sa place */ }
 }
 
