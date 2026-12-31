@@ -23,6 +23,10 @@ paths:
   (`test_ui_mise_en_page.py`, une demi-minute) affiche chaque cadre de chaque VI et refuse ce qui se recouvre, ce qui dépasse de
   son cadre, un commentaire ou un titre barré par un fil. Un exemple ajouté ou retouché s'y joue d'abord. Et déplacer un bloc peut
   changer le code : sans fil entre eux, les blocs s'exécutent de gauche à droite ; comparer ce que rend `filaire gen`.
+- **Une page d'une autre adresse, dans un cadre web** : l'échelle qu'émule Playwright (`device_scale_factor`) s'y trompe
+  de taille, la page y tient dans la moitié du cadre. Pour une capture à deux pixels par point, ou un essai à 150 %,
+  lancer un navigateur à cette échelle : `--force-device-scale-factor`, et `no_viewport=True`
+  (`tests/test_ui_cadre_web.py`, `tests/apercu.py`).
 - **Délais** : un essai qui mesure une durée donne une fourchette large, et dit pourquoi ; les délais du programme
   se règlent par l'environnement (`FILAIRE_IHM_GRACE_MS`…), pas en attendant plus longtemps.
 - **Windows** : ce qui ne s'exécute que sous Windows se compile contre `tests/winstub/` (un faux `windows.h`, un faux

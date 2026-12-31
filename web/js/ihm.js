@@ -5,7 +5,7 @@
 // VI a donnée à sa fenêtre, et la fait vivre : elle lit l'état du programme (/state), lui envoie les réglages des
 // commandes (/set), montre ses boîtes de dialogue (/answer), et lui dit quand elle arrive (/hello) et quand elle s'en va
 // (/bye) — c'est la fermeture de sa fenêtre qui arrête le programme. Quand un élément fait choisir un fichier, c'est lui aussi
-// qui lit le disque pour elle (/files, /places, /browse : files.js).
+// qui lit le disque pour elle (/files, /places, /browse : files.js) et lui donne la page d'un cadre web (/frame : webframe.js).
 //
 // Une face-avant peut avoir d'autres fenêtres (windows.js). Celle qui ne dépend d'aucune a cette même page, dont l'adresse dit
 // laquelle montrer (« w ») : elle ne se présente pas au programme et ne lui demande pas son état, que lui passe la page principale.
@@ -24,6 +24,7 @@ import { listenGestures, postsInTurn } from './gestures.js';
 import { startWindows, standWindow } from './windows.js';
 import { pictureOf } from './elements.js';
 import { choosePath, pathOfVariable, programDisk } from './files.js';
+import { programFrames } from './webframe.js';
 
 const asked = new URLSearchParams(location.search);
 const token = asked.get('t') || '';
@@ -53,6 +54,7 @@ async function picture(id, by) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const disk = programDisk(request);
+const frames = programFrames(request);
 
 const zoneEl = document.getElementById('ihm-zone');
 const sheet = document.getElementById('ihm-sheet');
@@ -325,6 +327,7 @@ async function start() {
       return null;
     }),
     disk,
+    frames,
     leave,
     popupIn: (it, table) => windows.popupIn(it, table),
   });

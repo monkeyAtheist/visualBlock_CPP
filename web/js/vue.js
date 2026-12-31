@@ -32,6 +32,7 @@ import {
 } from './viewsheet.js';
 import { listenGestures } from './gestures.js';
 import { choosePath, programDisk } from './files.js';
+import { programFrames } from './webframe.js';
 import { startWindows, goWindow, standWindow } from './windows.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
@@ -536,6 +537,7 @@ async function start() {
       return null;
     }),
     disk,
+    frames: programFrames(gate.demander),
     onGesture: (it, event, at) => gestures?.tell(event, it.key, at),
     onInput: (it, message) => {
       const e = els.get(it.key);

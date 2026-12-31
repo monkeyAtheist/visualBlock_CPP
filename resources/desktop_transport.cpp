@@ -90,6 +90,7 @@
 
 #include "disk_transport.h"
 #include "fl_json.h"
+#include "frame_transport.h"
 #include "panel_events.h"
 #include "panel_transport.h"
 
@@ -702,7 +703,7 @@ std::vector<std::string> stylesFor(const Types& types, const std::string& type, 
     else if (isScalarCluster(types, type)) {
         out = {"group"};
         out.insert(out.end(), plots.begin(), plots.end());
-    } else if (type == "string") out = control ? std::vector<std::string>{"text", "tree", "files"} : std::vector<std::string>{"text", "tree"};
+    } else if (type == "string") out = control ? std::vector<std::string>{"text", "tree", "files"} : std::vector<std::string>{"text", "tree", "web"};
     else if (type == "image") out = control ? std::vector<std::string>{"text"} : std::vector<std::string>{"picture", "text"};
     else {
         out = s.rank == 1 && s.base != "dict" && !control ? std::vector<std::string>{"list", "text"} : std::vector<std::string>{"text"};
@@ -887,7 +888,7 @@ bool coversItems(const std::string& kind) { return holdsItems(kind) || kind == "
 bool isFormKind(const std::string& kind)
 {
     static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture", "files"};
+                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture", "files", "web"};
     for (const char* form : kForms)
         if (kind == form) return true;
     return false;
@@ -905,7 +906,7 @@ bool sampleOf(const std::string& kind, std::string& type, bool& control)
                     {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false},
                     {"rocker", "bool", true}, {"toggle", "bool", true}, {"lit", "bool", true}, {"knob", "f64", true}, {"gauge", "f64", false}, {"tank", "f64", false},
                     {"thermo", "f64", false}, {"big", "f64", false}, {"table", "f64[][]", true}, {"tree", "string", true}, {"seven", "f64", false},
-                    {"clock", "f64", false},  {"picture", "image", false}, {"files", "string", true}};
+                    {"clock", "f64", false},  {"picture", "image", false}, {"files", "string", true}, {"web", "string", false}};
     for (const auto& sample : kSamples) {
         if (kind != sample.kind) continue;
         type = sample.type;
@@ -928,7 +929,8 @@ std::string formName(const std::string& kind, bool control)
                   {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"},
                   {"rocker", "Interrupteur à bascule"}, {"toggle", "Interrupteur à levier"}, {"lit", "Bouton lumineux"}, {"knob", "Bouton rotatif"}, {"gauge", "Cadran"},
                   {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}, {"table", "Tableur"}, {"tree", "Arbre"},
-                  {"seven", "Afficheur 7 segments"}, {"clock", "Horloge"}, {"picture", "Afficheur d'image"}, {"files", "Explorateur de fichiers"}};
+                  {"seven", "Afficheur 7 segments"}, {"clock", "Horloge"}, {"picture", "Afficheur d'image"}, {"files", "Explorateur de fichiers"},
+                  {"web", "Cadre web"}};
     for (const auto& entry : kNames)
         if (kind == entry.kind) return entry.name;
     return kind;
@@ -1037,6 +1039,9 @@ void defaultSize(const Types& types, Item& it)
     } else if (it.style == "files") {
         w = 320;
         h = 240;
+    } else if (it.style == "web") {
+        w = 360;
+        h = 260;
     } else {
         const std::string& type = it.v->type;
         if (type == "bool") w = it.style == "button" ? 120.0f : 150.0f;
@@ -4410,6 +4415,8 @@ struct Common {
     std::string boxFor;                     // … pour ce champ
     int boxHost = kMain;                    // … dans cette fenêtre
     Errand boxErrand;                       // … dans ce fil, quand elle attend qu'on la referme
+    std::unique_ptr<fl::frame::Server> pages;   // ce qui donne au navigateur la page d'un cadre web : ouvert à la première
+    std::string pagesPlace;                 // … d'où elles viennent : les fichiers de la vue, le dossier courant
     const Desktop* desktop = nullptr;       // d'où viennent les images de la vue
     std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
     std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
@@ -5531,6 +5538,7 @@ const struct {
     {"clock", "labelInk font ink fill border"},
     {"picture", "labelInk font fill border borderWidth radius"},
     {"files", "labelInk font size bold italic ink fill border borderWidth radius"},
+    {"web", "labelInk font size bold italic ink fill border borderWidth radius"},
     {"label", "size bold font italic fill border borderWidth radius"},
     {"frame", "font size bold italic ink fill border borderWidth radius"},
     {"shape", "fill border borderWidth radius"},
@@ -7690,6 +7698,7 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
     if (style == "tree") return 200 - kBodyTop;
     if (style == "files") return 240 - kBodyTop;
     if (style == "picture") return 190 - kBodyTop;
+    if (style == "web") return 260 - kBodyTop;
     if (type == "bool") {
         // Un bouton a 32 px, et 3 px d'ombre dessous ; l'ombre d'un bouton lumineux déborde de sa boîte. Les autres ont la
         // hauteur de leur forme, ou celle de la ligne de leur état quand ses lettres sont plus hautes.
@@ -12716,6 +12725,127 @@ void bodyPicture(const Ctx& g, State& st, const Spec& s, const JsonValue* value,
     if (!g.ghost && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(from, to)) hint(g, st, s.key, shown);
 }
 
+// --- Un cadre web (web/js/webframe.js) --------------------------------------------------------------------------------
+//
+// Cette fenêtre n'a pas de navigateur : elle ne montre pas la page. Elle la nomme, et l'ouvre dans celui du poste — un site, à
+// son adresse ; un fichier, un texte, à celle que leur donne le programme (frame_transport.h), la même que dans une vue web.
+
+// Un texte, une police, des couleurs tels qu'une page les écrit.
+std::string cssColor(ImU32 c)
+{
+    char text[8];
+    std::snprintf(text, sizeof text, "#%02x%02x%02x", static_cast<unsigned>((c >> IM_COL32_R_SHIFT) & 0xFFu), static_cast<unsigned>((c >> IM_COL32_G_SHIFT) & 0xFFu),
+                  static_cast<unsigned>((c >> IM_COL32_B_SHIFT) & 0xFFu));
+    return text;
+}
+fl::frame::Look pageLook(const Ctx& g, const Spec& s)
+{
+    const std::string said = trimmed(textOf(*s.props, "font"));
+    const bool named = familySaid(said) >= 0 && said != "sans" && said != "mono" && said != "serif";
+    fl::frame::Look look;
+    look.scheme = (g.look.onFill == 1 ? false : g.look.onFill == 2 ? true : g.c->dark) ? "dark" : "light";
+    look.ink = cssColor(g.written().ink);
+    look.fill = cssColor(fillOf(g, g.c->surface));
+    look.font = std::string(g.look.italic ? "italic " : "") + (g.look.weight > 0 ? "600 " : "") + jsNumber(sizedOr(g, 13)) + "px " +
+                (said == "mono" ? "Consolas, 'DejaVu Sans Mono', monospace" : said == "serif" ? "Georgia, 'Times New Roman', serif" : (named ? said + ", " : std::string()) + "'Segoe UI', system-ui, sans-serif");
+    return look;
+}
+
+void openPage(State& st, const Spec& s, fl::frame::Kind kind, const std::string& what, const std::string& html, const fl::frame::Look& look)
+{
+    std::string url = what;
+    std::string why;
+    if (kind != fl::frame::Kind::Site) {
+        try {
+            const Desktop& desktop = *st.desktop;
+            Common& all = st.all;
+            if (!all.pages) {
+                std::unique_ptr<fl::frame::Server> pages = desktop.frames->open("127.0.0.2");
+                all.pagesPlace = pages->place([&desktop](const std::string& name, std::string& bytes) {
+                    for (std::size_t k = 0; name != "vue.json" && k < desktop.assetCount; ++k) {
+                        if (name != desktop.assets[k].path) continue;
+                        bytes.assign(reinterpret_cast<const char*>(desktop.assets[k].data), desktop.assets[k].size);
+                        return true;
+                    }
+                    return false;
+                }, ".");
+                all.pages = std::move(pages);
+            }
+            const fl::frame::Page page = kind == fl::frame::Kind::Html ? all.pages->text(all.pagesPlace, s.key, desktop.frames->dressed(html, look)) : all.pages->file(all.pagesPlace, what);
+            url = page.url;
+            why = page.error;
+        } catch (const std::exception& e) {
+            why = std::string("les pages des cadres web n'ont pas pu avoir leur adresse : ") + e.what();
+        }
+    }
+    if (why.empty() && !SDL_OpenURL(url.c_str())) why = std::string("le navigateur ne s'ouvre pas : ") + SDL_GetError();
+    if (why.empty() && !st.statusError) return;
+    st.status = why;
+    st.statusError = !why.empty();
+    st.frames = (std::max)(st.frames, 3);
+}
+
+void bodyWeb(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h)
+{
+    // Ce que dit sa variable ; tant qu'elle ne dit rien, la page de sa fiche.
+    const fl::frame::Tools* const tools = st.desktop ? st.desktop->frames : nullptr;
+    std::string html = value && value->kind == JsonKind::String ? value->text : std::string();
+    std::string what;
+    fl::frame::Kind kind = tools ? tools->kindOf(html, what) : fl::frame::Kind::Nothing;
+    if (tools && kind == fl::frame::Kind::Nothing) {
+        html = textOf(*s.props, "url");
+        kind = tools->kindOf(html, what);
+    }
+    const bool none = kind == fl::frame::Kind::Nothing;
+    std::string name = none ? std::string("aucune page") : kind == fl::frame::Kind::Html ? std::string("HTML") : what;
+    if (kind == fl::frame::Kind::Site) {
+        name = name.substr(name.find("//") + 2);
+        if (name.size() > 1 && name.back() == '/') name.pop_back();
+    }
+    const float bw = edgeWidth(g, 1);
+    box(g, x, y, w, h, g.c->surface, edgeOf(g, typeColor(*g.c, st.vue.types, s.type)), bw, roundOf(g));
+    // Un globe, le nom, le bouton : ce qui ne tient pas s'en va dans cet ordre, le globe d'abord.
+    const Palette& on = g.written();
+    const Face own = lettered(g, g.regular);
+    const Face face = none ? faceOf(own.family, own.weight, true) : own;
+    const Face bold = lettered(g, g.bold);
+    const float css = sizedOr(g, 13);
+    const float line = std::floor(1.4f * css + 0.5f);
+    const float room = (std::max)(1.0f, w - 2 * bw - 16);
+    const float high = (std::max)(1.0f, h - 2 * bw - 8);
+    const float keyH = (std::min)((std::max)(28.0f, line + 8), high);
+    const float left = high - keyH - 8 - line;
+    const float globe = left - 16 < 14 ? 0.0f : (std::min)(36.0f, left - 16);
+    const bool named = left >= 0;
+    float at = y + (h - keyH - (named ? line + 8 : 0.0f) - (globe > 0 ? globe + 8 : 0.0f)) / 2;
+    if (globe > 0) {
+        const float u = globe / 32;
+        const ImVec2 mid = spot(g, x + w / 2, at + globe / 2);
+        const float thin = (std::max)(1.0f, 1.6f * u * g.k);
+        ring(g, x + w / 2, at + globe / 2, 13 * u, 1.6f * u, g.c->slate2);
+        g.dl->AddEllipse(mid, {5.6f * u * g.k, 13 * u * g.k}, col(g.c->slate2), 0, 32, thin);
+        for (const float up : {-4.0f, 4.0f}) g.dl->AddLine({mid.x - 12.4f * u * g.k, mid.y + up * u * g.k}, {mid.x + 12.4f * u * g.k, mid.y + up * u * g.k}, col(g.c->slate2), thin);
+        at += globe + 8;
+    }
+    if (named) {
+        const std::string shown = fitted(g, face, css, name, room);
+        text(g, face, css, line, x + bw + 8, at, none ? g.c->slate : on.ink2, shown, 1, room);
+        if (shown != name && !g.ghost && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect({g.X(x + bw + 8), g.Y(at)}, {g.X(x + bw + 8 + room), g.Y(at + line)})) hint(g, st, s.key + "/nom", name);
+        at += line + 8;
+    }
+    const std::string whole = "Ouvrir dans le navigateur";
+    const std::string says = textWidth(g, bold, css, whole) + 24 <= room ? whole : std::string("Ouvrir");
+    const float keyW = (std::min)(room, textWidth(g, bold, css, says) + 24);
+    const float kx = x + (w - keyW) / 2;
+    const Touch t = hotZone(g, st, s.key, kx, at, keyW, keyH, s.tab, true, !none);
+    box(g, kx, at, keyW, keyH, t.hovered ? mix(on.ink, g.c->surface, 0.10f) : g.c->surface, none ? g.c->slate2 : on.ink, 1);
+    text(g, bold, css, keyH, kx + 8, at, none ? g.c->slate2 : on.ink, fitted(g, bold, css, says, keyW - 16), 1, keyW - 16);
+    if (t.ring) focusRing(g, kx, at, keyW, keyH, 2);
+    if (t.hovered && says != whole) hint(g, st, s.key, whole);
+    st.said[s.key] = name;
+    if (t.clicked || (t.pressed && t.byKey)) openPage(st, s, kind, what, html, pageLook(g, s));
+}
+
 // --- L'élément : son libellé, son corps -------------------------------------------------------------------------------
 
 // Dessine un élément dans la boîte [x, y, w, h] du modèle ; h nul : il prend la hauteur de son contenu. Rend sa hauteur.
@@ -12733,6 +12863,7 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         else if (s.style == "tree") bodyTree(g, st, s, value, sink, bx, by, bw, bh);
         else if (s.style == "files") FilesFrame(g, st, s, value, sink).run(bx, by, bw, bh);
         else if (s.style == "picture") bodyPicture(g, st, s, value, bx, by, bw, bh);
+        else if (s.style == "web") bodyWeb(g, st, s, value, bx, by, bw, bh);
         else if (s.type == "bool") bodyBool(g, st, s, value, sink, bx, by, bw, bh);
         else if (isNumberType(s.type)) bodyNumber(g, st, s, value, sink, bx, by, bw, bh);
         else if (isScalarEnum(types, s.type)) bodyEnum(g, st, s, value, sink, bx, by, bw, bh);
@@ -14753,7 +14884,7 @@ void drawForm(const Ctx& g0, State& st, const Item& it, const Look& look)
     }
     // Le diagramme a fini : ses commandes ne sont plus lues, et s'estompent.
     const bool faded = st.ended && it.v->control;
-    g.inert = faded || it.loose || g.ghost;
+    g.inert = faded || (it.loose && it.style != "web") || g.ghost;   // un cadre web n'a pas besoin de variable : sa fiche dit sa page
     if (faded) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.6f);
     Palette body;
     Palette written;

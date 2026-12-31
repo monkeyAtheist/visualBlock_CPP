@@ -68,7 +68,7 @@ import {
 } from './viewsheet.js';
 import { pathOfVariable } from './files.js';
 import { isDrawn } from './decor.js';
-import { pickPath } from './pathpick.js';
+import { pickPath, pickPage } from './pathpick.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, readingOrder, arrangeGroups, arrangeItems } from './viewgeom.js';
@@ -91,8 +91,15 @@ const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
+  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', web: 'page', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
   files: 'explorateur', line: 'trait', shape: 'forme', popup: 'fenetre',
+};
+// Ce que montre un élément qui n'attend pas de variable, tant qu'il n'en a pas (viewItems, « alone ») : ce que sa fiche en dit, sous
+// son titre ; puis une remarque, et son « ? ».
+const ALONE_SAYS = {
+  clock: ['l\'heure du PC', 'Montre l\'heure du PC', 'Liée à un nombre, une horloge montre l\'instant qu\'il dit, en secondes : ce que rend le bloc « Horodatage ».'],
+  web: ['une page', 'Montre la page de sa fiche',
+    'Lié à un texte que le diagramme écrit, un cadre web montre ce qu\'il dit : l\'adresse d\'un site, le chemin d\'une page, du HTML. Tant que ce texte est vide, il montre la page de sa fiche.'],
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -1123,7 +1130,7 @@ function fitBoard(page, { main = mainRect(page), grow = false } = {}) {
 // L'ordre de tabulation
 // ------------------------------------------------------------------------------------------------------------------
 
-// Ce qui prend le clavier dans la fenêtre : une commande, un bloc de HTML (ses liens, ses champs), une barre ou un
+// Ce qui prend le clavier dans la fenêtre : une commande, un bloc de HTML, un cadre web (leurs liens, leurs champs), une barre ou un
 // bouton d'écran, des onglets qui montrent leur barre, une barre de menus qui en a — son rang est celui de ses
 // titres. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe
 // par les rangs, du plus petit au plus grand, puis par le reste, dans l'ordre du dessin (viewsheet.js, rankBox). Le rang
@@ -1132,7 +1139,7 @@ function fitBoard(page, { main = mainRect(page), grow = false } = {}) {
 // parcourt que ce qu'elle montre, et ce qui est sur tous les écrans a partout le même rang.
 const stripped = (it) => it.decor === 'tabs' && sideOf(it.item) !== 'none' && pagesOf(it.item).length > 0;
 const menued = (it) => it.decor === 'menu' && menusOf(it.item).length > 0;
-const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) || stripped(it) || menued(it) : !!it.control);
+const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) || stripped(it) || menued(it) : !!it.control || it.style === 'web');
 const ranked = (page) => shownItems(page).some((item) => tabRank(item));
 
 // Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres, parmi
@@ -2343,6 +2350,7 @@ function renderCanvas(force) {
     image: () => '',
     html: (node, text) => blockHtml(page, node, text),
     browse: async () => null,   // le petit dossier d'un champ s'y voit, et n'y ouvre rien
+    frames: desktop(page) ? APART : null,
   });
   for (const e of els.values()) {
     const it = e.it;
@@ -3080,6 +3088,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
 // un champ de texte tient leur place. Aucune aujourd'hui ; une forme nouvelle s'y dit par son nom ({ table: 'tableur' })
 // jusqu'à ce que cette fenêtre l'apprenne.
 const DESKTOP_LATER = {};
+const APART = { apart: true };   // un cadre web s'y dessine avec son bouton (webframe.js)
 
 // Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur, et ces formes. La
 // vérification du projet le dit aussi (checkDesktop, src/view.cpp).
@@ -3099,10 +3108,13 @@ function desktopNote(page, list) {
   ].filter(Boolean);
   const later = Object.entries(DESKTOP_LATER).map(([kind, name]) => [list.filter((it) => it.style === kind).length, name]).filter(([n]) => n)
     .map(([n, name]) => (n > 1 ? `${n} ${name}s` : `un ${name}`));
-  return remark('vw-desktop', [lost.length ? `Sans ${lost.join(', ')}` : '', later.length ? `Un champ de texte pour ${later.join(', ')}` : ''].filter(Boolean).join('. ') || 'Elle montre toute la vue',
-    'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
+  const webs = list.filter((it) => it.style === 'web').length;
+  return remark('vw-desktop', [lost.length ? `Sans ${lost.join(', ')}` : '', later.length ? `Un champ de texte pour ${later.join(', ')}` : '',
+    webs ? `Un bouton pour ${webs > 1 ? `${webs} cadres web` : 'un cadre web'}` : ''].filter(Boolean).join('. ') || 'Elle montre toute la vue',
+  'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
     + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG.'
-    + (later.length ? ' Un champ de texte y remplace ce qu\'elle ne dessine pas encore.' : ''), { warn: lost.length + later.length > 0 });
+    + (later.length ? ' Un champ de texte y remplace ce qu\'elle ne dessine pas encore.' : '')
+    + (webs ? ' Un cadre web y nomme sa page, et un bouton l\'ouvre dans le navigateur du poste.' : ''), { warn: lost.length + later.length + webs > 0 });
 }
 
 // L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans. Ce qui est posé dans un
@@ -3529,10 +3541,10 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const global = !it.loose && isGlobal(it.v);
   put(rootEl,
     titleLine(title, 'vueweb', 'la vue web et son éditeur'),
-    h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? 'l\'heure du PC' : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
+    h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? ALONE_SAYS[it.item.kind][0] : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
     it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
       `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'en ont' : 'Le VI principal n\'en a pas'} de ce nom : choisissez-en une autre, ou retirez l'élément.`, { warn: true })
-      : it.alone ? remark('vi-alone', 'Montre l\'heure du PC', 'Liée à un nombre, une horloge montre l\'instant qu\'il dit, en secondes : ce que rend le bloc « Horodatage ».')
+      : it.alone ? remark('vi-alone', ...ALONE_SAYS[it.item.kind].slice(1))
       : it.loose ? remark('vi-loose', 'À lier à une variable',
         `Il est dessiné, et ne fait rien : liez-le à une variable du VI principal${withGlobals ? ', ou à une variable globale du projet' : ''}.`) : null,
     global ? globalRemark('vi-global', it.v, control) : null,
@@ -3554,6 +3566,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         `Le modèle demande cette forme, qui ne convient pas à la variable : l'élément prend la forme « ${nameOf(it.style, control)} ». Gardez-la, ou choisissez-en une autre ci-dessus.`, { warn: true }),
       h('div', { class: 'insp-actions' },
         h('button', { type: 'button', 'data-key': 'vi-keep', onclick: () => set({ kind: it.style }) }, `Garder la forme « ${nameOf(it.style, control)} »`)));
+  }
+  if (desktop(page) && formNow === 'web') {
+    put(rootEl, remark('vi-desktop', 'Un bouton dans la fenêtre de bureau', 'Elle n\'a pas de navigateur : elle nomme la page, et ce bouton l\'ouvre dans celui du poste.', { warn: true }));
   }
   if (desktop(page) && DESKTOP_LATER[formNow]) {
     put(rootEl, remark('vi-desktop', 'Un champ de texte dans la fenêtre de bureau', `Elle ne dessine pas encore un ${DESKTOP_LATER[formNow]}.`, { warn: true }));
@@ -3594,6 +3609,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   if ((type || it.style === 'tree') && !plot) {
     put(rootEl, extraFields(it, {
       set, prefix: 'vi', again: showChosen, fields, value: it.v.default, sheet: 'Le canevas', path: pathOfVariable(it.v), folder: (value) => pickPath(page.project, { kind: 'folder' }, value),
+      page: (value) => pickPage(page.project, value, page.dir),
       lists: it.style === 'tree' ? moreChoices(it, vars, fields).map((v) => [v.id, v.name]) : [], from: it.style === 'tree' ? moreOf(it, vars, fields)[0]?.id ?? '' : '',
     }));
   }

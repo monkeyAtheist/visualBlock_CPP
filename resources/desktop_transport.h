@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,7 @@ struct Desktop {
     std::size_t assetCount = 0;
     Decoder decode = nullptr;
     const fl::disk::Tools* disk = nullptr;   // de quoi lire le disque (disk_transport.h), quand un élément fait choisir un fichier
+    const fl::frame::Tools* frames = nullptr;   // de quoi donner la page d'un cadre web au navigateur (frame_transport.h), quand la vue en a un
 };
 
 // Ouvre la fenêtre sur le fil qui appelle (le premier : SDL le demande), lance « diagram » dans un autre fil, et rend la

@@ -5609,6 +5609,7 @@ struct FaceMain {
     bool desktop = false;                // cette vue demande une fenêtre de bureau : le programme la dessine lui-même
     bool images = false;                 // et elle a des images, ou une icône : le programme emporte de quoi les décoder
     bool disk = false;                   // un élément de cette fenêtre fait choisir un fichier : de quoi lire le disque (disk_transport.h)
+    bool frames = false;                 // un cadre web y montre une page : de quoi la donner (frame_transport.h)
     // Les fenêtres de l'IHM en plus de celle du programme (format 56), une ligne de flrt::panel_popups (fl_panel.h) chacune.
     std::vector<std::string> popups;
     bool apart = false;                  // l'une d'elles ne dépend d'aucune : c'est une vraie fenêtre de plus
@@ -5714,6 +5715,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "#include \"fl_desktop.h\"\n";
     }
     if (window && face->disk) s += "#include \"disk_transport.h\"\n";
+    if (window && face->frames) s += "#include \"frame_transport.h\"\n";
     s += "\n";
     if (window && project.options.window.value_or(true)) {   // le projet peut garder sa console (options.h)
         s += "#if defined(_MSC_VER)\n";
@@ -5873,7 +5875,8 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "\n    // La fenêtre de bureau du programme : ce fil, le premier, la crée et la dessine d'après sa vue, compilée dans le\n";
         s += "    // programme (vue.json) ; le diagramme s'exécute dans un fil à lui. Une erreur que rien n'y a attrapée est montrée\n";
         s += "    // dans la fenêtre, qui reste ouverte tant qu'on ne l'a pas fermée.\n";
-        s += "    return flrt::panel_desktop(" + cppStringLiteral(face->app) + ", &flrt::ihm_page, " + (face->images ? "&flrt::desktop_decode" : "nullptr") + ", " + (face->disk ? "&fl::disk::tools()" : "nullptr") + ", [&]() {\n";
+        s += "    return flrt::panel_desktop(" + cppStringLiteral(face->app) + ", &flrt::ihm_page, " + (face->images ? "&flrt::desktop_decode" : "nullptr") + ", " + (face->disk ? "&fl::disk::tools()" : "nullptr") +
+             ", " + (face->frames ? "&fl::frame::tools()" : "nullptr") + ", [&]() {\n";
         s += "        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
         if (const std::string written = shows("        "); !written.empty()) s += "\n" + written;
         s += "    });\n}\n";
@@ -5898,6 +5901,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "    " + ihm + ".assets = " + assets + ".data();\n";
         s += "    " + ihm + ".assetCount = " + assets + ".size();\n";
         if (face->disk) s += "    " + ihm + ".disk = &fl::disk::tools();   // un élément y fait choisir un fichier : la page lit le disque par le programme\n";
+        if (face->frames) s += "    " + ihm + ".frames = &fl::frame::tools();   // un cadre web y montre une page : le programme la donne, d'une adresse à elle\n";
         s += "    if (!flrt::panel_window(" + ihm + ")) return 3;   // la fenêtre ne s'est pas ouverte : c'est dit, et le programme finit\n";
         s += "    try {\n        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
         s += "    } catch (...) {\n";
@@ -5962,6 +5966,7 @@ static const char* const kIhmPage[][3] = {
     {"js/files.js", "web/js/files.js", "text/javascript; charset=utf-8"},
     {"js/decor.js", "web/js/decor.js", "text/javascript; charset=utf-8"},
     {"js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
+    {"js/webframe.js", "web/js/webframe.js", "text/javascript; charset=utf-8"},
     {"js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
 
@@ -6652,6 +6657,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         faceMain.panelJson = ihmPanel(project, analysis, root, shown.bound);
     }
     faceMain.disk = faceMain.window && ihmPicksFiles(project, analysis, root, props.shown, view);
+    faceMain.frames = faceMain.window && ihmShowsPages(project, props.shown, view);
     if (faced) faceMain.popups = popupLines(project, root, view, faceMain.apart);
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
     if (library && out.ssh) {
@@ -6865,12 +6871,12 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
             if (!bring({"image_transport.h", "image_codecs.cpp"})) return false;
             out.sources.push_back("image_codecs.cpp");
         }
-        if (!bring({"disk_transport.h"})) return false;   // ce qu'elle demande au disque ; de quoi le lire : plus bas
+        if (!bring({"disk_transport.h", "frame_transport.h"})) return false;   // ce qu'elle demande au disque, d'une page ; de quoi les donner : plus bas
         out.panel = false;   // aucun serveur
     } else if (out.panel || dialogs) {
         // panel_events.h : ce que l'utilisateur fait dans la fenêtre laisse un événement (format 46 des VI), que le
         // transport annonce, qu'une structure l'attende ou non.
-        if (!bring({"panel_transport.h", "panel_events.h", "panel_transport.cpp", "disk_transport.h", "ihm_transport.h", "ihm_transport.cpp"})) return false;
+        if (!bring({"panel_transport.h", "panel_events.h", "panel_transport.cpp", "disk_transport.h", "frame_transport.h", "ihm_transport.h", "ihm_transport.cpp"})) return false;
         out.sources.push_back("panel_transport.cpp");
         out.sources.push_back("ihm_transport.cpp");
         out.panel = true;   // son fil : -pthread
@@ -6880,6 +6886,13 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     if (faceMain.disk) {
         if (!bring({"disk_transport.cpp"})) return false;
         out.sources.push_back("disk_transport.cpp");
+    }
+    // Les pages des cadres web, de même : une adresse à elles, qui écoute par les liaisons — d'une fenêtre de bureau aussi, dont
+    // le navigateur les ouvre.
+    if (faceMain.frames) {
+        if (!bring({"frame_transport.cpp"})) return false;
+        out.sources.push_back("frame_transport.cpp");
+        out.links = true;
     }
     // Les événements de l'IHM (format 46 des VI) : un fichier qui inclut fl_events.h — une structure d'événements — amène la
     // file d'événements (panel_events.h, tout en en-tête) et ce qu'elle sait d'une commande (panel_transport.h). Un

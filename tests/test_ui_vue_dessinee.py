@@ -486,7 +486,7 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["slider", "control", "Glissière horizontale"], ["slider-v", "control", "Glissière verticale"], ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"],
            ["text-file", "control", "Champ de fichier"], ["files", "control", "Explorateur de fichiers"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
            ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"], ["seven", "indicator", "Afficheur 7 segments"],
-           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"],
+           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"], ["web", "indicator", "Cadre web"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
            ["menu", "", "Barre de menus"], ["line", "", "Trait horizontal"], ["line-v", "", "Trait vertical"], ["line-end", "", "Flèche"], ["shape", "", "Rectangle"],
@@ -690,7 +690,7 @@ def test_poser_et_lier_des_elements(atelier):
     expect(page.locator(".ask-bubble")).to_have_count(0)
     assert choisis(page) == ["voyant1"]
     assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Afficheur 7 segments", "Barre", "Cadran", "Réservoir", "Thermomètre", "Horloge",
-                                         "Afficheur de texte", "Afficheur d'image", "Arbre", "Liste", "Tableur", "Graphe déroulant", "Graphe", "Graphe XY"]
+                                         "Afficheur de texte", "Afficheur d'image", "Cadre web", "Arbre", "Liste", "Tableur", "Graphe déroulant", "Graphe", "Graphe XY"]
     # Lié par sa fiche à un nombre : un voyant n'y convient pas, il devient un afficheur.
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")

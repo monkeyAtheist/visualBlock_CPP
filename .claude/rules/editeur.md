@@ -149,6 +149,12 @@ paths:
   commande rien à l'éditeur** — ni enregistrer, ni exécuter, ni ouvrir : elle peut venir du projet d'un autre. Un message
   qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
   journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
+- **Un cadre web** (`webframe.js`) montre une page que donne un serveur à part (`resources/frame_transport.cpp`), sous
+  une clé, à une autre adresse de la boucle locale que l'IHM : 127.0.0.2 pour un programme, 127.0.0.18 pour l'outil.
+  C'est la raison de l'aperçu : un autre site, donc un autre processus, et rien à lire de l'IHM. Dans l'attribut
+  `sandbox`, `allow-same-origin` n'est donné ni à un texte ni à l'adresse du programme ; `allow-top-navigation`, à
+  personne. La page neuve se charge derrière l'ancienne (`.coming`) : un essai vise `.fe-web-page:not(.coming)`. Les
+  essais : `tests/test_ui_cadre_web.py`, `tests/test_frame_transport.py`.
 - **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
   habille (`data-filaire`). La boîte d'un décor y porte son état et son apparence, écrits comme `applyLook` les pose.
   Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :

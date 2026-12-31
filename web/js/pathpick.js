@@ -13,6 +13,7 @@ import { browse, browseStart } from './workspace.js';
 import { joinPath, relativeTo, isAbsolute } from './filebrowser.js';
 import { wishText } from './paths.js';
 import { kindsOf, WISH_TITLES, WISH_TIPS } from './files.js';
+import { pageOf } from './webframe.js';
 
 const STORE = 'filaire.paths';
 
@@ -66,13 +67,29 @@ export function projectDisk(project) {
   };
 }
 
+// De même les pages que montre un cadre web (webframe.js) : l'outil les donne, d'une adresse à elles.
+export const projectFrames = (project) => ({ open: (wish) => api.frame(project, wish) });
+
+// Fait choisir la page d'un cadre web : un fichier, qui remplace ce que dit « value » — une page, une adresse, du HTML. view : le
+// dossier de la vue où il est posé, dans celui du projet (« ihm/principale ») ; un fichier de ce dossier s'écrit depuis lui. Un
+// chemin relatif s'écrit avec « / » : le même projet s'ouvre sous Windows et ailleurs.
+export async function pickPage(project, value = '', view = '') {
+  const sep = diskSep();
+  const dir = projectFolder(project);
+  const home = view && dir ? { name: 'Vue', path: view.split('/').reduce((at, name) => joinPath(at, name, sep), dir) } : null;
+  const said = pageOf(value);
+  const path = await pickPath(project, { kind: 'open', files: ['Pages|*.html;*.htm;*.svg;*.pdf'] }, said.kind === 'file' ? said.what : '', home);
+  return path === null || isAbsolute(path, sep) ? path : path.split(sep).join('/');
+}
+
 // Fait choisir le chemin qu'attend « found » ({ kind, files, where }, voir paths.js), pour une valeur du projet
-// « project » qui vaut « value ». Rend le texte à écrire dans la valeur, ou null si la boîte est refermée.
-export async function pickPath(project, found, value = '') {
+// « project » qui vaut « value ». Rend le texte à écrire dans la valeur, ou null si la boîte est refermée. home : { name, path },
+// un dossier d'où ce qu'il contient s'écrit toujours — celui d'une vue, que le programme emporte.
+export async function pickPath(project, found, value = '', home = null) {
   const kind = TITLES[found?.kind] ? found.kind : 'any';
   const sep = diskSep();
   const dir = projectFolder(project);
-  const from = await browseStart(value, dir, sep);
+  const from = await browseStart(value, home?.path || dir, sep);
   // Un nom n'est proposé que là où un fichier qui n'existe pas se choisit.
   const name = kind === 'save' || kind === 'any' ? from.name : undefined;
 
@@ -88,8 +105,9 @@ export async function pickPath(project, found, value = '') {
     class: 'fb-check fb-relative',
     title: 'Lancé depuis Filaire, le programme s\'exécute dans le dossier du projet : un chemin relatif s\'y lit. Lancé d\'ailleurs, il part du dossier courant.',
   }, box, h('span', {}, 'Écrire le chemin depuis le dossier du projet')) : null;
+  const atHome = (path) => (home ? relativeTo(path, home.path, sep) : null);
   const written = (choice) => {
-    const rel = dir && box.checked ? relativeTo(choice.path, dir, sep) : null;
+    const rel = atHome(choice.path) ?? (dir && box.checked ? relativeTo(choice.path, dir, sep) : null);
     return rel === null ? choice.path : rel;
   };
 
@@ -101,9 +119,10 @@ export async function pickPath(project, found, value = '') {
     start: from.start,
     name,
     purpose: 'path',
-    fallback: dir,
-    places: dir ? [{ id: 'project', name: 'Projet', path: dir }] : [],
+    fallback: home?.path || dir,
+    places: [home && { id: 'view', ...home }, dir && { id: 'project', name: 'Projet', path: dir }].filter(Boolean),
     note: (choice) => {
+      if (atHome(choice.path || choice.dir) !== null) return choice.path ? `Sera écrit : ${written(choice)}. Le programme l'emporte.` : '';
       if (!dir || !box.checked) return '';
       // Tant que rien n'est choisi, c'est le dossier montré qui dit si le chemin partira du projet.
       if (relativeTo(choice.path || choice.dir, dir, sep) === null) return 'Hors du dossier du projet : le chemin complet sera écrit.';

@@ -631,7 +631,7 @@ def test_regler_un_arbre_sur_la_feuille(app):  # noqa: F811
     srv, page = app
     erreurs = ouvre_la_face(srv, page, [*SUR_LA_FEUILLE[:2], {"var": "luchoix", "x": 540, "y": 20}])
     prend(page, "v:luchoix")
-    assert [v for v, _ in options(page, "style")] == ["text", "tree"]
+    assert [v for v, _ in options(page, "style")] == ["text", "tree", "web"]
     regle_la_face(page, "style", "tree")
     assert sur_la_face(page, "luchoix") == ["▾ Branche 1 ■", "  · Branche 2"] and champ(page, "node-dimmed").count() == 0
     assert [t for _, t in options(page, "nodes-from")] == ["Dessinées ici", "mots", "mots lu", "chemins", "chemins lu"]      # ceux que la feuille montre

@@ -557,7 +557,7 @@ def test_toutes_les_formes_posees_se_compilent(app):
     simple(srv, page, nom="Tout")
     formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
     noms = formes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role])")
-    assert len(noms) == 33
+    assert len(noms) == 34
     for n, (forme, role) in enumerate(noms, 1):
         pal(page, forme, role).click()
         expect(page.locator(".face-item")).to_have_count(3 + n)
@@ -574,7 +574,7 @@ def test_toutes_les_formes_posees_se_compilent(app):
     assert code == 0, sortie
     vi = saved_vi(srv, "Tout", "Main")
     assert len(vi["variables"]) == 5 + 32 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
-    assert [i["kind"] for i in vi["panel"]["items"] if "kind" in i] == ["clock", *["line"] * 3, *["shape"] * 6, "frame"]
+    assert [i["kind"] for i in vi["panel"]["items"] if "kind" in i] == ["clock", "web", *["line"] * 3, *["shape"] * 6, "frame"]
     page.locator("#face-use").click()
     execute(page)
 

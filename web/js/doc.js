@@ -87,9 +87,10 @@ function normalizeVariable(v) {
 // Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
 // du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame » ; « panel », « tabs », format
 // 48 ; « menu », format 49 ; « line », « shape », et « clock », l'heure du PC, format 55 ; « popup », une autre fenêtre,
-// format 56 ; « name », l'ID que l'utilisateur voit et règle). Sa place, sa taille et ses réglages s'écrivent tels quels ;
-// ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le cœur (model.cpp).
-const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs', 'menu', 'line', 'shape', 'clock', 'popup'];
+// format 56 ; « web », la page que dit sa fiche, format 57 ; « name », l'ID que l'utilisateur voit et règle). Sa place, sa
+// taille et ses réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme
+// dans le cœur (model.cpp).
+const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs', 'menu', 'line', 'shape', 'clock', 'web', 'popup'];
 const PAGES_MAX = 100;                                  // des onglets en ont cent au plus
 const BAR_SIDES = ['bottom', 'left', 'right', 'none'];  // la barre d'onglets ; en haut, d'office, ne s'écrit pas
 
@@ -242,7 +243,7 @@ export function writtenAt(nodes, constants, ids) {
 
 // Par quoi commence l'ID d'office d'un décor de face-avant, par sa sorte : « Texte1 », « Cadre2 ». Les mêmes que le cœur, qui
 // en donne un aux décors d'un fichier d'avant (decorStem, src/model.cpp).
-export const DECOR_STEMS = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Menu', line: 'Trait', shape: 'Forme', clock: 'Horloge', popup: 'Fenetre' };
+export const DECOR_STEMS = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Menu', line: 'Trait', shape: 'Forme', clock: 'Horloge', web: 'Page', popup: 'Fenetre' };
 
 // Ce qui nomme un élément de l'IHM, un écran, un onglet, une entrée de menu : la règle du cœur (isItemName, src/view.cpp).
 export const isItemName = (name) => /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(name) && !/^filaire/i.test(name);

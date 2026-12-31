@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Pompe de circulation</title>
+<link rel="stylesheet" href="notice.css">
+<script src="notice.js" defer></script>
+</head>
+<body>
+
+<header>
+  <h1>Pompe de circulation</h1>
+  <nav aria-label="Chapitres">
+    <a href="#demarrage">Démarrage</a>
+    <a href="#courbe">Courbe</a>
+    <a href="#pression-faible">Pression faible</a>
+  </nav>
+</header>
+
+<main>
+  <section id="demarrage">
+    <h2>Démarrage</h2>
+    <ol>
+      <li>Ouvrez la vanne d'aspiration, puis celle de refoulement.</li>
+      <li>Purgez l'air par la vis du corps, jusqu'à ce que l'eau coule sans bulle.</li>
+      <li>Montez le débit par paliers de 10 l/min, et relevez la pression à chacun.</li>
+    </ol>
+  </section>
+
+  <section id="courbe">
+    <h2>Courbe de la pompe</h2>
+    <svg id="trace" viewBox="0 0 360 190" role="img" aria-label="La pression selon le débit : 6,2 bar à l'arrêt, 2,2 bar à 60 litres par minute"></svg>
+    <p id="lecture">Promenez la souris sur la courbe.</p>
+  </section>
+
+  <section id="pression-faible">
+    <h2>Pression faible</h2>
+    <p>Sous <strong>4 bar</strong>, la pompe débite plus qu'elle ne peut pousser.</p>
+    <ul>
+      <li>Baissez le débit sous 44 l/min.</li>
+      <li>Si la pression ne remonte pas, nettoyez le filtre d'aspiration.</li>
+    </ul>
+  </section>
+</main>
+
+</body>
+</html>

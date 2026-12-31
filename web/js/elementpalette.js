@@ -33,7 +33,7 @@ export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', '
   ['tree', 'control'], ['table', 'control']];
 export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['seven', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
   ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'], ['clock', 'indicator', { hideLabel: true }],
-  ['text', 'indicator'], ['picture', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
+  ['text', 'indicator'], ['picture', 'indicator'], ['web', 'indicator', { hideLabel: true }], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Les traits, les formes, les plaques : [sorte, nom, les réglages qu'ils ont en arrivant]. Un clic les donne tout faits ; la
 // fiche change chacun en un autre.
 export const DRAWINGS = [['line', 'Trait horizontal', {}], ['line', 'Trait vertical', { way: 'v' }], ['line', 'Flèche', { ends: 'end' }],

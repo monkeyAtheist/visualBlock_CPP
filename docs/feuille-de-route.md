@@ -255,7 +255,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.8 | Des indicateurs : l'afficheur 7 segments, l'horloge, l'afficheur d'image | **fait le 30 décembre (format 11 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | **fait le 30 décembre (format 13 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.10 | Des décorations de plusieurs styles : des traits, des flèches, des formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief | **fait le 31 décembre (formats 14 de `vue.ihm.json` et 55 des VI), sans numéro de version encore** |
-| 5.11 | Un cadre web : une page entière, avec son CSS et son JavaScript, dans un encadré — un fichier du projet, une adresse, ou du HTML qu'écrit le diagramme (demandé le 31 décembre, 0 h 14) ; dans la fenêtre de bureau, un bouton qui l'ouvre dans le navigateur | à faire |
+| 5.11 | Un cadre web : une page entière, avec son CSS et son JavaScript, dans un encadré — un fichier du projet, une adresse, ou du HTML qu'écrit le diagramme (demandé le 31 décembre, 0 h 14) ; dans la fenêtre de bureau, un bouton qui l'ouvre dans le navigateur | **fait le 31 décembre (`DemoCadreWeb`, formats 15 de `vue.ihm.json` et 57 des VI), sans numéro de version encore** |
 | 5.12 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que
@@ -269,8 +269,8 @@ pour y servir. Menés à part de ce lot : le VI de rappel, la boucle d'événeme
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
   menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
-  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), et de quoi choisir un fichier (lot
-  5.9). Restent le son ; l'ordre de
+  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), de quoi choisir un fichier (lot
+  5.9), des décorations (lot 5.10), une page web dans un cadre (lot 5.11). Restent le son ; l'ordre de
   tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
   eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
   énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une

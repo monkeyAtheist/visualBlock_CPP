@@ -66,6 +66,7 @@ attendent la réponse. Elles sont faites cette nuit-là.
 | La suite des éléments d'une IHM, deuxième lot : une horloge, à aiguilles, en chiffres ou en 7 segments, qui montre l'heure du PC ou un instant du programme ; un afficheur 7 segments ; un afficheur d'image, qui montre l'image qu'écrit le diagramme. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Le format 11 des vues | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, troisième lot : un petit dossier au bout d'un champ de texte, qui ouvre la boîte de Windows où choisir un fichier ou un dossier ; un explorateur de fichiers à poser ; dans une vue web, sur une face-avant et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, quatrième lot : des décorations — des traits, des flèches, des rectangles, des ellipses et d'autres formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief — ; une horloge sans variable sur une face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Les formats 14 des vues et 55 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
+| La suite des éléments d'une IHM, cinquième lot : un cadre web — une page HTML entière, avec ses styles et ses scripts, dans un encadré : un fichier de la vue ou du disque, un site, ou du HTML qu'écrit le diagramme —, dans une vue web et sur la face-avant d'un VI, avec ou sans variable ; dans la fenêtre de bureau, un bouton qui ouvre la page dans le navigateur (`DemoCadreWeb`). Les formats 15 des vues et 57 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 | Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
@@ -699,7 +700,7 @@ design d'un élément neuf, d'après l'image jointe » :
 
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles
 dans ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour les familles de design, le dernier de ces
-lots ; les autres sont dessinés comme avant (décisions 391 à 399, 450 à 483).
+lots ; les autres sont dessinés comme avant (décisions 391 à 399, 450 à 495).
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -905,6 +906,9 @@ Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne dis
 - La suite des éléments d'une IHM, quatrième lot (31 décembre, la même demande) : « des décorations que l'on puisse
   poser (avec differents styles) pour travailler notre design », dans une vue web, sur la face-avant d'un VI et dans la
   fenêtre de bureau.
+- La suite des éléments d'une IHM, cinquième lot (31 décembre, son message de 0 h 14) : « un cadre "webviewer" si cela
+  est possible », dans une vue web et sur la face-avant d'un VI ; dans la fenêtre de bureau, un bouton qui ouvre la page
+  dans le navigateur. Y mettre Edge lui a été proposé, avec ce que cela coûte ; il n'en a rien dit.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -917,9 +921,9 @@ Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne dis
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04, et de son message du 31, 0 h 14 : le cadre web (cinquième lot) ; les familles
-  de design, un élément neuf naissant en « Moderne » (sixième). Et, à la fin, le designer d'éléments à lui, qu'il range
-  lui-même là « sauf si tu estimes que l'on doit le faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04 : les familles de design, un élément neuf naissant en « Moderne » (sixième lot).
+  Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu estimes que l'on doit le faire en
+  priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2804,6 +2808,41 @@ lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de 
 483. **Ce qui n'y est pas**, et qu'il peut demander : tourner une forme d'un angle quelconque ; une ligne brisée, un
      arc ; un texte dans une forme ; des dessins tout faits d'un métier — une pompe, une vanne, une cuve — ; régler la
      place et le flou d'une ombre.
+
+La suite des éléments d'une IHM, cinquième lot, le 31 décembre : le cadre web. Ses mots, dans la nuit : « un cadre
+"webviewer" si cela est possible, l'idée est d'afficher un contenue HTML/CSS/JS si possible dans un encadré (à voir si
+cela est faisable) ». Ce qui lui a été répondu est cité plus haut ; le reste est choisi sans lui. Cela vaut dans une vue
+web et sur la face-avant d'un VI ; une fenêtre de bureau en a ce que dit la décision 493.
+
+484. **Une page à part, et non un morceau de la vue.** Elle a ses styles, ses scripts, sa barre de défilement, et rien
+     de ce qu'elle fait ne touche au reste ; un script qui n'y finit pas ne fige pas la fenêtre. Le bloc de HTML, qui
+     existait, reste ce qu'il est : un morceau mêlé à la vue, dont il prend le style.
+485. **Un seul texte dit ce qu'il montre** : une adresse, un fichier ou du HTML, reconnu à son début. Pas de réglage de
+     plus pour dire lequel : le diagramme passe de l'un à l'autre en écrivant la même variable.
+486. **« Page », dans la fiche, se montre tant que la variable est vide** : de quoi accueillir, ou expliquer, avant le
+     premier résultat.
+487. **Un simple morceau de HTML prend les lettres, les couleurs et le fond de l'élément**, thème compris : trois
+     balises écrites par un diagramme se lisent comme le reste de la fenêtre. Une page entière garde les siens.
+488. **La page ne peut rien sur l'IHM** : elle n'en lit ni les valeurs ni les réglages, et ne l'emmène pas ailleurs. Le
+     programme la donne à une seconde adresse de la machine, sous une clé tirée au sort ; elle n'y trouve que son
+     dossier et ce qu'il contient.
+489. **Un fichier est suivi** : récrit, il se recharge en deux secondes ; absent, le cadre le nomme, et le montre dès
+     qu'il arrive. La page neuve se dessine derrière l'ancienne, qui ne s'en va qu'ensuite : rien ne clignote.
+490. **Ce qu'on fait dans la page est à elle** : le diagramme n'en reçoit que « Au focus reçu » et « Au focus perdu ».
+     Elle a un rang de Tab : le clavier y entre à son tour, passe par ses champs et ses liens, et en sort.
+491. **Sur une face-avant, avec ou sans variable** : la forme d'un indicateur de texte, ou seul, comme un décor, avec un
+     ID — « Page1 » — et la propriété « Page », que le diagramme écrit.
+492. **Dans l'éditeur, le nom de la page ; la page, quand on s'en sert.** Le designer et « Modifier » n'en montrent
+     qu'une carte, qui se choisit et se déplace ; « Utiliser », « Aperçu » et le programme montrent la page. L'aperçu se
+     borne à celles de la vue et du projet, et le dit des autres.
+493. **Dans une fenêtre de bureau, une carte et un bouton**, « Ouvrir dans le navigateur » : cette fenêtre ne sait pas
+     lire du HTML. Y mettre Edge, par son composant WebView2, ferait dépendre le programme d'un webviewer, ce qu'il a
+     écarté le 27 décembre ; cela lui a été dit, et ne se fera que s'il le demande.
+494. **Le format 15 des vues, le 57 des VI**, celui-ci pour un cadre web posé sans variable sur une face-avant, et pour
+     lui seul : comme forme d'une variable, il n'y monte rien.
+495. **Ce qui n'y est pas**, et qu'il peut demander : une page qui parle au diagramme ; une barre d'adresse, « Précédent
+     » ; la page elle-même dans une fenêtre de bureau. Un site qui refuse d'être montré dans une autre page n'y laisse
+     que le signe d'erreur du navigateur : aucun réglage n'y peut rien.
 
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.

@@ -2993,7 +2993,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .fe-unit { font-weight: 400; color: var(--slate); }
 .fe-body { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; min-height: 0; }
 .fe-tall > .fe-body { align-items: stretch; }
-.fe-tall:where(.fs-list, .fs-table, .fs-tree, .fs-text, .fs-files) > .fe-label { flex: none; }   /* un long tableau, un long texte dans une petite boîte ne prend pas la place de son libellé : il défile */
+.fe-tall:where(.fs-list, .fs-table, .fs-tree, .fs-text, .fs-files, .fs-web) > .fe-label { flex: none; }   /* un long tableau, un long texte dans une petite boîte ne prend pas la place de son libellé : il défile */
 .fe-box {
   box-sizing: border-box;
   width: 100%;
@@ -3118,6 +3118,30 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fit-real > .fe-picture-image { object-fit: none; }
 .sharp > .fe-picture-image { image-rendering: pixelated; }
 .fe-picture-none { flex: 0 1 auto; max-width: 60%; max-height: 60%; fill: none; stroke: var(--slate-2); stroke-width: 1.6; stroke-linejoin: round; }
+/* Un cadre web : une page entière, qui y prend toute la place (webframe.js). La suivante se dessine dessous, sans se voir, et la
+   remplace une fois là. Une page qui ne dit pas son fond a celui d'une page : blanc, ou sombre si elle se dit sombre. Là où
+   l'élément se dispose, une carte la nomme. */
+.fe-web {
+  position: relative; display: flex; flex: 1 1 auto; box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden;
+  border: 1px solid var(--tc); background: var(--surface); font-size: 13px;
+}
+.fe-web-page { flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 0; outline: none; background: Canvas; }
+.fe-web-page.coming { position: absolute; inset: 0; visibility: hidden; }
+.fe-web.held { outline: 2px solid var(--hi); outline-offset: 2px; }
+.fe-web-card { display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; max-width: 100%; max-height: 100%; margin: auto; padding: 8px; overflow: hidden; }
+.fe-web-globe { flex: 0 1 36px; width: 36px; min-height: 0; fill: none; stroke: var(--slate-2); stroke-width: 1.6; }
+.fe-web-name { flex: none; max-width: 100%; overflow: hidden; color: var(--ink-2); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.fe-web-name.none { color: var(--slate); font-style: italic; }
+/* Le bouton est celui d'une fenêtre de bureau. Ce qui ne tient pas dans la carte s'en va comme il s'y en va : le globe, le nom ;
+   le bouton se dit d'un mot (desktop_transport.cpp, bodyWeb). */
+.fe-web:has(> .fe-web-card) { container-type: size; }
+.fe-web-out { box-sizing: border-box; flex: none; max-width: 100%; height: max(28px, calc(1.4em + 8px)); padding: 0 11px; overflow: hidden; border: 1px solid var(--ink); font-weight: 600; line-height: max(26px, calc(1.4em + 6px)); white-space: pre; }
+.fe-web-out.off { border-color: var(--slate-2); color: var(--slate-2); }
+@container (max-width: calc(12.55em + 40px)) { .fe-web-out > span { display: none; } }
+@container (max-height: calc(1.4em + 37px)) { .fe-web-globe { display: none; } }
+@container (max-height: calc(1.4em + 73px)) { .fe-web-globe:has(~ .fe-web-out) { display: none; } }
+@container (max-height: calc(1.4em + 43px)) { .fe-web-name:has(+ .fe-web-out) { display: none; } }
+.fe-web-note { position: absolute; inset: 0; display: grid; place-content: safe center; padding: 12px; background: var(--surface); color: var(--slate); text-align: center; overflow-wrap: anywhere; }
 /* Un cadran et un bouton rotatif : un dessin (SVG) qui prend la taille de l'élément. L'arc d'un cadran a la couleur de
    l'élément, et celles de ses zones ; celui d'un bouton rotatif est gris, et se colore jusqu'à la valeur. */
 .fe-gauge, .fe-rotary { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: visible; }
@@ -3526,7 +3550,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 
 /* Les lettres du corps : leur taille, leur graisse, leur pente. Une case, un bouton grandissent avec elles ; le titre
    d'un cadre reste à cheval sur son bord. Les chiffres d'un cadran et d'un grand afficheur sont gras d'office. */
-.fl-size > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix), .fl-size > .fe > .fe-body > .fe-big,
+.fl-size > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-web), .fl-size > .fe > .fe-body > .fe-big,
 .fl-size > .fd-text, .fl-size > .fd-frame > .fd-title, .fl-size > .fd-goto, .fl-size > .fd-nav > .fd-nav-tab { font-size: var(--fl-size); }
 .fl-size > .fe > .fe-body .fe-box:not(.fe-area), .fl-edge-w > .fe > .fe-body .fe-box:not(.fe-area) { height: auto; min-height: 28px; line-height: 1.3; }
 .fl-size > .fe > .fe-body .fe-key, .fl-edge-w > .fe > .fe-body .fe-key { height: auto; min-height: 32px; padding-top: 0.2em; padding-bottom: 0.2em; }
@@ -3538,11 +3562,11 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-bold > .fd-panel > .fd-panel-title, .fl-bold > .fd-tabs > .fd-tabs-strip > .fd-tab { font-weight: 600; }
 .fl-regular > .fd-panel > .fd-panel-title, .fl-regular > .fd-tabs > .fd-tabs-strip > .fd-tab { font-weight: 400; }
 .fl-italic > .fd-panel > .fd-panel-title, .fl-italic > .fd-tabs > .fd-tabs-strip > .fd-tab { font-style: italic; }
-.fl-bold > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix), .fl-bold > .fe > .fe-body .fe-rotary .fe-dial-value,
+.fl-bold > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-web), .fl-bold > .fe > .fe-body .fe-rotary .fe-dial-value,
 .fl-bold > .fd-text, .fl-bold > .fd-frame > .fd-title, .fl-bold > .fd-goto, .fl-bold > .fd-nav > .fd-nav-tab { font-weight: 600; }
-.fl-regular > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value),
+.fl-regular > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value, .fe-web),
 .fl-regular > .fd-text, .fl-regular > .fd-frame > .fd-title, .fl-regular > .fd-goto, .fl-regular > .fd-nav > .fd-nav-tab { font-weight: 400; }
-.fl-italic > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value),
+.fl-italic > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-dial-value, .fe-big-value, .fe-web),
 .fl-italic > .fd-text, .fl-italic > .fd-frame > .fd-title, .fl-italic > .fd-goto, .fl-italic > .fd-nav > .fd-nav-tab { font-style: italic; }
 
 /* La couleur des lettres : l'encre du corps — ses lettres, les graduations d'une échelle, ce qu'un graphe écrit. Un
@@ -3576,15 +3600,15 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    deux thèmes (lookOf) : sombre sur un fond clair, claire sur un fond sombre, et sur une couleur nommée celle qui
    s'écrit sur les couleurs. Ce qui est écrit à côté — l'état d'un interrupteur, la valeur d'une barre — garde l'encre
    de la fenêtre. Un graphe y prend aussi sa grille, et les couleurs de courbes qui vont à ce fond. */
-.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-light > .fe.fs-group > .fe-body,
+.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-light > .fe.fs-group > .fe-body,
 .fl-on-light > .fd-text, .fl-on-light > .fd-goto:not(:disabled), .fl-on-light > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); color: var(--ink-on-light);
 }
-.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-dark > .fe.fs-group > .fe-body,
+.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-dark > .fe.fs-group > .fe-body,
 .fl-on-dark > .fd-text, .fl-on-dark > .fd-goto:not(:disabled), .fl-on-dark > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); color: var(--ink-on-dark);
 }
-.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture), .fl-on-tint > .fe.fs-group > .fe-body,
+.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-tint > .fe.fs-group > .fe-body,
 .fl-on-tint > .fd-text, .fl-on-tint > .fd-goto:not(:disabled), .fl-on-tint > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--on-color); --ink-2: var(--on-color); --slate: var(--on-color); color: var(--on-color);
 }
@@ -3594,23 +3618,23 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-on-light > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-light); --plot-zero: var(--slate-on-light); --line: var(--slate-on-light); --line-2: var(--grid-on-light); }
 .fl-on-dark > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-dark); --plot-zero: var(--slate-on-dark); --line: var(--slate-on-dark); --line-2: var(--grid-on-dark); }
 .fl-on-tint > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-color); --plot-zero: var(--on-color); --line: var(--on-color); --line-2: var(--grid-on-color); }
-.fl-on-light > .fe > .fe-body .fg { color-scheme: light; }
-.fl-on-dark > .fe > .fe-body .fg { color-scheme: dark; }
+.fl-on-light > .fe > .fe-body :is(.fg, .fe-web) { color-scheme: light; }
+.fl-on-dark > .fe > .fe-body :is(.fg, .fe-web) { color-scheme: dark; }
 
 /* La bordure : sa couleur, son épaisseur, l'arrondi de ses coins. Un texte, une image, un grand afficheur n'en ont que
    si on leur en règle une ; l'élément que le programme refuse garde son trait rouge. Un réservoir, un thermomètre ont
    leur dessin : ils ne prennent que la couleur. */
-.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse, .fe-seven, .fe-clock-seven, .fe-picture),
+.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse, .fe-seven, .fe-clock-seven, .fe-picture, .fe-web),
 .fl-edge > .fe.fs-group > .fe-body, .fl-edge > .fe.fs-chart > .fe-body, .fl-edge > .fe.fs-graph > .fe-body, .fl-edge > .fe.fs-xy > .fe-body,
 .fl-edge > .fd-frame, .fl-edge > .fd-goto:not(:disabled), .fl-edge > .fd-nav > .fd-nav-tab:not(:disabled) { border-color: var(--fl-edge); }
 .fl-edge > .fe:not(.on):not(.down) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
 .fl-edge > .fe > .fe-body :is(.fe-rotary-body, .fe-clock-face) { stroke: var(--fl-edge); }
 .fl-edge > .fe > .fe-body > .fe-clock-digits { border: 1px solid var(--fl-edge); }
 .fl-edge > .fe > .fe-body .fe-lid { --tc: var(--fl-edge); }
-.fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list, .fe-seven, .fe-picture), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
+.fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list, .fe-seven, .fe-picture, .fe-web), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-edge-w > .fe.fs-group > .fe-body, .fl-edge-w > .fe.fs-chart > .fe-body, .fl-edge-w > .fe.fs-graph > .fe-body, .fl-edge-w > .fe.fs-xy > .fe-body,
 .fl-edge-w > .fd-frame, .fl-edge-w > .fd-goto, .fl-edge-w > .fd-nav > .fd-nav-tab { border-width: var(--fl-edge-w); }
-.fl-round > .fe > .fe-body :is(.fe-box, .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-toggle, .fe-list, .fe-seven, .fe-picture), .fl-round > .fe > .fe-body > .fe-big,
+.fl-round > .fe > .fe-body :is(.fe-box, .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-toggle, .fe-list, .fe-seven, .fe-picture, .fe-web), .fl-round > .fe > .fe-body > .fe-big,
 .fl-round > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-round > .fe.fs-group > .fe-body, .fl-round > .fe.fs-chart > .fe-body, .fl-round > .fe.fs-graph > .fe-body, .fl-round > .fe.fs-xy > .fe-body,
 .fl-round > .fd-text, .fl-round > .fd-frame, .fl-round > .fd-image, .fl-round > .fd-goto, .fl-round > .fd-nav > .fd-nav-tab { border-radius: var(--fl-round); }

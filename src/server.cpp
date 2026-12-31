@@ -36,6 +36,8 @@
 #include "view.h"
 #include "workspace.h"
 
+#include "../resources/frame_transport.h"   // les pages des cadres web, comme dans un programme
+
 #if FL_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -861,6 +863,85 @@ private:
         for (const std::string& w : links.warnings) warnings.push(Json(w));
         out.set("warnings", warnings);
         return out;
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Les pages des cadres web (après la 0.62)
+    // ----------------------------------------------------------------------------------------------------------
+    //
+    // Un cadre web montre une page de l'utilisateur, avec ses scripts. Dans un programme, elle lui est donnée à une adresse à
+    // elle (resources/frame_transport.h) ; ici de même, et par le même code : une face-avant qu'on exécute la demande à l'outil,
+    // l'aperçu d'une vue la lui fait demander par l'éditeur. Cette adresse suit celles de l'aperçu : ni l'éditeur, ni l'aperçu
+    // n'y partagent leur processus.
+
+    // body = { project, frame, path, stamp } : un fichier ; { project, frame, text } : du HTML. preview : la clé de l'aperçu en
+    // cours, dont la page est un fichier ; sans elle, un chemin part du dossier du projet, comme dans un programme que l'outil lance.
+    Json openFrame(const Json& body)
+    {
+        const std::string project = body["project"].asString();
+        const fs::path dir = ws_.projectDir(project);
+        std::error_code ec;
+        if (project.empty() || !fs::is_directory(dir, ec)) fail(404, "projet introuvable : « " + project + " »");
+        const std::string wanted = body["path"].asString();
+        const std::string key = body["preview"].asString();
+        std::shared_ptr<const Preview> shown;
+        if (!key.empty()) {
+            const std::lock_guard<std::mutex> lock(previewMu_);
+            if (!preview_ || preview_->key != key) fail(409, "Cet aperçu a été remplacé par un autre.");
+            shown = preview_;
+        }
+        const std::lock_guard<std::mutex> lock(framesMu_);
+        if (!frames_) {
+            try {
+                frames_ = frame::open("127.0.0." + std::to_string(kPreviewFirst + kPreviewSites));
+            } catch (const std::exception& e) {
+                fail(500, std::string("Les pages des cadres web n'ont pas pu avoir leur adresse : ") + e.what());
+            }
+        }
+        // Un lieu par projet ; un par aperçu, dont le précédent s'en va avec ses fichiers.
+        std::string place;
+        if (shown) {
+            if (framesPreview_.first != key) {
+                if (!framesPreview_.second.empty()) frames_->forget(framesPreview_.second);
+                framesPreview_ = {key, frames_->place([shown](const std::string& name, std::string& bytes) {
+                                      const auto file = shown->files.find(name);
+                                      if (file == shown->files.end() || viewKeepsName(name)) return false;
+                                      bytes = file->second.second;
+                                      return true;
+                                  }, fromPath(dir))};
+            }
+            place = framesPreview_.second;
+        } else {
+            std::string& known = framesPlaces_[fromPath(dir)];
+            if (known.empty()) known = frames_->place(frame::Files(), fromPath(dir));
+            place = known;
+        }
+        frame::Page page;
+        if (body.has("text")) {
+            page = frames_->text(place, body["frame"].asString(), body["text"].asString());
+        } else if (shown && !staysInProject(wanted)) {
+            page.error = "L'aperçu ne montre que les pages de la vue et du projet : le programme montrera celle-ci.";
+        } else {
+            page = frames_->file(place, wanted);
+        }
+        Json out = Json::object();
+        out.set("ok", page.error.empty());
+        if (!page.error.empty()) {
+            out.set("error", page.error);
+            return out;
+        }
+        out.set("url", page.url);
+        if (!page.stamp.empty()) out.set("stamp", page.stamp);
+        return out;
+    }
+
+    // Ce chemin reste-t-il dans le dossier d'où il part ? La page d'un aperçu ne lit pas ailleurs : son script peut venir d'un autre.
+    static bool staysInProject(const std::string& path)
+    {
+        const fs::path p = toPath(trim(path));
+        if (p.is_absolute() || p.has_root_path() || startsWith(toLowerAscii(trim(path)), "file:")) return false;
+        const fs::path plain = p.lexically_normal();
+        return plain.empty() || *plain.begin() != "..";
     }
 
     void serveStatic(const HttpRequest& req, HttpResponse& res)
@@ -1735,6 +1816,8 @@ private:
         } else if (post && path == "/api/view/preview") {
             // L'aperçu de la vue : ce que le programme servirait, à l'adresse rendue. L'éditeur est celui qui le demande.
             out = startPreview(body, "http://" + req.header("host"));
+        } else if (post && path == "/api/frame") {
+            out = openFrame(body);   // la page d'un cadre web
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());
@@ -2142,6 +2225,10 @@ private:
     int previewPort_ = 0;                        // son port, et le nombre de ses adresses (0 : 127.0.0.1 seulement) :
     int previewSites_ = 0;                       //   écrits une fois, avant que la boucle parte
     unsigned previewRank_ = 0;                   // le rang du prochain aperçu, qui lui donne son adresse (sous previewMu_)
+    std::mutex framesMu_;                        // les pages des cadres web : leur adresse, ouverte à la première demande
+    std::unique_ptr<frame::Server> frames_;
+    std::map<std::string, std::string> framesPlaces_;        // le dossier d'un projet -> son lieu
+    std::pair<std::string, std::string> framesPreview_;      // la clé de l'aperçu -> le sien
 };
 
 void openInBrowser(const std::string& url)

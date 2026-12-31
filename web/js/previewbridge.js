@@ -3,7 +3,7 @@
 // Le sous-onglet « Aperçu » de l'onglet « Vue web » montre la page d'une vue sans compiler son programme. L'outil sert
 // alors à cette page ce que le programme lui servirait (src/server.cpp, « L'aperçu d'une vue web »), et place ce texte en
 // tête de filaire.js. Ni la page ni filaire.js ne changent : ils demandent toujours /hello, /state, /set, /answer et
-// /bye — et, pour les fichiers du disque, /files, /places et /browse — à l'adresse d'où vient la page. Ici, ces demandes
+// /bye — et, pour les fichiers du disque, /files, /places et /browse, pour un cadre web, /frame — à l'adresse d'où vient la page. Ici, ces demandes
 // ne partent pas sur le réseau : elles sont passées à l'éditeur, qui tient la page dans un cadre, et c'est son programme
 // simulé (simulation.js) qui y répond. Tout le reste — /vue.json, les fichiers de la vue, les modules de l'outil — est
 // servi comme par le programme.
@@ -25,7 +25,7 @@
   const CLE = '__APERCU_CLE__';
   const EDITEUR = '__APERCU_EDITEUR__';
   // Ce que la page demande à son programme, et que l'éditeur simule.
-  const DEMANDES = new Set(['/hello', '/state', '/set', '/answer', '/bye', '/files', '/places', '/browse']);
+  const DEMANDES = new Set(['/hello', '/state', '/set', '/answer', '/bye', '/files', '/places', '/browse', '/frame']);
   if (window.parent === window) return;   // la page n'est pas dans un cadre de l'éditeur : il n'y a personne à qui parler
 
   const attentes = new Map();   // le rang d'une demande -> de quoi tenir sa promesse

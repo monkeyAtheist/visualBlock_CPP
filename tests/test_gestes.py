@@ -141,7 +141,7 @@ def test_format_51_et_modele(tmp_path):
     assert '    {"var": "stop", "x": 40, "y": 40, "onKey": "Noter", "on": "Noter"},\n' in texte["Rappel"], texte["Rappel"]
     assert '    {"id": "d1", "kind": "text", "name": "Titre", "x": 40, "y": 100, "text": "Banc", "onClick": "Noter"}\n' in texte["Rappel"], texte["Rappel"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
+        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -171,8 +171,8 @@ def test_format_9_des_vues(tmp_path):
         for encore, format_ in (({}, 8), ({"onClick": "Noter"}, 9)):
             assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "items": [*sans["items"], {**arbre, **encore}]}, "digest": ""})[0] == 200
             assert json.loads(lit(d, *chemin))["format"] == format_
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 15}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-    vue(d, {**dessin([ARRET]), "format": 15}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 16}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+    vue(d, {**dessin([ARRET]), "format": 16}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

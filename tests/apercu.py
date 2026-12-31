@@ -135,6 +135,9 @@ et le petit dossier à son bout (les fichiers, après la 0.62).
 docs/decorations.png : la fenêtre du programme d'un projet écrit pour la capture, « Circuit de refroidissement », pendant qu'il
 tourne : une plaque en creux, ses tuyaux, une pompe, une vanne et un échangeur faits de formes, un cadre en tirets ; une plaque en
 relief, son cadre gravé, ses commandes et l'heure (les décorations, après la 0.62).
+docs/cadre-web.png : la fenêtre du programme DemoCadreWeb pendant qu'il tourne : deux cadres web, la notice d'une pompe, dont le
+script lit la courbe sous la souris, et les relevés, que le diagramme écrit en HTML ; le débit, « Relever » (le cadre web, après
+la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -2024,6 +2027,44 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(circuit)
+    # Le cadre web (après la 0.62) : la fenêtre du programme DemoCadreWeb pendant qu'il tourne. Quatre relevés, du plus grand débit au
+    # plus petit : le premier est sous 4 bar, en rouge ; après le dernier, la notice est au chapitre « Courbe », que la souris lit.
+    # Sans animation : la notice défile en douceur, et la souris viserait à côté. Deux pixels par point, par un navigateur à cette
+    # échelle : celle qu'émule Playwright se trompe de taille pour une page d'une autre adresse.
+    code, res = srv.post("/api/build", {"project": "DemoCadreWeb", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoCadreWeb", "build", "bin", "DemoCadreWeb" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        double = p.chromium.launch(executable_path=chromium_des_essais(), args=["--force-device-scale-factor=2", "--window-size=960,700"])     # plus grande que la vue, qui s'y met au milieu
+        fenetre = double.new_context(no_viewport=True, reduced_motion="reduce").new_page()
+        fenetre.goto(adresse)
+        montre = lambda nom: fenetre.frame_locator(f"#{nom} iframe.fe-web-page:not(.coming)")  # noqa: E731
+        for n, debit in enumerate((50, 40, 25, 10), 1):
+            fenetre.locator("#debit [role=slider]").focus()
+            fenetre.keyboard.press("Home")
+            for _ in range(debit):
+                fenetre.keyboard.press("ArrowRight")
+            fenetre.locator("#relever button").click()
+            montre("releves").locator("tr:has(td)").nth(n - 1).wait_for()
+        montre("notice").locator("nav a.ici", has_text="Courbe").wait_for()
+        feuille = fenetre.locator("#filaire-zone").bounding_box()
+        fenetre.mouse.click(feuille["x"] + 660, feuille["y"] + 490)                   # sur le fond : plus rien n'a le clavier
+        montre("notice").locator("#trace").hover(position={"x": 236, "y": 90})
+        montre("notice").locator("#lecture", has_text="l/min").wait_for()
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "cadre-web.png")
+        fenetre.screenshot(path=out, clip=feuille)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+        double.close()
+    finally:
+        if programme.poll() is None:
+            programme.kill()
 
     # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
     # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
