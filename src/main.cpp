@@ -74,6 +74,7 @@ void usage()
         "        --sortie exe|dll|lib (gen, build, run) : un programme, une DLL ou une bibliothèque statique, à la\n"
         "        place de ce que dit le projet. Une bibliothèque exporte les VI choisis dans l'éditeur, en\n"
         "        fonctions C ; son en-tête est à côté d'elle, dans build/bin.\n"
+        "        --bits 32|64 (gen, build, run) : son architecture, à la place de celle que dit le projet.\n"
         "        Un projet qui produit une bibliothèque lance son programme cible, s'il en nomme un : celui qui la\n"
         "        charge. Les arguments donnés après « -- » remplacent ceux des options du projet.\n"
         "  filaire clean <projet>\n"
@@ -158,6 +159,7 @@ struct Options {
     bool rebuild = false;   // --rebuild : recompiler même si rien n'a changé (0.34.1)
     std::string face;       // --face <VI> : le programme de ce VI exécuté seul, comme depuis sa face-avant (0.59)
     std::string output;     // --sortie exe|dll|lib : à la place de la sortie du projet
+    std::string bits;       // --bits 32|64 : à la place de son architecture
     bool noIhm = false;     // --sans-ihm : le programme console, quoi que dise la face-avant du VI principal (0.61)
     bool noBrowser = false;
     int open = -1;   // OpenMode choisi par --app ou --navigateur ; -1 : selon la console
@@ -173,7 +175,7 @@ int commandProject(const std::string& command, const Options& opt)
     const fs::path dir = fs::absolute(toPath(opt.positional[0]), ec);
     Project project;
     std::string err;
-    if (!loadProject(dir, project, err)) {
+    if (!loadProject(dir, project, err, opt.bits)) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return 1;
     }
@@ -266,6 +268,12 @@ int commandProject(const std::string& command, const Options& opt)
             return 1;
         }
     }
+    Toolchain other;   // celui de l'architecture du projet
+    if (!toolchainFor(project.options.bits, *toolchain, other, err)) {
+        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        return 1;
+    }
+    toolchain = &other;
 
     // Ce que disent le compilateur et les étapes du projet.
     const auto print = [](const char* before, std::string text) {
@@ -347,7 +355,7 @@ int commandProject(const std::string& command, const Options& opt)
     RunPlan launch = planRun(build, opt.programArgs);
     for (const std::string& note : launch.notes) std::printf("%s\n", note.c_str());
     std::fflush(stdout);
-    for (const OptionNote& warning : launch.warnings) std::fprintf(stderr, "Attention : %s\n", warning.text.c_str());
+    for (const OptionNote& warning : launch.warnings) std::fprintf(stderr, "Attention : %s\n", spoken(warning).c_str());
     if (!launch.error.empty()) {
         std::fprintf(stderr, "Erreur : %s.\n", launch.error.c_str());
         return 1;
@@ -441,6 +449,12 @@ int main(int argc, char** argv)
                 std::fprintf(stderr, "Erreur : sortie inconnue « %s » (exe, dll ou lib).\n", opt.output.c_str());
                 return 2;
             }
+        } else if (a == "--bits") {
+            opt.bits = next("--bits");
+            if (opt.bits != "32" && opt.bits != "64") {
+                std::fprintf(stderr, "Erreur : architecture inconnue « %s » (32 ou 64).\n", opt.bits.c_str());
+                return 2;
+            }
         } else if (a == "--sans-ihm") {
             opt.noIhm = true;
         } else if (a == "--no-browser") {
@@ -483,6 +497,14 @@ int main(int argc, char** argv)
             std::printf("%-6s %-28s %s\n", t.id.c_str(), t.name.c_str(), t.exe.c_str());
             if (!t.target.empty()) std::printf("       Cible : %s\n", t.target.c_str());
             if (!t.hint.empty()) std::printf("       Attention : %s\n", t.hint.c_str());
+        }
+        // Celui d'un projet qui dit son architecture, quand ce n'est pas celle du premier.
+        for (const char* bits : {"32", "64"}) {
+            Toolchain t;
+            std::string why;
+            if (toolchains.empty() || targetBits(toolchains.front().target) == std::atoi(bits)) continue;
+            if (toolchainFor(bits, toolchains.front(), t, why)) std::printf("Pour un projet en %s bits : %s, %s\n", bits, t.name.c_str(), t.exe.c_str());
+            else std::printf("Pour un projet en %s bits : aucun compilateur trouvé.\n", bits);
         }
         return toolchains.empty() ? 1 : 0;
     }

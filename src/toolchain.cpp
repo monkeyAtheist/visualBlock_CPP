@@ -26,6 +26,7 @@ Json Toolchain::toJson() const
     j.set("name", name);
     j.set("path", exe);
     if (!target.empty()) j.set("target", target);
+    if (const int bits = targetBits(target)) j.set("bits", bits);
     if (!hint.empty()) j.set("hint", hint);
     return j;
 }
@@ -37,6 +38,21 @@ std::string firstLine(const std::string& s)
     const std::size_t end = s.find_first_of("\r\n");
     return trim(end == std::string::npos ? s : s.substr(0, end));
 }
+
+#if FL_WINDOWS
+// Les dossiers où MinGW et LLVM s'installent d'ordinaire : ceux d'un compilateur 64 bits, ou 32.
+std::vector<std::string> usualDirs(int bits)
+{
+    std::vector<std::string> dirs = {"C:\\msys64\\ucrt64\\bin", "C:\\msys64\\mingw64\\bin", "C:\\msys64\\clang64\\bin",
+                                     "C:\\mingw64\\bin",        "C:\\w64devkit\\bin",       "C:\\TDM-GCC-64\\bin",
+                                     "C:\\MinGW\\bin",          "C:\\Program Files\\mingw64\\bin",
+                                     "C:\\Program Files\\LLVM\\bin"};
+    if (bits == 32) dirs = {"C:\\msys64\\mingw32\\bin", "C:\\mingw32\\bin", "C:\\TDM-GCC-32\\bin", "C:\\Program Files (x86)\\mingw32\\bin", "C:\\MinGW\\bin"};
+    const std::string local = getEnv("LOCALAPPDATA");
+    if (!local.empty()) dirs.push_back(local + (bits == 32 ? "\\Programs\\mingw32\\bin" : "\\Programs\\w64devkit\\bin"));
+    return dirs;
+}
+#endif
 
 // Cherche un compilateur dans le PATH puis, sous Windows, aux emplacements MinGW habituels.
 bool locate(const std::string& program, const std::string& envOverride, std::string& exe, std::string& binDir)
@@ -52,13 +68,7 @@ bool locate(const std::string& program, const std::string& envOverride, std::str
     exe = findInPath(program);
     if (!exe.empty()) return true;
 #if FL_WINDOWS
-    std::vector<std::string> dirs = {"C:\\msys64\\ucrt64\\bin", "C:\\msys64\\mingw64\\bin", "C:\\msys64\\clang64\\bin",
-                                     "C:\\mingw64\\bin",        "C:\\w64devkit\\bin",       "C:\\TDM-GCC-64\\bin",
-                                     "C:\\MinGW\\bin",          "C:\\Program Files\\mingw64\\bin",
-                                     "C:\\Program Files\\LLVM\\bin"};
-    const std::string local = getEnv("LOCALAPPDATA");
-    if (!local.empty()) dirs.push_back(local + "\\Programs\\w64devkit\\bin");
-    for (const std::string& dir : dirs) {
+    for (const std::string& dir : usualDirs(64)) {
         const fs::path candidate = toPath(dir) / toPath(program + ".exe");
         if (fs::is_regular_file(candidate, ec)) {
             exe = nativePath(candidate);
@@ -135,7 +145,195 @@ std::string targetOf(const Toolchain& t)
     return runCapture(c, text) == 0 ? firstLine(text) : std::string();
 }
 
+// Un compilateur 32 bits : son nom le dit. Pour un processeur x86, g++ et clang++ calculent sur les nombres à virgule avec les
+// instructions SSE2, comme en 64 bits : sans elles, g++ les garde sur les 80 bits de l'ancien coprocesseur, et le dernier
+// chiffre d'un résultat n'est plus celui d'un programme 64 bits.
+void settle(Toolchain& t)
+{
+    t.name = t.name.substr(0, t.name.find(','));   // celui d'un compilateur 32 bits qui fait aussi le 64
+    if (targetBits(t.target) != 32) return;
+    t.name += ", 32 bits";
+    if (t.id != "msvc" && startsWith(t.target, "i")) t.extraArgs.insert(t.extraArgs.end(), {"-msse2", "-mfpmath=sse"});
+}
+
+// Demande à g++ ou à clang++ sa version et sa cible. Faux s'il ne répond pas.
+bool ask(Toolchain& t)
+{
+    const bool gcc = t.id == "gcc";
+    if (gcc) avoidSpacesInGccPath(t);
+    Command c;
+    c.exe = t.exe;
+    c.args = t.extraArgs;
+    for (const char* option : {"-dumpfullversion", "-dumpversion"})
+        if (gcc) c.args.push_back(option);
+    if (!gcc) c.args = {"--version"};
+    c.pathPrepend = t.binDir;
+    std::string text;
+    if (runCapture(c, text) != 0) return false;
+    std::string version = firstLine(text);
+    if (!gcc) {
+        const std::size_t pos = version.find("version ");
+        version = pos == std::string::npos ? std::string() : version.substr(pos + 8);
+        version = version.substr(0, version.find(' '));
+    }
+    t.name = gcc ? "g++" : "clang++";
+    if (!version.empty()) t.name += " " + version;
+    t.target = targetOf(t);
+    settle(t);
+    return true;
+}
+
+// Fait compiler g++ ou clang++ pour l'autre architecture, avec -m32 ou -m64. Il accepte l'option même s'il lui manque les
+// bibliothèques de cette taille : interrogé sur celle du C++, il ne la trouve pas, ou nomme celle qu'il a d'ordinaire, parfois
+// par un autre chemin (le g++ de WinLibs, sous Windows).
+bool switchBits(Toolchain& t, int bits)
+{
+    const auto library = [&t]() {
+        Command c;
+        c.exe = t.exe;
+        c.args = t.extraArgs;
+        c.args.push_back("-print-file-name=libstdc++.a");
+        c.pathPrepend = t.binDir;
+        std::string text;
+        return toPath(runCapture(c, text) == 0 ? firstLine(text) : std::string());
+    };
+    const fs::path usual = library();
+    t.extraArgs.push_back(bits == 32 ? "-m32" : "-m64");
+    const fs::path other = library();
+    std::error_code ec;
+    const std::size_t dash = t.target.find('-');
+    if (dash == std::string::npos || !fs::is_regular_file(other, ec) || fs::equivalent(other, usual, ec)) return false;
+    t.target = (bits == 32 ? "i686" : "x86_64") + t.target.substr(dash);
+    settle(t);
+    return true;
+}
+
+#if FL_WINDOWS
+// Où déplier un second compilateur : dans le dossier qui tient le premier, « C:\outils » pour « C:\outils\mingw64\bin\g++.exe ». Un
+// MinGW dont le chemin a une espace ne se lie pas (avoidSpacesInGccPath) : « C:\ », alors.
+fs::path unpackHere(const Toolchain& chosen)
+{
+    const fs::path home = chosen.id == "gcc" ? toPath(chosen.exe).parent_path().parent_path().parent_path() : fs::path();
+    return home.empty() || fromPath(home).find(' ') != std::string::npos ? toPath("C:\\") : home;
+}
+#endif
+
+// Les g++ (ou clang++) de ce poste, du plus proche de celui-ci au plus lointain : dans les dossiers voisins du sien — « mingw32 »
+// à côté de « mingw64 », ou une archive dépliée là —, dans le PATH, puis où MinGW s'installe d'ordinaire.
+std::vector<std::string> neighbours(const Toolchain& chosen, const std::string& program, int bits)
+{
+    const std::string prefix = std::string(bits == 32 ? "i686" : "x86_64") + (FL_WINDOWS ? "-w64-mingw32-" : "-linux-gnu-");
+    std::vector<std::string> out;
+    std::error_code ec;
+    const auto look = [&](const fs::path& dir) {
+        for (const std::string& name : {program, prefix + program}) {
+            const std::string exe = nativePath(dir / toPath(name + exeSuffix()));
+            if (exe != chosen.exe && fs::is_regular_file(toPath(exe), ec) && std::find(out.begin(), out.end(), exe) == out.end()) out.push_back(exe);
+        }
+    };
+    const auto children = [&ec](const fs::path& parent) {
+        std::vector<fs::path> dirs;
+        for (fs::directory_iterator it(parent, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) dirs.push_back(it->path());
+        std::sort(dirs.begin(), dirs.end());
+        return dirs;
+    };
+    std::vector<fs::path> homes{toPath(chosen.exe).parent_path().parent_path().parent_path()};
+#if FL_WINDOWS
+    homes.push_back(unpackHere(chosen));
+#endif
+    for (const fs::path& home : homes) {
+        for (const fs::path& dir : children(home)) {
+            look(dir / "bin");
+            look(dir / (bits == 32 ? "mingw32" : "mingw64") / "bin");
+        }
+    }
+    for (const std::string& dir : pathDirs()) look(toPath(dir));
+#if FL_WINDOWS
+    for (const std::string& dir : usualDirs(bits)) look(toPath(dir));
+    for (const fs::path& dir : children(toPath("C:\\Qt\\Tools"))) look(dir / "bin");   // ceux que Qt apporte : mingw1120_64, mingw810_32
+#endif
+    return out;
+}
+
+// La version d'un compilateur, d'après son nom : « g++ 14.2.0, 32 bits » donne 14, 2, 0.
+std::vector<int> versionOf(const Toolchain& t)
+{
+    std::vector<int> out;
+    std::size_t i = t.name.find(' ');
+    while (i < t.name.size() && t.name[i + 1] >= '0' && t.name[i + 1] <= '9') {
+        out.push_back(std::atoi(t.name.c_str() + i + 1));
+        i = t.name.find_first_not_of("0123456789", i + 1);
+        if (i == std::string::npos || t.name[i] != '.') break;
+    }
+    return out;
+}
+
 }  // namespace
+
+int targetBits(const std::string& target)
+{
+    const std::string arch = toLowerAscii(target.substr(0, target.find('-')));
+    if (arch.find("64") != std::string::npos) return 64;   // x86_64, aarch64, x64
+    if (arch == "x86" || startsWith(arch, "arm") || (arch.size() == 4 && arch[0] == 'i' && endsWith(arch, "86"))) return 32;
+    return 0;
+}
+
+bool toolchainFor(const std::string& bits, const Toolchain& chosen, Toolchain& out, std::string& why)
+{
+    const int wanted = bits == "32" ? 32 : 64;
+    out = chosen;
+    if (bits.empty() || targetBits(chosen.target) == wanted) return true;
+    std::error_code ec;
+    const std::string forced = wanted == 32 ? getEnv("FILAIRE_GXX32") : std::string();
+    if (!forced.empty()) {
+        Toolchain t;
+        t.id = "gcc";
+        t.exe = forced;
+        t.binDir = nativePath(toPath(forced).parent_path());
+        if (fs::is_regular_file(toPath(forced), ec) && ask(t) && targetBits(t.target) == wanted) {
+            out = t;
+            return true;
+        }
+        why = "La variable d'environnement FILAIRE_GXX32 nomme « " + forced + " », qui n'est pas un compilateur 32 bits.";
+        return false;
+    }
+    if (chosen.id == "msvc") {
+        // Visual Studio a les deux : un autre fichier prépare l'environnement de cl.exe.
+        const fs::path other = toPath(chosen.exe).parent_path() / "vcvars32.bat";
+        if (wanted == 32 && fs::is_regular_file(other, ec)) {
+            out.exe = nativePath(other);
+            out.target = "x86";
+            settle(out);
+            return true;
+        }
+    } else if (Toolchain same = chosen; switchBits(same, wanted)) {
+        out = same;
+        return true;
+    }
+    // Un autre compilateur de la même famille ; à défaut, un g++. Le plus récent de ceux qui conviennent.
+    for (const char* id : {"clang", "gcc"}) {
+        if (chosen.id != id && std::string(id) != "gcc") continue;
+        Toolchain best;
+        for (const std::string& exe : neighbours(chosen, std::string(id) == "gcc" ? "g++" : "clang++", wanted)) {
+            Toolchain t;
+            t.id = id;
+            t.exe = exe;
+            t.binDir = nativePath(toPath(exe).parent_path());
+            if (ask(t) && targetBits(t.target) == wanted && (best.exe.empty() || versionOf(best) < versionOf(t))) best = t;
+        }
+        if (best.exe.empty()) continue;
+        out = best;
+        return true;
+    }
+    const std::string size = std::to_string(wanted);
+    why = "Ce poste n'a pas de compilateur " + size + " bits. ";
+#if FL_WINDOWS
+    why += "Dépliez l'archive d'un MinGW-w64 « " + std::string(wanted == 32 ? "i686" : "x86_64") + " » dans " + nativePath(unpackHere(chosen)) + " : Filaire l'y trouvera.";
+#else
+    why += "Installez " + std::string(wanted == 32 ? "g++-multilib" : "un g++ 64 bits") + ".";
+#endif
+    return false;
+}
 
 std::vector<Toolchain> detectToolchains()
 {
@@ -144,47 +342,12 @@ std::vector<Toolchain> detectToolchains()
     {
         Toolchain t;
         t.id = "gcc";
-        if (locate("g++", "FILAIRE_GXX", t.exe, t.binDir)) {
-            avoidSpacesInGccPath(t);
-            Command c;
-            c.exe = t.exe;
-            c.args = t.extraArgs;
-            c.args.push_back("-dumpfullversion");
-            c.args.push_back("-dumpversion");
-            c.pathPrepend = t.binDir;
-            std::string text;
-            const int code = runCapture(c, text);
-            const std::string version = firstLine(text);
-            t.name = (code == 0 && !version.empty()) ? "g++ " + version : "g++";
-            if (code == 0) {
-                t.target = targetOf(t);
-                out.push_back(t);
-            }
-        }
+        if (locate("g++", "FILAIRE_GXX", t.exe, t.binDir) && ask(t)) out.push_back(t);
     }
     {
         Toolchain t;
         t.id = "clang";
-        if (locate("clang++", "FILAIRE_CLANGXX", t.exe, t.binDir)) {
-            Command c;
-            c.exe = t.exe;
-            c.args = {"--version"};
-            c.pathPrepend = t.binDir;
-            std::string text;
-            const int code = runCapture(c, text);
-            std::string version;
-            const std::string line = firstLine(text);
-            const std::size_t pos = line.find("version ");
-            if (pos != std::string::npos) {
-                version = line.substr(pos + 8);
-                version = version.substr(0, version.find(' '));
-            }
-            t.name = version.empty() ? "clang++" : "clang++ " + version;
-            if (code == 0) {
-                t.target = targetOf(t);
-                out.push_back(t);
-            }
-        }
+        if (locate("clang++", "FILAIRE_CLANGXX", t.exe, t.binDir) && ask(t)) out.push_back(t);
     }
 #if FL_WINDOWS
     {
@@ -424,7 +587,7 @@ fs::path builtExecutable(const BuildRequest& request)
 
 namespace {
 
-// La ligne de MSVC : cl.exe n'est utilisable qu'après vcvars64.bat, et les deux sont enchaînés dans le même cmd.exe. Une
+// La ligne de MSVC : cl.exe n'est utilisable qu'après vcvars64.bat (vcvars32.bat, en 32 bits), et les deux sont enchaînés dans le même cmd.exe. Une
 // seule commande compile tout et lie ; /MP : plusieurs sources à la fois (0.35). Il en faut une par source quand deux
 // sources ont le même nom (leurs objets se remplaceraient), ou quand le projet a des options pour un seul langage.
 std::string msvcLine(const Toolchain& toolchain, const BuildRequest& request, const std::string& exeRel, std::vector<std::string>& libraries)
@@ -573,9 +736,10 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         common.push_back("-I");
         common.push_back(dir);
     }
-    // Un objet par source, dans un dossier par mode : passer de Débogage à Release, et retour, ne refait pas tout.
+    // Un objet par source, dans un dossier par mode et par architecture : passer de Débogage à Release, et retour, ne refait pas tout.
     // Les objets d'une bibliothèque ne sont pas ceux d'un programme : ils ont le leur.
-    const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "");
+    const bool narrow = targetBits(toolchain.target) == 32;
+    const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "") + (narrow ? "-32" : "");
     // Le dossier du cache du poste, un par compilateur et par jeu d'options.
     const auto cached = [&toolchain](const std::string& cache, const std::vector<std::string>& args) {
         const std::string target = thirdPartyTarget(toolchain.target);
@@ -705,7 +869,9 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
             step.reads = request.resourceFiles;
             step.command = base;
             step.command.exe = windres;
-            step.command.args = {"--include-dir", "gen", "-O", "coff", request.resources, step.object};
+            step.command.args = {"--include-dir", "gen", "-O", "coff"};
+            if (narrow) addAll(step.command.args, {"-F", "pe-i386"});   // d'un compilateur des deux architectures, il ferait du 64 bits
+            addAll(step.command.args, {request.resources, step.object});
             plan.objects.push_back(step);
         }
     }

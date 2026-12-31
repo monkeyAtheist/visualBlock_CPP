@@ -3019,7 +3019,7 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
 bool prepareAgain(const Project& project, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     Project fresh;
-    if (!loadProject(project.dir, fresh, err)) return false;
+    if (!loadProject(project.dir, fresh, err, project.options.bits)) return false;
     fresh.name = project.name;
     fresh.type = project.type;
     return prepareBuild(fresh, analyzeProject(fresh), debug, out, err, face, ihm);
@@ -3068,7 +3068,7 @@ bool cleanProject(const Project& project, int& removed, std::vector<std::string>
     }
     const auto produced = [&names](const std::string& file) {
         const std::string name = toLowerAscii(file);
-        for (const char* suffix : {"", ".exe", ".dll", ".so", ".dylib", ".dll.a", ".dll.lib", ".dll.exp", ".lib", ".a", ".h", ".pdb", ".ilk", ".exp", kDesktopNotice}) {
+        for (const char* suffix : {"", ".exe", ".dll", ".so", ".dylib", ".dll.a", ".def", ".dll.lib", ".dll.exp", ".lib", ".a", ".h", ".pdb", ".ilk", ".exp", kDesktopNotice}) {
             if (!endsWith(name, suffix)) continue;
             const std::string stem = name.substr(0, name.size() - std::string(suffix).size());
             if (names.count(stem) || (startsWith(stem, "lib") && names.count(stem.substr(3))) || startsWith(stem, "face_")) return true;

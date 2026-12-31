@@ -528,9 +528,7 @@ struct Cond {
 // ses macros. size_t, intptr_t et leurs semblables sont ajoutés à part, avec la taille d'une adresse.
 const char* const kPrelude = R"(
 #define _WIN32 1
-#define _WIN64 1
 #define WIN32 1
-#define _M_X64 100
 #define _MSC_VER 1930
 #define __STDC__ 1
 #define WINAPI __stdcall
@@ -2088,7 +2086,7 @@ void collectConstants(Header& h, Preprocessor& pre, const Parser& parser)
 
 }  // namespace
 
-Header parseHeader(const std::string& text, const std::vector<std::string>& defines, const IncludeReader& reader)
+Header parseHeader(const std::string& text, const std::vector<std::string>& defines, const IncludeReader& reader, int bits)
 {
     Header h;
     // Les types de la taille d'une adresse, que le code généré écrit sous leur nom.
@@ -2114,6 +2112,7 @@ Header parseHeader(const std::string& text, const std::vector<std::string>& defi
     }
     Preprocessor pre(h, reader);
     pre.run(kPrelude, -1);
+    pre.run(bits == 32 ? "#define _M_IX86 600\n" : "#define _WIN64 1\n#define _M_X64 100\n", -1);
     std::string defs;
     for (const std::string& d : defines) {
         const std::string t = d;

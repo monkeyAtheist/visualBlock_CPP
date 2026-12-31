@@ -1170,7 +1170,7 @@ const DllFunction* DllLibrary::function(const std::string& fname) const
 }
 
 std::shared_ptr<DllLibrary> buildLibrary(const DllLibraryDef& def, const std::string& headerText, bool headerFound, const fs::path& dllDir,
-                                         const std::vector<std::string>& takenTypes)
+                                         const std::vector<std::string>& takenTypes, const std::string& bits)
 {
     auto lib = std::make_shared<DllLibrary>();
     lib->def = def;
@@ -1184,7 +1184,7 @@ std::shared_ptr<DllLibrary> buildLibrary(const DllLibraryDef& def, const std::st
         const fs::path p = dllDir / toPath(include);
         return fs::is_regular_file(p, ec) && readFile(p, text);
     };
-    lib->header = cdecl::parseHeader(headerText, def.defines, reader);
+    lib->header = cdecl::parseHeader(headerText, def.defines, reader, bits == "32" ? 32 : 64);
     const std::set<std::string> taken(takenTypes.begin(), takenTypes.end());
     Mapper m(*lib, taken);
     FunctionMapper fm(*lib, m);
@@ -1227,7 +1227,7 @@ std::shared_ptr<DllLibrary> buildLibrary(const DllLibraryDef& def, const std::st
 }
 
 std::vector<std::shared_ptr<DllLibrary>> loadLibraries(const fs::path& projectDir, const std::vector<std::string>& takenTypes,
-                                                       std::vector<std::string>& warnings)
+                                                       const std::string& bits, std::vector<std::string>& warnings)
 {
     std::vector<std::shared_ptr<DllLibrary>> out;
     const fs::path dir = projectDir / kDllDir;
@@ -1272,7 +1272,7 @@ std::vector<std::shared_ptr<DllLibrary>> loadLibraries(const fs::path& projectDi
         }
         std::string header;
         const bool found = !def.header.empty() && readFile(dir / toPath(def.header), header);
-        auto lib = buildLibrary(def, header, found, dir, taken);
+        auto lib = buildLibrary(def, header, found, dir, taken, bits);
         for (const TypeDef& t : lib->types) taken.push_back(t.name);
         for (const std::string& w : lib->warnings) warnings.push_back(w);
         out.push_back(lib);

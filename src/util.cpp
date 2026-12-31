@@ -336,19 +336,27 @@ bool isProgramAlias(const fs::path& p)
 #endif
 }
 
-std::string findInPath(const std::string& program)
+std::vector<std::string> pathDirs()
 {
 #if FL_WINDOWS
     const char sep = ';';
 #else
     const char sep = ':';
 #endif
-    const std::string file = program + exeSuffix();
-    std::string alias;
+    std::vector<std::string> out;
     for (const std::string& dir : split(getEnv("PATH"), sep)) {
         std::string d = trim(dir);
         if (d.size() >= 2 && d.front() == '"' && d.back() == '"') d = d.substr(1, d.size() - 2);
-        if (d.empty()) continue;
+        if (!d.empty()) out.push_back(d);
+    }
+    return out;
+}
+
+std::string findInPath(const std::string& program)
+{
+    const std::string file = program + exeSuffix();
+    std::string alias;
+    for (const std::string& d : pathDirs()) {
         std::error_code ec;
         const fs::path candidate = toPath(d) / toPath(file);
         if (fs::is_regular_file(candidate, ec)) return nativePath(candidate);

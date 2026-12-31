@@ -214,6 +214,7 @@ struct OptionNote {
     std::string key;
     int index = -1;
     std::string text;   // « Le dossier d'en-têtes « x » n'existe pas. »
+    std::string bits{}; // l'architecture qui l'arrangerait, « 32 » ou « 64 »
 };
 
 struct PreparedBuild {

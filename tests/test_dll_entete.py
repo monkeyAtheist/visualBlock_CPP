@@ -238,6 +238,25 @@ def test_les_types_d_un_autre_systeme_et_les_rappels(banc, tmp_path):
     assert erreurs(h) == []
 
 
+def test_un_programme_32_bits(banc, tmp_path):
+    """visatype.h donne à un attribut la taille d'une adresse, selon _WIN64 : l'en-tête se lit pour l'architecture du programme. Un
+    size_t y reste un size_t, que le compilateur dimensionne."""
+    texte = r"""
+#if defined(_WIN64) && defined(_M_X64)
+typedef unsigned __int64 ViAttrState;
+#elif defined(_WIN32) && defined(_M_IX86)
+typedef unsigned long ViAttrState;
+#endif
+long __stdcall viGetAttribute(unsigned long vi, unsigned long attribut, ViAttrState* etat);
+int __cdecl remplir(char* tampon, size_t taille);
+"""
+    for options, attendu in ((("-m32",), "unsigned long"), ((), "unsigned long long")):
+        h = lit(banc, tmp_path, texte, *options)
+        assert erreurs(h) == [] and fonction(h, "viGetAttribute")["params"][2]["type"]["target"]["spelling"] == attendu, h
+        taille = fonction(h, "remplir")["params"][1]["type"]
+        assert taille["spelling"] == "size_t" and taille["bytes"] == 8
+
+
 def test_le_preprocesseur(banc, tmp_path):
     """Les macros à paramètres (# et ## compris, les arguments variables), une macro simple qui donne le nom d'une macro à
     paramètres, #if / #elif / #else imbriqués, « defined » avec ou sans parenthèses, #undef, des macros données avant

@@ -204,7 +204,7 @@ public:
     }
 
     // L'adresse d'une fonction, la bibliothèque chargée au besoin. stackBytes et stdcall : pour le nom décoré qu'une DLL
-    // de 32 bits peut exporter (« _FT_Open@8 »).
+    // de 32 bits peut exporter (« _FT_Open@8 », ou « FT_Open@8 » d'une DLL faite par MinGW).
     void* symbol(const char* fname, int stackBytes, bool stdcall, const char* where)
     {
 #if defined(FLRT_TASKS)
@@ -242,7 +242,9 @@ private:
         open(std::string(), where);
         void* p = fl::dll::symbol(handle_, fname);
 #if defined(_WIN32) && !defined(_WIN64)
-        if (!p && stdcall) p = fl::dll::symbol(handle_, ("_" + std::string(fname) + "@" + std::to_string(stackBytes)).c_str());
+        const std::string decorated = "_" + std::string(fname) + "@" + std::to_string(stackBytes);
+        if (!p && stdcall) p = fl::dll::symbol(handle_, decorated.c_str());
+        if (!p && stdcall) p = fl::dll::symbol(handle_, decorated.c_str() + 1);
 #else
         (void)stackBytes;
         (void)stdcall;

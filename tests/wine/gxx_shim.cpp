@@ -2,7 +2,7 @@
 // (x86_64-w64-mingw32-g++), que Wine sait lancer depuis un programme Windows. Les chemins « Z:\a\b » deviennent « /a/b »,
 // ceux du disque C: (« C:\users\… », le cache du poste sous %LOCALAPPDATA%) le dossier qui le tient
 // (WINEPREFIX/drive_c/users/…), les « \ » des « / » ; les chemins relatifs valent pour les deux mondes (le dossier
-// courant est le même).
+// courant est le même). Posé dans un dossier « mingw32 », il est le compilateur 32 bits (i686-w64-mingw32-g++).
 #include <windows.h>
 #include <cstdlib>
 #include <string>
@@ -55,7 +55,9 @@ int main()
     std::wstring statusUnix = unixDir + L"/" + name;
     for (wchar_t& c : statusUnix)
         if (c == L'\\') c = L'/';
-    const std::wstring script = winDir + L"\\run.sh";
+    wchar_t own[400];
+    const bool narrow = GetModuleFileNameW(nullptr, own, 400) && std::wstring(own).find(L"\\mingw32\\") != std::wstring::npos;
+    const std::wstring script = winDir + (narrow ? L"\\run32.sh" : L"\\run.sh");
     std::wstring line = quoted(script) + L" " + quoted(statusUnix);
     // Le disque C: de ce Windows : WINEPREFIX/drive_c, que Wine laisse lire à ses programmes.
     wchar_t prefix[400];

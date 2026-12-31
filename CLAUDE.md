@@ -33,7 +33,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 - Linux : `./build.sh` donne `./filaire` ; pour les essais, `tools/construire.sh` donne `out/filaire` (CMake, incrémental).
 - `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `clean`, `diagnose`, `toolchains`, `embed`, `serve`,
   `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`,
-  `--sortie exe|dll|lib` (un programme, une DLL, une bibliothèque statique, à la place de ce que dit le projet).
+  `--sortie exe|dll|lib` (un programme, une DLL, une bibliothèque statique) et `--bits 32|64`, à la place de ce que dit le projet.
 - **Pendant le travail, lancer avec `--dev <racine>`** juste après la sous-commande (`filaire serve --dev . …`) :
   l'outil relit `web/` et `resources/` sur le disque, sans recompiler.
 - **Avant de livrer** : `filaire embed . src/embedded_assets.cpp` puis recompiler (`tools/construire.sh --embarquer`) ;

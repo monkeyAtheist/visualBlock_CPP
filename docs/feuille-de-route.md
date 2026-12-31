@@ -531,7 +531,9 @@ Voir « Notes de conception : build avancé et bibliothèques », `docs/architec
   options du compilateur et de l'éditeur de liens pour les deux modes, les bibliothèques et leurs dossiers, des étapes avant et
   après, l'icône et la version, ce qu'« Exécuter » lance. Restent, si l'usage les demande : des projets à compiler d'abord, un
   programme cible pris dans un autre projet, une console à part, l'export des options, des configurations nommées.
-- Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
+- **32 ou 64 bits, au choix du projet : fait le 31 décembre**, sur sa réponse du jour (`docs/options-projet.md`) : une option du
+  projet, et un second compilateur que Filaire trouve sur le poste. Restent, si l'usage les demande : les deux d'une seule
+  commande ; la fenêtre de bureau d'une vue en 32 bits, qui veut une seconde SDL3 dans `tiers/`.
 - La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
   **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/library.cpp`, `resources/fl_export.h`,
   l'exemple `DemoBibliotheque`). S'exportent : les nombres, les booléens, les énumérations, les chaînes, les tableaux à une

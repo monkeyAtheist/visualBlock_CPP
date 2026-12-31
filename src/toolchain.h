@@ -16,7 +16,7 @@ namespace fl {
 struct Toolchain {
     std::string id;       // "gcc", "clang" ou "msvc"
     std::string name;     // libellé affiché, ex. "g++ 13.3.0"
-    std::string target;   // ce pour quoi il compile (0.34.1) : « x86_64-w64-mingw32 », « aarch64-linux-gnu », « x64 » (MSVC)
+    std::string target;   // ce pour quoi il compile (0.34.1) : « x86_64-w64-mingw32 », « aarch64-linux-gnu », « x64 », « x86 » (MSVC)
     std::string exe;      // compilateur (gcc/clang) ou vcvars64.bat (msvc)
     std::string binDir;   // dossier du compilateur, ajouté au PATH de l'enfant (MinGW hors du PATH)
     std::vector<std::string> extraArgs;   // options placées en tête de chaque appel du compilateur
@@ -27,6 +27,15 @@ struct Toolchain {
 
 // Cherche g++, clang++ et, sous Windows, MSVC. L'ordre du résultat est l'ordre de préférence.
 std::vector<Toolchain> detectToolchains();
+
+// L'architecture d'une cible : 32 ou 64 bits ; 0 si elle ne le dit pas.
+int targetBits(const std::string& target);
+
+// Le compilateur d'un projet qui dit son architecture (options.h, « build.bits » : « 32 » ou « 64 ») : celui qu'on a choisi, s'il
+// compile pour elle ; sinon lui-même, avec -m32 ou -m64, s'il a les bibliothèques qu'il faut ; sinon le plus récent de ceux que
+// ce poste a à côté de lui, dans le PATH et aux endroits habituels. FILAIRE_GXX32 impose celui des projets en 32 bits. Faux,
+// et ce qu'il faut installer, s'il n'y en a pas.
+bool toolchainFor(const std::string& bits, const Toolchain& chosen, Toolchain& out, std::string& why);
 
 // Ce qu'il faut à la compilation d'un programme dont la vue demande une fenêtre de bureau : Dear ImGui, compilée avec lui,
 // et SDL3, liée — prises dans le dossier « tiers » de Filaire (tiers.h, qui remplit cette fiche).
