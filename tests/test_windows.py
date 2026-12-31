@@ -1105,7 +1105,7 @@ def test_plusieurs_fenetres_de_bureau(tmp_path, outil, ecran):
     for k in range(3, 7):
         etapes += ["voir:#ouvertes=" + ("" if k % 2 else "Journal"), "attendre:300", f"etat:e{k}.json", *(["fermer:Journal"] if k == 4 else [])]
     etapes += ["voir:#ouvertes=Journal,Question", "attendre:300", "etat:e7.json", "voir:e_reponse=oui", "attendre:200", "etat:e8.json", "voir:#ouvertes=Journal,Outils", "attendre:300", "etat:e9.json"]
-    dossier, plus = pose("souris", "\n".join(etapes) + "\nattendre:60000", avec("journalise"))
+    dossier, plus = pose("souris", "\n".join(etapes) + "\nfermer", avec("journalise"))
     p = subprocess.Popen([WINE, "explorer", "/desktop=essai,1200x760", windows(exe)], cwd=dossier, env={**env, **plus}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def x(*args):
@@ -1163,6 +1163,7 @@ def test_plusieurs_fenetres_de_bureau(tmp_path, outil, ecran):
         x("mousemove_relative", "0", "28", "click", "1")
         f = releve(dossier, "e9", p)["apart"]["Outils"]["window"]
         assert (f["w"], f["h"]) == (320, 220) and 0 < f["x"] - 700 <= 10 and 20 <= f["y"] - 80 <= 40, f
+        assert p.wait(30) == 0                                      # la fenêtre du programme se ferme, les autres avec elle
     finally:
         if p.poll() is None:
             p.kill()
@@ -2254,7 +2255,8 @@ FAUX_NAVIGATEUR_A_FENETRES = r"""
 // celle-ci. Il lance un autre programme (lui-même, avec --autre=<son processus>), dont la fenêtre couvre la sienne. Il ajoute
 // au fichier que dit FAUX_NAV_JOURNAL sa ligne de commande, puis ce que devient sa fenêtre, une ligne à la fois : « couverte »
 // par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre. Il ouvre enfin « Journal », comme le
-// fait une page, et la met derrière la sienne : « derrière » ; « Journal devant » : il finit.
+// fait une page, et la met derrière la sienne : « derrière » ; « Journal devant » : il finit. Avec FAUX_NAV_COURT, il finit dès
+// qu'il a dit « réduite ».
 //
 // Avec --temoin, il n'est que l'autre programme, et c'est lui qui écrit : « couvre » quand sa fenêtre est devant, « couvert »
 // quand une autre passe devant ; il finit.
@@ -2352,6 +2354,7 @@ int main()
     ShowWindow(page, SW_MINIMIZE);
     while (!IsIconic(page)) vit(10);
     dit(L"réduite");
+    if (std::getenv("FAUX_NAV_COURT")) return 0;
     while (!devant(page)) vit(10);
     dit(L"rouverte");
     const HWND journal = ouvre(L"Journal", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
@@ -2422,12 +2425,16 @@ def test_la_fenetre_du_programme_s_agrandit_seule(tmp_path, prefixe, lance, ecra
     nav, journal = faux_navigateur_a_fenetres(tmp_path), str(tmp_path / "journal.txt")
     d = programme_du_banc(str(tmp_path), "Face", start="maximized")
     genere(d)
-    p = lance("explorer", "/desktop=essai,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav), FAUX_NAV_JOURNAL=windows(journal))
+    p = lance("explorer", "/desktop=essai,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav),
+              FAUX_NAV_JOURNAL=windows(journal), FAUX_NAV_COURT="1", FILAIRE_IHM_GONE_MS="400")
     lancee = lit_le_journal(journal, "couverte", p)[0]
     assert "--start-maximized" not in lancee and re.search(r" --window-size=\d+,\d+$", lancee), lancee
     p.adresse(re.search(r" --app=(\S+)", lancee).group(1))
     assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
     assert lit_le_journal(journal, "réduite", p)[1:] == ["couverte", "devant, agrandie", "réduite"]
+    # Laissé en marche, il tiendrait le bureau virtuel où l'essai suivant ouvre sa fenêtre.
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
 
 
 @a_l_ecran
