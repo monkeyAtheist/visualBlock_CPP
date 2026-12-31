@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 66 fichiers, 64 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 115 fichiers, 59 000 lignes (`web/js/` : 113 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 250 suites pytest, 3 905 essais, 164 000 lignes ; six essais node (`tests/`) |
+| Essais | 250 suites pytest, 3 908 essais, 164 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -3003,6 +3003,29 @@ passe se voit pendant qu'on le tape.
 **Choisi sans lui, et modifiable** : les décisions 580 à 597 de `docs/face-avant.md`, hors ce qui y est dit être de lui.
 Ce qui pèse le plus : un sixième bloc pour les nombres, quand l'annonce en disait cinq ; pas de croix d'office, il faut
 répondre ; après B, le bloc rend ce qu'il y avait au départ ; les trois boîtes d'avant gardées à côté des popups.
+
+## Après la 0.62, pas encore dans une version : ces six lots, réunis
+
+Le 31 décembre au matin, six pull requests étaient ouvertes à la fois, de la 40 à la 45 : 32 ou 64 bits, les fichiers dans
+une IHM, le débogage et les fenêtres essayés sur son PC, les captures du mode d'emploi, les popups. Chacune se fusionnait
+seule, mais les quinze paires étaient en conflit : la première fusionnée bloquait les cinq autres. L'utilisateur, le 31 à
+9 h 12 (temps universel), la 40 fusionnée : « J'ai merge la pr 41 mais maintenant j'ai des merge conflit pour merge le
+reste ». Elles sont réunies dans la 43, avec leurs validations telles quelles : la fusionner suffit, GitHub marque les
+autres comme fusionnées.
+
+**Deux défauts que seule la réunion montrait**, corrigés, chacun avec son essai :
+- une popup qui s'ouvrait pendant qu'on choisit un fichier, dans une page qui a son propre explorateur, n'avait pas le
+  clavier : ce qu'on y tapait partait dans l'explorateur, dessous ;
+- une fenêtre fermée puis rouverte d'un trait reprenait un instant celle qui dépend d'elle, sur une machine chargée : la page
+  n'attendait la réponse du programme que pour la première.
+
+**Vérifié le 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
+l'ensemble : les suites que ces lots touchent, 62 des 250, quatre à la fois — les popups, les fichiers, les fenêtres, le
+débogage, les options, les vues et leur fenêtre de bureau, l'éditeur, les 50 essais de Windows —, soit 1 493 essais, tous
+bons ; ESLint et les six essais node. Les autres suites tournaient encore quand cette page a été écrite.
+
+**Pas vérifié** : l'ensemble sur un vrai Windows, ni dans Edge ; MSVC. Le débogage et les fenêtres l'ont été chacun seul, sur
+son PC ; les popups, les fichiers et le 32 bits, sous Wine.
 
 ## Ce qui a tourné, et où
 
