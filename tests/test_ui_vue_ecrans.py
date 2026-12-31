@@ -567,10 +567,10 @@ def test_ajouter_des_ecrans_a_une_vue(atelier):
     place = {e["id"]: [e["x"], e["y"]] for e in ecrit_["items"]}
     assert ecrit_ == {"format": 3, "window": {"w": 640, "h": 480}, "screens": [{"id": "ecran1", "title": "Écran 1"}, {"id": "ecran2", "title": "Écran 2"}], "items": [
         *({**e, "screen": "ecran1"} for e in ({"id": e["id"], "kind": e["kind"], **{k: v for k, v in e.items() if k not in ("id", "kind")}} for e in QUATRE["items"])),
-        {"id": "onglets1", "kind": "nav", "x": place["onglets1"][0], "y": place["onglets1"][1]},
-        {"id": "aller1", "kind": "goto", "screen": "ecran2", "x": place["aller1"][0], "y": place["aller1"][1], "to": "-1"},
-        {"id": "aller2", "kind": "goto", "screen": "ecran1", "x": place["aller2"][0], "y": place["aller2"][1], "to": "+1"},
-        {"id": "afficheur1", "kind": "field", "screen": "ecran1", "var": "produit", "x": place["afficheur1"][0], "y": place["afficheur1"][1]}]}
+        {"id": "onglets1", "kind": "nav", "x": place["onglets1"][0], "y": place["onglets1"][1], "design": "soft"},
+        {"id": "aller1", "kind": "goto", "screen": "ecran2", "x": place["aller1"][0], "y": place["aller1"][1], "design": "soft", "to": "-1"},
+        {"id": "aller2", "kind": "goto", "screen": "ecran1", "x": place["aller2"][0], "y": place["aller2"][1], "design": "soft", "to": "+1"},
+        {"id": "afficheur1", "kind": "field", "screen": "ecran1", "var": "produit", "x": place["afficheur1"][0], "y": place["afficheur1"][1], "design": "soft"}]}
     with open(os.path.join(d, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
         texte = f.read()
     assert texte.startswith('{\n  "format": 3,\n  "window": {"w": 640, "h": 480},\n  "screens": [\n    {"id": "ecran1", "title": "Écran 1"},\n    {"id": "ecran2", "title": "Écran 2"}\n  ],\n  "items": [\n'

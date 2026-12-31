@@ -256,24 +256,24 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | **fait le 30 décembre (format 13 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.10 | Des décorations de plusieurs styles : des traits, des flèches, des formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief | **fait le 31 décembre (formats 14 de `vue.ihm.json` et 55 des VI), sans numéro de version encore** |
 | 5.11 | Un cadre web : une page entière, avec son CSS et son JavaScript, dans un encadré — un fichier du projet, une adresse, ou du HTML qu'écrit le diagramme (demandé le 31 décembre, 0 h 14) ; dans la fenêtre de bureau, un bouton qui l'ouvre dans le navigateur | **fait le 31 décembre (`DemoCadreWeb`, formats 15 de `vue.ihm.json` et 57 des VI), sans numéro de version encore** |
-| 5.12 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
+| 5.12 | Cinq familles de design pour toutes les formes, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | **fait le 31 décembre, sans numéro de version encore** |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que
 dit une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Les
 derniers viennent de ses messages du 30 décembre, 17 h 04, et du 31, 0 h 14 (temps universel), cités dans
 `docs/face-avant.md`. Il y demande aussi de quoi dessiner ses propres éléments et les ranger dans la palette, « à la fin
-sauf si tu estimes que l'on doit le faire en priorités » : ce sera après le lot 5.12, dont les familles sont pensées
-pour y servir. Menés à part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes
-(lot 4), et la fenêtre de bureau (SDL).
+sauf si tu estimes que l'on doit le faire en priorités » : c'est ce qui reste, une fois le lot 5.12 fait. Menés à part
+de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre de
+bureau (SDL).
 
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
-  menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
-  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), de quoi choisir un fichier (lot
-  5.9), des décorations (lot 5.10), une page web dans un cadre (lot 5.11). Restent le son ; l'ordre de
-  tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
-  eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
-  énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
+  menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre (lot
+  5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), de quoi choisir un fichier (lot 5.9), des
+  décorations (lot 5.10), une page web dans un cadre (lot 5.11), des familles de design (lot 5.12). Restent le son ;
+  l'ordre de tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la
+  répartition, eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour
+  une énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
   glissière, une échelle logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant
   le lot 5.2 : la plus petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe
   dans la fenêtre, aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour
@@ -296,8 +296,8 @@ pour y servir. Menés à part de ce lot : le VI de rappel, la boucle d'événeme
   formules, un vrai tableur — une des réponses de la carte du 29 décembre, 14 h 59, qui attend la sienne — ; trier d'un
   clic sur un titre, filtrer ; une variable qui reçoive la ligne ou la case choisie, une autre les branches ouvertes ;
   annuler dans la fenêtre du programme ; une couleur par case ou par ligne ; un cluster réglé dans sa case ; une valeur
-  initiale pour un tableau de clusters, que le VI garderait ; un tableau réglé sans renvoyer toute sa valeur ; une image,
-  une case à cocher devant une branche ; des branches qu'on déplace à la souris.
+  initiale pour un tableau de clusters, que le VI garderait ; un tableau réglé sans renvoyer toute sa valeur ; une
+  image, une case à cocher devant une branche ; des branches qu'on déplace à la souris.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de

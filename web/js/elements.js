@@ -20,7 +20,7 @@
 import { h, s, put } from './util.js';
 import { createGraph } from './graph.js';
 import { plotStyles, seriesOf } from './plot.js';
-import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, stopsOf, angleOf, pointAt, arcPath, partAt, lookOf, LOOK_CLASSES, LOOK_VARS } from './scale.js';
+import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, stopsOf, angleOf, pointAt, arcPath, partAt, lookOf, DESIGNS, designOf, designClasses, LOOK_CLASSES, LOOK_VARS } from './scale.js';
 import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
   parseValue, defaultValue, intText, typeClass, valueHint, makeType, complexText, onPanel, clusterDefault,
@@ -215,7 +215,7 @@ export function createElement(spec, env) {
   const props = spec.props || {};
   const style = styleOf(type, control, spec.style, env.fields);
   const root = h('div', {
-    class: `fe ${typeClass(type)} ${control ? 'fe-control' : 'fe-indicator'} fs-${style}` + (env.compact ? ' fe-compact' : ''),
+    class: `fe ${typeClass(type)} ${control ? 'fe-control' : 'fe-indicator'} fs-${style}` + (env.compact ? ' fe-compact' : '') + designClasses(designOf(props)).map((x) => ' ' + x).join(''),
     dataset: { style },
   });
   const label = h('div', { class: 'fe-label', title: spec.name }, props.label || spec.name);
@@ -224,7 +224,11 @@ export function createElement(spec, env) {
   root.append(body);
   if (isNumber(type) && isUpright(style, props)) root.classList.add('fe-upright', 'fe-tall');
   // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
-  if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
+  // « --own » dit à une famille de design qu'elle est réglée : les chiffres d'un afficheur ont sinon l'encre de cette famille.
+  if (isNumber(type) && isTinted(style) && colorOf(props.color)) {
+    root.style.setProperty('--tc', colorOf(props.color));
+    root.style.setProperty('--own', colorOf(props.color));
+  }
   const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree : style === 'files' ? createFiles : style === 'web' ? createWebFrame
     : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement
       : style === 'picture' ? pictureElement : textElement;
@@ -276,6 +280,11 @@ export function applyLook(box, props, { editing = false } = {}) {
     if (!body.inert) stilled.add(body);
     body.inert = true;
   } else if (body && stilled.delete(body)) body.inert = false;
+  // La famille d'un décor. Celle d'un élément tient à son dessin : son corps naît avec (createElement).
+  if (body?.classList.contains('fd')) {
+    for (const design of DESIGNS) for (const cls of designClasses(design)) body.classList.remove(cls);
+    body.classList.add(...designClasses(designOf(props)));
+  }
   // Un graphe lit ses couleurs et sa police une fois, sur lui-même : il les relit quand elles changent. Le HTML d'un cadre web de
   // même.
   const said = JSON.stringify(look.vars);
@@ -354,14 +363,18 @@ function boolElement(spec, env, body, root) {
   let inside = false;    // et le pointeur est encore dessus
   // Ce qui s'allume : un voyant, la lampe d'un bouton lumineux. Sa couleur est une de celles qui ont un nom, ou celle
   // qu'on écrit (« #c00000 ») ; un voyant est rond, ou carré (« shape »).
+  const lit = (node) => {
+    if (['red', 'amber', 'blue'].includes(props.color)) node.classList.add('led-' + props.color);
+    else if (colorOf(props.color)) node.style.setProperty('--led', colorOf(props.color));
+    return node;
+  };
   const lamp = (cls) => {
-    const named = ['red', 'amber', 'blue'].includes(props.color);
-    const node = h('span', { class: cls + (named ? ' led-' + props.color : '') + (props.shape === 'square' ? ' led-square' : '') });
-    if (!named && colorOf(props.color)) node.style.setProperty('--led', colorOf(props.color));
+    const node = lit(h('span', { class: cls }));
+    if (props.shape === 'square') node.classList.add('led-square');
     return node;
   };
   const face = style === 'button' ? h('button', { class: 'fe-key', type: 'button' }, props.text || spec.name)
-    : style === 'lit' ? h('button', { class: 'fe-key fe-lit', type: 'button' }, lamp('fe-lamp'), h('span', { class: 'fe-key-text' }, props.text || spec.name))
+    : style === 'lit' ? lit(h('button', { class: 'fe-key fe-lit', type: 'button' }, lamp('fe-lamp'), h('span', { class: 'fe-key-text' }, props.text || spec.name)))
       : style === 'switch' ? h('button', { class: 'fe-switch', type: 'button', role: 'switch' }, h('span', { class: 'fe-knob' }))
         : style === 'rocker' ? h('button', { class: 'fe-rocker', type: 'button', role: 'switch' }, h('span', { class: 'fe-rock fe-rock-off' }, 'O'), h('span', { class: 'fe-rock fe-rock-on' }, 'I'))
           : style === 'toggle' ? h('button', { class: 'fe-toggle', type: 'button', role: 'switch' }, h('span', { class: 'fe-lever' }))
@@ -499,6 +512,7 @@ function numberElement(spec, env, body, root) {
     const read = () => (float ? Number(range.value) : Math.round(Number(range.value)));
     const show = (v) => {
       readout.textContent = shownText(type, v, props) + unitSuffix(props);
+      range.style.setProperty('--part', String(Math.round(partOf({ from, to }, v) * 1e4) / 1e4));   // ce qu'une famille de design colore
     };
     // Pendant le glissement, la valeur se lit ; elle n'est prise qu'au relâchement, sauf si on la veut à chaque pas.
     let held = false;     // on la tient : ce que le diagramme y écrit ne la fait pas sauter sous la main, et se montre après
@@ -710,11 +724,13 @@ function levelElement(spec, body) {
   // Ce qui est rempli, quand il n'est pas d'une seule couleur (« paint ») : un dégradé tout le long de la barre, dont la part
   // remplie découvre le début (style.css, « .fe-painted »).
   const stops = stopsOf(props, zones, range);
+  const glows = designOf(props) === 'neon';
   if (stops.length) {
     fill.classList.add('fe-painted');
     fill.style.setProperty('--paint-0', stops[0].color || 'var(--tc)');
     fill.style.setProperty('--paint', `linear-gradient(to ${upright ? 'top' : 'right'}, ${stops.map((x) => `${x.color || 'var(--tc)'} ${(x.at * 100).toFixed(2)}%`).join(', ')})`);
     if (bulb) bulb.style.background = stops[0].color;
+    if (bulb && glows) bulb.style.setProperty('--k-spill', stops[0].color);
   }
   // Une barre couchée sans graduation reste ce qu'elle a toujours été : la barre, puis sa valeur. Sinon la barre et son
   // échelle vont ensemble, dans une piste.
@@ -729,13 +745,17 @@ function levelElement(spec, body) {
       const part = (partOf(range, v) * 100).toFixed(2) + '%';
       if (upright) fill.style.height = part;
       else fill.style.width = part;
+      bar.style.setProperty('--at', part);
+      const tint = zoneAt(zones, v);
       if (stops.length) fill.style.setProperty('--part', String(Math.max(0.0001, partOf(range, v))));
       else {
         // Dans une zone de couleur, ce qui est rempli prend la sienne.
-        const tint = zoneAt(zones, v);
         fill.style.background = tint;
         if (bulb) bulb.style.background = tint;
       }
+      // … et en Néon, ce qui luit autour.
+      if (glows) fill.style.setProperty('--k-spill', tint);
+      if (glows && bulb && !stops.length) bulb.style.setProperty('--k-spill', tint);
       if (readout) readout.textContent = shownText(type, v, props) + unitSuffix(props);
     },
     get: () => value,
@@ -761,6 +781,31 @@ function bigElement(spec, body) {
     },
     get: () => value,
   };
+}
+
+// --- Le boîtier d'un cadran, d'une horloge -----------------------------------------------------------------------------
+//
+// En Relief, en Pupitre et en Néon, un cadran est un disque entier dans son cerclage, et ce qu'il montre s'y dessine un peu plus
+// petit. Pour chacun : l'épaisseur du cerclage et l'échelle du dedans, d'un cadran (« gauge ») et d'une horloge (« clock »).
+const CASES = { relief: { gauge: [8, 0.95], clock: [6.5, 0.9] }, desk: { gauge: [9, 0.94], clock: [7, 0.88] }, neon: { gauge: [2, 0.97], clock: [1.5, 0.98] } };
+// L'épaisseur de l'arc d'un cadran, d'un bouton rotatif, quand ce n'est pas celle d'office (DIAL, KNOB).
+const BANDS = { soft: { gauge: 11, knob: 6 }, desk: { gauge: 6 }, neon: { gauge: 5 } };
+
+// Un dégradé d'un dessin, du haut vers le bas, ou depuis un point qui prend la lumière (« lit ») : ses trois couleurs sont celles
+// que la feuille de style donne à ses arrêts (« cls-0 » à « cls-2 »).
+let dyes = 0;
+function dye(cls, lit = false) {
+  const id = `fk-dye-${++dyes}`;
+  const stops = [0, 0.5, 1].map((at, k) => s('stop', { offset: at, class: `${cls}-${k}` }));
+  return { paint: `url(#${id})`, node: lit ? s('radialGradient', { id, cx: 0.38, cy: 0.3, r: 0.8 }, stops) : s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, stops) };
+}
+
+// Le cerclage et la face d'un disque de rayon « r », centré en (cx, cy).
+function caseOf(design, kind, cx, cy, r) {
+  const [rim] = CASES[design][kind];
+  const [ring, face] = [dye('fe-case'), dye('fe-face')];
+  return [s('defs', {}, ring.node, face.node), s('circle', { class: 'fe-face', cx, cy, r: r - rim + 0.5, fill: face.paint }),
+    s('circle', { class: 'fe-case', cx, cy, r: r - rim / 2, 'stroke-width': rim, stroke: ring.paint, fill: 'none' })];
 }
 
 // --- Un afficheur 7 segments, une horloge (shapes.js) -------------------------------------------------------------------
@@ -845,7 +890,11 @@ function clockElement(spec, body, root) {
     }) : null;
     const hands = { hour: line('fe-clock-hand', F.hour), minute: line('fe-clock-hand', F.minute), second: seconds ? line('fe-clock-second', F.second) : null };
     const moving = s('g', {}, hands.hour, hands.minute, hands.second, s('circle', { class: 'fe-clock-hub', r: F.hub }));
-    svg.append(s('g', { class: 'fe-clock-dial', transform: `translate(${frame.cx} ${frame.cy})` }, s('circle', { class: 'fe-clock-face', r: F.r }), ticks, numerals, moving));
+    const design = designOf(props);
+    const cased = CASES[design];
+    if (cased) svg.append(...caseOf(design, 'clock', frame.cx, frame.cy, 49));
+    svg.append(s('g', { class: 'fe-clock-dial', transform: `translate(${frame.cx} ${frame.cy})` + (cased ? ` scale(${cased.clock[1]})` : '') },
+      cased ? null : s('circle', { class: 'fe-clock-face', r: F.r }), ticks, numerals, moving));
     show = (now) => {
       moving.style.display = now ? '' : 'none';
       for (const [name, node] of Object.entries(hands)) {
@@ -960,20 +1009,26 @@ const turned = (geo, part) => `translate(${geo.cx} ${geo.cy}) rotate(${angleOf(p
 
 function gaugeElement(spec, body, root) {
   const { type, props } = spec;
-  const geo = DIAL;
+  const geo = { ...DIAL, band: BANDS[designOf(props)]?.gauge ?? DIAL.band };
   const range = rangeOf(props);
   let value = 0;
   root.classList.add('fe-tall');
   const needle = s('g', { class: 'fe-needle' }, s('path', { d: `M-3.4 0L0 ${-(geo.r - 36)}L3.4 0Z` }));
   const digits = props.readout === false ? null : s('text', { class: 'fe-dial-value', x: geo.cx, y: geo.cy + 36 });
-  const svg = s('svg', { class: 'fe-gauge', viewBox: `0 0 ${geo.w} ${geo.h}`, role: 'img' },
+  const design = designOf(props);
+  const cased = CASES[design];
+  const dial = [
     bandOf(geo, range, zonesOf(props, range)),
     scaleShown('gauge', props) ? dialTicks(geo, range, props, !isFloatBase(splitType(type).base), { major: [geo.r - 9, geo.r - 18], minor: [geo.r - 9, geo.r - 13], text: geo.r - 30 }) : null,
     dialMark(geo, range, props),
     needle,
     s('circle', { class: 'fe-hub', cx: geo.cx, cy: geo.cy, r: 6.5 }),
     digits,
-    digits && props.unit ? s('text', { class: 'fe-dial-unit', x: geo.cx, y: geo.cy + 51 }, props.unit) : null);
+    digits && props.unit ? s('text', { class: 'fe-dial-unit', x: geo.cx, y: geo.cy + 51 }, props.unit) : null,
+  ];
+  // Dans un boîtier, le dessin est carré, et le cadran y tient, centré, un peu plus petit.
+  const svg = s('svg', { class: 'fe-gauge', viewBox: cased ? '0 0 200 200' : `0 0 ${geo.w} ${geo.h}`, role: 'img' },
+    cased ? [...caseOf(design, 'gauge', 100, 100, 99), s('g', { transform: `translate(100 100) scale(${cased.gauge[1]}) translate(${-geo.cx} ${-geo.cy})` }, dial)] : dial);
   body.append(svg);
   return {
     set(v) {
@@ -991,7 +1046,7 @@ function gaugeElement(spec, body, root) {
 // un pas, Page précédente et Page suivante dix, Origine et Fin vont aux bornes.
 function knobElement(spec, env, body, root) {
   const { type, props } = spec;
-  const geo = KNOB;
+  const geo = { ...KNOB, band: BANDS[designOf(props)]?.knob ?? KNOB.band };
   const float = isFloatBase(splitType(type).base);
   const range = rangeOf(props);
   const fine = Number(props.step) > 0 ? Number(props.step) : float ? (range.to - range.from) / 200 : 1;
@@ -1002,6 +1057,7 @@ function knobElement(spec, env, body, root) {
   root.classList.add('fe-tall');
   const reach = s('path', { class: 'fe-reach', 'stroke-width': geo.band });
   const pointer = s('g', { class: 'fe-pointer' }, s('line', { x1: 0, y1: -15, x2: 0, y2: -28 }));
+  const metal = CASES[designOf(props)] ? dye('fe-turned', true) : null;   // le corps d'une famille qui a des matières
   const digits = props.readout === false ? null : s('text', { class: 'fe-dial-value', x: geo.cx, y: geo.cy + 51 });
   const svg = s('svg', {
     class: 'fe-rotary', viewBox: `0 0 ${geo.w} ${geo.h}`, role: 'slider', tabindex: '0',
@@ -1011,7 +1067,8 @@ function knobElement(spec, env, body, root) {
   reach,
   scaleShown('knob', props) ? dialTicks(geo, range, props, !float, { major: [geo.r + 3, geo.r + 7], text: geo.r + 14, outside: true }) : null,
   dialMark(geo, range, props),
-  s('circle', { class: 'fe-rotary-body', cx: geo.cx, cy: geo.cy, r: 35 }),
+  metal ? [s('defs', {}, metal.node), s('circle', { class: 'fe-rotary-seat', cx: geo.cx, cy: geo.cy, r: 33, pathLength: 360 })] : null,
+  s('circle', { class: 'fe-rotary-body', cx: geo.cx, cy: geo.cy, r: metal ? 31 : 35, style: metal ? { fill: metal.paint } : null }),
   pointer,
   digits);
   body.append(svg);
@@ -1130,13 +1187,14 @@ function enumElement(spec, env, body) {
 // --- Cluster : un groupe, un élément par champ -----------------------------------------------------------------------
 
 function clusterElement(spec, env, body) {
-  const { type, control } = spec;
+  const { type, control, props: said } = spec;
   const fields = (env.fields(splitType(type).base) || []).filter((f) => onPanel(f.type));
+  const props = designOf(said) === 'ink' ? {} : { design: said.design };   // ses champs sont de sa famille
   let value = clusterDefault(type, env.fields);
   const parts = new Map();
   for (const f of fields) {
     // Un champ d'un groupe tient sur une ligne : une image y reste dite par un texte.
-    const part = createElement({ type: f.type, control, name: f.name, props: {}, style: f.type === 'image' ? 'text' : undefined }, {
+    const part = createElement({ type: f.type, control, name: f.name, props, style: f.type === 'image' ? 'text' : undefined }, {
       fields: env.fields,
       compact: true,
       onInput: (message) => {

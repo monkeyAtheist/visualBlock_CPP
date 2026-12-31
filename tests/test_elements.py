@@ -408,31 +408,32 @@ def test_les_conteneurs_dans_la_table():
     élément peut dire ce qui le contient (« in ») et, dans des onglets, son onglet (« page ») : ce sont des clés communes.
     Des onglets disent leur liste (« pages » : un nom et un titre par onglet) et la place de leur barre (« side » : en
     haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
-    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée avec eux."""
+    l'apparence d'un cadre, lettres grasses d'office, et une famille de design, qu'un cadre n'a pas. Aucune forme n'est arrivée
+    avec eux."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     cadre = [c for c in decors["frame"]["keys"] if c not in DESSIN]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
     assert all(ligne["since"] != 5 for ligne in TABLE["forms"].values())
-    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == cadre[1:]
+    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == ["design", *cadre[1:]]
     assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
     assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
-    assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side"}
+    assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side", "design"}
 
 
 def test_la_barre_de_menus_dans_la_table():
     """Une barre de menus est un décor arrivé au format 6 de vue.ihm.json, avec sa taille d'office, couchée. Elle dit ses
     menus (« menus » : pour chacun son nom, son titre, s'il est grisé, l'écran où il mène, et ses articles — de même, ou
     un séparateur) et le bord où elle se colle (« dock » : en haut d'office, en bas, à gauche, à droite). Elle prend l'état
-    et l'apparence d'un cadre, sans lettres grasses d'office. Aucune forme n'est arrivée avec elle."""
+    et l'apparence d'un cadre, sans lettres grasses d'office, et une famille de design. Aucune forme n'est arrivée avec elle."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     cadre = [c for c in decors["frame"]["keys"] if c not in DESSIN]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 6} == {"menu": [6, [320, 30]]}
-    assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == cadre[1:] and "defaults" not in decors["menu"]
+    assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == ["design", *cadre[1:]] and "defaults" not in decors["menu"]
     assert {c: cles[c]["type"] for c in ("menus", "dock")} == {"menus": "list", "dock": "choice"}
     assert [v for v, _ in cles["dock"]["values"]] == ["top", "bottom", "left", "right"] and cles["dock"]["default"] == "top"
     assert {c: x["type"] for c, x in cles["menus"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "items": "list"}
     assert {c: x["type"] for c, x in cles["menus"]["of"]["items"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "sep": "bool"}
-    assert {c for c in cles if c in decors["menu"]["keys"] and c not in decors["frame"]["keys"]} == {"menus", "dock"}
+    assert {c for c in cles if c in decors["menu"]["keys"] and c not in decors["frame"]["keys"]} == {"menus", "dock", "design"}
     assert all(ligne["since"] != 6 for ligne in TABLE["forms"].values())
 
 
@@ -463,14 +464,14 @@ def test_la_fenetre_dans_la_table():
     son titre (« text »), celle dont elle dépend (« parent »), où elle s'ouvre (« at »), si elle est ouverte au départ
     (« shown »), ce que l'utilisateur en fait — la fermer, la déplacer, la retailler —, si elle retient les autres (« modal »)
     ou reste devant (« top »). Le diagramme n'en change, le programme lancé, que l'ouverture, le titre et
-    l'apparence, celle d'un cadre aux lettres grasses. Rien ne la contient, et la touche Tab n'y a pas de rang : de ce que tout
+    l'apparence, celle d'un cadre aux lettres grasses et d'une famille de design. Rien ne la contient, et la touche Tab n'y a pas de rang : de ce que tout
     élément a, il lui manque le rang, le conteneur, l'onglet et « invisible », puisqu'elle s'ouvre et se ferme."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     fenetre = decors["popup"]
     assert {d for d, ligne in {**TABLE["forms"], **decors}.items() if ligne["since"] == 12} == {"popup"}
     assert (fenetre["name"], fenetre["a"], fenetre["since"], fenetre["size"], fenetre["focus"], fenetre["defaults"]) == ("Fenêtre", "une fenêtre", 12, [320, 240], True, {"bold": True})
     propres = ["parent", "at", "shown", "modal", "closable", "movable", "resizable", "top"]
-    assert fenetre["keys"] == ["text", *propres, *[c for c in decors["frame"]["keys"][1:] if c not in DESSIN]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
+    assert fenetre["keys"] == ["text", *propres, "design", *[c for c in decors["frame"]["keys"][1:] if c not in DESSIN]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
     assert [c for c in cles if c in fenetre["keys"] and not any(c in ligne["keys"] for d, ligne in {**TABLE["forms"], **decors}.items() if d != "popup")] == propres
     assert {c: cles[c]["type"] for c in propres} == {"parent": "string", "at": "place", **{c: "bool" for c in propres[2:]}}
     assert {c: cles[c]["default"] for c in propres[2:]} == {"shown": False, "modal": False, "closable": True, "movable": True, "resizable": True, "top": False}
@@ -573,12 +574,12 @@ def test_les_fichiers_dans_la_table():
 def test_le_cadre_web_dans_la_table():
     """Le cadre web est arrivé au format 15 de vue.ihm.json, le dernier : une forme d'un indicateur de texte, qui se pose aussi sans
     variable ; il dit alors la page qu'il montre, et ce réglage n'est qu'à lui. Une fenêtre qui ne le connaît pas montre un
-    afficheur de texte. Il prend les lettres et la boîte des autres : du HTML sans page à lui s'en habille."""
+    afficheur de texte. Il prend la famille de design, les lettres et la boîte des autres : du HTML sans page à lui s'en habille."""
     cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
     toutes = {**formes, **TABLE["decors"]}
     assert {f: ligne for f, ligne in toutes.items() if ligne["since"] == max(x["since"] for x in toutes.values())} == {
         "web": {"name": "Cadre web", "a": "un cadre web", "since": 15, "focus": True, "fallback": "text", "alone": True, "size": [360, 260],
-                "keys": ["label", "hideLabel", "labelInk", "url", *(c for c in APPARENCE if c != "labelInk")]}}
+                "keys": ["label", "hideLabel", "labelInk", "url", "design", *(c for c in APPARENCE if c != "labelInk")]}}
     assert [(c, role) for c, ligne in fits.items() for role in ROLES if "web" in dict(ligne.get(role, []))] == [("string", "indicator")]
     assert [nom for nom, ligne in toutes.items() if "url" in ligne["keys"]] == ["web"] and [cles["url"]["name"], cles["url"]["type"]] == ["Page", "string"]
 

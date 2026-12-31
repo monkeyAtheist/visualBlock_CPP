@@ -66,6 +66,15 @@
   --outside: rgba(24, 34, 46, 0.05);  /* ce que la fenêtre d'une IHM ne montrera pas */
   --bevel-light: 60%;                 /* un relief : ce qu'il prend de blanc du côté de la lumière, de noir du côté de l'ombre */
   --bevel-dark: 36%;
+  /* Les familles de design d'un élément d'IHM (« design ») : ce qu'on pousse ; un métal, du plus clair au plus sombre ; une
+     collerette, son filet ; une vitre noire ; un écran à cristaux et son encre ; la nuit d'un écran de contrôle. Seul ce qu'on
+     pousse suit le thème : une matière est la même dans les deux. */
+  --thumb: #fff;
+  --metal-1: #fdfefe; --metal-2: #dfe4e9; --metal-3: #aab4be; --metal-4: #6c7681;
+  --collar: #23282e; --collar-2: #3f474f; --collar-line: #77818c;
+  --glass: #11151a;
+  --lcd: #c5d0a9; --lcd-ink: #26330f;
+  --night: #0c1220; --night-2: #1b2740; --night-line: #4a5a78;
   --plot-bg: #fff;                    /* le fond du tracé d'un graphe, sa grille, l'axe du zéro (graph.js les lit) */
   --plot-grid: #e6eaee;
   --plot-zero: #aab3bd;
@@ -212,6 +221,12 @@
   --outside: rgba(0, 0, 0, 0.3);
   --bevel-light: 26%;
   --bevel-dark: 52%;
+  --thumb: #eef1f4;
+  --metal-1: #fdfefe; --metal-2: #dfe4e9; --metal-3: #aab4be; --metal-4: #6c7681;
+  --collar: #23282e; --collar-2: #3f474f; --collar-line: #77818c;
+  --glass: #11151a;
+  --lcd: #c5d0a9; --lcd-ink: #26330f;
+  --night: #0c1220; --night-2: #1b2740; --night-line: #4a5a78;
   --plot-bg: #11151b;
   --plot-grid: #2b3138;
   --plot-zero: #5b646f;
@@ -2955,7 +2970,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-item.selected > .face-grip { display: block; }
 /* Un trait n'a que son épaisseur : on le prend aussi juste à côté. */
 .face-sheet.editing .face-item.decor-line::before { content: ''; position: absolute; inset: -5px; }
-.face-item.refused :is(.fe-box, .fe-table, .fe-tree) { border-color: var(--err); }
+.face-item.refused :is(.fe-box, .fe-table, .fe-tree), .face-item.refused > .fk > .fe-body :is(.fe-box, .fe-table, .fe-tree) { border-color: var(--err); }
 .face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
 /* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
    poignées la prennent. Ce qui est dehors est un peu voilé : c'est ce que la fenêtre ne montrera pas. */
@@ -2984,6 +2999,8 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .insp-gallery > button.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .insp-gallery > button:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .insp-gallery svg { display: block; }
+.insp-design { zoom: .62; }
+.insp-design > .fe-body { display: grid; }
 .insp-gallery svg:not(.fd-art) { fill: none; stroke: currentColor; }
 .insp-strip { display: block; width: 34px; height: 14px; border: 1px solid var(--slate); background: var(--strip, var(--surface)); }
 
@@ -3168,6 +3185,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-rotary-body { fill: color-mix(in srgb, var(--tc) 9%, var(--surface)); stroke: var(--tc); stroke-width: 2; }
 .fe.down .fe-rotary-body { fill: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
 .fe-pointer line { stroke: var(--tc); stroke-width: 4; stroke-linecap: round; }
+.fe-rotary:focus { outline: none; }   /* pris à la souris, un dessin aurait le contour noir du navigateur */
 .fe-rotary:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .fe.stale .fe-gauge, .fe.stale .fe-bulb { opacity: 0.5; }
 .fe.stale .fe-big-value { color: var(--slate-2); }
@@ -3193,29 +3211,31 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 }
 .fe.on .fe-key, .fe.down .fe-key { transform: translateY(3px); background: var(--tc); box-shadow: none; color: var(--on-color); }
 .fs-button { padding-bottom: 3px; }
-.fe-switch { position: relative; flex: none; width: calc(46 * var(--u, 1px)); height: calc(22 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-switch { position: relative; flex: none; --dw: 46; --dh: 22; width: calc(var(--dw) * var(--u, 1px)); height: calc(var(--dh) * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-knob { position: absolute; top: calc(2 * var(--u, 1px)); left: calc(2 * var(--u, 1px)); width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); background: var(--slate-2); }
 .fe.on .fe-switch { background: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
 .fe.on .fe-knob { left: calc(26 * var(--u, 1px)); background: var(--tc); }
-.fe-check { position: relative; flex: none; width: calc(22 * var(--u, 1px)); height: calc(22 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-check { position: relative; flex: none; --dw: 22; --dh: 22; width: calc(var(--dw) * var(--u, 1px)); height: calc(var(--dh) * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-indicator .fe-check { border-width: calc(1 * var(--u, 1px)); }
 .fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: calc(5 * var(--u, 1px)); width: calc(6 * var(--u, 1px)); height: calc(12 * var(--u, 1px)); border-style: solid; border-color: var(--tc); border-width: 0 calc(3 * var(--u, 1px)) calc(3 * var(--u, 1px)) 0; transform: rotate(45deg); }
 .fe-key:focus-visible, .fe-switch:focus-visible, .fe-check:focus-visible, .fe-range:focus-visible, .fe-list:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
-.fe-led { flex: none; box-sizing: border-box; width: calc(20 * var(--u, 1px)); height: calc(20 * var(--u, 1px)); border: calc(1 * var(--u, 1px)) solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 calc(3 * var(--u, 1px)) var(--surface); }
+.fe-led { flex: none; box-sizing: border-box; --dw: 20; --dh: 20; width: calc(var(--dw) * var(--u, 1px)); height: calc(var(--dh) * var(--u, 1px)); border: calc(1 * var(--u, 1px)) solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 calc(3 * var(--u, 1px)) var(--surface); }
 .fe-led.led-square { border-radius: 0; }
-.fe.on .fe-led { background: var(--led, var(--t-bool)); }
-.fe.on .fe-led.led-red, .fe.on .fe-lamp.led-red { background: var(--err); }
-.fe.on .fe-led.led-amber, .fe.on .fe-lamp.led-amber { background: var(--led-amber); }
-.fe.on .fe-led.led-blue, .fe.on .fe-lamp.led-blue { background: var(--t-i32); }
+/* --lamp : la couleur d'un voyant, d'un bouton lumineux, allumé. */
+.fe-led, .fe-lamp, .fe-lit { --lamp: var(--led, var(--t-bool)); }
+.led-red { --lamp: var(--err); }
+.led-amber { --lamp: var(--led-amber); }
+.led-blue { --lamp: var(--t-i32); }
+.fe.on :is(.fe-led, .fe-lamp) { background: var(--lamp); }
 /* Un interrupteur à bascule : deux moitiés, « O » et « I » ; celle de son état est pleine. */
-.fe-rocker { display: flex; flex: none; width: calc(58 * var(--u, 1px)); height: calc(28 * var(--u, 1px)); padding: 0; overflow: hidden; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); color: var(--slate); font: 600 calc(12 * var(--u, 1px)) var(--font); }
+.fe-rocker { display: flex; flex: none; --dw: 58; --dh: 28; width: calc(var(--dw) * var(--u, 1px)); height: calc(var(--dh) * var(--u, 1px)); padding: 0; overflow: hidden; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); color: var(--slate); font: 600 calc(12 * var(--u, 1px)) var(--font); }
 .fe-rock { flex: 1 1 0; line-height: calc(24 * var(--u, 1px)); text-align: center; }
 .fe-rock-on { border-left: calc(2 * var(--u, 1px)) solid var(--tc); }
 .fe-rock-off { background: var(--panel-2); color: var(--ink); }
 .fe.on .fe-rock-off { background: none; color: var(--slate); }
 .fe.on .fe-rock-on { background: var(--tc); color: var(--on-color); }
 /* Un interrupteur à levier : le levier pointe vers le bas, et vers le haut quand la valeur est vraie. */
-.fe-toggle { position: relative; flex: none; width: calc(26 * var(--u, 1px)); height: calc(46 * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
+.fe-toggle { position: relative; flex: none; --dw: 26; --dh: 46; width: calc(var(--dw) * var(--u, 1px)); height: calc(var(--dh) * var(--u, 1px)); padding: 0; border: calc(2 * var(--u, 1px)) solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-toggle::before { content: ''; position: absolute; top: 50%; left: 50%; width: calc(10 * var(--u, 1px)); height: calc(10 * var(--u, 1px)); margin: calc(-5 * var(--u, 1px)) 0 0 calc(-5 * var(--u, 1px)); border-radius: 50%; background: var(--slate-2); }
 .fe-lever { position: absolute; top: 50%; left: 50%; width: calc(6 * var(--u, 1px)); height: calc(17 * var(--u, 1px)); margin-left: calc(-3 * var(--u, 1px)); background: var(--slate-2); }
 .fe-lever::after { content: ''; position: absolute; bottom: calc(-4 * var(--u, 1px)); left: calc(-4 * var(--u, 1px)); width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); border-radius: 50%; background: var(--slate-2); }
@@ -3228,7 +3248,6 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-key-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fe-lamp { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--ink); border-radius: 50%; background: var(--led-off); }
 .fe.on .fe-lit { background: color-mix(in srgb, var(--tc) 9%, var(--surface)); color: var(--ink); }
-.fe.on .fe-lamp { background: var(--led, var(--tc)); }
 .fe-rocker:focus-visible, .fe-toggle:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 .fe-state { font-size: 12.5px; color: var(--ink-2); }
 
@@ -3522,6 +3541,505 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe.stale .fg-plot { opacity: 0.5; }
 
 /* ----------------------------------------------------------------------------------------------
+   Les familles de design (après la 0.62) : ce que dit « design » d'un élément. Sans lui, c'est la première, « Encre » : tout ce qui
+   précède, au trait. Les quatre autres posent « fk » et leur classe sur son corps : Moderne (« fk-soft »), des aplats doux et
+   des coins ronds ; Relief (« fk-relief »), un métal clair qui prend la lumière ; Pupitre (« fk-desk »), des boutons colorés
+   dans une collerette noire ; Néon (« fk-neon »), des traits qui brillent dans la nuit.
+   Les mesures, les couleurs et les dégradés sont aussi ceux de la fenêtre de bureau (resources/desktop_transport.cpp, « Les
+   familles de design ») : qui change l'un change l'autre. Un dégradé dit « in srgb » : dès qu'une de ses couleurs en mêle deux
+   autres, le navigateur passerait sinon par d'autres teintes. Ce que l'utilisateur règle ensuite — un fond, une bordure, un
+   arrondi, des lettres — passe devant (« L'apparence et l'état réglés d'un élément », plus bas), par ces variables :
+     --k-face, --k-word   le fond d'un bouton relâché, ses lettres
+     --k-lit              en Moderne, ce qui est à vrai
+     --k-off, --k-plate   le fond d'un interrupteur à faux, sa plaque
+     --k-track            ce qui n'est pas rempli : une barre, une cuve, une glissière
+     --k-box, --k-line, --k-wide, --k-bend   ce qui se lit, s'écrit et se trace : son fond, son trait, l'épaisseur, l'arrondi
+     --k-rim              ce qui cerne une matière
+     --k-dial, --k-screen la face d'une horloge, l'écran d'un afficheur
+   ---------------------------------------------------------------------------------------------- */
+
+/* Ce que les quatre ont en commun : un bouton remplit toute sa hauteur, et ne descend pas quand on l'enfonce ; ce qui est rempli
+   d'une barre suit les coins de sa piste (--at : la part remplie). */
+.fk:is(.fs-button, .fs-lit) { padding-bottom: 0; }
+.fk > .fe-body > .fe-key { height: 35px; }
+.fk.fe-tall > .fe-label { flex: none; }   /* un cadran dans son boîtier ne prend pas la place de son libellé */
+.fk:is(.on, .down) > .fe-body > .fe-key { transform: none; }
+.fk > .fe-body .fe-fill { border-radius: inherit; }
+.fk:not(.fk-neon) > .fe-body .fe-fill { position: absolute; inset: 0; width: auto !important; height: auto !important; clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.fk.fe-upright:not(.fk-neon) > .fe-body .fe-fill { clip-path: inset(calc(100% - var(--at)) 0 0 0); }
+.fk:not(.fk-neon) > .fe-body .fe-painted { background: var(--paint-0) var(--paint) 0 0 / 100% 100% no-repeat; }
+.fk > .fe-body .fe-seg.on { fill: var(--own, var(--hand, var(--ink))); }
+
+/* Ce qui se lit, s'écrit et se trace : un champ, une liste, un tableur, un arbre, un explorateur, un graphe, une image, un cadre. */
+.fk > .fe-body .fe-box:not(.invalid), .fk > .fe-body .fe-list, .fk > .fe-body > :is(.fe-picture, .fe-web), .fk:is(.fs-group, .fs-chart, .fs-graph, .fs-xy) > .fe-body {
+  border: var(--k-wide) solid var(--k-line); border-radius: var(--k-bend); background: var(--k-box); box-shadow: var(--k-sunk, none);
+}
+.fk > .fe-body .fe-box.invalid { border-width: var(--k-wide); border-radius: var(--k-bend); }
+.fk > .fe-body output.fe-box { line-height: calc(22px - 2 * var(--k-wide)); }
+.fk > .fe-body > .fe-steps { gap: 1px; margin-left: -3px; }
+.fk > .fe-body > .fe-steps > .fe-step { width: 20px; height: 13.5px; border: 0; border-radius: min(5px, var(--k-bend)); background: var(--k-push, var(--k-box)); box-shadow: 0 0 0 1px var(--k-line); }
+.fk > .fe-body > .fe-browse { border-color: var(--k-line); border-radius: var(--k-bend); background: var(--k-push, var(--k-box)); margin-left: -2px; }
+.fk > .fe-body > .fe-steps > .fe-step:hover, .fk > .fe-body > .fe-browse:hover { background: color-mix(in srgb, var(--ink) 10%, var(--surface)); }
+.fk > .fe-body :is(.ft-head, .fx-bar) { border-bottom-color: var(--k-line); }
+.fk > .fe-body :is(.ft-head, .ft-corner, .ft-delcol, .ft-newcol, .fx-bar) { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
+
+/* Une glissière, dessinée ici et non par le navigateur : --part, ce que la valeur en prend, de 0 à 1 ; --k-hold, la longueur de
+   ce qu'on tire, --k-tall, sa largeur ; --k-groove, celle de la rainure, trait compris (--k-lip), dont --k-inset est
+   l'épaisseur ; --k-full, la couleur de ce qui est pris. */
+.fk > .fe-body > .fe-range { appearance: none; -webkit-appearance: none; background: none; --k-hold: 20px; --k-tall: 20px; --k-groove: 6px; --k-inset: 0px; --k-way: to right; --k-full: var(--tc); }
+.fk.fe-upright > .fe-body > .fe-range { --k-way: to top; }
+.fk > .fe-body > .fe-range::-webkit-slider-runnable-track {
+  box-sizing: border-box; block-size: var(--k-groove); border: var(--k-inset) solid var(--k-rim, transparent); border-radius: 5px; box-shadow: var(--k-sink, none);
+  background: linear-gradient(var(--k-way), var(--k-full) calc(var(--part, 0) * (100% - var(--k-hold)) + var(--k-hold) / 2), var(--k-rest, var(--k-track)) 0) border-box;
+}
+.fk > .fe-body > .fe-range::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; inline-size: var(--k-hold); block-size: var(--k-tall); border: var(--k-ring, 0 solid transparent); border-radius: var(--k-turn, 50%);
+  background: var(--k-hand, var(--thumb)); box-shadow: var(--k-lift, 0 1px 3px rgba(var(--shade), 0.45)); margin-block-start: calc((var(--k-groove) - var(--k-tall)) / 2 - var(--k-inset));
+}
+.fk > .fe-body > .fe-range::-moz-range-track {
+  box-sizing: border-box; block-size: var(--k-groove); border: var(--k-inset) solid var(--k-rim, transparent); border-radius: 5px; box-shadow: var(--k-sink, none);
+  background: linear-gradient(var(--k-way), var(--k-full) calc(var(--part, 0) * (100% - var(--k-hold)) + var(--k-hold) / 2), var(--k-rest, var(--k-track)) 0) border-box;
+}
+.fk > .fe-body > .fe-range::-moz-range-thumb {
+  box-sizing: border-box; inline-size: var(--k-hold); block-size: var(--k-tall); border: var(--k-ring, 0 solid transparent); border-radius: var(--k-turn, 50%); background: var(--k-hand, var(--thumb)); box-shadow: var(--k-lift, 0 1px 3px rgba(var(--shade), 0.45));
+}
+
+/* --- Moderne --- */
+.fk-soft > .fe-body {
+  --k-face: color-mix(in srgb, var(--tc) 15%, var(--surface)); --k-word: color-mix(in srgb, var(--tc) 55%, var(--ink)); --k-lit: color-mix(in srgb, var(--tc) 84%, var(--ink-on-light));
+  --k-off: color-mix(in srgb, var(--slate-2) 60%, var(--surface)); --k-track: color-mix(in srgb, var(--slate-2) 28%, var(--surface));
+  --k-box: var(--surface); --k-line: color-mix(in srgb, var(--slate-2) 60%, var(--surface)); --k-wide: 1px; --k-bend: 8px; --k-screen: color-mix(in srgb, var(--slate-2) 16%, var(--surface));
+}
+.fk-soft.fe-indicator:is(.fs-field, .fs-text, .fs-select) > .fe-body { --k-box: color-mix(in srgb, var(--slate-2) 14%, var(--surface)); --k-line: color-mix(in srgb, var(--slate-2) 14%, var(--surface)); }
+.fk-soft > .fe-body > .fe-key { border-color: transparent; border-radius: 8px; background: var(--k-face); box-shadow: 0 1px 2px rgba(var(--shade), 0.22); color: var(--k-word); }
+.fk-soft:is(.on, .down) > .fe-body > .fe-key:not(.fe-lit) { background: var(--k-lit); box-shadow: 0 1px 2px rgba(var(--shade), 0.3); color: var(--on-color); }
+.fk-soft.down > .fe-body > .fe-lit { background: color-mix(in srgb, var(--tc) 32%, var(--surface)); box-shadow: none; color: var(--k-word); }
+.fk-soft > .fe-body > .fe-led { --dw: 24; --dh: 24; border: calc(4 * var(--u, 1px)) solid transparent; background: color-mix(in srgb, var(--slate-2) 45%, var(--surface)) padding-box; box-shadow: none; }
+.fk-soft > .fe-body > .fe-led.led-square { border-radius: calc(8 * var(--u, 1px)); }
+.fk-soft > .fe-body > .fe-lit > .fe-lamp { width: 18px; height: 18px; margin: 0 -2px; border: 3px solid transparent; background: color-mix(in srgb, var(--slate-2) 60%, var(--surface)) padding-box; }
+.fk-soft.on > .fe-body :is(.fe-led, .fe-lamp) { border-color: color-mix(in srgb, var(--lamp) 28%, transparent); background-color: var(--lamp); }
+.fk-soft > .fe-body > .fe-switch { --dw: 44; --dh: 24; border-color: transparent; border-radius: calc(12 * var(--u, 1px)); background: var(--k-off); }
+.fk-soft > .fe-body > .fe-switch > .fe-knob {
+  top: calc(1 * var(--u, 1px)); left: calc(1 * var(--u, 1px)); width: calc(18 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); border-radius: 50%;
+  background: var(--thumb); box-shadow: 0 calc(1 * var(--u, 1px)) calc(2 * var(--u, 1px)) rgba(var(--shade), 0.4);
+}
+.fk-soft.on > .fe-body > .fe-switch { background: var(--k-lit); }
+.fk-soft.on > .fe-body > .fe-switch > .fe-knob { left: calc(21 * var(--u, 1px)); }
+.fk-soft > .fe-body > .fe-toggle { --dw: 24; --dh: 44; border-color: transparent; border-radius: calc(12 * var(--u, 1px)); background: var(--k-off); }
+.fk-soft > .fe-body > .fe-toggle::before, .fk-soft > .fe-body > .fe-toggle > .fe-lever::after { content: none; }
+.fk-soft > .fe-body > .fe-toggle > .fe-lever {
+  top: auto; bottom: calc(1 * var(--u, 1px)); left: calc(1 * var(--u, 1px)); width: calc(18 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); margin: 0; border-radius: 50%;
+  background: var(--thumb); box-shadow: 0 calc(1 * var(--u, 1px)) calc(2 * var(--u, 1px)) rgba(var(--shade), 0.4);
+}
+.fk-soft.on > .fe-body > .fe-toggle { background: var(--k-lit); }
+.fk-soft.on > .fe-body > .fe-toggle > .fe-lever { bottom: calc(21 * var(--u, 1px)); }
+.fk-soft > .fe-body > .fe-rocker { overflow: visible; border-color: transparent; border-radius: calc(9 * var(--u, 1px)); background: color-mix(in srgb, var(--k-off) 62%, var(--surface)); }
+.fk-soft > .fe-body > .fe-rocker > .fe-rock { border: 0; border-radius: calc(7 * var(--u, 1px)); background: none; color: var(--ink-2); }
+.fk-soft:not(.on) > .fe-body > .fe-rocker > .fe-rock-off { background: var(--thumb); box-shadow: 0 calc(1 * var(--u, 1px)) calc(2 * var(--u, 1px)) rgba(var(--shade), 0.3); color: var(--ink-on-light); }
+.fk-soft.on > .fe-body > .fe-rocker > .fe-rock-on { background: var(--k-lit); box-shadow: 0 calc(1 * var(--u, 1px)) calc(2 * var(--u, 1px)) rgba(var(--shade), 0.3); color: var(--on-color); }
+.fk-soft > .fe-body > .fe-check { border-color: var(--slate-2); border-radius: calc(6 * var(--u, 1px)); background: var(--k-box); }
+.fk-soft.on > .fe-body > .fe-check { border-color: var(--k-lit); background: var(--k-lit); }
+.fk-soft.on > .fe-body > .fe-check::after { border-color: var(--on-color); }
+.fk-soft > .fe-body .fe-bar { border-width: 0; border-radius: 7px; background: var(--k-track); }
+.fk-soft.fs-bar:not(.fe-upright) > .fe-body .fe-fill { clip-path: inset(0 calc(100% - var(--at)) 0 0 round var(--k-end, 7px)); }
+.fk-soft.fs-bar.fe-upright > .fe-body .fe-fill { clip-path: inset(calc(100% - var(--at)) 0 0 0 round var(--k-end, 7px)); }
+.fk-soft.fs-tank > .fe-body .fe-bar { border-radius: 10px; }
+.fk-soft.fs-thermo > .fe-body .fe-bar { width: calc(12 * var(--u, 1px)); border-radius: calc(6 * var(--u, 1px)) calc(6 * var(--u, 1px)) 0 0; }
+.fk-soft > .fe-body .fe-lid::before { border-radius: 3px; background: var(--k-off); }
+.fk-soft > .fe-body .fe-lid::after { border-color: var(--k-off); border-radius: 3px 3px 0 0; }
+.fk-soft > .fe-body > .lid-dome > .fe-column > .fe-lid { border: 0; background: var(--k-off); }
+.fk-soft > .fe-body > :is(.lid-flat, .lid-dome) .fe-bar { border-radius: 0 0 10px 10px; }
+.fk > .fe-body > .fe-gauge .fe-dial-unit { fill: color-mix(in srgb, var(--tc) 50%, var(--ink)); }
+.fk-soft > .fe-body > .fe-gauge .fe-band { stroke: var(--k-track); }
+.fk-soft > .fe-body > .fe-gauge .fe-needle path { fill: var(--ink); }
+.fk-soft > .fe-body > .fe-gauge .fe-hub { fill: var(--ink); stroke: var(--surface); }
+.fk-soft > .fe-body > .fe-rotary .fe-band { stroke: color-mix(in srgb, var(--slate-2) 28%, var(--surface)); }
+.fk-soft > .fe-body > .fe-rotary .fe-rotary-body { fill: var(--thumb); stroke: none; filter: drop-shadow(0 2px 2.5px rgba(var(--shade), 0.35)); }
+.fk-soft > .fe-body > :is(.fe-seven, .fe-clock-seven) { border-color: transparent; border-radius: 9px; background: var(--k-screen); }
+.fk-soft:not(.stale) > .fe-body > .fe-big > .fe-big-value { color: color-mix(in srgb, var(--tc) 85%, var(--ink)); }
+.fk-soft > .fe-body > .fe-clock .fe-clock-face { stroke: none; filter: drop-shadow(0 1.5px 2.5px rgba(var(--shade), 0.3)); }
+
+/* --- Relief --- */
+.fk-relief > .fe-body {
+  --surface: var(--metal-1); --plot-bg: var(--metal-1);
+  --k-face: var(--metal-2); --k-word: var(--ink-on-light); --k-rim: var(--metal-4); --k-off: linear-gradient(var(--metal-3), var(--metal-2)); --k-track: linear-gradient(var(--metal-3), var(--metal-2)); --k-rest: var(--metal-2);
+  --k-high: color-mix(in srgb, var(--k-face) 25%, var(--metal-1)); --k-low: color-mix(in srgb, var(--k-face) 82%, var(--ink-on-light)); --k-spark: color-mix(in srgb, var(--metal-1) 80%, transparent);
+  --k-plate: var(--metal-2); --k-light: color-mix(in srgb, var(--k-plate) 12%, var(--metal-1)); --k-shade: color-mix(in srgb, var(--k-plate) 55%, var(--metal-4));
+  --k-box: var(--surface); --k-line: var(--metal-4); --k-wide: 1px; --k-bend: 4px; --k-sunk: inset 0 1px 3px rgba(var(--shade), 0.32); --k-push: linear-gradient(var(--metal-1), var(--metal-3));
+  --k-screen: linear-gradient(in srgb, color-mix(in srgb, var(--lcd) 88%, var(--ink-on-light)), color-mix(in srgb, var(--lcd) 72%, var(--metal-1)));
+}
+.fk-relief.fe-indicator:is(.fs-field, .fs-text, .fs-select) > .fe-body { --surface: var(--metal-2); }
+.fk-relief > .fe-body > .fe-key {
+  border: 1px solid var(--k-rim); border-radius: 5px; background: linear-gradient(in srgb, var(--k-high), var(--k-face) 55%, var(--k-low)) border-box;
+  box-shadow: inset 0 1px 0 var(--k-spark), 0 1px 2px rgba(var(--shade), 0.35); color: var(--k-word);
+}
+.fk-relief:is(.on, .down) > .fe-body > .fe-key:not(.fe-lit), .fk-relief.down > .fe-body > .fe-lit {
+  background: linear-gradient(in srgb, color-mix(in srgb, var(--k-face) 72%, var(--ink-on-light)), color-mix(in srgb, var(--k-face) 95%, var(--ink-on-light))) border-box;
+  box-shadow: inset 0 2px 4px rgba(var(--shade), 0.45); color: var(--k-word);
+}
+/* Un voyant : une lentille dans son cerclage, éclairée d'en haut à gauche. */
+.fk-relief > .fe-body :is(.fe-led, .fe-lamp) { --k-glass: color-mix(in srgb, var(--lamp) 28%, var(--collar-2)); --k-core: var(--k-glass); }
+.fk-relief.on > .fe-body :is(.fe-led, .fe-lamp) { --k-glass: var(--lamp); --k-core: color-mix(in srgb, var(--lamp) 62%, var(--metal-1)); }
+.fk-relief > .fe-body :is(.fe-led, .fe-lamp) {
+  background: radial-gradient(circle at 36% 27%, color-mix(in srgb, var(--metal-1) 90%, transparent) 6%, color-mix(in srgb, var(--metal-1) 28%, transparent) 27%, transparent 46%) padding-box,
+    radial-gradient(circle at 50% 58%, var(--k-core), var(--k-glass) 62%) padding-box, linear-gradient(var(--metal-1), var(--metal-3)) border-box;
+}
+.fk-relief > .fe-body > .fe-led {
+  --dw: 26; --dh: 26; width: calc(24 * var(--u, 1px)); height: calc(24 * var(--u, 1px)); margin: calc(1 * var(--u, 1px)); border: calc(2 * var(--u, 1px)) solid transparent;
+  box-shadow: 0 0 0 calc(1 * var(--u, 1px)) var(--k-rim), inset 0 calc(-2 * var(--u, 1px)) calc(5 * var(--u, 1px)) rgba(var(--shade), 0.42);
+}
+.fk-relief > .fe-body > .fe-led.led-square { border-radius: calc(5 * var(--u, 1px)); }
+.fk-relief > .fe-body > .fe-lit > .fe-lamp { width: 16px; height: 16px; margin: 0 -1px; border: 1.5px solid transparent; box-shadow: 0 0 0 1px var(--k-rim), inset 0 -1.5px 3px rgba(var(--shade), 0.4); }
+.fk-relief > .fe-body > .fe-switch {
+  --dw: 50; --dh: 24; border: calc(1 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(12 * var(--u, 1px)); background: var(--k-off) border-box;
+  box-shadow: inset 0 calc(2 * var(--u, 1px)) calc(4 * var(--u, 1px)) rgba(var(--shade), 0.4);
+}
+.fk-relief.on > .fe-body > .fe-switch { background: linear-gradient(in srgb, color-mix(in srgb, var(--tc) 78%, var(--ink-on-light)), var(--tc)) border-box; }
+.fk-relief > .fe-body > .fe-switch > .fe-knob {
+  top: calc(1 * var(--u, 1px)); left: calc(1 * var(--u, 1px)); width: calc(20 * var(--u, 1px)); height: calc(20 * var(--u, 1px)); border-radius: 50%;
+  background: linear-gradient(var(--metal-1), var(--metal-3)); box-shadow: 0 calc(1 * var(--u, 1px)) calc(2 * var(--u, 1px)) rgba(var(--shade), 0.6);
+}
+.fk-relief.on > .fe-body > .fe-switch > .fe-knob { left: calc(27 * var(--u, 1px)); }
+.fk-relief > .fe-body > .fe-toggle, .fk-relief.on > .fe-body > .fe-toggle {
+  --dw: 28; --dh: 48; border: calc(1 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(14 * var(--u, 1px)); background: linear-gradient(90deg in srgb, var(--k-shade), var(--k-light) 45%, var(--k-shade)) border-box;
+}
+.fk:is(.fk-relief, .fk-desk) > .fe-body > .fe-toggle::before { width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); margin: calc(-7 * var(--u, 1px)) 0 0 calc(-7 * var(--u, 1px)); background: var(--collar-2); }
+.fk:is(.fk-relief, .fk-desk) > .fe-body > .fe-toggle > .fe-lever {
+  width: calc(8 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); margin-left: calc(-4 * var(--u, 1px)); background: linear-gradient(90deg, var(--metal-4), var(--metal-1) 45%, var(--metal-4));
+}
+.fk:is(.fk-relief, .fk-desk) > .fe-body > .fe-toggle > .fe-lever::after { left: calc(-3 * var(--u, 1px)); background: radial-gradient(circle at 35% 30%, var(--metal-1), var(--metal-3) 58%, var(--metal-4)); }
+.fk-relief > .fe-body > .fe-rocker { border: calc(1 * var(--u, 1px)) solid var(--collar-2); border-radius: calc(5 * var(--u, 1px)); background: var(--collar-2); }
+.fk-relief > .fe-body > .fe-rocker > .fe-rock { border: 0; background: linear-gradient(90deg in srgb, var(--k-light), var(--k-shade)); color: var(--ink-2-on-light); line-height: calc(26 * var(--u, 1px)); }
+.fk-relief > .fe-body > .fe-rocker > .fe-rock-on { margin-left: calc(1 * var(--u, 1px)); }
+.fk-relief:not(.on) > .fe-body > .fe-rocker > .fe-rock-off { background: linear-gradient(90deg in srgb, color-mix(in srgb, var(--k-plate) 12%, var(--metal-4)), var(--k-shade) 40%, var(--k-plate)); }
+.fk-relief:not(.on) > .fe-body > .fe-rocker > .fe-rock-on { background: linear-gradient(90deg in srgb, var(--k-plate), var(--k-light)); }
+.fk-relief.on > .fe-body > .fe-rocker > .fe-rock-on { background: linear-gradient(90deg in srgb, var(--tc), color-mix(in srgb, var(--tc) 66%, var(--ink-on-light))); color: var(--on-color); }
+.fk-relief > .fe-body > .fe-check {
+  border: calc(1 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(4 * var(--u, 1px)); background: var(--k-well, linear-gradient(var(--metal-2), var(--metal-1))) border-box;
+  box-shadow: inset 0 calc(1 * var(--u, 1px)) calc(3 * var(--u, 1px)) rgba(var(--shade), 0.4);
+}
+.fk-relief.on > .fe-body > .fe-check::after { top: calc(1 * var(--u, 1px)); left: calc(6 * var(--u, 1px)); }
+.fk-relief > .fe-body .fe-bar { border-color: var(--k-rim); border-radius: 4px; background: var(--k-track) border-box; box-shadow: inset 0 2px 3px rgba(var(--shade), 0.3); }
+.fk-relief > .fe-body .fe-fill { border-radius: 3px; }
+/* Ce qui est rempli brille : le long d'une barre couchée, d'un bord à l'autre d'une cuve. */
+.fk-relief > .fe-body .fe-fill::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(color-mix(in srgb, var(--metal-1) 50%, transparent), color-mix(in srgb, var(--metal-1) 12%, transparent) 50%, transparent 50%, rgba(var(--shade), 0.2)); }
+.fk-relief.fe-upright > .fe-body { --k-track: linear-gradient(90deg, var(--metal-3), var(--metal-1) 32%, var(--metal-2) 65%, var(--metal-3)); }
+.fk-relief.fe-upright > .fe-body .fe-bar { box-shadow: none; }
+.fk-relief.fe-upright > .fe-body .fe-fill::after { background: linear-gradient(90deg, rgba(var(--shade), 0.3), color-mix(in srgb, var(--metal-1) 38%, transparent) 32%, transparent 62%, rgba(var(--shade), 0.3)); }
+.fk-relief.fs-tank > .fe-body .fe-bar { border-width: 1px; border-radius: 9px; }
+.fk-relief.fs-tank > .fe-body .fe-fill { border-radius: 8px; }
+.fk-relief.fs-thermo > .fe-body .fe-bar { width: calc(12 * var(--u, 1px)); border-radius: calc(6 * var(--u, 1px)) calc(6 * var(--u, 1px)) 0 0; }
+.fk:is(.fk-relief, .fk-neon).fs-thermo > .fe-body .fe-fill { border-radius: calc(5 * var(--u, 1px)) calc(5 * var(--u, 1px)) 0 0; }
+.fk-relief.fs-thermo > .fe-body .fe-bulb::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 36% 27%, color-mix(in srgb, var(--metal-1) 90%, transparent) 6%, color-mix(in srgb, var(--metal-1) 25%, transparent) 27%, transparent 46%, rgba(var(--shade), 0.35));
+}
+.fk-relief > .fe-body .fe-lid::before { border-radius: 2px; background: linear-gradient(90deg, var(--metal-3), var(--metal-1) 32%, var(--metal-3)); box-shadow: inset 0 0 0 1px var(--k-rim); }
+.fk-relief > .fe-body .fe-lid::after { border-color: var(--k-rim); }
+.fk-relief > .fe-body > .lid-dome > .fe-column > .fe-lid { border: 1px solid var(--k-rim); background: linear-gradient(90deg, var(--metal-3), var(--metal-1) 32%, var(--metal-3)) border-box; }
+.fk-relief > .fe-body > :is(.lid-flat, .lid-dome) .fe-bar { border-radius: 0 0 9px 9px; }
+.fk-relief > .fe-body > :is(.lid-flat, .lid-dome) .fe-fill { border-radius: 0 0 8px 8px; }
+.fk-relief > .fe-body > .fe-range { --k-groove: 8px; --k-inset: 1px; --k-sink: inset 0 1px 2px rgba(var(--shade), 0.4); --k-hand: linear-gradient(var(--metal-1), var(--metal-3)); --k-ring: 1px solid var(--k-rim); }
+/* Un cadran, une horloge dans leur boîtier (CASES, elements.js) : ce qui s'y écrit s'écrit sur une face claire. */
+.fk > .fe-body > .fe-clock-hands { overflow: visible; }   /* l'ombre en dépasse */
+.fk > .fe-body :is(.fe-case, .fe-rotary-seat) { pointer-events: none; }
+:where(:not(.fl-ink)) > .fk:is(.fk-relief, .fk-desk) > .fe-body :is(.fe-gauge, .fe-clock-dial) { --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); }
+.fk:is(.fk-relief, .fk-desk) > .fe-body > .fe-gauge .fe-needle path { fill: var(--err); }
+.fk:is(.fk-relief, .fk-desk) > .fe-body > .fe-gauge .fe-hub { fill: var(--collar-2); stroke: var(--metal-3); }
+.fk-relief > .fe-body .fe-case { filter: drop-shadow(0 1px 1.5px rgba(var(--shade), 0.35)); }
+.fk-relief > .fe-body .fe-case-0 { stop-color: var(--metal-1); }
+.fk-relief > .fe-body .fe-case-1 { stop-color: var(--metal-3); }
+.fk-relief > .fe-body .fe-case-2 { stop-color: var(--metal-4); }
+.fk-relief > .fe-body :is(.fe-face-0, .fe-face-1) { stop-color: var(--k-dial, var(--metal-1)); }
+.fk-relief > .fe-body .fe-face-2 { stop-color: var(--k-dial, var(--metal-2)); }
+.fk-relief > .fe-body .fe-turned-0 { stop-color: color-mix(in srgb, var(--k-face) 15%, var(--metal-1)); }
+.fk-relief > .fe-body .fe-turned-1 { stop-color: var(--k-face); }
+.fk-relief > .fe-body .fe-turned-2 { stop-color: color-mix(in srgb, var(--k-face) 45%, var(--metal-4)); }
+.fk > .fe-body .fe-rotary-body { stroke: none; }
+.fk-relief > .fe-body .fe-rotary-seat { fill: var(--metal-4); filter: drop-shadow(0 2px 2px rgba(var(--shade), 0.5)); }
+.fk-relief > .fe-body > :is(.fe-seven, .fe-clock-digits, .fe-clock-seven, .fe-big) {
+  border: 1px solid var(--k-rim); border-radius: 5px; background: var(--k-screen) border-box;
+  box-shadow: inset 0 2px 5px rgba(var(--shade), 0.4);
+}
+:where(:not(.fl-ink)) > .fk-relief > .fe-body > :is(.fe-clock-digits, .fe-clock-seven), .fk-relief > .fe-body > :is(.fe-seven, .fe-big) { --ink: var(--lcd-ink); --slate: color-mix(in srgb, var(--lcd-ink) 80%, var(--lcd)); }
+.fk-relief > .fe-body :is(.fe-seg.on, .fe-clock-time) { fill: color-mix(in srgb, var(--own, var(--hand, var(--ink))) 35%, var(--ink)); }   /* une couleur réglée y reste sombre */
+.fk-relief > .fe-body > .fe-big > .fe-big-value { color: color-mix(in srgb, var(--own, var(--ink)) 35%, var(--ink)); }
+.fk:where(:not(.fk-soft)) > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 10px; --trim: 6px; --sides: 22px; }
+.fk:where(:not(.fk-soft)) > .fe-body > .fe-clock-digits { padding: 4px 8px; }
+
+/* --- Pupitre --- */
+/* --k-seed : la couleur d'un afficheur à diodes, rouge d'office. */
+.fk-desk > .fe-body {
+  --surface: var(--metal-1); --plot-bg: var(--metal-1);
+  --k-face: color-mix(in srgb, var(--tc) 72%, rgb(var(--veil))); --k-word: var(--on-color); --k-rim: var(--collar); --k-off: var(--glass); --k-track: var(--glass); --k-seed: var(--own, var(--hand, var(--err)));
+  --k-plate: var(--collar-2); --k-light: color-mix(in srgb, var(--k-plate) 52%, var(--metal-3)); --k-shade: color-mix(in srgb, var(--k-plate) 45%, var(--glass));
+  --k-box: var(--surface); --k-line: var(--collar); --k-wide: 3px; --k-bend: 4px; --k-sunk: 0 0 0 1px var(--collar-line); --k-push: linear-gradient(var(--metal-2), var(--metal-3));
+  --k-screen: color-mix(in srgb, var(--k-seed) 9%, var(--glass));
+}
+.fk-desk.fe-indicator:is(.fs-field, .fs-text, .fs-select, .fs-chart, .fs-graph, .fs-xy, .fs-picture) > .fe-body { --surface: var(--glass); --plot-bg: var(--glass); }
+.fk-desk > .fe-body .fe-box:not(.fe-area) { height: auto; min-height: 28px; line-height: 1.3; }
+.fk-desk > .fe-body > .fe-key {
+  width: calc(100% - 2px); height: 33px; margin: 1px; border: 4px solid var(--k-rim); border-radius: 6px; color: var(--k-word); font-weight: 700;
+  background: linear-gradient(in srgb, color-mix(in srgb, var(--k-face) 80%, var(--metal-1)), var(--k-face) 45%, color-mix(in srgb, var(--k-face) 80%, var(--ink-on-light))) padding-box;
+  box-shadow: 0 0 0 1px var(--collar-line), 0 2px 3px rgba(var(--shade), 0.4), inset 0 1px 0 color-mix(in srgb, var(--metal-1) 45%, transparent);
+}
+.fk-desk:is(.on, .down) > .fe-body > .fe-key:not(.fe-lit) {
+  background: linear-gradient(in srgb, color-mix(in srgb, var(--k-face) 62%, var(--ink-on-light)), color-mix(in srgb, var(--k-face) 86%, var(--ink-on-light))) padding-box;
+  box-shadow: 0 0 0 1px var(--collar-line), inset 0 3px 6px rgba(var(--shade), 0.55); color: var(--k-word);
+}
+/* Un bouton lumineux s'éclaire tout entier : éteint, il garde un reste de sa couleur. */
+.fk-desk > .fe-body > .fe-lit > .fe-lamp { display: none; }
+.fk-desk > .fe-body > .fe-lit { background: linear-gradient(in srgb, color-mix(in srgb, var(--lamp) 26%, color-mix(in srgb, var(--collar-line) 55%, var(--collar-2))), color-mix(in srgb, var(--lamp) 26%, var(--collar-2))) padding-box; color: var(--metal-1); }
+.fk-desk.on > .fe-body > .fe-lit {
+  background: radial-gradient(ellipse at 50% 42% in srgb, color-mix(in srgb, var(--lamp) 58%, var(--metal-1)), var(--lamp) 68%) padding-box; color: var(--ink-on-light);
+  box-shadow: 0 0 0 1px var(--collar-line), 0 0 13px color-mix(in srgb, var(--lamp) 62%, transparent);
+}
+.fk-desk.down > .fe-body > .fe-lit { box-shadow: 0 0 0 1px var(--collar-line), inset 0 3px 6px rgba(var(--shade), 0.55); }
+.fk-desk > .fe-body > .fe-led {
+  --dw: 28; --dh: 28; width: calc(26 * var(--u, 1px)); height: calc(26 * var(--u, 1px)); margin: calc(1 * var(--u, 1px)); border: calc(5 * var(--u, 1px)) solid var(--collar);
+  background: repeating-radial-gradient(circle, color-mix(in srgb, var(--metal-1) 16%, transparent) 0 calc(1 * var(--u, 1px)), transparent calc(1 * var(--u, 1px)) calc(3 * var(--u, 1px))) content-box, color-mix(in srgb, var(--lamp) 38%, var(--glass));
+  box-shadow: 0 0 0 calc(1 * var(--u, 1px)) var(--metal-3), 0 calc(2 * var(--u, 1px)) calc(3 * var(--u, 1px)) rgba(var(--shade), 0.45);
+}
+.fk-desk.on > .fe-body > .fe-led {
+  background: repeating-radial-gradient(circle, color-mix(in srgb, var(--metal-1) 34%, transparent) 0 calc(1 * var(--u, 1px)), transparent calc(1 * var(--u, 1px)) calc(3 * var(--u, 1px))) content-box, radial-gradient(circle, var(--metal-1), var(--lamp) 65%) content-box;
+  box-shadow: 0 0 0 calc(1 * var(--u, 1px)) var(--metal-3), 0 0 calc(12 * var(--u, 1px)) var(--lamp);
+}
+.fk-desk > .fe-body > .fe-led.led-square { border-radius: calc(4 * var(--u, 1px)); }
+.fk-desk > .fe-body > :is(.fe-switch, .fe-rocker, .fe-check, .fe-toggle) {
+  width: calc((var(--dw) - 2) * var(--u, 1px)); height: calc((var(--dh) - 2) * var(--u, 1px)); margin: calc(1 * var(--u, 1px)); box-shadow: 0 0 0 calc(1 * var(--u, 1px)) var(--collar-line);
+}
+.fk-desk > .fe-body > .fe-switch { --dw: 52; --dh: 26; border: calc(3 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(4 * var(--u, 1px)); background: var(--k-off); }
+.fk-desk.on > .fe-body > .fe-switch { background: var(--tc); }
+.fk-desk > .fe-body > .fe-switch > .fe-knob, .fk-desk.on > .fe-body > .fe-switch > .fe-knob {
+  top: 0; left: 0; width: calc(22 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); border-radius: calc(2 * var(--u, 1px));
+  background: repeating-linear-gradient(90deg, var(--metal-4) 0 calc(2 * var(--u, 1px)), var(--collar-2) calc(2 * var(--u, 1px)) calc(4 * var(--u, 1px)));
+}
+.fk-desk.on > .fe-body > .fe-switch > .fe-knob { left: calc(22 * var(--u, 1px)); }
+.fk-desk > .fe-body > .fe-rocker { --dw: 62; --dh: 32; border: calc(4 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(5 * var(--u, 1px)); background: var(--glass); }
+.fk-desk > .fe-body > .fe-rocker > .fe-rock { border: 0; background: linear-gradient(in srgb, var(--k-plate), var(--k-shade)); color: var(--metal-1); line-height: calc(22 * var(--u, 1px)); }
+.fk-desk:not(.on) > .fe-body > .fe-rocker > .fe-rock-off { background: var(--glass); color: var(--metal-3); }
+.fk-desk.on > .fe-body > .fe-rocker > .fe-rock-off { background: linear-gradient(in srgb, var(--k-light), var(--k-plate)); }
+.fk-desk.on > .fe-body > .fe-rocker > .fe-rock-on { background: radial-gradient(circle in srgb, color-mix(in srgb, var(--err) 84%, var(--metal-1)), var(--err) 78%); color: var(--on-color); }
+.fk-desk > .fe-body > .fe-toggle, .fk-desk.on > .fe-body > .fe-toggle {
+  --dw: 34; --dh: 52; border: calc(1 * var(--u, 1px)) solid var(--collar); border-radius: calc(4 * var(--u, 1px)); background: linear-gradient(in srgb, var(--k-light), var(--k-shade)) border-box;
+}
+.fk.fk-desk > .fe-body > .fe-toggle::before {
+  width: calc(20 * var(--u, 1px)); height: calc(20 * var(--u, 1px)); margin: calc(-10 * var(--u, 1px)) 0 0 calc(-10 * var(--u, 1px));
+  background: conic-gradient(var(--metal-2), var(--metal-4), var(--metal-1), var(--metal-4), var(--metal-2));
+}
+.fk-desk > .fe-body > .fe-check { border: calc(3 * var(--u, 1px)) solid var(--k-rim); border-radius: calc(4 * var(--u, 1px)); background: var(--k-well, var(--metal-2)); }
+.fk-desk.on > .fe-body > .fe-check::after { top: calc(-1 * var(--u, 1px)); left: calc(4 * var(--u, 1px)); border-color: var(--err); }
+/* Une barre à diodes, qui s'allument l'une après l'autre ; une cuve et un tube de verre. */
+.fk-desk > .fe-body .fe-bar { border: 3px solid var(--k-rim); border-radius: 4px; background: var(--k-track) padding-box; box-shadow: 0 0 0 1px var(--collar-line); }
+.fk-desk > .fe-body .fe-fill { border-radius: 0; }
+.fk-desk:not(.fe-upright) > .fe-body > .fe-bar, .fk-desk:not(.fe-upright) > .fe-body > .fe-track > .fe-bar { height: 18px; margin: 1px; }
+/* Sa collerette est épaisse : une échelle y commence et y finit avec ce qui se remplit. --k-in : l'épaisseur de ce trait. */
+.fk-desk > .fe-body { --k-in: 3px; }
+.fk-desk:not(.fe-upright) > .fe-body > .fe-track > .fe-scale { margin: 0 calc(var(--k-in) + 1px); }
+.fk-desk.fe-upright:is(.fs-bar, .fs-tank) > .fe-body > .fe-track > .fe-scale { margin-top: calc(var(--lid, 0px) + var(--k-in)); margin-bottom: var(--k-in); }
+.fk-desk.fs-thermo > .fe-body > .fe-track > .fe-scale { margin-top: calc(3 * var(--u, 1px)); }
+.fk-desk.fs-bar > .fe-body .fe-fill { mask-image: repeating-linear-gradient(var(--k-row, 90deg), currentColor 0 6px, transparent 6px 8px); }
+.fk-desk.fs-bar.fe-upright > .fe-body .fe-fill { --k-row: 0deg; }
+.fk-desk.fs-tank > .fe-body { --k-track: linear-gradient(90deg, var(--glass), var(--collar-2) 40%, var(--glass)); }
+.fk-desk.fs-tank > .fe-body .fe-bar { border-width: 3px; border-radius: 7px; }
+.fk-desk.fs-tank > .fe-body .fe-fill { border-radius: 4px; }
+.fk-desk.fs-thermo > .fe-body .fe-bar { width: calc(14 * var(--u, 1px)); border-width: calc(3 * var(--u, 1px)) calc(3 * var(--u, 1px)) 0; border-radius: calc(7 * var(--u, 1px)) calc(7 * var(--u, 1px)) 0 0; }
+.fk-desk.fs-thermo > .fe-body .fe-fill { border-radius: calc(4 * var(--u, 1px)) calc(4 * var(--u, 1px)) 0 0; }
+.fk-desk.fs-thermo > .fe-body .fe-bulb { box-sizing: border-box; border: calc(3 * var(--u, 1px)) solid var(--k-rim); box-shadow: 0 0 0 1px var(--collar-line); }
+.fk-desk > .fe-body .fe-lid::before { border-radius: 2px; background: var(--k-rim); box-shadow: 0 0 0 1px var(--collar-line); }
+.fk-desk > .fe-body .fe-lid::after { border-color: var(--k-rim); }
+.fk-desk > .fe-body > .lid-dome > .fe-column > .fe-lid { border: 3px solid var(--k-rim); background: linear-gradient(90deg, var(--collar), var(--collar-line) 40%, var(--collar)) border-box; }
+.fk-desk > .fe-body > :is(.lid-flat, .lid-dome) .fe-bar { border-radius: 0 0 7px 7px; }
+.fk-desk > .fe-body > :is(.lid-flat, .lid-dome) .fe-fill { border-radius: 0 0 4px 4px; }
+.fk-desk > .fe-body > .fe-range {
+  --k-hold: 14px; --k-tall: 24px; --k-turn: 3px; --k-groove: 10px; --k-inset: 2px; --k-sink: 0 0 0 1px var(--collar-line); --k-ring: 1px solid var(--collar);
+  --k-hand: linear-gradient(90deg, var(--metal-4), var(--metal-2) 42%, var(--collar) 42% 58%, var(--metal-3) 58%, var(--metal-4)) padding-box;
+}
+.fk-desk.fe-upright > .fe-body > .fe-range { --k-hand: linear-gradient(var(--metal-4), var(--metal-2) 42%, var(--collar) 42% 58%, var(--metal-3) 58%, var(--metal-4)) padding-box; }
+.fk-desk > .fe-body :is(.fe-case-0, .fe-case-1, .fe-case-2) { stop-color: var(--collar); }
+.fk-desk > .fe-body :is(.fe-face-0, .fe-face-1, .fe-face-2) { stop-color: var(--k-dial, var(--metal-1)); }
+.fk-desk > .fe-body > .fe-gauge .fe-band { stroke: none; }
+.fk-desk.fs-knob > .fe-body { --k-face: var(--collar); }
+.fk-desk > .fe-body :is(.fe-turned-0, .fe-turned-1) { stop-color: var(--k-face); }
+.fk-desk > .fe-body .fe-turned-2 { stop-color: color-mix(in srgb, var(--k-face) 55%, var(--glass)); }
+.fk-desk > .fe-body .fe-rotary-seat { fill: none; stroke: var(--k-face); stroke-width: 4; stroke-dasharray: 6 4; }
+.fk-desk > .fe-body .fe-pointer line { stroke: var(--metal-1); }
+.fk-desk > .fe-body > :is(.fe-seven, .fe-clock-digits, .fe-clock-seven, .fe-big) {
+  border: 4px solid var(--k-rim); border-radius: 5px; background: var(--k-screen); box-shadow: 0 0 0 1px var(--collar-line); --trim: 12px; --sides: 28px;
+}
+:where(:not(.fl-ink)) > .fk-desk > .fe-body > :is(.fe-clock-digits, .fe-clock-seven), .fk-desk > .fe-body > :is(.fe-seven, .fe-big) { --slate: color-mix(in srgb, var(--k-glow) 70%, var(--metal-2)); }
+.fk-desk > .fe-body > :is(.fe-seven, .fe-clock-seven) { padding: 4px 8px; }
+
+/* --- Néon --- */
+/* --k-seed : la couleur de ce qui s'allume ; --k-glow, la même, plus vive : ce que la nuit en montre. */
+.fk-neon > .fe-body {
+  --surface: var(--night); --plot-bg: var(--night); --k-seed: var(--tc);
+  --k-face: var(--night); --k-word: var(--k-glow); --k-rim: var(--night-line); --k-off: var(--night); --k-track: var(--night);
+  --k-box: var(--surface); --k-line: var(--night-line); --k-wide: 1px; --k-bend: 7px; --k-push: var(--night-2); --k-screen: var(--night);
+}
+.fk-neon > .fe-body :is(.fe-led, .fe-lamp) { --k-seed: var(--lamp); }
+.fk-neon > .fe-body > :is(.fe-seven, .fe-clock, .fe-clock-seven, .fe-big) { --k-seed: var(--own, var(--hand, var(--t-i32))); }
+.fk-neon > .fe-body, .fk-neon > .fe-body :is(.fe-led, .fe-lamp, .fe-seven, .fe-clock, .fe-clock-seven, .fe-big), .fk-desk > .fe-body { --k-glow: var(--k-seed); }
+@supports (color: hsl(from red h calc(s * 1.5) max(l, 66))) {
+  .fk-neon > .fe-body, .fk-neon > .fe-body :is(.fe-led, .fe-lamp, .fe-seven, .fe-clock, .fe-clock-seven, .fe-big) { --k-glow: hsl(from var(--k-seed) h calc(s * 1.5) max(l, 66)); }
+  .fk-desk > .fe-body { --k-glow: hsl(from var(--k-seed) h calc(s * 1.5) max(l, 59)); }
+}
+.fk-neon.fe-control > .fe-body { --k-line: var(--k-glow); --k-sunk: 0 0 5px color-mix(in srgb, var(--k-glow) 45%, transparent); }
+.fk-neon > .fe-body > .fe-key {
+  border: 1.5px solid var(--k-glow); border-radius: 7px; background: var(--k-face); color: var(--k-word);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--k-glow) 55%, transparent), inset 0 0 7px color-mix(in srgb, var(--k-glow) 25%, transparent);
+}
+.fk-neon:is(.on, .down) > .fe-body > .fe-key:not(.fe-lit) { background: var(--k-glow); box-shadow: 0 0 13px var(--k-glow); color: var(--night); }
+.fk-neon.down > .fe-body > .fe-lit { background: color-mix(in srgb, var(--k-glow) 25%, var(--night)); }
+.fk-neon > .fe-body :is(.fe-led, .fe-lamp) { border: calc(1.5 * var(--u, 1px)) solid color-mix(in srgb, var(--k-glow) 60%, var(--night)); background: var(--night); box-shadow: none; }
+.fk-neon.on > .fe-body :is(.fe-led, .fe-lamp) { background: radial-gradient(circle, var(--metal-1), var(--k-glow) 55%); box-shadow: 0 0 calc(10 * var(--u, 1px)) var(--k-glow); }
+.fk-neon > .fe-body > .fe-led { --dw: 24; --dh: 24; width: calc(20 * var(--u, 1px)); height: calc(20 * var(--u, 1px)); margin: calc(2 * var(--u, 1px)); }
+.fk-neon > .fe-body > .fe-led.led-square { border-radius: calc(4 * var(--u, 1px)); }
+.fk-neon > .fe-body > :is(.fe-switch, .fe-toggle, .fe-rocker), .fk-neon.on > .fe-body > :is(.fe-switch, .fe-toggle) { border: calc(1.5 * var(--u, 1px)) solid var(--night-line); background: var(--k-off); }
+.fk-neon.on > .fe-body > :is(.fe-switch, .fe-toggle) { border-color: var(--k-glow); box-shadow: 0 0 calc(8 * var(--u, 1px)) color-mix(in srgb, var(--k-glow) 60%, transparent); }
+.fk-neon > .fe-body > .fe-switch { --dw: 48; --dh: 24; border-radius: calc(12 * var(--u, 1px)); }
+.fk-neon > .fe-body > .fe-switch > .fe-knob { top: calc(3 * var(--u, 1px)); left: calc(3 * var(--u, 1px)); width: calc(15 * var(--u, 1px)); height: calc(15 * var(--u, 1px)); border-radius: 50%; background: var(--night-line); }
+.fk-neon.on > .fe-body > .fe-switch > .fe-knob { left: calc(27 * var(--u, 1px)); background: var(--k-glow); box-shadow: 0 0 calc(8 * var(--u, 1px)) var(--k-glow); }
+.fk-neon > .fe-body > .fe-toggle { border-radius: calc(13 * var(--u, 1px)); }
+.fk-neon > .fe-body > .fe-toggle::before { background: var(--night-2); }
+.fk-neon > .fe-body > .fe-toggle > .fe-lever, .fk-neon > .fe-body > .fe-toggle > .fe-lever::after { background: var(--night-line); }
+.fk-neon.on > .fe-body > .fe-toggle > .fe-lever, .fk-neon.on > .fe-body > .fe-toggle > .fe-lever::after { background: var(--k-glow); }
+.fk-neon > .fe-body > .fe-rocker { border-radius: calc(7 * var(--u, 1px)); }
+.fk-neon > .fe-body > .fe-rocker > .fe-rock { border: 0; background: none; color: var(--slate-on-dark); line-height: calc(25 * var(--u, 1px)); }
+.fk-neon:not(.on) > .fe-body > .fe-rocker > .fe-rock-off { background: color-mix(in srgb, var(--night-line) 28%, var(--k-off)); color: var(--ink-on-dark); }
+.fk-neon.on > .fe-body > .fe-rocker > .fe-rock-on { background: color-mix(in srgb, var(--k-glow) 25%, var(--night)); box-shadow: inset 0 0 calc(8 * var(--u, 1px)) color-mix(in srgb, var(--k-glow) 60%, transparent); color: var(--k-glow); }
+.fk-neon > .fe-body > .fe-check { border: calc(1.5 * var(--u, 1px)) solid var(--k-glow); border-radius: calc(5 * var(--u, 1px)); background: var(--k-box); box-shadow: 0 0 calc(6 * var(--u, 1px)) color-mix(in srgb, var(--k-glow) 45%, transparent); }
+.fk-neon.on > .fe-body > .fe-check::after { top: calc(0.5 * var(--u, 1px)); left: calc(5.5 * var(--u, 1px)); border-color: var(--k-glow); }
+.fk-neon > .fe-body .fe-bar { border-color: var(--k-rim); border-radius: 7px; background: var(--k-track); }
+.fk-neon > .fe-body .fe-fill { border-radius: 6px; box-shadow: 0 0 9px var(--k-spill, var(--tc)); }
+.fk-neon.fs-tank > .fe-body .fe-bar { border-width: 1.5px; border-radius: 9px; }
+.fk-neon.fs-tank > .fe-body .fe-fill { border-radius: 2px 2px 7px 7px; }
+.fk-neon.fs-thermo > .fe-body .fe-bar { width: calc(12 * var(--u, 1px)); border-radius: calc(6 * var(--u, 1px)) calc(6 * var(--u, 1px)) 0 0; }
+.fk-neon.fs-thermo > .fe-body .fe-bulb { box-shadow: 0 0 9px var(--k-spill, var(--tc)); }
+.fk-neon > .fe-body .fe-lid::before { border-radius: 2px; background: var(--k-rim); }
+.fk-neon > .fe-body .fe-lid::after { border-color: var(--k-rim); }
+.fk-neon > .fe-body > .lid-dome > .fe-column > .fe-lid { border: 1.5px solid var(--k-rim); background: var(--night); }
+.fk-neon > .fe-body > :is(.lid-flat, .lid-dome) .fe-bar { border-radius: 0 0 9px 9px; }
+.fk-neon > .fe-body > .fe-range { --k-hold: 18px; --k-tall: 18px; --k-groove: 8px; --k-inset: 1px; --k-full: var(--k-glow); --k-hand: var(--night); --k-ring: 2px solid var(--k-glow); --k-lift: 0 0 7px var(--k-glow); }
+:where(:not(.fl-ink)) > .fk-neon > .fe-body :is(.fe-gauge, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven), .fk-neon > .fe-body :is(.fe-seven, .fe-big) { --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); --slate-2: var(--night-line); }
+.fk-neon > .fe-body :is(.fe-case-0, .fe-case-1, .fe-case-2) { stop-color: var(--night-line); }
+.fk-neon > .fe-body :is(.fe-face-0, .fe-face-1, .fe-face-2) { stop-color: var(--k-dial, var(--night)); }
+.fk-neon > .fe-body > .fe-gauge .fe-band { stroke: var(--night-2); }
+.fk-neon > .fe-body > .fe-gauge .fe-needle path { fill: var(--k-glow); filter: drop-shadow(0 0 3px var(--k-glow)); }
+.fk-neon > .fe-body > .fe-gauge .fe-hub { stroke: var(--k-glow); }
+.fk-neon > .fe-body > .fe-gauge .fe-dial-unit { fill: var(--k-glow); }
+.fk-neon > .fe-body > .fe-rotary .fe-band { stroke: var(--night-line); }
+.fk-neon > .fe-body > .fe-rotary .fe-reach { stroke: var(--k-glow); }
+.fk-neon > .fe-body :is(.fe-turned-0, .fe-turned-1, .fe-turned-2) { stop-color: var(--k-face); }
+.fk-neon > .fe-body .fe-rotary-seat { fill: var(--night); stroke: var(--k-glow); stroke-width: 2; filter: drop-shadow(0 0 4px var(--k-glow)); }
+.fk-neon > .fe-body .fe-pointer line { stroke: var(--k-glow); }
+.fk-neon > .fe-body > :is(.fe-seven, .fe-clock-digits, .fe-clock-seven, .fe-big) { border: 1px solid var(--k-rim); border-radius: 7px; background: var(--k-screen); }
+/* Des chiffres qui brillent : ceux d'un afficheur à diodes, ceux de la nuit. */
+.fk:is(.fk-desk, .fk-neon) > .fe-body > :is(.fe-seven, .fe-clock-seven) .fe-seg { fill: color-mix(in srgb, var(--k-glow) 14%, transparent); }
+.fk:is(.fk-desk, .fk-neon) > .fe-body > :is(.fe-seven, .fe-clock-seven) .fe-seg.on { fill: var(--k-glow); filter: drop-shadow(0 0 2px var(--k-glow)); }
+.fk:is(.fk-desk, .fk-neon) > .fe-body > .fe-big > .fe-big-value { color: var(--k-glow); }
+.fk:is(.fk-desk, .fk-neon) > .fe-body > .fe-clock-digits > .fe-clock-time { fill: var(--k-glow); }
+
+/* L'encre qui va à une matière, pour ce qui s'y écrit seulement : le libellé, l'état, la valeur à côté restent écrits sur la fenêtre.
+   Et ce qui s'y trace : une grille, un filet — que des lettres réglées ne changent pas. */
+:where(:not(.fl-ink)) > .fk-relief > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-ink)) > .fk-desk > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-ink)) > .fk-relief.fs-group > .fe-body,
+:where(:not(.fl-ink)) > .fk-desk.fs-group > .fe-body {
+  --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); color: var(--ink-on-light);
+}
+:where(:not(.fl-ink)) > .fk-neon > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-ink)) > .fk-desk:where(.fe-indicator):where(.fs-field, .fs-text, .fs-select, .fs-chart, .fs-graph, .fs-xy, .fs-picture) > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-ink)) > .fk-neon.fs-group > .fe-body,
+:where(:not(.fl-ink)) > .fk-desk:where(.fe-indicator):where(.fs-field, .fs-text, .fs-select, .fs-chart, .fs-graph, .fs-xy, .fs-picture).fs-group > .fe-body {
+  --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); color: var(--ink-on-dark);
+}
+:where(:not(.fl-fill)) > .fk-relief > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-fill)) > .fk-desk > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-fill)) > .fk-relief.fs-group > .fe-body,
+:where(:not(.fl-fill)) > .fk-desk.fs-group > .fe-body {
+  --plot-grid: var(--grid-on-light); --plot-zero: var(--slate-on-light); --line: var(--slate-on-light); --line-2: var(--grid-on-light); color-scheme: light;
+}
+:where(:not(.fl-fill)) > .fk-neon > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-fill)) > .fk-desk:where(.fe-indicator):where(.fs-field, .fs-text, .fs-select, .fs-chart, .fs-graph, .fs-xy, .fs-picture) > .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse, .fg, .fe-picture, .fe-web),
+:where(:not(.fl-fill)) > .fk-neon.fs-group > .fe-body,
+:where(:not(.fl-fill)) > .fk-desk:where(.fe-indicator):where(.fs-field, .fs-text, .fs-select, .fs-chart, .fs-graph, .fs-xy, .fs-picture).fs-group > .fe-body {
+  --plot-grid: var(--grid-on-dark); --plot-zero: var(--slate-on-dark); --line: var(--slate-on-dark); --line-2: var(--grid-on-dark); color-scheme: dark;
+}
+/* Ce que le programme n'a pas encore écrit, sur une face-avant : la même encre, plus pâle, quelle que soit la matière dessous ; de
+   même les chiffres d'un grand afficheur sur leur écran — en Moderne, qui n'en a pas, ils sont gris, comme en Encre. */
+.fk.stale > .fe-body :is(.fe-box:not(.invalid), .fe-list) { color: color-mix(in srgb, var(--ink) 55%, transparent); }
+.fk:not(.fk-soft).stale > .fe-body > .fe-big > .fe-big-value { opacity: 0.65; }
+
+/* Les décors : le bouton qui mène à un écran, la barre des écrans, des onglets, un panneau, une fenêtre, une barre de menus. Seuls
+   leurs barres, leurs boutons et leur trait changent ; ce qu'ils contiennent garde sa famille, et leur papier. --d-line, --d-bend :
+   leur trait, l'arrondi de leurs coins ; --d-bar, --d-word : le fond d'une barre, ses lettres ; --d-tab, --d-said : un bouton de
+   la barre ; --d-on, --d-shown : celui de ce qu'on voit ; --d-key, --d-press : un bouton seul, enfoncé. */
+.fd.fk-soft {
+  --d-line: color-mix(in srgb, var(--slate-2) 45%, var(--surface)); --d-bend: 10px; --d-bar: color-mix(in srgb, var(--ink) 4%, var(--surface)); --d-word: var(--ink);
+  --d-tab: transparent; --d-said: var(--ink-2); --d-on: color-mix(in srgb, var(--ink) 13%, var(--surface)); --d-shown: var(--ink); --d-key: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  --d-press: var(--d-on);
+}
+.fd.fk-relief {
+  --d-line: var(--metal-4); --d-bend: 5px; --d-bar: linear-gradient(var(--metal-1), var(--metal-3)); --d-word: var(--ink-on-light);
+  --d-tab: linear-gradient(var(--metal-2), var(--metal-3)); --d-said: var(--ink-2-on-light); --d-on: var(--metal-1); --d-shown: var(--ink-on-light);
+  --d-key: linear-gradient(in srgb, color-mix(in srgb, var(--metal-2) 25%, var(--metal-1)), var(--metal-2) 55%, color-mix(in srgb, var(--metal-2) 82%, var(--ink-on-light)));
+  --d-press: linear-gradient(in srgb, color-mix(in srgb, var(--metal-2) 72%, var(--ink-on-light)), color-mix(in srgb, var(--metal-2) 95%, var(--ink-on-light)));
+}
+.fd.fk-desk {
+  --d-line: color-mix(in srgb, var(--collar) 72%, rgb(var(--veil))); --d-bend: 4px; --d-bar: linear-gradient(var(--collar-2), var(--collar)); --d-word: var(--metal-1);
+  --d-tab: linear-gradient(var(--collar-2), var(--collar)); --d-said: var(--metal-2); --d-on: linear-gradient(in srgb, color-mix(in srgb, var(--led-amber) 62%, var(--metal-1)), var(--led-amber)); --d-shown: var(--ink-on-light);
+  --d-key: linear-gradient(var(--collar-line), var(--collar-2)); --d-press: linear-gradient(var(--collar), var(--collar-2));
+}
+.fd.fk-neon {
+  --d-line: var(--night-line); --d-bend: 7px; --d-bar: var(--night); --d-word: var(--d-glow); --d-glow: var(--t-i32);
+  --d-tab: var(--night); --d-said: var(--slate-on-dark); --d-on: color-mix(in srgb, var(--d-glow) 20%, var(--night)); --d-shown: var(--d-glow); --d-key: var(--night); --d-press: var(--d-on);
+}
+@supports (color: hsl(from red h calc(s * 1.5) max(l, 66))) { .fd.fk-neon { --d-glow: hsl(from var(--t-i32) h calc(s * 1.5) max(l, 66)); } }
+/* Un bouton, seul ou dans la barre des écrans. */
+.fd-goto.fk { border-radius: var(--d-bend); background: var(--d-key); color: var(--d-word); }
+.fd-goto.fk-soft { border-color: transparent; border-radius: 8px; box-shadow: 0 1px 2px rgba(var(--shade), 0.22); }
+.fd-goto.fk-relief { border-color: var(--d-line); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--metal-1) 80%, transparent), 0 1px 2px rgba(var(--shade), 0.35); }
+.fd-goto.fk-desk { border-color: var(--d-line); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--metal-1) 45%, transparent), 0 0 0 1px var(--collar-line), 0 2px 3px rgba(var(--shade), 0.4); }
+.fd-goto.fk-neon { border-color: var(--d-glow); box-shadow: 0 0 7px color-mix(in srgb, var(--d-glow) 55%, transparent), inset 0 0 7px color-mix(in srgb, var(--d-glow) 25%, transparent); }
+/* Enfoncé, un bouton seul : son fond change, sauf celui qu'on lui règle, et il ne dépasse plus. */
+.fd-goto.fk:active:not(:disabled) { --d-key: var(--d-press); }
+.fd-goto.fk-soft:active:not(:disabled) { box-shadow: none; }
+.fd-goto.fk-relief:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(var(--shade), 0.45); }
+.fd-goto.fk-desk:active:not(:disabled) { box-shadow: inset 0 3px 6px rgba(var(--shade), 0.55), 0 0 0 1px var(--collar-line); }
+.fd-goto.fk:disabled { opacity: 0.5; border-color: var(--d-line); color: var(--d-word); box-shadow: none; }
+.fl-dimmed > .fd-goto.fk:disabled { opacity: 0.225; }   /* éteint et grisé : l'un et l'autre */
+.fl-dimmed .fl-dimmed > .fd-goto.fk:disabled { opacity: 0.5; }
+.fd-nav.fk > .fd-nav-tab, .fd-tabs.fk > .fd-tabs-strip > .fd-tab { border-color: var(--d-line); background: var(--d-tab); color: var(--d-said); }
+.fd-nav.fk > .fd-nav-tab { border-radius: min(8px, var(--d-bend)); }
+.fd-nav.fk > .fd-nav-tab.on, .fd-tabs.fk > .fd-tabs-strip > .fd-tab.on { background: var(--d-on); color: var(--d-shown); }
+.fd-nav.fk-soft > .fd-nav-tab, .fd-tabs.fk-soft > .fd-tabs-strip > .fd-tab { border-color: transparent; }
+.fd-nav.fk > .fd-nav-tab:disabled, .fd-tabs.fk > .fd-tabs-strip > .fd-tab:disabled { opacity: 0.45; }
+.fd-nav.fk-neon > .fd-nav-tab.on, .fd-tabs.fk-neon > .fd-tabs-strip > .fd-tab.on { border-color: var(--d-glow); box-shadow: inset 0 0 8px color-mix(in srgb, var(--d-glow) 45%, transparent); }
+.fd-tabs.fk > .fd-tabs-body, .fd-panel.fk { border-color: var(--d-line); border-radius: var(--d-bend); }
+.fd-tabs.fk.at-top > .fd-tabs-strip > .fd-tab { border-radius: var(--d-bend) var(--d-bend) 0 0; }
+.fd-tabs.fk.at-bottom > .fd-tabs-strip > .fd-tab { border-radius: 0 0 var(--d-bend) var(--d-bend); }
+.fd-tabs.fk.at-left > .fd-tabs-strip > .fd-tab { border-radius: var(--d-bend) 0 0 var(--d-bend); }
+.fd-tabs.fk.at-right > .fd-tabs-strip > .fd-tab { border-radius: 0 var(--d-bend) var(--d-bend) 0; }
+/* Moderne : des boutons arrondis de partout, un peu au-dessus de ce qu'ils montrent. */
+.fd-tabs.fk-soft:is(.at-top, .at-bottom, .at-left, .at-right) > .fd-tabs-strip > .fd-tab { border-width: 0; border-radius: 7px; }
+.fd-tabs.fk-soft.at-top > .fd-tabs-strip { padding-bottom: 4px; }
+.fd-tabs.fk-soft.at-bottom > .fd-tabs-strip { padding-top: 4px; }
+.fd-tabs.fk-soft.at-left > .fd-tabs-strip { padding-right: 4px; }
+.fd-tabs.fk-soft.at-right > .fd-tabs-strip { padding-left: 4px; }
+.fd-panel.fk > .fd-panel-title { border-bottom-color: var(--d-line); border-radius: calc(var(--d-bend) - 1px) calc(var(--d-bend) - 1px) 0 0; background: var(--d-bar); color: var(--d-word); }
+.fd-popup.fk { box-shadow: 0 6px 20px rgba(var(--shade), 0.32); }
+.fd-popup.fk > .fd-popup-bar > .fd-popup-close { border-radius: 0 calc(var(--d-bend) - 1px) 0 0; }
+.fw-back > .fd-popup.fk > .fd-popup-bar > .fd-popup-text { opacity: 0.6; }
+.fd-menu.fk { --m-ink: var(--d-word); --m-bar: var(--d-bar); --m-list: var(--d-list); border-color: var(--d-line); }
+.fd-menu.fk-soft { --d-list: var(--surface); }
+.fd-menu.fk-relief { --d-list: var(--metal-1); }
+.fd-menu.fk-desk { --d-list: var(--collar); }
+.fd-menu.fk-neon { --d-list: var(--night); }
+.fd-menu.fk > .fd-menu-title.open, .fd-menu.fk > .fd-menu-title.on { background: color-mix(in srgb, var(--m-ink) 18%, transparent); color: var(--m-ink); }
+.fd-menu.fk > .fd-menu-list { padding: 5px 0; border-color: var(--d-line); border-radius: var(--d-bend); box-shadow: 0 6px 20px rgba(var(--shade), 0.32); }
+
+/* ----------------------------------------------------------------------------------------------
    L'apparence et l'état réglés d'un élément (après la 0.62). Chacun de ses réglages pose sur sa boîte une classe
    (« fl-… ») et, quand il a une valeur, une variable (« --fl-… ») : applyLook (elements.js), d'après lookOf (scale.js) ;
    viewpage.js les écrit pour un décor d'une page reprise à la main. Les règles d'ici les portent sur le corps de
@@ -3552,8 +4070,11 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    d'un cadre reste à cheval sur son bord. Les chiffres d'un cadran et d'un grand afficheur sont gras d'office. */
 .fl-size > .fe > .fe-body :is(.fe-box, .fe-key, .fe-state, .fe-readout, .fe-list, .fe-suffix, .fe-web), .fl-size > .fe > .fe-body > .fe-big,
 .fl-size > .fd-text, .fl-size > .fd-frame > .fd-title, .fl-size > .fd-goto, .fl-size > .fd-nav > .fd-nav-tab { font-size: var(--fl-size); }
+.fl-bold > .fk-desk > .fe-body > .fe-key { font-weight: 700; }   /* gras d'office */
 .fl-size > .fe > .fe-body .fe-box:not(.fe-area), .fl-edge-w > .fe > .fe-body .fe-box:not(.fe-area) { height: auto; min-height: 28px; line-height: 1.3; }
 .fl-size > .fe > .fe-body .fe-key, .fl-edge-w > .fe > .fe-body .fe-key { height: auto; min-height: 32px; padding-top: 0.2em; padding-bottom: 0.2em; }
+.fl-size > .fk > .fe-body > .fe-key, .fl-edge-w > .fk > .fe-body > .fe-key { min-height: 35px; }
+.fl-size > .fk-desk > .fe-body > .fe-key, .fl-edge-w > .fk-desk > .fe-body > .fe-key { min-height: 33px; }
 .fl-size > .fd-frame > .fd-title { top: calc(var(--fl-size) * -0.72); }
 /* Le titre d'un panneau et les boutons d'une barre d'onglets : leur barre grandit avec leurs lettres. */
 .fl-size > .fd-panel > .fd-panel-title { height: max(28px, calc(var(--fl-size) + 14px)); font-size: var(--fl-size); line-height: calc(max(28px, calc(var(--fl-size) + 14px)) - 1px); }
@@ -3574,6 +4095,9 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    (« color »). Le libellé a sa couleur à lui : il est écrit sur la fenêtre, ou sur le cadre où l'élément est posé, pas
    sur le fond de l'élément. */
 .fl-ink > .fe:not(.fs-big, .fs-seven, .fs-picture) > .fe-body { --ink: var(--fl-ink); --ink-2: var(--fl-ink); --slate: var(--fl-ink); color: var(--fl-ink); }
+.fl-ink > .fk > .fe-body, .fl-ink > .fk.fs-group .fe-body { --k-word: var(--fl-ink); }
+.fl-ink > .fk:not(.on) > .fe-body > .fe-rocker > .fe-rock, .fl-ink > .fk.on > .fe-body > .fe-rocker > .fe-rock-off, .fl-ink > .fk-desk:not(.on) > .fe-body > .fe-lit { color: var(--fl-ink); }
+.fl-ink > .fk.fs-group .fe-body :is(.fe-box:not(.invalid), .fe-list, .fe-step, .fe-browse) { --ink: var(--fl-ink); --ink-2: var(--fl-ink); --slate: var(--fl-ink); color: var(--fl-ink); }
 .fl-label-ink > .fe > .fe-label { color: var(--fl-label-ink); }
 .fl-ink > .fd-frame > .fd-title, .fl-ink > .fd-goto:not(:disabled), .fl-ink > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
 .fl-ink > .fd-panel > .fd-panel-title, .fl-ink > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--fl-ink); }
@@ -3583,11 +4107,21 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    à vrai, un bouton enfoncé) la mêle toujours à celle du type. Un voyant et un cadran n'ont pas de fond : la table ne
    leur en donne pas. */
 .fl-fill > .fe:not(.fs-led):not(.fs-gauge) > .fe-body { --surface: var(--fl-fill); --plot-bg: var(--fl-fill); }
-.fl-fill > .fe.fe-control > .fe-body .fe-box:not(.invalid), .fl-fill > .fe:not(.on):not(.down) > .fe-body .fe-key, .fl-fill > .fe > .fe-body > .fe-big,
+.fl-fill > .fk:not(.fs-led, .fs-gauge) > .fe-body, .fl-fill > .fk.fs-group .fe-body {
+  --surface: var(--fl-fill); --k-face: var(--fl-fill); --k-off: var(--fl-fill); --k-plate: var(--fl-fill); --k-track: var(--fl-fill); --k-rest: var(--fl-fill); --k-well: var(--fl-fill); --k-box: var(--fl-fill);
+  --k-push: var(--fl-fill); --k-dial: var(--fl-fill); --k-screen: var(--fl-fill);
+}
+/* Un bouton lumineux du Pupitre, éteint : une touche de cette couleur. Les lettres d'une bascule : celles qui se lisent sur ce
+   fond, sauf sur sa moitié enfoncée ou allumée. */
+.fl-fill > .fk-desk:not(.on) > .fe-body .fe-lit {
+  background: linear-gradient(in srgb, color-mix(in srgb, var(--k-face) 80%, var(--metal-1)), var(--k-face) 45%, color-mix(in srgb, var(--k-face) 80%, var(--ink-on-light))) padding-box;
+}
+:where(.fl-fill) > .fk > .fe-body > .fe-rocker > .fe-rock, .fl-fill > .fk-neon:not(.on) > .fe-body > .fe-rocker > .fe-rock-off { color: inherit; }
+.fl-fill > .fe.fe-control > .fe-body .fe-box:not(.invalid), .fl-fill > .fe:not(.on, .down, .fk-relief, .fk-desk) > .fe-body .fe-key, .fl-fill > .fe > .fe-body > .fe-big,
 .fl-fill > .fd-text, .fl-fill > .fd-frame, .fl-fill > .fd-goto, .fl-fill > .fd-nav > .fd-nav-tab:not(.on) { background: var(--fl-fill); }
-.fl-fill > .fe:not(.down) > .fe-body .fe-rotary-body { fill: var(--fl-fill); }
+.fl-fill > .fe:not(.down) > .fe-body .fe-rotary-body, .fl-fill > .fk-soft > .fe-body .fe-rotary-body { fill: var(--fl-fill); }
 .fl-fill > .fe > .fe-body > .fe-clock-digits { background: var(--fl-fill); }
-.fl-fill > .fe:not(.on) > .fe-body .fe-rock-off { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
+.fl-fill > .fe:not(.on, .fk) > .fe-body .fe-rock-off { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 /* Le fond d'un panneau, de ce que montrent des onglets : la surface où se pose ce qu'ils contiennent. La barre de titre
    en est une nuance, les boutons des onglets qu'on ne voit pas la prennent telle quelle. */
 .fl-fill > .fd-panel, .fl-fill > .fd-tabs > .fd-tabs-body { --paper: var(--fl-fill); }
@@ -3600,21 +4134,30 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    deux thèmes (lookOf) : sombre sur un fond clair, claire sur un fond sombre, et sur une couleur nommée celle qui
    s'écrit sur les couleurs. Ce qui est écrit à côté — l'état d'un interrupteur, la valeur d'une barre — garde l'encre
    de la fenêtre. Un graphe y prend aussi sa grille, et les couleurs de courbes qui vont à ce fond. */
-.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-light > .fe.fs-group > .fe-body,
+.fl-on-light > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-browse, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-light > .fe.fs-group > .fe-body,
 .fl-on-light > .fd-text, .fl-on-light > .fd-goto:not(:disabled), .fl-on-light > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-light); --ink-2: var(--ink-2-on-light); --slate: var(--slate-on-light); color: var(--ink-on-light);
 }
-.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-dark > .fe.fs-group > .fe-body,
+.fl-on-dark > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-browse, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-dark > .fe.fs-group > .fe-body,
 .fl-on-dark > .fd-text, .fl-on-dark > .fd-goto:not(:disabled), .fl-on-dark > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--ink-on-dark); --ink-2: var(--ink-2-on-dark); --slate: var(--slate-on-dark); color: var(--ink-on-dark);
 }
-.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-tint > .fe.fs-group > .fe-body,
+.fl-on-tint > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-list, .fe-big, .fe-step, .fe-browse, .fe-rocker, .fg, .fe-seven, .fe-clock-dial, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web), .fl-on-tint > .fe.fs-group > .fe-body,
 .fl-on-tint > .fd-text, .fl-on-tint > .fd-goto:not(:disabled), .fl-on-tint > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--on-color); --ink-2: var(--on-color); --slate: var(--on-color); color: var(--on-color);
 }
 /* Enfoncé ou tenu, un bouton ne montre plus son fond réglé, mais la couleur de son type, comme tout bouton : ses
    lettres sont alors celles qui s'écrivent sur les couleurs, et non l'encre de ce fond. */
 :is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fe:is(.on, .down) > .fe-body .fe-key { color: var(--on-color); }
+/* Sauf un bouton lumineux allumé, qui reste clair ; et ceux dont l'enfoncé garde ce fond, plus sombre. */
+.fl-on-light > .fe.on:not(.down, .fk-desk) > .fe-body .fe-lit, .fl-on-light > .fk-relief:is(.on, .down) > .fe-body .fe-key { color: var(--ink-on-light); }
+.fl-on-dark > .fe.on:not(.down, .fk-desk) > .fe-body .fe-lit, .fl-on-dark > .fk-relief:is(.on, .down) > .fe-body .fe-key, .fl-on-dark > .fk-desk:is(.on, .down) > .fe-body .fe-key:not(.fe-lit) { color: var(--ink-on-dark); }
+.fl-on-light > .fk-desk:is(.on, .down) > .fe-body .fe-key:not(.fe-lit) { color: var(--ink-on-light); }
+.fl-on-light > .fk:is(.fk-soft.down, .fk-desk.down:not(.on)) > .fe-body .fe-lit { color: var(--ink-on-light); }
+.fl-on-dark > .fk:is(.fk-soft.down, .fk-desk.down:not(.on)) > .fe-body .fe-lit { color: var(--ink-on-dark); }
+:is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fk-desk.on > .fe-body .fe-lit { color: var(--ink-on-light); }
+:is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fk-neon.down > .fe-body .fe-lit { color: var(--k-glow); }
+:is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fk-neon:is(.on, .down) > .fe-body .fe-key:not(.fe-lit) { color: var(--night); }
 .fl-on-light > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-light); --plot-zero: var(--slate-on-light); --line: var(--slate-on-light); --line-2: var(--grid-on-light); }
 .fl-on-dark > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-dark); --plot-zero: var(--slate-on-dark); --line: var(--slate-on-dark); --line-2: var(--grid-on-dark); }
 .fl-on-tint > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-color); --plot-zero: var(--on-color); --line: var(--on-color); --line-2: var(--grid-on-color); }
@@ -3624,12 +4167,20 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 /* La bordure : sa couleur, son épaisseur, l'arrondi de ses coins. Un texte, une image, un grand afficheur n'en ont que
    si on leur en règle une ; l'élément que le programme refuse garde son trait rouge. Un réservoir, un thermomètre ont
    leur dessin : ils ne prennent que la couleur. */
-.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse, .fe-seven, .fe-clock-seven, .fe-picture, .fe-web),
+.fl-edge:not(.refused) > .fe > .fe-body :is(.fe-box:not(.invalid), .fe-key, .fe-switch, .fe-check, .fe-rocker, .fe-rock-on, .fe-toggle, .fe-bar, .fe-list, .fe-step, .fe-browse, .fe-seven, .fe-clock-digits, .fe-clock-seven, .fe-picture, .fe-web),
 .fl-edge > .fe.fs-group > .fe-body, .fl-edge > .fe.fs-chart > .fe-body, .fl-edge > .fe.fs-graph > .fe-body, .fl-edge > .fe.fs-xy > .fe-body,
 .fl-edge > .fd-frame, .fl-edge > .fd-goto:not(:disabled), .fl-edge > .fd-nav > .fd-nav-tab:not(:disabled) { border-color: var(--fl-edge); }
-.fl-edge > .fe:not(.on):not(.down) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
+.fl-edge > .fk:not(.fs-led, .fs-gauge, .fs-slider) > .fe-body, .fl-edge > .fk.fs-group .fe-body { --k-rim: var(--fl-edge); --k-line: var(--fl-edge); }
+.fl-edge-w > .fk > .fe-body, .fl-edge-w > .fk.fs-group .fe-body { --k-wide: var(--fl-edge-w); }
+.fl-round > .fk > .fe-body, .fl-round > .fk.fs-group .fe-body { --k-bend: var(--fl-round); --k-end: var(--fl-round); }
+.fl-round > .fk-soft > .fe-body > .fe-rocker > .fe-rock { border-radius: max(0px, calc(var(--fl-round) - 2px)); }
+.fl-edge > .fe:not(.on, .down, .fk) > .fe-body .fe-key { box-shadow: 0 3px 0 var(--fl-edge); }
+.fl-edge > .fk:not(.fs-gauge) > .fe-body .fe-case { stroke: var(--fl-edge); }
+.fl-edge > .fk-soft > .fe-body .fe-bar { border-width: 1px; }   /* sans trait d'office */
+.fl-edge > .fk-soft.fs-thermo > .fe-body .fe-bar { border-bottom-width: 0; }
+.fl-edge-w > .fk-desk.fs-bar > .fe-body { --k-in: var(--fl-edge-w); }
 .fl-edge > .fe > .fe-body :is(.fe-rotary-body, .fe-clock-face) { stroke: var(--fl-edge); }
-.fl-edge > .fe > .fe-body > .fe-clock-digits { border: 1px solid var(--fl-edge); }
+.fl-edge > .fe:not(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-clock-digits { border: 1px solid var(--fl-edge); }
 .fl-edge > .fe > .fe-body .fe-lid { --tc: var(--fl-edge); }
 .fl-edge-w > .fe > .fe-body :is(.fe-box, .fe-key, .fe-list, .fe-seven, .fe-picture, .fe-web), .fl-edge-w > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-bar,
 .fl-edge-w > .fe.fs-group > .fe-body, .fl-edge-w > .fe.fs-chart > .fe-body, .fl-edge-w > .fe.fs-graph > .fe-body, .fl-edge-w > .fe.fs-xy > .fe-body,
@@ -3641,7 +4192,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-round > .fe > .fe-body .fe-knob { border-radius: max(0px, calc(var(--fl-round) - 4px)); }
 .fl-round > .fe:not(.fs-tank):not(.fs-thermo) > .fe-body .fe-fill { border-radius: max(0px, calc(var(--fl-round) - 1px)); }
 .fl-edge > .fd-text, .fl-edge-w > .fd-text, .fl-edge > .fd-image, .fl-edge-w > .fd-image { box-sizing: border-box; border: var(--fl-edge-w, 1px) solid var(--fl-edge, var(--ink)); }
-.fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { border: var(--fl-edge-w, 1px) solid var(--fl-edge, var(--tc)); }
+:is(.fl-edge, .fl-edge-w) > .fe:not(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-big { border: var(--fl-edge-w, 1px) solid var(--fl-edge, var(--tc)); }
+.fl-edge-w > .fk > .fe-body > .fe-big { border-width: var(--fl-edge-w); }
 .fl-fill > .fd-text, .fl-edge > .fd-text, .fl-edge-w > .fd-text { box-sizing: border-box; padding: 3px 8px; }
 /* Celle d'un panneau ; celle de ce que montrent des onglets, et de leurs boutons, qui n'en ont pas du côté où ils le
    touchent. Le trait sous le titre d'un panneau en prend la couleur, et garde son épaisseur. */
@@ -3677,7 +4229,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-edge-w > .fd-menu.at-left { border-right-width: var(--fl-edge-w); }
 .fl-edge-w > .fd-menu.at-right { border-left-width: var(--fl-edge-w); }
 .fl-round > .fd-menu, .fl-round > .fd-menu > .fd-menu-list { border-radius: var(--fl-round); }
-.fl-fill > .fe > .fe-body > .fe-big, .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 8px; }
+:is(.fl-fill, .fl-edge, .fl-edge-w) > .fe:not(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 8px; }
 
 /* ----------------------------------------------------------------------------------------------
    La hauteur réglée (après la 0.62). La hauteur qu'on règle à un élément est celle de ce qu'il dessine, et non d'un
@@ -3689,7 +4241,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    Une glissière reste celle du navigateur. La fenêtre de bureau compte pareil (resources/desktop_transport.cpp, « sized »).
    ---------------------------------------------------------------------------------------------- */
 
-.face-item.sized > .fs-lit { padding-bottom: 3px; }   /* son ombre comprise, comme un bouton */
+.face-item.sized > .fs-lit:not(.fk) { padding-bottom: 3px; }   /* son ombre comprise, comme un bouton */
 .face-item.sized > :is(.fs-button, .fs-lit) > .fe-body > .fe-key { align-self: stretch; height: auto; min-height: 0; }
 .face-item.sized > :is(.fs-field, .fs-select, .fs-text) > .fe-body > .fe-box:not(.fe-area) { align-self: stretch; align-content: center; height: auto; min-height: 0; }
 .face-item.sized > :is(.fs-field, .fs-text) > .fe-body > :is(.fe-steps, .fe-browse) { align-self: stretch; height: auto; }
@@ -3704,11 +4256,9 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
   .face-item.sized > :is(.fs-led, .fs-check, .fs-switch, .fs-rocker, .fs-toggle) > .fe-body {
     --free: calc(100cqw - min(var(--room, 0px), 50cqw));
   }
-  .face-item.sized > .fs-led > .fe-body > .fe-led { --u: max(min(1px, 100cqh / 20, 100cqw / 20), min(100cqh / 20, var(--free) / 20)); }
-  .face-item.sized > .fs-check > .fe-body > .fe-check { --u: max(min(1px, 100cqh / 22, 100cqw / 22), min(100cqh / 22, var(--free) / 22)); }
-  .face-item.sized > .fs-switch > .fe-body > .fe-switch { --u: max(min(1px, 100cqh / 22, 100cqw / 46), min(100cqh / 22, var(--free) / 46)); }
-  .face-item.sized > .fs-rocker > .fe-body > .fe-rocker { --u: max(min(1px, 100cqh / 28, 100cqw / 58), min(100cqh / 28, var(--free) / 58)); }
-  .face-item.sized > .fs-toggle > .fe-body > .fe-toggle { --u: max(min(1px, 100cqh / 46, 100cqw / 26), min(100cqh / 46, var(--free) / 26)); }
+  .face-item.sized > .fe > .fe-body > :is(.fe-led, .fe-check, .fe-switch, .fe-rocker, .fe-toggle) {
+    --u: max(min(1px, 100cqh / var(--dh), 100cqw / var(--dw)), min(100cqh / var(--dh), var(--free) / var(--dw)));
+  }
   .face-item.sized > .fs-thermo > .fe-body > .fe-track { --u: max(1px, min((100cqw - 66px) / 24, 100cqh / 110)); }
   .face-item.sized > .fs-bar.fe-upright > .fe-body > .fe-track > .fe-column { flex: 0 1 max(14px, 100cqw - 66px); }
   /* Un grand afficheur dont on ne règle pas les lettres : sa hauteur les grandit, tant que sept chiffres et son unité
@@ -3717,8 +4267,9 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
     display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, auto); align-content: center; justify-content: center; align-self: stretch;
     font-size: min((100cqh - var(--trim, 0px)) / 1.1, max(40px, (100cqw - var(--sides, 0px)) / var(--wide, 4.25)));
   }
-  .fl-fill > .fe > .fe-body > .fe-big { --trim: 4px; --sides: 16px; }
-  .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { --trim: calc(4px + 2 * var(--fl-edge-w, 1px)); --sides: calc(16px + 2 * var(--fl-edge-w, 1px)); }
+  .fl-fill > .fe:not(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-big { --trim: 4px; --sides: 16px; }
+  :is(.fl-edge, .fl-edge-w) > .fe:not(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-big { --trim: calc(4px + 2 * var(--fl-edge-w, 1px)); --sides: calc(16px + 2 * var(--fl-edge-w, 1px)); }
+  .fl-edge-w > .fk:is(.fk-relief, .fk-desk, .fk-neon) > .fe-body > .fe-big { --trim: calc(4px + 2 * var(--fl-edge-w)); --sides: calc(20px + 2 * var(--fl-edge-w)); }
 }
 
 /* ----------------------------------------------------------------------------------------------

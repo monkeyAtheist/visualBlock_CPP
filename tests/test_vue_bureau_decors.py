@@ -129,15 +129,35 @@ def jeu(decors, ecran, tmp_path):
 # Une page qui dessine des éléments comme celle d'un programme (web/js/vue.js) : la même feuille de style, le même drawView.
 PAGE = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="vue.css"></head>
 <body class="filaire-vue"><div id="filaire-zone"><div class="face-sheet" id="filaire-feuille"></div></div><script type="module">
-import { drawView, viewItems } from './js/viewsheet.js';
+import { drawView, viewItems, wireMenu } from './js/viewsheet.js';
+import { setNamedTypes } from './js/types.js';
 window.dessine = (modele, theme) => {
+  window.redessine = () => dessine(modele, theme);
+  const { items, w, h, variables = [], types = [], values = {}, screens = [] } = modele;
   document.documentElement.dataset.theme = theme;
+  setNamedTypes(() => types);
   const zone = document.getElementById('filaire-zone');
-  zone.style.width = modele.w + 'px';
-  zone.style.height = modele.h + 'px';
-  const fields = () => [];
+  Object.assign(zone.style, { width: w + 'px', height: h + 'px', margin: 0 });
+  const fields = (nom) => types.find((t) => t.name === nom)?.fields || [];
   const zero = (t) => (t === 'bool' ? false : t === 'string' ? '' : 0);
-  drawView(document.getElementById('filaire-feuille'), viewItems(modele.items, [], fields), { fields, variables: [], value: (it) => zero(it.type), editing: false });
+  const feuille = document.getElementById('filaire-feuille');
+  drawView(feuille, viewItems(items, variables, fields), { fields, variables, value: (it) => (it.v.id in values ? values[it.v.id] : zero(it.type)), editing: false, screens, screen: screens[0]?.id,
+    browse: async () => null, disk: { list: async () => ({ ok: true, path: '/', entries: [] }) } });
+  // Ce qui ne mène nulle part est grisé, l'écran montré est marqué : web/js/vue.js le fait à chaque changement d'écran.
+  const mene = (vers) => screens.some((e) => e.id === vers);
+  for (const b of feuille.querySelectorAll('.fd-goto')) b.disabled = !mene(b.dataset.vers);
+  // De plusieurs fenêtres montrées, la dernière est devant : le titre des autres pâlit (web/js/windows.js).
+  for (const b of [...feuille.querySelectorAll('.decor-popup')].slice(0, -1)) b.classList.add('fw-back');
+  for (const e of items.filter((x) => x.kind === 'menu')) {
+    const boite = feuille.querySelector(`[data-key="${e.id}"]`);
+    wireMenu(boite, e, () => {});
+    e.menus.forEach((m, k) => {
+      if (!m.to) return;
+      const titre = boite.querySelectorAll('.fd-menu-title')[k];
+      titre.disabled = !mene(m.to);
+      titre.classList.toggle('on', m.to === screens[0]?.id);
+    });
+  }
 };
 document.body.dataset.prete = '1';
 </script></body></html>"""
@@ -145,7 +165,10 @@ document.body.dataset.prete = '1';
 
 @pytest.fixture(scope="module")
 def page_qui_dessine(tmp_path_factory):
-    """dessin(éléments, w, h, thème, échelle) : l'image de ce que la page dessine. Le navigateur prend les fichiers du dépôt."""
+    """dessin(éléments, w, h, thème, échelle) : l'image de ce que la page dessine. Le navigateur prend les fichiers du dépôt, et a
+    vraiment cette échelle : celle qu'émule Playwright arrondit autrement les traits d'un pixel et demi. modele : les variables que
+    montrent les éléments, les types du projet, la valeur de chacune, les écrans de la vue. gestes : des fonctions de la page, et
+    alors une image après chacune ; redessine(), dans la page, remet chaque élément comme au début."""
     playwright = pytest.importorskip("playwright.sync_api")
     dossier = tmp_path_factory.mktemp("page")
 
@@ -160,24 +183,34 @@ def page_qui_dessine(tmp_path_factory):
             return route.fulfill(body=f.read(), content_type="text/javascript" if nom.endswith(".js") else mimetypes.guess_type(chemin)[0] or "application/octet-stream")
 
     with playwright.sync_playwright() as p:
-        navigateur = p.chromium.launch(executable_path=chromium_des_essais())
+        navigateurs = {}
 
-        def dessin(elements, w, h, theme, echelle):
-            page = navigateur.new_page(viewport={"width": w, "height": h}, device_scale_factor=echelle)
+        def dessin(elements, w, h, theme, echelle, gestes=None, **modele):
+            if echelle not in navigateurs:
+                navigateurs[echelle] = p.chromium.launch(executable_path=chromium_des_essais(), args=[f"--force-device-scale-factor={echelle}", "--window-size=1400,1400"])
+            page = navigateurs[echelle].new_page(no_viewport=True)
             dites = []
             page.on("pageerror", lambda e: dites.append(str(e)))
             page.route("**/*", sert)
             page.goto("http://filaire.essai/")
             page.wait_for_selector("body[data-prete]")
-            page.evaluate("([modele, theme]) => dessine(modele, theme)", [{"items": elements, "w": w, "h": h}, "dark" if theme == "sombre" else "light"])
-            page.evaluate("() => document.fonts.ready.then(() => new Promise((fini) => requestAnimationFrame(() => requestAnimationFrame(fini))))")
+            page.evaluate("([modele, theme]) => dessine(modele, theme)", [{**modele, "items": elements, "w": w, "h": h}, "dark" if theme == "sombre" else "light"])
             image = str(dossier / f"{theme}-{echelle}.png")
-            page.screenshot(path=image)
+
+            def photo():
+                page.evaluate("() => document.fonts.ready.then(() => new Promise((fini) => requestAnimationFrame(() => requestAnimationFrame(fini))))")
+                page.screenshot(path=image, clip={"x": 0, "y": 0, "width": w, "height": h}, scale="device")
+                return PIL.open(image).convert("RGB")
+            photos = []
+            for geste in gestes or [lambda _: None]:
+                geste(page)
+                photos.append(photo())
             page.close()
             assert dites == []
-            return PIL.open(image).convert("RGB")
+            return photos if gestes else photos[0]
         yield dessin
-        navigateur.close()
+        for navigateur in navigateurs.values():
+            navigateur.close()
 
 
 def difference(page, fenetre, souple):
@@ -195,6 +228,12 @@ def difference(page, fenetre, souple):
     return ImageChops.lighter(ImageChops.lighter(rouge, vert), bleu)
 
 
+def part(image, x, y, w, h, seuil):
+    """Sur cent points d'un rectangle, combien dépassent ce seuil."""
+    histogramme = image.crop((max(0, x), max(0, y), min(image.width, x + w), min(image.height, y + h))).histogram()
+    return 100 * sum(histogramme[seuil + 1:]) / max(1, sum(histogramme))
+
+
 CARREAU = 24
 
 
@@ -206,21 +245,16 @@ def ecarts(page, fenetre, boites, echelle, logiciel):
       différence se compte alors souplement ;
     - à peine — de plus de 8 —, et jusqu'à huit pixels autour de lui : une ombre, une facette d'un ton un peu autre ;
     - dans un carreau, pour un détail que la taille de l'élément noierait : un trait derrière un titre, un point coupé en deux."""
-    nette, fine = difference(page, fenetre, logiciel), difference(page, fenetre, True)
-
-    def part(image, x, y, w, h, seuil):
-        histogramme = image.crop((max(0, x), max(0, y), min(image.width, x + w), min(image.height, y + h))).histogram()
-        return round(100 * sum(histogramme[seuil + 1:]) / max(1, sum(histogramme)), 1)
-    trop = {}
+    nette, fine, trop = difference(page, fenetre, logiciel), difference(page, fenetre, True), {}
     for nom, (x, y, w, h) in boites.items():
         en_points = lambda marge: [int(round(v * echelle)) for v in (x - marge, y - marge, w + 2 * marge, h + 2 * marge)]      # noqa: B023, E731
-        trop[nom] = part(nette, *en_points(0), 60)
-        trop[nom + ", à peine"] = part(fine, *en_points(8), 8)
+        trop[nom] = round(part(nette, *en_points(0), 60), 1)
+        trop[nom + ", à peine"] = round(part(fine, *en_points(8), 8), 1)
     trop = {nom: n for nom, n in trop.items() if n > (2.5 if nom.endswith("à peine") else 3)}
     cote = CARREAU * echelle
     for y in range(0, page.height, cote):
         for x in range(0, page.width, cote):
-            n = part(fine, x, y, cote, cote, 12)
+            n = round(part(fine, x, y, cote, cote, 12), 1)
             if n > 12:
                 trop[f"en ({x // echelle}, {y // echelle})"] = n
     return trop

@@ -660,8 +660,8 @@ def test_la_palette_et_la_fiche(atelier):  # noqa: F811
     regle(page, "vi-lines", "1")
     expect(champ_.locator(".fe-browse")).to_have_count(1)
     enregistre(page)
-    ecrits = [{"id": "explorateur1", "kind": "files", "var": "fichier", "x": 20, "y": 20, "root": "Mesures", "above": False, "files": "Mesures|*.csv|Réglages|config.ini;*.bak", "details": False},
-              {"id": "texte1", "kind": "text", "var": "lire", "x": 20, "y": 270}]
+    ecrits = [{"id": "explorateur1", "kind": "files", "var": "fichier", "x": 20, "y": 20, "design": "soft", "root": "Mesures", "above": False, "files": "Mesures|*.csv|Réglages|config.ini;*.bak", "details": False},
+              {"id": "texte1", "kind": "text", "var": "lire", "x": 20, "y": 270, "design": "soft"}]
     assert sur_le_disque(d) == {"format": 13, "window": {"w": 640, "h": 480}, "items": ecrits}, sur_le_disque(d)
     code, out = cli("check", d)
     assert code == 0 and "avertissement" not in out, out[-2000:]

@@ -17,7 +17,7 @@ from test_core import node, wire
 from test_face_avant import boucle
 from test_ui import app, box_of, browser, name_variable, open_vi, pin, saved_vi  # noqa: F401
 from test_ui import wire as tire
-from test_ui_face_avant import choisit, ecrit, execute, face, item, modifier, regle, utiliser
+from test_ui_face_avant import choisit, ecrit, execute, face, item, modifier, regle, sans_famille, utiliser
 from test_ui_structures import save
 from test_variables import rd, var, wr
 
@@ -179,7 +179,7 @@ def test_formes_selon_le_type(app):
     save(page)
     vi = saved_vi(srv, "Formes", "Main")
     assert vi["format"] == 42
-    assert {it["var"]: it["style"] for it in vi["panel"]["items"]} == {"s2": "graph", "s0": "chart", "s5": "xy", "s6": "graph"}
+    assert {it["var"]: it["style"] for it in sans_famille(vi["panel"]["items"])} == {"s2": "graph", "s0": "chart", "s5": "xy", "s6": "graph"}
     # Le menu d'un élément propose les mêmes formes ; en revenir retire le tracé.
     item(page, "s2").scroll_into_view_if_needed()
     b = box_of(item(page, "s2"))
@@ -583,8 +583,8 @@ def test_poser_depuis_la_face_avant(app):
     vi = saved_vi(srv, "Poser", "Main")
     assert [(v["id"], v["name"], v["type"], v["scope"]) for v in vi["variables"][-4:]] == [
         ("v1", "graphe déroulant", "f64", "local"), ("v2", "graphe XY", "c64[]", "local"), ("v3", "signal", "Signal", "local"), ("v4", "signal 2", "Signal", "local")]
-    assert [(it["var"], it.get("style")) for it in vi["panel"]["items"]] == [("courbe", None), ("double", None), ("points", None), ("v1", "chart"), ("v2", "xy"), ("v3", "graph"),
-                                                                             ("v4", "graph")]
+    assert [(it["var"], it.get("style"), it.get("design")) for it in vi["panel"]["items"]] == [
+        ("courbe", None, None), ("double", None, None), ("points", None, None), ("v1", "chart", "soft"), ("v2", "xy", "soft"), ("v3", "graph", "soft"), ("v4", "graph", "soft")]
     ecritures = [n for n in vi["diagram"]["nodes"] if n["type"] == "var" and n["props"]["var"] in ("v1", "v2", "v3", "v4")]
     assert [n["props"] for n in ecritures] == [{"var": v, "access": "write"} for v in ("v1", "v2", "v3", "v4")]
     plus_bas = max(n["y"] for n in vi["diagram"]["nodes"] if n not in ecritures)
@@ -634,7 +634,8 @@ def test_poser_depuis_le_diagramme(app):
     vi = saved_vi(srv, "Sortie", "Main")
     assert [(v["name"], v["type"], v["scope"]) for v in vi["variables"][-3:]] == [("rampe tracée", "auto", "local"), ("n 2", "auto", "local"), ("nuage", "auto", "local")]
     ids = [v["id"] for v in vi["variables"][-3:]]
-    assert [(it["var"], it["style"]) for it in vi["panel"]["items"]] == [(ids[0], "graph"), (ids[1], "chart"), (ids[2], "xy")] and vi["format"] == 42
+    assert [(it["var"], it["style"], it["design"]) for it in vi["panel"]["items"] if "style" in it] == [(ids[0], "graph", "soft"), (ids[1], "chart", "soft"), (ids[2], "xy", "soft")]
+    assert vi["format"] == 42
     # Sur la face-avant : les deux graphes reliés sont là, à leur place d'office ; le troisième attend qu'on le relie.
     face(page)
     expect(item(page, ids[0]).locator(".fg")).to_have_attribute("data-kind", "graph")

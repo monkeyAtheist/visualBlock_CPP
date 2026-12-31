@@ -558,11 +558,11 @@ def test_l_exemple(tmp_path, fenetre):  # noqa: F811
     voie(5).locator("[tabindex]").first.focus()
     page.keyboard.press("End")
     dit("bus : 10.00 V, hors tolérance")
-    expect(voie(5).locator(".fe")).to_have_attribute("style", "--tc: var(--err);")
+    expect(voie(5).locator(".fe")).to_have_attribute("style", re.compile(r"--tc: var\(--err\);"))
     for _ in range(10):
         page.keyboard.press("PageDown")
     dit("bus : 5.00 V, bonne")
-    expect(voie(5).locator(".fe")).to_have_attribute("style", "--tc: var(--t-bool);")
+    expect(voie(5).locator(".fe")).to_have_attribute("style", re.compile(r"--tc: var\(--t-bool\);"))
     assert [k for k, t in enumerate(teintes(), 1) if t] == [5], teintes()
     page.locator('.face-item[data-key="v:v9"] button').click()
     dit("Toutes les voies sont à zéro.")

@@ -255,7 +255,8 @@ def test_ajouter_une_fenetre(atelier):  # noqa: F811
     enregistre(page)
     lu = sur_le_disque(d)
     assert lu["format"] == 12 and lu["items"][:2] == VUE["items"][:2]
-    assert lu["items"][2:4] == [{"id": "fenetre1", "kind": "popup", "x": 0, "y": 350, "text": "Fenêtre 1"}, {"id": "fenetre2", "kind": "popup", "x": 0, "y": 670, "text": "Fenêtre 2"}]
+    assert lu["items"][2:4] == [{"id": "fenetre1", "kind": "popup", "x": 0, "y": 350, "text": "Fenêtre 1", "design": "soft"},
+                                {"id": "fenetre2", "kind": "popup", "x": 0, "y": 670, "text": "Fenêtre 2", "design": "soft"}]
     assert verifie_le_projet(srv) == [
         ["warning", f"L'IHM « principale » : rien n'ouvre la fenêtre « {e['id']} ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
                     "(nœud « Méthode », « Ouvrir la fenêtre »)."] for e in lu["items"][2:]]

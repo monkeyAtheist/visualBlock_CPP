@@ -43,10 +43,11 @@ import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
 import {
-  globalRemark, tabTools, placeFields, extraFields, formHas, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones,
+  globalRemark, tabTools, placeFields, extraFields, formHas, bornWith, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones,
 } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
+import { NEW_DESIGN } from './scale.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
@@ -103,9 +104,11 @@ const currentOf = (doc, it) => sheetCurrent(doc, it, fieldsOf(doc));
 
 // Les éléments du VI : ceux de ses entrées et de ses sorties, ceux des variables locales et des variables globales du
 // projet qu'on y a posées, et ses décors.
-// Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }.
+// Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }. Où l'on n'a rien posé ni
+// réglé, ils sont de la famille de design des éléments neufs (doc.js, bareFace).
 export function faceItems(doc) {
-  return sheetItems(doc.variables, doc.panel, (v) => (v.scope === 'global' ? v.type : typeOf(doc, v)), fieldsOf(doc), doc.globals());
+  const list = sheetItems(doc.variables, doc.panel, (v) => (v.scope === 'global' ? v.type : typeOf(doc, v)), fieldsOf(doc), doc.globals());
+  return doc.bareFace ? list.map((it) => ({ ...it, props: { ...it.props, design: NEW_DESIGN } })) : list;
 }
 
 // Les variables globales du projet qui peuvent encore se poser sur cette face-avant : celles dont le type s'y montre, qui
@@ -120,7 +123,7 @@ export function placeGlobal(doc, id, control, place = {}) {
   if (!g || doc.variable(id) || doc.panelItem('g:' + id) || !onPanel(g.type)) return;
   doc.faceMode = 'edit';
   changeFace(doc, () => {
-    doc.setPanelItem('g:' + id, { ...place, role: control && !g.const ? 'control' : null });
+    doc.setPanelItem('g:' + id, { ...place, role: control && !g.const ? 'control' : null, ...bornWith(styleOf(g.type, control, null, fieldsOf(doc))) });
     doc.faceSel = new Set(['g:' + id]);
   });
   emit('selection');
@@ -430,7 +433,7 @@ const menuHost = (doc) => ({
 function addBar(doc, place) {
   doc.faceMode = 'edit';
   changeFace(doc, () => {
-    const item = doc.addPanelDecor('menu', { ...place, w: 320, h: 30, menus: firstMenus() });
+    const item = doc.addPanelDecor('menu', { ...place, w: 320, h: 30, menus: firstMenus(), ...bornWith('menu') });
     const room = roomOf(doc, item);
     if (room) Object.assign(item, dockedRect(item, room));
     doc.faceSel = new Set(['d:' + item.id]);
@@ -446,7 +449,7 @@ const tellerKey = (doc, id) => (doc.variable(id) ? 'v:' : 'g:') + id;
 const placedByChoice = (doc, id) => !doc.variable(id) || doc.variable(id).scope === 'local';
 function placeTeller(doc, id) {
   if (!doc.variable(id) && !doc.globals().some((g) => g.id === id)) return;
-  if (placedByChoice(doc, id) && !doc.panelItem(tellerKey(doc, id))) doc.setPanelItem(tellerKey(doc, id), { role: 'control', hidden: true });
+  if (placedByChoice(doc, id) && !doc.panelItem(tellerKey(doc, id))) doc.setPanelItem(tellerKey(doc, id), { role: 'control', hidden: true, ...bornWith('field') });
 }
 function dropTeller(doc, id) {
   if (placedByChoice(doc, id) && doc.panelItem(tellerKey(doc, id))?.hidden) doc.dropPanelItem(tellerKey(doc, id));
@@ -552,7 +555,7 @@ function addPopup(doc, at = null, over = null) {
   const taken = [...(z ? [z] : []), ...[...els.values()].filter((e) => e.box.parentNode === sheet).map((e) => rectOf(e.box))];
   let item = null;
   posed(doc, () => {
-    item = doc.addPanelDecor('popup', {});
+    item = doc.addPanelDecor('popup', bornWith('popup'));
     item.text = `Fenêtre ${item.name.slice(DECOR_STEMS.popup.length)}`;
     placePopup(item, {
       drop: at && ((size) => dropSpot(at, size)), over, taken,
@@ -1846,7 +1849,7 @@ function poseNew(doc, { name, type, control, style = null, more = {} }, place) {
   posed(doc, () => {
     v = doc.addVariable({ name, type, scope: 'local', default: isCluster(splitType(type).item || type) ? undefined : defaultValue(type) });
     placeAccess(doc, v, control ? 'read' : 'write');
-    doc.setPanelItem('v:' + v.id, { ...place, role: control ? 'control' : null, style, ...more });
+    doc.setPanelItem('v:' + v.id, { ...place, role: control ? 'control' : null, style, ...bornWith(styleOf(type, control, style, fieldsOf(doc))), ...more });
     return 'v:' + v.id;
   });
   toast(`« ${v.name} » est créée, une variable locale. ${control ? 'Sa lecture' : 'Son écriture'} est posée sur le diagramme, sous le reste.`, 'info', 6000);
@@ -1865,7 +1868,7 @@ function poseDecor(doc, kind, place, more = {}) {
     return;
   }
   const [sort, start] = DECOR_STARTS[kind];
-  posed(doc, () => 'd:' + doc.addPanelDecor(sort, { ...place, ...start, ...more }).id);
+  posed(doc, () => 'd:' + doc.addPanelDecor(sort, { ...place, ...start, ...bornWith(kind), ...more }).id);
 }
 
 // Pose une variable du VI ou du projet ; celle qui a déjà son élément l'amène où on la lâche, ou le choisit.
@@ -1884,9 +1887,10 @@ function poseVariable(doc, id, at, into) {
   // Une image qu'on pose se montre ; tant qu'on n'en dit rien, elle se lit en toutes lettres (styleOf).
   const first = stylesFor(type, control, fieldsOf(doc))[0][0];
   const style = it || styleOf(type, control, null, fieldsOf(doc)) === first ? {} : { style: first };
+  const born = it || doc.panelItem(key) ? {} : bornWith(first);
   const place = landing(doc, defaultSize(type, control, it ? it.style : first), at, into);
   posed(doc, () => {
-    doc.setPanelItem(key, { ...place, ...style, hidden: null, ...(it || (v.scope !== 'local' && v.scope !== 'global') ? {} : { role: control ? 'control' : null }) });
+    doc.setPanelItem(key, { ...place, ...style, ...born, hidden: null, ...(it || (v.scope !== 'local' && v.scope !== 'global') ? {} : { role: control ? 'control' : null }) });
     return key;
   });
 }
@@ -1984,8 +1988,8 @@ function sheetMenu(doc, e, room = null) {
     { label: 'Ajouter un graphe XY', hint: 'des complexes, X et Y', action: () => addGraph(doc, 'xy', place) },
     locals.length ? '-' : null,
     ...locals.flatMap((v) => [
-      { label: `Poser « ${v.name} » en indicateur`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place })) },
-      { label: `Poser « ${v.name} » en commande`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place, role: 'control' })) },
+      { label: `Poser « ${v.name} » en indicateur`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place, ...bornWith('field') })) },
+      { label: `Poser « ${v.name} » en commande`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place, role: 'control', ...bornWith('field') })) },
     ]),
     globals.length ? '-' : null,
     globals.length ? { label: 'Poser une variable globale en indicateur', items: pose(globals, false) } : null,

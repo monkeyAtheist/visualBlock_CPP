@@ -1318,10 +1318,12 @@ def palettes_de_l_editeur():
 
 
 # Les couleurs du runtime, dans l'ordre de sa structure Palette, et la variable de web/style.css que chacune recopie.
-# Celle qui n'en a pas est le bord des boîtes de dialogue de web/js/filaire.js ; les huit dernières, les courbes de web/js/plot.js.
+# Celle qui n'en a pas est le bord des boîtes de dialogue de web/js/filaire.js. Viennent ensuite les huit courbes de web/js/plot.js, puis ce
+# que demandent les familles de design : ce qu'on pousse, la couleur des ombres, et leurs matières.
 PALETTE = ["ink", "ink-2", "slate", "slate-2", "paper", "panel", "panel-2", "line", "line-2", "hi", "err", "surface", "pop", "on-ink", "on-color", "led-off", "led-amber",
            "invalid", "err-text", "selection", "plot-bg", "plot-grid", "plot-zero", "backdrop", None, "hover", "info", "ok", "warn", "ask", "t-f64", "t-i32", "t-bool", "t-string", "t-c64", "t-mat", "t-image", "t-sound",
            "t-dict", "t-cluster", "t-enum", "t-unknown"]
+MATIERES = ["thumb", "shade", "metal-1", "metal-2", "metal-3", "metal-4", "collar", "collar-2", "collar-line", "glass", "lcd", "lcd-ink", "night", "night-2", "night-line"]
 
 
 def test_la_palette_est_celle_de_l_editeur():
@@ -1340,10 +1342,12 @@ def test_la_palette_est_celle_de_l_editeur():
     for nom, feuille, traits, bord in zip(("kLight", "kDark"), palettes_de_l_editeur(), courbes, [x["edge"] for x in en_page]):
         ecrites = [(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(a) if a else 255)
                    for h, a in re.findall(r"rgb\(0x([0-9a-f]{6})(?:, (\d+))?\)", re.search(r"const Palette " + nom + r" = \{(.*?)\n\};", runtime, re.S).group(1))]
-        attendues = [couleur_css(bord if v is None else feuille[v]) for v in PALETTE] + [couleur_css(c) for c in traits]
-        assert len(ecrites) == len(attendues) == 50, (nom, len(ecrites))
+        # Celle des ombres s'écrit « 24, 34, 46 » : chaque règle y met son opacité.
+        matieres = [f"rgba({feuille[v]}, 1)" if v == "shade" else feuille[v] for v in MATIERES]
+        attendues = [couleur_css(bord if v is None else feuille[v]) for v in PALETTE] + [couleur_css(c) for c in [*traits, *matieres]]
+        assert len(ecrites) == len(attendues) == 65, (nom, len(ecrites))
         for k, (ecrite, attendue) in enumerate(zip(ecrites, attendues)):
-            assert ecrite == attendue, f"{nom}, couleur n° {k + 1} ({(PALETTE + ['courbe'] * 8)[k] or 'bord des boîtes'}) : {ecrite} dans le runtime, {attendue} dans l'éditeur"
+            assert ecrite == attendue, f"{nom}, couleur n° {k + 1} ({(PALETTE + ['courbe'] * 8 + MATIERES)[k] or 'bord des boîtes'}) : {ecrite} dans le runtime, {attendue} dans l'éditeur"
 
 
 @a_l_ecran
@@ -4539,7 +4543,7 @@ def test_un_texte_coupe_sans_police_du_systeme(tout, ecran, tmp_path):
 # par la fenêtre de bureau comme par la page
 # ----------------------------------------------------------------------------------------------------------------------
 
-APPARENCE = ["font", "size", "bold", "italic", "ink", "labelInk", "fill", "border", "borderWidth", "radius"]
+APPARENCE = ["design", "font", "size", "bold", "italic", "ink", "labelInk", "fill", "border", "borderWidth", "radius"]
 
 
 def test_les_reglages_d_apparence_que_la_fenetre_lit():
@@ -5966,6 +5970,56 @@ def test_ce_que_dessine_une_barre_de_menus(tout, ecran, tmp_path):
         assert lettres(image, [round(v) for v in vu["zones"]["regle/quitter"]], bleu) > 30
         debout = {t: [round(v) for v in p.etat("debout")["zones"][f"debout/{t}"]] for t in ("edition", "couper")}
         assert debout == {"edition": [520, 96, 719, 132], "couper": [720, 101, 878, 135]}
+
+
+@a_l_ecran
+@pytest.mark.parametrize("echelle", ["1", "1.138", "1.25", "1.5"])
+def test_arrondir_ne_change_que_les_coins(tout, ecran, tmp_path, echelle):
+    """Arrondir les coins d'un élément ne change rien d'autre que ses coins, à 100 %, à 125 % et à 150 %, l'échelle de bien des
+    portables, comme à une échelle quelconque, celle d'une fenêtre qu'on étire : son trait reste net et de la même épaisseur, son
+    fond ne bave pas, et rien ne manque à côté de ses coins droits. Un panneau et son titre, des onglets sur chacun de leurs côtés,
+    une barre de menus et la liste qui s'en déroule, un tableur, une barre, un interrupteur à bascule, le cerne du clavier."""
+    ronds = {"top": {(0, 0), (1, 0)}, "bottom": {(0, 1), (1, 1)}, "left": {(0, 0), (0, 1)}, "right": {(1, 0), (1, 1)}, "sans": {(0, 0), (1, 0)}}   # les coins d'un onglet
+
+    def vue_a(arrondi):
+        coins = {"radius": arrondi} if arrondi else {}
+        seul, sans = {"hideLabel": True, **coins}, {"borderWidth": 0, **coins}
+        elements = [{"id": "touche", "kind": "button", "var": "a_top", "x": 20, "y": 330, "w": 150, **coins}, {"id": "champ", "kind": "field", "var": "s_entier", "x": 190, "y": 330, "w": 150, **seul},
+                    {"id": "non", "kind": "rocker", "var": "a_marche", "x": 20, "y": 270, **seul}, {"id": "oui", "kind": "rocker", "var": "a_option", "x": 190, "y": 270, **seul},
+                    {"id": "barre", "kind": "bar", "var": "s_pct", "x": 360, "y": 330, "w": 200, "max": 100, "readout": False, **seul, **sans},
+                    {"id": "tableur", "kind": "table", "var": "s_mat", "x": 580, "y": 150, "w": 200, "h": 100, **seul},
+                    panneau("panneau", 20, 150, 150, 90, text="Panneau", **coins), panneau("nu", 190, 150, 150, 90, text="Panneau", **sans),
+                    barre_de_menus("menus", 360, 150, 200, 0, [menu("m", "Fichier", "ouvrir", "quitter")], **coins)]
+        elements += [onglets(cote, 20 + 140 * k, 20, 130, 110, "i", "ii", **({"side": cote, **coins} if cote != "sans" else sans)) for k, cote in enumerate(ronds)]
+        return vue_seule(tout, elements, w=800, h=400)
+
+    lus = []
+    for arrondi in (0, 6):
+        p = joue(ecran, tmp_path / str(arrondi), tout.exe, "attendre:300\ntouche:Tab\nattendre:200\netat:a\ncapture:a\nclic:menus/m\nsurvol:#fenetre@0.99,0.6\nattendre:200\netat:b\ncapture:b\nfermer",
+                 vue=vue_a(arrondi), env={"FILAIRE_BUREAU_ECHELLE": echelle})
+        lus.append((p.etat("a"), p.etat("b"), p.image("a"), p.image("b")))
+    k = float(echelle)
+    droit, rond = lus
+    assert [e[0]["focus"] for e in lus] == ["touche"] * 2 and all(e[0]["focusVisible"] and e[0]["said"]["barre"] == droit[0]["said"]["barre"] and abs(e[0]["scale"] - k) < 0.01 for e in lus)
+    quatre = {(0, 0), (1, 0), (0, 1), (1, 1)}
+    boites = {nom: [math.floor(v * k + 0.5) for v in (x, y, x + w, y + h)] for nom in ("touche", "champ", "panneau", "nu", "menus", "tableur", "barre") for x, y, w, h in [rond[0]["items"][nom]["rect"]]}
+    boites["barre"][2] = math.floor((rond[0]["items"]["barre"]["rect"][0] + 80) * k + 0.5)     # ce qui la remplit, 40 % de sa longueur
+    zones = {nom: [round(v) for v in zone] for nom, zone in rond[0]["zones"].items()}
+    a_voir = [*((nom, boite, quatre, int(5 * k), 2) for nom, boite in boites.items()), *((nom, zones[nom], quatre, 1, 2) for nom in ("non", "oui")),
+              *((f"{cote}/{nom}", zones[f"{cote}/{nom}"], coins, 0, 2) for cote, coins in ronds.items() for nom in ("i", "ii")), ("la liste", [round(v) for v in rond[1]["menu"]["list"]], quatre, int(5 * k), 3)]
+    ecarts = {}
+    for nom, (x0, y0, x1, y1), coins, dehors, image in a_voir:
+        coin = math.ceil(12 * k)                                                              # un coin : son arrondi, celui du cerne et celui de l'ombre
+        for y in range(y0 - dehors, y1 + dehors):
+            for x in range(x0 - dehors, x1 + dehors):
+                pres = {(a, b) for a in (0, 1) for b in (0, 1) if (x < x0 + coin if a == 0 else x >= x1 - coin) and (y < y0 + coin if b == 0 else y >= y1 - coin)}
+                if pres & coins: continue
+                if max(abs(u - v) for u, v in zip(droit[image].pixel(x, y), rond[image].pixel(x, y))) > 2: ecarts.setdefault(nom, []).append((x - x0, y - y0))
+    assert ecarts == {}, {nom: (len(points), points[:6]) for nom, points in ecarts.items()}
+    # Les moitiés d'un interrupteur à bascule vont jusqu'à son trait : aucune ligne du fond entre les deux.
+    for _, _, image, _ in lus:
+        x0, y0, x1, y1 = zones["oui"]
+        assert len({image.pixel(x, (y0 + y1) // 2) for x in range(x1 - math.floor(2 * k + 0.5) - 3, x1)}) == 1
 
 
 @a_l_ecran

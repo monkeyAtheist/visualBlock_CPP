@@ -650,7 +650,7 @@ def test_poser_une_barre_de_menus(atelier):
     expect(fiche(page, "vi-id")).to_have_value("menus1")
     vu = canevas(page)
     assert vu["places"]["menus1"] == [0, 0, 500, 30] and (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (["menus1"], "Barre de menus", "Menus de la fenêtre", True)
-    assert barre_du_canevas(page, "menus1") == {"titres": [["Menu 1", True, True]], "liste": [["Article 1", False]], "place": [0, 29, 160, 38], "devant": True}
+    assert barre_du_canevas(page, "menus1") == {"titres": [["Menu 1", True, True]], "liste": [["Article 1", False]], "place": [0, 29, 160, 40], "devant": True}
     assert fiche_lue(page, "vi-menu-count", "vi-menu-at", "vi-menu-title", "vi-menu-id", "vi-menu-dimmed", "vi-dock", "vi-menu-var", "vi-x", "vi-y", "vi-w", "vi-h") == [
         "1 menu, 1 article", "0", "Menu 1", "menu1", "0", "top", "", "0", "0", "500", "30"]
     assert pourquoi(page, "vi-menu-count") == CANEVAS
@@ -676,8 +676,8 @@ def test_poser_une_barre_de_menus(atelier):
     enregistre(page)
     lu = sur_le_disque(d)
     assert lu["format"] == 6 and [e["id"] for e in lu["items"]] == ["boite", "vu", "menus2", "menus1"]
-    assert lu["items"][2] == {"id": "menus2", "kind": "menu", "in": "boite", "x": 0, "y": 0, "w": 238, "h": 30, "menus": NEUVE}
-    assert lu["items"][3] == {"id": "menus1", "kind": "menu", "x": 0, "y": 0, "w": 500, "h": 30, "menus": NEUVE}
+    assert lu["items"][2] == {"id": "menus2", "kind": "menu", "in": "boite", "x": 0, "y": 0, "w": 238, "h": 30, "design": "soft", "menus": NEUVE}
+    assert lu["items"][3] == {"id": "menus1", "kind": "menu", "x": 0, "y": 0, "w": 500, "h": 30, "design": "soft", "menus": NEUVE}
     assert verifie_le_projet(srv, "Menus") == []
 
 

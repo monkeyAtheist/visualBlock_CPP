@@ -80,6 +80,13 @@ def regle(page, cle, valeur):
     page.wait_for_timeout(120)
 
 
+def sans_famille(items):
+    """Les éléments qu'enregistre une face-avant, sans leur famille de design quand c'est celle des éléments neufs : sur une face-avant
+    neuve, le premier geste la dit de chaque entrée et de chaque sortie, dans l'ordre des variables (tests/test_ui_familles.py). Celui
+    dont on n'enregistre rien d'autre n'y est pas."""
+    return [{k: v for k, v in e.items() if (k, v) != ("design", "soft")} for e in items if (set(e), e.get("design")) != ({"var", "design"}, "soft")]
+
+
 def place(page, vid):
     b = box_of(item(page, vid))
     s = box_of(page.locator(".face-sheet"))
@@ -424,10 +431,11 @@ def test_modifier_la_face_avant(app):
     save(page)
     vi = saved_vi(srv, "Edit", "Main")
     assert vi["format"] == 42
-    assert vi["panel"]["items"] == [
-        {"var": "gain", "x": 200, "y": 130, "style": "slider", "min": -5, "max": 5, "unit": "V", "digits": 1, "label": "Gain de la voie"},
-        {"var": "tours", "style": "bar", "max": 500, "w": vi["panel"]["items"][1]["w"], "x": x + 10, "y": y + 10},
-        {"var": "pas", "hidden": True}], vi["panel"]["items"]
+    items = {e["var"]: e for e in sans_famille(vi["panel"]["items"])}
+    assert items == {
+        "gain": {"var": "gain", "x": 200, "y": 130, "style": "slider", "min": -5, "max": 5, "unit": "V", "digits": 1, "label": "Gain de la voie"},
+        "tours": {"var": "tours", "style": "bar", "max": 500, "w": items["tours"]["w"], "x": x + 10, "y": y + 10},
+        "pas": {"var": "pas", "hidden": True}}, items
     # Le menu de la feuille remet ce qu'on a retiré ; celui d'un élément le remet à sa place d'office.
     page.locator(".face-sheet").click(button="right", position={"x": 600, "y": 400})
     page.get_by_role("menuitem", name="Remettre « pas »").click()
@@ -440,8 +448,8 @@ def test_modifier_la_face_avant(app):
     page.get_by_role("menuitem", name="Tout remettre en place").click()
     save(page)
     vi = saved_vi(srv, "Edit", "Main")
-    assert vi["panel"]["items"] == [{"var": "gain", "style": "slider", "min": -5, "max": 5, "unit": "V", "digits": 1, "label": "Gain de la voie"},
-                                    {"var": "tours", "style": "bar", "max": 500}], vi["panel"]["items"]
+    assert sans_famille(vi["panel"]["items"]) == [{"var": "gain", "style": "slider", "min": -5, "max": 5, "unit": "V", "digits": 1, "label": "Gain de la voie"},
+                                                  {"var": "tours", "style": "bar", "max": 500}], vi["panel"]["items"]
     # « Utiliser » : la glissière règle la commande, dans ses bornes ; le VI tourne avec.
     utiliser(page)
     expect(page.locator(".face-item.selected")).to_have_count(0)
@@ -575,7 +583,7 @@ def test_ranger_les_elements(app):
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
         ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"],
-        ["fa-size-h", "Même hauteur"]]
+        ["fa-size-h", "Même hauteur"], ["fa-design-ink", "Encre"], ["fa-design-soft", "Moderne"], ["fa-design-relief", "Relief"], ["fa-design-desk", "Pupitre"], ["fa-design-neon", "Néon"]]
     page.locator('#inspector [data-key="fa-align-center"]').click()
     expect(item(page, "arreter")).to_have_css("left", "55px")           # les centres sur une même verticale : 40 + (150 - 120) / 2
     assert autres(feuille(page), "arreter") == autres(depart, "arreter")
@@ -753,7 +761,7 @@ def test_decors_et_variables_locales(app):
     champ.blur()
     expect(texte).to_have_text("Banc d'essai")
     save(page)
-    items = saved_vi(srv, "Locales", "Main")["panel"]["items"]
+    items = sans_famille(saved_vi(srv, "Locales", "Main")["panel"]["items"])
     assert items[0] == {"var": "memo", "x": 620, "y": 60} and items[1] == {"var": "seuil", "x": 620, "y": 140, "role": "control"}, items[:2]
     assert [(i["id"], i["kind"], i["text"]) for i in items[2:]] == [("d1", "frame", "Réglages"), ("d2", "text", "Banc d'essai")] and items[2]["w"] == 240
     # Exécuté : la locale posée en commande finit la boucle, celle en indicateur suit les tours.
@@ -776,7 +784,7 @@ def test_decors_et_variables_locales(app):
     page.locator("#inspector button", has_text="Supprimer").click()
     expect(page.locator(".face-item.decor")).to_have_count(1)
     save(page)
-    items = saved_vi(srv, "Locales", "Main")["panel"]["items"]
+    items = sans_famille(saved_vi(srv, "Locales", "Main")["panel"]["items"])
     assert [i.get("var") or i["id"] for i in items] == ["seuil", "d1"], items
     # « Montrer sur le diagramme » : le nœud de la variable, choisi.
     choisit(page, "seuil")
@@ -852,7 +860,7 @@ def test_l_id_d_un_element(app):
     expect(item(page, "gain").locator(".fe-label")).to_have_text("facteur d'échelle")
     save(page)
     data = saved_vi(srv, "Identifiants", "Main")
-    assert [(i["id"], i["name"]) for i in data["panel"]["items"]] == [("d1", "mesure"), ("d2", "Cadre1"), ("d3", "Texte2")], data["panel"]["items"]
+    assert [(i["id"], i["name"]) for i in sans_famille(data["panel"]["items"])] == [("d1", "mesure"), ("d2", "Cadre1"), ("d3", "Texte2")], data["panel"]["items"]
     assert [v["name"] for v in data["variables"]][0] == "facteur d'échelle"
     # Le même ID, retapé entre des espaces : ni un ID déjà pris, ni un changement à enregistrer.
     decor("d1", "mesure")
@@ -999,7 +1007,7 @@ def test_actions_mecaniques(app):
     item(page, "fin").locator(".fe-key").click()
     expect(page.locator("#face-state")).to_have_text("Terminé")
     save(page)
-    assert saved_vi(srv, "Boutons", "Main")["panel"]["items"] == [{"var": "b", "action": "switch-hold"}]
+    assert sans_famille(saved_vi(srv, "Boutons", "Main")["panel"]["items"]) == [{"var": "b", "action": "switch-hold"}]
 
 
 # --- chaque sorte d'élément ---------------------------------------------------------------------------------------------------
@@ -1102,7 +1110,8 @@ def test_chaque_sorte_d_element(app):
     defauts = {v["id"]: v.get("default") for v in vi["variables"]}
     assert defauts["eb"] is True and defauts["en"] == 200 and defauts["et"] == "deux\nlignes" and defauts["ee"] == "v3" and defauts["ea"] == [1, 2.5, -3], defauts
     assert defauts["sb"] is None and defauts["sn"] is None
-    assert vi["panel"]["items"] == [{"var": "eb", "style": "check", "onText": "oui"}, {"var": "sb", "color": "amber"}, {"var": "et", "lines": 3}]
+    items = {e["var"]: e for e in sans_famille(vi["panel"]["items"])}
+    assert items == {"eb": {"var": "eb", "style": "check", "onText": "oui"}, "sb": {"var": "sb", "color": "amber"}, "et": {"var": "et", "lines": 3}}
     # Revenues aux valeurs initiales, les commandes montrent donc les nouvelles.
     page.locator("#face-defaults").click()
     page.get_by_role("menuitem", name="Revenir aux valeurs initiales").click()

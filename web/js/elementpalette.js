@@ -19,6 +19,7 @@ import { ask } from './ask.js';
 import { section } from './sections.js';
 import { plain } from './toolbox.js';
 import { onPanel } from './elements.js';
+import { bornWith } from './elementfields.js';
 import { DECORS, nameOf, holds, isPopup, movesScreen } from './viewsheet.js';
 import { GRID } from './sheet.js';
 import { decorSign } from './decor.js';
@@ -90,9 +91,9 @@ const drawingRow = ([kind, name, set]) => ({
   sym: () => h('span', { class: 'pal-sym vd-sym vd-art' }, decorSign(kind, { ...set, ...(set.radius ? { radius: 4 } : {}) }, 24, 14)),
 });
 
-// Les réglages qu'une forme prise dans la palette a en arrivant, tels qu'un modèle les garde : couchée, une barre l'est
-// d'office, et rien ne s'en écrit.
-export const comesWith = (spec) => Object.fromEntries(Object.entries(spec.set || {}).filter(([k, v]) => !(k === 'dir' && v === 'h')));
+// Les réglages qu'une forme prise dans la palette a en arrivant, tels qu'un modèle les garde : sa famille de design, et les
+// siens — couchée, une barre l'est d'office, et rien ne s'en écrit.
+export const comesWith = (spec) => ({ ...bornWith(spec.kind), ...Object.fromEntries(Object.entries(spec.set || {}).filter(([k, v]) => !(k === 'dir' && v === 'h'))) });
 
 // Les familles d'éléments qu'une page propose après ses variables. decors : les décors qu'elle sait poser.
 export function elementFamilies(decors = Object.keys(DECORS)) {

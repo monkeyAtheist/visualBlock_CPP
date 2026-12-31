@@ -709,7 +709,7 @@ def test_poser_un_tableur(atelier):  # noqa: F811
     assert "Tableur" not in choix_de(page, "vi-kind")
     enregistre(page)
     ecrit_ = sur_le_disque(d)
-    assert ecrit_["format"] == 8 and ecrit_["items"][0] == {"id": "tableur1", "kind": "table", "var": "luseuils", "x": 20, "y": 20} and verifie_le_projet(srv, "Releve") == []
+    assert ecrit_["format"] == 8 and ecrit_["items"][0] == {"id": "tableur1", "kind": "table", "var": "luseuils", "x": 20, "y": 20, "design": "soft"} and verifie_le_projet(srv, "Releve") == []
 
 
 def test_regler_les_colonnes(atelier):  # noqa: F811

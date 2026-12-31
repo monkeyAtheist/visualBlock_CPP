@@ -730,13 +730,13 @@ def test_poser_et_lier_des_elements(atelier):
   "format": 2,
   "window": {"w": 640, "h": 480},
   "items": [
-    {"id": "champ1", "kind": "field", "var": "gain", "x": 20, "y": 20},
-    {"id": "voyant1", "kind": "field", "var": "produit", "x": 20, "y": 80},
-    {"id": "afficheur1", "kind": "field", "var": "tours", "x": 330, "y": 280},
-    {"id": "glissiere1", "kind": "slider", "var": "pas", "x": 300, "y": 80},
-    {"id": "champ2", "kind": "field", "var": "gain", "x": 330, "y": 80},
-    {"id": "bouton1", "kind": "button", "var": "arreter", "x": 40, "y": 150},
-    {"id": "champ3", "kind": "field", "var": "total", "x": 40, "y": 220}
+    {"id": "champ1", "kind": "field", "var": "gain", "x": 20, "y": 20, "design": "soft"},
+    {"id": "voyant1", "kind": "field", "var": "produit", "x": 20, "y": 80, "design": "soft"},
+    {"id": "afficheur1", "kind": "field", "var": "tours", "x": 330, "y": 280, "design": "soft"},
+    {"id": "glissiere1", "kind": "slider", "var": "pas", "x": 300, "y": 80, "design": "soft"},
+    {"id": "champ2", "kind": "field", "var": "gain", "x": 330, "y": 80, "design": "soft"},
+    {"id": "bouton1", "kind": "button", "var": "arreter", "x": 40, "y": 150, "design": "soft"},
+    {"id": "champ3", "kind": "field", "var": "total", "x": 40, "y": 220, "design": "soft"}
   ]
 }
 """
@@ -1472,7 +1472,7 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["vw-align-left", "À gauche"], ["vw-align-center", "Centrer en X"], ["vw-align-right", "À droite"], ["vw-align-top", "En haut"], ["vw-align-middle", "Centrer en Y"],
         ["vw-align-bottom", "En bas"], ["vw-spread-h", "Répartir en largeur"], ["vw-spread-v", "Répartir en hauteur"], ["vw-size-w", "Même largeur"], ["vw-size-h", "Même hauteur"],
-        ["vw-remove", "Supprimer"]]
+        ["vw-design-ink", "Encre"], ["vw-design-soft", "Moderne"], ["vw-design-relief", "Relief"], ["vw-design-desk", "Pupitre"], ["vw-design-neon", "Néon"], ["vw-remove", "Supprimer"]]
     # Centrer en X : le plus large ne bouge pas, le bouton vient sous lui, centre sur centre.
     assert [depart[nom][2] for nom in ("total", "tours", "arret")] == [150, 150, 120]
     fiche(page, "vw-align-center").click()
@@ -1820,7 +1820,7 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     enregistre(page)
     assert sur_le_disque(d)["items"] == [
         {"id": "v", "kind": "field", "var": "tours", "x": 20, "y": 20}, {"id": "t", "kind": "field", "var": "tours", "x": 20, "y": 100}, {"id": "l", "kind": "led", "x": 20, "y": 180},
-        {"id": "g", "kind": "field", "var": "gain", "x": 300, "y": 20}, {"id": "glissiere1", "kind": "slider", "role": "control", "x": 20, "y": 230}]
+        {"id": "g", "kind": "field", "var": "gain", "x": 300, "y": 20}, {"id": "glissiere1", "kind": "slider", "role": "control", "x": 20, "y": 230, "design": "soft"}]
     assert [gravite for gravite, _ in verifie_le_projet(srv)] == ["warning", "warning"]
 
 

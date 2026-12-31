@@ -544,7 +544,7 @@ def test_dans_une_vue(atelier):  # noqa: F811
     expect(fiche(page, "vi-url")).to_have_value("notes/essai.html")
     enregistre(page)
     ecrits = sur_le_disque(d)
-    assert ecrits["format"] == 15 and ecrits["items"] == [{"id": "page1", "kind": "web", "role": "indicator", "x": 20, "y": 20, "hideLabel": True, "url": "notes/essai.html"}], ecrits
+    assert ecrits["format"] == 15 and ecrits["items"] == [{"id": "page1", "kind": "web", "role": "indicator", "x": 20, "y": 20, "design": "soft", "hideLabel": True, "url": "notes/essai.html"}], ecrits
     # La carte dit ce qu'on y mettra : du HTML, une adresse, rien.
     for dit, montre_ in (("<h2>Bienvenue</h2><p>Un mot</p>", "HTML"), ("www.exemple.fr/aide", "www.exemple.fr/aide"), ("", "aucune page")):
         regle(page, "vi-url", dit)
@@ -646,7 +646,7 @@ def test_sur_la_face_avant(app):  # noqa: F811
     save(page)
     vi = saved_vi(srv, "Pages", "Main")
     assert vi["format"] == 57 and [{k: v for k, v in i.items() if k not in ("x", "y")} for i in vi["panel"]["items"] if "kind" in i or i.get("style") == "web"] == [
-        {"var": "page", "style": "web"}, {"id": "d1", "kind": "web", "name": "Page1", "hideLabel": True, "url": "notes/essai.html"}], vi["panel"]["items"]
+        {"var": "page", "style": "web", "design": "soft"}, {"id": "d1", "kind": "web", "name": "Page1", "design": "soft", "hideLabel": True, "url": "notes/essai.html"}], vi["panel"]["items"]
     utiliser(page)
     la = lambda ou: ou.frame_locator(".fe-web-page:not(.coming)").locator("#dit")      # noqa: E731
     expect(la(pose_)).to_have_text("une note du disque")

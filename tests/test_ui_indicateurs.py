@@ -27,8 +27,9 @@ from playwright.sync_api import expect
 from test_core import cli
 from test_face_avant import projet
 from test_ui import app, browser, saved_vi  # noqa: F401
+from test_ui_elements import DESIGN
 from test_ui_face_avant import choisit as choisit_sur_la_face
-from test_ui_face_avant import ecrit, execute, face, item, modifier, utiliser
+from test_ui_face_avant import ecrit, execute, face, item, modifier, sans_famille, utiliser
 from test_ui_structures import save
 from test_ui_vue_apercu import apercu, journal, ligne
 from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, pose, regle, sur_le_disque
@@ -471,7 +472,7 @@ def test_les_indicateurs_sur_la_face_avant(app):  # noqa: F811
     expect(item(page, "lu_instant").locator(".fe-clock-time")).to_have_text("--:--")
     save(page)
     vi = saved_vi(srv, "Indicateurs", "Main")
-    regles = {x["var"]: {k: v for k, v in x.items() if k not in ("var", "x", "y")} for x in vi["panel"]["items"] if "style" in x}
+    regles = {x["var"]: {k: v for k, v in x.items() if k not in ("var", "x", "y")} for x in sans_famille(vi["panel"]["items"]) if "style" in x}
     assert regles == {"photo": {"style": "picture", "fit": "stretch"}, "lu_nombre": {"style": "seven", "places": 5}, "lu_instant": {"style": "clock", "dial": "digits", "seconds": False}}, regles
     assert vi["format"] < 43, vi["format"]                                                    # ces formes n'en demandent pas un récent
     utiliser(page)
@@ -551,8 +552,8 @@ def test_la_palette_et_la_fiche_des_indicateurs(atelier):  # noqa: F811
     # Un afficheur 7 segments : le nombre de ses chiffres, et de quoi le remplir une fois qu'il est réglé.
     regle(page, "vi-var", "lu_nombre")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
-    apparence = ["vi-font", "vi-labelInk", "vi-fill", "vi-border"]
-    assert cles(page) == ["vi-unit", "vi-digits", "vi-places", "vi-ghost", "vi-color", *apparence, "vi-borderWidth", "vi-radius"]
+    design = ["vi-" + c for c in DESIGN]
+    assert cles(page) == ["vi-unit", "vi-digits", "vi-places", "vi-ghost", "vi-color", *design, "vi-font", "vi-labelInk", "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
     regle(page, "vi-places", 4)
     expect(fiche(page, "vi-zeros")).to_have_value("0")
     chiffre = pose(page, "afficheur1").locator(".fe-seg")
@@ -583,7 +584,7 @@ def test_la_palette_et_la_fiche_des_indicateurs(atelier):  # noqa: F811
     assert re.fullmatch(r"\S+ \S+ \S+ \d{4}, \d\d:\d\d:\d\d", montree)
     expect(dit).not_to_have_attribute("aria-label", montree)                                  # elle avance sur le canevas
     cadran = ["vi-alone", "vi-dial", "vi-dial-hands", "vi-dial-digits", "vi-dial-seven", "vi-seconds", "vi-date"]
-    assert cles(page) == [*cadran, "vi-numerals", "vi-color", "vi-font", "vi-ink", "vi-labelInk", "vi-fill", "vi-border"]
+    assert cles(page) == [*cadran, "vi-numerals", "vi-color", *design, "vi-font", "vi-ink", "vi-labelInk", "vi-fill", "vi-border"]
     regle(page, "vi-numerals", "1")
     regle(page, "vi-date", "1")
     regle(page, "vi-seconds", "0")
@@ -592,7 +593,7 @@ def test_la_palette_et_la_fiche_des_indicateurs(atelier):  # noqa: F811
     fiche(page, "vi-dial-seven").click()
     expect(pose(page, "horloge1").locator(".fe-clock-seven")).to_have_count(1)
     expect(fiche(page, "vi-numerals")).to_have_count(0)
-    assert cles(page) == [*cadran, "vi-ghost", "vi-color", "vi-font", "vi-ink", "vi-labelInk", "vi-fill", "vi-border"]
+    assert cles(page) == [*cadran, "vi-ghost", "vi-color", *design, "vi-font", "vi-ink", "vi-labelInk", "vi-fill", "vi-border"]
     regle(page, "vi-color", "red")
     # Une image : sa place, comment elle y tient.
     page.locator('.vd-pal[data-kind="picture"]').click()
@@ -601,16 +602,17 @@ def test_la_palette_et_la_fiche_des_indicateurs(atelier):  # noqa: F811
     assert "loose" in pose(page, "image1").get_attribute("class").split()
     regle(page, "vi-var", "photo")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — image")
-    assert cles(page) == ["vi-fit", "vi-fit-whole", "vi-fit-cover", "vi-fit-stretch", "vi-fit-real", "vi-sharp", "vi-font", "vi-labelInk", "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
+    assert cles(page) == ["vi-fit", "vi-fit-whole", "vi-fit-cover", "vi-fit-stretch", "vi-fit-real", "vi-sharp", *design, "vi-font", "vi-labelInk", "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
     assert options(page, "vi-kind") == ["picture", "text"]
     fiche(page, "vi-fit-cover").click()
     expect(pose(page, "image1").locator(".fe-picture")).to_have_class(re.compile(r"\bfit-cover\b"))
     regle(page, "vi-sharp", "1")
     expect(pose(page, "image1").locator(".fe-picture")).to_have_class(re.compile(r"\bsharp\b"))
     enregistre(page)
-    ecrits = [{"id": "afficheur1", "kind": "seven", "var": "lu_octet", "x": 20, "y": 20, "ghost": False, "digits": 1, "unit": "V"},
-              {"id": "horloge1", "kind": "clock", "role": "indicator", "x": 20, "y": 110, "hideLabel": True, "numerals": True, "date": True, "seconds": False, "dial": "seven", "color": "red"},
-              {"id": "image1", "kind": "picture", "var": "photo", "x": 20, "y": 180, "fit": "cover", "sharp": True}]
+    ecrits = [{"design": "soft", **e} for e in (
+        {"id": "afficheur1", "kind": "seven", "var": "lu_octet", "x": 20, "y": 20, "ghost": False, "digits": 1, "unit": "V"},
+        {"id": "horloge1", "kind": "clock", "role": "indicator", "x": 20, "y": 110, "hideLabel": True, "numerals": True, "date": True, "seconds": False, "dial": "seven", "color": "red"},
+        {"id": "image1", "kind": "picture", "var": "photo", "x": 20, "y": 180, "fit": "cover", "sharp": True})]
     assert sur_le_disque(d) == {"format": 11, "window": {"w": 640, "h": 480}, "items": ecrits}, sur_le_disque(d)
     code, out = cli("check", d)
     assert code == 0 and "avertissement" not in out, out[-2000:]

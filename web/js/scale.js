@@ -198,6 +198,14 @@ export function partAt(cx, cy, x, y) {
 // (style.css, « L'apparence et l'état réglés d'un élément »). La feuille n'écrit toujours aucune couleur : celle d'un
 // réglage est un nom de COLORS, que chaque thème teint, ou le code qu'écrit l'utilisateur.
 
+// Les familles de design (« design ») : au trait, « ink », celle d'office ; « soft », Moderne ; « relief » ; « desk », Pupitre ;
+// « neon ». Celle d'un élément pose « fk » et « fk-… » sur son corps, sauf la première (style.css, « Les familles de design »).
+// NEW_DESIGN : celle d'un élément qu'on pose ; un élément d'avant, qui n'en dit rien, garde son dessin.
+export const DESIGNS = ['ink', 'soft', 'relief', 'desk', 'neon'];
+export const NEW_DESIGN = 'soft';
+export const designOf = (props) => (DESIGNS.includes(props?.design) ? props.design : 'ink');
+export const designClasses = (design) => (design === 'ink' ? [] : ['fk', 'fk-' + design]);
+
 // Toutes ces classes et toutes ces variables : qui pose une apparence retire celles qu'elle ne dit plus.
 export const LOOK_CLASSES = ['fl-dimmed', 'fl-invisible', 'fl-font', 'fl-size', 'fl-bold', 'fl-regular', 'fl-italic', 'fl-ink', 'fl-label-ink', 'fl-fill', 'fl-on-light', 'fl-on-dark',
   'fl-on-tint', 'fl-edge', 'fl-edge-w', 'fl-round'];

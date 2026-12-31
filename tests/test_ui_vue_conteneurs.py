@@ -596,8 +596,8 @@ def test_poser_dans_un_conteneur(atelier):
         "panneau2": ["classeur1", "onglet2", 40, 40], "classeur1": ["", "", 300, 40], "panneau1": ["", "", 20, 20], "titre": ["", "", 400, 400], "champ1": ["panneau1", "", 30, 30],
         "voyant1": ["classeur1", "onglet1", 20, 40], "bouton1": ["panneau2", "", 20, 40], "case1": ["", "", 20, 280]}
     modele_ = sur_le_disque(d)
-    assert modele_["format"] == 5 and modele_["items"][1] == {"id": "classeur1", "kind": "tabs", "x": 300, "y": 40, "pages": [{"id": "onglet1", "title": "Onglet 1"}, {"id": "onglet2", "title": "Onglet 2"}]}
-    assert modele_["items"][2] == {"id": "panneau1", "kind": "panel", "x": 20, "y": 20, "text": "Panneau"}
+    assert modele_["format"] == 5 and modele_["items"][1] == {"id": "classeur1", "kind": "tabs", "x": 300, "y": 40, "design": "soft", "pages": [{"id": "onglet1", "title": "Onglet 1"}, {"id": "onglet2", "title": "Onglet 2"}]}
+    assert modele_["items"][2] == {"id": "panneau1", "kind": "panel", "x": 20, "y": 20, "text": "Panneau", "design": "soft"}
     assert [gravite for gravite, _ in verifie_le_projet(srv, "Conteneurs")] == ["warning", "warning", "warning"]          # trois éléments encore sans variable
 
 
