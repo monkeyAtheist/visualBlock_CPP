@@ -58,7 +58,8 @@ import { listenGestures, postsInTurn } from './gestures.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, DECOR_STEMS, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
-import { pickPath, BROWSE_TIPS } from './pathpick.js';
+import { pickPath, projectDisk } from './pathpick.js';
+import { pathOfVariable } from './files.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, isCluster, typeLabel, isIntBase } from './types.js';
 
 const LOOP_MS = 250;   // en continu : le temps laissé entre la fin d'une exécution et la suivante
@@ -123,12 +124,13 @@ export function placeGlobal(doc, id, control, place = {}) {
 }
 
 // La commande d'une chaîne que lisent, sur le diagramme, des entrées qui attendent un chemin du disque (paths.js) : ce
-// qu'elles attendent, et ce qu'en dit le petit dossier posé à droite de son champ. Rien pour les autres éléments.
+// qu'elles attendent. Rien pour les autres éléments.
 function pathOf(doc, it) {
   if (it.decor || !it.control || it.type !== 'string') return null;
   const p = proj(doc.project);
-  const found = variablePath(doc, { blocks: p.blocks, analysis: p.analysis }, it.v.id);
-  return found ? { ...found, tip: BROWSE_TIPS[found.kind] } : null;
+  // Une globale est lue par tous les VI du projet : c'est leur analyse qui le sait.
+  if (it.v.scope === 'global') return pathOfVariable(p.analysis?.globals?.[it.v.id]);
+  return variablePath(doc, { blocks: p.blocks, analysis: p.analysis }, it.v.id);
 }
 
 // --- Graphes (0.60) : voir sheet.js ---
@@ -749,12 +751,14 @@ function build(items) {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
     onGesture: (it, event, at) => gestures.tell(event, it.key, at),
     picture: (it, by) => pictureFor(doc, it.v.id, by),
-    // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
+    // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers, ou dans un
+    // explorateur posé là. Celui d'une face-avant qu'on dispose montre un disque d'exemple.
     pathOf: (it) => pathOf(doc, it),
-    browse: (it, value) => pickPath(doc.project, pathOf(doc, it), value).catch((err) => {
+    browse: (it, value, wish) => pickPath(doc.project, { ...pathOf(doc, it), kind: wish.kind, files: [wish.files] }, value).catch((err) => {
       reportError(err);
       return null;
     }),
+    disk: editing ? null : projectDisk(doc.project),
   });
   // Tant que le VI tourne, lui seul change l'onglet de ceux dont la variable est un indicateur.
   holdTabs(els, turning(doc));
@@ -2410,7 +2414,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
   if (!plot) {
     const items = it.style === 'tree' ? faceItems(doc) : [];
     put(rootEl, extraFields(it, {
-      set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille',
+      set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille', path: pathOf(doc, it), folder: (value) => pickPath(doc.project, { kind: 'folder' }, value),
       lists: moreChoices(doc, it, items).map((o) => [o.v.id, o.props.label || o.v.name]), from: moreOf(doc, it, items)[0]?.v.id ?? '',
     }));
   }

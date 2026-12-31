@@ -64,6 +64,8 @@ import {
   screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
   innerRoom, unfoldIn, isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, windowsOf, popupTitle, popupFrame,
 } from './viewsheet.js';
+import { pathOfVariable } from './files.js';
+import { pickPath } from './pathpick.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, readingOrder, arrangeGroups, arrangeItems } from './viewgeom.js';
@@ -86,7 +88,8 @@ const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre', popup: 'fenetre',
+  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
+  files: 'explorateur', popup: 'fenetre',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -215,6 +218,9 @@ function shownItems(page) {
 // Les variables du VI principal, et les variables globales du projet
 // ------------------------------------------------------------------------------------------------------------------
 
+// Ce que le diagramme attend d'une variable dont il fait un chemin du disque (files.js), d'après l'analyse.
+const pathIn = (said) => (said?.path ? { path: said.path, files: said.files } : {});
+
 // Celles que la vue peut montrer : les entrées, les sorties et les variables locales du VI principal, dans l'ordre où il
 // les déclare, puis les variables globales du projet (« scope: 'global' »), dans le leur.
 // Le document du VI fait foi s'il est ouvert, enregistré ou non ; sinon, son fichier. Leur type est celui que l'analyse
@@ -230,13 +236,13 @@ function variablesOf(page) {
     if (!['in', 'out', 'inout', 'local'].includes(v.scope)) continue;
     const type = analysed[v.id]?.type || v.type;
     if (!onPanel(type)) continue;
-    const item = { id: v.id, name: v.name, scope: v.scope, type, default: v.default, base: v.base };
+    const item = { id: v.id, name: v.name, scope: v.scope, type, default: v.default, base: v.base, ...pathIn(analysed[v.id]) };
     item.role = roleIn(page.model, item);
     list.push(item);
   }
   for (const g of projectInfo(page.project)?.globals || []) {
     if (!onPanel(g.type) || declared.some((v) => v.id === g.id)) continue;
-    const item = { id: g.id, name: g.name, scope: 'global', type: g.type, default: g.default, base: g.base };
+    const item = { id: g.id, name: g.name, scope: 'global', type: g.type, default: g.default, base: g.base, ...pathIn(proj(page.project).analysis?.globals?.[g.id]) };
     if (g.const) item.const = true;
     item.role = roleIn(page.model, item);
     list.push(item);
@@ -2323,6 +2329,7 @@ function renderCanvas(force) {
     value: (it) => initialOf(it.v, it.type, fields),
     image: () => '',
     html: (node, text) => blockHtml(page, node, text),
+    browse: async () => null,   // le petit dossier d'un champ s'y voit, et n'y ouvre rien
   });
   for (const e of els.values()) {
     const it = e.it;
@@ -3567,7 +3574,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   // tableur, les branches d'un arbre (elementfields.js) — un arbre les a même sans variable.
   if ((type || it.style === 'tree') && !plot) {
     put(rootEl, extraFields(it, {
-      set, prefix: 'vi', again: showChosen, fields, value: it.v.default, sheet: 'Le canevas',
+      set, prefix: 'vi', again: showChosen, fields, value: it.v.default, sheet: 'Le canevas', path: pathOfVariable(it.v), folder: (value) => pickPath(page.project, { kind: 'folder' }, value),
       lists: it.style === 'tree' ? moreChoices(it, vars, fields).map((v) => [v.id, v.name]) : [], from: it.style === 'tree' ? moreOf(it, vars, fields)[0]?.id ?? '' : '',
     }));
   }

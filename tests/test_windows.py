@@ -40,6 +40,7 @@ import subprocess
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -62,6 +63,7 @@ from test_vue_apercu import a_l_adresse
 from test_fenetres_ihm import programme_du_banc
 from test_vue_bureau import (MACROS, OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+from test_vue_bureau_fichiers import programme_des_fichiers
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
@@ -162,6 +164,27 @@ def windows_neuf(env):
     (« Couldn't create window », selon l'ordre où les essais se jouent)."""
     if SERVEUR:
         subprocess.run([SERVEUR, "-k"], env=env, timeout=60, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def mene_la_boite(p, titre, touches, env, delai=60):
+    """La boîte des fichiers qu'ouvre le programme p, menée au clavier dès qu'elle l'a : ces touches, et l'on attend qu'elle se ferme ; restée
+    là, elle les reçoit encore. Rend ce que rend le programme, une fois fini."""
+    def x(*args):
+        return subprocess.run(["xdotool", *args], env=env, capture_output=True, text=True, timeout=30).stdout.split()
+
+    limite = time.time() + delai
+    while p.poll() is None and time.time() < limite:
+        time.sleep(0.1)
+        ouvertes = x("search", "--onlyvisible", "--name", f"^{titre}$")
+        if not ouvertes or x("getactivewindow") != ouvertes[-1:]:
+            continue
+        time.sleep(0.3)                                                                       # son champ prend le clavier un instant après elle
+        for touche in touches:
+            x(*touche)
+        ferme = time.time() + 5
+        while time.time() < ferme and set(ouvertes) & set(x("search", "--onlyvisible", "--name", f"^{titre}$")):
+            time.sleep(0.1)
+    return p.wait(5)
 
 
 def wine(env, exe, *args, cwd=None, entree=None, delai=60, **plus):
@@ -1019,6 +1042,70 @@ def test_un_tableur_et_un_arbre_de_bureau(tmp_path, tableurs, ecran):
 
 
 @a_l_ecran
+def test_les_fichiers_d_une_fenetre_de_bureau(tmp_path, outil, ecran):
+    """L'explorateur de fichiers et le petit dossier d'un champ dans une fenêtre de bureau, sous Windows : le programme de
+    tests/test_vue_bureau_fichiers.py, qui en joue le reste. Les lecteurs, sous « Ce PC » ; un chemin que le diagramme écrit avec des
+    « / », dans une autre casse, avec un point à la fin d'un nom de dossier ; la vraie boîte des fichiers de Windows, ouverte devant
+    la fenêtre et validée au clavier."""
+    env = outil[1]
+    projet_ = programme_des_fichiers(tmp_path / "w", "Fichiers", "desktop")
+    code, out = filaire(outil, "build", "Fichiers", cwd=tmp_path / "w", delai=1200)
+    assert code == 0, out[-3000:]
+    d = tmp_path / "Mesures"
+    (d / "archives").mkdir(parents=True)
+    for nom in ("essai 1.csv", "Essai 2.csv", "notes.txt"):
+        (d / nom).write_text("x", encoding="utf-8")
+    ici = windows(str(d))
+    champ = lambda nom, y, **plus: {"id": nom, "kind": "text", "var": nom, "x": 460, "y": y, "w": 420, "hideLabel": True, **plus}  # noqa: E731
+    elements = [{"id": "x", "kind": "files", "var": "fichier", "x": 10, "y": 10, "w": 440, "h": 280, "hideLabel": True, "root": ici}, champ("lire", 10), champ("cible", 50), champ("lu_fichier", 90), champ("lu_lire", 130),
+                {"id": "aller", "kind": "button", "var": "aller", "x": 460, "y": 170, "w": 100}]
+    autrement = ici.replace("\\", "/").lower() + "./notes.txt"                                       # Windows laisse tomber ce point
+    scenario = f"""
+        voir:x~notes.txt
+        clic:x/1
+        voir:lu_fichier={ici}\\essai 1.csv
+        etat:choisi.json
+        clic:cible
+        taper:C:/windows/
+        touche:Entrée
+        clic:aller
+        voir:x~users
+        etat:lecteur.json
+        clic:cible
+        touche:Ctrl+A
+        taper:{autrement}
+        touche:Entrée
+        clic:aller
+        voir:x~notes.txt
+        etat:autrement.json
+        clic:lire/parcourir
+        voir:lu_lire={ici}\\Essai 2.csv
+        etat:boite.json
+        fermer
+    """
+    dossier = tmp_path / "passe"
+    dossier.mkdir()
+    (dossier / "scenario.txt").write_text("\n".join(x.strip() for x in scenario.strip().splitlines()), encoding="utf-8")
+    (dossier / "vue.json").write_text(json.dumps({**vue_json(projet_), "items": elements}, ensure_ascii=False), encoding="utf-8")
+    windows_neuf(env)
+    with open(dossier / "dit.txt", "wb") as f:
+        p = subprocess.Popen([WINE, str(tmp_path / "w" / "Fichiers" / "build" / "bin" / "Fichiers.exe")], cwd=dossier, stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+                             env={**env, **ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_VUE": "vue.json", "FILAIRE_BUREAU_TRACE": "1"})
+    try:
+        code = mene_la_boite(p, "Choisir un fichier", [("key", "ctrl+a"), ("type", ici + "\\Essai 2.csv"), ("key", "Return")], dict(os.environ, **ecran), 90)
+        dit = (dossier / "dit.txt").read_text(encoding="utf-8")
+        assert code == 0 and "scénario" not in dit, dit
+    finally:
+        if p.poll() is None:
+            p.kill()
+    choisi, lecteur, autre, boite = (releve(dossier, n)["files"]["x"] for n in ("choisi", "lecteur", "autrement", "boite"))
+    assert (choisi["folder"], choisi["steps"][:2], choisi["steps"][-1], choisi["chosen"]) == (ici, ["Ce PC", "Z:"], "Mesures", "essai 1.csv")
+    assert (lecteur["folder"], lecteur["steps"], lecteur["chosen"], lecteur["rises"]) == ("C:\\", ["Ce PC", "C:"], None, True)
+    # Le dossier se lit tel que le diagramme l'a écrit ; sa ligne est choisie quand même.
+    assert (autre["folder"], autre["chosen"]) == (ici.lower(), "notes.txt") and boite["chosen"] == "notes.txt"
+
+
+@a_l_ecran
 def test_une_fenetre_de_bureau_ne_tourne_pas_a_vide(tmp_path, tableurs, ecran):
     """D'une image à la suivante, la fenêtre attend, et ne fait rien d'autre. Sous Windows, SDL compte ses attentes en
     millièmes de seconde entiers, arrondis par défaut : la fin du dernier se passait à tourner à vide — treize mille tours par
@@ -1657,6 +1744,64 @@ def test_un_programme_demande_ses_peripheriques_a_windows(tmp_path, prefixe, blo
 
 
 # --- la face-avant d'un VI exécuté seul --------------------------------------------------------------------------------------
+
+@a_l_ecran
+def test_les_fichiers_d_une_ihm(tmp_path, prefixe, ecran):  # noqa: F811
+    """Ce que montre un explorateur de fichiers posé sur une IHM, et la boîte qu'ouvre le petit dossier d'un champ (disk_transport.cpp),
+    contre le code de Wine : ses recherches, ses dossiers de l'utilisateur, sa boîte des fichiers, par COM, menée au clavier. Le banc
+    est celui de tests/test_disk_transport.py."""
+    runtime = os.path.join(ROOT, "resources")
+    sources = [os.path.join(ROOT, "tests", "banc_disque.cpp"), *(os.path.join(runtime, f + "_transport.cpp") for f in ("disk", "panel", "link", "ihm"))]
+    objet = lambda source: str(tmp_path / (os.path.basename(source)[:-4] + ".o"))  # noqa: E731
+    exe = str(tmp_path / "banc.exe")
+    with ThreadPoolExecutor(4) as fils:
+        faits = list(fils.map(lambda s: subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", runtime, "-c", s, "-o", objet(s)], capture_output=True, text=True, timeout=600), sources))
+    faits.append(subprocess.run([GXX, "-static", "-o", exe, *map(objet, sources), "-lws2_32", "-lgdi32", "-ldwmapi", "-lole32"], capture_output=True, text=True, timeout=600))
+    assert [r.stderr[:2000] for r in faits] == [""] * len(faits)
+
+    ici = tmp_path / "ici"
+    fond = ici / ("l" * 200) / ("l" * 200)                                                   # plus de 260 caractères
+    for dossier in (ici / "Mesures" / "archives", fond):
+        dossier.mkdir(parents=True)
+    for chemin, taille in (("Mesures/essai 10.csv", 30), ("Mesures/Essai 2.csv", 20), ("Mesures/notes.txt", 7), ("Mesures/.secret", 5), (fond / "au fond.txt", 3)):
+        (ici / chemin).write_bytes(b"x" * taille)
+        os.utime(ici / chemin, (1798466700, 1798466700 + taille))
+
+    def demande(*lignes):
+        code, sortie, erreurs = wine(prefixe, exe, cwd=ici, entree="".join("\t".join(x) + "\n" for x in lignes))
+        assert code == 0, erreurs
+        return [json.loads(x) for x in sortie.splitlines()]
+
+    racine = windows(str(ici))
+    lu, encore, profond, ordinateur, absent, ou, places = demande(("liste", "Mesures"), ("liste", racine + "\\Mesures\\notes.txt"), ("liste", windows(str(fond))), ("liste", ""), ("liste", "C:\\rien"), ("ici",), ("places",))
+    assert (lu["error"], lu["path"], lu["parent"]) == ("", racine + "\\Mesures", racine)
+    assert lu["entries"][0][:3] == ["archives", True, 0] and lu["entries"][1:] == [["Essai 2.csv", False, 20, 1798466720], ["essai 10.csv", False, 30, 1798466730], ["notes.txt", False, 7, 1798466707]]
+    assert encore == dict(lu, file="notes.txt", stamp=encore["stamp"])
+    assert (profond["error"], profond["path"], [x[0] for x in profond["entries"]]) == ("", windows(str(fond)), ["au fond.txt"])
+    assert ordinateur["top"] is True and {"C:", "Z:"} <= {x[0] for x in ordinateur["entries"]}
+    assert absent["error"] == "Dossier introuvable : C:\\rien"
+    assert ou == {"here": racine, "sep": "\\", "box": True}
+    maison = dict(places)["home"]
+    assert maison.startswith("C:\\users\\") and ["desktop", maison + "\\Desktop"] in places and ["root", "Z:\\"] in places, places
+
+    def boite(sorte, titre, fichiers, valeur, *touches):
+        """La boîte ouverte, puis menée au clavier jusqu'à ce qu'elle réponde."""
+        windows_neuf(prefixe)
+        with open(tmp_path / "demande.txt", "w", encoding="utf-8") as f:
+            f.write("\t".join(("boite", sorte, titre, fichiers, valeur)) + "\n")
+        with open(tmp_path / "demande.txt", encoding="utf-8") as f, open(tmp_path / "reponse.txt", "wb") as g:
+            p = subprocess.Popen([WINE, exe], cwd=ici, stdin=f, stdout=g, stderr=subprocess.DEVNULL, env={**prefixe, **ecran})
+        assert mene_la_boite(p, titre, touches, dict(os.environ, **ecran)) == 0
+        return json.loads((tmp_path / "reponse.txt").read_text(encoding="utf-8"))
+
+    valider, tout, essai = ("key", "Return"), ("key", "ctrl+a"), "Mesures\\Essai 2.csv"
+    # Elle s'ouvre sur le fichier que l'on a déjà ; un nom tapé sans extension prend la première de sa sorte.
+    assert boite("open", "Choisir un fichier", "Texte|*.txt;*.csv", essai, valider) == [0, racine + "\\Mesures\\Essai 2.csv", ""]
+    assert boite("save", "Ranger les mesures", "Mesures|*.csv|Images|*.png", essai, tout, ("type", "neuf"), valider) == [0, racine + "\\Mesures\\neuf.csv", ""]
+    assert boite("folder", "Choisir un dossier", "", "Mesures\\archives", valider) == [0, racine + "\\Mesures\\archives", ""]
+    assert boite("open", "Choisir un fichier", "", "", ("key", "Escape")) == [1, "", ""]
+    assert not (ici / "Mesures" / "neuf.csv").exists()
+
 
 def test_face_avant(tmp_path, prefixe, lance):
     """Le VI exécuté depuis sa face-avant, comme l'éditeur le lance : « --filaire-face=<dossier> ». Le programme ne voit

@@ -134,7 +134,14 @@ struct VarInfo {
     // Partagée entre des fils d'exécution (0.29) : une tâche y accède, et autre chose aussi, et l'un des deux
     // l'écrit. Chaque lecture et chaque écriture passe alors par le verrou des variables partagées.
     bool shared = false;
+    // Sa valeur va à une entrée qui attend un chemin du disque (après la 0.62), comme celle d'un Terminal : une commande de
+    // l'IHM qui la montre fait alors choisir ce chemin. Ne vaut que pour une chaîne ; vide : pas un chemin.
+    std::string path;
+    std::vector<std::string> files;
 };
+
+// Ce chemin, tel qu'on le dit d'une variable : « path », « files ». Rien d'une valeur qui n'en est pas un.
+void pathJson(const VarInfo& v, Json& j);
 
 struct InputInfo {
     bool connected = false;

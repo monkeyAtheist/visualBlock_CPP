@@ -66,7 +66,10 @@ ATTENDU_WINDOWS = [
     # au-dessus de toutes, puis redevient ordinaire, sauf si on la gardait au-dessus ; le clavier, Windows le donne ou non.
     # Plus rien une fois le navigateur arrêté.
     "devant_trop_tot=pas trouvée",
+    "boite_trop_tot=aucune",
     "devant_sans_la_sienne=pas trouvée",
+    "boite_sans_la_sienne=1",
+    "boite=4",
     "devant_reduite=trouvée : rouverte 4, au-dessus 4, ordinaire 4, clavier 4",
     "devant=trouvée : au-dessus 4, ordinaire 4, clavier 4",
     "devant_epinglee=trouvée : clavier 5",
@@ -80,9 +83,11 @@ ATTENDU_WINDOWS = [
     "autre_son_debut=pas trouvée",
     "autre_sans_titre=pas trouvée",
     "devant_disparue=trouvée : au-dessus 6, ordinaire 6, clavier 6",
+    "boite_sur_la_sienne=6",
     "arret_dit=oui",
     "arrets=1",
     "devant_arretee=pas trouvée",
+    "boite_arretee=6",
     "handles_ouverts=0",
     # Une seconde fois : le profil existe déjà ; le navigateur s'arrête de lui-même, il n'y a plus rien à arrêter.
     "ouverte_2=oui",

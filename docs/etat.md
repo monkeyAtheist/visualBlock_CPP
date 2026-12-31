@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 59 (`examples/`) |
 | Sujets de l'aide | 60 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
+| Runtime des programmes | 66 fichiers, 62 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 113 fichiers, 58 000 lignes (`web/js/` : 111 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 246 suites pytest, 3 770 essais, 157 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2398,6 +2398,47 @@ sans carte graphique, la fenêtre de bureau montre les pixels d'une image agrand
 
 **Choisi sans lui, et modifiable** : les décisions 450 à 460 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, troisième lot
+
+Choisir un fichier depuis une IHM, demandé dans le même message : « pouvoir poser un file browser et/ou ajouter à une
+barre de texte en paramètre (petit icone folder ou autre sur le coté) ». Les deux sont faits, dans une vue web, sur la
+face-avant d'un VI et dans la fenêtre de bureau. Une vue qui a un explorateur passe au format 13 ; le petit dossier d'un
+champ ne change aucun format, et celui des VI ne monte pas.
+
+- **Le petit dossier au bout d'un champ de texte** ouvre la boîte de Windows, « Ouvrir » ou « Enregistrer sous », devant
+  la fenêtre du programme. Il vient de lui-même au champ dont la valeur va à une entrée qui attend un chemin ; la fiche le
+  demande ailleurs, ou l'ôte.
+- **L'explorateur de fichiers** : la liste d'un dossier du disque, qui se parcourt à la souris et au clavier, et se tient
+  à jour. Le chemin de ce qu'on y choisit va dans la variable ; un chemin que le diagramme écrit y mène.
+- **Le programme lit le disque pour sa page** : trois routes de plus (`/files`, `/places`, `/browse`), et une source de
+  runtime (`disk_transport.*`), que seul emporte un programme dont l'IHM fait choisir un fichier. Un disque d'exemple dans
+  le designer et dans l'aperçu.
+- **Trouvé au passage, et corrigé** : dans « Aperçu », un formulaire que la page envoie était bloqué sans un mot par le
+  cadre qui la montre.
+
+**Vérifié**, sous Linux. 92 essais neufs : 59 du runtime, dont 36 fautes posées dans sa source et contre un faux
+Windows ; quinze dans la page d'un programme compilé, sur la face-avant et dans l'éditeur — Chromium — ; dix-huit dans
+la fenêtre de bureau, sur un écran virtuel. 104 autres fautes ont été posées une à une dans la page, l'éditeur, la
+feuille de style et le dessin de la fenêtre ; les essais, complétés pour les 35 qu'ils laissaient passer d'abord, voient
+les autres, sauf quatre sans effet visible ; l'une n'en a un que sous Windows, et c'est Wine qui la montre. Trouvés
+ainsi, et corrigés avant la livraison : une date arrondie à la seconde d'après ; un long chemin qui montrait son début
+dans une fenêtre qu'on ouvre ; la boîte de la page dans une fenêtre basse ; la place dans un dossier, perdue au retour
+de « Modifier ». Les suites voisines, sur l'arbre réuni avec les fenêtres : 1 136 essais, dont neuf échecs, compris et
+corrigés. `tools/controles.sh` : sans remarque. Sous Wine : la vraie boîte de Windows, ouverte, menée au clavier,
+annulée, fermée avec le programme, et la liste d'un dossier et des lecteurs, par une page et par une fenêtre de bureau ;
+avec le g++ 16.1 de Windows, la version de son poste, l'outil sans un avertissement, et ces mêmes essais.
+
+**Pas vérifié** : Edge — et donc que la boîte s'ouvre bien devant sa fenêtre — ; un vrai Windows, pour l'éditeur comme
+pour la fenêtre de bureau ; un lecteur du réseau, présent ou absent ; MSVC ; Firefox ; une passe complète des 246 suites
+(`tools/verifier.sh`).
+
+**Limites.** Un fichier à la fois. L'explorateur range par nom, montre cinq mille entrées au plus, et le dit ; il ne crée,
+ne renomme et n'efface rien. « Aller ailleurs : Non » l'empêche de sortir du dossier de départ, pas le programme de lire
+le disque. Un chemin relatif part du dossier courant du programme : celui du projet quand Filaire le lance, celui de l'exe
+quand on double-clique dessus.
+
+**Choisi sans lui, et modifiable** : les décisions 461 à 474 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -3131,7 +3172,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 105
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

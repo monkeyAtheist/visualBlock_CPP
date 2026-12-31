@@ -8,29 +8,21 @@
 
 import { h } from './util.js';
 import { S } from './store.js';
+import { api } from './api.js';
 import { browse, browseStart } from './workspace.js';
-import { joinPath, relativeTo } from './filebrowser.js';
-import { parseFilters, wishText } from './paths.js';
+import { joinPath, relativeTo, isAbsolute } from './filebrowser.js';
+import { wishText } from './paths.js';
+import { kindsOf, WISH_TITLES, WISH_TIPS } from './files.js';
 
 const STORE = 'filaire.paths';
 
-const TITLES = {
-  open: 'Choisir un fichier',
-  save: 'Choisir un fichier à écrire',
-  folder: 'Choisir un dossier',
-  any: 'Choisir un fichier ou un dossier',
-};
+const TITLES = WISH_TITLES;
 
 // L'entrée d'un menu qui ouvre la boîte.
 export const browseLabel = (kind) => (TITLES[kind] || TITLES.any) + '…';
 
 // Ce que dit le petit dossier, selon ce qu'attend l'entrée.
-export const BROWSE_TIPS = {
-  open: 'Parcourir le disque pour choisir un fichier',
-  save: 'Parcourir le disque pour choisir où écrire le fichier',
-  folder: 'Parcourir le disque pour choisir un dossier',
-  any: 'Parcourir le disque pour choisir un fichier ou un dossier',
-};
+export const BROWSE_TIPS = WISH_TIPS;
 
 function wantsRelative() {
   try {
@@ -52,6 +44,26 @@ export const diskSep = () => (S.info?.platform === 'windows' ? '\\' : '/');
 export function projectFolder(project) {
   const root = S.info?.workspace;
   return root && project ? joinPath(root, project, diskSep()) : '';
+}
+
+// Le disque du poste, tel que le montre l'explorateur de fichiers d'une face-avant (files.js) : l'outil le lit, comme le ferait
+// le programme. Il exécute le VI dans le dossier de son projet : c'est de là que part un chemin relatif.
+export function projectDisk(project) {
+  const sep = diskSep();
+  const here = projectFolder(project);
+  return {
+    places: async () => ({ places: [], sep, here, box: false }),
+    async list(path) {
+      const said = String(path ?? '').trim();
+      if (!said && sep === '\\') {
+        // L'ordinateur : ses lecteurs.
+        const { places } = await api.places();
+        const drives = places.filter((p) => p.id === 'root').map((p) => ({ name: p.path.replace(/[\\/]$/, ''), mtime: 0 }));
+        return { ok: true, path: '', parent: '', top: true, dirs: drives, files: [], truncated: false };
+      }
+      return api.listFolder(!said ? sep : isAbsolute(said, sep) ? said : said === '.' ? here : joinPath(here, said, sep));
+    },
+  };
 }
 
 // Fait choisir le chemin qu'attend « found » ({ kind, files, where }, voir paths.js), pour une valeur du projet
@@ -85,7 +97,7 @@ export async function pickPath(project, found, value = '') {
     title: TITLES[kind],
     subtitle: wishText(found),
     mode: kind,
-    filters: parseFilters(found?.files),
+    filters: (found?.files || []).flatMap((text) => kindsOf(text)),
     start: from.start,
     name,
     purpose: 'path',

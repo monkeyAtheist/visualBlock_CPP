@@ -62,6 +62,7 @@ LabWindows/CVI : faites ce soir-là aussi.
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, deuxième lot : une horloge, à aiguilles, en chiffres ou en 7 segments, qui montre l'heure du PC ou un instant du programme ; un afficheur 7 segments ; un afficheur d'image, qui montre l'image qu'écrit le diagramme. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Le format 11 des vues | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, troisième lot : un petit dossier au bout d'un champ de texte, qui ouvre la boîte de Windows où choisir un fichier ou un dossier ; un explorateur de fichiers à poser ; dans une vue web, sur une face-avant et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 
@@ -694,7 +695,7 @@ design d'un élément neuf, d'après l'image jointe » :
 
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
 ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
-avant (décisions 391 à 399), et le deuxième aussi (décisions 450 à 460).
+avant (décisions 391 à 399), le deuxième et le troisième aussi (décisions 450 à 474).
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -830,6 +831,8 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
   autre ou non (panel parent) » ; et « naviguer vers le bas sur les vue web et ui designer ».
 - La suite des éléments d'une IHM, deuxième lot (30 décembre, la même demande) : « un indicateur pour les images », « un
   indicateur horloge, 7segment », dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+- La suite des éléments d'une IHM, troisième lot (30 décembre, la même demande) : « pouvoir poser un file browser et/ou
+  ajouter à une barre de texte en paramètre (petit icone folder ou autre sur le coté) » — les deux, aux mêmes endroits.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -842,10 +845,9 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : le petit dossier au bout d'un champ de texte, un explorateur de fichiers à
-  poser (troisième lot) ; des décorations de plusieurs styles (quatrième) ; les familles de design, un élément neuf
-  naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu
-  estimes que l'on doit le faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04 : des décorations de plusieurs styles (quatrième lot) ; les familles de design,
+  un élément neuf naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même
+  là « sauf si tu estimes que l'on doit le faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2665,6 +2667,44 @@ fenêtre de bureau.
 460. **Ce qui n'y est pas**, et qu'il peut demander : agrandir une image à la molette, y lire un point sous la souris, y
      dessiner ; une horloge d'un autre fuseau ; un chronomètre.
 
+La suite des éléments d'une IHM, troisième lot, dans la nuit du 30 au 31 décembre : choisir un fichier. Ses mots :
+« pouvoir poser un file browser et/ou ajouter à une barre de texte en paramètre (petit icone folder ou autre sur le
+coté) ». Le reste est choisi sans lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+
+461. **Les deux, et non l'un ou l'autre.** Un petit dossier au bout d'un champ de texte, qui ouvre une boîte ; un
+     explorateur de fichiers qu'on pose, et qui reste là. L'un et l'autre règlent un texte : la variable reçoit le
+     chemin complet.
+462. **Le petit dossier vient de lui-même** au champ dont la valeur va à une entrée qui attend un chemin — celle de
+     « Lire un fichier texte », de « Lire une image » —, comme il vient déjà, dans l'éditeur, au bout d'une constante, et
+     avec les mêmes sortes de fichiers. Une IHM déjà faite le gagne donc à sa prochaine construction. « Parcourir », dans
+     la fiche, le demande ailleurs, dit ce qu'on y choisit — un fichier à lire, un fichier à écrire, un dossier —, ou
+     l'ôte.
+463. **C'est la vraie boîte de Windows**, « Ouvrir » ou « Enregistrer sous », devant la fenêtre du programme : ses
+     emplacements, ses lecteurs du réseau, ses habitudes. Là où le système n'en a pas, la page montre celle de Filaire.
+     Une boîte à la fois ; l'IHM continue de vivre pendant qu'elle est ouverte.
+464. **Dans l'éditeur, le petit dossier d'une face-avant ouvre la boîte de Filaire**, celle des blocs, qui sait écrire un
+     chemin depuis le dossier du projet.
+465. **Dans l'explorateur, un clic choisit, un double clic ouvre.** Un clic sur un fichier donne son chemin au diagramme ;
+     sur un dossier, il ne fait que le désigner — sauf quand « On y choisit » dit « Un dossier ». Tout s'y fait aussi au
+     clavier.
+466. **Il part du dossier du programme**, ou de celui qu'on lui règle, et l'on peut en sortir. « Aller ailleurs : Non »
+     l'y garde : une aide à qui s'en sert, pas une protection.
+467. **Il se tient à jour** : un fichier que le programme vient d'écrire y paraît tout seul, dans les deux secondes, sans
+     rien bouger de ce qu'on regardait. Un dossier effacé reste tel qu'on l'a vu.
+468. **Le diagramme peut l'y mener** : écrire un chemin dans sa variable ouvre le dossier, et montre le fichier choisi. Un
+     chemin qui ne mène nulle part ne bouge rien.
+469. **C'est une commande, jamais un indicateur** : un texte que le programme montre reste un afficheur.
+470. **Il range par nom**, les dossiers d'abord, comme l'explorateur de Windows, la date et la taille à droite quand la
+     largeur le permet. Ce que Windows cache n'y est pas.
+471. **Un disque d'exemple dans le designer et dans « Aperçu »** (`C:\Mesures`) : une page qu'on essaie n'a pas à lire son
+     PC. La face-avant d'un VI exécuté seul montre le vrai, depuis le dossier du projet.
+472. **« Champ de fichier » a sa ligne dans la palette**, à côté de « Champ de texte » : la même forme, son petit dossier
+     déjà demandé.
+473. **Le format 13 des vues**, pour qui pose un explorateur, et pour lui seul ; un petit dossier ne monte rien. Sur une
+     face-avant, c'est un style : le VI garde son format.
+474. **Ce qui n'y est pas**, et qu'il peut demander : choisir plusieurs fichiers à la fois ; en créer, en renommer, en
+     effacer ; ranger par date ou par taille ; un aperçu des images ; glisser un fichier de Windows sur la fenêtre.
+
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.
 
@@ -2791,6 +2831,11 @@ face-avant d'un VI, sauf ce qui dit le contraire.
   n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable
   locale créée avec la forme (décision 551), quand la vue web n'en crée pas (décision 552) ; les noms courts (décision
   557).
+- Les fichiers (décisions 461 à 474), à lui montrer sous son Windows, dans Edge et dans une fenêtre de bureau : le petit
+  dossier d'un champ, et surtout la boîte de Windows, qui doit s'ouvrir devant la fenêtre du programme ; un explorateur
+  sur un vrai dossier, avec ses lecteurs. La boîte n'a été vue que sous Wine. Ce qui a été choisi sans lui, et qu'il peut
+  vouloir autrement : le petit dossier qui vient de lui-même (décision 462) ; un clic qui choisit et un double clic qui
+  ouvre (décision 465).
 - L'horloge, les 7 segments, l'image (décisions 450 à 460), à lui montrer sous son Windows et dans Edge, puis dans une
   fenêtre de bureau : les trois à la fois, une image qui change à chaque tour. Rien de cela n'a été vu ailleurs que dans
   Chromium et sur un écran virtuel. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : l'écran d'un

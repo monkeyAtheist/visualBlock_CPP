@@ -619,6 +619,27 @@ bool raiseWindow(const std::string& title)
 #endif
 }
 
+void* frontWindow()
+{
+#if defined(_WIN32)
+    const HWND front = GetForegroundWindow();
+    DWORD process = 0;
+    {
+        Launched& l = launched();
+        const std::lock_guard<std::mutex> lock(l.mu);
+        if (!l.running) return front;
+        process = GetProcessId(l.process);
+    }
+    DWORD owner = 0;
+    if (front) GetWindowThreadProcessId(front, &owner);
+    if (owner == process) return front;
+    const HWND first = windowOf(process);
+    return first ? first : front;
+#else
+    return nullptr;
+#endif
+}
+
 bool openDefault(const std::string& url)
 {
 #if defined(_WIN32)

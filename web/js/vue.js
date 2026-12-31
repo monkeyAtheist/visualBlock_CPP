@@ -31,6 +31,7 @@ import {
   holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle,
 } from './viewsheet.js';
 import { listenGestures } from './gestures.js';
+import { choosePath, programDisk } from './files.js';
 import { startWindows, goWindow, standWindow } from './windows.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
@@ -514,6 +515,8 @@ async function start() {
     }
   };
 
+  // Le disque, que le programme lit pour la page quand un élément fait choisir un fichier (files.js).
+  const disk = programDisk(gate.demander);
   const draw = {
     fields, variables, editing: false, ids: true, popups,
     screens: Array.isArray(vue.screens) ? vue.screens : [],
@@ -528,6 +531,11 @@ async function start() {
       node.innerHTML = text;
     },
     picture: gate.image,
+    browse: (it, value, wish) => choosePath(disk, wish, value).catch((err) => {
+      gate.dire(err.message, true);
+      return null;
+    }),
+    disk,
     onGesture: (it, event, at) => gestures?.tell(event, it.key, at),
     onInput: (it, message) => {
       const e = els.get(it.key);

@@ -6,7 +6,8 @@ ce que l'onglet « Vue web » calcule sans la page : ses langages (web/js/weblan
 répartir, donner la même taille, ce qu'une face-avant fait aussi — (web/js/viewgeom.js) ; l'ID d'un élément et les
 onglets d'une face-avant (web/js/doc.js) ; et ce que la page d'un programme calcule aussi : l'échelle d'un élément gradué
 et l'apparence réglée d'un élément (web/js/scale.js), les chiffres à sept segments et l'heure d'une horloge
-(web/js/shapes.js), les lignes et les colonnes d'un tableur (web/js/table.js), les branches d'un arbre (web/js/tree.js).
+(web/js/shapes.js), les lignes et les colonnes d'un tableur (web/js/table.js), les branches d'un arbre (web/js/tree.js), ce
+qu'un explorateur montre d'un dossier et les sortes de fichiers d'un champ (web/js/files.js).
 
     python3 -m pytest tests/test_editeur.py
 """

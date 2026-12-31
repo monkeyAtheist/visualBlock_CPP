@@ -1179,7 +1179,8 @@ function bodyOf(it, list, o, els) {
       if ('value' in message) followPages(els, new Map([[it.v.id, message.value]]));   // des onglets suivent peut-être cette commande
     },
     onGesture: (event, at) => o.onGesture?.(it, event, at),
-    browse: o.browse ? (value) => o.browse(it, value) : null,
+    browse: o.browse ? (value, wish) => o.browse(it, value, wish) : null,
+    disk: o.disk || null,
     more: () => moreOf(it, list, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
     trails: () => trailsOf(o.live, it, list, o.fields),
     view: viewOf(o.live, it.key),
@@ -1262,8 +1263,9 @@ function wireBar(e, els, items, o) {
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
 // un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée), onGesture(it, événement, cases)
 // (ce qu'un tableur, un arbre dit de lui-même : tell, gestures.js), leave(nœud) (de quoi quitter ce qu'on cache ou ce qu'on
-// grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
-// pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
+// grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, pour les fichiers du disque (files.js), pathOf(it) (ce que le
+// diagramme attend du texte d'une commande quand il en fait un chemin, ou rien), browse(it, valeur, demande) (en faire choisir
+// un), disk (lire un dossier).
 // Une feuille qu'on dispose montre les réglages de la fiche ; sinon, par-dessus, ceux que le diagramme a écrits.
 // Ce qui est posé dans un panneau ou dans des onglets est dessiné dans leur boîte, à sa place comptée de leur intérieur.
 // D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon

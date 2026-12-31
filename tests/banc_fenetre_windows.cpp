@@ -306,6 +306,7 @@ int GetWindowTextW(HWND h, LPWSTR out, int room)
     return static_cast<int>(text.size());
 }
 BOOL IsIconic(HWND h) { return faux::windowOf(h).iconic ? TRUE : FALSE; }
+HWND GetForegroundWindow() { return faux::windows.empty() ? nullptr : faux::handleOf(faux::windows.front()); }
 HWND GetWindow(HWND h, UINT which) { return which == GW_OWNER && faux::windowOf(h).owned ? faux::handleOf(faux::windows.front()) : nullptr; }
 
 BOOL ShowWindowAsync(HWND h, int how)
@@ -472,11 +473,19 @@ int main()
         const bool found = fl::ihm::raiseWindow();
         say(what, std::string(found ? "trouvée" : "pas trouvée") + (faux::raised.empty() ? "" : " : " + faux::raised));
     };
+    // Et celle devant laquelle s'ouvre une boîte du système : celle où l'on travaille, si c'est la sienne ; sinon, la sienne.
+    const auto over = [](const char* what) {
+        void* const h = fl::ihm::frontWindow();
+        say(what, h ? std::to_string(faux::windowOf(static_cast<HWND>(h)).id) : "aucune");
+    };
     front("devant_trop_tot");
+    over("boite_trop_tot");
     faux::windows = {{1, 77}, {2, faux::kBrowser, false}, {3, faux::kBrowser, true, true}};
     front("devant_sans_la_sienne");
+    over("boite_sans_la_sienne");
     faux::windows.push_back({4, faux::kBrowser, true, false, true});
     faux::windows.push_back({5, faux::kBrowser});
+    over("boite");
     front("devant_reduite");
     front("devant");
     faux::windows.erase(std::next(faux::windows.begin(), 3));
@@ -509,6 +518,10 @@ int main()
     faux::windows.erase(std::prev(faux::windows.end(), 2));
     faux::windows.pop_back();
     front("devant_disparue");
+    decltype(faux::windows) others{{6, faux::kBrowser, true, true}, {1, 77}, {5, faux::kBrowser}};
+    faux::windows.swap(others);
+    over("boite_sur_la_sienne");
+    faux::windows.swap(others);
     // Le dernier recours : arrêter le navigateur lancé. Une fois arrêté, plus rien à arrêter.
     fl::ihm::closeWindow();
     for (int k = 0; k < 2000 && lifetime.load() < 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -516,6 +529,7 @@ int main()
     fl::ihm::closeWindow();
     say("arrets", std::to_string(faux::terminated));
     front("devant_arretee");
+    over("boite_arretee");
     for (int k = 0; k < 2000 && faux::opened() > 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     say("handles_ouverts", std::to_string(faux::opened()));
 

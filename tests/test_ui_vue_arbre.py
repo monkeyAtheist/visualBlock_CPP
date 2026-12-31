@@ -328,7 +328,7 @@ def test_poser_un_arbre(atelier):  # noqa: F811
     assert pourquoi(page, "vi-node-count") == LE_CANEVAS
     # Lié à une commande de texte : ses branches restent.
     fiche_refaite(page, lambda: regle(page, "vi-var", "choix"))
-    assert canevas(page)["sorte"] == "Commande — chaîne" and choix_de(page, "vi-kind") == ["Champ de texte", "Arbre"] and dessine(page, "arbre1") == ["▾ Branche 1 ■", "  · Branche 2"]
+    assert canevas(page)["sorte"] == "Commande — chaîne" and choix_de(page, "vi-kind") == ["Champ de texte", "Arbre", "Explorateur de fichiers"] and dessine(page, "arbre1") == ["▾ Branche 1 ■", "  · Branche 2"]
     # Un champ de texte, puis un arbre de nouveau : il retrouve ses branches.
     fiche_refaite(page, lambda: regle(page, "vi-node-title", "La mienne"))
     fiche_refaite(page, lambda: regle(page, "vi-kind", "text"))
@@ -684,6 +684,6 @@ def test_l_aide_dit_un_arbre(app):  # noqa: F811
                   "« Origine », dans la fiche d'un arbre", "un chemin par branche, « Moteur/Vitesse » pour « Vitesse » dans « Moteur »", "L'arbre suit le tableau ; ce qu'on avait ouvert le reste",
                   "« Séparateur » remplace la barre oblique"):
         expect(corps).to_contain_text(texte)
-    assert corps.locator("dd code", has_text="*").count() == 1 and "`" not in corps.inner_text()
+    assert corps.locator("dd code").all_text_contents().count("*") == 1 and "`" not in corps.inner_text()
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)

@@ -35,6 +35,7 @@ struct Desktop {
     const Asset* assets = nullptr;   // vue.json, les images que la vue nomme, son icône (fl_ihm_page.cpp)
     std::size_t assetCount = 0;
     Decoder decode = nullptr;
+    const fl::disk::Tools* disk = nullptr;   // de quoi lire le disque (disk_transport.h), quand un élément fait choisir un fichier
 };
 
 // Ouvre la fenêtre sur le fil qui appelle (le premier : SDL le demande), lance « diagram » dans un autre fil, et rend la
