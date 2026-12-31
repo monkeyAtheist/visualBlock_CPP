@@ -4,6 +4,7 @@
 //
 //   "build": {
 //     "name": "pilote64",                         le nom du fichier produit, sans extension (d'office : celui du projet)
+//     "bits": "32",                               son architecture, « 32 » ou « 64 » (d'office : celle du compilateur)
 //     "window": true,                             Windows : sans console (true) ou avec (false) ; d'office, selon l'IHM
 //     "icon": "res/pilote.ico",                   Windows : l'icône du programme ou de la DLL
 //     "version": { "number": "1.2.0", "product": …, "company": …, "description": …, "copyright": … },
@@ -59,6 +60,7 @@ struct VersionInfo {
 struct ProjectOptions {
     std::string cstandard = "c11";        // la norme des fichiers C : « c89 » à « c23 »
     std::string name;                     // le nom de ce qui est produit ; vide : celui du projet
+    std::string bits;                     // « 32 », « 64 » ; vide : ce que fait le compilateur (toolchainFor, toolchain.h)
     std::optional<bool> window;           // sans console sous Windows ; vide : sans, si le programme a une IHM
     std::string icon;
     VersionInfo version;

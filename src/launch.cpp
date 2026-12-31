@@ -9,6 +9,7 @@
 #include <system_error>
 
 #include "analysis.h"
+#include "dll.h"
 #include "options.h"
 #include "textproject.h"
 #include "util.h"
@@ -77,6 +78,20 @@ fs::path findProgram(const fs::path& projectDir, const std::string& text, bool& 
     const std::string found = findInPath(bare);
     inPath = !found.empty();
     return toPath(found);
+}
+
+// Ce que machineOf dira d'un fichier que ce compilateur aura produit ; vide s'il ne dit pas sa cible.
+std::string machineOfTarget(const std::string& target)
+{
+    if (startsWith(target, "aarch64") || startsWith(target, "arm64")) return "ARM 64 bits";
+    const int bits = targetBits(target);
+    return bits == 0 || startsWith(target, "arm") ? std::string() : std::to_string(bits) + " bits";
+}
+
+// L'architecture que le projet peut prendre pour aller avec ce fichier-là : « 32 », « 64 », ou rien pour un processeur ARM.
+std::string bitsOf(const std::string& machine)
+{
+    return machine == "32 bits" ? "32" : machine == "64 bits" ? "64" : "";
 }
 
 // « C:\banc\banc.py » n'est pas un programme que le système sait lancer.
@@ -152,7 +167,12 @@ bool deliver(const PreparedBuild& build, std::string& said, std::string& err)
     return true;
 }
 
-RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std::string>>& args, bool dry)
+std::string spoken(const OptionNote& note)
+{
+    return note.bits.empty() ? note.text : note.text + " Mettez le projet en " + note.bits + " bits (« Architecture », dans ses options).";
+}
+
+RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std::string>>& args, bool dry, const std::string& machine)
 {
     RunPlan plan;
     const ProjectOptions& options = build.options;
@@ -165,6 +185,14 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
         return value;
     };
     std::error_code ec;
+    // Une DLL qui va à côté de ce qui est produit, et que son architecture empêchera de charger.
+    const std::string file = fromPath(build.executable.filename()), own = machine.empty() ? machineOf(build.executable) : machine;
+    for (const auto& copy : build.generated.copies) {
+        const std::string extension = toLowerAscii(fromPath(copy.first.extension()));
+        const std::string other = extension == ".dll" || extension == ".so" ? machineOf(copy.first) : std::string();
+        if (!own.empty() && !other.empty() && own != other)
+            plan.warnings.push_back({"build.bits", -1, "« " + copy.second + " » est en " + other + ", et « " + file + " » en " + own + " : ils ne vont pas ensemble.", bitsOf(other)});
+    }
 
     plan.command.env.push_back({kConsoleVariable, "1"});   // un projet textuel : sa sortie passe par Filaire, et part aussitôt
     fs::path dir = build.projectDir;
@@ -189,7 +217,6 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
         if (!inPath) dir = program.parent_path();
 
         // La DLL à côté de lui, si le projet le demande ; sinon, une autre qui s'y trouverait serait prise à sa place.
-        const std::string file = fromPath(build.executable.filename());
         const fs::path beside = program.parent_path() / build.executable.filename();
         if (options.besideProgram && build.request.output == "dll") {
             std::vector<std::string> names;
@@ -203,9 +230,9 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
                    (fs::file_size(beside, ec) != fs::file_size(build.executable, ec) || fs::last_write_time(beside, ec) != fs::last_write_time(build.executable, ec))) {
             plan.warnings.push_back({"run.copy", -1, "Une autre « " + file + " » est à côté du programme cible : c'est elle qu'il chargera. Cochez « Copier la DLL à côté du programme », ou retirez-la."});
         }
-        const std::string host = machineOf(program), library = machineOf(build.executable);
-        if (!host.empty() && !library.empty() && host != library)
-            plan.warnings.push_back({"run.program", -1, "Le programme cible est en " + host + ", et « " + file + " » en " + library + " : il ne pourra pas la charger."});
+        const std::string host = machineOf(program);
+        if (!host.empty() && !own.empty() && host != own)
+            plan.warnings.push_back({"run.program", -1, "Le programme cible est en " + host + ", et « " + file + " » en " + own + " : il ne pourra pas la charger.", bitsOf(host)});
         // FILAIRE_SORTIE : le chemin de la DLL, pour qui la charge par son chemin.
         plan.command.env.insert(plan.command.env.end(), build.variables.begin(), build.variables.end());
     } else {
@@ -257,7 +284,7 @@ RunPlan planRun(const PreparedBuild& build, const std::optional<std::vector<std:
     return plan;
 }
 
-Json optionsReport(const Project& project, bool debug, const Toolchain* toolchain)
+Json optionsReport(const Project& project, bool debug, const Toolchain* toolchain, const std::string& missing, bool commands)
 {
     Json out = Json::object();
     PreparedBuild build;
@@ -277,13 +304,28 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
     }
     out.set("output", product);
 
+    Json compiler = Json::object();
+    if (toolchain) {
+        compiler.set("name", toolchain->name);
+        compiler.set("path", toolchain->exe);
+        compiler.set("bits", targetBits(toolchain->target));
+    } else {
+        compiler.set("error", missing);
+    }
+    out.set("compiler", compiler);
+
     // Un programme de l'autre mode n'a pas les mêmes options : ce qui manque se cherche dans les deux.
     std::vector<OptionNote> notes = build.notes;
     PreparedBuild other;
     describeOptions(project, !debug, other);
     notes.insert(notes.end(), other.notes.begin(), other.notes.end());
 
-    const RunPlan plan = planRun(build, std::nullopt, true);
+    if (!toolchain && !project.options.bits.empty()) notes.push_back({"build.bits", -1, missing});
+
+    for (const std::shared_ptr<const DllLibrary>& lib : project.libraries)
+        if (lib->def.copy && !lib->dllFile.empty()) build.generated.copies.push_back({lib->dllFile, fromPath(lib->dllFile.filename())});
+    const std::string& bits = project.options.bits;
+    const RunPlan plan = planRun(build, std::nullopt, true, toolchain ? machineOfTarget(toolchain->target) : bits.empty() ? bits : bits + " bits");
     notes.insert(notes.end(), plan.warnings.begin(), plan.warnings.end());
     Json run = Json::object();
     if (plan.error.empty()) {
@@ -312,17 +354,18 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
         j.set("key", note.key);
         if (note.index >= 0) j.set("index", note.index);
         j.set("text", note.text);
+        if (!note.bits.empty()) j.set("bits", note.bits);
         list.push(j);
     }
     out.set("notes", list);
-    if (!toolchain) return out;
+    if (!commands) return out;
 
     // Une ligne de chaque sorte : un source en C++, un en C, les ressources, l'édition de liens. Les autres sources ne diffèrent
     // que par leur nom.
     Json shown = Json::object();
     std::string err;
-    if (!describeBuild(project, analyzeProject(project), debug, build, err)) {
-        shown.set("error", err);
+    if (!toolchain || !describeBuild(project, analyzeProject(project), debug, build, err)) {
+        shown.set("error", toolchain ? err : missing);
     } else {
         const CompilePlan steps = compilePlan(*toolchain, build.request);
         Json lines = Json::array();

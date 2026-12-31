@@ -16,7 +16,7 @@ import { api } from './api.js';
 import { rubrics, finder } from './rubrics.js';
 import { rebuild, textInput, select } from './fields.js';
 import { section } from './sections.js';
-import { ask } from './ask.js';
+import { ask, bound } from './ask.js';
 import { icon } from './icons.js';
 import { helpButton } from './help.js';
 import { toast } from './dialogs.js';
@@ -134,7 +134,9 @@ function said(c, at, key, index = -1) {
         schedule();
       },
     }, 'Reprendre la valeur enregistrée') : null) : null,
-    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, n.text))),
+    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, bound(n.text),
+      n.bits ? [' ', h('button', { type: 'button', class: 'link', 'data-key': 'po-to-bits', onclick: () => write(c, 'build.bits', { 'build.bits': n.bits === usualBits() ? null : n.bits }) },
+        `Mettre le projet en ${n.bits} bits`)] : null))),
   ];
 }
 
@@ -422,6 +424,10 @@ const ICONS = [{ name: 'Icônes et images', patterns: ['*.ico', '*.png'] }];
 const LIBS = [{ name: 'Bibliothèques', patterns: ['*.a', '*.lib', '*.dll', '*.so'] }];
 const programs = () => (S.info.platform === 'windows' ? EXE : []);
 
+// Le compilateur que le workspace a choisi, et l'architecture d'un projet qui n'en dit rien : la sienne.
+const chain = () => (S.info.toolchains || []).find((t) => t.id === S.info.settings.toolchain) || S.info.toolchains?.[0];
+const usualBits = () => String(chain()?.bits || '');
+
 const isExe = (c) => (c.info.type || 'exe') === 'exe';
 const isLibrary = (c) => !isExe(c);
 const hasC = (c) => (c.info.files || []).some((f) => f.kind === 'c') || c.get('cstandard') !== undefined;
@@ -449,6 +455,8 @@ const RUBRICS = [
             el.setAttribute('aria-label', 'Sorte');
             return el;
           } },
+          { key: 'build.bits', label: 'Architecture', words: '32 bits 64 bits x86 x64 win32 -m32 -m64 processeur plateforme cible',
+            why: 'Une DLL ne se charge que dans un programme de la même architecture. Pour l\'autre, Filaire prend un second compilateur, qu\'il cherche à côté du premier.', draw: architecture, say: (v) => `${v} bits` },
           { key: 'build.name', label: 'Nom', name: 'Nom du fichier produit', words: 'renommer exécutable fichier', why: 'Sans extension. Vide : le nom du projet.', draw: (c) => [text(c, 'build.name', { placeholder: c.report?.output?.usual || c.project }), produced(c)] },
           { key: 'build.copy', label: 'Copier dans', words: 'dossier livraison déploiement destination', why: 'Un dossier où le fichier produit, et ceux qui vont à côté, sont copiés après chaque compilation.',
             draw: (c) => path(c, 'build.copy', { title: 'Choisir le dossier où copier', mode: 'folder' }) },
@@ -640,6 +648,15 @@ const folderName = (c, dir) => (inProject(c, dir) === '.' ? 'le dossier du proje
 // Un chemin du projet, vu de son dossier.
 const inProject = (c, p) => relativeTo(p, projectFolder(c.project), diskSep()) ?? p;
 
+function architecture(c) {
+  const own = c.get('build.bits');
+  const found = c.report?.compiler;
+  return [
+    choice(c, 'build.bits', [['', usualBits() ? `D'office : ${usualBits()} bits` : 'D\'office'], ['32', '32 bits'], ['64', '64 bits']], '', 'Architecture'),
+    own && found?.path ? h('p', { class: 'po-said' }, `${found.name} : ${found.path}`) : null,
+  ];
+}
+
 const produced = (c) => (c.report?.output ? h('p', { class: 'po-said' }, inProject(c, c.report.output.path),
   c.report.output.exists ? h('button', { type: 'button', class: 'link', onclick: () => keep(reveal('bin', c.project)) }, 'Ouvrir le dossier') : null) : null);
 
@@ -698,11 +715,11 @@ function overview(c) {
   const target = targetOf(c.project);
   const act = (key, glyph, label, action, more = {}) => h('button', { type: 'button', class: 'btn po-act' + (more.primary ? ' primary' : ''), 'data-key': key, title: more.title || null, disabled: running || more.off || null, onclick: action },
     glyph ? icon(glyph, 14) : null, label);
-  const chains = S.info.toolchains || [];
-  const chain = chains.find((t) => t.id === S.info.settings.toolchain) || chains[0];
+  const bits = c.get('build.bits');
+  const compiler = report?.compiler || chain();
   const out = report?.output;
   const faced = !c.text && isExe(c);   // un programme à diagramme : il peut avoir une IHM
-  const card = (rubric, glyph, title, name, badge, ...lines) => h('button', { type: 'button', class: 'po-card', 'data-key': 'po-card-' + title, onclick: () => openOptions(c.project, rubric) },
+  const card = (at, glyph, title, name, badge, ...lines) => h('button', { type: 'button', class: 'po-card', 'data-key': 'po-card-' + title, onclick: () => openOptions(c.project, ...[at].flat()) },
     h('span', { class: 'po-card-head' }, icon(glyph, 14), title, badge ? h('span', { class: 'po-badge ' + (badge[1] || '') }, badge[0]) : null),
     h('span', { class: 'po-card-name' }, name), lines.filter(Boolean).map((l) => h('span', { class: 'po-card-line' }, l)));
   return [
@@ -714,8 +731,8 @@ function overview(c) {
       activeProject() === c.project ? null : act('po-active', null, 'Définir comme projet actif', () => keep(setActiveProject(c.project)))),
     h('div', { class: 'po-cards' + (faced ? '' : ' three') },
       card('sortie', 'output', 'Sortie', out?.name || info.name, out ? (out.exists ? ['Compilé', 'ok'] : ['À compiler']) : null,
-        labelOf(OUTPUTS, info.type || 'exe'), out?.exists ? `${sizeText(out.size)}, ${whenText(out.time)}` : null),
-      card('compilateur', 'chip', 'Compilateur', chain?.name || 'Aucun compilateur trouvé', chain ? null : ['Manque', 'bad'],
+        labelOf(OUTPUTS, info.type || 'exe') + (bits ? `, ${bits} bits` : ''), out?.exists ? `${sizeText(out.size)}, ${whenText(out.time)}` : null),
+      card(compiler?.name || !chain() ? 'compilateur' : ['sortie', 'build.bits'], 'chip', 'Compilateur', compiler?.name || (chain() ? `Aucun compilateur ${bits} bits` : 'Aucun compilateur trouvé'), compiler?.name ? null : ['Manque', 'bad'],
         [hasCpp(c) ? labelOf(STANDARDS, info.standard || 'c++17') : labelOf(CSTANDARDS, c.get('cstandard') || 'c11'), S.info.settings.debug ? 'débogage' : 'optimisé'].join(', ')),
       card('execution', 'run', isExe(c) ? 'Exécution' : 'Programme cible', isExe(c) ? report?.run?.line || out?.name || info.name : target || 'Aucun',
         report?.run?.error && (isExe(c) || target) ? ['Impossible', 'bad'] : null,

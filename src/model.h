@@ -820,7 +820,8 @@ bool renameTypeInVi(Vi& vi, const std::string& from, const std::string& to);
 bool readViFile(const fs::path& file, Vi& out, std::string& err);
 
 // Charge un projet complet. Les VI illisibles sont signalés dans warnings et ignorés. Les membres d'une classe
-// (0.41) sont lus dans classes/<Classe>/ pour chaque classe de types.json, sous la clé « Classe:membre ».
-bool loadProject(const fs::path& dir, Project& out, std::string& err);
+// (0.41) sont lus dans classes/<Classe>/ pour chaque classe de types.json, sous la clé « Classe:membre ». bits : une architecture à
+// la place de la sienne (« build.bits », options.h).
+bool loadProject(const fs::path& dir, Project& out, std::string& err, const std::string& bits = std::string());
 
 }  // namespace fl

@@ -537,7 +537,7 @@ private:
             return;
         }
         for (const std::string& note : launch.notes) add("info", note);
-        for (const OptionNote& warning : launch.warnings) add("warn", warning.text);
+        for (const OptionNote& warning : launch.warnings) add("warn", spoken(warning));
         if (!launch.error.empty()) {
             add("err", "Erreur : " + launch.error + ".");
             finish(false, -1);
@@ -1247,6 +1247,32 @@ private:
         return toolchains_.front();
     }
 
+    // Le compilateur d'un projet : celui-là, ou celui de l'architecture que disent ses options. Le chercher demande d'en lancer
+    // plusieurs : trouvé, il sert jusqu'à ce qu'on cherche à nouveau les compilateurs du poste. missing : reçoit ce qu'il faut
+    // installer, s'il n'y en a pas ; sans lui, c'est une erreur.
+    Toolchain projectToolchain(const Project& p, const std::string& wanted, std::string* missing = nullptr)
+    {
+        const std::string& bits = p.options.bits;
+        try {
+            const Toolchain& chosen = pickToolchain(wanted);
+            if (bits.empty()) return chosen;
+            Toolchain& known = byBits_[chosen.id + bits];
+            std::error_code ec;
+            if (!fs::is_regular_file(toPath(known.exe), ec)) {
+                Toolchain found;
+                std::string why;
+                if (!toolchainFor(bits, chosen, found, why))
+                    fail(400, (missing ? "" : "Ce projet est en " + bits + " bits (« Architecture », dans ses options). ") + why);
+                known = found;
+            }
+            return known;
+        } catch (const ApiError& e) {
+            if (!missing) throw;
+            *missing = e.message;
+            return Toolchain();
+        }
+    }
+
     void api(const HttpRequest& req, HttpResponse& res)
     {
         const std::string& path = req.path;
@@ -1555,7 +1581,7 @@ private:
             std::string text = header;
             bool found = body.has("header");
             if (!found) found = readFile(ws_.projectDir(project) / kDllDir / toPath(def.header), text);
-            const std::shared_ptr<DllLibrary> lib = buildLibrary(def, text, found, ws_.projectDir(project) / kDllDir, taken);
+            const std::shared_ptr<DllLibrary> lib = buildLibrary(def, text, found, ws_.projectDir(project) / kDllDir, taken, p.options.bits);
             out = libraryJson(*lib, true);
         } else if (post && path == "/api/library/create") {
             if (!ws_.createLibrary(body["project"].asString(), body["name"].asString(), body["file"].asString(), err)) fail(400, err);
@@ -1641,7 +1667,9 @@ private:
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);
             const bool debug = req.param("debug").empty() ? ws_.settings()["debug"].asBool(false) : req.param("debug") == "1";
-            out = optionsReport(p, debug, req.param("commands") == "1" ? &pickToolchain(std::string()) : nullptr);
+            std::string missing;
+            const Toolchain toolchain = projectToolchain(p, std::string(), &missing);
+            out = optionsReport(p, debug, missing.empty() ? &toolchain : nullptr, missing, req.param("commands") == "1");
         } else if (post && path == "/api/project/clean") {
             if (job_.running()) fail(409, "Une compilation ou une exécution est en cours : arrêtez-la d'abord.");
             Project p;
@@ -1707,6 +1735,7 @@ private:
             out.set("prefs", userPrefs());
         } else if (post && path == "/api/toolchains/refresh") {
             toolchains_ = detectToolchains();
+            byBits_.clear();
             Json tcs = Json::array();
             for (const Toolchain& t : toolchains_) tcs.push(t.toJson());
             out.set("toolchains", tcs);
@@ -1800,7 +1829,7 @@ private:
                 out.set("error", err);
                 out.set("diagnostics", analysis.toJson()["diagnostics"]);
             } else {
-                const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
+                const Toolchain toolchain = projectToolchain(p, body["toolchain"].asString());
                 JobOrder order;
                 order.run = body["run"].asBool(false);
                 order.force = body["force"].asBool(false);
@@ -1853,7 +1882,7 @@ private:
                 // Les boîtes de dialogue du VI (0.61) : la page dit qu'elle sait les montrer ; sinon elles passent par la console.
                 if (body["dialogs"].asBool(false)) init.set("dialogs", Json(true));
                 if (!writeFile(dir / "init.json", init.dump(), &err)) fail(500, err);
-                const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
+                const Toolchain toolchain = projectToolchain(p, body["toolchain"].asString());
                 JobOrder order;
                 order.run = true;
                 order.force = body["force"].asBool(false);
@@ -2082,6 +2111,7 @@ private:
 
     Workspace ws_;
     std::vector<Toolchain> toolchains_;
+    std::map<std::string, Toolchain> byBits_;   // ceux des projets qui disent leur architecture (projectToolchain)
     std::shared_ptr<Presence> presence_;   // non nul quand l'outil s'arrête avec la dernière page (voir Presence)
     std::string token_;
     int port_ = 0;

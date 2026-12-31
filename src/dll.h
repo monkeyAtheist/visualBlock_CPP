@@ -155,13 +155,14 @@ struct DllLibrary {
     const DllFunction* function(const std::string& fname) const;
 };
 
-// Les bibliothèques du dossier dll/ d'un projet. takenTypes : les noms des types du projet, que celles-ci ne prennent pas.
+// Les bibliothèques du dossier dll/ d'un projet. takenTypes : les noms des types du projet, que celles-ci ne prennent pas ;
+// bits : l'architecture du projet (« build.bits », options.h), pour laquelle un en-tête peut avoir d'autres types.
 std::vector<std::shared_ptr<DllLibrary>> loadLibraries(const fs::path& projectDir, const std::vector<std::string>& takenTypes,
-                                                       std::vector<std::string>& warnings);
+                                                       const std::string& bits, std::vector<std::string>& warnings);
 
 // Une bibliothèque d'après sa définition et le texte de son en-tête : ce que la page montre pendant qu'on la modifie.
 std::shared_ptr<DllLibrary> buildLibrary(const DllLibraryDef& def, const std::string& headerText, bool headerFound, const fs::path& dllDir,
-                                         const std::vector<std::string>& takenTypes);
+                                         const std::vector<std::string>& takenTypes, const std::string& bits);
 
 // Les blocs de ses fonctions cochées, et ses blocs de chargement : un document de blocs (BlockLibrary::addFromJson).
 Json libraryBlocks(const DllLibrary& lib);

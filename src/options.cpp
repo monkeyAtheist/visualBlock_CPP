@@ -66,6 +66,7 @@ const std::vector<Shape>& rootShapes()
     static const std::vector<Shape> build = [] {
         std::vector<Shape> all = {
             {"name", Kind::Name, {}},
+            {"bits", Kind::Choice, {"32", "64"}},
             {"window", Kind::Flag, {}},
             {"icon", Kind::Path, {}},
             {"version", Kind::Group, {}, "", &version},
@@ -210,6 +211,8 @@ bool tidy(const Shape& shape, const Json& in, Json& out, std::string& err)
     }
     if (shape.kind == Kind::Env) return tidyEnv(in, out, err);
     if (shape.kind == Kind::Paths || shape.kind == Kind::Defines || shape.kind == Kind::Libs || shape.kind == Kind::Lines) return tidyList(shape, in, out, err);
+    // Un choix qui est un nombre, écrit à la main sans guillemets : « "bits": 32 ».
+    if (shape.kind == Kind::Choice && in.isNumber()) return tidy(shape, Json(std::to_string(in.asInt())), out, err);
     if (!in.isString() || !oneLine(in.asString())) {
         err = "un texte d'une ligne est attendu";
         return false;
@@ -347,6 +350,7 @@ ProjectOptions readOptions(const Json& manifest, std::vector<std::string>& warni
     o.cstandard = o.json["cstandard"].asString("c11");
     const Json& build = o.json["build"];
     o.name = build["name"].asString();
+    o.bits = build["bits"].asString();
     if (build.has("window")) o.window = build["window"].asBool();
     o.icon = build["icon"].asString();
     const Json& version = build["version"];

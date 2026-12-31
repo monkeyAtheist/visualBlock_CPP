@@ -16,6 +16,7 @@ import pytest
 from harness import ROOT, Server
 from test_arrays import strict
 from test_core import cli, make_project, node
+from test_options_projet import regle
 from test_web import Plan, essai, lance, valeurs
 
 ESSAI = os.path.join(ROOT, "tests", "dll_essai")
@@ -53,12 +54,8 @@ def k_array(p, typ, values):
 
 # --- les appels -------------------------------------------------------------------------------------------------------
 
-def test_les_appels(tmp_path, so):
-    """Les fonctions d'office, telles que l'en-tête les déclare : nombres, tableau d'entrée dont la taille se calcule,
-    tableau et chaîne de sortie dont la taille est un autre paramètre (et coupée s'il le faut), chaîne d'entrée en UTF-8,
-    struct rendue et struct passée par adresse (une entrée et une sortie), une adresse qui passe d'un appel à l'autre,
-    des sorties par pointeur, une chaîne rendue, BOOL devenu un booléen, une chaîne large, des octets, une énumération,
-    une struct alignée sur un octet."""
+def appels():
+    """Un diagramme qui appelle les fonctions de la bibliothèque d'essai : le plan, ces fonctions, et ce qu'il affiche."""
     p = Plan()
     p.sortie("somme", (p.bloc("dll.mesure.add", a=2, b=3), "result"))
     p.sortie("moyenne", (p.bloc("dll.mesure.mean", v=k_array(p, "f64", [1, 2, 3, 4])), "result"))
@@ -95,16 +92,25 @@ def test_les_appels(tmp_path, so):
     p.sortie("taille packed", (p.bloc("dll.mesure.packed_size"), "result"))
     fns = ["add", "mean", "fill", "get_text", "text_len", "move", "make_point", "open_ctx", "ctx_value", "close_ctx", "divide", "version",
            "is_even", "wlen", "bytes_sum", "mode_value", "next_mode", "packed_size", "packed_sum"]
-    dossier = projet(tmp_path, p, so, fns)
-    lignes, _ = lance(dossier)
-    v = valeurs(lignes)
-    assert v == {
+    return p, fns, {
         "somme": "5", "moyenne": "2.5", "rempli": "[0, 1.5, 3, 4.5]", "n rempli": "4", "texte": "Bonjour été", "long texte": "13",
         "texte court": "Bonj", "longueur": "6", "point fait": '{x: 5, y: 2.5, name: "pt", data: [0, 7, 0, 0]}',
         "point bougé": '{x: 15, y: 5, name: "pt!", data: [1, 7, 0, 0]}', "x bougé": "15", "ctx": "42", "q": "3", "r": "2",
         "version": "mesure 1.2", "pair": "true", "impair": "false", "wlen": "5", "octets": "256", "mode suivant": "MODE_B",
         "valeur du mode": "40", "somme packed": "43", "taille packed": "5",
     }
+
+
+def test_les_appels(tmp_path, so):
+    """Les fonctions d'office, telles que l'en-tête les déclare : nombres, tableau d'entrée dont la taille se calcule,
+    tableau et chaîne de sortie dont la taille est un autre paramètre (et coupée s'il le faut), chaîne d'entrée en UTF-8,
+    struct rendue et struct passée par adresse (une entrée et une sortie), une adresse qui passe d'un appel à l'autre,
+    des sorties par pointeur, une chaîne rendue, BOOL devenu un booléen, une chaîne large, des octets, une énumération,
+    une struct alignée sur un octet."""
+    p, fns, attendu = appels()
+    dossier = projet(tmp_path, p, so, fns)
+    lignes, _ = lance(dossier)
+    assert valeurs(lignes) == attendu
     # La DLL est copiée à côté de l'exécutable ; le code généré passe les contrôles stricts.
     assert os.path.isfile(os.path.join(dossier, "build", "bin", "libmesure.so"))
     strict(dossier)
@@ -345,6 +351,70 @@ def test_l_api_de_la_page(tmp_path, so):
         assert not (dll / "mesure.json").exists() and not (dll / "mesure.h").exists()
         corbeille = os.listdir(tmp_path / ".corbeille")
         assert any(n.startswith("P - mesure (") and n.endswith(".json") for n in corbeille), corbeille
+
+
+def test_l_architecture_du_projet(tmp_path, so):
+    """Un type que l'en-tête choisit selon _WIN64 est celui de l'architecture du projet : dans le code généré, que ses options la
+    disent ou la ligne de commande, et dans la page de la bibliothèque, enregistrée ou en cours de frappe."""
+    p = Plan()
+    p.pose(node(p.suivant(), "dll.mesure.etat", 0, 0))
+    d = projet(tmp_path, p, so, ["etat"], extra="""
+#ifdef _WIN64
+typedef unsigned __int64 ETAT;
+#else
+typedef unsigned long ETAT;
+#endif
+int etat(ETAT* valeur);
+""")
+
+    def genere(*options):
+        code_, out = cli("gen", d, *options)
+        assert code_ == 0, out
+        with open(os.path.join(d, "build", "gen", "fl_dll_mesure.h"), encoding="utf-8") as f:
+            texte = f.read()
+        assert "unsigned long" in texte, texte
+        return "unsigned long long" in texte
+    assert genere() and not genere("--bits", "32")
+    regle(d, build={"bits": "32"})
+    assert not genere() and genere("--bits", "64")
+    with Server(workspace=str(tmp_path)) as srv:
+        page = srv.get("/api/library?project=P&name=mesure")[1]
+        with open(os.path.join(d, "dll", "mesure.h"), encoding="utf-8") as f:
+            essai_ = {"project": "P", "name": "mesure", "definition": page["definition"], "header": f.read()}
+
+        def broche(lib):
+            return next(f for f in lib["functions"] if f["name"] == "etat")["params"][0]["type"]
+        assert broche(page) == broche(srv.post("/api/library/check", essai_)[1]) == "u32"
+        regle(d, build={})
+        assert broche(srv.get("/api/library?project=P&name=mesure")[1]) == broche(srv.post("/api/library/check", essai_)[1]) == "u64"
+
+
+def test_une_dll_d_une_autre_architecture(tmp_path, so):
+    """Une DLL du projet faite pour une autre architecture que lui : la page des options le dit, avec l'architecture à prendre, et
+    l'exécution aussi, avant l'erreur du programme."""
+    p = Plan()
+    p.sortie("somme", (p.bloc("dll.mesure.add", a=2, b=3), "result"))
+    d = projet(tmp_path, p, so, ["add"])
+    with open(so, "rb") as f:
+        ici = "64 bits" if f.read(19)[18] == 0x3E else "ARM 64 bits"
+    annonce = f"« libmesure.so » est en 32 bits, et « P » en {ici} : ils ne vont pas ensemble."
+    with Server(workspace=str(tmp_path)) as srv:
+        def notes():
+            return srv.get("/api/project/options?project=P")[1]["notes"]
+        assert notes() == []
+        with open(os.path.join(d, "dll", "libmesure.so"), "r+b") as f:      # la même, dont l'en-tête se dit en 32 bits
+            f.seek(18)
+            f.write(b"\x03\x00")
+        assert notes() == [{"key": "build.bits", "text": annonce, "bits": "32"}]
+        # Si le projet ne la copie pas, il en prend une autre, que le système trouve : rien n'est dit de celle-ci.
+        with open(os.path.join(d, "dll", "mesure.json"), encoding="utf-8") as f:
+            definition = json.load(f)
+        for copie in (False, True):
+            with open(os.path.join(d, "dll", "mesure.json"), "w", encoding="utf-8") as f:
+                json.dump({**definition, "copy": copie}, f, ensure_ascii=False, indent=1)
+            assert len(notes()) == copie
+    code_, out = cli("run", d)
+    assert code_ != 0 and f"Attention : {annonce} Mettez le projet en 32 bits (« Architecture », dans ses options)." in out and "Erreur -14" in out, out
 
 
 def test_cmake_du_code_genere(tmp_path, so):

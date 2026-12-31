@@ -229,7 +229,7 @@ GeneratedFile libraryHeader(const Project& project, const ProjectAnalysis& analy
     h += "//   MinGW   lib" + lib + ".dll.a           g++ programme.cpp lib" + lib + ".dll.a\n";
     h += "//   MSVC    " + lib + ".dll.lib            cl programme.cpp " + lib + ".dll.lib\n";
     h += "//           Compilée par MinGW, la DLL n'a pas ce fichier ; il se tire de " + lib + ".def :\n";
-    h += "//           lib /def:" + lib + ".def /out:" + lib + ".dll.lib /machine:x64\n";
+    h += "//           lib /def:" + lib + ".def /out:" + lib + ".dll.lib /machine:" + (project.options.bits == "32" ? "x86" : "x64") + "\n";
     h += "//   Linux   lib" + lib + ".so             g++ programme.cpp -L. -l" + lib + " -Wl,-rpath,'$ORIGIN'\n";
     h += "// Avec la bibliothèque statique, le programme se lie par le compilateur C++ qui l'a produite (celle de MinGW ne va\n";
     h += "// pas avec MSVC, ni l'inverse) :\n";

@@ -3,7 +3,7 @@
 // Chaque élément se clique : il mène à ce qu'il nomme.
 
 import { h } from './util.js';
-import { S, on, proj, activeProject, projectInfo, isTextProject, reveal, reportError, saveSettings } from './store.js';
+import { S, on, proj, activeProject, projectInfo, isTextProject, optionOf, changeOptions, reveal, reportError, saveSettings } from './store.js';
 import { icon } from './icons.js';
 import { showMenu } from './dialogs.js';
 import { baseName } from './workspace.js';
@@ -63,14 +63,22 @@ function renderCaret(at) {
   if (at) el.textContent = `Ligne ${at.line}, colonne ${at.column}` + (at.chosen ? ` (${at.chosen} choisi${at.chosen > 1 ? 's' : ''})` : '');
 }
 
+// L'architecture que les options du projet actif demandent, si ce n'est pas celle du compilateur du workspace : '' sinon.
+function otherBits(chain) {
+  const bits = activeProject() ? optionOf(activeProject(), 'build.bits') : '';
+  return bits && bits !== String(chain?.bits) ? bits : '';
+}
+
 function renderToolchain() {
   const el = $('sb-toolchain');
   const list = S.info?.toolchains || [];
   const wanted = S.info?.settings?.toolchain;
   const current = list.find((t) => t.id === wanted) || list[0] || null;
   const debug = !!S.info?.settings?.debug;
-  el.replaceChildren(h('span', {}, current ? `${current.name} · ${debug ? 'Débogage' : 'Optimisé'}` : 'Aucun compilateur'));
-  el.title = current ? `Compilateur : ${current.name}${current.path ? ' (' + current.path + ')' : ''}. ${debug ? 'Sans optimisation, avec les symboles de débogage' : 'Avec optimisation'}.\nCliquez pour changer`
+  const bits = otherBits(current);
+  el.replaceChildren(h('span', {}, current ? `${bits ? `${bits} bits` : current.name} · ${debug ? 'Débogage' : 'Optimisé'}` : 'Aucun compilateur'));
+  el.title = current ? `Compilateur : ${bits ? `celui des projets en ${bits} bits, l'architecture de ${activeProject()}` : current.name + (current.path ? ' (' + current.path + ')' : '')}. `
+    + `${debug ? 'Sans optimisation, avec les symboles de débogage' : 'Avec optimisation'}.\nCliquez pour changer`
     : 'Aucun compilateur C++ trouvé : cliquez pour ouvrir les paramètres';
 }
 
@@ -81,14 +89,19 @@ function toolchainMenu(e) {
     return;
   }
   const wanted = S.info?.settings?.toolchain;
-  const current = list.some((t) => t.id === wanted) ? wanted : list[0].id;
+  const current = list.find((t) => t.id === wanted) || list[0];
   const debug = !!S.info?.settings?.debug;
+  const project = activeProject();
+  const usual = String(current.bits || '');
+  const narrow = !!project && (optionOf(project, 'build.bits') || usual) === '32';
+  const other = narrow ? '64' : '32';
   const r = e.currentTarget.getBoundingClientRect();
   const items = [
     { head: 'Compilateur' },
-    ...list.map((t) => ({ label: t.name, checked: t.id === current, action: () => run(saveSettings({ toolchain: t.id })) })),
+    ...list.map((t) => ({ label: t.name, checked: t === current, action: () => run(saveSettings({ toolchain: t.id })) })),
     '-',
     { label: 'Débogage', checked: debug, action: () => run(saveSettings({ debug: !debug })) },
+    project ? { label: `${project} en 32 bits`, checked: narrow, action: () => run(changeOptions(project, { 'build.bits': other === usual ? null : other })) } : null,
     '-',
     { label: 'Paramètres de compilation…', action: () => showSettings('compilation') },
   ];

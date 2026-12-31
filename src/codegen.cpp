@@ -4861,6 +4861,16 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     if (cstandard) s += "set(CMAKE_C_STANDARD " + (project.options.cstandard == "c89" ? "90" : project.options.cstandard.substr(1)) + ")\n";
     // -fwrapv (0.39) : un entier signé qui déborde reboucle, comme la compilation par Filaire le demande (toolchain.cpp).
     s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nelse()\n  add_compile_options(-fwrapv)\nendif()\n\n";
+    if (const std::string& bits = project.options.bits; !bits.empty()) {
+        // L'architecture se choisit en lançant CMake, pas ici : ce fichier refuse l'autre. En 32 bits, SSE2 comme la compilation par
+        // Filaire (toolchain.cpp).
+        const bool narrow = bits == "32";
+        s += "# Le projet est en " + bits + " bits : « -A " + (narrow ? "Win32" : "x64") + " » avec Visual Studio ; ailleurs, un compilateur " + bits + " bits, ou CXXFLAGS=-m" + bits + ".\n";
+        s += std::string("if(NOT CMAKE_SIZEOF_VOID_P EQUAL ") + (narrow ? "4" : "8") + ")\n  message(FATAL_ERROR \"Ce projet est en " + bits + " bits, et ce compilateur non : -A " +
+             (narrow ? "Win32" : "x64") + " avec Visual Studio, CXXFLAGS=-m" + bits + " ailleurs\")\nendif()\n";
+        if (narrow) s += "if(NOT MSVC)\n  add_compile_options(-msse2 -mfpmath=sse)\nendif()\n";
+        s += "\n";
+    }
     // Une bibliothèque : CMake nomme lui-même ses fichiers ; sous Windows, la DLL prend le nom que lui donne Filaire, sans « lib ».
     s += gen.output == "dll"   ? "add_library(" + gen.exeName + " SHARED\n"
          : gen.output == "lib" ? "add_library(" + gen.exeName + " STATIC\n"
