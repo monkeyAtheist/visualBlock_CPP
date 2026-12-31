@@ -53,6 +53,13 @@ export function actionOf(props, style, global = false) {
   return global && isLatch(action) ? 'switch' + action.slice(5) : action;
 }
 
+// Ce que dit le « ? » de ce réglage : ce que fait l'action choisie, puis la règle. called : l'élément a son VI de rappel, qui
+// lit la valeur d'un bouton armé à la place du diagramme.
+export const actionHelp = (action, { global = false, called = false } = {}) => ACTIONS.find(([id]) => id === action)[2]
+  + (!isLatch(action) ? '' : called ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')
+  + (global ? '\nSur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
+    : '\nComme dans LabVIEW : l\'action dit quand la valeur change, et si elle revient d\'elle-même.');
+
 // Quand une valeur saisie est prise : à chaque frappe, à chaque pas du glissement ; ou à la validation, au relâchement.
 export const WHENS = [['commit', 'À la validation'], ['input', 'Pendant la saisie']];
 

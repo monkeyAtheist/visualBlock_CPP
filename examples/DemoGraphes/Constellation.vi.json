@@ -25,7 +25,7 @@
       {"id": "n9", "type": "num.add", "x": 490, "y": 110},
       {"id": "n10", "type": "num.add", "x": 490, "y": 330},
       {"id": "n11", "type": "num.complex", "x": 610, "y": 210},
-      {"id": "n12", "type": "var", "x": 730, "y": 214, "props": {"var": "v3", "access": "write"}}
+      {"id": "n12", "type": "var", "x": 790, "y": 230, "props": {"var": "v3", "access": "write"}}
     ],
     "wires": [
       {"id": "w40", "from": ["n1", "out"], "to": ["n2", "n"]},

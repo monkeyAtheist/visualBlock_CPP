@@ -65,7 +65,7 @@ export const STRUCT = {
     frames: 2,
     many: true,
     keywords: 'structure de spécialisation type générique template modèle T sorte entier flottant if constexpr',
-    description: 'Dans un VI générique : un cadre par sorte de type. Chaque appel garde le premier cadre qui accepte son type T (entier, flottant, chaîne, un type précis…), à défaut le cadre par défaut ; le C++ de cette instance ne contient que lui.',
+    description: 'Un cadre par sorte de type, dans un VI générique. Chaque appel garde le premier cadre qui accepte son type T (entier, flottant, chaîne, un type précis…), à défaut le cadre par défaut ; le C++ de cette instance ne contient que lui.',
   },
   // Une structure d'événements (format 46 des VI) : un cadre par événement de l'IHM.
   event: {
@@ -157,12 +157,12 @@ export const FIXED = {
 // et les gestes qui le donnent.
 const GESTURE_PINS = [
   ['what', 'string', 'év', 'Événement : ce qui est arrivé, « clic », « touche », « case changée »…'],
-  ['y', 'i32', 'y', 'y : où est le clic, en pixels depuis le haut de l\'élément, ou de la fenêtre'],
-  ['x', 'i32', 'x', 'x : où est le clic, en pixels depuis la gauche de l\'élément, ou de la fenêtre'],
+  ['y', 'i32', 'y', 'y : ordonnée du clic, en pixels depuis le haut de l\'élément, ou de la fenêtre'],
+  ['x', 'i32', 'x', 'x : abscisse du clic, en pixels depuis la gauche de l\'élément, ou de la fenêtre'],
   ['key', 'string', '⌨', 'Touche : « A », « Entrée », « Ctrl+S »…, comme un menu écrit ses raccourcis'],
-  ['name', 'string', 'n', 'n : nom de la colonne, soit celui du champ du cluster ; ou nom de la branche'],
-  ['col', 'i32', 'C', 'C : la colonne de la case, à partir de 0 ; −1 : toute la ligne est choisie'],
-  ['row', 'i32', 'L', 'L : la ligne de la case, à partir de 0 ; −1 : toute la colonne est choisie'],
+  ['name', 'string', 'n', 'n : nom de la colonne ou de la branche ; celui d\'une colonne est le nom du champ du cluster'],
+  ['col', 'i32', 'C', 'C : colonne de la case, à partir de 0 ; −1 : toute la ligne est choisie'],
+  ['row', 'i32', 'L', 'L : ligne de la case, à partir de 0 ; −1 : toute la colonne est choisie'],
 ];
 const GIVEN_BY = {
   what: ['click', 'double', 'key', 'focus', 'blur', 'cell', 'pick', 'open', 'fold', 'shut'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'],

@@ -16,7 +16,7 @@
         {
           "nodes": [
             {"id": "n4k", "type": "comment", "x": 20, "y": 8, "props": {"text": "Voie A : la tension, une mesure par période"}},
-            {"id": "n4f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 40}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
+            {"id": "n4f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 50}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
               {
                 "nodes": [
                   {"id": "n4fw", "type": "time.wait", "x": 40, "y": 20},
@@ -49,7 +49,7 @@
         {
           "nodes": [
             {"id": "n5k", "type": "comment", "x": 20, "y": 8, "props": {"text": "Voie B : le courant, en même temps"}},
-            {"id": "n5f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 40}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
+            {"id": "n5f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 50}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
               {
                 "nodes": [
                   {"id": "n5fw", "type": "time.wait", "x": 40, "y": 20},

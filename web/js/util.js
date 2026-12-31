@@ -5,8 +5,21 @@
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   setAttrs(el, attrs);
-  appendAll(el, children);
+  appendAll(el, SENTENCES.has(tag) ? children.flat(Infinity).map((c) => (typeof c === 'string' ? tied(c) : c)) : children);
   return el;
+}
+
+// Un paragraphe va à la ligne : un signe double y suit son mot, un guillemet ouvrant reste avec celui qu'il ouvre. Un
+// <span class="tied"> ne se coupe pas ; une espace insécable, elle, se copierait avec le texte, jusque dans du C++. D'un
+// mot long, le bout seul est tenu : le reste peut encore se couper. Un signe en tête de texte suit ce qui le précède. Un
+// texte reste un seul nœud : un paragraphe peut être une rangée (display: flex). Une phrase écrite dans autre chose qu'un
+// paragraphe passe elle-même par tied.
+const SENTENCES = new Set(['p', 'dt', 'dd']);
+const TIED = /((?:^|(?:« )?[^\s«]{1,18})(?: [:;!?»])+|« [^\s«]{1,18})/;
+
+export function tied(text) {
+  const parts = text.split(TIED);   // les morceaux à tenir sont aux rangs impairs
+  return parts.length === 1 ? text : h('span', {}, parts.map((part, k) => (k % 2 ? h('span', { class: 'tied' }, part) : part || null)));
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

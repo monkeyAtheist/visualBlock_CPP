@@ -53,7 +53,7 @@
               {"id": "w22", "from": ["E", "what"], "to": ["m6", "in"]}
             ]},
             {"values": [{"event": "key"}], "nodes": [
-              {"id": "t0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Une touche, où que soit le clavier dans la fenêtre : les flèches déplacent la cible."}},
+              {"id": "t0", "type": "comment", "x": 40, "y": 8, "props": {"text": "Une touche, où que soit le clavier dans la fenêtre : les flèches déplacent la cible."}},
               {"id": "K", "type": "case", "x": 170, "y": 44, "w": 330, "h": 110, "props": {"selector": "string", "shown": 0}, "tunnels": [], "frames": [
                 {"values": ["Gauche"], "nodes": [
                   {"id": "kg1", "type": "var", "x": 20, "y": 40, "props": {"var": "v2", "access": "read"}},

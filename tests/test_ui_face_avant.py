@@ -924,7 +924,13 @@ def test_actions_mecaniques(app):
     assert page.locator('#inspector [data-key="fa-action"] option').all_inner_texts() == [
         "Commutation à l'appui", "Commutation au relâchement", "Commutation jusqu'au relâchement", "Armement à l'appui", "Armement au relâchement",
         "Armement jusqu'au relâchement"]
-    expect(page.locator('#inspector [data-key="fa-action-hint"]')).to_have_text("Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.")
+    # Ce que fait l'action est derrière son « ? » : une ligne pour elle, une pour la règle.
+    page.locator('#inspector .insp-field:has([data-key="fa-action"]) .ask').click()
+    expect(page.locator(".ask-bubble > p")).to_have_text([
+        "Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.",
+        "Comme dans LabVIEW : l'action dit quand la valeur change, et si elle revient d'elle-même."])
+    page.keyboard.press("Escape")
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     utiliser(page)
 
     x, y = action("latch-release")

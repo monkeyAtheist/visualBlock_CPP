@@ -68,6 +68,7 @@ const TOPICS = [
       ['Projet actif, en gras dans l\'arborescence', 'celui que compilent F5 et Ctrl+B, quel que soit l\'onglet affiché'],
       ['Clic droit sur un projet', 'en fait le projet actif, l\'exécute, le compile, le nettoie ; « Ajouter » lui crée un VI ou un fichier, « Options du projet… » règle ce qu\'il produit et comment ; le renomme, le duplique, ouvre son dossier, le supprime'],
       ['Clic droit sur un VI', 'l\'ouvre, en fait le VI principal, le renomme, le duplique, le supprime'],
+      ['« + VI » et « ⋯ », au bout de la ligne survolée', 'créent un VI dans ce projet ; ouvrent le menu du clic droit'],
       ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
       ['Importer un projet, ouvrir ou créer un workspace', 'ouvrent le navigateur de fichiers : à gauche le workspace, votre dossier, le Bureau, les Documents, les Téléchargements, les dossiers récents et les lecteurs ; en haut le chemin, dont chaque dossier se clique ; un projet et un workspace portent leur marque dans la liste'],
       ['Dans le navigateur de fichiers', 'double-clic ou Entrée ouvre un dossier, Retour arrière remonte, Alt+← et Alt+→ reviennent sur vos pas ; Ctrl+L saisit ou colle un chemin ; taper le début d\'un nom y saute, « Filtrer ce dossier » n\'en garde que ce qui le contient ; les colonnes trient ; « Nouveau dossier » (Ctrl+Maj+N) ; « Éléments cachés » montre ce que le système cache'],

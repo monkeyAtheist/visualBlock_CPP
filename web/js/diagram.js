@@ -1068,11 +1068,12 @@ export class DiagramView {
     return el;
   }
 
-  // Borne d'une structure : N, i, sélecteur, condition d'arrêt, tunnel, registre à décalage, passage.
+  // Borne d'une structure : N, i, sélecteur, condition d'arrêt, tunnel, registre à décalage, passage. Sa couleur est celle de
+  // son fil : typeClass, qui sait celle d'une énumération, d'un cluster, d'un objet, d'un U8 ; t-<type> n'en dit rien.
   drawTerminal(node, t) {
     const bad = this.marks.pins.has(node.id + '\n' + t.pin);
     const el = s('g', {
-      class: `term ${t.kind} t-${splitType(t.type).base}` + (t.indexed ? ' indexed' : '') + (bad ? ' bad' : ''),
+      class: `term ${t.kind} ${typeClass(t.type)}` + (t.indexed ? ' indexed' : '') + (bad ? ' bad' : ''),
       transform: `translate(${t.x} ${t.y})`,
     });
     if (t.kind === 'tunnel') {

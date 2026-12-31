@@ -11,7 +11,7 @@
       {"id": "k2", "type": "const.i32", "x": 40, "y": 120, "props": {"value": 240}},
       {"id": "n1", "type": "image.new", "x": 120, "y": 80},
       {"id": "k3", "type": "const.i32", "x": 310, "y": 30, "props": {"value": 8}},
-      {"id": "ka", "type": "const.i32_array", "x": 160, "y": 200, "props": {"value": [4294967295, 4294967040, 4278255615, 4278255360, 4294902015, 4294901760, 4278190335, 4278190080], "type": "u32[]", "base": "hex"}},
+      {"id": "ka", "type": "const.i32_array", "x": 130, "y": 239, "props": {"value": [4294967295, 4294967040, 4278255615, 4278255360, 4294902015, 4294901760, 4278190335, 4278190080], "type": "u32[]", "base": "hex"}},
       {"id": "lp", "type": "for", "x": 400, "y": 40, "w": 640, "h": 420, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "in", "y": 209, "mode": "index"}], "frames": [
         {
           "nodes": [
@@ -60,7 +60,7 @@
       {"id": "k8", "type": "const.i32", "x": 1350, "y": 220, "props": {"value": 319}},
       {"id": "k9", "type": "const.i32", "x": 1350, "y": 250, "props": {"value": 239}},
       {"id": "n3", "type": "image.line", "x": 1440, "y": 100},
-      {"id": "k13", "type": "const.i32", "x": 1570, "y": 190, "props": {"value": 0}},
+      {"id": "k13", "type": "const.i32", "x": 1590, "y": 190, "props": {"value": 0}},
       {"id": "n4", "type": "image.line", "x": 1660, "y": 100},
       {"id": "o1", "type": "var", "x": 1880, "y": 120, "props": {"var": "v1", "access": "write"}}
     ],

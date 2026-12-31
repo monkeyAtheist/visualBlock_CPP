@@ -56,6 +56,11 @@ SANS_ARTICLE = "Aucune variable ne reçoit l'article choisi : son VI n'est pas a
 RETOMBE = "Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois."       # l'armement au relâchement, d'office
 
 
+def dit_du_bouton(fin):
+    """Le « ? » de l'action mécanique d'un bouton armé : quand il retombe, sur sa première ligne ; la règle, sur la suivante."""
+    return re.compile("^" + re.escape(RETOMBE + fin) + r"\n\S")
+
+
 def sans_variable(decor):
     """Une barre de menus, des onglets de face-avant, liés à rien."""
     return {k: v for k, v in decor.items() if k not in ("menuVar", "pageVar")}
@@ -176,7 +181,7 @@ def test_le_champ_sur_la_face_avant(app):  # noqa: F811
     # Un bouton armé qui a un VI de rappel : sa fiche dit qu'il retombe à la fin de ce VI, sans boucle qui le lise.
     choisit(page, "v:stop")
     inspector(page, "fa-style").select_option("button")
-    expect(inspector(page, "fa-action-hint")).to_have_text(RETOMBE + " Avec son VI de rappel : à la fin de ce VI.")
+    expect(inspector(page, "fa-action")).to_have_attribute("title", dit_du_bouton(" Avec son VI de rappel : à la fin de ce VI."))
     # Le VI de rappel s'ouvre depuis la fiche.
     assert rappel(page)["vi"] == "Quitter"
     inspector(page, "fa-on-open").click()
@@ -655,9 +660,9 @@ def test_le_champ_dans_la_vue_web(app):  # noqa: F811
     page.locator("#btn-redo").click()
     expect(inspector(page, "vi-on-open")).to_have_attribute("title", "Ouvrir « Noter »")
     choisit_dans_la_vue(page, "arret")
-    expect(inspector(page, "vi-action-hint")).to_have_text(RETOMBE + " Avec son VI de rappel : à la fin de ce VI.")
+    expect(inspector(page, "vi-action")).to_have_attribute("title", dit_du_bouton(" Avec son VI de rappel : à la fin de ce VI."))
     nomme(page, "", "vi")
-    expect(inspector(page, "vi-action-hint")).to_have_text(RETOMBE + " À lire dans une boucle.")
+    expect(inspector(page, "vi-action")).to_have_attribute("title", dit_du_bouton(" À lire dans une boucle."))
     assert rappel(page, "vi") == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": None}
     enregistre(page)
     assert sur_le_disque(d)["format"] == 7 and nommes(d) == {"glisse": "Noter", "seul": "Noter"}

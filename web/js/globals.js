@@ -277,7 +277,7 @@ function render(root) {
   if (!globals.length) {
     root.append(h('p', { class: 'page-empty' }, 'Aucune variable globale pour l\'instant.'));
   } else {
-    root.append(h('table', { class: 'globals' },
+    root.append(h('table', { class: 'globals global-vars' },
       h('colgroup', {}, ['c-name', 'c-type', 'c-shape', 'c-value', 'c-const', 'c-usage', 'c-actions'].map((c) => h('col', { class: c }))),
       h('thead', {}, h('tr', {},
         h('th', { scope: 'col' }, 'Nom'),

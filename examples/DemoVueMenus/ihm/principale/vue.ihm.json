@@ -7,7 +7,7 @@
     {"id": "valeur", "kind": "big", "var": "v2", "x": 200, "y": 56, "w": 200, "size": 56},
     {"id": "dernier", "kind": "text", "var": "v3", "x": 200, "y": 170, "w": 200},
     {"id": "recus", "kind": "field", "var": "v5", "x": 430, "y": 170, "w": 140},
-    {"id": "note", "kind": "label", "x": 200, "y": 240, "w": 370, "bold": false, "text": "Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit, puis la vide. Les deux barres règlent la même variable."},
+    {"id": "note", "kind": "label", "x": 200, "y": 240, "w": 370, "bold": false, "text": "Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit, puis la vide. Les deux barres règlent la même variable."},
     {"id": "arreter", "kind": "button", "var": "v4", "x": 430, "y": 304, "w": 140, "text": "Arrêter"}
   ],
   "vars": [

@@ -1019,13 +1019,13 @@ def test_la_fiche_d_un_element(atelier):
     assert (ident.inner_text(), ident.get_attribute("title")) == (
         "ID", "Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #arret ». "
               "Le changer entraîne les nœuds, pas les deux textes.")
-    assert fiche_lue(page, "vi-kind", "vi-action", "vi-action-hint", "vi-text", "vi-role") == [
-        "button", "latch-release", "Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.", "Arrêter", None]
+    assert fiche_lue(page, "vi-kind", "vi-action", "vi-text", "vi-role") == ["button", "latch-release", "Arrêter", None]
+    assert pourquoi(page, "vi-action").startswith("Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.\n")
     assert choix_de(page, "vi-kind") == ["Bouton", "Interrupteur", "Case à cocher", "Interrupteur à bascule", "Interrupteur à levier", "Bouton lumineux"]
     assert choix_de(page, "vi-action") == ["Commutation à l'appui", "Commutation au relâchement", "Commutation jusqu'au relâchement", "Armement à l'appui", "Armement au relâchement",
                                            "Armement jusqu'au relâchement"]
     regle(page, "vi-action", "switch-press")
-    expect(fiche(page, "vi-action-hint")).to_have_text("Bascule quand on appuie, et reste : un interrupteur.")
+    expect(fiche(page, "vi-action")).to_have_attribute("title", re.compile("^Bascule quand on appuie, et reste : un interrupteur\\.\\n"))
     regle(page, "vi-text", "Stop")
     expect(pose(page, "arret")).to_contain_text("Stop")
     # Une variable locale : commande ou indicateur, au choix de la vue ; ses formes suivent, et la palette le dit.

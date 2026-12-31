@@ -312,11 +312,10 @@ button:disabled { cursor: default; }
    Barre d'outils
    ---------------------------------------------------------------------------------------------- */
 
-/* Aucune commande ne disparaît quand la fenêtre rétrécit : les libellés des listes s'effacent d'abord
-   (voir en fin de fichier), puis la barre passe sur deux lignes. */
+/* La barre tient sur une ligne : c'est la feuille, dessous, qui a besoin de hauteur. Quand la place manque, ses deux listes se
+   resserrent d'elles-mêmes, puis leurs libellés s'effacent, puis le compilateur la quitte (voir en fin de fichier). */
 #toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   min-height: 38px;
@@ -338,10 +337,14 @@ button:disabled { cursor: default; }
 }
 
 .tb-group { display: flex; flex: none; align-items: center; gap: 4px; }
+.tb-group > * { flex: none; }
+/* Ce qui se resserre : la liste d'un groupe, et rien d'autre. */
+.tb-main > .tb-group, .tb-group > .tb-field { flex: 0 1 auto; min-width: 0; }
+.tb-main > #dbg-tools { flex: none; }
 .tb-group + .tb-group, .tb-main > .tb-group { padding-left: 12px; border-left: 1px solid var(--line); }
 .tb-fill { flex: 1 1 0; min-width: 0; }
 .tb-fill + .tb-group { padding-left: 0; border-left: 0; }
-.tb-main { display: contents; }      /* fenêtre large : ses deux groupes sont dans la barre comme les autres */
+.tb-main { display: contents; }      /* ses groupes sont dans la barre comme les autres */
 #btn-help { flex: none; }
 /* Un bouton à pictogramme : carré, sans cadre tant qu'on ne le survole pas ; son nom est dans son infobulle. */
 .tb.ic {
@@ -404,11 +407,14 @@ button:disabled { cursor: default; }
   border-radius: 3px;
   padding: 3px 6px;
   color: var(--ink);
+  flex: 0 1 auto;
+  min-width: 70px;
   max-width: 190px;
+  text-overflow: ellipsis;
 }
 .tb-check { display: flex; align-items: center; gap: 5px; color: var(--slate); margin-left: 6px; }
-/* Le projet actif, à côté du bouton qui le lance. */
-#sel-project { max-width: 150px; font-weight: 600; }
+/* Le projet actif, à côté du bouton qui le lance. Un nom que la place coupe se lit au survol (sayChoice, main.js). */
+#sel-project { max-width: 220px; font-weight: 600; }
 .tb-field + .tb { margin-left: 4px; }
 
 /* L'état occupe la place qui reste dans la barre d'état ; trop long, il se coupe et se lit au survol. */
@@ -640,9 +646,14 @@ body.no-dock .dock-tabs button.active { border-bottom-color: transparent; font-w
 .tree-row:hover .row-action, .row-action:focus-visible { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .row-action { flex: none; white-space: nowrap; }
 .row-action.more { padding: 0 5px; font-weight: 700; letter-spacing: 1px; }
-/* Sur un VI, le bouton du menu n'apparaît qu'au survol : la liste reste nette. */
-.tree-row.vi .row-action.more { visibility: hidden; }
-.tree-row.vi:hover .row-action.more, .tree-row.vi .row-action.more:focus-visible { visibility: visible; }
+/* Les boutons d'une ligne viennent au survol, ou quand le clavier y arrive ; au repos, ils ne prennent la place de rien. Sans
+   survol, au doigt, ceux d'un projet restent. */
+.row-tools { display: flex; flex: none; align-items: center; gap: 6px; }
+.tree-row { position: relative; }
+.tree-row.vi:not(:hover) > .row-tools:not(:has(:focus-visible)) { position: absolute; right: 8px; opacity: 0; pointer-events: none; }
+@media (hover: hover) {
+  .tree-row.project:not(:hover) > .row-tools:not(:has(:focus-visible)) { position: absolute; right: 8px; opacity: 0; pointer-events: none; }
+}
 
 .dot-dirty, .dot-error { width: 7px; height: 7px; flex: none; }
 .dot-dirty { background: var(--ink); border-radius: 50%; }
@@ -829,6 +840,21 @@ table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12
 .g-delete:hover:not(:disabled) { color: var(--err); border-color: var(--err); }
 .g-delete:disabled { color: var(--slate-2); opacity: 0.55; }
 
+/* Une page plus étroite que ce tableau : ce qui se sert d'une variable passe sous sa description. */
+@container page (max-width: 799px) {
+  table.global-vars { min-width: 640px; }
+  table.global-vars, table.global-vars > thead { display: block; }
+  table.global-vars > colgroup { display: none; }
+  table.global-vars :is(thead > tr, tbody.g-var) { display: grid; grid-template-columns: minmax(0, 1.4fr) 138px 142px minmax(0, 1fr) 80px 40px; }
+  table.global-vars tbody > tr { display: contents; }
+  table.global-vars thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.global-vars th { padding: 0 8px; border-bottom: 0; }
+  table.global-vars :is(th:nth-child(6), td.g-more, td.g-usage) { grid-column: 1 / -1; }
+  table.global-vars :is(th:nth-child(7), td.g-actions) { grid-area: 1 / 6; }
+  table.global-vars td.g-more { grid-row: 2; padding-bottom: 2px; }
+  table.global-vars td.g-usage { display: flex; flex-wrap: wrap; gap: 0 16px; grid-row: 3; padding: 0 8px 8px 29px; }
+}
+
 /* Page des macros (0.25) : même tableau que les globales, une ligne par entrée. Depuis la 0.28, ses
    macros-fonctions et ses directives : ce qu'entoure une condition est décalé d'un cran, et un filet par
    cran relie les lignes de la condition, comme les accolades d'un bloc de code. */
@@ -875,7 +901,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 /* Une page plus étroite que ce tableau : ce à quoi sert une macro passe sous son nom — sous sa seule signature quand son
    corps prend de la hauteur —, et la tête du tableau suit. */
 @container page (max-width: 979px) {
-  table.macros { min-width: 760px; }
+  table.macros { min-width: 640px; }
   table.macros, table.macros > :is(thead, tbody) { display: block; }
   table.macros > colgroup { display: none; }
   table.macros tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.35fr) 96px 118px; align-items: start; }
@@ -1258,13 +1284,13 @@ table.lib-params tr.lib-result td { border-top: 1px solid var(--line); }
 
 /* Page des types du projet (0.38) : une carte par cluster, ses champs dans un tableau. */
 .type-cards { display: grid; gap: 20px; }
-.type-card { min-width: 760px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
+.type-card { min-width: 640px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
 /* Une énumération (0.39) : sa couleur sur le filet, une ligne par valeur, l'entier dans une colonne étroite. */
 .type-card.enum-card { border-left-color: var(--t-enum); }
 /* Une classe (0.41) : ses attributs, avec une colonne « Public », puis ses membres. Ses largeurs passent devant
    celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. Neuf colonnes tiennent sur
    une ligne à partir de 1150 pixels ; une page plus étroite en fait deux lignes (fin de cette partie). */
-.type-card.class-card { min-width: 700px; border-left-color: var(--t-object); }
+.type-card.class-card { border-left-color: var(--t-object); }
 /* La portée d'un attribut (0.44) : public, protégé ou privé, dans une liste étroite. */
 table.type-fields.class-fields .c-scope { width: 100px; }
 /* La sorte d'un attribut (0.47) : de l'objet, de classe, constante. Pour lui faire place sans retirer la sienne à la
@@ -1311,6 +1337,10 @@ table.enum-values input.t-vnumber { font-family: var(--mono); font-variant-numer
 table.type-fields { min-width: 0; }
 table.type-fields .c-name { width: 22%; }
 table.type-fields .c-value { width: 16%; }
+/* Un cluster : son type se lit en entier (« Limites (cluster) »), et la description garde de quoi tenir une phrase. */
+table.cluster-fields .c-name { width: 15.5%; }
+table.cluster-fields .c-type { width: 154px; }
+table.cluster-fields .c-value { width: 13.5%; }
 table.type-fields .c-factions { width: 96px; }
 table.type-fields th { background: none; }
 table.type-fields td { padding: 5px 8px; vertical-align: middle; }
@@ -1366,12 +1396,25 @@ table.type-fields tr.t-field:hover { background: var(--row-hover); }
   .class-card:not(.interface-card) > table.class-members tr > :nth-child(6) { grid-area: 1 / 5; }
   .class-card:not(.interface-card) > table.class-members td.t-mdesc { padding: 0 8px 4px 29px; color: var(--ink-2); }
 }
+/* De même pour un champ d'un cluster : sa description passe sous son nom. */
+@container page (max-width: 829px) {
+  table.cluster-fields, table.cluster-fields > :is(thead, tbody) { display: block; }
+  table.cluster-fields > colgroup { display: none; }
+  table.cluster-fields tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 154px 142px minmax(0, 1fr) 96px; align-items: center; }
+  table.cluster-fields thead > tr { padding: 5px 0; border-bottom: 1px solid var(--ink); }
+  table.cluster-fields th { padding: 0 8px; border-bottom: 0; }
+  table.cluster-fields td { padding: 3px 8px; }
+  table.cluster-fields tr.t-field { padding: 3px 0; }
+  table.cluster-fields tr > :nth-child(5) { grid-area: 2 / 1 / auto / span 4; }
+  table.cluster-fields td.t-fdesc { padding-left: 25px; }
+}
 /* Le titre d'une page et son bouton « ? » (0.44). */
 .page-title-line { display: flex; align-items: center; gap: 8px; }
 .type-usage { color: var(--ink-2); font-size: 12.5px; }
 button.link { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tied { white-space: nowrap; }   /* un signe double et son mot (util.js) */
 
 .tab.page .tab-name { font-weight: 600; }
 .glyph { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -1858,10 +1901,13 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 @container (max-width: 660px) { .dock-tabs button { padding: 6px 6px 4px; font-size: 11.5px; } }
 #dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; min-height: 29px; }
 #dock-tools:empty { min-height: 0; }
-#dock-tools:has(.args, .file-tabs) { flex-basis: 180px; }   /* ce champ et cette liste se serrent jusque-là */
+/* Ce champ et cette liste se serrent jusque-là ; plus étroits, ils passent sous les onglets, où ils ont la ligne. */
+#dock-tools:has(.file-tabs) { flex-basis: 180px; }
+#dock-tools:has(.args) { flex-basis: 250px; }
 #dock-tools > button { flex: none; }
 .tool-field { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--slate); font-size: 12px; white-space: nowrap; }
-.tool-field > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-field > span { flex: none; }
+@container (max-width: 760px) { .tool-more { display: none; } }   /* « Arguments », et le champ garde sa place */
 .field.args { flex: 0 1 210px; width: 210px; min-width: 70px; padding: 2px 6px; font-family: var(--mono); font-size: 12px; }
 .file-tabs { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .file-tab {
@@ -2098,7 +2144,7 @@ ul.cf-problems.cf-float {
 .insp-said > .insp-hint { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 #inspector > .insp-hint, #inspector > .insp-said { margin-bottom: 8px; }
 /* « Parcourir… », sous une valeur qu'attend un chemin : le navigateur de fichiers. */
-.insp-browse { margin: -4px 0 10px; }
+.insp-browse { margin: 6px 0 10px; }
 .insp-check { display: flex; align-items: center; gap: 7px; }
 .insp-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; font-size: 12.5px; }
 .insp-pin.current .pin-note { font-weight: 600; }
@@ -2121,12 +2167,12 @@ ul.cf-problems.cf-float {
 .insp-count { display: flex; align-items: center; gap: 6px; }
 .insp-count-value { min-width: 26px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .count-step { width: 28px; padding: 2px 0; font-weight: 700; }
-.pin-name { flex: 1 1 40%; min-width: 30%; font-weight: 600; overflow-wrap: anywhere; }
-.pin-type { flex: 0 1 auto; max-width: 62%; color: var(--slate); font-size: 11.5px; text-align: right; }
-/* Légende des bornes fixes d'une structure : leur signe, à la couleur de leur type, puis ce qu'elles sont. */
+/* Le nom d'abord, d'une traite tant qu'il laisse au type de quoi tenir sur deux lignes. */
+.pin-name { flex: none; max-width: 58%; font-weight: 600; overflow-wrap: anywhere; }
+.pin-type { flex: 0 1 auto; margin-left: auto; color: var(--slate); font-size: 11.5px; text-align: right; }
+/* Légende des bornes fixes d'une structure : leur signe, à la couleur de leur type, puis leur nom. */
 .insp-pin.fixed .pin-chip { width: 18px; font-weight: 700; text-align: center; }
 .insp-pin.fixed .pin-chip.stop { color: var(--err); }
-.insp-pin.fixed .pin-note { flex: 1; color: var(--ink-2); font-size: 12px; line-height: 1.3; }
 /* Ligne qui se clique : montre la variable sur le diagramme, ou ouvre sa fiche. */
 button.insp-pin.pick { width: calc(100% + 8px); margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: 2px; background: transparent; text-align: left; }
 button.insp-pin.pick:hover { background: var(--panel-2); }
@@ -2193,6 +2239,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .sec-body[hidden] { display: none; }
 .sec-body > :first-child { margin-top: 2px; }
 .sec-body > :last-child { margin-bottom: 0; }
+.sec-body > .insp-sub:not(:first-child) { margin: 10px 0 3px; }   /* un titre dans une section */
 #inspector > .insp-end { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 #inspector > .insp-end + .insp-end { padding-top: 6px; border-top: 0; }
 .insp-end > .danger { margin-left: auto; }
@@ -2230,6 +2277,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   box-shadow: 0 6px 22px rgba(var(--shade), 0.22); font-size: 12.5px; line-height: 1.45;
 }
 .ask-bubble > p { margin: 0; overflow-wrap: anywhere; }
+.ask-bubble > p + p { margin-top: 5px; }
 .ask-bubble > .link { margin-top: 6px; font-size: 12px; }
 
 /* ----------------------------------------------------------------------------------------------
@@ -2333,7 +2381,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   padding: 4px 2px;
 }
 .pose-tile:nth-child(4n) { border-right: 0; }
-.pose-tile-name { max-width: 100%; font-size: 12px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-tile-name { max-width: 100%; font-size: 11.5px; font-weight: 600; line-height: 1.2; letter-spacing: -0.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pose-tile:hover { background: var(--panel-2); }
 .pose-tile.open, .pose-tile.open.active, .pose-tile.open:hover { background: var(--hi); }
 
@@ -2473,6 +2521,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   background: var(--surface); color: var(--slate); font: 700 11px/1 var(--font); cursor: pointer;
 }
 .help-q:hover, .help-q:focus-visible { border-color: var(--ink); color: var(--ink); }
+.sec-head > .help-q { width: 15px; height: 15px; border-width: 1px; background: transparent; font-size: 10px; }   /* la taille de .ask, à côté */
 .help-list { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 3px 14px; margin: 0; }
 .help-list dt { font-weight: 600; }
 .help-list dd { margin: 0; color: var(--ink-2); }
@@ -2784,23 +2833,26 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   .brand span, #status, #sb-version { display: none; }
 }
 
-/* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur »
-   s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, le compilateur et le
-   débogage quittent la barre, qui tient ainsi sur une ligne et laisse sa hauteur à la feuille : ils restent dans le
+/* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur » s'effacent (l'infobulle les
+   dit toujours). En deçà, le compilateur et le débogage quittent la barre, qui tient ainsi sur une ligne : ils restent dans le
    menu « Exécution » et dans la barre d'état. */
 @media (max-width: 1040px) {
   .tb-field span { display: none; }
 }
-@media (max-width: 900px) {
-  #sel-project { max-width: 120px; }
-  #sel-toolchain { max-width: 130px; }
-}
 @media (max-width: 780px) {
   .tb-main > .tb-group:last-child { display: none; }
 }
-/* Pendant qu'on débogue, les boutons du pas à pas prennent la place du compilateur, qui ne se change pas alors. */
+/* Pendant qu'on débogue, les boutons du pas à pas prennent la place du compilateur, puis celle du projet, qui ne se changent
+   pas alors. */
 @media (max-width: 1190px) {
   #toolbar.debugging .tb-main > .tb-group:last-child { display: none; }
+}
+@media (max-width: 780px) {
+  #toolbar.debugging .tb-field { display: none; }
+}
+/* Trop étroite pour une ligne, la barre en prend deux plutôt que de perdre une commande. */
+@media (max-width: 610px) {
+  #toolbar { flex-wrap: wrap; }
 }
 
 /* ----------------------------------------------------------------------------------------------
@@ -3329,9 +3381,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .face-sheet.editing :is(.fd-menu, .fe-tree, .fe-table) .picked { outline: 2px solid var(--hi); outline-offset: -2px; }
 .face-sheet.editing .fd-menu .fd-menu-sep.picked { outline-offset: 3px; }
 
-/* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant. */
-.row-action.face-action { display: inline-flex; align-items: center; padding: 2px 3px; visibility: hidden; }
-.tree-row.vi:hover .face-action, .face-action:focus-visible, .face-action.shown { visibility: visible; }
+/* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant ; ouverte, il reste. */
+.row-action.face-action { display: inline-flex; align-items: center; padding: 2px 3px; }
 .face-action.shown { color: var(--ink); }
 .insp-hint.warn { color: var(--warn); }
 

@@ -19,10 +19,10 @@
           "w": 660,
           "nodes": [
             {"id": "d0", "type": "comment", "x": 20, "y": 12, "props": {"text": "1. Au départ : un tableau de clusters commence vide ; le diagramme écrit ses deux premières lignes."}},
-            {"id": "d1", "type": "const.string_array", "x": 24, "y": 110, "props": {"value": ["Visserie/Vis M4", "Main-d'œuvre"]}},
+            {"id": "d1", "type": "const.string_array", "x": 24, "y": 120, "props": {"value": ["Visserie/Vis M4", "Main-d'œuvre"]}},
             {"id": "d2", "type": "const.i32_array", "x": 24, "y": 160, "props": {"value": [100, 2]}},
             {"id": "d3", "type": "const.f64_array", "x": 24, "y": 210, "props": {"value": [0.12, 45]}},
-            {"id": "d4", "type": "for", "x": 320, "y": 80, "w": 210, "h": 190, "tunnels": [{"id": "t1", "kind": "in", "y": 41, "mode": "index"}, {"id": "t2", "kind": "in", "y": 91, "mode": "index"}, {"id": "t3", "kind": "in", "y": 141, "mode": "index"}, {"id": "t4", "kind": "out", "y": 70, "mode": "index"}], "frames": [
+            {"id": "d4", "type": "for", "x": 320, "y": 80, "w": 210, "h": 190, "tunnels": [{"id": "t1", "kind": "in", "y": 51, "mode": "index"}, {"id": "t2", "kind": "in", "y": 91, "mode": "index"}, {"id": "t3", "kind": "in", "y": 141, "mode": "index"}, {"id": "t4", "kind": "out", "y": 70, "mode": "index"}], "frames": [
               {
                 "nodes": [
                   {"id": "d5", "type": "bundle", "x": 50, "y": 40, "props": {"type": "Ligne", "items": ["f1", "f2", "f3"]}}
@@ -55,7 +55,7 @@
                   {"id": "a1", "type": "var", "x": 34, "y": 66, "props": {"var": "v1", "access": "read"}},
                   {"id": "a2", "type": "dict.split", "x": 220, "y": 47},
                   {"id": "a3", "type": "var", "x": 440, "y": 66, "props": {"var": "v2", "access": "write"}},
-                  {"id": "b0", "type": "comment", "x": 24, "y": 146, "props": {"text": "« Ajouter » : l'article choisi dans l'arbre, s'il est au tarif, fait une ligne de plus au bout du devis — la variable que règle le tableur."}},
+                  {"id": "b0", "type": "comment", "x": 210, "y": 146, "props": {"text": "« Ajouter » : l'article choisi dans l'arbre, s'il est au tarif, fait une ligne de plus au bout du devis — la variable que règle le tableur."}},
                   {"id": "b1", "type": "var", "x": 34, "y": 244, "props": {"var": "v3", "access": "read"}},
                   {"id": "b2", "type": "dict.has", "x": 220, "y": 205},
                   {"id": "b3", "type": "var", "x": 220, "y": 290, "props": {"var": "v4", "access": "read"}},

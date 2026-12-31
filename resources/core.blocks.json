@@ -1911,7 +1911,7 @@
       "id": "system.windows", "name": "Fenêtres", "category": "Système", "group": "Fenêtres", "style": "block", "keywords": "fenêtres liste ouvertes titres programmes applications tâches enumwindows",
       "description": "Les fenêtres ouvertes, de la plus en avant à la plus en arrière : leurs titres, et les programmes qui les tiennent (« notepad.exe »), dans le même ordre. Ce sont celles de la barre des tâches et les boîtes de dialogue, visibles et qui ont un titre ; la propriété y ajoute les fenêtres cachées. « Trouver une fenêtre » en prend une par son titre et son rang. Sous Windows seulement : ailleurs, lève une erreur (code −13).",
       "outputs": [{"id": "titles", "name": "titres", "type": "string[]"}, {"id": "programs", "name": "programmes", "type": "string[]"}],
-      "params": [{"id": "hidden", "name": "Fenêtres cachées comprises", "type": "bool", "default": false}],
+      "params": [{"id": "hidden", "name": "Fenêtres cachées", "type": "bool", "default": false}],
       "code": ["flrt::system_windows($hidden, $titles, $programs, $ICI);"], "includes": ["\"fl_system.h\""]
     },
     {
@@ -1919,7 +1919,7 @@
       "description": "Trouve une fenêtre ouverte : par un morceau de son titre (« Bloc-notes »), son titre exact ou son début ; ou par le programme qui la tient (« notepad.exe »), ou par sa classe, au choix dans les propriétés. Sans souci des majuscules. Si plusieurs répondent : la plus en avant, ou celle du rang donné (0 la première, 1 la deuxième…). « trouvée ? » faux : aucune ne répond, et la fenêtre rendue est vide ; ce n'est pas une erreur. Les fenêtres cachées ne comptent que si la propriété le dit. Sous Windows seulement : ailleurs, lève une erreur (code −13).",
       "inputs": [{"id": "text", "name": "texte", "type": "string", "default": ""}, {"id": "rank", "name": "rang", "type": "i32", "default": 0}],
       "outputs": [{"id": "out", "name": "fenêtre", "type": "window"}, {"id": "found", "name": "trouvée ?", "type": "bool"}],
-      "params": [{"id": "by", "name": "Chercher dans", "type": "string", "default": "title", "choices": [["title", "Le titre"], ["program", "Le programme (notepad.exe)"], ["class", "La classe de la fenêtre"]]}, {"id": "match", "name": "Correspondance", "type": "string", "default": "contains", "choices": [["contains", "Contient le texte"], ["exact", "Le texte exactement"], ["start", "Commence par le texte"]]}, {"id": "hidden", "name": "Fenêtres cachées comprises", "type": "bool", "default": false}],
+      "params": [{"id": "by", "name": "Chercher dans", "type": "string", "default": "title", "choices": [["title", "Le titre"], ["program", "Le programme (notepad.exe)"], ["class", "La classe de la fenêtre"]]}, {"id": "match", "name": "Correspondance", "type": "string", "default": "contains", "choices": [["contains", "Contient le texte"], ["exact", "Le texte exactement"], ["start", "Commence par le texte"]]}, {"id": "hidden", "name": "Fenêtres cachées", "type": "bool", "default": false}],
       "code": ["$found = flrt::system_window_find($text, $rank, $by, $match, $hidden, $out, $ICI);"], "includes": ["\"fl_system.h\""]
     },
     {
@@ -1927,7 +1927,7 @@
       "description": "Attend qu'une fenêtre apparaisse, celle que va ouvrir un programme qu'on vient de lancer, et la rend. Elle se cherche comme avec « Trouver une fenêtre » : un morceau du titre, le titre exact ou son début, le programme ou la classe. Le délai se compte en millisecondes : −1, sans fin ; « délai dépassé ? » vrai, aucune n'est apparue, et la fenêtre rendue est vide. Dans une tâche priée de s'arrêter, l'attente tourne court. Sous Windows seulement : ailleurs, lève une erreur (code −13).",
       "inputs": [{"id": "text", "name": "texte", "type": "string", "default": ""}, {"id": "timeout", "name": "délai (ms)", "type": "i32", "default": 10000}],
       "outputs": [{"id": "out", "name": "fenêtre", "type": "window"}, {"id": "timedout", "name": "délai dépassé ?", "type": "bool"}],
-      "params": [{"id": "by", "name": "Chercher dans", "type": "string", "default": "title", "choices": [["title", "Le titre"], ["program", "Le programme (notepad.exe)"], ["class", "La classe de la fenêtre"]]}, {"id": "match", "name": "Correspondance", "type": "string", "default": "contains", "choices": [["contains", "Contient le texte"], ["exact", "Le texte exactement"], ["start", "Commence par le texte"]]}, {"id": "hidden", "name": "Fenêtres cachées comprises", "type": "bool", "default": false}],
+      "params": [{"id": "by", "name": "Chercher dans", "type": "string", "default": "title", "choices": [["title", "Le titre"], ["program", "Le programme (notepad.exe)"], ["class", "La classe de la fenêtre"]]}, {"id": "match", "name": "Correspondance", "type": "string", "default": "contains", "choices": [["contains", "Contient le texte"], ["exact", "Le texte exactement"], ["start", "Commence par le texte"]]}, {"id": "hidden", "name": "Fenêtres cachées", "type": "bool", "default": false}],
       "code": ["$out = flrt::system_window_wait($text, $timeout, $by, $match, $hidden, $timedout, $ICI);"], "includes": ["\"fl_system.h\""]
     },
     {

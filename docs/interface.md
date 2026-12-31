@@ -160,6 +160,18 @@ et la barre de menus comme la barre d'état sont des modules à part.
     prennent.
   - *Un défaut trouvé en chemin* : une forme posée d'un clic de la palette ne répondait plus aux flèches ni à Suppr, la
     palette ayant quitté la page pour la colonne de gauche. Corrigé avant d'être livré, avec son essai.
+  - *Relue sur les captures du mode d'emploi* (31 décembre), refaites en une fois quand les autres lots du même jour ont été
+    réunis. Dans l'arborescence, « + VI » et « ⋯ » viennent au survol d'une ligne, ou quand le clavier y arrive : ils
+    coupaient le nom de bien des projets, et plus aucun ne l'est dans les 59 exemples. La borne d'une structure se lit par son
+    nom et son type, comme celle d'un bloc ; la phrase qui en tenait lieu est derrière un « ? ». L'action mécanique d'un
+    bouton n'écrit plus sous elle ce qu'elle fait : son « ? » le dit. Les champs d'un cluster et les variables globales se
+    plient à leur tour dans une page étroite. Un deux-points, un point-virgule, un guillemet fermant ne commencent plus une
+    ligne, dans l'aide comme dans les fiches. La page d'une bibliothèque a sa fiche, à droite, comme les autres pages.
+    Dans la barre d'outils, le nom du projet n'est plus coupé quand la place y est, et la barre ne passe plus sur deux lignes
+    à certaines largeurs de fenêtre : ses listes se resserrent d'elles-mêmes.
+  - *Sur les diagrammes* (31 décembre) : les tunnels, les registres à décalage et le sélecteur d'une condition ont la couleur
+    de leur fil, y compris pour une énumération, un cluster, un objet ou un U8, qui les laissaient en noir. Vingt-deux exemples
+    ont été rangés : plus rien n'y est posé sur autre chose, ne dépasse de son cadre, ni n'est barré par un fil.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
   dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
 

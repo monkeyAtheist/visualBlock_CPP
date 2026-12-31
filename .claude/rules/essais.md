@@ -19,6 +19,10 @@ paths:
 - **La fenêtre des essais de l'éditeur** est `FENETRE` (`tests/test_ui.py`, 1440 × 954) : les gestes sont écrits en pixels
   d'écran, pour une feuille de 588 pixels de haut. Une suite qui ouvre sa propre page la prend. Une barre de plus dans
   l'éditeur, et c'est `FENETRE` qui grandit, pas les gestes qui changent (`tests/apercu.py` fait de même : `taille`).
+- **Un diagramme d'exemple se lit sans rien déplacer** : `test_les_diagrammes_des_exemples_se_lisent`
+  (`test_ui_mise_en_page.py`, une demi-minute) affiche chaque cadre de chaque VI et refuse ce qui se recouvre, ce qui dépasse de
+  son cadre, un commentaire ou un titre barré par un fil. Un exemple ajouté ou retouché s'y joue d'abord. Et déplacer un bloc peut
+  changer le code : sans fil entre eux, les blocs s'exécutent de gauche à droite ; comparer ce que rend `filaire gen`.
 - **Délais** : un essai qui mesure une durée donne une fourchette large, et dit pourquoi ; les délais du programme
   se règlent par l'environnement (`FILAIRE_IHM_GRACE_MS`…), pas en attendant plus longtemps.
 - **Windows** : ce qui ne s'exécute que sous Windows se compile contre `tests/winstub/` (un faux `windows.h`, un faux

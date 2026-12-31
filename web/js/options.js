@@ -6,7 +6,7 @@
 // manque à un réglage — un dossier qui n'existe pas —, ce que le projet produit et ce qu'il lancerait viennent du rapport de
 // l'outil (GET /api/project/options), relu à chaque changement.
 
-import { h } from './util.js';
+import { h, tied } from './util.js';
 import { heldIn } from './held.js';
 import {
   S, on, activePage, activeProject, projectInfo, isTextProject, optionOf, changeOptions, runArgs, setRunArgs, saveRunArgs, showRubric, openOptions, setOutput, setStandard,
@@ -134,7 +134,7 @@ function said(c, at, key, index = -1) {
         schedule();
       },
     }, 'Reprendre la valeur enregistrée') : null) : null,
-    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, n.text))),
+    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, tied(n.text)))),
   ];
 }
 

@@ -156,14 +156,19 @@ def center_of(page, node, name):
 
 
 def test_un_programme_qui_se_synchronise(app):
-    """Le producteur et le consommateur : il s'exécute depuis l'éditeur, et l'inspecteur de la tâche parle
-    de son jeton d'arrêt."""
+    """Le producteur et le consommateur : il s'exécute depuis l'éditeur, et la fiche de la tâche nomme son jeton d'arrêt,
+    ce qu'il fait derrière un « ? »."""
     srv, page = app
     prepared(srv, page, "Synchro", {"Main": producteur_consommateur()})
     expect_no_error(page)
     assert program_lines(run(page)) == ["somme = 45"]
     select_structure(page, "c1")
-    expect(page.locator("#inspector")).to_contain_text("Jeton d'arrêt : « Demander l'arrêt » arrête la tâche")
+    jeton = page.locator("#inspector .insp-pin", has=page.locator(".pin-name", has_text="Jeton d'arrêt"))
+    expect(jeton.locator(".pin-name")).to_have_text("Jeton d'arrêt")
+    expect(jeton).to_have_attribute("title", re.compile("^Jeton d'arrêt : « Demander l'arrêt » arrête la tâche"))
+    page.locator("#inspector .sec", has=page.locator(".sec-title", has_text="Bord gauche")).locator(".sec-head .ask").click()
+    expect(page.locator(".ask-bubble")).to_contain_text("Jeton d'arrêt : « Demander l'arrêt » arrête la tâche ; non câblé, elle s'arrête avec la tâche qui la lance")
+    page.keyboard.press("Escape")
     aide(page, "taches", "La borne ■ prend un jeton d'arrêt")
 
 
