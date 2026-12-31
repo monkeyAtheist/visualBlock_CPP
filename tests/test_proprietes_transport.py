@@ -464,8 +464,8 @@ FAUTES = [
      "        (void)c;\n", verifie_choix),
     ("un nom de couleur inconnu de la table passe", "    for (const char* a : names)\n        if (v == a) return v;\n", "    if (v.size() > 2 && v[0] != '#') return v;\n    (void)names;\n",
      verifie_choix),
-    ("chaque nœud a son emplacement", "    if (found == all->end()) found = all->emplace(id, new Property<T>(id, name, initial)).first;\n",
-     "    if (found == all->end() || true) {\n        (*all)[id] = new Property<T>(id, name, initial);\n        found = all->find(id);\n    }\n",
+    ("chaque nœud a son emplacement", "    if (found == book.all.end()) found = book.all.emplace(id, new Property<T>(id, name, initial)).first;\n",
+     "    if (found == book.all.end() || true) {\n        book.all[id] = new Property<T>(id, name, initial);\n        found = book.all.find(id);\n    }\n",
      verifie_un_seul_emplacement),
     ("le diagramme ne relit pas ce qu'il écrit", "        value_ = v;\n        written_ = true;\n", "        written_ = true;\n", verifie_ecriture),
 ]
