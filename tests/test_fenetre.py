@@ -308,6 +308,21 @@ def test_une_reponse_se_ferme_une_fois_lue():
     assert vus == {"debug_transport.cpp": (1, 0), "panel_transport.cpp": (1, 0)}
 
 
+def test_aucun_thread_local_n_a_de_destructeur():
+    """MinGW-w64 rend la mémoire des objets « thread_local » d'un fil qui finit avant d'appeler leurs destructeurs : le programme
+    plante, ou se bloque, quand un autre fil l'a reprise. Le runtime n'en a donc que de simples valeurs, un nombre, un pointeur, un
+    tampon fixe ; ce qui a un destructeur passe par flrt::per_thread. tests/test_windows.py éprouve la règle sous Wine."""
+    trouves = {}
+    for nom in sorted(os.listdir(RESOURCES)):
+        if nom.endswith((".h", ".cpp")):
+            for ligne in lue(nom).splitlines():
+                m = re.search(r"\bthread_local\s+(.+?)\s*\w+\s*(?:=.*|\{\})?;", ligne.split("//")[0])
+                if m:
+                    trouves.setdefault(nom, []).append(m.group(1))
+    assert trouves == {"debug_transport.cpp": ["Thread*"], "fl_events.h": ["bool"], "fl_export.h": ["ExportState"], "fl_runtime.h": ["T"]}
+    assert "std::string" not in lue("fl_export.h").split("struct ExportState {")[1].split("};")[0]
+
+
 def appels_perdus(dossier, texte):
     """Combien d'appels d'une interface de Windows g++ -O2 a remplacés par celui d'une méthode qui n'existe pas, dans cette source
     seule dans son objet, comme elle l'est dans un programme."""

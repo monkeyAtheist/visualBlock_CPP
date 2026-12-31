@@ -7,8 +7,8 @@ argument-hint: "[rapide | <domaine> | complet]"
 
 Demande : $ARGUMENTS (rien : « rapide »).
 
-Les essais sont écrits pour Linux. Sous Windows natif, ils n'ont jamais été lancés : le dire, et proposer WSL ou une
-session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
+Les essais sont écrits pour Linux. Sous Windows natif, seuls ceux du débogage ont été joués (`tests/natif.py`) : le dire,
+et proposer WSL ou une session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
 
 ## rapide — après un changement
 

@@ -380,14 +380,18 @@ namespace sync_detail {
 
 // Par fil d'exécution, et par notificateur (son numéro) : la dernière notification qu'il a reçue. Le fil
 // l'emporte en finissant ; un numéro ne sert qu'à un notificateur, même si sa mémoire est réutilisée.
+struct NotificationsSeen {
+    std::map<uint64_t, uint64_t> last;
+};
+
 inline std::map<uint64_t, uint64_t>& notifications_seen()
 {
 #if defined(FLRT_TASKS)
-    thread_local std::map<uint64_t, uint64_t> seen;
+    return per_thread<NotificationsSeen>().last;
 #else
-    static std::map<uint64_t, uint64_t> seen;
+    static NotificationsSeen seen;
+    return seen.last;
 #endif
-    return seen;
 }
 
 inline uint64_t next_serial()

@@ -10,6 +10,7 @@ l'aide de l'éditeur, « Débogage ».
 | Lot | Version | Livré |
 | --- | --- | --- |
 | Points d'arrêt, pas à pas, sondes, valeur au survol, onglet « Débogage » ; une DLL dans son programme cible | après la 0.62.0, sans numéro encore | 30 décembre, pull request 34 |
+| L'essai sur son PC, sous Windows et dans Edge, et ce qu'il a fait corriger | après la 0.62.0, sans numéro encore | 31 décembre, pull request 42 |
 | La lampe, les points d'arrêt à condition, l'historique d'une sonde, la pause sur une erreur | — | annoncé, pas commencé |
 | Le pas à pas dans du C++ écrit à la main (gdb) | — | à lui demander |
 
@@ -33,6 +34,10 @@ Lu ainsi :
 | « mettre une sonde » | « Poser une sonde », au clic droit sur un fil : sa dernière valeur reste affichée, sur la feuille et dans l'onglet « Débogage » |
 | « passer la souris sur un fil pour analyser la variable » | une bulle : le nom, le type, la dernière valeur du fil |
 | « à la façon de labview », « etc... » | le bloc où l'on est est montré ; pause, continuer, bloc suivant, entrer dans un sous-VI, en sortir ; la pile des appels ; les dernières valeurs restent quand le programme a fini |
+
+**31 décembre, 1 h 21** (temps universel) — à la proposition d'essayer tout cela sur son PC Windows, dans un dossier à part :
+
+> Tu peux utiliser le PC il est dispo pour 3H après quoi il se mettera en veille
 
 ## Ce qui lui a été annoncé
 
@@ -96,6 +101,90 @@ Ces numéros sont propres à ce document.
     passent (`-D_GLIBCXX_DEBUG`). Un projet qui en a à lui le compile donc avec les siennes.
 21. **« Nettoyer » garde les points d'arrêt et les sondes**, et retire ce que les programmes débogués ont laissé à côté.
 22. **Un projet sans diagramme n'a pas l'onglet « Débogage »**, et ses commandes sont grisées : rien n'y arrêterait le programme.
+23. **Un programme qui ne peut pas être débogué le dit.** Il lui faut prendre le dossier de son exécution ; un antivirus qui le lit
+    au même instant le lui refuse. Il insiste une seconde, puis l'écrit sur sa sortie d'erreur et va au bout sans s'arrêter. Il se
+    taisait, et l'on aurait cherché pourquoi le point d'arrêt ne servait pas.
+24. **Un programme que le système retient se voit.** Au bout de cinq secondes, la console dit qu'un antivirus l'examine sans doute ;
+    arrêté pendant ce temps, il n'exécute rien. Filaire n'essaie pas d'y échapper : il ne change aucun réglage de l'antivirus, et
+    le programme se conduit de même partout où on le lance. Une exclusion pour le dossier du workspace est un choix à lui.
+25. **Ce qui montre l'arrêt ne cache rien** : la flèche est au coin du bloc, hors de ses fils ; l'anneau d'une structure passe
+    au large de sa légende. La barre d'état dit « en pause », comme le bouton. Une tâche a son nom ; un numéro n'en départage que
+    plusieurs qui n'en ont pas.
+
+## L'essai sur son PC (31 décembre)
+
+Son PC Intel : Windows 11, vingt-quatre fils d'exécution, g++ 16.1 (MinGW-w64), Edge 159, Norton 360. Tout s'est fait dans un
+dossier à part de son dossier temporaire — un clone du dépôt, son outil, ses workspaces, ses réglages. Rien d'installé, aucun
+réglage changé, ni de Windows, ni de Norton. Les essais y passent par `tests/natif.py`, un greffon de pytest qui traduit ce que
+Windows ne comprend pas ; la vraie fenêtre, par `tests/natif_fenetre.py`.
+
+| Essayé | Ce que cela donne |
+| --- | --- |
+| Déboguer par les demandes que fait l'éditeur (`test_debogage.py`, `test_debogage_transport.py`) | 82 essais sur 83 du premier coup ; 85 sur 85 avec l'outil corrigé. Six ne s'y jouent pas (TSan, clang++, CMake) |
+| L'éditeur, dans Edge sans fenêtre (`test_ui_debogage.py`) | 29 essais sur 35 du premier coup ; 36 sur 36 avec l'outil et les essais corrigés. Un ne s'y joue pas : il retient le programme par un moyen de Linux |
+| La vraie fenêtre d'Edge, au clavier et à la souris de Windows : F9, F5, F10, F11, Maj+F11, F8, la bulle, une sonde, « Arrêter », la croix | tout juste du premier coup. F11 entre dans le bloc, et la fenêtre ne passe pas en plein écran ; un pas prend un dixième de seconde |
+| Une fenêtre de bureau (`DemoTableauDeBord`) arrêtée huit secondes | pour Windows, elle répond toujours ; fermée pendant l'arrêt, elle laisse ses dernières valeurs |
+| Changer le diagramme et presser F5, vingt-cinq fois de suite | vingt-cinq arrêts au point d'arrêt, en 0,75 à 1,4 s |
+| « Arrêter » pressé 1, 8 et 15 s après le lancement, pendant que Norton retient le programme (plus bas) | rien ne s'exécute ; la tâche finit quand Norton le rend, 26 à 27 s après le lancement |
+| L'outil tué pendant que Norton retient le programme | 40 s après, rien n'est resté derrière lui ; avec l'outil d'avant, un programme suspendu, et son exécutable pris |
+
+**Ce que Norton fait d'un programme neuf.** Celui que Filaire vient de compiler, il ne l'a jamais vu. D'après ce qu'on mesure, il
+le joue d'abord dans son bac à sable, d'où rien ne sort, puis le laisse partir pour de bon. Le lancement attend donc ce que dure
+le programme, jusqu'à vingt-six secondes. Plus encore quand on lui en donne beaucoup à la fois : deux programmes lancés parmi
+d'autres tout neufs n'étaient pas partis au bout de presque quatre minutes.
+
+| Le programme dure | Son premier lancement attend |
+| --- | --- |
+| rien | 0,8 à 1,2 s |
+| 1 s | 2,0 à 2,3 s |
+| 5 s | 6,0 à 6,3 s |
+| 15 s | 15,6 à 16,0 s |
+| 1 min | 26,5 s |
+| 10 min | 25,9 à 26,9 s |
+
+Ceux-là, un script Python les lançait, et leur second lancement n'attendait plus. Lancé par Filaire, un programme attend à chaque
+fois, sans même être recompilé ; pourquoi, on ne le sait pas. Trois lancements de suite :
+
+| Lancé par Filaire | Attente |
+| --- | --- |
+| un programme qui finit aussitôt | 1,6 s, 0,8 s, 0,8 s |
+| un programme qui ne finit pas | 25,9 s, 26,0 s, 26,0 s |
+| un programme débogué, jusqu'à son point d'arrêt | 0,8 s, 0,1 s, 0,1 s |
+| une DLL déboguée dans son programme cible, de même | 26,5 s, 26,0 s, 25,9 s |
+
+La copie qu'il joue a une console à elle, qui passe devant tout et prend le clavier : elle s'ouvre même quand l'outil a demandé
+qu'il n'y en ait pas, comme il le fait toujours. Soixante-huit pendant une passe des essais ; et un même programme relancé quatre
+cents fois de suite y repasse environ une fois sur deux, 0,1 à 0,3 s.
+
+**Ce que cela a fait corriger** :
+
+- **Un programme à tâches ou à boucle parallèle plantait parfois sous Windows, ou se bloquait**, débogué ou non. Un défaut de
+  MinGW-w64 : quand un fil d'exécution finit, il rend la mémoire de ce que ce fil a à lui, puis le détruit. Sous Wine, rien
+  n'en paraissait. Un même programme relancé sans cesse : avant la correction, 21 blocages sur 3 600 lancements, et 91 plantages
+  sur 1 600, que seul le journal de Windows a notés ; après, rien de tel sur 14 800. `docs/architecture.md` § 6, « Ce que
+  chaque fil a à lui ».
+- **Un workspace neuf qui ne se remplissait pas** : « impossible de remplacer … », vu deux fois dans la première passe, sur le même
+  fichier. Jamais revu depuis, en 1 200 workspaces neufs, la moitié avec l'ancien outil, les deux tiers pendant que Norton
+  examinait huit programmes à la fois : on ne sait pas ce qui tenait ce fichier. L'outil insiste maintenant deux secondes, et
+  dit l'erreur du système.
+- **Un programme recompilé aussitôt** a échoué une fois à l'édition de liens. L'ancien était sans doute encore tenu par
+  l'antivirus ; ce n'est pas prouvé : l'échec n'est pas revenu, ni en quarante-deux tours avec l'outil d'avant, ni en trente avec
+  le nouveau. L'outil ôte maintenant l'ancien d'abord, en insistant de même, et dit qu'on le tient s'il ne le peut pas. Deux
+  secondes ne suffisent pas toujours : un exécutable, là, a refusé de s'effacer plus longtemps que cela.
+- **Rien ne disait que l'antivirus retenait le programme** (décision 24) ; et le champ de la console disait « La saisie est
+  terminée » à un programme qui n'était pas encore parti.
+- **« Arrêter », pressé pendant que le système retenait le programme**, ne le tuait qu'une fois parti ; sur un poste chargé, il
+  avait le temps d'écrire quelque chose (vu dans un essai, sous Linux). Il n'exécute plus rien.
+- **Filaire tué pendant que le système retenait un programme** le laissait derrière lui, suspendu pour toujours. Il finit maintenant
+  avec l'outil.
+- **La bulle d'un fil** ouverte avant que le programme ne réponde restait sans valeur ; lue au moment où il s'arrêtait, elle gardait
+  celle d'avant.
+- **Un programme qui n'avait pas pu prendre son dossier tournait sans rien dire** (décision 23).
+- **Vu sur les images** (décision 25) : la flèche cachait un fil et un numéro, l'anneau d'une boucle passait sur sa légende, la
+  barre d'état disait « en cours d'exécution » pendant une pause, une tâche nommée portait un numéro.
+
+**Vu, et laissé** : la bulle d'un fil peut couvrir une part du bloc arrêté ; la sonde dont la valeur est d'un tour d'avant est
+pâle sans dire pourquoi — la bulle, elle, le dit ; rien, dans la fenêtre d'un programme, ne dit qu'il est en pause.
 
 ## Ce que cela coûte
 
@@ -158,5 +247,7 @@ les routes de l'outil ; § 9 pour l'éditeur. En bref :
 **Vérifié sous Wine** (MinGW-w64 croisé, GCC 13) : le banc du programme débogué, sauf TSan ; l'outil de Windows, d'un point
 d'arrêt posé dans un workspace au nom accentué jusqu'à « Arrêter » ; une DLL dans son programme cible, lancé deux fois.
 
-**Pas vérifié** : un vrai Windows ; Edge, touche F11 comprise ; MSVC ; un antivirus qui retiendrait la liaison locale entre
-l'outil et le programme (c'est celle de la face-avant d'un VI, qui marche déjà ainsi).
+**Vérifié sur son PC**, sous Windows 11, avec son g++ 16.1 et dans Edge, le 31 décembre : « L'essai sur son PC », plus haut.
+
+**Pas vérifié** : MSVC, que ce PC n'a pas ; Windows sur ARM64 ; un autre antivirus que Norton 360 ; ce que donne avec lui une
+exclusion pour le dossier du workspace.

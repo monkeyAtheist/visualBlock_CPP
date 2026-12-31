@@ -25,6 +25,8 @@ typedef const wchar_t* LPCWSTR;
 typedef char* LPSTR;
 typedef const char* LPCSTR;
 typedef const char* LPCCH;
+typedef std::size_t SIZE_T;
+typedef SIZE_T* PSIZE_T;
 
 #define TRUE 1
 #define FALSE 0
@@ -40,6 +42,7 @@ typedef const char* LPCCH;
 #define CREATE_NO_WINDOW 0x08000000
 #define CREATE_SUSPENDED 0x00000004
 #define CREATE_UNICODE_ENVIRONMENT 0x00000400
+#define EXTENDED_STARTUPINFO_PRESENT 0x00080000
 #define ZeroMemory(p, n) std::memset((p), 0, (n))
 
 struct SECURITY_ATTRIBUTES {
@@ -56,6 +59,11 @@ struct STARTUPINFOW {
     WORD wShowWindow, cbReserved2;
     LPBYTE lpReserved2;
     HANDLE hStdInput, hStdOutput, hStdError;
+};
+typedef struct PROC_THREAD_ATTRIBUTE_LIST_* LPPROC_THREAD_ATTRIBUTE_LIST;
+struct STARTUPINFOEXW {
+    STARTUPINFOW StartupInfo;
+    LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList;
 };
 struct PROCESS_INFORMATION {
     HANDLE hProcess, hThread;
@@ -78,6 +86,10 @@ DWORD GetLastError();
 BOOL CloseHandle(HANDLE);
 HANDLE CreateJobObjectW(LPSECURITY_ATTRIBUTES, LPCWSTR);
 BOOL AssignProcessToJobObject(HANDLE, HANDLE);
+BOOL IsProcessInJob(HANDLE, HANDLE, BOOL*);
+BOOL InitializeProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST, DWORD, DWORD, PSIZE_T);
+BOOL UpdateProcThreadAttribute(LPPROC_THREAD_ATTRIBUTE_LIST, DWORD, std::uintptr_t, void*, SIZE_T, void*, PSIZE_T);
+void DeleteProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST);
 struct JOBOBJECT_BASIC_LIMIT_INFORMATION { DWORD LimitFlags; };
 struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION { JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation; };
 enum JOBOBJECTINFOCLASS { JobObjectExtendedLimitInformation = 9 };

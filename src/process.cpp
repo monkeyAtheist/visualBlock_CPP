@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <mutex>
 #include <system_error>
+#include <thread>
 
 #include "util.h"
 
@@ -130,6 +133,50 @@ std::vector<wchar_t> environmentBlock(const Command& cmd)
     return block;
 }
 
+// Un Job qui tue ses processus dès que son dernier descripteur se ferme : si l'outil s'arrête, quelle qu'en soit la raison,
+// le programme lancé s'arrête avec lui. nullptr si Windows le refuse.
+HANDLE closingJob()
+{
+    const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (!job) return nullptr;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+    ZeroMemory(&limits, sizeof(limits));
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    return job;
+}
+
+// Demande à CreateProcessW que l'enfant naisse dans ce Job (Windows 10 ; list() est nul s'il ne sait pas). Rattaché après coup,
+// il lui échappait quand l'outil était arrêté pendant qu'un antivirus retenait CreateProcessW : il restait suspendu, sans que
+// rien ne le réveille, et son exécutable restait pris.
+class BornIn {
+public:
+    explicit BornIn(HANDLE job) : job_(job)
+    {
+        constexpr DWORD_PTR kJobList = 0x0002000D;   // PROC_THREAD_ATTRIBUTE_JOB_LIST, que d'anciens en-têtes n'ont pas
+        SIZE_T size = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+        room_.resize(size);
+        const auto list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(room_.data());
+        if (!job_ || room_.empty() || !InitializeProcThreadAttributeList(list, 1, 0, &size)) return;
+        if (UpdateProcThreadAttribute(list, 0, kJobList, &job_, sizeof(job_), nullptr, nullptr)) list_ = list;
+        else DeleteProcThreadAttributeList(list);
+    }
+    ~BornIn()
+    {
+        if (list_) DeleteProcThreadAttributeList(list_);
+    }
+    BornIn(const BornIn&) = delete;
+    BornIn& operator=(const BornIn&) = delete;
+
+    LPPROC_THREAD_ATTRIBUTE_LIST list() const { return list_; }
+
+private:
+    HANDLE job_;   // la liste garde son adresse
+    std::vector<char> room_;
+    LPPROC_THREAD_ATTRIBUTE_LIST list_ = nullptr;
+};
+
 }  // namespace
 
 struct Process::Impl {
@@ -138,7 +185,15 @@ struct Process::Impl {
     HANDLE readEnd = nullptr;
     HANDLE inputEnd = nullptr;   // côté écriture du tube relié à l'entrée standard de l'enfant
     std::mutex inputMu;          // write() et closeInput() viennent d'un autre thread que read()
+    std::mutex killMu;           // kill() aussi, et parfois avant que start() n'ait fini
+    bool killed = false;
     std::atomic<bool> waited{false};
+
+    void terminate()   // sous killMu
+    {
+        if (job) TerminateJobObject(job, 1);
+        else if (process) TerminateProcess(process, 1);
+    }
 };
 
 Process::Process() : impl_(new Impl) {}
@@ -196,57 +251,64 @@ bool Process::start(const Command& cmd, std::string& err)
         line = quoteArg(widen(cmd.exe));
         for (const std::string& a : cmd.args) line += L" " + quoteArg(widen(a));
     }
-    std::vector<wchar_t> lineBuf(line.begin(), line.end());
-    lineBuf.push_back(L'\0');
 
     std::vector<wchar_t> env;
     if (!cmd.pathPrepend.empty() || !cmd.env.empty()) env = environmentBlock(cmd);
     const std::wstring cwd = widen(cmd.cwd);
 
-    STARTUPINFOW si;
+    STARTUPINFOEXW si;
     ZeroMemory(&si, sizeof(si));
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = inputRead ? inputRead : nul;
-    si.hStdOutput = writeEnd;
-    si.hStdError = writeEnd;
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = inputRead ? inputRead : nul;
+    si.StartupInfo.hStdOutput = writeEnd;
+    si.StartupInfo.hStdError = writeEnd;
     PROCESS_INFORMATION pi;
     ZeroMemory(&pi, sizeof(pi));
 
-    // Créé suspendu pour être rattaché à un Job avant d'exécuter quoi que ce soit : tuer le Job
-    // tue aussi les processus que l'enfant aurait lancés.
-    const BOOL ok = CreateProcessW(nullptr, lineBuf.data(), nullptr, nullptr, TRUE,
-                                   CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-                                   env.empty() ? nullptr : env.data(), cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
-    const DWORD lastError = ok ? 0 : GetLastError();
+    // Créé dans son Job : tuer le Job tue aussi les processus que l'enfant aurait lancés. Et suspendu, pour ne rien exécuter
+    // avant d'y être, ni si on l'arrête d'ici là. Un Windows qui refuse de l'y créer est redemandé sans.
+    HANDLE job = closingJob();
+    const BornIn born(job);
+    DWORD lastError = 0;
+    const auto create = [&](LPPROC_THREAD_ATTRIBUTE_LIST list) {
+        std::vector<wchar_t> buffer(line.begin(), line.end());
+        buffer.push_back(L'\0');
+        si.lpAttributeList = list;
+        si.StartupInfo.cb = list ? sizeof(si) : sizeof(si.StartupInfo);
+        const BOOL done = CreateProcessW(nullptr, buffer.data(), nullptr, nullptr, TRUE,
+                                         CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | (list ? EXTENDED_STARTUPINFO_PRESENT : 0),
+                                         env.empty() ? nullptr : env.data(), cwd.empty() ? nullptr : cwd.c_str(), &si.StartupInfo, &pi);
+        lastError = done ? 0 : GetLastError();
+        return done != FALSE;
+    };
+    const bool ok = (born.list() && create(born.list())) || create(nullptr);
     CloseHandle(writeEnd);
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
     if (inputRead) CloseHandle(inputRead);
     if (!ok) {
         CloseHandle(readEnd);
         if (inputWrite) CloseHandle(inputWrite);
+        if (job) CloseHandle(job);
         err = "impossible de lancer « " + (cmd.shellLine.empty() ? cmd.exe : std::string("cmd.exe")) + " » (erreur Windows " +
               std::to_string(static_cast<unsigned long>(lastError)) + ")";
         return false;
     }
-    impl_->job = CreateJobObjectW(nullptr, nullptr);
-    if (impl_->job) {
-        // Le Job tue ses processus dès que son dernier descripteur se ferme : si l'outil s'arrête,
-        // quelle qu'en soit la raison, le programme lancé s'arrête avec lui.
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
-        ZeroMemory(&limits, sizeof(limits));
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(impl_->job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    BOOL inside = FALSE;
+    if (job && !(IsProcessInJob(pi.hProcess, job, &inside) && inside) && !AssignProcessToJobObject(job, pi.hProcess)) {
+        CloseHandle(job);
+        job = nullptr;
     }
-    if (impl_->job && !AssignProcessToJobObject(impl_->job, pi.hProcess)) {
-        CloseHandle(impl_->job);
-        impl_->job = nullptr;
-    }
-    ResumeThread(pi.hThread);
-    CloseHandle(pi.hThread);
-    impl_->process = pi.hProcess;
     impl_->readEnd = readEnd;
     impl_->inputEnd = inputWrite;
+    {
+        // Un antivirus peut retenir CreateProcessW une demi-minute : arrêté entre-temps, l'enfant meurt suspendu.
+        const std::lock_guard<std::mutex> lock(impl_->killMu);
+        impl_->process = pi.hProcess;
+        impl_->job = job;
+        if (impl_->killed) impl_->terminate();
+        else ResumeThread(pi.hThread);
+    }
+    CloseHandle(pi.hThread);
     return true;
 }
 
@@ -292,8 +354,9 @@ int Process::wait()
 
 void Process::kill()
 {
-    if (impl_->job) TerminateJobObject(impl_->job, 1);
-    else if (impl_->process) TerminateProcess(impl_->process, 1);
+    const std::lock_guard<std::mutex> lock(impl_->killMu);
+    impl_->killed = true;
+    impl_->terminate();
 }
 
 void killChildrenOnExit()
@@ -354,8 +417,17 @@ struct Process::Impl {
     int fd = -1;
     int inputFd = -1;        // côté écriture du tube relié à l'entrée standard de l'enfant
     std::mutex inputMu;      // write() et closeInput() viennent d'un autre thread que read()
+    std::mutex killMu;       // kill() aussi, et parfois avant que start() n'ait fini
+    bool killed = false;
     bool ownGroup = true;    // l'enfant a son groupe de processus (faux avec Input::Inherit)
     std::atomic<bool> waited{false};
+
+    void terminate()   // sous killMu
+    {
+        if (pid <= 0 || waited) return;
+        if (ownGroup) ::kill(-pid, SIGKILL);
+        ::kill(pid, SIGKILL);   // lui-même : juste après fork(), il n'a pas encore son groupe
+    }
 };
 
 Process::Process() : impl_(new Impl) {}
@@ -493,6 +565,13 @@ bool Process::start(const Command& cmd, std::string& err)
         ::_exit(127);
     }
 
+    {
+        // Le système peut le retenir dans execve : arrêté entre-temps, il meurt sans avoir rien exécuté.
+        const std::lock_guard<std::mutex> lock(impl_->killMu);
+        impl_->pid = pid;
+        impl_->ownGroup = !inherit;
+        if (impl_->killed) impl_->terminate();
+    }
     ::close(out[1]);
     ::close(status[1]);
     if (in[0] >= 0) ::close(in[0]);
@@ -503,7 +582,11 @@ bool Process::start(const Command& cmd, std::string& err)
     } while (n < 0 && errno == EINTR);
     ::close(status[0]);
     if (n > 0) {
-        ::waitpid(pid, nullptr, 0);
+        {
+            const std::lock_guard<std::mutex> lock(impl_->killMu);
+            ::waitpid(pid, nullptr, 0);
+            impl_->pid = -1;
+        }
         ::close(out[0]);
         if (in[1] >= 0) ::close(in[1]);
         err = "impossible de lancer « " + cmd.exe + " » : " + std::strerror(code);
@@ -511,10 +594,8 @@ bool Process::start(const Command& cmd, std::string& err)
     }
     ::fcntl(out[0], F_SETFD, FD_CLOEXEC);
     if (in[1] >= 0) ::fcntl(in[1], F_SETFD, FD_CLOEXEC);
-    impl_->pid = pid;
     impl_->fd = out[0];
     impl_->inputFd = in[1];
-    impl_->ownGroup = !inherit;
     track(pid);
     return true;
 }
@@ -575,10 +656,33 @@ int Process::wait()
 
 void Process::kill()
 {
-    if (impl_->pid > 0 && !impl_->waited) ::kill(impl_->ownGroup ? -impl_->pid : impl_->pid, SIGKILL);
+    const std::lock_guard<std::mutex> lock(impl_->killMu);
+    impl_->killed = true;
+    impl_->terminate();
 }
 
 #endif
+
+bool startNew(Process& process, const Command& cmd, std::string& err, const std::function<void(const std::string&)>& tell)
+{
+    std::mutex mu;
+    std::condition_variable news;
+    bool back = false;
+    std::thread telling([&] {
+        std::unique_lock<std::mutex> lock(mu);
+        if (!news.wait_for(lock, std::chrono::seconds(5), [&back] { return back; }))
+            tell("Le système ne l'a pas encore laissé partir : un antivirus l'examine sans doute, comme tout programme qu'il ne connaît pas. "
+                 "Cela peut durer une demi-minute, parfois plus. Une exclusion pour le dossier du workspace, dans ses réglages, devrait l'éviter.");
+    });
+    const bool started = process.start(cmd, err);
+    {
+        const std::lock_guard<std::mutex> lock(mu);
+        back = true;
+    }
+    news.notify_all();
+    telling.join();
+    return started;
+}
 
 int runCapture(const Command& cmd, std::string& output)
 {

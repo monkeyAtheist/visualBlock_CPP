@@ -521,11 +521,11 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
 
     // Une seule commande fait tout (MSVC) : sa sortie est relayée à mesure.
     const auto linkOrAll = [&] {
-        // Une archive déjà là garderait les objets qui n'en sont plus : elle est refaite.
-        if (build.request.output == "lib") {
-            std::error_code ignored;
-            fs::remove(build.executable, ignored);
-        }
+        // L'ancien programme est ôté d'abord, en insistant : sous Windows, un antivirus qui vient de le lire le tient encore un
+        // moment, et l'éditeur de liens n'attend pas. Une archive, de plus, garderait les objets qui n'en sont plus.
+        if (!removeFile(build.executable))
+            say(sink.note, "« " + fromPath(build.executable.filename()) + " » est tenu par un autre programme : un antivirus, celui qui le charge, "
+                           "ou lui-même s'il tourne encore. Il ne peut pas être remplacé.");
         say(sink.command, plan.link.display());
         std::string output;
         result.code = impl_->runOne(plan.link, output, result.started, result.error, &sink.output);

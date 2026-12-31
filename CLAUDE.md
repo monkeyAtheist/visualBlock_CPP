@@ -41,8 +41,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 
 ## Essayer
 
-Les essais sont écrits pour Linux et n'ont jamais été lancés sous Windows natif : sous Windows, passer par WSL
-ou par une session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
+Les essais sont écrits pour Linux : sous Windows, passer par WSL ou par une session cloud. Seuls ceux du débogage ont été
+joués sur un vrai Windows, par `tests/natif.py`. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
 
 ```
 python3 -m pytest tests/test_ihm.py -q          # une suite : de 1 s à 6 min
@@ -95,6 +95,9 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **Un fil ne se détache que derrière sa porte** : `fl::ihm::launchDetached` (runtime), `flrt::link_detail::launch_detached`
   (`fl_link.h`), `fl::launchDetached` (outil) — jamais `std::thread(f).detach()`, que les fils de MinGW-w64 font payer
   (`docs/architecture.md` § 8, « Un fil par requête »). `tests/test_fenetre.py` le refuse.
+- **Ce que chaque fil d'exécution a à lui passe par `flrt::per_thread<T>()`** (`resources/fl_runtime.h`), jamais par un
+  `thread_local` dont le type a un destructeur : MinGW-w64 rend sa mémoire, puis le détruit, et le programme plante ou se
+  bloque (`docs/architecture.md` § 6, « Ce que chaque fil a à lui »). `tests/test_fenetre.py` le refuse aussi.
 - **Une interface de Windows (COM) se déclare hors de tout espace de noms anonyme** : dedans, g++ -O2 voit que rien ne la
   réalise et appelle dans le vide (`docs/architecture.md` § 12, « Les interfaces de Windows »). `tests/test_fenetre.py`
   compile chaque source du runtime et compte les appels perdus.

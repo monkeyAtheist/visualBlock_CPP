@@ -178,6 +178,8 @@ export const debugged = () => run;
 export const paused = () => run?.state === 'paused';
 // Il tourne ou il attend : ce qu'on lui demande a un sens.
 export const underway = () => !!run && ['running', 'pausing', 'paused'].includes(run.state);
+// Il part ou il tourne : une valeur qu'on vient de lire peut déjà être une autre.
+export const moving = () => !!run && !['paused', 'done'].includes(run.state);
 
 on('job', () => {
   if (!S.job.running || !S.job.run || S.job === watched) return;

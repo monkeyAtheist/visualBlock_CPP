@@ -54,6 +54,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <new>
 #include <system_error>
 #include <thread>
 // Un MinGW construit avec le modèle de fils « win32 », avant GCC 13, n'a ni std::thread ni std::mutex.
@@ -1160,6 +1161,36 @@ inline bool any_true(const std::vector<bool>& a)
     return false;
 }
 
+#if defined(FLRT_TASKS)
+// Ce que chaque fil d'exécution a à lui, un T par fil : construit à son premier usage, détruit quand le fil finit.
+//
+// C'est le travail d'un « thread_local », mais MinGW-w64 le fait mal : à la fin d'un fil, il rend la mémoire de ces objets, puis
+// appelle leurs destructeurs. Un fil qui la reprend entre les deux, et le premier détruit n'importe quoi : un programme à tâches
+// ou à boucle parallèle plantait ainsi de temps en temps, ou se bloquait (vu le 31 décembre 2026 sur le PC de l'utilisateur).
+// L'objet est donc sur le tas, et une clé de fil à nous le détruit. Un « thread_local » sans destructeur, un nombre ou un
+// pointeur, n'a pas ce défaut.
+template <typename T>
+inline T& per_thread()
+{
+#if defined(__MINGW32__) && defined(__GLIBCXX__)
+    static const __gthread_key_t key = [] {
+        __gthread_key_t made{};
+        if (__gthread_key_create(&made, [](void* mine) { delete static_cast<T*>(mine); }) != 0) throw std::bad_alloc();
+        return made;
+    }();
+    T* mine = static_cast<T*>(__gthread_getspecific(key));
+    if (!mine) {
+        mine = new T();
+        __gthread_setspecific(key, mine);
+    }
+    return *mine;
+#else
+    thread_local T mine;
+    return mine;
+#endif
+}
+#endif
+
 // ----------------------------------------------------------------------------------------
 // Arrêt des tâches (0.33)
 // ----------------------------------------------------------------------------------------
@@ -1239,11 +1270,11 @@ private:
 inline StopToken& current_stop()
 {
 #if defined(FLRT_TASKS)
-    thread_local StopToken token;
+    return per_thread<StopToken>();
 #else
     static StopToken token;
-#endif
     return token;
+#endif
 }
 
 // La tâche en cours est-elle priée de s'arrêter ? (« Arrêt demandé ? », et les boucles d'un projet qui a
@@ -2337,11 +2368,7 @@ struct Seat {
     }
 };
 
-inline Seat& seat()
-{
-    thread_local Seat s;
-    return s;
-}
+inline Seat& seat() { return per_thread<Seat>(); }
 
 inline Party& self()
 {

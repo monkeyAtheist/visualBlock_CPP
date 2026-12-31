@@ -57,6 +57,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **Les options d'un projet** (après la 0.62.0, pas encore dans une version livrée) : une page qui règle ce qu'il produit,
   comment il se compile et ce qu'« Exécuter » lance ; un programme cible et sa ligne de commande pour une DLL. Essayées sous
   Linux et sous Wine ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Le débogage sur le diagramme** (après la 0.62.0, pas encore dans une version livrée) : des points d'arrêt sur un bloc, une
+  structure ou un fil, le pas à pas, la valeur d'un fil sous la souris ou sous une sonde ; un programme, un VI seul, une DLL
+  dans son programme cible. Essayé sous Linux, sous Wine, et, le 31 décembre, sur le PC Intel de l'utilisateur, avec son
+  MinGW et dans Edge ; jamais avec MSVC.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -2569,12 +2573,23 @@ dans son programme cible (`tests/test_windows.py`). Par un script à part, sur u
 bureau, qui répond pendant l'arrêt.
 Trouvé par un de ces essais, machine chargée, et corrigé : F5 pressé aussitôt après un changement du projet — la ligne de
 commande, une option, une variable globale, un type, une macro — pouvait partir avec ce qu'il y avait avant.
-**Pas vérifié** : un vrai Windows, Edge, MSVC.
+**Essayé sur son PC le 31 décembre** (Windows 11, g++ 16.1, Edge ; « Tu peux utiliser le PC il est dispo pour 3H ») :
+les trois suites du débogage y passent, 85 essais par les demandes que fait l'éditeur, 36 dans Edge sans fenêtre ; puis, dans
+la vraie fenêtre d'Edge, au clavier et à la souris de Windows, les points d'arrêt, le pas à pas, la bulle, une sonde ; une
+fenêtre de bureau arrêtée huit secondes, qui répond toujours. `docs/debogage.md`, « L'essai sur son PC », a le détail.
+**Trouvé là, et corrigé** : un défaut de MinGW-w64, sans rapport avec le débogage — un programme à tâches ou à boucle
+parallèle plantait ou se bloquait de temps en temps sous Windows, depuis la 0.33, quand un de ses fils d'exécution finissait
+(`docs/architecture.md` § 6, « Ce que chaque fil a à lui ») ; un fichier qu'un autre programme tient un instant, et que l'outil
+n'insistait pas pour remplacer, ou pour ôter avant l'édition de liens ; une console qui ne disait pas qu'un antivirus retenait
+le programme — jusqu'à vingt-six secondes avec Norton 360, à chaque lancement —, et « Arrêter », qui ne le tuait alors qu'une
+fois parti ; un programme suspendu pour toujours, quand l'outil était tué pendant ce temps ; une bulle ouverte trop tôt, qui
+restait sans valeur.
+**Pas vérifié** : MSVC, un PC ARM64, un autre antivirus.
 **Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
 valeur se lit, elle ne se change pas ; un projet C/C++ sans diagramme ne se débogue pas. Compilé avec
 « Débogage », un programme est plus lent : trois millions de tours d'une boucle presque vide passent de 0,17 à 2 s
 quand Filaire le suit (`docs/debogage.md`, « Ce que cela coûte »).
-**Choisi sans lui, et modifiable** : les décisions 1 à 22 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
+**Choisi sans lui, et modifiable** : les décisions 1 à 25 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
 toutes les tâches ; le premier point d'arrêt coche « Débogage » ; les touches sont celles de Visual Studio ; les points
 d'arrêt restent dans `build`, hors de git.
 
@@ -2839,7 +2854,8 @@ Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a t
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
 quand on tirait sa fenêtre pendant que le diagramme écrivait (plus haut) : corrigé, rejoué sous Wine, puis, le 30
-décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dessiner.
+décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dessiner. Un second défaut des fils de MinGW-w64,
+lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architecture.md` § 6, « Ce que chaque fil a à lui »).
 
 **Jamais** :
 - MSVC, ni pour l'outil (`build_msvc.bat`) ni pour le C++ généré ;
@@ -2847,7 +2863,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - un vrai matériel : instrument, port série, caméra, carte son, réseau Wi-Fi, appareil Bluetooth ou BLE,
   serveur SSH — tout est joué par des faux (`tests/faux_*.py`, `tests/banc_*.cpp`) ;
 - la fenêtre de bureau d'une vue sur un PC ARM64 ;
-- les suites pytest sous Windows natif.
+- les suites pytest sous Windows natif, sauf les trois du débogage (`tests/natif.py`, le 31 décembre).
 
 `docs/architecture.md`, à la fin du § 10 (« Reste à constater sous Windows »), tient la liste de ce qui attend son œil.
 
@@ -3070,7 +3086,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   Filaire ne s'y expose plus. Reste à savoir si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
 - Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
   compilé, ce qui peut retarder un premier lancement. Mesuré sur son PC Intel, le 30 décembre : 2,8 s au premier
-  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Rien à corriger dans Filaire.
+  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Le 31, lancé par Filaire : à chaque fois, vingt-six secondes
+  pour un programme qui ne finit pas. La console le dit maintenant (`docs/debogage.md`, « L'essai sur son PC »). Exclure de
+  l'analyse le dossier de son workspace devrait l'éviter : à lui d'en décider ; pas essayé.
 
 ## Ce que le travail a appris
 

@@ -14,7 +14,7 @@ import {
   marksOf, muteBreak, dropBreak, dropProbe, clearBreaks, clearProbes, debugged, paused, underway, chooseCall, showPlace, command, canStep, startPaused, staleNote, markThere,
   breakAt, probeAt, wireKey,
 } from './debug.js';
-import { breakSelection, probeSelection, probeGot, wireType, wireName, fieldsIn, valueBox, passes } from './debugsheet.js';
+import { breakSelection, probeSelection, probeGot, wireType, wireName, fieldsIn, valueBox, passes, blockTitle } from './debugsheet.js';
 import { valueLine, valueSize, hasParts } from './debugvalue.js';
 
 let view = null;
@@ -174,7 +174,7 @@ const titles = new Map();
 function titleOf(project, vi, id) {
   const key = [project, vi, id].join('\n');
   const doc = view.doc;
-  if (doc?.project === project && doc.name === vi && doc.node(id)) titles.set(key, view.titleOf(doc.node(id)));
+  if (doc?.project === project && doc.name === vi && doc.node(id)) titles.set(key, blockTitle(doc, id));
   return titles.get(key) || '';
 }
 
@@ -218,8 +218,15 @@ function probesPart(project, probes) {
     rows.length ? rows : [h('p', { class: 'dbg-none' }, 'Clic droit sur un fil : « Poser une sonde ».')]);
 }
 
-// Ce qu'un fil d'exécution déroule : « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition », ou « Tâche 2 », sans nom.
-const threadName = (from, rank) => (from?.i?.n ? `Tour i = ${from.i.v}` : `Tâche ${from?.name || rank}`);
+// Ce qu'un fil d'exécution déroule : « Principal », « Tour i = 3 » d'une boucle parallèle, « Tâche Acquisition », ou « Tâche »,
+// sans nom ; un numéro départage celles qui n'en ont pas.
+function threadName(threads, t) {
+  if (t === threads[0]) return 'Principal';
+  if (t.from?.i?.n) return `Tour i = ${t.from.i.v}`;
+  if (t.from?.name) return `Tâche ${t.from.name}`;
+  const unnamed = threads.slice(1).filter((one) => !one.from?.i?.n && !one.from?.name);
+  return unnamed.length > 1 ? `Tâche ${unnamed.indexOf(t) + 1}` : 'Tâche';
+}
 
 // Ce que fait un programme qui n'attend pas ; vide : il a fini, ou il attend. Le programme cible d'une bibliothèque peut tourner
 // longtemps avant d'en appeler un VI, et de se laisser déboguer.
@@ -236,8 +243,8 @@ function callsPart(run) {
   const said = doing(run);
   if (run?.state === 'paused') {
     const several = run.threads.length > 1;
-    run.threads.forEach((t, k) => {
-      if (several) body.push(h('div', { class: 'dbg-thread' }, k ? threadName(t.from, k) : 'Principal', t.stopped ? '' : h('small', {}, 'dans un bloc')));
+    run.threads.forEach((t) => {
+      if (several) body.push(h('div', { class: 'dbg-thread' }, threadName(run.threads, t), t.stopped ? '' : h('small', {}, 'dans un bloc')));
       for (let level = t.calls.length - 1; level >= 0; level--) {
         const call = t.calls[level];
         const chosen = run.at?.thread === t.id && run.at.level === level;

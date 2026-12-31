@@ -3,6 +3,7 @@
 // (CreateProcessW + objet Job). Un enfant ne survit jamais à l'outil : voir killChildrenOnExit.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -40,7 +41,8 @@ public:
     bool read(std::string& chunk);
     // Attend la fin du processus et renvoie son code de sortie (-1 en cas d'anomalie).
     int wait();
-    // Tue le processus et ses descendants. Peut être appelée depuis un autre thread que read().
+    // Tue le processus et ses descendants. Peut être appelée depuis un autre thread que read(), et sans attendre que start()
+    // ait fini : un programme que le système n'a pas encore laissé partir n'exécutera rien.
     void kill();
     // Envoie des données à l'entrée standard de l'enfant (lancé avec Input::Pipe). false si elle est
     // fermée ou si l'enfant a fini. Peut être appelée depuis un autre thread que read().
@@ -52,6 +54,11 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// start(), pour un programme que l'on vient de compiler. Un antivirus examine ceux qu'il ne connaît pas avant de les laisser
+// partir, et Windows ne nous rend la main qu'après : une seconde pour un programme qui finit vite, vingt-six pour un qui ne
+// finit pas (mesuré avec Norton). Passé cinq secondes, « tell » reçoit de quoi le dire, une fois, d'un autre thread.
+bool startNew(Process& process, const Command& cmd, std::string& err, const std::function<void(const std::string&)>& tell);
 
 // Exécute une commande jusqu'au bout et renvoie son code de sortie (-1 si elle n'a pas pu démarrer).
 int runCapture(const Command& cmd, std::string& output);

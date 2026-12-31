@@ -1311,10 +1311,11 @@ async function pollJob() {
       S.job.compiled = true;
       setCompiled(S.job.project, st.diagnostics || [], S.job.versions);
     }
-    // input : le programme en cours peut recevoir une saisie (voir sendInput).
+    // input : le programme en cours peut recevoir une saisie (voir sendInput) ; inputOver : elle a été déclarée terminée.
     if (S.job.phase !== st.phase || S.job.input !== !!st.input) {
       S.job.phase = st.phase;
       S.job.input = !!st.input;
+      S.job.inputOver = !!st.inputOver;
       emit('job');
     }
     if (st.running) {

@@ -607,7 +607,7 @@ Filaire crée un dossier `workspace` à l'endroit où il est lancé, y dépose l
 
 Pour travailler dans un autre dossier : le menu « ⋯ » du panneau Workspace (« Ouvrir un autre workspace… », « Nouveau workspace… »), ou `filaire D:\mes_projets` au lancement.
 
-Dans l'éditeur, appuyez sur **F5** : le projet actif, `Demo` au premier lancement, est généré, compilé puis exécuté, et la sortie s'affiche dans la console du bas. Un second F5 le lance sans le recompiler : rien n'a changé (voir « Ne recompiler que ce qui a changé »). **F1**, le « ? » au bout de la barre d'outils ou le menu « Aide » ouvrent l'aide : ses sujets, rangés en cinq groupes, et une recherche. Le « ? » d'une page ou d'une fiche l'ouvre au sujet qui la concerne (0.44) ; les précisions d'un réglage s'affichent au survol de son nom, souligné en pointillé.
+Dans l'éditeur, appuyez sur **F5** : le projet actif, `Demo` au premier lancement, est généré, compilé puis exécuté, et la sortie s'affiche dans la console du bas. Un second F5 le lance sans le recompiler : rien n'a changé (voir « Ne recompiler que ce qui a changé »). Le premier lancement d'un programme neuf peut attendre votre antivirus, qui ne l'a jamais vu : la console le dit au bout de cinq secondes (« Quand un antivirus retient le programme », plus bas). **F1**, le « ? » au bout de la barre d'outils ou le menu « Aide » ouvrent l'aide : ses sujets, rangés en cinq groupes, et une recherche. Le « ? » d'une page ou d'une fiche l'ouvre au sujet qui la concerne (0.44) ; les précisions d'un réglage s'affichent au survol de son nom, souligné en pointillé.
 
 ![La fenêtre d'aide, ouverte par le « ? » de la page « Types » de DemoHeritage, sur le sujet « Héritage et interfaces » : les sujets rangés par groupes à gauche, la recherche en haut](docs/aide.png)
 
@@ -2849,7 +2849,7 @@ mesures conformes = 5
 
 ## Déboguer sur le diagramme
 
-*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, l'éditeur joué dans Chromium, et sous Wine pour Windows ; jamais dans Edge ni sous un vrai Windows.*
+*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, l'éditeur joué dans Chromium, et, le 31 décembre, sur votre PC Intel : Windows 11, votre g++ 16.1, Edge. Jamais avec MSVC, ni sur votre PC ARM.*
 
 Votre demande du 30 décembre : « ajouter la possibilité de faire du debug à la façon de labview ou l'on peut poser un breakpoint sur un fil ou une structure pour faire du debug, mettre une sonde ou passer la souris sur un fil pour analyser la variable ». Compilé avec « Débogage », le programme s'arrête, avance bloc par bloc et dit ses valeurs lui-même : il n'y a rien à installer à côté, ni gdb, ni autre chose.
 
@@ -6054,6 +6054,12 @@ Compilation avec g++ 13.3.0
 Exécutable : …/Demo/build/bin/Demo
 Moyenne = 6.5
 ```
+
+### Quand un antivirus retient le programme
+
+Un programme que Filaire vient de compiler, votre antivirus ne l'a jamais vu ; il peut l'examiner avant de le laisser partir. Mesuré sur votre PC le 31 décembre, avec Norton 360, sur des projets d'un dossier temporaire : une seconde pour un programme qui finit aussitôt, jusqu'à vingt-six pour un programme qui ne finit pas de lui-même, une fenêtre ou une boucle sans fin. Et cela à chaque lancement, même sans recompiler ; plus longtemps encore s'il en a beaucoup à examiner à la fois. Pendant qu'il l'examine, une fenêtre de console peut passer devant l'éditeur et prendre le clavier : c'est celle de la copie que l'antivirus essaie, pas celle de votre programme ; elle se ferme seule.
+
+Au bout de cinq secondes, la console le dit, et de même `filaire run` : « Le système ne l'a pas encore laissé partir ». Il n'y a qu'à attendre. Arrêté pendant ce temps, le programme n'exécute rien ; la tâche finit quand Windows le rend. Si cette attente vous gêne, une exclusion pour le dossier de votre workspace, dans les réglages d'analyse de l'antivirus, devrait l'éviter. Ce n'est pas essayé, et c'est à vous d'en juger : l'antivirus ne surveillerait plus ce dossier.
 
 ## Sécurité du serveur local
 

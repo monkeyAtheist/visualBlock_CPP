@@ -738,7 +738,8 @@ def test_un_vi_lance_seul(outil, sorte):
     programme cible."""
     manifeste = os.path.join(banc(outil.workspace), "project.json")
     with open(manifeste, encoding="utf-8") as f:
-        ecrit(manifeste, {**json.load(f), "type": sorte})
+        contenu = {**json.load(f), "type": sorte}
+    ecrit(manifeste, contenu)                                           # le fichier refermé : Windows n'en remplace pas un ouvert
     dbg = Debogueur(outil, "Banc")
     dbg.reperes([{"vi": "Doubler", "node": "n4"}])
     dbg.lance(vi="Doubler", values={"v1": 21})
