@@ -57,6 +57,7 @@ from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_frame_transport import Banc, lit
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
+from test_ihm_textuelle import BANC as BANC_TEXTUEL, FERMEE as FERMEE_TEXTUELLE, OUVRE, a_la_fin, joue as joue_ici, lit as texte_de, pose_ihm
 from test_methodes import FENETRE, banc as banc_des_methodes
 from test_options_projet import png, regle
 from test_processus import BANC as BANC_PROCESSUS, SOURCES as SOURCES_PROCESSUS, attendu as environnement_attendu
@@ -67,10 +68,11 @@ from test_vue_apercu import a_l_adresse
 from test_fenetres_ihm import programme_du_banc
 from test_popups import RENDU, SUITE, TAPE, dans_la_console, joue_l_exemple, les_six, rendu, suite
 from test_vue_bureau import (MACROS, OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
-                             elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+                             elements_des_gestes, elements_des_rappels, elements_des_reglages, fenetre_de, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_bureau_fichiers import programme_des_fichiers
 from test_vue_bureau_popups import SCENARIO
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
+from test_vue_bureau_textuel import FOUR
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
@@ -501,6 +503,75 @@ def test_un_projet_textuel_dans_l_editeur(tmp_path, outil):
         assert wine(outil[1], str(bin_ / "appel.exe"))[0] == 0
 
 
+def test_l_ihm_d_un_projet_textuel(tmp_path, outil, lance):
+    """L'IHM d'un projet textuel et son ui.h. L'outil de Windows écrit les fichiers de celui de Linux, à l'octet près, et compile un
+    programme sans console ; ce que l'IHM a de commun à tous les projets est gardé pour le poste, et le second projet le reprend. Le
+    banc de tests/test_ihm_textuelle.py rend sous Windows ce qu'il rend ici : ses valeurs, ses erreurs d'emploi ; ses minuteries, ses
+    gestes, sa propre boucle. Puis l'exemple : son four chauffe, et « Quitter » demande."""
+    exemple = os.path.join(ROOT, "examples", "DemoIHMTextuelle")
+    for cote in ("w", "l"):
+        shutil.copytree(exemple, tmp_path / cote / "DemoIHMTextuelle")
+        os.remove(tmp_path / cote / "DemoIHMTextuelle" / "code" / "ui.h")
+        pose_ihm(str(tmp_path / cote / "Banc"), BANC_TEXTUEL, {"main.c": texte_de(ROOT, "tests", "banc_ihm_textuelle.c")}, cstandard="c89", build={"warnings": "strict"})
+    exes = {}
+    for k, nom in enumerate(("Banc", "DemoIHMTextuelle")):
+        code, out = filaire(outil, "build", nom, cwd=tmp_path / "w", delai=600)
+        assert code == 0 and "warning" not in out and " -mwindows" in out, out[-3000:]
+        assert (" -c gen/ui_transport.cpp " in out, "Déjà compilé" in out) == (k == 0, False), out[:3000]
+        assert cli("build", str(tmp_path / "l" / nom))[0] == 0
+        for ou in ("code", "build/gen"):
+            w, l = tmp_path / "w" / nom / ou, tmp_path / "l" / nom / ou
+            assert sorted(os.listdir(w)) == sorted(os.listdir(l)) and "ui.h" in os.listdir(tmp_path / "l" / nom / "code")
+            for x in os.listdir(l):
+                assert (w / x).read_bytes() == (l / x).read_bytes(), (nom, x)
+        exes[nom] = str(tmp_path / "w" / nom / "build" / "bin" / (nom + ".exe"))
+        assert sous_systeme(exes[nom]) == 2 and a_la_fin(exes[nom], "x86_64-w64-mingw32-objdump") == {OUVRE}
+    with open(os.path.join(exemple, "code", "ui.h"), "rb") as x:
+        assert (tmp_path / "w" / "DemoIHMTextuelle" / "code" / "ui.h").read_bytes() == x.read()
+
+    # Sans fenêtre : les mêmes lignes qu'ici, sauf l'exposant qu'écrit le printf de Windows.
+    for scene in ("values", "misuse"):
+        code, sortie, erreurs = wine(outil[1], exes["Banc"], scene)
+        assert (code, sortie.replace("1e+010", "1e+10"), erreurs.splitlines()) == joue_ici(str(tmp_path / "l" / "Banc" / "build" / "bin" / "Banc"), scene)
+
+    def ouvre(exe, *args):
+        p = lance(exe, *args, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+        assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+        return p
+
+    def regle_(p, cible, valeur, **quoi):
+        assert p.demande("POST", "/set", {"id": cible, "value": valeur, **quoi})[1]["ok"] is True, (cible, valeur)
+
+    p = ouvre(exes["Banc"], "timers")
+    p.attend(lambda q: q.dernier["done"])
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 3 and p.sorties == ["timer 1", *["tick 0 12 1"] * 3, "run 3"], (p.sorties, p.erreurs)
+    p = ouvre(exes["Banc"], "loop")
+    regle_(p, "Speed", 33)
+    p.attend(lambda q: len(q.sorties) > 1)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 4 and p.sorties == ["open", "any 5 1 v=33/20 t=<33>/<20> i=-1 x=0,0 c=-1,-1 k=<> n=<>", FERMEE_TEXTUELLE, "closed 1 0 0 33"], (p.sorties, p.erreurs)
+    p = ouvre(exes["Banc"], "run")
+    regle_(p, "Name", "zoé")
+    regle_(p, "Menu", "Quit")
+    p.attend(lambda q: q.dernier["done"])
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 7 and [x.split(" i=")[0] for x in p.sorties] == ["any 10 1 v=0/0 t=<zoé>/<Ève>", "quit 1 1 v=1/-1 t=<Quit>/<>", "any 1 1 v=1/-1 t=<Quit>/<>", "run 7"], (p.sorties, p.erreurs)
+
+    p = ouvre(exes["DemoIHMTextuelle"])
+    p.attend(lambda q: q.valeurs.get("Setpoint") == 60)
+    regle_(p, "Program", 2)
+    regle_(p, "Power", True)
+    p.attend(lambda q: q.valeurs["Setpoint"] == 120 and q.valeurs["Heater"] is True and q.valeurs["Temperature"] > 25)
+    assert [ligne[1] for ligne in p.valeurs["Log"]] == ["Polymérisation, 120 °C", "Le four chauffe."] and p.valeurs["Log"][0][0] == "20 °C"
+    regle_(p, "MainMenu", "Quit")
+    b = p.boite()
+    assert b["text"] == "Le four chauffe encore. Quitter quand même ?" and p.demande("POST", "/answer", {"id": b["id"], "button": 0}) == (200, OUI)
+    p.attend(lambda q: q.dernier["done"])
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and p.sorties == [] and p.erreurs[1:] == []
+
+
 def test_une_vue_web(tmp_path, outil, lance):
     """Un projet dont l'IHM est une vue web. L'outil de Windows lit le dossier de la vue — sa page, une feuille de style
     dans un sous-dossier, dont les fins de ligne restent celles du disque, une image — et génère les fichiers de celui de
@@ -715,16 +786,17 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
                            capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (source, r.stderr[:3000])
 
-    # La compilation : le cache du poste, sous %LOCALAPPDATA% ; la SDL3 livrée ; pas de console.
+    # La compilation : le cache du poste, sous %LOCALAPPDATA% ; la SDL3 livrée ; pas de console. Un autre essai a pu y garder ce que
+    # l'IHM d'un projet textuel a de commun, avec ses options à elle : dans un autre dossier.
     code, out = filaire(outil, "build", "Bureau", cwd=tmp_path / "w", delai=1200)
     assert code == 0, out[-3000:]
     cache = [os.path.join(racine, "Filaire", "Tiers") for racine, _, _ in os.walk(os.path.join(env["WINEPREFIX"], "drive_c", "users")) if racine.endswith(os.path.join("AppData", "Local"))]
     cache = [c for c in cache if os.path.isdir(c)]
-    assert len(cache) == 1 and len(os.listdir(cache[0])) == 1 and re.fullmatch(r"gcc-mingw-x86_64-[0-9a-f]{16}", os.listdir(cache[0])[0]), cache
-    objets = os.path.join(cache[0], os.listdir(cache[0])[0])
-    assert sorted(f for f in os.listdir(objets) if f.endswith(".o")) == OBJETS
     lignes = out.splitlines()
-    assert sum("imgui.cpp -o C:/users/" in x and "/AppData/Local/Filaire/Tiers/gcc-mingw-x86_64-" in x for x in lignes) == 1, out[-3000:]
+    gardes = [m.group(1) for x in lignes if (m := re.search(r"imgui\.cpp -o C:/users/\S+/AppData/Local/Filaire/Tiers/(gcc-mingw-x86_64-[0-9a-f]{16})/", x))]
+    assert len(cache) == 1 and len(gardes) == 1 and gardes[0] in os.listdir(cache[0]), (cache, out[-3000:])
+    objets = os.path.join(cache[0], gardes[0])
+    assert sorted(f for f in os.listdir(objets) if f.endswith(".o")) == OBJETS
     lien = [x for x in lignes if "-o bin/Bureau.exe" in x]
     assert len(lien) == 1 and "/tiers/sdl3/mingw-x86_64/libSDL3.a -static -mwindows -lkernel32 -luser32 -lgdi32 " in lien[0] and "/desktop_transport.o " in lien[0], lien
     dates = {f: os.stat(os.path.join(objets, f)).st_mtime_ns for f in os.listdir(objets)}
@@ -983,6 +1055,24 @@ def tableurs(tmp_path_factory, outil):
 
 
 @a_l_ecran
+def test_la_fenetre_de_bureau_d_un_projet_textuel(tmp_path, outil, ecran):  # noqa: F811
+    """Le four de DemoIHMTextuelle dans une fenêtre de bureau, sous Windows : le « main » du projet a le premier fil, la fenêtre le
+    sien, et les mêmes gestes qu'en face (tests/test_vue_bureau_textuel.py) y font la même chose."""
+    d = fenetre_de(shutil.copytree(os.path.join(ROOT, "examples", "DemoIHMTextuelle"), str(tmp_path / "DemoIHMTextuelle")), kind="desktop")
+    code, out = filaire(outil, "build", "DemoIHMTextuelle", cwd=tmp_path, delai=1200)
+    assert code == 0 and "warning" not in out, out[-3000:]
+    exe = os.path.join(d, "build", "bin", "DemoIHMTextuelle.exe")
+    assert sous_systeme(exe) == 2 and os.path.exists(exe[:-4] + ".licences.txt")
+    assert a_la_fin(exe, "x86_64-w64-mingw32-objdump") == {OUVRE}
+    gestes = [x.strip() + {"etat": ".json", "capture": ".bmp"}.get(x.strip().split(":")[0], "") for x in FOUR.strip().splitlines()]
+    (tmp_path / "scenario.txt").write_text("\n".join(gestes), encoding="utf-8")
+    code, sortie, erreurs = wine(outil[1], exe, cwd=tmp_path, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt")
+    assert (code, sortie) == (0, "") and "scénario" not in erreurs, (code, sortie, erreurs)
+    chaud, ferme = releve(tmp_path, "chaud"), releve(tmp_path, "ferme")
+    assert chaud["said"]["Log"].splitlines()[0] == "20 °C\tLe four chauffe." and int(chaud["said"]["Temperature"].split()[0]) > 25
+    assert ferme["windows"]["About"]["open"] is False and ferme["said"]["Log"] == "tableau vide"
+
+
 def test_un_tableur_et_un_arbre_de_bureau(tmp_path, tableurs, ecran):
     """Un tableur et un arbre dans une fenêtre de bureau, sous Windows : le programme et les gestes de
     tests/test_vue_bureau_tableur.py, qui en joue le reste. On y règle une case, un choix dans sa liste ; on copie des cases

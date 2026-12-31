@@ -200,7 +200,7 @@ REFUS = [
     ("le modèle absent", None, None, None, "L'IHM « principale » : son modèle, ihm/principale/vue.ihm.json, n'existe pas ou ne se lit pas."),
     ("un modèle qui n'est pas du JSON", '{"page": ', None, None, "ihm/principale/vue.ihm.json : "),
     ("un modèle qui n'est pas un objet", "[1, 2]", None, None, "ihm/principale/vue.ihm.json : un objet JSON est attendu."),
-    ("un format plus récent", {**MODELE, "format": 16}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
+    ("un format plus récent", {**MODELE, "format": 17}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
     ("ni éléments ni page", {"format": 1}, None, None,
      "L'IHM « principale » n'a ni éléments ni page : ouvrez-la dans l'éditeur (« IHM », sous le projet) pour la dessiner, ou ajoutez « \"page\": \"index.html\" » à "
      "ihm/principale/vue.ihm.json pour l'écrire à la main."),

@@ -1,9 +1,10 @@
 # Filaire — les projets textuels et l'éditeur de code : ce qui a été demandé, ce qui est décidé, ce qui est fait
 
 Tenu depuis le 30 décembre 2026, quand l'utilisateur a demandé qu'un projet C ou C++ puisse se faire sans aucun diagramme,
-« IDE classique », avec les outils de son application CPM. Ce document dit ce qu'il a demandé, avec ses mots, ce qu'il a
-choisi, ce qui est fait et ce qui reste à voir avec lui. Comment c'est fait : `docs/architecture.md` § 4, « Un projet
-textuel », et § 9, « L'éditeur de code ». La suite : `docs/feuille-de-route.md`, lot 8.
+« IDE classique », avec les outils de son application CPM ; et depuis le 31, qu'un tel projet puisse avoir une IHM dessinée et
+l'en-tête qui va avec. Ce document dit ce qu'il a demandé, avec ses mots, ce qu'il a choisi, ce qui est fait et ce qui reste à
+voir avec lui. Comment c'est fait : `docs/architecture.md` § 4, « Un projet textuel » et « L'IHM d'un projet textuel », § 8,
+« L'IHM d'un projet textuel », et § 9, « Un fichier de code ». La suite : `docs/feuille-de-route.md`, lot 8.
 
 ## Ce qu'il a écrit
 
@@ -28,6 +29,24 @@ Lu ainsi :
 | « j'ai d'ailleurs de nombreux outils qui pourrait être interessant à intégrer » | relevés, puis proposés sur une carte (dessous) |
 | « un menu projet […] les différentes options de build d'un projet » | un lot à part, « Les options d'un projet » |
 
+**31 décembre, 15 h 44** — après avoir joué les essais sur son PC, dans le chat du projet :
+
+> Parfait j'ai pu run les tests et ça marche bien. Je penses qu'on est plutot pas mal, on pourrait essayer d'améliorer encore
+> en ajoutant la possibilitée de faire une IHM dans un projet textuel avec notre ui designer et on aurait un fichier .h
+> associé avec l'ID des elements, les callbacks etc... générer automatiquement comme dans Labwindows CVI et des logiciels
+> similaires.
+
+Lu ainsi :
+
+| Ses mots | Ce qui est fait |
+| --- | --- |
+| « une IHM dans un projet textuel avec notre ui designer » | l'onglet « IHM » des projets à diagrammes, le même, dans un projet C ou C++ : un élément n'y est lié à aucune variable, il porte sa valeur |
+| « un fichier .h associé avec l'ID des elements » | `code/ui.h`, écrit par l'outil : `UI_SETPOINT` pour l'élément « Setpoint », et une constante par choix, courbe, onglet, article de menu, écran |
+| « les callbacks » | une fonction du projet par geste, choisie dans la fiche de l'élément, commencée par l'éditeur dans la source qu'on lui dit ; son prototype est dans `ui.h` |
+| « etc... » | de quoi conduire l'IHM : `ui_run`, `ui_get`, `ui_set`, des minuteries, des boîtes de dialogue |
+| « générer automatiquement » | à chaque enregistrement de l'IHM et avant chaque compilation ; un nom qui change suit dans les sources |
+| « comme dans Labwindows CVI et des logiciels similaires » | le principe de CVI, relu dans sa documentation, et la correspondance fonction par fonction, dans l'aide |
+
 ## Ce qu'il a choisi
 
 **30 décembre, 17 h 26** — la carte « Choisissez les autres outils de CPM à reprendre dans Filaire ». Il a choisi la
@@ -41,6 +60,19 @@ première proposition, qui était celle que l'on recommandait :
 | « Seulement l'explorateur » | Rien d'autre de CPM pour l'instant |
 
 Les concepteurs et les modules restent donc de côté, jusqu'à ce qu'il les demande.
+
+**31 décembre, 15 h 57** — la carte « Choisir les noms des fonctions que donne ihm.h ». Il appuie sur « En français :
+ihm_lire, ihm_ecrire », puis écrit à 15 h 58 ce qui le remplace :
+
+> Quoi que en anglais se serait mieux mais il faudrait peut etre uniformiser le tous en anglais
+
+**31 décembre, 16 h 29** — on lui demande si c'est « seulement le code, ou aussi l'interface » :
+
+> non juste le code car par convention on ecrit en anglais dans le code
+
+Les noms qui s'écrivent en code sont donc en anglais : ceux de `ui.h`, ceux que l'outil propose pour un élément neuf et pour une
+fonction, ceux de l'exemple. L'interface, l'aide, les commentaires et ce que montre une fenêtre restent en français. Ceux des
+scripts d'une IHM (`filaire.js`) sont encore en français : c'est la suite de ce lot, et les anciens noms y resteront valables.
 
 ## Ce qui est fait
 
@@ -62,6 +94,11 @@ Sur une branche, sans changer le numéro de version.
   d'une fonction (« /** » puis Entrée) ; quinze extraits ; les siens, gardés d'un workspace à l'autre ; les convertisseurs
   de couleurs, de nombres, de caractères ; les modèles d'un fichier neuf.
 - **Un exemple**, `DemoTextuel` : du C++ et du C, qui lisent un fichier CSV et en dessinent l'histogramme.
+- **L'IHM d'un projet textuel** (31 décembre). « Nouveau projet » la propose, le menu du projet aussi. Elle se dessine dans
+  l'onglet « IHM » de tous les projets, avec ses écrans, ses onglets, ses menus, ses fenêtres et ses styles, dans la fenêtre
+  d'un navigateur ou de bureau. L'outil en écrit `code/ui.h`, que les sources incluent. La fiche d'un élément dit sa constante,
+  les lignes qui le lisent et le règlent, les fonctions qu'il appelle ; l'onglet « Erreurs », celles qui manquent. Un exemple,
+  `DemoIHMTextuelle`, un four de laboratoire en C ; un sujet d'aide, avec la correspondance LabWindows/CVI.
 
 ## Ce qui a été décidé sans lui
 
@@ -81,8 +118,31 @@ Dit à la livraison ; chacun de ces choix se change.
    un projet qu'il donne.
 8. **Les fichiers sont en UTF-8.** Un fichier importé en Windows-1252 est converti, et l'éditeur le dit.
 
+Pour l'IHM d'un projet textuel, le 31 décembre :
+
+9. **Le principe de CVI, pas ses noms.** `ui_run` au lieu de `RunUserInterface` : un programme peut inclure `ui.h` et le
+   `userint.h` de CVI sans que l'un gêne l'autre. L'aide et le mode d'emploi donnent la correspondance.
+10. **Une fonction par geste**, `void OnSpeed(const UiEvent *event)`, plutôt qu'une par élément qui trie les événements par un
+    `switch`. La fiche nomme la fonction de chaque geste, et la même peut servir à plusieurs.
+11. **Une constante sans le nom de la fenêtre**, `UI_SPEED` et non `PANEL_SPEED` : l'ID d'un élément est déjà unique dans son IHM,
+    et le déplacer dans une autre fenêtre ne change rien au code.
+12. **L'élément porte sa valeur**, son type et sa valeur de départ, là où un projet à diagrammes le lie à une variable. Un nombre à
+    régler part entre son minimum et son maximum.
+13. **Un élément réglé par le programme n'appelle pas sa fonction** : elle n'est là que pour l'utilisateur, comme chez CVI.
+14. **`ui.h` est à l'outil** : il ne se modifie, ne se renomme ni ne se supprime. Un fichier que l'utilisateur aurait déjà sous
+    ce nom n'est jamais touché : l'outil demande de le renommer.
+15. **Les sources suivent un nom qui change**, et s'ouvrent modifiées : rien n'est écrit sur le disque avant qu'il enregistre.
+16. **La fenêtre se ferme quand l'utilisateur la ferme** : sa fonction est prévenue, sans pouvoir refuser. Une IHM neuve se ferme
+    avec le programme.
+17. **Les sources de l'outil gardent leurs options**, C++17 et `-O1`, quelles que soient celles du projet : un projet en C89, tous
+    les avertissements demandés, compile son IHM sans en recevoir un.
+18. **Une bibliothèque n'a pas d'IHM**, ni une page écrite à la main : elle n'aurait pas d'éléments à donner au code.
+
 ## Ce qui reste à voir avec lui
 
+- Les noms des scripts d'une IHM en anglais (`filaire.get` à côté de `filaire.lire`) : annoncé, à faire à la suite.
+- Ce que CVI permet et pas encore Filaire : refuser la fermeture, griser un article de menu, changer les choix d'une liste
+  pendant que le programme tourne, dessiner trait par trait dans un canevas. Un code CVI existant ne se convertit pas.
 - Les deux concepteurs (tables de vérité et machines à états ; filtres numériques) et les modules de CPM.
 - Traduire en français la ligne qui dit ce que fait chaque fonction, sur les fiches.
 - Un débogage pas à pas de ces fichiers : la marge de l'éditeur sait porter une marque par ligne, et F8 à F11, les touches du

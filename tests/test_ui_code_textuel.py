@@ -229,6 +229,29 @@ def test_chercher_dans_tout_le_projet(feuille):
     expect(etat).to_have_text("5 résultats dans 4 fichiers")
 
 
+def test_tout_remplacer_sitot_apres_la_frappe(feuille):
+    """Ce qu'on tape se cherche un instant après. Si Entrée l'a fait avant, cette recherche n'a plus lieu : elle effacerait ce
+    que « Tout remplacer » vient de dire. Tout se passe dans la page, en moins de temps qu'elle n'en laisse à la frappe."""
+    page, _ = feuille
+    page.keyboard.press("Control+Shift+f")
+    page.locator('[data-key="ps-by"]').fill("int k")
+    dit = page.evaluate("""async () => {
+      const q = (s) => document.querySelector(s), attends = (ms) => new Promise((r) => setTimeout(r, ms));
+      const jusqua = async (f) => { for (let k = 0; k < 1500; k++) { if (f()) return f(); await attends(2); } throw new Error(etat.textContent); };
+      const texte = q('[data-key="ps-text"]'), etat = q('[data-key="ps-status"]');
+      texte.value = 'int n';
+      texte.dispatchEvent(new Event('input', { bubbles: true }));
+      texte.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await jusqua(() => etat.textContent.startsWith('2 résultats'));
+      q('[data-key="ps-all"]').click();
+      (await jusqua(() => q('.dialog button[type=submit]'))).click();
+      await jusqua(() => etat.textContent.includes('remplacées'));
+      await attends(300);
+      return etat.textContent;
+    }""")
+    assert dit == "2 places remplacées dans 2 fichiers."
+
+
 def test_defaire_laisse_un_fichier_change_depuis(feuille):
     """« Défaire » ne reprend pas un fichier qu'on a changé entre-temps : il le dit."""
     page, dossier = feuille

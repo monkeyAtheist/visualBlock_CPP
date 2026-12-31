@@ -1,0 +1,18 @@
+{
+  "format": 16,
+  "window": {"title": "Four de laboratoire", "w": 940, "h": 560, "end": "close"},
+  "items": [
+    {"id": "MainMenu", "kind": "menu", "x": 0, "y": 0, "w": 940, "h": 30, "dock": "top", "menus": [{"id": "File", "title": "Four", "items": [{"id": "Quit", "title": "Quitter", "on": "OnQuit"}]}, {"id": "Help", "title": "Aide", "items": [{"id": "OpenAbout", "title": "À propos", "on": "OnAbout"}]}], "design": "soft"},
+    {"id": "Power", "kind": "toggle", "x": 24, "y": 50, "w": 230, "label": "Chauffe", "onText": "marche", "offText": "arrêt", "on": "OnPower", "design": "soft"},
+    {"id": "Program", "kind": "select", "x": 24, "y": 120, "w": 230, "label": "Programme", "choices": [{"id": "Manual", "title": "Manuel"}, {"id": "Drying", "title": "Séchage, 60 °C"}, {"id": "Curing", "title": "Polymérisation, 120 °C"}, {"id": "Baking", "title": "Cuisson, 180 °C"}], "on": "OnProgram", "design": "soft"},
+    {"id": "Setpoint", "kind": "slider", "default": 60, "x": 24, "y": 190, "w": 230, "label": "Consigne", "min": 20, "max": 250, "step": 1, "unit": "°C", "digits": 0, "when": "input", "on": "OnSetpoint", "design": "soft"},
+    {"id": "Temperature", "kind": "gauge", "x": 24, "y": 260, "w": 230, "h": 196, "label": "Température", "min": 0, "max": 300, "unit": "°C", "digits": 0, "zones": [{"from": 230, "color": "amber"}, {"from": 260, "color": "red"}], "design": "soft"},
+    {"id": "Heater", "kind": "led", "x": 24, "y": 476, "w": 230, "label": "Résistance", "color": "red", "onText": "chauffe", "offText": "éteinte", "design": "soft"},
+    {"id": "Trend", "kind": "chart", "x": 280, "y": 50, "w": 636, "h": 300, "label": "Consigne et température", "yLabel": "°C", "yMin": 0, "yMax": 250, "history": 600, "curves": [{"id": "Setpoint", "title": "Consigne"}, {"id": "Temperature", "title": "Température"}], "design": "soft"},
+    {"id": "Log", "kind": "table", "type": "string[][]", "x": 280, "y": 370, "w": 500, "h": 166, "label": "Journal", "cols": [{"id": "0", "title": "Température", "w": 120}, {"id": "1", "title": "Événement"}], "rowNums": false, "follow": true, "design": "soft"},
+    {"id": "Clear", "kind": "button", "x": 800, "y": 390, "w": 116, "text": "Effacer", "on": "OnClear", "design": "soft"},
+    {"id": "About", "kind": "popup", "x": 0, "y": 620, "w": 380, "h": 130, "text": "À propos", "parent": "!main", "modal": true, "resizable": false, "design": "soft"},
+    {"id": "AboutText", "kind": "label", "in": "About", "x": 20, "y": 18, "w": 340, "text": "Un four simulé : une seconde à l'écran en vaut dix.", "bold": false},
+    {"id": "AboutClose", "kind": "goto", "in": "About", "x": 260, "y": 78, "w": 100, "h": 32, "text": "Fermer", "to": "!close", "design": "soft"}
+  ]
+}

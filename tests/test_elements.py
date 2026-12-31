@@ -68,8 +68,9 @@ def test_la_table_se_tient():
     des événements d'une structure, son nom court (« said »), et la forme où il se fait s'il ne se fait que là (« of ») ; ce
     n'est pas un réglage, et aucune clé ne porte le nom d'un réglage. Un décor peut ne pas prendre toutes les clés communes : il
     dit celles qu'il n'a pas (« without »). « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre ; à qui chacune s'adresse (« of »), et ses
-    entrées, chacune avec ce qu'elle vaut sans fil (la liste en entier : tests/test_methodes.py)."""
-    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "methods", "forms", "decors", "fits"}
+    entrées, chacune avec ce qu'elle vaut sans fil (la liste en entier : tests/test_methodes.py). « code » : ce qu'en prend un projet
+    textuel (test_ce_que_la_table_dit_au_code)."""
+    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "methods", "forms", "decors", "fits", "code"}
     gestes = dict(TABLE["events"])
     assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur", "onCell", "onPick", "onOpen", "onFold", "onClose"]
     assert gestes.pop("on") == {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
@@ -147,6 +148,32 @@ def test_la_table_se_tient():
                     assert nom not in noms or repli in noms, (nom, repli, classe, role)
     # Les décors n'en ont pas : la fenêtre de bureau les dessine tous, sauf le bloc de HTML, que rien ne remplace.
     assert all("fallback" not in ligne for ligne in decors.values())
+
+
+def test_ce_que_la_table_dit_au_code():
+    """« code » : ce qu'un projet textuel, qui n'a pas de variables, prend de la table (src/codeui.h). Chaque forme y dit les types
+    qu'elle porte, celui d'office en premier ; hors le groupe, qui ne montre qu'un cluster. Chaque geste, l'événement que reçoit
+    une fonction. Les noms qui s'écrivent dans du code, en anglais : ceux des éléments neufs, et ceux des réglages quand la
+    clé n'en est pas un. Et l'aide d'un réglage, quand l'autre parle de variables, de VI ou du diagramme : il n'y en a pas."""
+    code = TABLE["code"]
+    assert set(code) == {"values", "ids", "hints", "events", "names"}
+    mots = re.compile(r"diagramme|variable|\bVIs?\b")
+    parlent = {cle for cle, ligne in TABLE["keys"].items() if mots.search(ligne.get("hint", ""))}
+    assert set(code["hints"]) == parlent | set(TABLE["events"])
+    assert all(texte and not mots.search(texte) for texte in code["hints"].values())
+    assert set(code["values"]) == set(TABLE["forms"]) - {"group"}
+    connus = {"bool", "f64", "i32", "enum", "string", "string[]", "f64[]", "f64[][]", "string[][]", "c64[][]", "image"}
+    for forme, types in code["values"].items():
+        assert types and len(types) == len(set(types)) and set(types) - {""} <= connus, forme
+        assert ("" in types) == (forme == "clock"), "seule l'horloge vit d'office sans valeur : elle montre l'heure du poste"
+    api = lit(ROOT, "resources", "ui_api.h")
+    assert set(code["events"]) == set(TABLE["events"])
+    assert all(f"UI_EVENT_{nom} = " in api for nom in code["events"].values())
+    elements = [*TABLE["forms"], *TABLE["decors"]]
+    neufs = [code["ids"].get(x, x.capitalize()) for x in elements if x != "group"]
+    assert set(code["ids"]) <= set(elements) and len(neufs) == len(set(neufs)) and all(re.fullmatch(r"[A-Z][A-Za-z]+", x) for x in neufs), neufs
+    assert set(code["names"]) <= set(TABLE["keys"]) and len(set(code["names"].values())) == len(code["names"])
+    assert all(re.fullmatch(r"[A-Z][A-Z_]+", x) and x != cle.upper() for cle, x in code["names"].items())
 
 
 def de_l_editeur():

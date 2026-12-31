@@ -4,6 +4,9 @@
 // rien n'en est généré, sauf une petite source, fl_console.cpp, qui rend sa sortie immédiate quand c'est l'éditeur qui lance
 // le programme. Le reste de l'outil — compilation, objets repris, exécution, erreurs rendues à leur ligne — est le même.
 //
+// Il peut avoir une IHM, dessinée comme celle d'un projet à diagrammes : codeui.h dit ce qui en est écrit, et ui.h, l'en-tête par
+// lequel son code la conduit.
+//
 // « exclude » (project.json) nomme les sources que le programme laisse de côté : un fichier, ou un dossier entier.
 #pragma once
 

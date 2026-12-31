@@ -714,41 +714,6 @@ private:
     std::size_t i_ = 0;
 };
 
-// Les en-têtes de VI (vi_Nom.h) qu'un texte inclut, hors des commentaires.
-std::vector<std::string> includedVis(const std::string& text)
-{
-    std::vector<std::string> out;
-    std::size_t at = 0;
-    bool comment = false;
-    while (at < text.size()) {
-        std::size_t end = text.find('\n', at);
-        if (end == std::string::npos) end = text.size();
-        const std::string line = trim(text.substr(at, end - at));
-        at = end + 1;
-        const bool inside = comment;
-        for (std::size_t k = 0; k + 1 < line.size(); ++k) {
-            if (!comment && line[k] == '/' && line[k + 1] == '/') break;
-            if (!comment && line[k] == '/' && line[k + 1] == '*') {
-                comment = true;
-                ++k;
-            } else if (comment && line[k] == '*' && line[k + 1] == '/') {
-                comment = false;
-                ++k;
-            }
-        }
-        if (inside || line.empty() || line[0] != '#') continue;
-        std::string rest = trim(line.substr(1));
-        if (!startsWith(rest, "include")) continue;
-        rest = trim(rest.substr(7));
-        if (rest.empty() || (rest[0] != '"' && rest[0] != '<')) continue;
-        const std::size_t close = rest.find(rest[0] == '"' ? '"' : '>', 1);
-        if (close == std::string::npos) continue;
-        const std::string name = rest.substr(1, close - 1);
-        if (startsWith(name, "vi_") && endsWith(name, ".h")) out.push_back(name);
-    }
-    return out;
-}
-
 const char* kindName(CodeKind k)
 {
     return k == CodeKind::C ? "c" : k == CodeKind::Cpp ? "cpp" : k == CodeKind::Text ? "text" : "header";
@@ -821,6 +786,39 @@ CodeKind codeKind(const std::string& fileName, bool textual)
 std::vector<CodeFunction> readPrototypes(const std::string& text, const std::string& file)
 {
     return Reader(text, file).read();
+}
+
+std::vector<std::string> includedFiles(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::size_t at = 0;
+    bool comment = false;
+    while (at < text.size()) {
+        std::size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = trim(text.substr(at, end - at));
+        at = end + 1;
+        const bool inside = comment;
+        for (std::size_t k = 0; k + 1 < line.size(); ++k) {
+            if (!comment && line[k] == '/' && line[k + 1] == '/') break;
+            if (!comment && line[k] == '/' && line[k + 1] == '*') {
+                comment = true;
+                ++k;
+            } else if (comment && line[k] == '*' && line[k + 1] == '/') {
+                comment = false;
+                ++k;
+            }
+        }
+        if (inside || line.empty() || line[0] != '#') continue;
+        std::string rest = trim(line.substr(1));
+        if (!startsWith(rest, "include")) continue;
+        rest = trim(rest.substr(7));
+        if (rest.empty() || (rest[0] != '"' && rest[0] != '<')) continue;
+        const std::size_t close = rest.find(rest[0] == '"' ? '"' : '>', 1);
+        if (close == std::string::npos) continue;
+        out.push_back(rest.substr(1, close - 1));
+    }
+    return out;
 }
 
 // Une ligne est-elle sous un #if, un #ifdef, un #ifndef ?
@@ -909,6 +907,59 @@ int symbolLine(const std::string& text, const std::string& symbol, bool definiti
     return first;
 }
 
+std::map<std::string, FunctionSeen> functionsSeen(const std::string& text, const std::set<std::string>& names)
+{
+    std::map<std::string, FunctionSeen> seen;
+    if (std::none_of(names.begin(), names.end(), [&](const std::string& name) { return text.find(name) != std::string::npos; })) return seen;
+    std::vector<Token> tokens;
+    std::vector<Comment> comments;
+    scan(text, tokens, comments);
+    int depth = 0;
+    std::vector<bool> open;    // chaque accolade ouverte : compte-t-elle ? Comme dans entryLine
+    std::size_t start = 0;     // le premier mot de ce qui est en cours : « static void OnStart »
+    const auto is = [&](std::size_t k, const char* what) { return k < tokens.size() && tokens[k].text == what; };
+    for (std::size_t k = 0; k < tokens.size(); ++k) {
+        const Token& t = tokens[k];
+        if (t.text == "{") {
+            const bool real = !(k >= 2 && is(k - 1, "\"C\"") && is(k - 2, "extern"));
+            open.push_back(real);
+            depth += real ? 1 : 0;
+            start = k + 1;
+        } else if (t.text == "}") {
+            if (!open.empty()) {
+                depth -= open.back() ? 1 : 0;
+                open.pop_back();
+            }
+            start = k + 1;
+        } else if (t.text == ";") {
+            start = k + 1;
+        } else if (t.kind == Token::Ident && names.count(t.text)) {
+            const bool member = k > 0 && (is(k - 1, ".") || is(k - 1, "->") || is(k - 1, "::"));
+            if (!is(k + 1, "(")) {
+                if (!member && seen[t.text].named == 0) seen[t.text].named = t.line;
+                continue;
+            }
+            std::size_t close = k + 1;
+            for (int nest = 0; close < tokens.size(); ++close) {
+                if (is(close, "(")) ++nest;
+                else if (is(close, ")") && --nest == 0) break;
+            }
+            const std::size_t next = close + 1;
+            // Une déclaration finit par « ; » ; une définition a son corps, ou ce qui le précède (noexcept, try, les paramètres du
+            // vieux C). Dans un bloc, seul un corps en fait une : le reste est un appel.
+            const bool outside = depth == 0 && !is(k - 1, "::");
+            const bool body = depth == 0 ? next < tokens.size() && !is(next, ";") && !is(next, ",") && !is(next, ")")
+                                         : is(next, "{") || ((is(next, "noexcept") || is(next, "const") || is(next, "override")) && is(next + 1, "{"));
+            if (!body || is(k - 1, ".") || is(k - 1, "->")) continue;
+            const bool own = std::any_of(tokens.begin() + static_cast<std::ptrdiff_t>(start), tokens.begin() + static_cast<std::ptrdiff_t>(k),
+                                         [](const Token& before) { return before.text == "static"; });
+            int& line = outside && !own ? seen[t.text].defined : seen[t.text].hidden;
+            if (line == 0) line = t.line;
+        }
+    }
+    return seen;
+}
+
 std::vector<std::string> codeIncludeDirs(const std::vector<CodeFile>& files)
 {
     std::set<std::string> dirs;
@@ -970,7 +1021,8 @@ std::vector<CodeFile> loadCodeFiles(const fs::path& projectDir, std::vector<std:
             f.entry = entryLine(text, &f.entrySure);
         } else {
             if (startsWith(text, "\xEF\xBB\xBF")) text.erase(0, 3);
-            f.viHeaders = includedVis(text);
+            for (const std::string& header : includedFiles(text))
+                if (startsWith(header, "vi_") && endsWith(header, ".h")) f.viHeaders.push_back(header);
             if (f.kind == CodeKind::Header) {
                 f.functions = readPrototypes(text, f.name);
                 for (CodeFunction& fn : f.functions) {

@@ -868,6 +868,11 @@ def choix(page, cle):
     return inspector(page, cle).locator("option").all_inner_texts()
 
 
+def offre(page, cle, attendu):
+    """Attend qu'une liste de la fiche offre ceci : la fiche se redessine un instant après le diagramme."""
+    expect(inspector(page, cle).locator("option")).to_have_text(attendu)
+
+
 def champ(page, cle):
     """Le libellé d'un champ de la fiche, et ce que dit son aide (l'infobulle du libellé)."""
     nom = inspector(page, cle).locator("xpath=ancestor::*[contains(@class, 'insp-field')]").locator(".insp-label")
@@ -949,21 +954,24 @@ def test_la_fiche_du_noeud(app):  # noqa: F811
     inspector(page, "inputs-more").click()
     expect(pin(page, "P", "label")).to_have_count(1)
     assert broches(page) == ["▸=max:f64", "label:string▸"]
-    assert choix(page, "ihmprop-1") == CADRAN_OFFRE                                 # « Maximum » compris : il peut aussi se lire
-    assert choix(page, "ihmprop-0") == [c for c in CADRAN_OFFRE if c not in LUS_SEULEMENT]          # en écriture : tout, sauf ce qui ne s'écrit pas
+    offre(page, "ihmprop-1", CADRAN_OFFRE)                                          # « Maximum » compris : il peut aussi se lire
+    offre(page, "ihmprop-0", [c for c in CADRAN_OFFRE if c not in LUS_SEULEMENT])   # en écriture : tout, sauf ce qui ne s'écrit pas
     # Une troisième ligne lit « Libellé caché » : la deuxième ne l'offre plus, un réglage ne se lit pas deux fois.
     inspector(page, "inputs-more").click()
     expect(pin(page, "P", "hideLabel")).to_have_count(1)
-    assert choix(page, "ihmprop-1") == [c for c in CADRAN_OFFRE if c != "Libellé caché"] and choix(page, "ihmprop-mode-2") == ["Lecture", "Écriture"]
-    assert choix(page, "ihmprop-mode-1") == ["Lecture", "Écriture"] and choix(page, "ihmprop-mode-0") == ["Lecture", "Écriture"]
+    offre(page, "ihmprop-1", [c for c in CADRAN_OFFRE if c != "Libellé caché"])
+    for ligne in range(3):
+        offre(page, f"ihmprop-mode-{ligne}", ["Lecture", "Écriture"])
     inspector(page, "ihmprop-2").select_option("max")                               # « Maximum », déjà écrit par la première : l'écrire deux fois ne s'offre pas
     expect(pin(page, "P", "max")).to_have_count(1)
-    assert choix(page, "ihmprop-mode-2") == ["Lecture"] and choix(page, "ihmprop-mode-0") == ["Écriture"]
+    offre(page, "ihmprop-mode-2", ["Lecture"])
+    offre(page, "ihmprop-mode-0", ["Écriture"])
     inspector(page, "inputs-less").click()
     expect(page.locator('.pin[data-node="P"]')).to_have_count(2)
     inspector(page, "ihmprop-1").select_option("tab")
     expect(pin(page, "P", "tab")).to_have_count(1)
-    assert broches(page) == ["▸=max:f64", "tab:i32▸"] and choix(page, "ihmprop-mode-1") == ["Lecture"] and rangees(page) == ["Maximum", "Rang de tabulation"]
+    offre(page, "ihmprop-mode-1", ["Lecture"])
+    assert broches(page) == ["▸=max:f64", "tab:i32▸"] and rangees(page) == ["Maximum", "Rang de tabulation"]
     assert champ(page, "ihmprop-1") == ("Ligne 2", "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin. Absent, il se lit −1 ; l'écrire ainsi le retire. "
                                                    "Il se lit, sans s'écrire : il est fixé quand la fenêtre se dessine.")
     # Une autre variable : un champ a aussi un maximum, et tout élément un rang de tabulation.

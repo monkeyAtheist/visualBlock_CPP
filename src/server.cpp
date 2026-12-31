@@ -21,6 +21,7 @@
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
+#include "codeui.h"
 #include "compile.h"
 #include "debugrun.h"
 #include "dll.h"
@@ -821,8 +822,19 @@ private:
             }
         }
         std::sort(p.view.files.begin(), p.view.files.end(), [](const ViewFile& a, const ViewFile& b) { return a.path < b.path; });
-        const ProjectAnalysis analysis = analyzeProject(p);
-        const ViewLinks links = viewLinks(p, analysis);
+        ProjectAnalysis analysis;
+        ViewLinks links;
+        if (p.text) {   // ses éléments portent leur valeur : le projet que codeUi en dérive a leurs variables
+            CodeUi ui = codeUi(p);
+            for (const Diagnostic& d : ui.remarks)
+                if (d.severity == "error") fail(400, d.message);
+            p = std::move(ui.project);
+            analysis = std::move(ui.analysis);
+            links = std::move(ui.links);
+        } else {
+            analysis = analyzeProject(p);
+            links = viewLinks(p, analysis);
+        }
         std::vector<ViewAsset> assets;
         std::string err;
         if (!viewAssets(p, analysis, links, assets, err, &texts)) fail(400, err);
@@ -974,7 +986,7 @@ private:
             vi.setKey(m.first);   // un membre de classe (0.41) : sa classe, son nom de membre
             project.vis[m.first] = vi;
         }
-        if (view.isObject() && project.hasView()) project.view = loadView(ws_.projectDir(name), project.ihmView, &view);
+        if (view.isObject() && project.hasView()) project.view = loadView(ws_.projectDir(name), project.ihmView, &view, project.text);
     }
 
     // Chemin saisi ou choisi par l'utilisateur : absolu, sans guillemets autour ni séparateur final.
@@ -1234,9 +1246,11 @@ private:
                 for (const std::shared_ptr<const DllLibrary>& lib : p.libraries) libraries.push(libraryJson(*lib, false));
                 pj.set("libraries", libraries);
                 Json files = Json::array();   // ses fichiers C et C++ libres
+                const bool header = p.text && p.hasView() && hasUiHeader(p.dir);   // ui.h, que l'outil écrit d'après l'IHM (codeui.h)
                 for (const CodeFile& file : p.codeFiles) {
                     Json fj = codeFileJson(file);
                     if (p.isExcluded(file.name)) fj.set("excluded", true);
+                    if (header && file.name == kUiHeader) fj.set("generated", true);
                     files.push(fj);
                 }
                 pj.set("files", files);
@@ -1303,7 +1317,7 @@ private:
                 // variable qu'il nomme, le VI, et l'événement (« key ») s'il n'est pas le changement de cette variable. L'éditeur
                 // garde au VI principal une variable qui ne sert qu'à cela.
                 Json rung = Json::array();
-                if (p.hasView() && p.view.drawn()) {
+                if (p.hasView() && p.view.drawn() && !p.text) {
                     for (const ViewItem& item : p.view.items) {
                         forEachCallback(item.data, [&](const std::string& key, const std::string& called) {
                             Json one = Json::object();
@@ -1550,9 +1564,10 @@ private:
             out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
-            // kind : « cpp » ou « c » pour un projet purement textuel, qui peut produire autre chose qu'un programme (output).
+            // kind : « cpp » ou « c » pour un projet purement textuel, qui peut produire autre chose qu'un programme (output) ; ihm :
+            // un programme textuel qui naît avec son IHM.
             const std::string name = body["name"].asString();
-            if (!ws_.createProject(name, err, body["kind"].asString(), body["output"].asString("exe")) || !ws_.setActiveProject(name, err)) fail(400, err);
+            if (!ws_.createProject(name, err, body["kind"].asString(), body["output"].asString("exe"), body["ihm"].asBool(false)) || !ws_.setActiveProject(name, err)) fail(400, err);
         } else if (post && path == "/api/project/example") {
             const std::string example = body["example"].asString();
             const std::string name = body.has("name") ? body["name"].asString() : example;
@@ -1838,7 +1853,11 @@ private:
         } else if (post && path == "/api/check") {
             Project p;
             loadWithOverrides(body["project"].asString(), body["overrides"], p, body["view"]);
+            // Les sources ouvertes et modifiées sans être enregistrées : une fonction qu'on vient d'y écrire est là.
+            for (const Json::Member& m : body["texts"].members()) p.drafts[m.first] = m.second.asString();
             out = analyzeProject(p).toJson();
+            // L'IHM d'un projet textuel : les constantes de ses éléments, où sont les fonctions qu'elle appelle.
+            if (p.text && p.hasView()) out.set("ui", codeUiJson(codeUi(p)));
         } else if (post && path == "/api/codegen") {
             // Aperçu du code d'un VI, sans rien écrire sur disque.
             Project p;

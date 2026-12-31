@@ -625,6 +625,18 @@ inline const char* system_newline()
 #endif
 }
 
+// Un nombre écrit avec un point, tel que Filaire l'écrit partout. Du code C du projet peut avoir donné au programme la langue du
+// poste (setlocale) : strtod attend alors une virgule, et s'arrêterait au point.
+inline double plain_number(const std::string& text)
+{
+    char* end = nullptr;
+    const double x = std::strtod(text.c_str(), &end);
+    if (*end != '.') return x;
+    std::string other = text;
+    other[static_cast<std::size_t>(end - text.c_str())] = ',';
+    return std::strtod(other.c_str(), nullptr);
+}
+
 // Un flottant fini, avec un point et le moins de chiffres qui le relisent à l'identique : 0.1, et non
 // 0.10000000000000001 (15 chiffres significatifs, 16 ou 17 s'il le faut).
 inline std::string shortest_text(double x)
@@ -634,7 +646,9 @@ inline std::string shortest_text(double x)
         std::snprintf(buf, sizeof buf, "%.*g", digits, x);
         if (std::strtod(buf, nullptr) == x) break;
     }
-    return buf;
+    std::string text = buf;
+    std::replace(text.begin(), text.end(), ',', '.');   // de même (plain_number) : snprintf écrit la virgule du poste
+    return text;
 }
 
 // Vrai si le chemin désigne quelque chose, ou ne se laisse pas examiner : la lecture dira alors pourquoi.

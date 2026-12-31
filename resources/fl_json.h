@@ -197,7 +197,7 @@ private:
             while (digit()) ++i_;
         }
         v.kind = JsonKind::Number;
-        v.number = std::strtod(s_.substr(start, i_ - start).c_str(), nullptr);
+        v.number = plain_number(s_.substr(start, i_ - start));
     }
 
     void object(JsonValue& v, int depth)

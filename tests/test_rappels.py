@@ -189,9 +189,9 @@ def test_format_7_des_vues(tmp_path):
         assert json.loads(lit(d, *chemin))["format"] == 2
         ecrit = lit(d, *chemin)
         # 8 : un tableur, un arbre ; 9 : un geste (tests/test_gestes.py).
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 16}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 17}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert lit(d, *chemin) == ecrit
-    vue(d, {**dessin([VU]), "format": 16}, {})
+    vue(d, {**dessin([VU]), "format": 17}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

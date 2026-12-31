@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
-| `examples/` | 61 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 260 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 62 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 263 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
@@ -101,6 +101,10 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **Une interface de Windows (COM) se déclare hors de tout espace de noms anonyme** : dedans, g++ -O2 voit que rien ne la
   réalise et appelle dans le vide (`docs/architecture.md` § 12, « Les interfaces de Windows »). `tests/test_fenetre.py`
   compile chaque source du runtime et compte les appels perdus.
+- **Une fonction du runtime d'une IHM ne garde aucun objet `static` qui ait un destructeur** : la fenêtre d'un projet textuel se
+  montre encore quand `main` a fini et que le programme les détruit. Une table simple, ou `static auto& x = *new T`
+  (`docs/architecture.md` § 8, « Ce que le programme détruit en finissant »). `tests/test_ihm_textuelle.py` et
+  `tests/test_vue_bureau_textuel.py` le lisent dans l'exécutable.
 - **Les couleurs de l'éditeur** : `web/style.css` a deux palettes, `:root` (clair) et `:root[data-theme="dark"]` (sombre).
   Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa valeur dans les deux. Pas de
   `@media (prefers-color-scheme)` : la fenêtre d'un programme charge la même feuille et reste claire, sauf celle d'une

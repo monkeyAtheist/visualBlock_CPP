@@ -474,6 +474,16 @@ export function askText({ title, label, value = '', okLabel = 'Valider', validat
   });
 }
 
+// Met un texte dans le presse-papiers, et le dit.
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copié.');
+  } catch {
+    toast('Le presse-papiers n\'est pas accessible : sélectionnez le texte et copiez-le.', 'error');
+  }
+}
+
 export async function askConfirm({ title, message, okLabel = 'Confirmer', danger = false }) {
   const result = await openDialog(title, h('p', { class: 'dialog-text' }, message), okLabel, danger, () => true);
   return result === true;

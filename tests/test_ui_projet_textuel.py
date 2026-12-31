@@ -121,7 +121,7 @@ def test_un_projet_neuf(atelier, sorte, source, etiquette):
     page.locator('[data-key="np-name"]').fill("Neuf")
     page.locator(f'[data-key="np-kind-{sorte}"]').click()
     expect(page.locator('[data-key="np-output"]')).to_be_visible()
-    expect(page.locator('[data-key="np-ihm"]')).to_be_hidden()
+    expect(page.locator('[data-key="np-ihm"]')).to_have_value("none")      # une IHM, s'il la veut : tests/test_ui_ihm_textuelle.py
     valide(page)
     expect(page.locator(".tab.active .tab-name")).to_have_text(source)
     expect(projet(page, "Neuf")).to_contain_class("current")
@@ -131,8 +131,9 @@ def test_un_projet_neuf(atelier, sorte, source, etiquette):
     expect(page.locator('.dock-tabs button[data-tab="code"]')).to_be_hidden()
     projet(page, "Neuf").click(button="right")
     menu = page.locator(".menu:not(.sub)")
-    for absent in ("Variables globales", "Types", "Macros", "IHM du programme"):
+    for absent in ("Variables globales", "Types", "Macros"):
         expect(menu).not_to_contain_text(absent)
+    expect(menu).to_contain_text("IHM du programme")
     page.locator(".menu-item", has_text="Ajouter").click()
     expect(page.locator(".menu.sub > .menu-item")).to_have_text(["Nouveau fichier C/C++…", "Nouveau dossier…", "Fichiers C/C++ existants…", "Dossier existant…"])
     page.keyboard.press("Escape")

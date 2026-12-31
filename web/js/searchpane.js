@@ -6,7 +6,7 @@
 
 import { h, debounce } from './util.js';
 import { heldIn } from './held.js';
-import { S, on, shownProject, projectFiles, openFile, fileEdited, reportError, loadState, scheduleCheck } from './store.js';
+import { S, on, shownProject, projectFiles, isGenerated, openFile, fileEdited, reportError, loadState, scheduleCheck } from './store.js';
 import { api } from './api.js';
 import { readTexts, textsOf, digestOf, isPartial } from './codeindex.js';
 import { pattern, matches, matchLines, replaceAll } from './search.js';
@@ -17,6 +17,7 @@ const MOST = 2000;        // résultats montrés
 let project = null;       // celui où l'on cherche
 let results = [];         // [{ file, list, lines }]
 let total = 0;
+let looks = 0;            // les recherches faites
 let undo = null;          // ce que le dernier « Tout remplacer » a changé : [{ file, before, after }]
 let show = () => {};      // ouvre l'onglet
 let query = null;
@@ -37,7 +38,7 @@ export function initSearchPane(showTab) {
   undoButton = h('button', { type: 'button', class: 'mini', 'data-key': 'ps-undo', hidden: true, onclick: () => putBack().catch(reportError) }, 'Défaire');
   query.addEventListener('input', () => {
     lastSearch.text = query.value;
-    lookSoon();
+    lookSoon(looks);
   });
   by.addEventListener('input', () => {
     lastSearch.by = by.value;
@@ -86,10 +87,12 @@ async function fresh() {
   }
 }
 
-const lookSoon = debounce(() => look(), 150);
+// Ce qu'on vient de taper se cherche un instant après, sauf si c'est fait depuis : ce que « Tout remplacer » a dit reste à l'écran.
+const lookSoon = debounce((then) => looks === then && look(), 150);
 
 function look() {
   const { re, error } = pattern(lastSearch);
+  looks++;
   results = [];
   total = 0;
   for (const [file, text] of [...textsOf(project)].sort((a, b) => a[0].localeCompare(b[0], 'fr'))) {
@@ -103,7 +106,7 @@ function look() {
   status.textContent = error || (!lastSearch.text ? '' : !total ? `Aucun résultat dans « ${project} »` : `${places} dans ${results.length} fichier${results.length > 1 ? 's' : ''}`
     + (total > MOST ? `, dont ${MOST} montrés` : '')) + (!error && lastSearch.text && isPartial(project) ? ' (le projet est trop gros pour être lu en entier)' : '');
   status.classList.toggle('bad', !!error);
-  replaceButton.disabled = !total;
+  replaceButton.disabled = !changing().length;
   undoButton.hidden = !undo;
   draw();
 }
@@ -118,6 +121,8 @@ function draw() {
     }, h('span', { class: 'ps-line' }, String(m.line)), h('span', { class: 'ps-text' }, m.before, h('mark', {}, m.found), m.after))))));
 }
 
+// Les fichiers où l'on remplace : pas celui que l'outil écrit d'après l'IHM.
+const changing = () => results.filter((r) => !isGenerated(project, r.file));
 const openTab = (file) => S.tabs.find((t) => t.kind === 'file' && t.project === project && t.file === file && t.loaded);
 
 // Met un texte dans un fichier : son onglet ouvert, où cela se défait et reste à enregistrer ; sinon le disque.
@@ -132,18 +137,20 @@ async function replaceEverywhere() {
   await readTexts(project);
   look();
   const { re } = pattern(lastSearch);
-  if (!re || !total) return;
-  const closed = results.filter((r) => !openTab(r.file)).length;
+  const there = changing();
+  if (!re || !there.length) return;
+  const count = there.reduce((n, r) => n + r.list.length, 0);
+  const closed = there.filter((r) => !openTab(r.file)).length;
   const yes = await askConfirm({
-    title: `Remplacer ${total === 1 ? 'une place' : total + ' places'} dans ${results.length === 1 ? 'un fichier' : results.length + ' fichiers'} ?`,
-    message: `« ${lastSearch.text} » deviendra « ${lastSearch.by} ». ` + (closed === results.length ? 'Les fichiers sont écrits aussitôt.' : closed ? 'Les fichiers fermés sont écrits aussitôt ; les onglets ouverts restent à enregistrer.'
+    title: `Remplacer ${count === 1 ? 'une place' : count + ' places'} dans ${there.length === 1 ? 'un fichier' : there.length + ' fichiers'} ?`,
+    message: `« ${lastSearch.text} » deviendra « ${lastSearch.by} ». ` + (closed === there.length ? 'Les fichiers sont écrits aussitôt.' : closed ? 'Les fichiers fermés sont écrits aussitôt ; les onglets ouverts restent à enregistrer.'
       : 'Les onglets restent à enregistrer.') + ' « Défaire » rend à chacun son texte.',
     okLabel: 'Tout remplacer',
   });
   if (!yes) return;
   const texts = textsOf(project);
   const done = [];
-  for (const { file } of results) {
+  for (const { file } of there) {
     const before = texts.get(file);
     const change = replaceAll(before, matches(before, re, Infinity), re, lastSearch.by, lastSearch.regex);
     if (!change) continue;

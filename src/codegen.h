@@ -78,6 +78,11 @@ struct GeneratedProject {
     // SDL3 (« desktop_transport.cpp »), que la compilation prend dans le dossier « tiers » de Filaire (tiers.h). Aucun :
     // le programme n'a pas de fenêtre de bureau.
     std::vector<std::string> desktop;
+    // Un projet textuel qui a une IHM (codeui.h) : ceux de ses sources qui sont de l'outil, et se compilent avec ses options à lui
+    // plutôt qu'avec celles du projet ; et parmi eux, ceux où rien ne dépend du projet.
+    std::vector<std::string> own;
+    std::vector<std::string> common;
+    std::string uiHeader;                   // … et le texte de code/ui.h, que la compilation écrit avant tout ; vide : aucun
     // Les DLL à copier à côté de l'exécutable (0.49) : leur fichier, et le nom qu'elles y prennent.
     std::vector<std::pair<fs::path, std::string>> copies;
 };

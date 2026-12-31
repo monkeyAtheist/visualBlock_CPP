@@ -75,9 +75,14 @@ struct BuildRequest {
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
     DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3
     // Des sources du runtime où rien ne dépend du projet (« gen/debug_transport.cpp ») : optimisées même en Débogage, elles se
-    // compilent une fois pour tous les projets du poste, dans ce dossier. Vide : avec les autres sources du projet.
+    // compilent une fois pour tous les projets du poste, dans ce dossier. Vide : avec les autres sources du projet. commonSaid : ce
+    // qu'elles sont, pour le message qui l'annonce.
     std::vector<std::string> common;
     std::string commonCache;
+    std::string commonSaid;
+    // Celles que l'outil écrit dans un projet textuel (son IHM, codeui.h : « gen/fl_ui.cpp ») : elles se compilent avec ses options
+    // à lui. La norme, les avertissements, les macros et les dossiers d'en-têtes du projet sont pour les sources du projet.
+    std::vector<std::string> own;
     // --- Les options du projet (options.h) : prepareBuild les pose, leurs chemins vus de buildDir ---
     std::string cstandard = "c11";          // la norme de ses fichiers C
     CompileOptions options;                 // ses choix et ses listes pour ce mode

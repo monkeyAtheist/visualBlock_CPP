@@ -17,6 +17,7 @@
 //   onKey(e)           une touche, avant la feuille ; vrai : traitée
 //   onDrop(text, at)   ce qu'on lâche à la place at du texte d'avant : les changements à faire à la place ; null, rien de spécial
 //   onMark(line)       un clic dans la marge, à gauche des numéros ; sans lui, tout clic dans la marge choisit la ligne
+//   onLocked()         on a voulu changer le texte d'une feuille verrouillée (lock) : à lui de dire pourquoi elle l'est
 
 import { h, clamp } from './util.js';
 import { attachEditor, pieces, balanced, live } from './editor.js';
@@ -206,7 +207,9 @@ export function codeView(opts) {
       changed(/^(insertText|deleteContent(Backward|Forward))$/.test(e?.inputType || '') && (e.data || '').length < 3);
     },
     // Écrit un changement { from, to, text, a, b } : une étape de l'annulation, puis la sélection [a, b[. typing : une touche.
-    edit(change, { typing = false, undoing = false, joined = false, keep = false } = {}) {
+    // Une feuille verrouillée (lock) ne change que de ce qu'on relit du disque (reread).
+    edit(change, { typing = false, undoing = false, joined = false, keep = false, reread = false } = {}) {
+      if (input.readOnly && !reread) return refused();
       const { from, to, text, a = from + text.length, b = a } = change;
       const old = known.slice(from, to);
       before = [input.selectionStart, input.selectionEnd];
@@ -230,7 +233,8 @@ export function codeView(opts) {
     },
     // Plusieurs changements, l'un après l'autre, qui se défont d'un coup ; chacun est dit dans le texte que laisse le précédent.
     edits(list) {
-      list.forEach((change, k) => view.edit(change, { joined: k > 0, keep: k + 1 < list.length }));
+      if (input.readOnly) refused();
+      else list.forEach((change, k) => view.edit(change, { joined: k > 0, keep: k + 1 < list.length }));
     },
 
     // --- Ce que la page demande
@@ -281,12 +285,18 @@ export function codeView(opts) {
       const d = difference(known, text);
       if (!d) return;
       const at = Math.min(input.selectionStart, text.length);
-      view.edit({ from: d.at, to: d.at + d.removed, text: text.slice(d.at, d.at + d.added), a: at, b: at }, { keep: true });
+      view.edit({ from: d.at, to: d.at + d.removed, text: text.slice(d.at, d.at + d.added), a: at, b: at }, { keep: true, reread: true });
+    },
+    // Un texte qui se lit et se copie, sans se modifier : ce que l'outil écrit lui-même.
+    get locked() { return input.readOnly; },
+    lock(on) {
+      input.readOnly = on;
+      root.classList.toggle('locked', on);
     },
     undo: () => replay(() => history.undo()),
     redo: () => replay(() => history.redo()),
-    get canUndo() { return history.canUndo; },
-    get canRedo() { return history.canRedo; },
+    get canUndo() { return !input.readOnly && history.canUndo; },
+    get canRedo() { return !input.readOnly && history.canRedo; },
     seal: () => history.seal(),
     // Les lignes marquées d'une sorte : [{ line, cls, title }] ; elles suivent le texte.
     setMarks(kind, list) {
@@ -312,8 +322,13 @@ export function codeView(opts) {
     destroy: () => editor.destroy(),
   };
 
+  function refused() {
+    opts.onLocked?.();
+    return false;
+  }
+
   function replay(next) {
-    let change = next();
+    let change = input.readOnly ? null : next();
     if (!change) return false;
     for (; change?.more; change = next()) view.edit(change, { undoing: true, keep: true });
     view.edit(change, { undoing: true });
@@ -327,6 +342,11 @@ export function codeView(opts) {
 
   function onKey(e) {
     if (opts.onKey?.(e)) return true;
+    // Verrouillée, elle laisse au navigateur ce qu'il fait d'un texte : aller, choisir, copier, passer au champ suivant.
+    if (input.readOnly && e.key !== 'Home') {
+      if (/^(.|Enter|Backspace|Delete)$/u.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) refused();
+      return true;
+    }
     const { selectionStart: a, selectionEnd: b } = input;
     const alt = e.altKey && !e.ctrlKey && !e.metaKey;
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;

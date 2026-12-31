@@ -22,7 +22,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
 | 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée ; plusieurs fenêtres dans une IHM) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
-| 8 | Code textuel | presque (0.10, 0.31, fichiers libres, puis projets sans diagramme, éditeur de code et bibliothèques) | lot 8 |
+| 8 | Code textuel | presque (0.10, 0.31, fichiers libres, puis projets sans diagramme, éditeur de code et bibliothèques, IHM et son `ui.h`) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
 | 10 | Application sans navigateur | faite pour l'éditeur (0.13) ; pour un programme à vue dessinée, par sa fenêtre de bureau (28 décembre : lot 6) | la vue web du système, pour la face-avant et une page écrite à la main : voir lot 2 |
 | 11 | Image et son | faite (0.50 à 0.52) | — |
@@ -562,7 +562,13 @@ la vue graphique doit pouvoir servir d'aide au codage textuel.
 - **Fait** (30 décembre, après la 0.62.0), à sa demande de 17 h 04 et sur sa carte de 17 h 26 (`docs/code-textuel.md`) : un
   projet sans diagramme, dont le point d'entrée est un `main` écrit à la main ; les sous-dossiers de `code/` ; un éditeur de
   code complet pour ces fichiers ; de son extension VS Code « CPM », l'explorateur de bibliothèques et les aides à l'écriture.
+- **Fait** (31 décembre, après la 0.62.0), à sa demande de 15 h 44 (`docs/code-textuel.md`) : une IHM dans un projet textuel, dessinée
+  dans le designer, et `ui.h`, l'en-tête que l'outil en écrit — constantes, prototypes, fonctions —, à la manière de LabWindows/CVI.
+- **À la suite, annoncé** : les noms anglais dans les scripts d'une IHM (`filaire.get` à côté de `filaire.lire`), les noms français y
+  restant valables. C'est la seconde moitié de sa demande de 15 h 58, « uniformiser le tous en anglais ».
 - Reste, si l'usage le demande :
+  - pour une IHM en code, ce que CVI permet encore : refuser la fermeture, griser un article de menu, changer les choix d'une liste
+    pendant que le programme tourne, dessiner trait par trait ;
   - la suite des blocs d'un en-tête : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les
     surcharges ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets ;
   - le pas à pas et les points d'arrêt dans un fichier : la marge sait porter une marque par ligne et dire celle qu'on clique

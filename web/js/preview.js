@@ -35,12 +35,15 @@ const SILENT_MS = 4000;  // le pont de la page donne signe de vie chaque seconde
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms';
 
 let ui = null;           // ce qui est construit une fois
-let ctx = null;          // ce que l'onglet sait de la vue : { variables(page), fields(page), ranges(page) }
+let ctx = null;          // ce que l'onglet sait de la vue : { variables(page), fields(page), ranges(page), coded(page) }
 let wanted = null;       // la page dont on veut l'aperçu ; rien : le sous-onglet n'est pas montré
 let live = null;         // l'aperçu en cours : { page, key, origin, frame, program, timer, rows, made, size, … }
 let asked = 0;           // le rang de la dernière demande : la réponse d'une plus ancienne est laissée
 let pending = null;      // la relance qui attend que la vue ait fini de changer
 let animating = true;    // « Les indicateurs varient » : réglé une fois pour toutes les vues
+
+// Ce que le programme simulé tient la place de : un diagramme ; dans un projet textuel, le code.
+const simulated = (page) => (ctx.coded(page) ? 'programme' : 'diagramme');
 
 // Remplace ce qu'un nœud contient (put, lui, ajoute).
 const fill = (node, ...children) => {
@@ -130,8 +133,8 @@ function renderSide(now) {
   const rows = [...now.rows.values()];
   const section = (title, list, empty) => [h('div', { class: 'pal-sub' }, title), h('div', { class: 'vp-rows' }, list.length ? list.map((r) => r.root) : h('p', { class: 'vd-note' }, empty))];
   fill(ui.rows,
-    section('Indicateurs : le programme les écrit', rows.filter((r) => !r.v.control), 'La vue ne lie aucun indicateur.'),
-    section('Commandes : la page les règle', rows.filter((r) => r.v.control), 'La vue ne lie aucune commande.'),
+    section('Indicateurs : le programme les écrit', rows.filter((r) => !r.v.control), `La vue ${ctx.coded(now.page) ? 'n\'a' : 'ne lie'} aucun indicateur.`),
+    section('Commandes : la page les règle', rows.filter((r) => r.v.control), `La vue ${ctx.coded(now.page) ? 'n\'a' : 'ne lie'} aucune commande.`),
     now.windows.size ? section('Fenêtres : ouvertes ou fermées', [...now.windows.values()], '') : null);
   ui.finish.disabled = false;
   ui.varying.checked = animating;
@@ -224,6 +227,8 @@ async function start(page) {
   ui.errors.hidden = true;
   ui.window.hidden = true;
   ui.tag.hidden = true;
+  ui.finish.textContent = `Finir le ${simulated(page)}`;
+  ui.finish.title = `Le programme simulé finit, comme un ${simulated(page)} arrivé au bout : la page le montre, ses commandes ne sont plus lues`;
   const texts = {};
   for (const e of page.texts.values()) if (e.loaded && e.text !== e.saved) texts[e.name] = e.text;
   let res;
@@ -297,7 +302,7 @@ async function start(page) {
     } else if (e.cause === 'hello') {
       log('info', 'La page s\'est présentée au programme.');
     } else if (e.cause === 'done') {
-      log('info', 'Le diagramme simulé a fini : la page le sait, ses commandes ne sont plus lues.'
+      log('info', `Le ${simulated(page)} simulé a fini : la page le sait, ses commandes ne sont plus lues.`
         + (res.vue.end === 'close' ? ' La fenêtre du programme se fermerait ici.' : ''));
       ui.finish.disabled = true;
     }
@@ -415,12 +420,12 @@ function stale(page) {
 // Pour l'onglet (designer.js)
 // ------------------------------------------------------------------------------------------------------------------
 
-// Ce qui est construit une fois. context : ce que l'onglet sait d'une vue — variables(page), fields(page), ranges(page).
+// Ce qui est construit une fois. context : ce que l'onglet sait d'une vue — variables(page), fields(page), ranges(page) ; coded(page) :
+// elle est celle d'un projet textuel.
 export function buildPreview(context) {
   ctx = context;
   const button = (key, label, title, action) => h('button', { type: 'button', class: 'btn', dataset: { key }, title, onclick: action }, label);
-  const finish = button('vp-finish', 'Finir le diagramme', 'Le programme simulé finit, comme un diagramme arrivé au bout : la page le montre, ses commandes ne sont plus lues',
-    () => live?.program.finish(0));
+  const finish = button('vp-finish', '', '', () => live?.program.finish(0));   // ce qu'il finit se dit quand on sait quelle vue c'est (start)
   const varying = h('input', {
     type: 'checkbox', dataset: { key: 'vp-vary-all' },
     onchange: (e) => {

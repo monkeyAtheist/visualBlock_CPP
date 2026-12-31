@@ -8,7 +8,7 @@ import { h, put, clamp } from './util.js';
 import { on, activePage, projectInfo } from './store.js';
 import { field, select } from './fields.js';
 import { icon } from './icons.js';
-import { toast } from './dialogs.js';
+import { copyText, toast } from './dialogs.js';
 import { textAt } from './cpp.js';
 import { reachedHeaders, speaksC } from './codeindex.js';
 import { includeLine, missingHeaders, withIncludes } from './libcall.js';
@@ -89,21 +89,12 @@ function write(page, id, text, headers = []) {
   if (missing.length) toast(`Ajouté aussi : ${missing.map(includeLine).join(', ')}`);
 }
 
-async function copy(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('Copié.');
-  } catch {
-    toast('Le presse-papiers n\'est pas accessible : sélectionnez le texte et copiez-le.', 'error');
-  }
-}
-
 // Dit, à mesure que le curseur bouge, ce qu'un clic remplacera.
 let aim = null;
 on('file-caret', ({ page }) => page === activePage() && aim?.());
 
 const button = (key, label, onclick, primary = false) => h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), 'data-key': key, onclick }, label);
-const copyButton = (key, label, text) => h('button', { type: 'button', class: 'tb ic', 'data-key': key, title: 'Copier', 'aria-label': `Copier : ${label}`, onclick: () => copy(text()) }, icon('copy', 13));
+const copyButton = (key, label, text) => h('button', { type: 'button', class: 'tb ic', 'data-key': key, title: 'Copier', 'aria-label': `Copier : ${label}`, onclick: () => copyText(text()) }, icon('copy', 13));
 
 const line = (key, value, { rows = 0, placeholder = '' } = {}) => {
   const el = h(rows ? 'textarea' : 'input', { class: 'field bib-code', 'data-key': key, spellcheck: 'false', autocomplete: 'off', rows: rows || null, placeholder: placeholder || null });
@@ -228,7 +219,7 @@ function colorSheet(root, page) {
     preview, adds, target,
     h('div', { class: 'insp-actions' }, insert, button('aid-copy', 'Copier', () => {
       keep();
-      copy(result());
+      copyText(result());
     })));
   redraw(true);
   aim();
@@ -410,7 +401,7 @@ function charsSheet(root, page) {
       redraw();
     })),
     separator,
-    h('div', { class: 'insp-actions' }, insert, button('aid-copy', 'Copier', () => copy(written() || ''))),
+    h('div', { class: 'insp-actions' }, insert, button('aid-copy', 'Copier', () => copyText(written() || ''))),
     h('h3', { class: 'insp-sub' }, 'Table'),
     h('div', { class: 'sym-find' }, find), table, facts,
     field('Au-delà de 127', h('span', { class: 'insp-check' }, more), 'Les caractères de 128 à 255 en Windows-1252 ; en UTF-8, ils s\'écrivent sur plusieurs octets.'));

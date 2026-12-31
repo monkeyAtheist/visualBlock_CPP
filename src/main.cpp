@@ -14,6 +14,7 @@
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
+#include "codeui.h"
 #include "compile.h"
 #include "launch.h"
 #include "model.h"
@@ -243,7 +244,9 @@ int commandProject(const std::string& command, const Options& opt)
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return 1;
     }
-    if (command == "gen" && project.text) {
+    if (command == "gen" && project.text && project.hasView() && !project.isLibrary()) {
+        std::printf("L'en-tête de son IHM : %s\n", nativePath(project.dir / kCodeDir / kUiHeader).c_str());
+    } else if (command == "gen" && project.text) {
         std::printf("Un projet textuel n'a pas de code à générer : ses sources sont dans %s.\n", nativePath(project.dir / kCodeDir).c_str());
         return 0;
     }

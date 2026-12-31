@@ -7,7 +7,8 @@ répartir, donner la même taille, ce qu'une face-avant fait aussi — (web/js/v
 onglets d'une face-avant (web/js/doc.js) ; et ce que la page d'un programme calcule aussi : l'échelle d'un élément gradué
 et l'apparence réglée d'un élément (web/js/scale.js), les chiffres à sept segments et l'heure d'une horloge
 (web/js/shapes.js), les lignes et les colonnes d'un tableur (web/js/table.js), les branches d'un arbre (web/js/tree.js), ce
-qu'un explorateur montre d'un dossier et les sortes de fichiers d'un champ (web/js/files.js).
+qu'un explorateur montre d'un dossier et les sortes de fichiers d'un champ (web/js/files.js) ; l'IHM d'un projet textuel, ce
+que porte un élément et une constante de ui.h qui change de nom (web/js/codeui.js).
 
     python3 -m pytest tests/test_editeur.py
 """

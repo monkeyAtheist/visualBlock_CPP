@@ -555,6 +555,7 @@ def test_dans_une_vue(atelier):  # noqa: F811
     regle(page, "vi-tab", 2)
     # Une variable de texte que le diagramme écrit prend cette forme.
     page.locator('.vd-pal[data-var="page"]').click()
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — chaîne")             # sa fiche : celle d'avant a une liste aussi
     assert "Cadre web" in fiche(page, "vi-kind").inner_text()
     fiche(page, "vi-kind").select_option("web")
     enregistre(page)

@@ -2505,19 +2505,17 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err, const std:
     if (const Json& ihm = manifest["ihm"]; ihm.isObject()) {
         out.ihmKind = ihm["kind"].asString();
         out.ihmView = ihm["view"].asString(kViewName);
-        if (out.hasView()) out.view = loadView(dir, out.ihmView);
+        if (out.hasView()) out.view = loadView(dir, out.ihmView, nullptr, out.text);
     }
     // Le manifeste prend le plus petit format qui le décrit (Workspace::writeManifest) : le 2 pour une vue web, le 3 pour des
     // options. Une version qui ne les connaît pas le dit, plutôt que de construire le programme sans elles.
     if (manifest["format"].asInt(1) > kProjectFormat)
         out.warnings.push_back("project.json : format plus récent que cette version de l'outil. Ce qu'elle n'y connaît pas est ignoré.");
 
-    // Un projet purement textuel : ses fichiers, et rien d'autre.
+    // Un projet purement textuel : ses fichiers, son IHM s'il en a une (codeui.h), et rien d'autre.
     if (out.text) {
         out.mainVi.clear();
         out.exports.clear();
-        out.ihmKind.clear();
-        out.view = View();
         for (const Json& e : manifest["exclude"].items())
             if (e.isString() && !e.asString().empty()) out.excluded.push_back(e.asString());
         out.codeFiles = loadCodeFiles(dir, out.warnings, &out.codeFolders, true);

@@ -435,6 +435,8 @@ const hasCpp = (c) => !c.text || (c.info.files || []).some((f) => f.kind === 'cp
 
 export const OUTPUTS = [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']];
 export const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web', 'IHM du projet']];
+// Celles d'un projet textuel, qui n'a pas de VI (text), ou d'un projet à diagrammes.
+export const ihmsOf = (text) => IHMS.filter(([v]) => !text || v !== 'panel');
 const STANDARDS = [['c++11', 'C++11'], ['c++14', 'C++14'], ['c++17', 'C++17'], ['c++20', 'C++20'], ['c++23', 'C++23']];
 // Le code que Filaire génère demande le C++17 ; un projet textuel n'a que le vôtre.
 export const standardsFor = (project) => STANDARDS.filter(([v]) => isTextProject(project) || v >= 'c++17');
@@ -466,7 +468,7 @@ const RUBRICS = [
       },
       {
         id: 'fenetre', title: 'Fenêtre', when: isExe, fields: [
-          { key: 'ihm', label: 'IHM du programme', words: 'face avant vue web interface fenêtre', when: (c) => !c.text, draw: ihm },
+          { key: 'ihm', label: 'IHM du programme', words: 'face avant vue web interface fenêtre', draw: ihm },
           { key: 'build.window', label: 'Console', words: 'fenêtre noire terminal windows', why: 'La fenêtre de texte qui s\'ouvre avec le programme sous Windows. D\'office : affichée, sauf s\'il a une IHM.',
             draw: (c) => select('po-build.window', c.get('build.window') === undefined ? '' : String(c.get('build.window')), WINDOWS, (v) => write(c, 'build.window', { 'build.window': v === '' ? null : v === 'true' })),
             say: (v) => labelOf(WINDOWS, String(v)) },
@@ -661,7 +663,7 @@ const produced = (c) => (c.report?.output ? h('p', { class: 'po-said' }, inProje
   c.report.output.exists ? h('button', { type: 'button', class: 'link', onclick: () => keep(reveal('bin', c.project)) }, 'Ouvrir le dossier') : null) : null);
 
 function ihm(c) {
-  const el = select('po-ihm', projectIhm(c.project), IHMS, (v) => track(c, 'ihm', setProjectIhm(c.project, v)));
+  const el = select('po-ihm', projectIhm(c.project), ihmsOf(c.text), (v) => track(c, 'ihm', setProjectIhm(c.project, v)));
   el.setAttribute('aria-label', 'IHM du programme');
   return h('div', { class: 'po-line' }, el, projectIhm(c.project) === 'web' ? h('button', { type: 'button', class: 'mini', onclick: () => openView(c.project) }, 'Dessiner l\'IHM') : null);
 }
@@ -718,7 +720,7 @@ function overview(c) {
   const bits = c.get('build.bits');
   const compiler = report?.compiler || chain();
   const out = report?.output;
-  const faced = !c.text && isExe(c);   // un programme à diagramme : il peut avoir une IHM
+  const faced = isExe(c);   // un programme peut avoir une IHM
   const card = (at, glyph, title, name, badge, ...lines) => h('button', { type: 'button', class: 'po-card', 'data-key': 'po-card-' + title, onclick: () => openOptions(c.project, ...[at].flat()) },
     h('span', { class: 'po-card-head' }, icon(glyph, 14), title, badge ? h('span', { class: 'po-badge ' + (badge[1] || '') }, badge[0]) : null),
     h('span', { class: 'po-card-name' }, name), lines.filter(Boolean).map((l) => h('span', { class: 'po-card-line' }, l)));

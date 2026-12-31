@@ -346,7 +346,7 @@ std::size_t follow(const std::string& json, const std::vector<std::string>& keys
 // donnée d'avance, là où le navigateur range la réponse à sa question.
 void allowScreens(const std::string& profile)
 {
-    static const std::vector<std::string> keys = {"profile", "content_settings", "exceptions", "window_placement", "http://127.0.0.1:*,*"};
+    const std::vector<std::string> keys = {"profile", "content_settings", "exceptions", "window_placement", "http://127.0.0.1:*,*"};
     const std::string dir = profile + kSlash + "Default", file = dir + kSlash + "Preferences";
     std::string json;
     bool absent = false;

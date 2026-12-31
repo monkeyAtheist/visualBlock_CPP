@@ -22,7 +22,9 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 15 : un cadre web (« web ») ; 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers
+// 16 : une vue d'un projet textuel (codeui.h) : un élément y dit lui-même le type de sa valeur, sa valeur de départ, ses choix ou
+// ses courbes (« type », « default », « choices », « curves »), un article de menu et la fenêtre y nomment une fonction (« on »,
+// « onClose »…) ; 15 : un cadre web (« web ») ; 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers
 // (« files ») ; 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la
 // sienne ; 11 : un afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément a un VI de rappel pour
 // ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste
@@ -31,11 +33,12 @@ const char* const kViewName = "principale";
 // d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 :
 // une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
 // a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 15;
+const int kViewFormat = 16;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
 const int kViewPopups = 12;     // celui où arrivent les fenêtres de plus
+const int kViewCode = 16;       // celui où un élément porte lui-même sa valeur : la vue d'un projet textuel
 
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
@@ -109,6 +112,8 @@ const char* const kOwnScript = "perso.js";
 // L'icône de la fenêtre, si elle est dans le dossier de la vue : celle de la page d'un navigateur, celle d'une fenêtre de
 // bureau.
 const char* const kIcon = "favicon.ico";
+// Ce qu'un élément de la vue d'un projet textuel dit de sa valeur (format 16).
+const char* const kCodeKeys[] = {"type", "default", "choices", "curves"};
 // Les réglages d'une fenêtre de bureau qui se disent par « false » : elle se ferme par sa croix, se redimensionne et se
 // déplace tant qu'on ne dit pas le contraire.
 const char* const kDesktopOffs[] = {"closable", "resizable", "movable"};
@@ -356,6 +361,9 @@ Json readWindow(const Json& wj)
     for (const char* off : kDesktopOffs)
         if (wj[off].isBool() && !wj[off].asBool()) window.set(off, Json(false));
     if (wj["top"].asBool()) window.set("top", Json(true));
+    // Les fonctions qu'elle appelle, dans un projet textuel (format 16) : codeui.h dit si leur nom convient.
+    for (const std::string& key : windowCallbacks())
+        if (const std::string name = trim(wj[key].asString()); !name.empty()) window.set(key, Json(name));
     return window;
 }
 
@@ -537,6 +545,16 @@ std::string elementTableText()
     std::string text;
     loadResource(kElementTable, text);
     return text;
+}
+
+const Json& ihmTable()
+{
+    return elementTable().json;
+}
+
+const Json& ihmKindLine(const std::string& kind)
+{
+    return kindLine(kind);
 }
 
 bool isViewFilePath(const std::string& path)
@@ -810,7 +828,7 @@ void readMenus(View& view, const std::string& model)
                 return false;
             }
             if (names.count(id)) {
-                view.remarks.push_back(bar + " : le nom « " + id + " » sert deux fois, et la variable de la barre ne les distinguerait pas. Le second est ignoré.");
+                view.remarks.push_back(bar + " : le nom « " + id + " » sert deux fois" + (view.code ? "" : ", et la variable de la barre ne les distinguerait pas") + ". Le second est ignoré.");
                 return false;
             }
             if (!room()) return false;
@@ -820,6 +838,8 @@ void readMenus(View& view, const std::string& model)
             if (const std::string title = titleOf(ej["title"]); !title.empty()) out.set("title", Json(title));
             if (ej["dimmed"].asBool()) out.set("dimmed", Json(true));
             if (const std::string to = ej["to"].asString(); !to.empty()) out.set("to", Json(to));
+            // La fonction que son choix appelle, dans un projet textuel (format 16).
+            if (const std::string on = trim(ej[kPanelOn].asString()); !on.empty()) out.set(kPanelOn, Json(on));
             return true;
         };
         Json menus = Json::array();
@@ -841,7 +861,10 @@ void readMenus(View& view, const std::string& model)
                     view.remarks.push_back(bar + " : l'article « " + article["id"].asString() + " » a ses propres articles (« items »), et un menu n'a pas de sous-menu. Ils sont ignorés.");
                 articles.push(article);
             }
-            if (articles.size() > 0) menu.set("items", articles);
+            if (articles.size() > 0) {
+                menu.set("items", articles);
+                menu.remove(kPanelOn);   // un menu qui en déroule d'autres ne se choisit pas
+            }
             menus.push(menu);
         }
         if (menus.size() == 0) view.remarks.push_back(bar + " n'a aucun menu (« menus ») : elle ne montre rien.");
@@ -875,7 +898,7 @@ void readTrees(View& view, const std::string& model)
                     continue;
                 }
                 if (names.count(id)) {
-                    view.remarks.push_back(tree + " : le nom « " + id + " » sert deux fois, et la variable de l'arbre ne les distinguerait pas. La seconde branche est ignorée, avec celles qu'elle contient.");
+                    view.remarks.push_back(tree + " : le nom « " + id + " » sert deux fois" + (view.code ? "" : ", et la variable de l'arbre ne les distinguerait pas") + ". La seconde branche est ignorée, avec celles qu'elle contient.");
                     continue;
                 }
                 if (names.size() >= kMaxTreeLines) {
@@ -904,7 +927,7 @@ void readTrees(View& view, const std::string& model)
         const Json nodes = read(item.data["nodes"], 1);
         if (nodes.size() > 0) item.data.set("nodes", nodes);
         else item.data.remove("nodes");
-        if (nodes.size() == 0 && item.data["more"].size() == 0)
+        if (nodes.size() == 0 && item.data["more"].size() == 0 && !view.code)
             view.remarks.push_back(tree + " n'a aucune branche (« nodes »), et aucune variable ne les donne (« more ») : il ne montre rien.");
     }
 }
@@ -982,13 +1005,16 @@ void readItems(View& view, const Json& list, const std::string& model)
         // Ses VI de rappel (formats 7 et 9) : le nom d'un VI, pour la valeur d'un élément lié — des onglets et une barre de
         // menus compris, que l'on règle en y choisissant —, pour un geste sur n'importe quel élément. Pour la valeur d'un
         // autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée, et on le dit ; le VI existe-t-il,
-        // convient-il : l'analyse le dit.
+        // convient-il : l'analyse le dit. Dans un projet textuel, ce sont des fonctions (codeui.h, qui dit si leur nom convient).
         for (const std::string& name : callbackKeys()) {
             if (!data.has(name)) continue;
             const std::string vi = data[name].isString() ? trim(data[name].asString()) : std::string();
             const bool settles = name != kPanelOn || !decor || decorBinds(kind);
-            if (settles && isValidName(vi)) {
+            if (settles && (view.code ? !vi.empty() : isValidName(vi))) {
                 data.set(name, Json(vi));
+            } else if (view.code) {
+                if (!settles) view.remarks.push_back(model + " : l'élément « " + item.id + " », " + viewKindName(kind) + ", ne se règle pas : la fonction « " + vi + " » (« " + name + " ») ne serait jamais appelée. Elle est ignorée.");
+                data.remove(name);
             } else {
                 view.remarks.push_back(model + " : le VI de rappel de l'élément " + (item.id.empty() ? "(" + viewKindName(kind) + ")" : "« " + item.id + " »") +
                                        " (« " + name + " ») est ignoré : " + (settles ? "ce n'est pas le nom d'un VI." : "ce décor ne règle aucune commande."));
@@ -1230,10 +1256,22 @@ bool viewDesktopImages(const View& view)
     return false;
 }
 
-View loadView(const fs::path& projectDir, const std::string& name, const Json* given)
+const std::vector<std::string>& windowCallbacks()
+{
+    static const std::vector<std::string> keys = [] {
+        std::vector<std::string> list{"onClose"};
+        for (const IhmGesture& gesture : ihmGestures())
+            if (gesture.window) list.push_back(gesture.key);
+        return list;
+    }();
+    return keys;
+}
+
+View loadView(const fs::path& projectDir, const std::string& name, const Json* given, bool code)
 {
     View view;
     view.name = name;
+    view.code = code;
     view.window = readWindow(Json());
     if (!isViewName(name)) {
         view.problems.push_back("project.json : « " + name + " » ne convient pas au nom d'une vue (des lettres sans accent, des chiffres, « - » et « _ », quarante au plus).");
@@ -1303,13 +1341,19 @@ Json viewModel(const View& view)
         // Un bouton, un article qui ouvre une fenêtre, ou qui referme la sienne : une version d'avant y lirait un écran.
         const auto moves = [&](const Json& said) {
             if (movesPopup(said["to"].asString())) format = (std::max)(format, kViewPopups);
+            if (item.kind == "menu" && !said[kPanelOn].isNull()) format = (std::max)(format, kViewCode);
         };
         if (item.kind == "goto") moves(item.data);
         for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
             moves(menu);
             for (const Json& article : menu["items"].items()) moves(article);
         }
+        // La valeur d'un élément, que dit la vue d'un projet textuel.
+        for (const char* key : kCodeKeys)
+            if (!item.data[key].isNull()) format = (std::max)(format, kViewCode);
     }
+    for (const std::string& key : windowCallbacks())
+        if (!view.window[key].isNull()) format = (std::max)(format, kViewCode);
     j.set("format", Json(format));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
@@ -1671,6 +1715,19 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             links.picked[item.id] = v->id;
         }
     }
+    // Ce qu'une vue ne dit que dans un projet textuel (codeui.h) : la fenêtre, un article de menu n'appellent pas de VI.
+    std::string alone;
+    for (const std::string& key : windowCallbacks())
+        if (alone.empty() && !view.window[key].isNull()) alone = view.window[key].asString();
+    for (const ViewItem& item : view.items)
+        for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
+            if (alone.empty()) alone = menu[kPanelOn].asString();
+            for (const Json& article : menu["items"].items())
+                if (alone.empty()) alone = article[kPanelOn].asString();
+        }
+    if (!alone.empty())
+        links.warnings.push_back(label(view) + " nomme « " + alone + " », une fonction que la fenêtre ou un article de menu appellerait dans un projet textuel. Dans un projet à diagrammes, elle ne "
+                                 "sert pas : le diagramme attend l'événement, ou l'élément a un VI de rappel.");
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
     if (!stop.empty()) {
@@ -1786,7 +1843,19 @@ void checkPopups(const Project& project, ProjectAnalysis& result, bool view)
                      project.mainVi, "d:" + item.id);
         return;
     }
-    for (const ViewItem& item : project.view.items) {
+    for (const std::string& id : viewShutPopups(project.view))
+        if (!opened.count(id))
+            warn(label(project.view) + " : rien n'ouvre la fenêtre « " + id + " ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
+                                       "(nœud « Méthode », « Ouvrir la fenêtre »).",
+                 std::string(), std::string());
+}
+
+}  // namespace
+
+std::vector<std::string> viewShutPopups(const View& view)
+{
+    std::set<std::string> opened;
+    for (const ViewItem& item : view.items) {
         const auto moves = [&](const Json& said) {
             if (const std::string to = said["to"].asString(); to != kPopupClose && movesPopup(to)) opened.insert(to.substr(1));
         };
@@ -1795,18 +1864,15 @@ void checkPopups(const Project& project, ProjectAnalysis& result, bool view)
             moves(menu);
             for (const Json& article : menu["items"].items()) moves(article);
         }
-        for (const std::string& to : htmlLeads(project.view, item))
+        for (const std::string& to : htmlLeads(view, item))
             if (movesPopup(to)) opened.insert(to.substr(1));
     }
-    if (pageOrders(project.view, "ouvrir")) return;
-    for (const ViewItem& item : project.view.items)
-        if (item.kind == kPopupKind && never(item.id, item.data))
-            warn(label(project.view) + " : rien n'ouvre la fenêtre « " + item.id + " ». Elle n'est pas ouverte au départ, et ni un bouton, ni un menu, ni le diagramme ne l'ouvre "
-                                       "(nœud « Méthode », « Ouvrir la fenêtre »).",
-                 std::string(), std::string());
+    std::vector<std::string> shut;
+    if (pageOrders(view, "ouvrir")) return shut;
+    for (const ViewItem& item : view.items)
+        if (item.kind == kPopupKind && !item.data["shown"].asBool(false) && !opened.count(item.id)) shut.push_back(item.id);
+    return shut;
 }
-
-}  // namespace
 
 void checkView(const Project& project, ProjectAnalysis& result)
 {
@@ -2504,6 +2570,18 @@ std::string outsideOf(const IhmGesture& gesture, const std::vector<const IhmElem
 
 }  // namespace
 
+std::string ihmNever(const std::string& event, const IhmElement& element)
+{
+    if (takesKeys(event)) return typesInto(element) ? std::string() : std::string("cet élément ne prend pas le clavier");
+    const IhmGesture* gesture = ihmGesture(event);
+    return gesture ? outsideOf(*gesture, {&element}) : std::string();
+}
+
+bool ihmKeptByPage(const std::string& event, const IhmElement& element)
+{
+    return keptByPage(event, element);
+}
+
 void checkIhmGestures(const Project& project, ProjectAnalysis& result, const ViewLinks* links)
 {
     const auto waits = [](const Vi& vi) {
@@ -2856,8 +2934,7 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
     // Pourquoi l'élément n'aura jamais ce geste ; vide s'il le peut.
     const auto never = [&](const Named& n) {
         const IhmElement* e = asked(n.event) ? elementOf(n) : nullptr;
-        if (!e) return std::string();
-        return takesKeys(n.event) ? std::string(typesInto(*e) ? "" : "cet élément ne prend pas le clavier") : outsideOf(*ihmGesture(n.event), {e});
+        return e ? ihmNever(n.event, *e) : std::string();
     };
     std::map<std::string, std::string> refusals;   // par VI nommé : pourquoi il ne convient à aucun élément ; vide : il convient
     std::set<std::string> told;                    // ce qui est déjà dit d'un VI

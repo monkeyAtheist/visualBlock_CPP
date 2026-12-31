@@ -19,13 +19,13 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 57 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
-| Exemples | 61 (`examples/`) |
-| Sujets de l'aide | 61 (`web/js/help.js`) |
-| Cœur C++ | 63 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 68 fichiers, 67 000 lignes (`resources/`) |
+| Exemples | 62 (`examples/`) |
+| Sujets de l'aide | 62 (`web/js/help.js`) |
+| Cœur C++ | 65 fichiers, 48 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 72 fichiers, 70 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 117 fichiers, 60 000 lignes (`web/js/` : 115 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 260 suites pytest, 4 141 essais, 170 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 119 fichiers, 62 000 lignes (`web/js/` : 117 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 263 suites pytest, 4 235 essais, 171 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -41,6 +41,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   Et des projets sans aucun diagramme, en C ou en C++, avec leur propre `main` (`DemoTextuel`) ; un éditeur de code
   complet pour ces fichiers ; l'explorateur de bibliothèques et les aides à l'écriture de son application CPM.
   Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni dans Edge, ni avec MSVC.
+- **L'IHM d'un projet textuel** (après la 0.62.0, pas encore dans une version livrée) : elle se dessine dans le même
+  designer, dans la fenêtre d'un navigateur ou de bureau, et l'outil en écrit `ui.h`, l'en-tête par lequel le C ou le C++
+  du projet la conduit : une constante par élément, le prototype des fonctions qu'elle appelle, `ui_run`, `ui_get`,
+  `ui_set`… (`DemoIHMTextuelle`). C'est le principe de LabWindows/CVI. Essayée sous Linux dans Chromium et sur un écran
+  virtuel, et sous Wine avec le g++ 16.1 de Windows ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
   dictionnaires, références (files, verrous, liaisons, objets…), image, son.
 - **Les 535 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
@@ -2632,7 +2637,7 @@ le lot 3 de `docs/feuille-de-route.md`, auquel ce navigateur peut servir ; les v
 Demandés le 30 décembre, à 17 h 04 (temps universel) : « pouvoir faire un projet C/C++ de manière purement textuel (IDE
 classique) dans lequel on pourrait introduire differents outils d'aides comme un explorateur de bibliotheque C/C++ ». Sa
 carte de 17 h 26 choisit, de son application CPM, « Les aides à l'écriture du code ». `docs/code-textuel.md` garde sa
-demande, son choix, ce qui est fait et les huit décisions prises sans lui ; comment c'est fait : `docs/architecture.md`
+demande, son choix, ce qui est fait et les huit premières décisions prises sans lui ; comment c'est fait : `docs/architecture.md`
 § 4, « Un projet textuel », § 7, et § 9, « Un fichier de code ». Fait sur une branche, sans changer le numéro de version
 ni le format des VI ; `project.json` d'un projet textuel est au format 3.
 
@@ -2693,7 +2698,57 @@ des soixante en-têtes que cette machine n'a pas (cJSON, Boost, `<windows.h>`…
 **Limites.** F12, la liste des fonctions et la complétion lisent le texte, sans compiler : un nom que fabrique une macro n'y est
 pas, et entre deux surcharges un menu fait choisir. Les fiches sont en anglais. Pas de pas à pas dans ces fichiers, ni de mise
 en forme d'un fichier entier.
-**Choisi sans lui, et modifiable** : les huit décisions de `docs/code-textuel.md`.
+**Choisi sans lui, et modifiable** : les huit premières décisions de `docs/code-textuel.md`.
+
+## Après la 0.62, pas encore dans une version : une IHM dans un projet textuel, et son `ui.h`
+
+Demandée le 31 décembre, à 15 h 44 (temps universel) : « faire une IHM dans un projet textuel avec notre ui designer et on
+aurait un fichier .h associé avec l'ID des elements, les callbacks etc... générer automatiquement comme dans Labwindows CVI ».
+`docs/code-textuel.md` garde sa demande, ses choix — les noms du code en anglais, l'interface en français — et les décisions 9 à
+18, prises sans lui ; comment c'est fait : `docs/architecture.md` § 4, § 7, § 8 et § 9, « L'IHM d'un projet textuel ». Une vue
+d'un projet textuel qui s'en sert passe au format 16 ; ni le format des VI, ni celui des projets, ne change.
+
+- **Le même designer, sans variable** : un élément porte sa valeur, son type et sa valeur de départ ; ses gestes nomment des
+  fonctions du projet. La fiche dit sa constante et les lignes qui le lisent et le règlent.
+- **`code/ui.h`**, écrit à chaque enregistrement de l'IHM et avant chaque compilation : une constante par élément, par choix, par
+  courbe, par onglet, par article de menu, par écran ; le prototype de chaque fonction appelée ; une cinquantaine de fonctions,
+  `ui_run`, `ui_get`, `ui_set`, `ui_every`, `ui_message`… En C, de C89 à C23, et en C++ depuis C++11.
+- **L'éditeur écrit ce qu'on lui demande**, et rien d'autre : une fonction neuve, à la fin de la source que l'on dit ; un nom
+  changé dans le dessin, suivi dans les sources, à enregistrer.
+- **La fenêtre d'un navigateur ou une fenêtre de bureau**, comme pour toute vue ; le `main` du projet garde le premier fil.
+- Un exemple, `DemoIHMTextuelle`, un four de laboratoire en C ; un sujet d'aide, avec la correspondance fonction par fonction.
+
+**Corrigé en passant**, pour les programmes à diagrammes aussi : après un `setlocale` qui prend la langue du système, un nombre
+du runtime s'écrivait avec une virgule, dans l'état que lit la page comme dans un fichier JSON ; un code C++ d'un projet peut
+l'appeler.
+
+**Vérifié**, sous Linux :
+- **94 essais neufs.** 64 du cœur et de programmes compilés, en C et en C++ (`tests/test_ihm_textuelle.py`) : `ui.h`, compilé
+  de C89 à C23 et de C++11 à C++23 par g++ et par clang++, tous leurs avertissements demandés ; chaque fonction, appelée comme il
+  faut et de travers ; les gestes, les minuteries, les boîtes de dialogue, une fenêtre modale ; un programme qui finit pendant que
+  sa fenêtre se montre encore. 16 dans l'éditeur, joué dans Chromium (`tests/test_ui_ihm_textuelle.py`), jusqu'au programme compilé
+  de l'exemple. 9 dans une fenêtre de bureau (`tests/test_vue_bureau_textuel.py`). 2 sous Windows, par Wine : la fenêtre d'un
+  navigateur, celle de bureau. 1 sur la table des éléments, 1 sur l'interface,
+  1 sur « Tout remplacer » ;
+- **les 263 suites en une passe**, quatre à la fois, sur une copie figée : 255 bonnes du premier coup, les huit autres une fois
+  comprises et rejouées. Trois tournaient en rond dans le cache de compilation que la passe avait mis devant g++, là où leurs
+  essais mettent un faux compilateur. Quatre essais lisaient l'écran avant qu'il soit redessiné, ou comptaient les dossiers d'un
+  cache que deux essais se partagent : corrigés. Un autre perd parfois Wine quand la machine est chargée ; il passe seul. Le
+  dernier a montré un défaut d'avant ce lot, corrigé : une recherche en attente effaçait ce que « Tout remplacer » venait de dire ;
+- **les fils et la mémoire** : le banc du lot sous ThreadSanitizer, dans les deux fenêtres, et sous AddressSanitizer et UBSan dans
+  celle du navigateur, ne relève rien. Il avait relevé un défaut, corrigé : un objet `static` du runtime était détruit pendant que
+  la fenêtre de bureau d'un programme fini dessinait encore. Un essai lit désormais dans l'exécutable qu'il n'y en a plus aucun ;
+- **le g++ 16.1 de Windows**, celui du poste de l'utilisateur, sous Wine : l'outil sans avertissement, et les essais du lot ;
+- `tools/controles.sh`, sans remarque ; les ressources ré-embarquées (`tests/test_embedded.py`).
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC, dont seules les lignes de commande sont comparées ; un programme en 32 bits ;
+Firefox.
+
+**Limites.** La fermeture de la fenêtre se dit au programme, qui ne peut pas la refuser, et elle ne se rouvre pas. Un article de
+menu ne se grise pas, les choix d'une liste déroulante ne changent pas pendant que le programme tourne. Le code ne dessine pas
+trait par trait : il donne une image. Un projet CVI ne se convertit pas. Pas de pas à pas dans les sources.
+
+**Choisi sans lui, et modifiable** : les décisions 9 à 18 de `docs/code-textuel.md`.
 
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 
@@ -3206,7 +3261,7 @@ et un PC Intel) — ce qu'il a rapporté :
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
 un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/` ; depuis le 30, un projet textuel
-et sa DLL, créés, compilés et lancés par le serveur de l'outil qui y tourne ; une DLL lancée par son programme cible, avec
+et sa DLL, et depuis le 31 un projet textuel et son IHM, dans la fenêtre d'un navigateur et dans une fenêtre de bureau, créés, compilés et lancés par le serveur de l'outil qui y tourne ; une DLL lancée par son programme cible, avec
 son icône et sa version ; et un programme que l'on débogue ; depuis le 31, la même DLL en 32 bits, avec son programme cible, et
 une DLL appelée par un programme, en 64 et en 32 bits.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
@@ -3451,9 +3506,13 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
 - **L'interface de l'éditeur** (26 décembre) : il l'a choisie sur des captures prises sous Linux. À constater chez lui, dans
   la fenêtre d'Edge : le thème sombre, « Comme le système », la police technique sur fond sombre. Et une règle prise sans
   lui, à lui dire : la fenêtre d'un programme à IHM reste claire, quel que soit le thème de l'éditeur.
-- **Les projets textuels et l'éditeur de code** (30 décembre) : ce qu'il en dira à l'usage. Les huit décisions prises sans
+- **Les projets textuels et l'éditeur de code** (30 décembre) : ce qu'il en dira à l'usage. Les huit premières décisions prises sans
   lui, et ce qui lui reste à dire — les concepteurs et les modules de CPM, la traduction des fiches, le pas à pas, la mise en
   forme d'un fichier —, sont à la fin de `docs/code-textuel.md`.
+- **Une IHM dans un projet textuel** (31 décembre) : à essayer chez lui, dans Edge et dans une fenêtre de bureau
+  (`DemoIHMTextuelle`, puis « Nouveau projet », « C », « IHM du projet »). Les décisions 9 à 18 du même document, prises sans lui ;
+  ce qui pèse le plus : une fonction par geste plutôt qu'une par élément, comme chez CVI ; une constante sans le nom de la
+  fenêtre ; des sources qui suivent un nom changé dans le dessin. À lui demander à l'usage : ce que CVI permet et qui manque ici.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
@@ -3549,14 +3608,14 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 109
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 110
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
   (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
   (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel`, `DemoVueFenetres` et
-  `DemoCadreWeb`, du 58e au 60e, aucune ; `DemoPopups`, le 60e, de
-  nouveau (900 px).
+  `DemoCadreWeb`, du 58e au 60e, aucune ; `DemoPopups`, le 61e, de
+  nouveau (900 px) ; `DemoIHMTextuelle`, le 62e, aucune.
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -3569,7 +3628,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
   essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (61
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (62
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au

@@ -99,6 +99,8 @@ inline void panel_put(std::string& o, float v)
         std::snprintf(buf, sizeof buf, "%.*g", digits, static_cast<double>(v));
         if (std::strtof(buf, nullptr) == v) break;
     }
+    for (char& c : buf)
+        if (c == ',') c = '.';   // la virgule du poste, si le programme l'a demandée (plain_number, fl_files.h)
     o += buf;
 }
 
@@ -527,6 +529,25 @@ public:
 
     // Sa valeur, comme une lecture.
     T get() const { return *this; }
+
+    // Une lecture sans copie : f reçoit la valeur, sous le verrou — une case d'un grand tableau, son nombre de lignes.
+    template <typename F>
+    auto peek(F f) const
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        return f(static_cast<const T&>(value_));
+    }
+    // Une écriture sur place : f change la valeur, sous le verrou — une case d'un grand tableau, une ligne de plus à un
+    // journal. La fenêtre reçoit la valeur, changée ou non.
+    template <typename F>
+    void edit(F f)
+    {
+        static_assert(!std::is_arithmetic_v<T>, "un nombre s'écrit par « = » : chaque écriture est un point de sa trace");
+        const std::lock_guard<std::mutex> lock(mu_);
+        f(value_);
+        changed_ = fl::panel::nextVersion();
+        settle();
+    }
 
     bool snapshot(std::uint64_t since, std::string& json, std::uint64_t& changed) const override
     {
@@ -996,21 +1017,23 @@ public:
     std::vector<Popup*> with;        // celles qui dépendent d'elle ; fixées avant l'ouverture de la fenêtre du programme
 };
 
-inline void panel_popups(std::initializer_list<PopupWindow> windows)
+inline void panel_popups(const PopupWindow* windows, std::size_t count)
 {
     Properties<bool>& book = Properties<bool>::get();
     const std::lock_guard<std::mutex> lock(book.mu);
     std::map<std::string, Popup*> made;
-    for (const PopupWindow& w : windows) {
-        Popup* const popup = new Popup(w);
+    for (std::size_t k = 0; k < count; ++k) {
+        Popup* const popup = new Popup(windows[k]);
         book.all[popup->id] = popup;
-        made[w.id] = popup;
+        made[windows[k].id] = popup;
     }
-    for (const PopupWindow& w : windows) {
+    for (std::size_t k = 0; k < count; ++k) {
+        const PopupWindow& w = windows[k];
         if (const auto parent = made.find(w.parent); parent != made.end()) parent->second->with.push_back(made[w.id]);
         if (w.shown) made[w.id]->set(true);   // une propriété ne se dit à la page qu'une fois écrite
     }
 }
+inline void panel_popups(std::initializer_list<PopupWindow> windows) { panel_popups(windows.begin(), windows.size()); }
 
 // ----------------------------------------------------------------------------------------
 // Les méthodes de l'IHM (format 52 des VI)

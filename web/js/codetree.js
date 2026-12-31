@@ -7,7 +7,7 @@
 
 import { h } from './util.js';
 import {
-  S, proj, projectFiles, projectFolders, isTextProject, openFile, createFiles, createFolder, renameFile, deleteFile, setExcluded, reveal, reportError,
+  S, proj, projectFiles, projectFolders, isTextProject, openFile, openView, createFiles, createFolder, renameFile, deleteFile, setExcluded, reveal, reportError,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, dialogField, toast } from './dialogs.js';
 import { icon } from './icons.js';
@@ -240,6 +240,15 @@ function excludeItem(project, item, folder) {
 
 export function fileMenu(p, file, x, y) {
   const folder = folderOf(file.name);
+  // ui.h : l'outil l'écrit d'après l'IHM du projet, et lui seul.
+  if (file.generated) {
+    showMenu(x, y, [
+      { label: 'Ouvrir', action: () => openFile(p.name, file.name) },
+      { label: 'Dessiner l\'IHM', action: () => openView(p.name) },
+      { label: 'Ouvrir le dossier code', action: () => run(reveal('code', p.name)) },
+    ]);
+    return;
+  }
   showMenu(x, y, [
     { label: 'Ouvrir', action: () => openFile(p.name, file.name) },
     { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name, folder) },
@@ -336,6 +345,7 @@ export function unfoldTo(project, file) {
 const GLYPH = { header: 'H', c: 'C', cpp: 'C++', text: 'TXT' };
 
 function fileTitle(file, text) {
+  if (file.generated) return `code/${file.name}, que l'outil écrit d'après l'IHM du projet : un nom pour chaque élément, et de quoi la lire et la régler`;
   if (file.excluded) return `code/${file.name}, hors du programme`;
   if (file.entry) return `code/${file.name}, où le programme commence : main, ligne ${file.entry}`;
   if (file.kind === 'text') return `code/${file.name}`;
@@ -369,7 +379,7 @@ export function drawCodeTree(root, p, tree) {
         e.preventDefault();
         fileMenu(p, file, e.clientX, e.clientY);
       },
-      ...drag(p.name, file.name, false),
+      ...(file.generated ? {} : drag(p.name, file.name, false)),
     },
     h('span', {
       class: 'twisty' + (fns.length ? ' fold' : ''),
@@ -382,6 +392,7 @@ export function drawCodeTree(root, p, tree) {
     h('span', { class: 'vi-icon file-icon' + (text && file.entry && !file.excluded ? ' main' : '') }, GLYPH[file.kind] || 'TXT'),
     h('span', { class: 'tree-name' }, lastPart(file.name)),
     file.excluded ? h('span', { class: 'tree-tag', title: 'Hors du programme : ni compilé, ni inclus' }, 'exclu') : null,
+    file.generated ? h('span', { class: 'tree-kind', title: 'Écrit par l\'outil d\'après l\'IHM' }, 'généré') : null,
     dirty.has(file.name) ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
     faulty.has(file.name) ? h('span', { class: 'dot-error', title: 'Ce fichier contient des erreurs' }) : null,
     tree.more('Actions sur le fichier', (x, y) => fileMenu(p, file, x, y))));
