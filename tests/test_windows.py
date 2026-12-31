@@ -2124,6 +2124,19 @@ def test_un_fil_detache_tourne_toujours(tmp_path, prefixe, nom):
     assert not mauvais, (len(mauvais), mauvais[:5])
 
 
+@pytest.mark.parametrize("options, attendu", [([], (0, "fiches restantes : 1")), (["-DBANC_THREAD_LOCAL"], (77, ""))], ids=["runtime", "thread_local"])
+def test_un_fil_qui_finit(tmp_path, prefixe, options, attendu):
+    """Ce que chaque fil a à lui est détruit avant que sa mémoire soit rendue. Avec un « thread_local », ce que faisait le runtime
+    jusqu'à la 0.62, MinGW-w64 fait l'inverse : un programme à tâches ou à boucle parallèle plantait ou se bloquait au hasard (vu
+    le 31 décembre 2026 sur le PC de l'utilisateur). Le banc remplit la mémoire rendue : la faute s'y voit à tous les coups."""
+    exe = str(tmp_path / "banc.exe")
+    r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", RESSOURCES, *options, "-static", "-Wl,--wrap=free", "-o", exe,
+                        os.path.join(ROOT, "tests", "banc_fin_de_fil.cpp")], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    code, out = lance_vers_un_fichier([exe], prefixe, tmp_path)
+    assert (code, out.strip()) == attendu
+
+
 # --- l'environnement d'un programme lancé par l'outil ----------------------------------------------------------------------------
 
 def test_l_environnement_d_un_programme(tmp_path, prefixe):
