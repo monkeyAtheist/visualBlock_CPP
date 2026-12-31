@@ -398,6 +398,9 @@ document.addEventListener('keydown', (e) => {
     setTimeout(save, 0);
     return;
   }
+  // Ce qui lance le programme le valide aussi : il part avec ce qu'on voit. La console garde le clavier, pour relancer ; ses
+  // arguments s'enregistrent sans qu'on les quitte (saveRunArgs).
+  if ((/^F(5|1[01])$/.test(e.key) || (mod && key === 'b')) && editing && !S.job.running && !editedFile() && !t.closest('#dock')) t.blur();
   // Le débogage : F8, F9, F10, F11, et F5 quand le programme attend.
   if (/^F(5|8|9|1[01])$/.test(e.key) && !document.querySelector('.backdrop') && debugKey(e, editing)) {
     e.preventDefault();

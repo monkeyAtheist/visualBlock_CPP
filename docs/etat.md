@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 645 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2560,12 +2560,12 @@ rien à installer. Son code garde ses lignes ; sans « Débogage », pas une n'e
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : trois suites neuves
 (`tests/test_debogage_transport.py`, `test_debogage.py`, `test_ui_debogage.py`, 124 essais) ; les 57 exemples et leurs VI
 exécutés seuls, dont le code garde ses lignes et se compile sans avertissement ; les suites du cœur rejouées avec tous leurs
-programmes mis en débogage, même comportement ; les 96 suites de l'éditeur sur une copie figée. Environ cent
-quatre-vingts fautes posées exprès dans le code neuf, une à la fois : les essais les voient toutes, dont une quarantaine
-depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la vitesse, la mémoire ou rien. **Sous Wine** : le banc du
-programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL dans son programme cible
-(`tests/test_windows.py`). Par un script à
-part, sur un écran virtuel : un programme à fenêtre de bureau, qui répond pendant l'arrêt.
+programmes mis en débogage, même comportement ; les 101 suites de l'éditeur, 917 essais, sur une copie figée où les chantiers
+du jour étaient réunis. Environ deux cent vingt fautes posées exprès dans le code neuf, une à la fois : les essais les voient
+toutes, dont une quarantaine depuis qu'ils ont été complétés pour cela, sauf six, qui ne changent que la vitesse, la mémoire
+ou rien. **Sous Wine** : le banc du programme débogué, l'outil de Windows, d'un point d'arrêt jusqu'à « Arrêter », et une DLL
+dans son programme cible (`tests/test_windows.py`). Par un script à part, sur un écran virtuel : un programme à fenêtre de
+bureau, qui répond pendant l'arrêt.
 Trouvé par un de ces essais, machine chargée, et corrigé : F5 pressé aussitôt après un changement du projet — la ligne de
 commande, une option, une variable globale, un type, une macro — pouvait partir avec ce qu'il y avait avant.
 **Pas vérifié** : un vrai Windows, Edge, MSVC.
@@ -2682,7 +2682,7 @@ a été choisi sans lui. Fait sur une branche à part, sans changer le numéro d
 **Vérifié le 30 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
 l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont repris :
 - **les essais du lot** : `tests/test_options_projet.py` (20), `tests/test_programme_cible.py` (8), `tests/test_processus.py`
-  (2), `tests/test_ui_options.py` (18), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
+  (2), `tests/test_ui_options.py` (20), et `test_un_programme_cible_et_des_options` (`tests/test_windows.py`) : une DLL et le
   programme qui la charge, l'icône et la version relues dans le fichier produit, la console cachée, les étapes ;
 - **ces essais, éprouvés** : 91 fautes posées exprès, une à une, 44 dans la page et 47 dans le cœur. 42 étaient vues ; les essais
   qui manquaient sont écrits, et toutes le sont, sauf une que rien ne peut montrer : les étapes d'après la compilation comptent
@@ -2701,6 +2701,12 @@ l'arbre où l'interface de la pull request 33 et les projets sans diagramme sont
   liste de la page qui coupait son choix à 1280 points, et un essai des macros qui lisait une page en train de se redessiner ;
   corrigés, et rejoués. Puis, leur dernier état repris (les fenêtres posées par-dessus, les boîtes en quelques mots), 26 suites,
   318 essais : un échec, un essai qui cherchait « Nouveau fichier C/C++ » hors d'« Ajouter » ; avancé, et rejoué ;
+- **sur l'arbre des trois branches réunies**, celui que `main` a depuis la pull request 35, les 111 suites hors de l'éditeur qui
+  se servent de l'outil : 1 376 essais passent, un est sauté, aucun échec ;
+- **au g++ 16.1 de Windows**, la version du compilateur de l'utilisateur (WinLibs, lancé sous Wine), avec le `windres.exe` et le
+  `ar.exe` du même dossier : l'essai du programme cible, ceux des projets textuels et du débogage ; les 448 fichiers générés des
+  58 exemples, avec et sans « Débogage », sans un avertissement. Il en donnait deux que g++ 13 et clang++ 18 ne disent pas, l'un
+  dans l'outil, l'autre dans le runtime du débogage : corrigés ;
 - `tools/controles.sh` : aucun avertissement de g++, de clang++, ni de MinGW, aucun en-tête oublié, rien d'ESLint, les six
   essais node ;
 - les ressources ré-embarquées : `tests/test_embedded.py`.
@@ -2711,6 +2717,8 @@ Trouvés en vérifiant et en relisant, et corrigés :
   grossissait à chaque compilation (`test_un_dossier_a_copier`) ;
 - une étape écrite `%NOM%` n'était comprise que sous Windows, `${NOM}` que sous Linux ;
 - renommer un projet dont la ligne de commande n'était pas encore dans `project.json` affichait « Projet introuvable » ;
+- F5 et Ctrl+B ne validaient pas le champ où l'on tape encore, ce que Ctrl+S faisait déjà : le programme partait avec
+  l'ancienne option, ou l'ancienne valeur d'une constante changée dans sa fiche (présent dans la 0.62.0) ;
 - un programme du Microsoft Store, Python par exemple, n'aurait pas été trouvé comme programme cible : la documentation de
   Windows le dit, un vrai Windows ne l'a pas montré ;
 - « Nettoyer » laissait l'ancien programme d'un projet qui avait changé de nom, et le nommait comme un fichier de l'utilisateur, dès
@@ -2722,8 +2730,7 @@ Trouvés en vérifiant et en relisant, et corrigés :
 **Pas vérifié** : un vrai Windows ; Edge ; MSVC, dont les lignes de commande sont écrites et comparées à ce qu'on en attend
 (`tests/banc_sortie_msvc.cpp`), jamais exécutées ; une DLL chargée par un vrai logiciel, un tableur ou un banc de mesure ; un
 programme cible qui a sa propre fenêtre, ou qui vient du Microsoft Store (son alias n'a été vu que d'un faux Windows,
-`tests/banc_dossiers_windows.cpp`) ; les suites du cœur rejouées en entier après la dernière réunion des trois branches —
-celles qu'elle touche l'ont été.
+`tests/banc_dossiers_windows.cpp`).
 
 **Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris
 dans un autre projet. La console d'un programme cible est celle de Filaire. Les options ne s'exportent pas.
