@@ -146,6 +146,8 @@ export const api = {
   faceRun: (params) => request('POST', '/api/face/run', params),
   faceState: (since) => request('GET', '/api/face/state?' + q({ since })),
   faceSet: (message) => request('POST', '/api/face/set', message),
+  // Les pixels de l'image que porte une variable du VI exécuté, k fois plus petite : des octets (pictureOf, elements.js).
+  facePicture: async (id, k) => (await raw('GET', '/api/face/picture?' + q({ id, k }))).arrayBuffer(),
   faceAnswer: (message) => request('POST', '/api/face/answer', message),
   job: (since) => request('GET', '/api/job?' + q({ since })),
   // Le débogage (docs/debogage.md) : les points d'arrêt et les sondes d'un projet ; où en est le programme (la réponse attend un

@@ -6,9 +6,10 @@
 // aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle
 // d'un élément gradué — ses bornes, ses graduations, ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un
 // élément — sa police, l'encre qui se lit sur son fond, les classes et les variables qu'elle pose — (web/js/scale.js) ;
-// ce que l'éditeur retient d'une face-avant : l'ID d'un élément, les onglets d'un décor (web/js/doc.js) ; les lignes et
-// les colonnes d'un tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre
-// (web/js/tree.js) ; la valeur d'un fil, telle qu'un programme débogué la donne (web/js/debugvalue.js).
+// ce que l'éditeur retient d'une face-avant : l'ID d'un élément, les onglets d'un décor (web/js/doc.js) ; les chiffres
+// d'un afficheur 7 segments, l'heure et les aiguilles d'une horloge (web/js/shapes.js) ; les lignes et les colonnes d'un
+// tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre (web/js/tree.js) ; la valeur d'un
+// fil, telle qu'un programme débogué la donne (web/js/debugvalue.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -345,11 +346,11 @@ assert.equal(css.call('a { b: var(', 11), null);
 
 // Ce que la liste dit de « filaire » est ce que filaire.js donne à la page : les mêmes noms, dans le même ordre.
 const source = lu('web/js/filaire.js');
-const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
+const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get |async )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
 assert.deepEqual(FILAIRE.map(([nom]) => nom), donne);
-assert.equal(donne.length, 15);
+assert.equal(donne.length, 16);
 for (const [nom, params] of FILAIRE) {
-  if (params) assert.ok(new RegExp(`^ {4}${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
+  if (params) assert.ok(new RegExp(`^ {4}(?:async )?${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
   else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
 }
 
@@ -507,10 +508,21 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(refusal({ o: [['a', 'x', 'b']] }, { a: 1 }), 'un booléen est attendu');
   assert.equal(refusal('n', 2.5), '');
   assert.deepEqual(zeroOf({ o: [['a', 'x', 'b'], ['c', 'y', { t: 'n' }]] }), { a: false, c: [] });
-  assert.deepEqual([varies('s'), varies('n'), varies('b'), varies({ t: 'n' })], [false, true, true, true]);
+  assert.deepEqual(zeroOf('i'), { w: 320, h: 240, v: 1 });                          // une image : la mire que l'aperçu montre
+  assert.deepEqual([varies('s'), varies('n'), varies('b'), varies({ t: 'n' }), varies('i')], [false, true, true, true, false]);
   assert.equal(wave({ t: 'c' }, '', 1).length, 64);
   const lo = wave('n', 'f64', 0, 0, [2, 4]);
   assert.ok(lo >= 2 && lo <= 4);
+  // Le nombre que montre une horloge varie comme l'heure : l'instant qu'il est, en secondes, entier pour un entier.
+  let ici = 1798657927250;
+  const montre = newProgram({ variables: [{ id: 'h', role: 'indicator', type: 'f64', shape: 'n' }, { id: 'k', role: 'indicator', type: 'i64', shape: 'g' }] }, { now: () => ici, range: () => 'clock' });
+  assert.deepEqual([montre.read('h'), montre.animate('h', true), montre.animate('k', true)], [0, true, true]);
+  montre.tick();
+  assert.deepEqual([montre.read('h'), montre.read('k')], [1798657927.25, 1798657927]);
+  ici += 1000;
+  montre.tick();
+  assert.deepEqual([montre.read('h'), montre.read('k')], [1798657928.25, 1798657928]);
+  montre.dispose();
 }
 
 // --- La page d'une vue reprise à la main ----------------------------------------------------------------
@@ -900,6 +912,66 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(lu.panel.map((it) => [it.name, it.in ?? '', it.page ?? '']), [['Onglets1', '', ''], ['Texte1', 'd1', ''], ['Texte2', 'd1', 'reglages']]);
 }
 
+// --- Des chiffres à sept segments, une horloge ------------------------------------------------------------
+// shapes.js calcule ce que dessinent un afficheur 7 segments et une horloge ; la fenêtre de bureau fait les mêmes calculs
+// (tests/test_vue_bureau_indicateurs.py les compare).
+{
+  const { SEGMENTS, CELL, cellsOf, cellsWidth, unitRoom, clockFrame, clockOf } = await import('../web/js/shapes.js');
+  const dit = (cells) => cells.map((c) => (c.colon ? ':' : (c.lit || '_') + (c.dot ? '.' : ''))).join(' ');
+  const cases_ = (...a) => dit(cellsOf(...a));
+  // Chaque chiffre : ses segments. Le point va à la case du chiffre qu'il suit ; sans chiffre avant lui, à une case à lui.
+  assert.equal(cases_('0123456789'), 'abcdef bc abdeg abcdg bcfg acdfg acdefg abc abcdefg abcdfg');
+  assert.equal(cases_('-12.50'), 'g bc abdeg. acdfg abcdef');
+  assert.equal(cases_('.5'), '_. acdfg');
+  // L'hexadécimal, le binaire : sans leur « 0x », leur « 0b » ni leurs « _ ». Une puissance de dix garde son E et son signe moins.
+  assert.equal(cases_('0xBEEF'), 'cdefg adefg adefg aefg');
+  assert.equal(cases_('-0x1A'), 'g bc abcefg');
+  assert.equal(cases_('0b1100_1000'), cases_('11001000'));
+  assert.equal(cases_('1.5e-7'), 'bc. acdfg adefg g abc');
+  assert.equal(cases_('1e+21'), 'bc adefg abdeg bc');
+  // Un nombre de cases : à droite, derrière des cases éteintes ou des zéros, le signe restant devant.
+  assert.equal(cases_('42', 4), '_ _ bcfg abdeg');
+  assert.equal(cases_('42', 4, true), 'abcdef abcdef bcfg abdeg');
+  assert.equal(cases_('-42', 5, true), 'g abcdef abcdef bcfg abdeg');
+  assert.equal(cases_('-42', 5), '_ _ g bcfg abdeg');
+  assert.equal(cases_('42', 0, true), 'bcfg abdeg');                                        // sans nombre de cases, rien à remplir
+  // Ce qui n'y tient pas, ce qui n'est pas un nombre : des tirets. Un nombre de cases hors de 1 à 16 ne compte pas.
+  assert.equal(cases_('12345', 4), 'g g g g');
+  assert.deepEqual(['NaN', '+∞', '−∞', '', 'abc xyz'].map((t) => cases_(t)), Array(5).fill('g g g'));
+  assert.equal(cases_('NaN', 5), 'g g g g g');
+  assert.deepEqual([17, -1, 2.5].map((n) => cases_('42', n)), Array(3).fill('bcfg abdeg'));
+  assert.equal(cases_('12:34'), 'bc abdeg : abcdg bcfg');
+  assert.equal(cases_('--:--:--'), 'g g : g g : g g');
+  // Leur largeur : onze et demi par chiffre, cinq par deux-points, et ce dont le haut d'une case penche. Tout tient dedans.
+  assert.ok(Math.abs(cellsWidth(cellsOf('00:00:00')) - (6 * 11.5 + 2 * 5 + 18 * 0.0875)) < 1e-9);
+  assert.equal(unitRoom(''), 0);
+  assert.ok(unitRoom('km/h') > unitRoom('V') && unitRoom('V') > 0);
+  assert.equal(unitRoom('\u{1D6C0}'), unitRoom('V'));                            // un signe que JavaScript compte pour deux
+  assert.deepEqual(Object.keys(SEGMENTS).join(''), 'abcdefg');
+  const points = [...Object.values(SEGMENTS).flat(), [CELL.dot[0] + CELL.dotR, CELL.dot[1] + CELL.dotR]];
+  assert.ok(points.every(([x, y]) => x >= 0 && x <= CELL.step && y >= 0 && y <= CELL.high));
+  // Une heure, dans le fuseau du poste : l'angle de chaque aiguille, l'heure et la date écrites. Le premier du mois est le « 1er ».
+  const fuseau = process.env.TZ;
+  process.env.TZ = 'Europe/Paris';
+  const midi = Date.UTC(2026, 11, 30, 14, 30, 15) / 1000;                                    // 15:30:15, à Paris
+  assert.deepEqual(clockOf(midi), { hour: 105, minute: 181.5, second: 90, time: '15:30:15', date: 'mercredi 30 décembre 2026' });
+  assert.equal(clockOf(midi + 0.9, false).time, '15:30');
+  assert.equal(clockOf(Date.UTC(2027, 7, 1, 0, 0, 0) / 1000).date, 'dimanche 1er août 2027');
+  assert.equal(clockOf(Date.UTC(2027, 7, 1, 0, 0, 0) / 1000).time, '02:00:00');              // l'heure d'été
+  assert.equal(clockOf(-1).date, 'jeudi 1er janvier 1970');
+  if (fuseau === undefined) delete process.env.TZ;
+  else process.env.TZ = fuseau;
+  // Pas d'heure : ce que vaut une variable que rien n'a encore écrite, ce qui n'est pas un nombre, ce qui sort du calendrier.
+  assert.deepEqual([0, NaN, Infinity, '', null, undefined, 1e15, -1e12].map((v) => clockOf(v)), Array(8).fill(null));
+  // Le dessin : plus large avec les secondes ou la date, plus haut avec la date.
+  for (const cadran of ['hands', 'digits', 'seven']) {
+    const [nu, date] = [clockFrame(cadran, true, false), clockFrame(cadran, true, true)];
+    assert.ok(date.h > nu.h && date.w === nu.w && date.dateY < date.h, cadran);
+    assert.ok(clockFrame(cadran, false, false).w <= nu.w, cadran);
+  }
+  assert.ok(Math.abs(clockFrame('seven').w - cellsWidth(cellsOf('00:00:00'))) < 1e-9);
+}
+
 // --- Le tableur d'une IHM ------------------------------------------------------------------------------
 // table.js range une valeur en lignes et en colonnes, la rend une case ou une ligne changées, sans jamais toucher à celle
 // qu'on lui donne, et lit ce qu'un autre tableur met au presse-papiers. Son dessin, son clavier et sa souris s'essaient
@@ -1182,4 +1254,4 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   setNamedTypes(() => null);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, le tableur, l'arbre, la valeur d'un fil, contrôles`);
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, la valeur d'un fil, contrôles`);

@@ -112,9 +112,9 @@ def prefixe(tmp_path_factory):
 
 def croise(d):
     """Compile pour Windows le programme que l'outil vient de générer dans <projet>/build/gen, comme il le ferait lui-même
-    sous Windows : les sources que son CMakeLists.txt nomme, chacune en objet, puis l'édition de liens (-static ; -mwindows
-    pour un programme à IHM ; les bibliothèques de Windows qu'il demande). Rend le chemin de l'exécutable, à côté de celui
-    de Linux."""
+    sous Windows : les sources que son CMakeLists.txt nomme, chacune en objet et avec ses options — à -O2, où g++ appelait dans
+    le vide les interfaces de Windows (tests/test_fenetre.py) —, puis l'édition de liens (-static ; -mwindows pour un programme à
+    IHM ; les bibliothèques de Windows qu'il demande). Rend le chemin de l'exécutable, à côté de celui de Linux."""
     gen = os.path.join(d, "build", "gen")
     with open(os.path.join(gen, "CMakeLists.txt"), encoding="utf-8") as f:
         cmake = f.read()
@@ -131,7 +131,7 @@ def croise(d):
     faits = []
     for src in sources:
         obj = os.path.join(objets, os.path.basename(src)[:-4] + ".o")
-        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", "-O1", "-Wall", "-Wextra", "-Werror", "-I", gen, "-c", os.path.join(gen, src), "-o", obj], capture_output=True, text=True, timeout=600)
+        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", "-O2", "-Wall", "-Wextra", "-Werror", "-I", gen, "-c", os.path.join(gen, src), "-o", obj], capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (src, r.stderr[:3000])
         faits.append(obj)
     sortie = os.path.join(d, "build", "bin", exe + ".exe")
@@ -1535,6 +1535,20 @@ def test_ce_que_windows_cache(tmp_path, outil):
 
         assert lister() == ([], [("visible.txt", False)])
         assert lister(hidden=1) == ([("Sauvegardes", True)], [("desktop.ini", True), ("discret.txt", True), ("visible.txt", False)])
+
+
+# --- les interfaces de Windows -----------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("bloc, broches", [("sound.devices", ("inputs", "outputs")), ("video.cameras", ("names", "ids"))])
+def test_un_programme_demande_ses_peripheriques_a_windows(tmp_path, prefixe, bloc, broches):
+    """Lister les périphériques du son (WASAPI), les caméras (Media Foundation) : le programme parle à Windows par des interfaces
+    COM. Compilé à -O2, il s'arrêtait à leur premier appel jusqu'au 30 décembre 2026 (tests/test_fenetre.py). Ce Windows n'a ni
+    carte son ni caméra : les listes sont vides, et le programme va au bout."""
+    d = projet(tmp_path, {"Main": ([node("n1", bloc, 40, 40), show("n2", 300, 40), show("n3", 300, 120)], [wire(1, ("n1", broches[0]), ("n2", "x")), wire(2, ("n1", broches[1]), ("n3", "x"))], [])})
+    genere(d)
+    code, out, err = wine(prefixe, croise(d), cwd=d)
+    assert (code, out) == (0, "[]\n[]\n"), (code, out, err[-2000:])
+    assert [x for x in err.splitlines() if not x.startswith("ALSA lib ")] == []        # Wine cherche la carte son par la bibliothèque de Linux, qui se plaint
 
 
 # --- la face-avant d'un VI exécuté seul --------------------------------------------------------------------------------------

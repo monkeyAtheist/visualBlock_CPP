@@ -45,7 +45,7 @@ export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[st
 const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.keys[key]?.default;
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
-const EXTRA = ['dir', 'lid', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
+const EXTRA = ['dir', 'lid', 'dial', 'seconds', 'date', 'numerals', 'places', 'zeros', 'ghost', 'fit', 'sharp', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
   'nodes', 'unfolded'];
 
 // Un élément qui montre ou règle une variable globale du projet : ce que cela change, dans sa fiche.
@@ -170,6 +170,21 @@ const LIDS = {
   flat: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('path', { d: 'M4 6V17.5H18V6M2.5 6H19.5M8.5 5V2.8H13.5V5' })),
   dome: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('path', { d: 'M4 8V17.5H18V8ZM4 8C4 1.6 18 1.6 18 8' })),
 };
+
+// … comment une horloge dit l'heure : des aiguilles, des chiffres, des segments.
+const DIALS = {
+  hands: () => s('svg', { width: 22, height: 20, 'stroke-width': 1.6 }, s('circle', { cx: 11, cy: 10, r: 8 }), s('path', { d: 'M11 5V10H15' })),
+  digits: () => s('svg', { width: 32, height: 20 }, s('text', { x: 16, y: 14, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: 'currentColor', stroke: 'none' }, '12:30')),
+  seven: () => s('svg', { width: 22, height: 20, 'stroke-width': 2 }, s('path', { d: 'M5 4V9M5 11V16M10 3H15M16 4V9M10 10H15M9 11V16M10 17H15' })),
+};
+// … et comment une image tient dans son cadre : entière, plus grande que lui, étirée, à sa taille.
+const FITS = {
+  whole: () => [s('rect', { x: 7, y: 3.5, width: 8, height: 13, fill: 'currentColor', 'fill-opacity': 0.4, stroke: 'none' })],
+  cover: () => [s('rect', { x: 1.5, y: 0.5, width: 19, height: 19, fill: 'currentColor', 'fill-opacity': 0.4, stroke: 'none' })],
+  stretch: () => [s('rect', { x: 1.5, y: 3.5, width: 19, height: 13, fill: 'currentColor', 'fill-opacity': 0.2, stroke: 'none' }), s('path', { d: 'M5 10H17M7.5 7.5L5 10L7.5 12.5M14.5 7.5L17 10L14.5 12.5' })],
+  real: () => [s('rect', { x: 8.5, y: 7.5, width: 5, height: 5, fill: 'currentColor', 'fill-opacity': 0.4, stroke: 'none' })],
+};
+const fitting = (k) => s('svg', { width: 22, height: 20, 'stroke-width': 1.4 }, FITS[k](), s('rect', { x: 1.5, y: 3.5, width: 19, height: 13 }));
 
 // Les zones de couleur d'une échelle : un jeu tout fait, d'un clic ; une ligne par zone — où elle commence, sa couleur — et
 // de quoi en ajouter une.
@@ -327,13 +342,29 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
   const keys = table.forms[it.style].keys || [];
   const props = it.props || {};
   const yesNo = (k, now) => select(`${prefix}-${k}`, now ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => set({ [k]: (v === '1') === (defaultOf(it.style, k) === true) ? null : v === '1' }));
+  // Un choix par images : le premier de la table est celui d'office, et ne s'écrit pas.
+  const pictured = (k, draw) => {
+    const { values } = table.keys[k];
+    return gallery(`${prefix}-${k}`, values.some(([v]) => v === props[k]) ? props[k] : values[0][0], values.map(([v, name]) => [v, name, draw(v)]),
+      (v) => set({ [k]: v === values[0][0] ? null : v }));
+  };
   const build = {
     // Dressée ou couchée, une barre garde sa longueur et son épaisseur, si on les a réglées.
     dir: () => select(`${prefix}-dir`, props.dir === 'v' ? 'v' : 'h', table.keys.dir.values, (v) => {
       if (v !== (props.dir === 'v' ? 'v' : 'h')) set({ dir: v === 'v' ? 'v' : null, ...turned(it) });
     }),
-    lid: () => gallery(`${prefix}-lid`, Object.keys(LIDS).includes(props.lid) ? props.lid : 'open', table.keys.lid.values.map(([v, name]) => [v, name, LIDS[v]()]),
-      (v) => set({ lid: v === 'open' ? null : v })),
+    lid: () => pictured('lid', (v) => LIDS[v]()),
+    // Une horloge : les chiffres d'un cadran n'ont de sens qu'avec des aiguilles, les segments éteints qu'en 7 segments.
+    dial: () => pictured('dial', (v) => DIALS[v]()),
+    seconds: () => yesNo('seconds', props.seconds !== false),
+    date: () => yesNo('date', props.date === true),
+    numerals: () => (['digits', 'seven'].includes(props.dial) ? null : yesNo('numerals', props.numerals === true)),
+    // Un afficheur 7 segments : sans nombre de chiffres réglé, il n'a pas de case libre où mettre un zéro.
+    places: () => numberControl(`${prefix}-places`, props.places, (n) => set({ places: n, ...(n ? {} : { zeros: null }) }), again, [table.keys.places.min, table.keys.places.max]),
+    zeros: () => (props.places ? yesNo('zeros', props.zeros === true) : null),
+    ghost: () => (it.style === 'clock' && props.dial !== 'seven' ? null : yesNo('ghost', props.ghost !== false)),
+    fit: () => pictured('fit', fitting),
+    sharp: () => yesNo('sharp', props.sharp === true),
     color: () => (it.style === 'led' || it.style === 'lit'
       ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Vert', (c) => set({ color: c || null }), again, 'green')
       : colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'D\'office', (c) => set({ color: c || null }), again)),

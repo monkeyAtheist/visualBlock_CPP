@@ -809,7 +809,7 @@ def test_les_formes_nouvelles_sur_la_face_avant(app):
     face(page)
     modifier(page)
     choisit_sur_la_face(page, "regime")
-    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     regle_la_face(page, "style", "gauge")
     expect(item(page, "regime").locator(".fe-gauge")).to_have_count(1)
     regle_la_face(page, "max", 50)

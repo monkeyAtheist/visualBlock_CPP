@@ -561,6 +561,7 @@ export class Doc {
     // longueur demandée au programme pour chacun.
     this.faceTrails = new Map();
     this.faceTraced = {};
+    this.facePictures = new Map();   // indicateur -> la dernière image qu'on en a vue (face.js, pictureFor)
     this.faceViews = new Map();   // élément -> ce que son graphe garde d'un dessin au suivant : son zoom, ses courbes cachées
     this.facePages = new Map();   // des onglets -> l'onglet qu'ils montrent, sur la feuille qu'on dispose comme sur celle qui sert
     // Format 47 : élément -> les réglages que le diagramme lui a écrits pendant la dernière exécution (le nœud « Propriétés »)

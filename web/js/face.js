@@ -37,7 +37,7 @@ import { addToolbox, renderToolbox } from './toolbox.js';
 import { DRAG, elementFamilies, variableRow, drawPalette, droppedOn, comesWith, freeSpot, dropSpot, askVariable, placeAccess } from './elementpalette.js';
 import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
-import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor } from './elements.js';
+import { onPanel, stylesFor, styleOf, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, pictureOf } from './elements.js';
 import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
@@ -66,6 +66,7 @@ let shownDoc = null;   // le VI dont la face-avant est affichée
 let drawn = '';        // ce qui était dessiné : rien n'est refait si rien n'a changé
 let els = new Map();   // clé de l'élément -> { handle, type, control, box }
 let watching = null;   // le VI en cours d'exécution depuis sa face-avant
+let latest = null;     // le dernier lancé : l'outil en a encore les images, même quand il a fini
 let scroll = null;     // ce qui fait défiler la feuille
 let box = null;        // la boîte de dialogue montrée : { doc, id, close }
 let gestures = null;   // ce que l'utilisateur fait d'un élément du VI qui tourne : un clic, une touche (gestures.js)
@@ -532,6 +533,18 @@ export function render(force = false) {
   build(items);
 }
 
+// Les pixels d'une image de cette face-avant, by fois plus petite : le programme les donne, ou, quand il a fini, l'outil, à qui
+// il les laisse. Avant que le VI relancé en ait écrit une, et une fois qu'un autre a tourné, c'est la dernière qu'on a vue.
+async function pictureFor(doc, id, by) {
+  if (doc === latest) {
+    try {
+      const picture = pictureOf(await api.facePicture(id, by));
+      if (picture) doc.facePictures.set(id, picture);
+    } catch { /* il n'en a pas, ou pas encore */ }
+  }
+  return doc.facePictures.get(id) || null;
+}
+
 // Le VI part ou tourne, lancé d'ici.
 const turning = (doc) => doc.faceRun.state === 'building' || doc.faceRun.state === 'running';
 
@@ -546,6 +559,7 @@ function build(items) {
   els = fillSheet(sheet, items, {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
     onGesture: (it, event, at) => gestures.tell(event, it.key, at),
+    picture: (it, by) => pictureFor(doc, it.v.id, by),
     // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
     pathOf: (it) => pathOf(doc, it),
     browse: (it, value) => pickPath(doc.project, pathOf(doc, it), value).catch((err) => {
@@ -936,6 +950,7 @@ export async function runFace(doc) {
   doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution
   setDialog(doc, null);
   watching = doc;
+  latest = doc;
   if (shownDoc === doc) render(true);
   const started = await buildFace(doc, values, latched, traced);
   if (!started) {
@@ -1554,9 +1569,12 @@ function poseVariable(doc, id, at, into) {
   }
   const type = v.scope === 'global' ? v.type : typeOf(doc, v);
   const control = it ? it.control : comesAsControl(doc, v);
-  const place = landing(doc, defaultSize(type, control, it ? it.style : stylesFor(type, control, fieldsOf(doc))[0][0]), at, into);
+  // Une image qu'on pose se montre ; tant qu'on n'en dit rien, elle se lit en toutes lettres (styleOf).
+  const first = stylesFor(type, control, fieldsOf(doc))[0][0];
+  const style = it || styleOf(type, control, null, fieldsOf(doc)) === first ? {} : { style: first };
+  const place = landing(doc, defaultSize(type, control, it ? it.style : first), at, into);
   posed(doc, () => {
-    doc.setPanelItem(key, { ...place, hidden: null, ...(it || (v.scope !== 'local' && v.scope !== 'global') ? {} : { role: control ? 'control' : null }) });
+    doc.setPanelItem(key, { ...place, ...style, hidden: null, ...(it || (v.scope !== 'local' && v.scope !== 'global') ? {} : { role: control ? 'control' : null }) });
     return key;
   });
 }
@@ -1588,7 +1606,7 @@ function pose(doc, spec, at = null, into = null) {
   const name = nameOf(spec.kind, control);
   poseNew(doc, {
     name: doc.uniqueVariableName(name[0].toLowerCase() + name.slice(1)), type, control, more: { ...formStart(spec.kind, {}), ...comesWith(spec) },
-    style: stylesFor(type, control, fieldsOf(doc))[0][0] === spec.kind ? null : spec.kind,
+    style: styleOf(type, control, null, fieldsOf(doc)) === spec.kind ? null : spec.kind,
   }, landing(doc, defaultSize(type, control, spec.kind, spec.set || {}), at, into));
 }
 
@@ -2078,8 +2096,8 @@ function elementSheet(rootEl, doc, it, titleLine) {
       formHas(it.style, 'min') ? number('min', 'Minimum', scaled ? 'Le bas de l\'échelle ; vide : 0.' : 'La plus petite valeur que la commande accepte ; vide : celle du type.') : null,
       formHas(it.style, 'max') ? number('max', 'Maximum', scaled ? 'Le haut de l\'échelle ; vide : 100.' : 'La plus grande valeur que la commande accepte ; vide : celle du type.') : null,
       it.control ? number('step', 'Pas', it.style === 'knob' ? 'Ce qu\'ajoute ou retire un cran ; vide : 1, ou le deux-centième de l\'échelle pour un flottant.' : 'Ce qu\'ajoute ou retire une flèche ; vide : 1.') : null,
-      text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
-      isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
+      formHas(it.style, 'unit') ? text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.') : null,
+      isFloatBase(base) && formHas(it.style, 'digits') ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
   // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère ; les colonnes d'un
   // tableur, les branches d'un arbre (elementfields.js).

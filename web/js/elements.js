@@ -2,8 +2,9 @@
 // Depuis la 0.60, un indicateur peut être un graphe : graphe déroulant, graphe, graphe XY (plot.js, graph.js).
 // Un nombre peut aussi se lire sur un cadran, une barre, un réservoir, un thermomètre, un grand afficheur, et se régler
 // d'un bouton rotatif ; un booléen, d'un interrupteur à bascule, à levier, d'un bouton lumineux (scale.js en calcule les
-// échelles : graduations, zones de couleur, angle d'une aiguille). Un tableau, un dictionnaire, d'un tableur : une valeur
-// par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js).
+// échelles : graduations, zones de couleur, angle d'une aiguille). Un nombre encore, en chiffres à sept segments, ou, si
+// c'est un instant, sur une horloge (shapes.js). Une image se montre (picture). Un tableau, un dictionnaire, d'un tableur :
+// une valeur par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js).
 //
 // Un élément montre une valeur et, pour une commande, la laisse régler. Il ne connaît ni le VI ni le programme : on
 // lui donne une valeur (set), il dit celles qu'on lui règle (env.onInput). Les valeurs sont celles que l'éditeur garde
@@ -22,6 +23,7 @@ import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
   parseValue, defaultValue, intText, typeClass, valueHint, makeType, complexText, onPanel, clusterDefault,
 } from './types.js';
+import { SEGMENTS, CELL, UNIT, cellsOf, cellsWidth, unitRoom, DIAL_FACE, clockFrame, clockOf } from './shapes.js';
 import { createTable, tableKind } from './table.js';
 import { createTree } from './tree.js';
 
@@ -76,19 +78,24 @@ export function stylesFor(type, control, fields) {
   }
   if (isNumber(type)) {
     return control ? [['field', 'Champ'], ['slider', 'Glissière'], ['knob', 'Bouton rotatif']]
-      : [['field', 'Afficheur'], ['bar', 'Barre'], ['gauge', 'Cadran'], ['tank', 'Réservoir'], ['thermo', 'Thermomètre'], ['big', 'Grand afficheur'], ...plots];
+      : [['field', 'Afficheur'], ['bar', 'Barre'], ['gauge', 'Cadran'], ['tank', 'Réservoir'], ['thermo', 'Thermomètre'], ['big', 'Grand afficheur'],
+        ['seven', 'Afficheur 7 segments'], ['clock', 'Horloge'], ...plots];
   }
   if (isScalarEnum(type)) return control ? [['select', 'Liste déroulante']] : [['field', 'Afficheur']];
   if (isScalarCluster(type)) return [['group', 'Groupe'], ...plots];
   if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre']];
+  if (isImage(type)) return control ? [['text', 'Saisie']] : [['picture', 'Afficheur d\'image'], ['text', 'Texte']];
   const table = tableKind(type) ? [['table', 'Tableur']] : [];
   if (splitType(type).rank === 1 && !control) return [['list', 'Liste'], ['text', 'Texte'], ...table, ...plots];
   return [['text', control ? 'Saisie' : 'Texte'], ...table, ...plots];
 }
 
+// Celle qu'il prend : celle qu'on lui demande, si elle lui convient ; sinon la première. Une image dont on ne demande rien
+// se lit en toutes lettres, « image 640 × 480 » : le champ d'un groupe, et ce qu'une face-avant montrait d'elle avant de
+// savoir la montrer.
 export const styleOf = (type, control, wanted, fields) => {
   const styles = stylesFor(type, control, fields);
-  return styles.some(([id]) => id === wanted) ? wanted : styles[0][0];
+  return styles.some(([id]) => id === wanted) ? wanted : !wanted && isImage(type) ? 'text' : styles[0][0];
 };
 
 // Un bouton porte son nom : il n'a pas de libellé au-dessus de lui.
@@ -100,7 +107,7 @@ export const hasScale = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob'].in
 // Leur échelle est graduée d'office (« scale »), sauf celle d'une barre, qui ne l'est que si on le demande.
 export const scaleShown = (style, props) => hasScale(style) && (typeof props?.scale === 'boolean' ? props.scale : style !== 'bar');
 // Les formes qui prennent la couleur qu'on leur règle (« color ») à la place de celle de leur type.
-export const isTinted = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob', 'big'].includes(style);
+export const isTinted = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob', 'big', 'seven'].includes(style);
 // La hauteur qu'on règle à un élément est celle de ce qu'il dessine : la barre s'épaissit, le bouton, la case d'un champ, le
 // voyant grandissent (style.css, « La hauteur réglée »). Une glissière couchée est la seule à garder la sienne : c'est le
 // navigateur qui la dessine.
@@ -118,13 +125,16 @@ export function defaultSize(type, control, style, props = {}) {
     if (style === 'knob') return { w: 150, h: 150 };
     if (style === 'tank') return { w: 110, h: 190 };
     if (style === 'thermo') return { w: 90, h: 200 };
-    if (style === 'big') return { w: 180, h: 0 };
+    if (style === 'big' || style === 'seven') return { w: 180, h: 0 };
+    // Une horloge à aiguilles est aussi haute que large, son nom au-dessus ; celle qui écrit l'heure tient sur une ligne.
+    if (style === 'clock') return ['digits', 'seven'].includes(props.dial) ? { w: 180, h: 0 } : { w: 130, h: 150 };
     if (isUpright(style, props)) return { w: 80, h: 180 };
     return { w: style === 'slider' || style === 'bar' ? 200 : 150, h: 0 };
   }
   if (isScalarEnum(type)) return { w: 170, h: 0 };
   if (isScalarCluster(type)) return { w: 230, h: 0 };
   if (type === 'string') return props.lines > 1 ? { w: 240, h: 90 } : { w: 200, h: 0 };
+  if (style === 'picture') return { w: 240, h: 190 };
   if (style === 'list') return { w: 170, h: 150 };
   if (isMultiline(type)) return { w: 240, h: 100 };
   return { w: 220, h: 0 };
@@ -170,6 +180,8 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // ------------------------------------------------------------------------------------------------------------------
 // Un élément. spec : { type, control, style, props, name } ; env : { fields(nomDuType), onInput(message), compact }. Un
 // tableur, un arbre disent aussi ce qu'on fait de leurs cases, de leurs branches : env.onGesture(événement, cases).
+// Une image demande ses pixels, quand elle change, à env.picture(k) : une promesse d'un ImageData, k fois plus petit que
+// l'image, ou de rien. Une horloge sans variable (spec.loose) montre l'heure du poste.
 // Une commande dont la valeur est un chemin du disque : spec.path ({ tip }, ce qu'en dit son petit dossier) et
 // env.browse(valeur), qui le fait choisir et rend une promesse du chemin choisi, ou de null. Seul l'éditeur les donne.
 // Rend { root, set(valeur, périmée), get() }. Un message : { value } ; pour un bouton armé { value: true, latch: true,
@@ -198,7 +210,8 @@ export function createElement(spec, env) {
   // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
   if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
   const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree
-    : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement : textElement;
+    : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement
+      : style === 'picture' ? pictureElement : textElement;
   const made = make({ ...spec, style, props }, env, body, root);
   return {
     root,
@@ -439,6 +452,8 @@ function numberElement(spec, env, body, root) {
   if (style === 'gauge') return gaugeElement(spec, body, root);
   if (style === 'knob') return knobElement(spec, env, body, root);
   if (style === 'big') return bigElement(spec, body);
+  if (style === 'seven') return sevenElement(spec, body);
+  if (style === 'clock') return clockElement(spec, body, root);
   if (style === 'bar' || style === 'tank' || style === 'thermo') return levelElement(spec, body);
   const lo = Number.isFinite(Number(props.min)) && props.min !== '' && props.min !== null && props.min !== undefined ? Number(props.min) : null;
   const hi = Number.isFinite(Number(props.max)) && props.max !== '' && props.max !== null && props.max !== undefined ? Number(props.max) : null;
@@ -725,6 +740,142 @@ function bigElement(spec, body) {
   };
 }
 
+// --- Un afficheur 7 segments, une horloge (shapes.js) -------------------------------------------------------------------
+
+const short = (n) => String(Math.round(n * 100) / 100);
+
+// Des cases à sept segments, d'un bord gauche et d'une ligne haute donnés, dans les mesures de leur dessin ; penchées. ghost :
+// les segments éteints se voient, pâles.
+function cellNodes(cells, left, top, ghost) {
+  const nodes = [];
+  let x = left + CELL.high * CELL.lean;
+  const at = ([px, py]) => [x + px - CELL.lean * py, top + py];
+  const point = (p, r, on) => {
+    const [cx, cy] = at(p);
+    nodes.push(s('circle', { class: 'fe-seg' + (on ? ' on' : ''), cx: short(cx), cy: short(cy), r }));
+  };
+  for (const cell of cells) {
+    if (cell.colon) {
+      for (const p of CELL.colons) point(p, CELL.colonR, true);
+      x += CELL.colon;
+      continue;
+    }
+    for (const [name, corners] of Object.entries(SEGMENTS)) {
+      const on = cell.lit.includes(name);
+      if (on || ghost) nodes.push(s('polygon', { class: 'fe-seg' + (on ? ' on' : ''), points: corners.map((c) => at(c).map(short).join(',')).join(' ') }));
+    }
+    if (cell.dot || ghost) point(CELL.dot, CELL.dotR, cell.dot);
+    x += CELL.step;
+  }
+  return nodes;
+}
+
+function sevenElement(spec, body) {
+  const { type, props } = spec;
+  const places = Math.round(Number(props.places)) || 0;
+  const ghost = props.ghost !== false;
+  const unit = String(props.unit || '').trim();
+  let value = 0;
+  let drawn = null;
+  const svg = s('svg', { class: 'fe-seven', role: 'img' });
+  body.append(svg);
+  return {
+    set(v) {
+      value = v;
+      const text = shownText(type, v, props);
+      if (text === drawn) return;
+      drawn = text;
+      const cells = cellsOf(text, places, props.zeros === true);
+      const wide = cellsWidth(cells);
+      svg.setAttribute('viewBox', `0 0 ${short(wide + unitRoom(unit))} ${CELL.high}`);
+      svg.setAttribute('aria-label', text + unitSuffix(props));
+      svg.replaceChildren(...cellNodes(cells, 0, 0, ghost), ...(unit ? [s('text', { class: 'fe-seven-unit', x: short(wide + UNIT.gap), y: CELL.high, 'font-size': UNIT.size }, unit)] : []));
+    },
+    get: () => value,
+  };
+}
+
+// Une horloge : l'instant qu'on lui donne, en secondes depuis 1970 (« Horodatage ») — sans variable (spec.loose), l'heure du
+// poste, qu'elle suit d'elle-même. Des aiguilles, ou l'heure écrite, en chiffres ou en 7 segments (« dial ») ; les secondes,
+// la date, les chiffres du cadran se choisissent.
+function clockElement(spec, body, root) {
+  const { props } = spec;
+  const dial = ['digits', 'seven'].includes(props.dial) ? props.dial : 'hands';
+  const seconds = props.seconds !== false;
+  const frame = clockFrame(dial, seconds, props.date === true);
+  const middle = short(frame.w / 2);
+  let value = 0;
+  let drawn = null;
+  if (colorOf(props.color)) root.style.setProperty('--hand', colorOf(props.color));
+  const date = props.date === true ? s('text', { class: 'fe-clock-date', x: middle, y: frame.dateY, 'font-size': frame.dateSize }) : null;
+  const svg = s('svg', { class: `fe-clock fe-clock-${dial}`, viewBox: `0 0 ${short(frame.w)} ${frame.h}`, role: 'img' });
+  let show;   // montre une heure (clockOf), ou qu'on n'en a pas (null)
+  if (dial === 'hands') {
+    root.classList.add('fe-tall');
+    const F = DIAL_FACE;
+    const line = (cls, o, deg) => s('line', { class: cls, x1: 0, y1: -o.from, x2: 0, y2: -o.to, 'stroke-width': o.wide, transform: deg ? `rotate(${deg})` : null });
+    const numbered = props.numerals === true;
+    const ticks = Array.from({ length: 12 }, (_, k) => line('fe-clock-tick', k % 3 ? (numbered ? F.slim : F.tick) : numbered ? F.slimQuarter : F.quarter, k * 30));
+    const numerals = numbered ? Array.from({ length: 12 }, (_, k) => {
+      const [x, y] = pointAt(0, 0, F.numeral, (k + 1) * 30);
+      return s('text', { class: 'fe-clock-numeral', x: short(x), y: short(y), 'font-size': F.letters }, String(k + 1));
+    }) : null;
+    const hands = { hour: line('fe-clock-hand', F.hour), minute: line('fe-clock-hand', F.minute), second: seconds ? line('fe-clock-second', F.second) : null };
+    const moving = s('g', {}, hands.hour, hands.minute, hands.second, s('circle', { class: 'fe-clock-hub', r: F.hub }));
+    svg.append(s('g', { class: 'fe-clock-dial', transform: `translate(${frame.cx} ${frame.cy})` }, s('circle', { class: 'fe-clock-face', r: F.r }), ticks, numerals, moving));
+    show = (now) => {
+      moving.style.display = now ? '' : 'none';
+      for (const [name, node] of Object.entries(hands)) {
+        if (now && node) node.setAttribute('transform', `rotate(${short(now[name])})`);
+      }
+    };
+  } else {
+    const blank = seconds ? '--:--:--' : '--:--';
+    const time = dial === 'digits' ? s('text', { class: 'fe-clock-time', x: middle, y: frame.timeY, 'font-size': frame.timeSize }) : s('g', {});
+    svg.append(time);
+    show = (now) => {
+      const text = now ? now.time : blank;
+      if (dial === 'digits') {
+        time.textContent = text;
+        return;
+      }
+      const cells = cellsOf(text);
+      time.replaceChildren(...cellNodes(cells, (frame.w - cellsWidth(cells)) / 2, 0, props.ghost !== false));
+    };
+  }
+  if (date) svg.append(date);
+  body.append(svg);
+  const paint = (at) => {
+    const now = clockOf(at, seconds);
+    const said = now ? `${now.date}, ${now.time}` : 'pas d\'heure';
+    if (said === drawn) return;
+    drawn = said;
+    show(now);
+    if (date) date.textContent = now ? now.date : '';
+    svg.setAttribute('aria-label', said);
+  };
+  // L'heure du poste : à chaque seconde qui commence, tant que l'horloge est dans la page. Retirée, elle s'arrête ; remise,
+  // on lui redit sa valeur, et elle repart.
+  let timer = 0;
+  let seen = false;
+  const tick = () => {
+    timer = 0;
+    if (root.isConnected) seen = true;
+    else if (seen) return;
+    const now = Date.now();
+    paint(now / 1000);
+    timer = setTimeout(tick, 1005 - (now % 1000));
+  };
+  return {
+    set(v) {
+      value = v;
+      if (!spec.loose) paint(v);
+      else if (!timer) tick();
+    },
+    get: () => value,
+  };
+}
+
 // --- Un cadran, un bouton rotatif : une valeur sur un arc --------------------------------------------------------------
 
 // Les mesures d'un cadran et d'un bouton rotatif dans leur dessin, un SVG qui prend la taille de l'élément : sa largeur
@@ -961,7 +1112,8 @@ function clusterElement(spec, env, body) {
   let value = clusterDefault(type, env.fields);
   const parts = new Map();
   for (const f of fields) {
-    const part = createElement({ type: f.type, control, name: f.name, props: {} }, {
+    // Un champ d'un groupe tient sur une ligne : une image y reste dite par un texte.
+    const part = createElement({ type: f.type, control, name: f.name, props: {}, style: f.type === 'image' ? 'text' : undefined }, {
       fields: env.fields,
       compact: true,
       onInput: (message) => {
@@ -995,6 +1147,86 @@ function lineText(type, x, fields, props = {}) {
   if (type === 'c64') return complexText(x);
   if (type === 'string') return typeof x === 'string' ? x : shownText(type, x);
   return shownText(type, x, props);
+}
+
+// --- Image ------------------------------------------------------------------------------------------------------------------
+
+// Une image telle que le programme la donne (/picture, resources/panel_transport.h) : sa largeur, sa hauteur, puis quatre
+// octets par pixel. Rend un ImageData, ou rien si elle est vide.
+export function pictureOf(buffer) {
+  if (!(buffer?.byteLength > 8)) return null;
+  const head = new DataView(buffer);
+  const [w, h] = [head.getUint32(0, true), head.getUint32(4, true)];
+  return w > 0 && h > 0 && buffer.byteLength === 8 + 4 * w * h ? new ImageData(new Uint8ClampedArray(buffer, 8), w, h) : null;
+}
+
+// Une image du programme. Sa valeur ne dit que sa taille et son numéro ({ w, h, v }) : ses pixels, plus lourds que tout le
+// reste, se demandent à part — env.picture(k), une promesse d'un ImageData, ou de rien —, k fois plus petite quand le cadre
+// n'en montre pas tant. Une demande à la fois, et seulement si l'image se voit : celle qui a changé pendant qu'on lisait la
+// précédente, celle d'un écran qu'on ne montre pas, est demandée ensuite. Qui n'a pas de pixels à donner — le canevas d'un
+// éditeur — laisse voir la place de l'image.
+function pictureElement(spec, env, body, root) {
+  const { type, props } = spec;
+  const fit = ['cover', 'stretch', 'real'].includes(props.fit) ? props.fit : 'whole';
+  let value = null;
+  let turn = 0;         // le rang de la dernière valeur reçue
+  let shown = -1;       // … celui de l'image qu'on voit, et de combien elle est réduite
+  let shownBy = 1;
+  let asking = false;
+  root.classList.add('fe-tall');
+  const canvas = h('canvas', { class: 'fe-picture-image', hidden: true });
+  const none = s('svg', { class: 'fe-picture-none', viewBox: '0 0 32 24', width: 32, height: 24, 'aria-hidden': 'true' },
+    s('path', { d: 'M1.5 1.5h29v21h-29z' }), s('path', { d: 'M1.5 18.5l8-8 6 6 5-4 10 8' }), s('circle', { cx: 22, cy: 7.5, r: 2.5 }));
+  const box = h('div', { class: `fe-picture fit-${fit}` + (props.sharp === true ? ' sharp' : ''), role: 'img' }, canvas, none);
+  body.append(box);
+  const show = (picture) => {
+    canvas.hidden = !picture;
+    none.style.display = picture ? 'none' : '';
+    if (!picture) return;
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    canvas.getContext('2d').putImageData(picture, 0, 0);
+  };
+  // De combien le programme peut réduire l'image sans que cela se voie : le cadre n'en montre que tant de pixels d'écran. Zéro :
+  // elle ne se voit pas.
+  const enough = () => {
+    const r = canvas.hidden ? box.getBoundingClientRect() : canvas.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return 0;
+    if (fit === 'real') return 1;
+    const by = [value.w / (r.width * devicePixelRatio), value.h / (r.height * devicePixelRatio)];
+    return Math.max(1, Math.floor(fit === 'whole' ? Math.max(...by) : Math.min(...by)));
+  };
+  const ask = async () => {
+    if (asking) return;
+    asking = true;
+    for (;;) {
+      const seen = value?.w > 0;
+      const by = seen ? enough() : 1;
+      if (!by || (shown === turn && shownBy <= by)) break;
+      const rank = turn;
+      try {
+        show(seen ? (await env.picture?.(by)) || null : null);
+      } catch {
+        // Le programme n'est plus là, ou ne la donne pas : la place vide. Ce qu'on voyait déjà de la même image reste.
+        if (shown !== rank) show(null);
+      }
+      [shown, shownBy] = [rank, by];
+    }
+    asking = false;
+  };
+  // Dès que l'image a un cadre à l'écran, et à chaque fois qu'il change de taille.
+  new ResizeObserver(ask).observe(box);
+  return {
+    set(v) {
+      value = v;
+      turn++;
+      const text = shownText(type, v, props);
+      box.setAttribute('aria-label', text);
+      box.title = text;
+      ask();
+    },
+    get: () => value,
+  };
 }
 
 // --- Tableur : une valeur par case (table.js) ---------------------------------------------------------------------------

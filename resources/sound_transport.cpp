@@ -510,11 +510,8 @@ void play(const Clip& clip, const std::string& which, bool wait)
 // Windows : WASAPI, en mode partagé
 // ------------------------------------------------------------------------------------------------------------------
 
-namespace {
-
 // Les types de COM, tels que Windows les passe : un HRESULT, un DWORD, un ULONG ont 32 bits.
 using Hr = std::int32_t;
-inline bool ok(Hr h) { return h >= 0; }
 
 struct Guid {
     std::uint32_t d1;
@@ -559,6 +556,8 @@ constexpr std::uint32_t kSilent = 0x2;          // AUDCLNT_BUFFERFLAGS_SILENT
 constexpr std::int64_t kBufferTime = 2000000;   // 200 ms, en centaines de nanosecondes
 
 // Les interfaces, méthode par méthode dans l'ordre de leur table (mmdeviceapi.idl, propsys.idl, audioclient.idl).
+// Elles restent hors de l'espace anonyme : le compilateur y verrait que rien, dans ce fichier, ne les réalise, et g++ -O2
+// remplacerait leurs appels par celui d'une méthode qui n'existe pas (__cxa_pure_virtual) : le programme s'arrête au premier.
 struct Unknown {
     virtual Hr __stdcall QueryInterface(const Guid& iid, void** out) = 0;
     virtual std::uint32_t __stdcall AddRef() = 0;
@@ -618,6 +617,10 @@ struct CaptureClient : Unknown {
     virtual Hr __stdcall ReleaseBuffer(std::uint32_t frames) = 0;
     virtual Hr __stdcall GetNextPacketSize(std::uint32_t* frames) = 0;
 };
+
+namespace {
+
+inline bool ok(Hr h) { return h >= 0; }
 
 // Un pointeur COM, rendu à sa destruction.
 template <class T>

@@ -1288,6 +1288,11 @@ private:
             res.body = faceSet(req.body).dump();
             return;
         }
+        if (get && path == "/api/face/picture") {
+            res.body = facePicture(req.param("id"), req.param("k"));
+            res.contentType = "application/octet-stream";
+            return;
+        }
         if (post && path == "/api/face/answer") {
             res.body = faceAnswer(req.body).dump();
             return;
@@ -1833,6 +1838,11 @@ private:
                 fs::create_directories(dir, ec);
                 fs::remove(dir / "port", ec);
                 fs::remove(dir / "final.json", ec);
+                // Les images de l'exécution d'avant (« v2.image ») : elles ne sont pas de celle-ci.
+                std::vector<fs::path> pictures;
+                for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                    if (it->path().extension() == ".image") pictures.push_back(it->path());
+                for (const fs::path& picture : pictures) fs::remove(picture, ec);
                 Json init = Json::object();
                 const std::string token = freshToken();
                 init.set("token", token);
@@ -2022,6 +2032,25 @@ private:
     Json faceSet(const std::string& request)
     {
         return facePost("/set", request, "Le programme ne tourne pas : la valeur sera donnée à la prochaine exécution.");
+    }
+
+    // Les pixels de l'image que porte une variable du VI exécuté : sa largeur, sa hauteur, puis quatre octets par pixel (/picture,
+    // resources/panel_transport.h). Le programme les donne, k fois plus petite si on le demande ; quand il a fini, ceux qu'il a
+    // laissés dans le dossier de l'exécution, entiers. Ni l'un ni l'autre — un VI relancé, qui n'a encore rien écrit — : une image
+    // vide, 0 × 0.
+    std::string facePicture(const std::string& id, const std::string& k)
+    {
+        static const char kPlain[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+        if (id.empty() || id.size() > 64 || id.find_first_not_of(kPlain) != std::string::npos) fail(400, "Quelle image ? « id » nomme la variable qui la porte.");
+        if (k.size() > 5 || k.find_first_not_of("0123456789") != std::string::npos) fail(400, "« k » n'est pas un nombre");
+        const FaceRun face = faceNow();
+        int status = 0;
+        std::string body;
+        if (face.port > 0 && localRequest(face.port, "GET", "/picture?id=" + id + "&k=" + (k.empty() ? std::string("1") : k) + "&t=" + face.token, "", 10, status, body) &&
+            status == 200)
+            return body;
+        if (face.job != 0 && readFile(face.dir / (id + ".image"), body)) return body;
+        return std::string(8, '\0');
     }
 
     // Répond à une boîte de dialogue du VI (0.61) : la réponse de la page, relayée au programme.

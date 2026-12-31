@@ -21,7 +21,7 @@ namespace flrt {
 #if defined(FLRT_DESKTOP_IMAGES)
 // De quoi lire les images de la vue et son icône : les codecs du runtime (image_codecs.cpp), que seul un programme qui en
 // montre emporte — main.cpp définit alors FLRT_DESKTOP_IMAGES avant d'inclure ce fichier.
-inline bool desktop_decode(const unsigned char* data, std::size_t size, fl::panel::Picture& out)
+inline bool desktop_decode(const unsigned char* data, std::size_t size, fl::panel::Decoded& out)
 {
     try {
         fl::img::Raster raster = fl::img::decode(data, size);

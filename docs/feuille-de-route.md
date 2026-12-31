@@ -244,16 +244,24 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
 | 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes, qui est aussi celui qu'il a fait le lendemain ; une fenêtre de bureau les dessine depuis le même jour |
+| 5.7 | Compléter les formes : une barre et un réservoir dont la hauteur réglée est celle du dessin, couchés ou debout dès la palette, des jeux de couleurs selon le remplissage, un couvercle ; la vraie hauteur de chaque élément | **fait le 30 décembre, sans numéro de version encore** |
+| 5.8 | Des indicateurs : l'afficheur 7 segments, l'horloge, l'afficheur d'image | **fait le 30 décembre (format 11 de `vue.ihm.json`), sans numéro de version encore** |
+| 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | à faire |
+| 5.10 | Des décorations de plusieurs styles : traits, formes, cadres en relief | à faire |
+| 5.11 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
 
-Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
-une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à
-part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre de
-bureau (SDL).
+Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que
+dit une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Les
+cinq derniers viennent de son message du 30 décembre, 17 h 04 (temps universel), cité dans `docs/face-avant.md`. Il y
+demande aussi de quoi dessiner ses propres éléments et les ranger dans la palette, « à la fin sauf si tu estimes que
+l'on doit le faire en priorités » : ce sera après le lot 5.11, dont les familles sont pensées pour y servir. Menés à
+part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre
+de bureau (SDL).
 
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
   menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
-  (lot 5.6, le même jour). Restent l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de
+  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8). Restent le son ; l'ordre de
   tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
   eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
   énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une

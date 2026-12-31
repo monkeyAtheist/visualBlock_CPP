@@ -385,7 +385,7 @@ def test_modifier_la_face_avant(app):
     choisit(page, "tours")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — entier (I32)")
     # Le graphe : depuis la 0.60 ; le cadran, le réservoir, le thermomètre et le grand afficheur : après la 0.62.
-    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
+    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant"]
     regle(page, "style", "bar")
     regle(page, "max", "500")
     avant = box_of(item(page, "tours"))
@@ -1125,7 +1125,8 @@ def test_programme_qui_s_arrete_avant_sa_face_avant(app):
     open_vi(page, "Moyenne", project="Demo")
     face(page)
     page.locator("#face-run").click()
-    expect(page.locator("#face-state")).to_have_text("Terminé sur une erreur (code 2)", timeout=30000)
+    # Vingt secondes de calcul pour compiler ce VI et sa face-avant : trente ne suffisent pas à une machine qui en fait d'autres.
+    expect(page.locator("#face-state")).to_have_text("Terminé sur une erreur (code 2)", timeout=90000)
     expect(page.locator("#face-state")).to_have_class(re.compile(r"\bbad\b"))
     expect(page.locator("#console-out")).to_contain_text("Erreur : argument inconnu : --filaire-face")
     expect(page.locator("#face-run")).to_be_enabled()
