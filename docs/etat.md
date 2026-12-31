@@ -20,12 +20,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Format des VI | 57 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
 | Exemples | 62 (`examples/`) |
-| Sujets de l'aide | 62 (`web/js/help.js`) |
-| Cœur C++ | 65 fichiers, 48 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Sujets de l'aide | 63 (`web/js/help.js`) |
+| Cœur C++ | 67 fichiers, 48 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 72 fichiers, 70 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 119 fichiers, 62 000 lignes (`web/js/` : 117 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 263 suites pytest, 4 236 essais, 171 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 124 fichiers, 64 000 lignes (`web/js/` : 122 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 265 suites pytest, 4 283 essais, 175 000 lignes ; sept essais node, et un huitième qui tire ses cas au hasard (`tests/`) |
 
 ## Ce qui est fait
 
@@ -136,9 +136,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   couchés ou debout dès la palette, gradués, aux couleurs de leur remplissage, un couvercle ; une horloge, un afficheur
   7 segments, un afficheur d'image ; un petit dossier au bout d'un champ de texte, un explorateur de fichiers ; des
   traits, des formes, du relief ; une page web dans un cadre (`DemoCadreWeb`) ; cinq familles de design, au choix de
-  chaque élément. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau, où la page d'un cadre s'ouvre
-  dans le navigateur. Ce sont les six lots de deux demandes, du 30 et du 31 décembre. Essayés sous Linux, et sous Wine
-  pour les fichiers et ce qui donne les pages ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  chaque élément ; et les vôtres, un groupe d'éléments gardé pour tous vos projets. Dans une vue web, sur la face-avant
+  d'un VI et dans la fenêtre de bureau, où la page d'un cadre s'ouvre dans le navigateur. Ce sont les sept premiers lots
+  de deux demandes, du 30 et du 31 décembre ; le huitième, des pièces qui suivent une valeur, est à faire. Essayés sous
+  Linux, et sous Wine pour les fichiers et ce qui donne les pages ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -2591,12 +2592,65 @@ image à l'autre : sans cela, Relief et Néon en demandaient 25.
 **Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
 complète des 260 suites (`tools/verifier.sh`).
 
-**Limites.** Cinq familles, et pas d'autre à faire soi-même : ce sera le designer d'items, prévu à la fin. Un texte, un
-cadre, un trait, une forme, une image, un bloc de HTML n'en ont pas. Dans la fenêtre de bureau, un élément grisé posé sur
+**Limites.** Cinq familles, et pas d'autre à faire soi-même : « Mes éléments », le lot suivant, garde des éléments déjà
+réglés, pas une famille. Un texte, un cadre, un trait, une forme, une image, un bloc de HTML n'en ont pas. Dans la fenêtre de bureau, un élément grisé posé sur
 un dégradé est un peu plus pâle que dans la page ; sur un poste sans carte graphique, ces quarante-huit éléments ne se
 redessinent qu'une vingtaine de fois par seconde en Relief, en Pupitre ou en Néon, au lieu de près de cinquante.
 
 **Choisi sans lui, et modifiable** : les décisions 496 à 499 et 620 à 626 de `docs/face-avant.md`.
+
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, septième lot
+
+« Mes éléments » : la fin de son message du 30 décembre, « créer nos propres items et de les sauvegarder pour les ajouter à
+la liste des items dans une section dédiées (il faudrait du coup un designer d'item) ». Devant une image et trois façons de
+le faire, il a choisi le 31, à 18 h 10 (temps universel) : « Comme l'image, en deux lots ». Voici le premier ; les pièces
+dont la couleur, l'angle ou la taille suivent une valeur feront le second. Aucun format ne monte.
+
+- **Une famille de plus dans la palette**, sur une IHM comme sur une face-avant : une tuile par élément, avec son dessin. Ils
+  sont au workspace, donc à tous ses projets : un fichier chacun, images comprises, dans `.elements/`. Un clic droit les
+  modifie, les renomme, les duplique, les exporte, les met à la corbeille.
+- **Garder** : des éléments choisis, « Garder comme élément… », un nom. Ou « Nouvel élément », une page vide qui a la
+  palette, le canevas et les fiches d'une IHM, et des valeurs à la place des variables d'un programme.
+- **Poser** : sur une IHM, un élément posé est un bloc, qui se choisit, se déplace, s'étire et se copie en entier ; un second
+  clic en choisit une pièce. Sa fiche lie ses valeurs aux variables, ou les crée. Sur la face-avant d'un VI, il se pose pièce
+  par pièce, avec une variable locale par valeur ; dans l'IHM d'un projet textuel, chaque pièce porte sa valeur, que le code lit
+  par sa constante.
+- **Mettre à jour** : ce qui est posé garde son dessin quand le modèle change ; un clic droit prend le nouveau, sans perdre
+  ce qu'on a réglé là.
+- **Rien de plus dans le programme** : il reçoit un panneau sans fond et des éléments comme les autres. Un Filaire d'avant
+  ouvre un tel projet ; il ne connaît pas ce panneau sans fond, et en dessine un derrière l'élément.
+
+**Corrigé en passant**, quatre défauts d'avant que les passes de ces essais ont montrés :
+
+- dans un projet textuel, un élément renommé pendant qu'une analyse du projet était en route n'était pas suivi dans les
+  sources : elles gardaient l'ancien nom de sa constante, et la compilation échouait ;
+- sur une face-avant, un VI arrêté sitôt parti, avant que l'éditeur ait relu où en était son exécution, disait « Le VI contient
+  des erreurs » au lieu d'« Arrêté » ;
+- la page d'un « Cadre web » pouvait finir de se charger avant d'avoir sa place, quand la fenêtre était occupée — à son
+  ouverture, surtout — : ce qu'elle mesurait alors valait zéro, et la notice de `DemoCadreWeb` disait parfois « Pression faible »
+  au départ ;
+- dans l'éditeur de code, la fiche « Caractères » perdait les valeurs qu'on y tapait quand une analyse finissait à ce moment ;
+  celle d'une couleur oubliait de redire ce qui ne se lit pas.
+
+**Vérifié**, sous Linux. Quarante-sept essais neufs : trente sur ce que le workspace garde et ce que le programme reçoit ;
+dix dans l'éditeur et dans la fenêtre d'un programme compilé ; trois dans l'IHM d'un projet textuel ; trois dans la fenêtre
+de bureau, comparée à la page, en clair et en sombre ; un sur la page d'un cadre web qui se mesure en arrivant. Le calcul,
+sous Node : quarante cas choisis, et d'autres tirés au hasard, par milliers ; vingt-neuf fautes posées exprès, une à une,
+toutes vues. Les 111 suites de l'éditeur, sur ce lot réuni avec l'IHM des projets textuels, puis 45 rejouées une fois les
+noms anglais arrivés : sept échecs, compris, corrigés et rejoués ; 678 essais du cœur et 284 de la fenêtre de bureau ; les
+contrôles, sans remarque. Avec le g++ 16.1 de Windows, la version de son poste, l'éditeur, une IHM dessinée et la fenêtre de
+bureau se compilent, et leurs essais passent sous Wine. Les captures du mode d'emploi ont toutes été refaites ; onze sont
+remplacées, celles où la palette se voit.
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
+complète des 265 suites (`tools/verifier.sh`).
+
+**Limites.** Un élément posé est une copie : corriger le modèle ne corrige pas les projets, il faut les y mettre à jour, l'un
+après l'autre. Une fenêtre, un bouton d'écran, une barre d'écrans, un VI de rappel n'entrent pas dans un élément : ils
+n'ont de sens que chez eux. Sur une face-avant, un élément posé n'est plus un tout, et ce qu'elle ne sait pas montrer — une
+image, un bloc de HTML, deux fois la même valeur — est laissé de côté, ce que l'éditeur dit.
+
+**Choisi sans lui, et modifiable** : les décisions 627 à 639 de `docs/face-avant.md`.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -3636,7 +3690,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 110
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 111
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
@@ -3809,6 +3863,15 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   pas, une longueur négatifs, que le programme ramène à zéro ; un tiers au seizième chiffre. Et un défaut du programme, un
   entier de −0,4 montré « -0 ». Quand deux codes doivent dire la même chose, un essai les fait parler tous les deux,
   et c'est aux bords qu'ils se séparent.
+- **Un essai qui attrape une erreur pour rendre du vide ne vérifie rien.** Celui qui lisait ce qu'un programme donne à sa
+  page demandait une adresse qui n'existe pas, et finissait par `.catch(() => '')` : il cherchait des mots dans un texte
+  vide, n'en trouvait pas, et passait. Il devait dire que ces mots n'y sont pas. Un essai qui attend une absence commence par
+  une présence : le même texte contient bien autre chose.
+- **Un tirage au hasard ne remplace pas les cas choisis.** Vingt-neuf fautes posées une à une dans le calcul des éléments
+  personnels (`web/js/ownmodel.js`) : les cas choisis en voyaient vingt-huit, puis toutes, une fois ajouté celui qui manquait ;
+  deux mille tirages en voient quinze. Un tirage ne vérifie que ce qui est vrai de tous les cas — rien de perdu, rien en double,
+  chaque chose à sa place. L'ordre du dessin, un lien à écarter, l'épaisseur d'un trait qui ne s'étire pas se disent sur un
+  exemple.
 
 ## Les documents
 

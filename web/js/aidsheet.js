@@ -23,10 +23,12 @@ export const CONVERTERS = [
   { id: 'chars', name: 'Caractères', what: 'Un texte et les valeurs de ses caractères, dans les deux sens ; la table ASCII.' },
 ].map((c) => ({ ...c, kind: 'converter', path: ['Convertisseurs'] }));
 
-// Ce qu'on y a mis reste, d'un fichier à l'autre, le temps de la session.
+// Ce qu'on y a mis reste, d'un fichier à l'autre, le temps de la session ; tel qu'on l'a tapé, même ce qui ne se lit pas encore :
+// une analyse qui finit, un fichier qu'on enregistre redessinent la fiche. « typed » : les valeurs des caractères écrites à la main ;
+// null, ce sont celles du texte.
 const color = { r: 47, g: 111, b: 222, a: 255, format: '#', text: '#2F6FDE' };
 const number = { text: '0', bits: 32, signed: false };
-const chars = { text: '', encoding: 'utf8', format: 'hex', separator: ', ', find: '', more: false };
+const chars = { text: '', typed: null, encoding: 'utf8', format: 'hex', separator: ', ', find: '', more: false };
 
 const PRESETS = ['#000000', '#FFFFFF', '#808080', '#C0C0C0', '#FF0000', '#800000', '#FFA500', '#FFFF00', '#00FF00', '#008000', '#00FFFF', '#008080', '#0000FF', '#000080', '#FF00FF', '#663399'];
 const RECENT = 'filaire.couleurs';
@@ -76,6 +78,7 @@ export function readHere(id, page) {
   } else if (picked) {
     const values = /^[\s{]*(?:0[xXbB]|\d|'|"|L")/.test(picked) ? readValues(picked, chars.encoding) : null;
     chars.text = (values && textOf(values, chars.encoding)) ?? picked;
+    chars.typed = null;
   }
 }
 
@@ -167,10 +170,14 @@ function colorSheet(root, page) {
     const missing = missingHeaders(page.view.code.text(), headers(), reachedHeaders(page).names);
     say(adds, [missing.length ? `Ajoute ${missing.map(includeLine).join(', ')}.` : '', color.a < 255 && !CLEAR.includes(color.format) ? 'Cette écriture ne dit pas l\'opacité.' : ''].filter(Boolean).join(' '));
   };
-  text.addEventListener('input', () => {
-    color.text = text.value;
+  const reading = () => {
     const found = readColor(text.value);
     say(bad, found || !text.value.trim() ? '' : 'Ce n\'est pas une couleur : #FF8800, 0xFF8800, 255, 136, 0…', true);
+    return found;
+  };
+  text.addEventListener('input', () => {
+    color.text = text.value;
+    const found = reading();
     if (!found) return;
     Object.assign(color, { r: found.r, g: found.g, b: found.b, a: found.a });
     redraw(true);
@@ -205,7 +212,7 @@ function colorSheet(root, page) {
     insert.textContent = here || chosen(page) ? 'Remplacer' : 'Insérer';
     say(target, here ? `Remplace ${page.view.code.text().slice(here.from, here.to)}.` : '');
   };
-  say(bad, '');
+  reading();
   put(root,
     field('Couleur', h('span', { class: 'insp-color' }, text, pick), 'Écrite comme vous voulez : #FF8800, 0xFF8800, RGB(255, 136, 0), 255, 136, 0, ou des flottants de 0 à 1.'),
     bad,
@@ -329,7 +336,10 @@ function charsSheet(root, page) {
   const insert = button('aid-insert', 'Insérer', () => write(page, 'chars', written() || ''), true);
   const redraw = (typed = false) => {
     const now = written();
-    if (!typed) values.value = now ?? '';
+    if (!typed) {
+      chars.typed = null;
+      values.value = now ?? '';
+    }
     say(bad, now === null ? `Un de ces caractères n'existe pas en ${encodingName()}.` : '', true);
     separator.hidden = chars.format === 'string';
     insert.disabled = !now;
@@ -338,7 +348,8 @@ function charsSheet(root, page) {
     chars.text = text.value;
     redraw();
   });
-  values.addEventListener('input', () => {
+  const reading = () => {
+    chars.typed = values.value;
     const list = readValues(values.value, chars.encoding);
     const said = list && textOf(list, chars.encoding);
     if (typeof said !== 'string') {
@@ -347,7 +358,8 @@ function charsSheet(root, page) {
     }
     chars.text = text.value = said;
     redraw(true);
-  });
+  };
+  values.addEventListener('input', reading);
 
   // La table : on y clique un caractère pour l'écrire, entre ses apostrophes, ou nu dans une chaîne.
   const find = h('input', { type: 'search', class: 'field', 'data-key': 'aid-find', value: chars.find, placeholder: 'Rechercher un caractère', 'aria-label': 'Rechercher un caractère', title: 'Lui-même, son nom, son code : A, tabulation, 65, 0x41', spellcheck: 'false', autocomplete: 'off' });
@@ -405,7 +417,12 @@ function charsSheet(root, page) {
     h('h3', { class: 'insp-sub' }, 'Table'),
     h('div', { class: 'sym-find' }, find), table, facts,
     field('Au-delà de 127', h('span', { class: 'insp-check' }, more), 'Les caractères de 128 à 255 en Windows-1252 ; en UTF-8, ils s\'écrivent sur plusieurs octets.'));
+  const typed = chars.typed;
   redraw();
+  if (typed !== null) {
+    values.value = typed;
+    reading();
+  }
   drawTable();
   aim();
 }

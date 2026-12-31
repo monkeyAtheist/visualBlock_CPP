@@ -135,6 +135,15 @@ export class OptionsPage {
 // ou un texte du dossier, par son nom (perso.css, perso.js, la page écrite à la main) ; texts garde ces textes une fois
 // lus : nom -> { name, text, saved, digest, present, loaded, error }. dirty vaut pour le tout ; unsaved, pour le modèle.
 export class ViewPage {
+  // Une image de son dossier : son adresse, ou une de plus — elle change de nom si le dossier en a déjà une autre du sien.
+  async readFile(name) {
+    return URL.createObjectURL(await api.viewFile(this.project, name));
+  }
+
+  async addFile(name, bytes) {
+    return (await api.addViewFile(this.project, name, bytes)).name;
+  }
+
   constructor(project) {
     this.kind = 'view';
     this.project = project;
@@ -290,15 +299,21 @@ export async function ensureProject(name) {
   return p;
 }
 
-function saveSession() {
+// D'autres sortes d'onglets, qu'un autre module rouvre : onSession('own', (nom) => …) (ownpage.js). Un tel onglet dit lui-même ce que la
+// session en retient (session()) ; rien, pour qu'elle l'oublie.
+const reopened = new Map();
+export const onSession = (kind, open) => reopened.set(kind, open);
+
+export function saveSession() {
+  const kept = S.tabs.filter((d) => !d.session || d.session());
   try {
     localStorage.setItem('filaire.session', JSON.stringify({
       workspace: S.info?.workspace,
-      tabs: S.tabs.map((d) => (isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
+      tabs: kept.map((d) => (d.session ? d.session() : isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
         : d.kind === 'file' ? [d.project, null, d.kind, d.file]
         : d.kind === 'options' ? [d.project, null, d.kind, d.rubric]
         : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
-      active: S.active,
+      active: Math.max(0, kept.indexOf(S.tabs[S.active])),
     }));
   } catch { /* stockage indisponible : la session ne sera simplement pas restaurée */ }
 }
@@ -310,7 +325,9 @@ export async function restoreSession() {
   } catch { session = null; }
   if (session?.workspace && session.workspace !== S.info.workspace) session = null;   // onglets d'un autre workspace
   for (const [project, name, kind, vi] of session?.tabs || []) {
-    if (kind === 'globals') {
+    if (reopened.has(kind)) {
+      reopened.get(kind)(vi);
+    } else if (kind === 'globals') {
       if (projectInfo(project)) openGlobals(project, false);
     } else if (kind === 'types') {
       if (projectInfo(project)) openTypes(project, false);
@@ -547,6 +564,10 @@ export function openView(project, activate = true, select = null) {
 // principal déclare. quiet : au retour dans la fenêtre, sans rien dire si elle ne se lit plus ; un modèle modifié ici
 // n'est pas relu.
 export async function reloadView(page, quiet = false) {
+  if (page.reread) {   // la page d'un élément à soi (ownpage.js)
+    await page.reread(quiet);
+    return;
+  }
   try {
     const main = projectInfo(page.project)?.main;
     const [res, vi] = await Promise.all([api.view(page.project), main ? api.vi(page.project, main).catch(() => null) : null]);
@@ -657,7 +678,11 @@ function renamedThen(done, map) {
 // affiché, modifiés : rien ne s'écrit sur le disque avant qu'on enregistre. Deux changements de suite se suivent dans leur
 // ordre. back : la vue s'est fermée sans être enregistrée, ils reviennent.
 function followNames(page, map, back = false) {
-  if (isTextProject(page.project)) proj(page.project).moved = renamedThen(proj(page.project).moved || new Map(), map);
+  if (isTextProject(page.project)) {
+    const p = proj(page.project);
+    p.moved = renamedThen(p.moved || new Map(), map);
+    p.moves = (p.moves || 0) + 1;
+  }
   if (!map.size) return;
   renamedThen(page.renamed, map);
   const ofProject = () => docs().filter((d) => d.project === page.project);
@@ -752,6 +777,7 @@ function screenTouched(before, after) {
 // écrasé qu'après l'avoir demandé ; un refus arrête là. Rend vrai si tout est enregistré.
 export async function saveView(page) {
   if (!page?.loaded || !page.dirty) return true;
+  if (page.write) return page.write();
   if (page.unsaved) {
     const text = JSON.stringify(page.model);
     let res;
@@ -1139,6 +1165,7 @@ export async function saveProject(project) {
 // La vérification (types, erreurs, interfaces) est faite par le cœur C++ : l'éditeur lui envoie
 // les VI modifiés mais pas encore enregistrés et affiche le résultat.
 export function scheduleCheck(project, delay = 150) {
+  if (!project) return;   // une page qui n'est d'aucun projet
   const p = proj(project);
   clearTimeout(p.timer);
   p.timer = setTimeout(() => runCheck(project), delay);
@@ -1165,13 +1192,14 @@ function draftsOf(project) {
 export async function runCheck(project) {
   const p = proj(project);
   const seq = ++p.seq;
+  const moves = p.moves;
   try {
     const result = await api.check(project, overridesFor(project), viewOverride(project), draftsOf(project));
     if (seq !== p.seq) return result;   // une vérification plus récente est déjà partie
     // Un diagnostic sur le texte d'un nœud de code dit sa ligne.
     p.checked = (result.diagnostics || []).map((d) => (d.line > 0 ? { ...d, message: `Ligne ${d.line} : ${d.message}` } : d));
     p.analysis = result;
-    followConstants(project, result.ui);
+    if (moves === p.moves) followConstants(project, result.ui);   // sinon elle est partie avant qu'un élément change de nom : la suivante le dira
     mergeDiagnostics(project);
     emit('analysis', project);
     return result;

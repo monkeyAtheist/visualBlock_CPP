@@ -567,6 +567,15 @@ bool isViewFilePath(const std::string& path)
     return path != kViewFile;
 }
 
+bool isViewImage(const std::string& path)
+{
+    if (!isViewFilePath(path)) return false;
+    const std::string lower = toLowerAscii(path);
+    for (const char* ext : {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"})
+        if (endsWith(lower, ext) && lower.size() > std::string(ext).size()) return true;
+    return false;
+}
+
 bool viewKeepsName(const std::string& name)
 {
     if (name == "index.html" || startsWith(name, kDrawnDir)) return true;
@@ -1321,6 +1330,21 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
     else checkPage(view, model);
     if (viewDesktop(view)) checkDesktop(view);
     return view;
+}
+
+Drawing readDrawing(const Json& items, const std::string& said)
+{
+    Drawing out;
+    View view;
+    view.hasItems = true;
+    if (!elementTable().problem.empty()) view.problems.push_back(elementTable().problem);
+    else readItems(view, items, said);
+    const Json model = viewModel(view);
+    out.items = model["items"];
+    out.format = model["format"].asInt();
+    out.remarks = view.remarks;
+    out.problems = view.problems;
+    return out;
 }
 
 Json viewModel(const View& view)
@@ -2126,12 +2150,20 @@ void showBare(IhmShown& out, const ProjectAnalysis& analysis, const std::string&
     if (!name.empty() && !among(out.bare, name)) out.bare.push_back(name);
 }
 
+// Ce qui fait d'un élément un élément personnel posé, ou l'une de ses pièces (web/js/ownmodel.js) : ce qu'était son modèle, ce
+// que montre chacune de ses valeurs, ses images, laquelle elle est. Seul le designer s'en sert.
+const char* const kOwnKeys[] = {"piece", "from", "links", "images"};
+
 }  // namespace
 
 Json programItem(const Json& data)
 {
-    if (data["kind"].asString() != kPopupKind) return data;
+    const bool popup = data["kind"].asString() == kPopupKind;
+    const bool own = std::any_of(std::begin(kOwnKeys), std::end(kOwnKeys), [&](const char* key) { return data.has(key); });
+    if (!popup && !own) return data;
     Json item = data;
+    for (const char* key : kOwnKeys) item.remove(key);
+    if (!popup) return item;
     const std::vector<Json>& at = data["at"].items();
     for (std::size_t k = 0; k < 2; ++k) {
         const char* const side = k ? "y" : "x";

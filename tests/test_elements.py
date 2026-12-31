@@ -434,14 +434,15 @@ def test_les_conteneurs_dans_la_table():
     """Un panneau et des onglets sont deux décors arrivés au format 5 de vue.ihm.json, avec leur taille d'office. Tout
     élément peut dire ce qui le contient (« in ») et, dans des onglets, son onglet (« page ») : ce sont des clés communes.
     Des onglets disent leur liste (« pages » : un nom et un titre par onglet) et la place de leur barre (« side » : en
-    haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
-    l'apparence d'un cadre, lettres grasses d'office, et une famille de design, qu'un cadre n'a pas. Aucune forme n'est arrivée
-    avec eux."""
+    haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre, et s'il est sans fond (« hollow »). L'un et
+    l'autre prennent l'état et l'apparence d'un cadre, lettres grasses d'office, et une famille de design, qu'un cadre n'a
+    pas. Aucune forme n'est arrivée avec eux."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     cadre = [c for c in decors["frame"]["keys"] if c not in DESSIN]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
     assert all(ligne["since"] != 5 for ligne in TABLE["forms"].values())
-    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == ["design", *cadre[1:]]
+    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and "hollow" in decors["panel"]["keys"]
+    assert [c for c in decors["panel"]["keys"][1:] if c != "hollow"] == decors["tabs"]["keys"][2:] == ["design", *cadre[1:]]
     assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
     assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
     assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side", "design"}
@@ -623,7 +624,7 @@ def test_les_traits_et_les_formes_dans_la_table():
     assert decors["frame"]["since"] == 2
     propres = ("figure", "turn", "way", "ends", "thick", "dash", "relief", "shadow", "fade", "hollow")
     assert {c: [nom for nom, ligne in toutes.items() if c in ligne["keys"]] for c in propres} == {
-        "figure": ["shape"], "turn": ["shape"], "way": ["line"], "ends": ["line"], "thick": ["line"], "hollow": ["shape"], "fade": ["frame", "shape"],
+        "figure": ["shape"], "turn": ["shape"], "way": ["line"], "ends": ["line"], "thick": ["line"], "hollow": ["shape", "panel"], "fade": ["frame", "shape"],
         "dash": ["frame", "line", "shape"], "relief": ["frame", "line", "shape"], "shadow": ["frame", "line", "shape"]}
     assert {c: [cles[c]["type"], cles[c].get("default")] for c in propres} == {
         "figure": ["choice", "rect"], "turn": ["choice", ""], "way": ["choice", "h"], "ends": ["choice", "none"], "thick": ["int", 2], "dash": ["choice", "solid"], "relief": ["choice", "flat"],

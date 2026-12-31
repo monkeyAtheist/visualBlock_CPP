@@ -304,7 +304,7 @@ def test_la_boite_a_outils_suit_la_page(app):
     face(page)
     expect(titre).to_have_text("Éléments")
     expect(cherche).to_have_value("")
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
+    assert familles(page) == ["Variables du VI", "Mes éléments", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
     cherche.fill("GLISSIERE")
     expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière horizontale", "Glissière verticale"])
     cherche.fill("conteneurs")                                                  # une famille se cherche aussi par son nom
@@ -381,7 +381,7 @@ def test_poser_une_forme_cree_sa_variable(app):
     retire le tout. Glissée, la forme arrive où on la lâche, et dans le panneau qu'elle vise."""
     srv, page = app
     simple(srv, page)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
+    assert familles(page) == ["Variables du VI", "Mes éléments", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
     expect(feuille(page)).not_to_have_class(re.compile(r"\bediting\b"))
     pal(page, "slider", "control").click()
     expect(feuille(page)).to_have_class(re.compile(r"\bediting\b"))

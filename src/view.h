@@ -194,6 +194,17 @@ Json viewModel(const View& view);
 // éléments, 1 sinon).
 std::string viewText(const View& view);
 
+// Des éléments composés hors d'une vue (un élément personnel, ownelements.h), relus comme ceux d'une vue sans écran : items,
+// tels qu'une vue les écrirait ; format, celui qu'elle prendrait ; remarks, ce que la lecture a écarté ; problems, ce qui
+// empêche de s'en servir. said : qui ils sont, en tête de ces textes.
+struct Drawing {
+    Json items;
+    int format = 0;
+    std::vector<std::string> remarks;
+    std::vector<std::string> problems;
+};
+Drawing readDrawing(const Json& items, const std::string& said);
+
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
 // « une glissière ». Elles sont dites dans la table des éléments, resources/ihm.elements.json.
 bool isViewForm(const std::string& kind);
@@ -328,7 +339,8 @@ bool ihmShowsPages(const Project& project, const IhmShown& shown, bool view);
 std::vector<std::string> viewShutPopups(const View& view);
 // Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
 // elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
-// place sur la planche de l'éditeur, dont le programme n'a que faire. Tout autre élément est rendu tel quel.
+// place sur la planche de l'éditeur, dont le programme n'a que faire. Celui qui vient d'un élément personnel (ownelements.h)
+// n'y dit plus son modèle. Tout autre est rendu tel quel.
 Json programItem(const Json& data);
 
 // Ce qu'un ID reçu sur un fil désigne dans une IHM (format 54 des VI) : un élément de la vue par son ID, un décor de la
@@ -528,6 +540,8 @@ bool starterPage(std::string& html, std::string& err);
 // Un fichier que l'éditeur ajoute au dossier d'une vue : une image. Son chemin dans le dossier, tel que la page le
 // demandera : des lettres sans accent, des chiffres, « - », « _ » et « . », dans des sous-dossiers au besoin.
 bool isViewFilePath(const std::string& path);
+// Un tel fichier, à l'extension d'une image : celles que l'éditeur ajoute, et montre.
+bool isViewImage(const std::string& path);
 // Ce nom est-il l'un de ceux que le programme sert lui-même, à côté des fichiers de la vue : sa page, ses modules, vue.json ? Un
 // cadre web ne les montre pas : ils ne vivent que dans la fenêtre.
 bool viewKeepsName(const std::string& name);

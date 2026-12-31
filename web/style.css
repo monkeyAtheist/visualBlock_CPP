@@ -271,7 +271,7 @@
    du système : dans sa fenêtre, sur une face-avant, dans le canevas d'une vue. */
 :root[data-font] { scrollbar-color: var(--scroll) transparent; }
 :where(:root[data-font] *:not(.face-sheet, .face-sheet *)) { scrollbar-width: thin; }
-.face-sheet, .vd-page { scrollbar-color: auto; }
+.face-sheet, .vd-page, .vd-still { scrollbar-color: auto; }
 
 html, body { height: 100%; }
 
@@ -730,6 +730,36 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
 .pal-sym[class*="t-"], .sym[class*="t-"] { border-color: var(--tc); color: var(--tc); background: var(--surface); }
 .pal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-sub { padding: 6px 12px 1px; font-size: 11px; font-weight: 700; color: var(--slate); }
+
+/* « Mes éléments » : une tuile chacun, son dessin et son nom (elementpalette.js), et au bout une tuile qui en crée un. Un dessin
+   est celui de l'élément même, réduit : il vit dans une page à lui (pagetree.js), que rien d'ici ne règle. */
+.pal-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 6px; padding: 4px 10px 6px; }
+.pal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: grab;
+  user-select: none;
+}
+.pal-tile:hover, .pal-tile:focus-visible { border-color: var(--slate-2); background: var(--surface); }
+.pal-tile > .pal-name { max-width: 100%; }
+.pal-add { border-style: dashed; border-color: var(--slate-2); background: none; color: var(--ink-2); cursor: pointer; }
+.pal-art { display: flex; flex: none; align-items: center; justify-content: center; height: 54px; }
+.pal-add > .pal-art { font-size: 26px; font-weight: 400; line-height: 1; }
+.own-thumb { position: relative; display: block; flex: none; pointer-events: none; text-align: left; }
+.own-thumb > span { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; }
+.own-sym { border-color: transparent; background: none; }
 
 /* ----------------------------------------------------------------------------------------------
    Onglets des VI ouverts
@@ -3438,6 +3468,9 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    de sa barre aussi, pour qu'on passe d'un onglet à l'autre. Les poignées de ce qui est choisi dedans restent à portée :
    le contenu ne coupe alors qu'un peu plus loin que son bord. */
 .face-sheet:not(.editing) .face-item.decor-panel, .face-sheet:not(.editing) .face-item.decor-tabs, .face-sheet:not(.editing) .face-item.decor-popup { pointer-events: auto; }
+/* Un panneau « sans fond » se traverse, comme une forme : c'est ce qu'il contient qui prend la souris. */
+.face-sheet:not(.editing) .face-item.decor-panel.fl-hollow { pointer-events: none; }
+.face-sheet:not(.editing) .fl-hollow > .fd-panel > .fd-hold > .face-item:not(.decor) { pointer-events: auto; }
 .face-sheet.editing .fd-hold > .face-item { pointer-events: auto; }
 .face-sheet.editing .fd-tab { pointer-events: auto; cursor: pointer; }
 .face-sheet.editing .fd-hold { overflow-clip-margin: 12px; }
@@ -4142,6 +4175,10 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    en est une nuance, les boutons des onglets qu'on ne voit pas la prennent telle quelle. */
 .fl-fill > .fd-panel, .fl-fill > .fd-tabs > .fd-tabs-body { --paper: var(--fl-fill); }
 .fl-fill > .fd-panel > .fd-panel-title { background: color-mix(in srgb, var(--ink) 10%, var(--fl-fill)); }
+/* Un panneau « sans fond » : ce qu'il contient est posé sur la surface d'en dessous. Sans bordure non plus, rien ne le
+   coupe : l'ombre de ce qui est à son bord se voit entière. */
+.fl-hollow > .fd-panel { --paper: inherit; background: none; }
+.fl-open > .fd-panel > .fd-hold { overflow: visible; }
 .fl-fill > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on) { background: var(--fl-fill); }
 .fl-on-light > .fd-panel > .fd-panel-title, .fl-on-light > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--ink-on-light); }
 .fl-on-dark > .fd-panel > .fd-panel-title, .fl-on-dark > .fd-tabs > .fd-tabs-strip > .fd-tab:not(.on):not(:disabled) { color: var(--ink-on-dark); }

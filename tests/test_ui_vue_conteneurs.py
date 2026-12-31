@@ -505,7 +505,7 @@ def test_le_canevas_montre_les_conteneurs(atelier):
     et, dans des onglets, son onglet. Un élément qu'une erreur nomme est amené sur le canevas, où qu'il soit."""
     srv, page, _ = atelier
     d = ouvre(srv, page, modele("écran", elements=ELEMENTS + [{"id": "perdu", "kind": "field", "var": "nulle", "in": "dedans", "x": 10, "y": 60}]))
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Écrans et fenêtres"]
+    assert familles(page) == ["Variables du VI", "Mes éléments", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Écrans et fenêtres"]
     lignes = page.locator('.vd-pal[data-kind="panel"], .vd-pal[data-kind="tabs"]')
     assert lignes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.querySelector('.pal-name').textContent, e.title.split(' : ')[0]])") == [
         ["panel", "Panneau", "Panneau"], ["tabs", "Onglets", "Onglets"]]

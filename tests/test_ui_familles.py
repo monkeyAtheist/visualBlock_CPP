@@ -243,10 +243,10 @@ def clarte(points):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ np.array([0.2126, 0.7152, 0.0722])
 
 
-def contrastes(page):
+def contrastes(page, avant="() => null"):
     """Ce que chaque texte de la page a de contraste avec ce qui est derrière lui, et ce qu'il lui en faut : {(élément, classe, texte) :
-    (lu, voulu)}."""
-    textes = page.evaluate(TEXTES)
+    (lu, voulu)}. avant : ce qu'on fait à la page juste avant de lire ses textes, dans le même temps qu'eux."""
+    textes = page.evaluate("() => { (" + avant + ")(); return (" + TEXTES + ")(); }")
     fond, lus = Image(page).points, {}
     for nom, mot, encre, opacite, (x, y, w, h), corps, graisse, classe in textes:
         derriere = fond[max(0, int(y) + 1):int(y + h) - 1, max(0, int(x) + 1):int(x + w) - 1].reshape(-1, 3)
@@ -274,11 +274,12 @@ def test_ce_qui_est_ecrit_se_lit(ouvre, theme):
 @pytest.mark.parametrize("theme", THEMES)
 def test_une_valeur_pas_encore_ecrite_palit_et_se_lit(ouvre, theme):
     """Ce que le programme n'a pas encore écrit — sur une face-avant, avant qu'on le lance — est plus pâle dans chaque famille, quelle que
-    soit sa matière, et se lit encore : le contraste d'un grand texte ; un peu moins pour des chiffres de quarante pixels."""
+    soit sa matière, et se lit encore : le contraste d'un grand texte ; un peu moins pour des chiffres de quarante pixels. On les pâlit et
+    on les lit d'un coup : un graphe déroulant montre « s_pct », et chacun de ses points refait les autres éléments de cette variable."""
     page = ouvre(theme)
     lus = contrastes(page)
-    page.evaluate("() => { document.head.lastElementChild.remove(); document.querySelectorAll('.fe').forEach((e) => e.classList.add('stale')); }")
-    pales, famille = contrastes(page), {e["id"]: e.get("design", "ink") for e in ELEMENTS + CHANGES}
+    pales = contrastes(page, "() => { document.head.lastElementChild.remove(); document.querySelectorAll('.fe').forEach((e) => e.classList.add('stale')); }")
+    famille = {e["id"]: e.get("design", "ink") for e in ELEMENTS + CHANGES}
     boites = {qui: (round(pales[qui][0], 1), round(lu, 1)) for qui, (lu, _) in lus.items() if famille[qui[0]] != "ink" and any(c in qui[1].split() for c in ("fe-box", "fe-big-value", "fx-row", "ft-cell"))}
     assert {qui: v for qui, v in boites.items() if not (2 if qui[1] == "fe-big-value" else 3) <= v[0] < v[1]} == {} and {famille[qui[0]] for qui in boites} == {*FAMILLES[1:]}, boites
 

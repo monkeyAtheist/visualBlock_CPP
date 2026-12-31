@@ -151,6 +151,8 @@ public:
     // constructeurs. Un nom de fonction qu'une surcharge porte déjà est refusé : « Ajouter une surcharge » la crée.
     bool createVi(const std::string& project, const std::string& vi, std::string& err, const std::string& role = "method");
     bool duplicateVi(const std::string& project, const std::string& vi, const std::string& newName, std::string& err);
+    // Déplace le fichier d'un élément personnel (ownelements.h) dans la corbeille du workspace.
+    bool deleteOwnElement(const std::string& name, std::string& err);
     // Déplace le fichier du VI dans la corbeille du workspace.
     bool deleteVi(const std::string& project, const std::string& vi, std::string& err);
     // Renomme le fichier et met à jour les appels de sous-VI et le VI principal du projet. Un membre de classe (0.41)

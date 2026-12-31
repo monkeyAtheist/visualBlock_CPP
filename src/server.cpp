@@ -29,6 +29,7 @@
 #include "instrument_console.h"
 #include "instruments.h"
 #include "launch.h"
+#include "ownelements.h"
 #include "process.h"
 #include "resources.h"
 #include "snippets.h"
@@ -1528,6 +1529,20 @@ private:
             else if (path == "/api/snippets/values") keepSnippetValues(body["values"]);
             else fail(404, "route inconnue : " + path);
             out = snippetStore();
+        } else if (get && path == "/api/own") {
+            // Les éléments d'IHM que l'utilisateur garde dans ce workspace.
+            out = ownElements(ws_.root());
+        } else if (get && path == "/api/own/element") {
+            out = ownElement(ws_.root(), req.param("name"));
+        } else if (post && path == "/api/own/save") {
+            bool conflict = false;
+            try {
+                out = saveOwnElement(ws_.root(), body["element"], body["was"].asString(), body["digest"].asString(), conflict);
+            } catch (const JsonError& e) {
+                fail(conflict ? 409 : 400, e.what());
+            }
+        } else if (post && path == "/api/own/delete") {
+            if (!ws_.deleteOwnElement(body["name"].asString(), err)) fail(400, err);
         } else if (get && path == "/api/blocks") {
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);
@@ -1615,6 +1630,10 @@ private:
                 dir = ws_.trashDir();
                 std::error_code ec;
                 fs::create_directories(dir, ec);   // vide, elle s'ouvre quand même
+            } else if (what == "own") {   // celui de ses éléments d'IHM
+                dir = ownElementsDir(ws_.root());
+                std::error_code ec;
+                fs::create_directories(dir, ec);
             } else if (!what.empty() && what != "workspace") {
                 fail(400, "dossier inconnu : " + what);
             }

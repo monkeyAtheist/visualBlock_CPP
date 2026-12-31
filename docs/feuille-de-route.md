@@ -257,24 +257,27 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.10 | Des décorations de plusieurs styles : des traits, des flèches, des formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief | **fait le 31 décembre (formats 14 de `vue.ihm.json` et 55 des VI), sans numéro de version encore** |
 | 5.11 | Un cadre web : une page entière, avec son CSS et son JavaScript, dans un encadré — un fichier du projet, une adresse, ou du HTML qu'écrit le diagramme (demandé le 31 décembre, 0 h 14) ; dans la fenêtre de bureau, un bouton qui l'ouvre dans le navigateur | **fait le 31 décembre (`DemoCadreWeb`, formats 15 de `vue.ihm.json` et 57 des VI), sans numéro de version encore** |
 | 5.12 | Cinq familles de design pour toutes les formes, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | **fait le 31 décembre, sans numéro de version encore** |
+| 5.13 | Ses éléments à lui, premier lot : garder un groupe d'éléments dans son workspace, le reposer depuis la famille « Mes éléments » de la palette, lier ses valeurs aux variables de chaque IHM, le composer dans sa page, mettre à jour ceux qui sont posés (son choix du 31 décembre, 18 h 10 : « Comme l'image, en deux lots ») | **fait le 31 décembre, sans numéro de version encore** |
+| 5.14 | Ses éléments à lui, second lot : des pièces dont la couleur, l'angle, la taille suivent une valeur, dans toute IHM — la vanne et la pompe de l'image du 31 décembre — ; essayer un élément dans sa page | **à faire, demandé** : le même choix |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que
 dit une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Les
 derniers viennent de ses messages du 30 décembre, 17 h 04, et du 31, 0 h 14 (temps universel), cités dans
 `docs/face-avant.md`. Il y demande aussi de quoi dessiner ses propres éléments et les ranger dans la palette, « à la fin
-sauf si tu estimes que l'on doit le faire en priorités » : c'est ce qui reste, une fois le lot 5.12 fait. Menés à part
-de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre de
-bureau (SDL).
+sauf si tu estimes que l'on doit le faire en priorités » : ce sont les lots 5.13 et 5.14, et le second est ce qui reste.
+Menés à part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la
+fenêtre de bureau (SDL).
 
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
   menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre (lot
   5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), de quoi choisir un fichier (lot 5.9), des
-  décorations (lot 5.10), une page web dans un cadre (lot 5.11), des familles de design (lot 5.12). Restent le son ;
-  l'ordre de tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la
-  répartition, eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour
-  une énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
-  glissière, une échelle logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant
+  décorations (lot 5.10), une page web dans un cadre (lot 5.11), des familles de design (lot 5.12), ses propres
+  éléments (lot 5.13). Restent des pièces qui suivent une valeur (lot 5.14) ; le son ; l'ordre de tabulation sur la
+  face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
+  le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
+  radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une glissière, une échelle
+  logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant
   le lot 5.2 : la plus petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe
   dans la fenêtre, aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour
   ranger. Et en faisant le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le

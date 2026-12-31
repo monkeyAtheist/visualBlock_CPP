@@ -612,7 +612,7 @@ def test_l_onglet_de_la_vue_web(atelier):
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Écrans et fenêtres"]
+    assert familles(page) == ["Variables du VI", "Mes éléments", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Écrans et fenêtres"]
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "2"], ["tours", "tours", "2"],
                          ["seuil", "seuil", "1"], ["memo", "mémo", "1"]]
@@ -847,7 +847,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     pose(page, "tours").click(button="right", position={"x": 5, "y": 5})
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
         "Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Afficheur 7 segments", "Horloge", "Graphe déroulant", "Dupliquer", "Copier", "Mettre devant", "Mettre derrière", "Aligner",
-        "Délier de sa variable", "Supprimer"]
+        "Délier de sa variable", "Garder comme élément…", "Supprimer"]
     page.locator(".menu > .menu-item", has_text="Barre").click()
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
@@ -1359,7 +1359,7 @@ def test_repartir_les_elements(atelier):
     page.keyboard.press("Escape")
     page.locator('.menu-top[data-menu="edition"]').click()
     assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
-        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-size", False], ["m-view-tab", False], ["m-view-screens", False], ["m-view-popups", False], ["m-view-all", False], ["m-view-new-var", False],
+        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-size", False], ["m-view-tab", False], ["m-view-screens", False], ["m-view-popups", False], ["m-view-own-keep", False], ["m-view-all", False], ["m-view-new-var", False],
         ["m-view-take", False]]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)
@@ -1472,7 +1472,7 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["vw-align-left", "À gauche"], ["vw-align-center", "Centrer en X"], ["vw-align-right", "À droite"], ["vw-align-top", "En haut"], ["vw-align-middle", "Centrer en Y"],
         ["vw-align-bottom", "En bas"], ["vw-spread-h", "Répartir en largeur"], ["vw-spread-v", "Répartir en hauteur"], ["vw-size-w", "Même largeur"], ["vw-size-h", "Même hauteur"],
-        ["vw-design-ink", "Encre"], ["vw-design-soft", "Moderne"], ["vw-design-relief", "Relief"], ["vw-design-desk", "Pupitre"], ["vw-design-neon", "Néon"], ["vw-remove", "Supprimer"]]
+        ["vw-own-keep", "Garder comme élément…"], ["vw-design-ink", "Encre"], ["vw-design-soft", "Moderne"], ["vw-design-relief", "Relief"], ["vw-design-desk", "Pupitre"], ["vw-design-neon", "Néon"], ["vw-remove", "Supprimer"]]
     # Centrer en X : le plus large ne bouge pas, le bouton vient sous lui, centre sur centre.
     assert [depart[nom][2] for nom in ("total", "tours", "arret")] == [150, 150, 120]
     fiche(page, "vw-align-center").click()
@@ -1977,7 +1977,7 @@ def test_le_modele_change_ailleurs(atelier_qui_refuse):
 # Les règles de style.css et de vue.css que leur copie dans l'arbre du canevas ne rend pas entières, et qui peuvent le
 # rester : celles de l'écran de l'éditeur — la palette de l'onglet, la bibliothèque, un type, l'hôte de l'arbre —, que le
 # canevas ne dessine jamais.
-HORS_DU_CANEVAS = {".lib-fn", ".type-card", ".vs-check::before", ".vs-tank::before", ".vs-thermo::before", ".vs-goto::before", ".vd-page"}
+HORS_DU_CANEVAS = {".lib-fn", ".type-card", ".vs-check::before", ".vs-tank::before", ".vs-thermo::before", ".vs-goto::before", ".vd-page, .vd-still"}
 COPIE = """() => { const arbre = %s, perdues = [];
   ['style.css', 'vue.css'].forEach((nom, i) => {
     const de = [...document.styleSheets].find((x) => x.href && new URL(x.href).pathname.endsWith('/' + nom));

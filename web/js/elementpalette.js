@@ -5,8 +5,8 @@
 // par familles qui se replient, les commandes, les indicateurs, les décors, les traits et les formes, les conteneurs, et les
 // fenêtres — dans une vue, avec ce qui mène d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il
 // arrive où on le lâche. Ce module la dessine et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role,
-// set }, une forme et ses réglages ; { kind, set }, un décor ; { kind: 'goto', opens: true }, un bouton de fenêtre) ; chaque
-// page le pose à sa façon.
+// set }, une forme et ses réglages ; { kind, set }, un décor ; { kind: 'goto', opens: true }, un bouton de fenêtre ; { own },
+// un des éléments de l'utilisateur, par son nom : ownelements.js) ; chaque page le pose à sa façon.
 //
 // Ce que les deux pages font aussi l'une comme l'autre est ici : trouver une place libre, demander une variable de plus,
 // et poser son accès sur le diagramme.
@@ -118,14 +118,17 @@ let drawn = '';   // ce que montrait la palette : elle n'est pas refaite, et gar
 
 // Dessine la palette dans root. families : [{ key, title, rows, why, tools }], tools() rendant les boutons de la tête d'une
 // famille ; query : ce qu'on cherche ; pose(spec) : un clic, ou Entrée ; off : rien ne se pose pour l'instant.
+// Une famille à tuiles (add : { name, title, act }, une tuile de plus au bout, qui en crée une) montre chaque ligne par son
+// dessin (art) ; menu(x, y) : son clic droit ; note() : ce qui se lit dessous. stamp : ce dont le dessin dépend encore.
 export function drawPalette(root, query, families, { page, pose, off = false }) {
   const shown = families.filter((f) => f.rows.length || f.tools);
-  const signature = JSON.stringify([page, query, off, shown.map((f) => [f.key, f.title, f.rows.map((r) => [r.spec, r.name, r.title, r.used, r.count])])]);
+  const signature = JSON.stringify([page, query, off, shown.map((f) => [f.key, f.title, f.stamp, f.rows.map((r) => [r.spec, r.name, r.title, r.used, r.count, r.stamp])])]);
   if (signature === drawn && root.firstElementChild?.classList.contains('vd-side')) return;
   drawn = signature;
-  const line = (r) => h('div', {
-    class: 'pal-item vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
-    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.mark || r.spec.kind + (variantOf(r.spec.set) ? '-' + variantOf(r.spec.set) : ''), role: r.spec.role || '' },
+  const piece = (r, shape, ...inside) => h('div', {
+    class: shape + ' vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
+    dataset: r.spec.var ? { var: r.spec.var } : r.spec.own ? { own: r.spec.own }
+      : { kind: r.mark || r.spec.kind + (variantOf(r.spec.set) ? '-' + variantOf(r.spec.set) : ''), role: r.spec.role || '' },
     onclick: () => pose(r.spec),
     onkeydown: (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -136,12 +139,23 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
       e.dataTransfer.setData(DRAG, JSON.stringify(r.spec));
       e.dataTransfer.effectAllowed = 'copy';
     },
-  }, r.sym(), h('span', { class: 'pal-name' }, r.name), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui s\'en servent' }, String(r.count)) : null);
+    oncontextmenu: r.menu ? (e) => {
+      e.preventDefault();
+      r.menu(e.clientX, e.clientY);
+    } : null,
+  }, inside);
+  const name = (r) => h('span', { class: 'pal-name' }, r.name);
+  const line = (r) => piece(r, 'pal-item', r.sym(), name(r), r.count ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui s\'en servent' }, String(r.count)) : null);
+  const tiles = (f) => [
+    h('div', { class: 'pal-tiles' }, f.rows.map((r) => piece(r, 'pal-tile', h('span', { class: 'pal-art' }, r.art()), name(r))),
+      h('button', { type: 'button', class: 'pal-tile pal-add', 'data-key': `pal-${f.key}-add`, title: f.add.title, onclick: f.add.act }, h('span', { class: 'pal-art', 'aria-hidden': 'true' }, '+'), name(f.add))),
+    f.note?.(),
+  ];
   const found = query ? shown.flatMap((f) => f.rows.filter((r) => plain(`${r.name} ${f.title}`).includes(query))) : [];
   root.replaceChildren(h('div', { class: 'vd-side' + (off ? ' off' : '') },
     query ? (found.length ? found.map(line) : h('div', { class: 'empty-note' }, 'Aucun élément ne correspond à cette recherche.'))
       : shown.map((f) => section('pal-' + f.key, f.title, { why: f.why, topic: f.topic, tools: f.tools?.() },
-        f.rows.length ? f.rows.map(line) : h('p', { class: 'vd-note' }, 'Aucune à montrer.')))));
+        f.add ? tiles(f) : f.rows.length ? f.rows.map(line) : h('p', { class: 'vd-note' }, 'Aucune à montrer.')))));
 }
 
 // Ce qu'on lâche sur une page : ce que la palette y avait mis (spec), ou rien si ce n'est pas d'elle.

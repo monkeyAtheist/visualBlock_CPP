@@ -264,12 +264,18 @@ def test_sur_la_face_avant_de_l_editeur(app):  # noqa: F811
     assert page.locator(".face-scroll").evaluate("(e) => e.inert") is False
     vus = {nom: lu(page, nom) for nom in RENDU if RENDU[nom] not in ("true", "false") and not RENDU[nom].startswith("[")}
     assert vus == {nom: RENDU[nom].replace("\n", " ") for nom in vus} and len(vus) > 12
-    # « Arrêter » retire la popup avec le VI ; ses notifications s'en vont aussi.
+    # « Arrêter » retire la popup avec le VI ; ses notifications s'en vont aussi. C'est un arrêt, pas une erreur, même si l'éditeur n'a pas
+    # encore relu où en est sa tâche : la popup s'ouvre souvent avant.
+    expect(page.locator("#face-run")).to_be_enabled()
+    en_route = []
+    page.route(re.compile(r"/api/job\?"), en_route.append)
     page.locator("#face-run").click()
     expect(boite.locator("h3")).to_have_text("Banc", timeout=60000)
     page.locator("#face-stop").click()
     expect(page.locator("#face-state")).to_have_text("Arrêté", timeout=30000)
     expect(boite).to_have_count(0)
+    for route in en_route:
+        route.continue_()
 
 
 # --- les notifications --------------------------------------------------------------------------------------------------------------------

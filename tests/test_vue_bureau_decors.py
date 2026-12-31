@@ -453,6 +453,29 @@ def test_la_souris_passe_au_travers(jeu):
 
 
 @a_l_ecran
+def test_la_souris_passe_au_travers_d_un_panneau(decors, jeu, page_qui_dessine):
+    """Un panneau sans fond laisse la souris atteindre ce qu'il couvre, dans la fenêtre comme dans la page, sauf là où est ce qu'il
+    contient : dans un autre panneau sans fond aussi, et au-delà de son bord quand il n'en a pas. Un panneau qui a son fond
+    l'arrête ; un panneau sans fond dont on attend un clic le prend."""
+    champ = lambda ident, x, y, **autres: {"id": ident, "kind": "field", "var": "bouton", "x": x, "y": y, "w": 160, **autres}                    # noqa: E731
+    panneau = lambda ident, x, y, w, h, **autres: {"id": ident, "kind": "panel", "x": x, "y": y, "w": w, "h": h, **autres}                       # noqa: E731
+    elements = [champ("a", 20, 20), panneau("pa", 10, 10, 200, 160, hollow=True), champ("a2", 10, 90, **{"in": "pa"}),
+                champ("b", 240, 20), panneau("pb", 230, 10, 200, 160, hollow=True, borderWidth=0), panneau("pb2", 0, 0, 190, 150, hollow=True, **{"in": "pb"}), champ("b2", 9, 9, **{"in": "pb2"}),
+                champ("c", 460, 20), panneau("cible", 450, 10, 200, 90, hollow=True), champ("d", 20, 220), panneau("pd", 10, 210, 200, 90),
+                champ("e", 240, 220), panneau("pe", 230, 210, 60, 90, hollow=True, borderWidth=0), champ("e2", 10, 10, **{"in": "pe"}),
+                champ("f", 460, 220), panneau("pf", 450, 210, 60, 90, hollow=True), champ("f2", 9, 9, **{"in": "pf"})]
+    ou = {"a": ((90, 52), "a"), "a2": ((90, 133), "a2"), "b": ((310, 52), "b2"), "d": ((90, 252), "pd"), "e": ((370, 252), "e2"), "f": ((590, 252), "f"), "f2": ((480, 252), "f2")}
+    p = jeu("\n".join([*(f"clic:{au_point(*point, L, H)}\nattendre:80\netat:{nom}\ntouche:Échap" for nom, (point, _) in ou.items()), f"clic:{au_point(530, 52, L, H)}\nvoir:clics=1\nvoir:source=cible\netat:c\nfermer"]),
+            elements=[*elements, *REGLAGES])
+    lus = {nom: p.etat(nom)["focus"] for nom in ou}
+    assert {**lus, "d": lus["d"] != "d" and "pd"} == {nom: voulu for nom, (_, voulu) in ou.items()} and p.etat("c")["focus"] != "c", lus
+    dits = []
+    page_qui_dessine(elements, L, H, "clair", 1, variables=decors.vue["variables"], gestes=[lambda page: dits.append(page.evaluate(
+        "(points) => points.map(([x, y]) => document.elementFromPoint(x, y).closest('[data-key]')?.dataset.key)", [point for point, _ in ou.values()]))])
+    assert dits == [[voulu for _, voulu in ou.values()]]
+
+
+@a_l_ecran
 def test_dans_une_autre_fenetre(decors, jeu):
     """Une fenêtre qui s'ouvre dans la principale, une autre qui s'ouvre à part : leurs traits et leurs formes y sont dessinés
     comme dans la principale — la seconde a son moteur de dessin, et ses images à elle."""
