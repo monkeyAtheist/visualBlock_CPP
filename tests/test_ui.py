@@ -373,7 +373,9 @@ def test_creer_un_sous_vi_et_l_appeler(app):
     srv, page = app
     new_project(page, "Sous")
     # Nouveau VI « Double » : une entrée -> ×2 -> une sortie.
-    page.locator(".tree-row.project", has_text="Sous").locator(".row-action.new-vi").click()
+    sous = page.locator(".tree-row.project", has_text="Sous")
+    sous.hover()                                                    # ses boutons viennent au survol
+    sous.locator(".row-action.new-vi").click()
     page.locator(".dialog input").fill("Double")
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Double")

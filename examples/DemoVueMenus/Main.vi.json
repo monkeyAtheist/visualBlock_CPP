@@ -81,7 +81,7 @@
             {"id": "b12", "type": "cmp.eq", "x": 240, "y": 710},
             {"id": "b13", "type": "const.string", "x": 40, "y": 590, "props": {"value": ""}},
             {"id": "b14", "type": "cmp.ne", "x": 240, "y": 540},
-            {"id": "b15", "type": "case", "x": 400, "y": 500, "w": 520, "h": 170, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 80}], "frames": [
+            {"id": "b15", "type": "case", "x": 400, "y": 500, "w": 550, "h": 170, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 80}], "frames": [
               {
                 "nodes": [
                   {"id": "r0", "type": "comment", "x": 20, "y": 12, "props": {"text": "Un article est arrivé : le montrer, le compter, puis vider « choix » pour attendre le suivant."}},

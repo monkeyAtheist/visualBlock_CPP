@@ -14,7 +14,7 @@
       {"id": "n4", "type": "console.print", "x": 560, "y": 240},
       {"id": "n5", "type": "instrument.write", "x": 560, "y": 120, "props": {"preset": "CONF:VOLT:DC 10"}},
       {"id": "n7", "type": "const.i32", "x": 700, "y": 40, "props": {"value": 5}},
-      {"id": "n6", "type": "for", "x": 820, "y": 80, "w": 430, "h": 200, "tunnels": [{"id": "t1", "kind": "in", "y": 40}, {"id": "t3", "kind": "out", "y": 40}, {"id": "t2", "kind": "out", "y": 130, "mode": "index"}], "frames": [
+      {"id": "n6", "type": "for", "x": 820, "y": 80, "w": 430, "h": 200, "tunnels": [{"id": "t1", "kind": "in", "y": 70}, {"id": "t3", "kind": "out", "y": 70}, {"id": "t2", "kind": "out", "y": 130, "mode": "index"}], "frames": [
         {
           "nodes": [
             {"id": "n6a", "type": "instrument.query", "x": 60, "y": 20, "props": {"preset": "MEAS:VOLT:DC?"}},

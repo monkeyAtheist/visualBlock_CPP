@@ -2,7 +2,8 @@
 //
 // L'écran montre des noms et des valeurs. Ce qui s'explique tient derrière ce « ? » : au survol, le navigateur le dit ; au
 // clic, une bulle s'ouvre à côté, qui se lit sans hâte et se referme au clic suivant, à Échap, ou dès qu'on passe à autre
-// chose. topic : le sujet de l'aide (help.js) qui en dit plus long ; la bulle y mène.
+// chose. Un texte de plusieurs lignes y donne autant de paragraphes. topic : le sujet de l'aide (help.js) qui en dit plus
+// long ; la bulle y mène.
 
 import { h } from './util.js';
 import { closeMenu, placeOverlay, installOverlay } from './dialogs.js';
@@ -25,12 +26,9 @@ export function ask(text, { label = '', topic = '', quiet = false } = {}) {
   }, '?');
 }
 
-// Un signe double ne commence pas une ligne, un guillemet n'en finit pas une : l'espace qui les tient ne se coupe pas.
-export const bound = (text) => text.replace(/ (?=[:;!?»])/g, '\u00a0').replace(/« /g, '«\u00a0');
-
 function open(from, text, topic) {
   const r = from.getBoundingClientRect();
-  const bubble = h('div', { class: 'ask-bubble', role: 'note' }, h('p', {}, bound(text)),
+  const bubble = h('div', { class: 'ask-bubble', role: 'note' }, text.split('\n').map((line) => h('p', {}, line)),
     topic ? h('button', { type: 'button', class: 'link', onclick: async () => {
       closeMenu();
       // Chargée au clic : l'aide tient au workspace (store.js), et les champs d'une fiche (fields.js), qui se servent de ce

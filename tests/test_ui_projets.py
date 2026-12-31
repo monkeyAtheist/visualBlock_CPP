@@ -310,19 +310,63 @@ def test_clic_droit_dans_l_arborescence(app):
     assert prevented == [True] * 7
     page.keyboard.press("Escape")
 
-    # Les boutons « ⋯ » ouvrent les mêmes menus.
-    project_row(page, "Demo").locator(".row-action.more").click()
+    # Les boutons « ⋯ » ouvrent les mêmes menus. Ils viennent au survol, ou quand le clavier y arrive ; au repos, ils ne prennent
+    # la place de rien : le nom d'un exemple se lit en entier, même sur la ligne du projet actif, et celui d'une méthode à deux
+    # étiquettes ; survolée, sa ligne raccourcit le nom et garde les étiquettes.
+    outils = project_row(page, "Demo").locator(".row-tools")
+    page.mouse.move(700, 300)
+    expect(outils).to_have_css("opacity", "0")
+    coupe = lambda ligne: ligne.locator(".tree-name").evaluate("(e) => e.scrollWidth > e.clientWidth")  # noqa: E731
+    assert page.evaluate('''() => {
+        const actif = document.querySelector('.tree-row.project.current .tree-name'), garde = actif.textContent;
+        const coupes = [...document.querySelectorAll('.tree-row.project .tree-name')].map((e) => e.textContent).filter((nom) => {
+          actif.textContent = nom;
+          return actif.scrollWidth > actif.clientWidth;
+        });
+        actif.textContent = garde;
+        return coupes;
+    }''') == []
+    project_row(page, "DemoHeritage").locator(".tree-name").click()
+    methode = page.locator('.tree-row.member-row[data-project="DemoHeritage"][data-vi="Instrument:mesurer"]')
+    page.mouse.move(700, 300)
+    expect(methode.locator(".row-tools")).to_have_css("opacity", "0")
+    assert not coupe(methode)
+    bout = lambda e: round(e.bounding_box()["x"] + e.bounding_box()["width"])  # noqa: E731
+    droite = bout(methode.locator(".tree-tag").last)
+    methode.hover()
+    expect(methode.locator(".row-tools")).to_have_css("opacity", "1")
+    assert coupe(methode) and bout(methode.locator(".row-tools")) == droite and bout(methode.locator(".tree-tag").last) < droite
+    project_row(page, "DemoHeritage").locator(".tree-name").click()
+    project_row(page, "Demo").hover()
+    expect(outils).to_have_css("opacity", "1")
+    outils.locator(".row-action.more").click()
     expect(page.locator(".menu-item").first).to_have_text("Définir comme projet actif")
     page.keyboard.press("Escape")
+    page.mouse.move(700, 300)
+    expect(outils).to_have_css("opacity", "0")
+    outils.locator(".new-vi").focus()
+    page.keyboard.press("Tab")
+    expect(outils.locator(".more")).to_be_focused()
+    expect(outils).to_have_css("opacity", "1")
     vi_row(page, "Demo", "Main").hover()
     vi_row(page, "Demo", "Main").locator(".row-action.more").click()
     expect(page.locator(".menu-item", has_text="Définir comme VI principal")).to_be_disabled()      # il l'est déjà
+    page.keyboard.press("Escape")
+    project_row(page, "DemoClasses").locator(".tree-name").click()
+    classe = page.locator('.tree-row.class-row[data-cls="Capteur"]')
+    assert items(classe) == items(page.locator('.tree-row.types[data-project="DemoClasses"]'))
+    classe.hover()
+    classe.locator(".row-action.more").click()
+    expect(page.locator(".menu-item", has_text="Ajouter une classe")).to_be_visible()
     page.keyboard.press("Escape")
 
     # Variables globales : la page s'ouvre, une variable y est ajoutée, prête à être nommée.
     menu(page, page.locator('.tree-row.globals[data-project="Demo"]'), "Ajouter une variable globale")
     expect(page.locator(".tab.active .tab-name")).to_have_text("Variables globales")
     expect(page.locator('.tree-row.globals[data-project="Demo"] .tree-count')).to_have_text("1")
+    # Les nombres au bout des lignes sont d'aplomb : ceux des variables, des types, d'une classe.
+    droites = page.evaluate("() => [...document.querySelectorAll('.tree-row .tree-count')].map((e) => Math.round(e.getBoundingClientRect().right))")
+    assert len(droites) >= 3 and len(set(droites)) == 1, droites
     assert srv.get("/api/state")[1]["projects"][0]["globals"][0]["name"] == "globale 1"
 
 

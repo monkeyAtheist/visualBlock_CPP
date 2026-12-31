@@ -47,7 +47,7 @@ import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
 import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, extentOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
-import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
+import { WHENS, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor, actionHelp } from './elements.js';
 import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
@@ -3552,10 +3552,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     const action = actionOf(it.props, it.style, global);
     put(rootEl,
       field('Action mécanique', select('vi-action', action, actionsFor(global).map(([id, label]) => [id, label]), (v) => set({ action: v })),
-        global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
-          : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
-      h('p', { class: 'insp-hint', 'data-key': 'vi-action-hint' }, ACTIONS.find(([id]) => id === action)[2]
-        + (!isLatch(action) ? '' : callbackOf(page.project, it.item) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
+        actionHelp(action, { global, called: !!callbackOf(page.project, it.item) })));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
   if (type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'vi', text }));

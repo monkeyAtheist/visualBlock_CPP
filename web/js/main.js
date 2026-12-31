@@ -226,6 +226,13 @@ function renderProjects() {
   for (const p of list) sel.append(h('option', { value: p.name }, p.name));
   sel.value = activeProject() || '';
   sel.disabled = !list.length || S.job.running;
+  sayChoice(sel);
+}
+
+// Une liste de la barre d'outils peut couper le nom choisi : il se lit en entier au survol, devant ce que la liste règle.
+function sayChoice(sel) {
+  const name = sel.selectedOptions[0]?.value ? sel.selectedOptions[0].textContent : '';
+  sel.title = (name && name + '\n') + sel.closest('.tb-field').title;
 }
 
 function renderToolchains() {
@@ -237,6 +244,7 @@ function renderToolchains() {
   sel.append(h('option', { value: '__refresh' }, 'Rechercher à nouveau…'));
   const wanted = S.info?.settings?.toolchain;
   sel.value = list.some((t) => t.id === wanted) ? wanted : (list[0]?.id ?? '');
+  sayChoice(sel);
   $('chk-debug').checked = !!S.info?.settings?.debug;
 }
 

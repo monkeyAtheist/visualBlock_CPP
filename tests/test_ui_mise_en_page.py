@@ -11,13 +11,15 @@ longs, et la fenêtre prend plusieurs tailles. Dans chaque état de l'éditeur, 
 - chaque commande est dans la fenêtre, entière, et que c'est bien elle qui recevrait le clic ;
 - la page ne défile pas de côté ;
 - un texte coupé par des points de suspension se lit au survol (attribut title).
+
+Et dans les diagrammes des exemples, cadre par cadre, rien n'est posé l'un sur l'autre.
 """
 import os
 
 import pytest
 
 from harness import Server
-from test_ui import browser  # noqa: F401
+from test_ui import app, browser  # noqa: F401
 
 # Tailles de fenêtre, en pixels CSS : plein écran, portable, portable à 150 %, demi-écran, petite fenêtre.
 VIEWPORTS = [(1920, 1080), (1366, 768), (1280, 720), (1100, 700), (1024, 640), (900, 600), (700, 560)]
@@ -341,3 +343,125 @@ def test_le_chemin_du_workspace_se_lit_au_survol(loaded):
     }""")
     assert shown_end >= len(srv.workspace) - 2, shown_end
     assert os.path.isdir(srv.workspace)
+
+
+# Un VI ouvert, chaque cadre de chaque structure affiché à son tour : ce qui s'y gêne. Les places se lisent dans le dessin (la boîte d'un
+# bloc, le texte d'un commentaire, le titre et les bornes d'une structure, le tracé d'un fil), dans le repère du cadre.
+DIAGRAMME = r"""
+async ([projet, vi]) => {
+  const store = await import('/js/store.js');
+  const { isStructure, isFlat } = await import('/js/structures.js');
+  await store.openVi(projet, vi);
+  const doc = store.activeDoc();
+  const fautes = [];
+  let cadres = 0;
+  // Les types, donc les broches, les tailles et les couleurs, viennent de l'analyse du cœur.
+  for (let k = 0; k < 400 && !store.proj(projet).analysis?.vis?.[vi]; k++) await new Promise((r) => setTimeout(r, 25));
+  if (!store.proj(projet).analysis?.vis?.[vi]) fautes.push(`${projet} / ${vi} : pas d'analyse`);
+
+  const nombre = (el, nom) => Number(el.getAttribute(nom)) || 0;
+  const place = (el) => el.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+  // Ce que deux boîtes ont en commun, dans le sens où elles en ont le moins.
+  const commun = (a, b) => Math.min(Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const dedans = (el) => el.closest('.node');
+
+  const poses = (structure) => [...document.querySelectorAll('#canvas .node')].filter((el) => dedans(el.parentElement) === structure).map((el) => {
+    const n = doc.node(el.dataset.id), [x, y] = place(el), halo = el.querySelector(':scope > .halo'), bord = isStructure(n) ? 0 : 8;
+    const pose = { n, x, y, w: nombre(halo, 'width') - bord, h: nombre(halo, 'height') - bord, nom: `${n.id} (${n.type})` };
+    const titre = el.querySelector(':scope > .legend');
+    if (titre) {
+      const fond = titre.querySelector('.legend-bg');
+      pose.titre = { x: x + place(titre)[0], y: y + nombre(fond, 'y'), w: nombre(fond, 'width'), h: nombre(fond, 'height') };
+    }
+    if (n.type === 'comment') {
+      const t = el.querySelector('text').getBBox();
+      pose.texte = { x: x + t.x, y: y + t.y, w: t.width, h: t.height };
+    }
+    return pose;
+  });
+  const bornes = (structure) => [...structure.querySelectorAll(':scope > .term')].map((el) => {
+    const [x, y] = place(el), r = el.querySelector('rect');
+    return { el, x: x + nombre(r, 'x'), y: y + nombre(r, 'y'), w: nombre(r, 'width'), h: nombre(r, 'height'), nom: `la borne ${el.textContent.trim() || el.classList[1]} (${x}, ${y})` };
+  });
+
+  const regarde = (proprietaire, k) => {
+    cadres++;
+    const structure = proprietaire ? document.querySelector(`#canvas .node[data-id="${proprietaire.id}"]`) : null;
+    const dit = (quoi) => fautes.push(`${projet} / ${vi}, ${proprietaire ? `cadre ${k + 1} de ${proprietaire.id}` : 'la feuille'} : ${quoi}`);
+    const blocs = poses(structure);
+    for (const [i, a] of blocs.entries()) for (const b of blocs.slice(i + 1)) if (commun(a, b) > 3) dit(`${a.nom} et ${b.nom} se recouvrent`);
+    for (const a of blocs) for (const b of blocs) if (a.titre && a !== b && commun(a.titre, b) > 1) dit(`${b.nom} cache le titre de ${a.nom}`);
+    // Ce qu'un fil ne doit pas traverser : [la boîte, le nombre de points de 3 px à partir duquel il la traverse, ce qu'on en dit].
+    const libres = [];
+    for (const b of blocs) {
+      if (b.texte) libres.push([b.texte, 1, `barre le commentaire ${b.nom}`]);
+      if (b.titre) libres.push([b.titre, 1, `barre le titre de ${b.nom}`]);
+    }
+    if (proprietaire) {
+      const siennes = bornes(structure), halo = structure.querySelector(':scope > .halo'), large = nombre(halo, 'width'), haut = nombre(halo, 'height');
+      for (const [i, a] of siennes.entries()) {
+        for (const b of siennes.slice(i + 1)) if (commun(a, b) > 1) dit(`${a.nom} et ${b.nom} se recouvrent`);
+        for (const b of blocs) if (commun(a, b.texte || b) > 1) dit(`${b.nom} et ${a.nom} se recouvrent`);
+        if (!getComputedStyle(a.el).getPropertyValue('--tc').trim()) dit(`${a.nom} n'a pas la couleur de son type`);
+        // Le fil qui part de « i » la touche ; celui qui la longe reste dessus.
+        if (a.el.textContent.trim() === 'i') libres.push([{ x: a.x - 3, y: a.y - 3, w: a.w + 6, h: a.h + 6 }, 5, `longe ${a.nom}`]);
+      }
+      // Les bandes d'une séquence à plat sont affichées ensemble : chacune a ses bords.
+      const traits = [0, ...[...structure.querySelectorAll(':scope > .band-sep')].map((el) => Number(el.getAttribute('d').match(/^M([\d.]+)/)[1])), large];
+      for (const b of blocs) {
+        const c = isFlat(proprietaire) ? proprietaire.frames.findIndex((f) => f.nodes.includes(b.n)) : 0;
+        if (b.x < traits[c] + 2 || b.x + b.w > traits[c + 1] - 2 || b.y < 2 || b.y + b.h > haut - 2) dit(`${b.nom} dépasse de son cadre`);
+      }
+    }
+    for (const fil of (structure || document.querySelector('#canvas')).querySelectorAll('.wire')) {
+      const trait = dedans(fil) === structure && fil.querySelector('path.line');
+      if (!trait) continue;
+      const vus = new Map();
+      for (let d = 0, fin = trait.getTotalLength(); d <= fin; d += 3) {
+        const p = trait.getPointAtLength(d);
+        for (const l of libres) if (p.x > l[0].x + 1 && p.x < l[0].x + l[0].w - 1 && p.y > l[0].y + 1 && p.y < l[0].y + l[0].h - 1) vus.set(l, (vus.get(l) || 0) + 1);
+      }
+      for (const [l, n] of vus) if (n >= l[1]) dit(`le fil ${fil.dataset.id} ${l[2]}`);
+    }
+  };
+
+  // Le cadre affiché est un réglage d'affichage : le changer ne modifie pas le VI. « analysis » redessine la feuille aussitôt.
+  const parcourt = (blocs) => {
+    for (const n of blocs.filter((b) => b.frames)) {
+      if (isFlat(n)) {
+        regarde(n, 0);
+        n.frames.forEach((f) => parcourt(f.nodes));
+        continue;
+      }
+      const avant = n.props.shown;
+      n.frames.forEach((f, k) => {
+        n.props.shown = k;
+        store.emit('analysis', projet);
+        regarde(n, k);
+        parcourt(f.nodes);
+      });
+      n.props.shown = avant;
+      store.emit('analysis', projet);
+    }
+  };
+  store.emit('analysis', projet);
+  regarde(null, 0);
+  parcourt(doc.nodes);
+  return [cadres, fautes];
+}
+"""
+
+
+def test_les_diagrammes_des_exemples_se_lisent(app):  # noqa: F811
+    """C'est sur eux qu'on apprend, et le mode d'emploi en montre plus d'un. Dans chaque cadre : aucun bloc n'en recouvre un autre, ni une
+    borne, ni le titre d'une structure ; aucun ne dépasse ; aucun fil ne barre un commentaire ou un titre, ni ne longe la borne « i » ;
+    chaque borne a la couleur de ce qu'elle porte. (Un fil passe encore derrière un bloc : le tracé automatique ne le contourne pas.)"""
+    _, page = app
+    vis = page.evaluate("async () => (await import('/js/store.js')).S.info.projects.flatMap((p) => (p.vis || []).map((v) => [p.name, v.name || v]))")
+    cadres, fautes = 0, []
+    for projet, vi in vis:
+        vus, trouve = page.evaluate(DIAGRAMME, [projet, vi])
+        cadres += vus
+        fautes += trouve
+    assert not fautes, "\n  ".join([f"{len(fautes)} :"] + fautes)
+    assert len(vis) > 90 and cadres > 250, (len(vis), cadres)   # tous les VI des exemples ont été ouverts, et leurs cadres parcourus

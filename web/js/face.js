@@ -41,7 +41,7 @@ import {
 } from './popupedit.js';
 import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
-import { onPanel, stylesFor, styleOf, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, pictureOf } from './elements.js';
+import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
 import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
@@ -1757,7 +1757,7 @@ function paletteFamilies(doc) {
       tools: () => [barButton('fa-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI, et posée sur la face-avant', onclick: () => mine() && newVariable(mine()) })],
     },
     {
-      key: 'globals', title: 'Variables globales', rows: doc.globals().filter((g) => !doc.variable(g.id) && onPanel(g.type)).map(row),
+      key: 'globals', title: 'Variables globales', rows: doc.allVariables().filter((v) => v.scope === 'global' && onPanel(v.type)).map(row),
       why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.', topic: 'globales',
     },
     ...elementFamilies(FACE_DECORS),
@@ -2392,10 +2392,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     const action = actionOf(it.props, it.style, global);
     put(rootEl,
       field('Action mécanique', select('fa-action', action, actionsFor(global).map(([id, name]) => [id, name]), (v) => set({ action: v })),
-        global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
-          : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
-      h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2]
-        + (!isLatch(action) ? '' : callbackOf(doc.project, it.props) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
+        actionHelp(action, { global, called: !!callbackOf(doc.project, it.props) })));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
   if (it.type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'fa', text }));

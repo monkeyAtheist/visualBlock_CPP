@@ -5,7 +5,7 @@ import { h } from './util.js';
 import { on, activePage, openFile } from './store.js';
 import { pageSymbols, included, textsOf } from './codeindex.js';
 import { includes } from './outline.js';
-import { lastPart, isHeaderName } from './skeletons.js';
+import { lastPart, isHeaderName, isSourceName, extensionOf } from './skeletons.js';
 import { renderEntrySheet } from './libsheet.js';
 
 const GLYPH = { function: 'ƒ', class: 'C', struct: 'S', union: 'U', enum: 'E', type: 'T', macro: '#', variable: 'v', field: 'v', value: '=', namespace: '{}' };
@@ -13,6 +13,8 @@ const NAME = {
   function: 'fonction', class: 'classe', struct: 'structure', union: 'union', enum: 'énumération', type: 'type', macro: 'macro', variable: 'variable', field: 'membre',
   value: 'valeur', namespace: 'espace de noms',
 };
+// Ce qu'est un fichier d'après son nom : sous son titre, comme un bloc y dit sa catégorie.
+const kindOf = (name) => (isHeaderName(name) ? 'En-tête' : isSourceName(name) ? (extensionOf(name) === 'c' ? 'Source C' : 'Source C++') : 'Fichier texte');
 let wanted = '';          // ce qu'on tape au-dessus de la liste
 let current = null;       // { page, symbol } : où est le curseur
 
@@ -44,7 +46,8 @@ function symbolRow(page, s) {
 
 export function renderFileSheet(root, page, titleLine) {
   if (renderEntrySheet(root, page, titleLine)) return;      // la fiche d'une bibliothèque, ouverte depuis l'explorateur
-  root.append(titleLine(lastPart(page.file), 'editeurcode', 'l\'éditeur de code'));
+  root.append(titleLine(lastPart(page.file), 'editeurcode', 'l\'éditeur de code'),
+    h('p', { class: 'insp-kind' }, `${kindOf(page.file)} du projet « ${page.project} »`));
   if (!page.loaded) return;
   const all = pageSymbols(page);
   const list = h('div', { class: 'sym-list' });

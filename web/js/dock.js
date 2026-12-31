@@ -142,7 +142,7 @@ export function renderTools() {
     const options = (label, key, tip) => h('button', { type: 'button', class: 'mini' + (typeof label === 'string' ? '' : ' ic'), 'data-key': 'run-options', title: tip, 'aria-label': tip, onclick: () => openOptions(project, 'execution', key) }, label);
     tools.append(
       ...(library ? [options('Choisir un programme cible…', 'run.program', 'Une bibliothèque ne s\'exécute pas seule : le programme qui la charge')] : [
-        h('label', { class: 'tool-field', title: args.title }, h('span', {}, target ? 'Arguments du programme cible' : 'Arguments du programme'), args),
+        h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments', h('span', { class: 'tool-more' }, target ? ' du programme cible' : ' du programme')), args),
         project ? options(icon('settings', 14), 'run.args', 'Options d\'exécution : dossier de travail, environnement…') : '',
       ]),
       h('button', {

@@ -149,8 +149,9 @@ def test_poser_une_globale_sur_la_face_avant(app):
     pose_une_globale(page, "arrêt", "commande", 420, 340)
     assert [o.get_attribute("value") for o in fa(page, "action").locator("option").all()] == ["switch-press", "switch-release", "switch-hold"]
     assert fa(page, "style").input_value() == "button" and fa(page, "action").input_value() == "switch-release"
-    expect(fa(page, "action-hint")).to_have_text("Bascule quand on relâche, si le pointeur est encore dessus.")
-    assert "ne s'arme pas" in fa(page, "action").evaluate("(e) => e.closest('.insp-field').querySelector('.has-tip').title")
+    effet, regle_du_bouton = fa(page, "action").get_attribute("title").split("\n")            # ce que dit son « ? »
+    assert effet == "Bascule quand on relâche, si le pointeur est encore dessus." and "ne s'arme pas" in regle_du_bouton
+    assert fa(page, "action").evaluate("(e) => e.closest('.insp-field').querySelector('.has-tip').title") == effet + "\n" + regle_du_bouton
     regle(page, "style", "switch")
     expect(fa(page, "action")).to_have_value("switch-press")
 
@@ -325,7 +326,8 @@ def test_la_vue_web_lie_des_globales(atelier):
     expect(fiche(page, "vi-id")).to_have_value("voyant1")
     regle_la_vue(page, "vi-role", "control")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — booléen")
-    assert fiche_lue(page, "vi-kind", "vi-action", "vi-action-hint") == ["button", "switch-release", "Bascule quand on relâche, si le pointeur est encore dessus."]
+    assert fiche_lue(page, "vi-kind", "vi-action") == ["button", "switch-release"]
+    assert pourquoi(page, "vi-action").startswith("Bascule quand on relâche, si le pointeur est encore dessus.\nSur une variable globale, un bouton commute et ne s'arme pas")
     assert choix_de(page, "vi-action") == ["Commutation à l'appui", "Commutation au relâchement", "Commutation jusqu'au relâchement"]
 
     # Un élément sans variable, une commande, lié à « mesure » : la globale prend son rôle — et le diagramme l'écrit.

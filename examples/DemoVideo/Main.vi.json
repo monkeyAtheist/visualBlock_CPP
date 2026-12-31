@@ -21,7 +21,7 @@
       {"id": "k1", "type": "const.f64", "x": 820, "y": 390, "props": {"value": 25}},
       {"id": "k2", "type": "const.i32", "x": 820, "y": 420, "props": {"value": 85}},
       {"id": "f2", "type": "video.create", "x": 920, "y": 320},
-      {"id": "k3", "type": "const.i32", "x": 1160, "y": 270, "props": {"value": 50}},
+      {"id": "k3", "type": "const.i32", "x": 1080, "y": 320, "props": {"value": 50}},
       {"id": "l1", "type": "for", "x": 1160, "y": 300, "w": 480, "h": 200, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}], "frames": [
         {
           "nodes": [
@@ -46,7 +46,7 @@
       {"id": "r4", "type": "video.read", "x": 1220, "y": 680},
       {"id": "k5", "type": "const.i32", "x": 1440, "y": 740, "props": {"value": 1}},
       {"id": "r5", "type": "num.sub", "x": 1500, "y": 670},
-      {"id": "l2", "type": "for", "x": 1660, "y": 660, "w": 480, "h": 220, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "shift", "y": 129}, {"id": "t3", "kind": "out", "y": 169, "mode": "index"}], "frames": [
+      {"id": "l2", "type": "for", "x": 1660, "y": 660, "w": 480, "h": 240, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "shift", "y": 129}, {"id": "t3", "kind": "out", "y": 169, "mode": "index"}], "frames": [
         {
           "nodes": [
             {"id": "j1", "type": "video.read", "x": 60, "y": 40},
@@ -88,7 +88,7 @@
             {"id": "e8", "type": "path.join", "x": 520, "y": 240},
             {"id": "e9", "type": "const.i32", "x": 600, "y": 320, "props": {"value": 85}},
             {"id": "e10", "type": "video.create", "x": 720, "y": 220},
-            {"id": "e11", "type": "const.i32", "x": 960, "y": 0, "props": {"value": 60}},
+            {"id": "e11", "type": "const.i32", "x": 890, "y": 40, "props": {"value": 60}},
             {"id": "l3", "type": "for", "x": 960, "y": 20, "w": 560, "h": 300, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "shift", "y": 229}, {"id": "t3", "kind": "out", "y": 129, "mode": "index"}], "frames": [
               {
                 "nodes": [
