@@ -41,7 +41,7 @@ def test_la_famille_systeme(app):
     assert noms[:4] == ["Ce PC", "Mémoire", "Processeur", "Espace disque"] and noms[-1] == "Tourner la molette", noms
     # La Console garde ses commandes, sous un autre nom de groupe.
     tile(page, "Console").hover()
-    expect(plate(page).locator(".pose-head")).to_have_text(["Afficher", "Demander", "Boîtes de dialogue", "Commandes et environnement"])
+    expect(plate(page).locator(".pose-head")).to_have_text(["Afficher", "Demander", "Commandes et environnement"])
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
 
@@ -86,7 +86,7 @@ def test_creer_depuis_une_broche(app):
     choix = page.locator("#inspector select option").all_inner_texts()
     for c in ("Le titre", "Le programme (notepad.exe)", "La classe de la fenêtre", "Contient le texte", "Le texte exactement", "Commence par le texte"):
         assert c in choix, choix
-    expect(page.locator("#inspector")).to_contain_text("Fenêtres cachées comprises")
+    expect(page.locator("#inspector")).to_contain_text("Fenêtres cachées")
     aide(page, "systeme", "« Trouver une fenêtre » la cherche par son titre")
 
     place(page, "Réduire ou agrandir la fenêtre", 560, 320)       # n3

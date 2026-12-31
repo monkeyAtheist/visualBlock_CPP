@@ -6,7 +6,7 @@
 // manque à un réglage — un dossier qui n'existe pas —, ce que le projet produit et ce qu'il lancerait viennent du rapport de
 // l'outil (GET /api/project/options), relu à chaque changement.
 
-import { h } from './util.js';
+import { h, tied } from './util.js';
 import { heldIn } from './held.js';
 import {
   S, on, activePage, activeProject, projectInfo, isTextProject, optionOf, changeOptions, runArgs, setRunArgs, saveRunArgs, showRubric, openOptions, setOutput, setStandard,
@@ -16,7 +16,7 @@ import { api } from './api.js';
 import { rubrics, finder } from './rubrics.js';
 import { rebuild, textInput, select } from './fields.js';
 import { section } from './sections.js';
-import { ask, bound } from './ask.js';
+import { ask } from './ask.js';
 import { icon } from './icons.js';
 import { helpButton } from './help.js';
 import { toast } from './dialogs.js';
@@ -134,7 +134,7 @@ function said(c, at, key, index = -1) {
         schedule();
       },
     }, 'Reprendre la valeur enregistrée') : null) : null,
-    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, bound(n.text),
+    (c.report?.notes || []).filter((n) => n.key === key && (n.index ?? -1) === index).map((n) => h('p', { class: 'po-said po-note' }, icon('warning', 13), h('span', {}, tied(n.text),
       n.bits ? [' ', h('button', { type: 'button', class: 'link', 'data-key': 'po-to-bits', onclick: () => write(c, 'build.bits', { 'build.bits': n.bits === usualBits() ? null : n.bits }) },
         `Mettre le projet en ${n.bits} bits`)] : null))),
   ];

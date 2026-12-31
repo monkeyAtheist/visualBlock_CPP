@@ -974,7 +974,7 @@ function card(project, t, analysis) {
       idents ? h('code', { class: 'g-ident', title: 'Sa struct dans le code C++ généré' }, 'flt::' + idents.ident) : null,
       h('button', { class: 'mini g-delete', 'data-key': 't-delete-' + t.id, title: `Supprimer le type « ${t.name} »`, 'aria-label': `Supprimer le type « ${t.name} »`,
         onclick: () => removeType(project, t) }, '×')),
-    h('table', { class: 'globals type-fields' },
+    h('table', { class: 'globals type-fields cluster-fields' },
       h('colgroup', {}, ['c-name', 'c-type', 'c-shape', 'c-value', 'c-desc', 'c-factions'].map((c) => h('col', { class: c }))),
       h('thead', {}, h('tr', {},
         h('th', { scope: 'col' }, 'Champ'),

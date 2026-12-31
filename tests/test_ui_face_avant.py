@@ -924,7 +924,13 @@ def test_actions_mecaniques(app):
     assert page.locator('#inspector [data-key="fa-action"] option').all_inner_texts() == [
         "Commutation à l'appui", "Commutation au relâchement", "Commutation jusqu'au relâchement", "Armement à l'appui", "Armement au relâchement",
         "Armement jusqu'au relâchement"]
-    expect(page.locator('#inspector [data-key="fa-action-hint"]')).to_have_text("Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.")
+    # Ce que fait l'action est derrière son « ? » : une ligne pour elle, une pour la règle.
+    page.locator('#inspector .insp-field:has([data-key="fa-action"]) .ask').click()
+    expect(page.locator(".ask-bubble > p")).to_have_text([
+        "Vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois. À lire dans une boucle.",
+        "Comme dans LabVIEW : l'action dit quand la valeur change, et si elle revient d'elle-même."])
+    page.keyboard.press("Escape")
+    expect(page.locator(".ask-bubble")).to_have_count(0)
     utiliser(page)
 
     x, y = action("latch-release")
@@ -1173,7 +1179,7 @@ def test_refus_sans_element_et_aide(app):
                   "le VI la reçoit non créée", "Un indicateur estompé", "poser une variable locale en indicateur ou en commande"):
         expect(page.locator(".help-window")).to_contain_text(texte)
     sujets = page.locator(".help-topic").evaluate_all("(els) => els.map((e) => e.dataset.topic)")
-    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and len(sujets) == 60
+    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and "popups" in sujets and len(sujets) == 61
     page.locator('.help-topic[data-topic="clavier"]').click()
     expect(page.locator(".help-window")).to_contain_text("Ctrl+E")
     expect(page.locator(".help-window")).to_contain_text("Ctrl+R")

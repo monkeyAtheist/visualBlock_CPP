@@ -16,11 +16,11 @@
   "diagram": {
     "nodes": [
       {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Étalonnage par voie : chaque mesure multipliée par le gain de sa voie. Une voie sans étalonnage garde un gain de 1."}},
-      {"id": "k1", "type": "const.string", "x": 40, "y": 79, "props": {"value": "V1;V2;V3;V4"}},
-      {"id": "b1", "type": "str.split", "x": 180, "y": 60},
+      {"id": "k1", "type": "const.string", "x": 40, "y": 90, "props": {"value": "V1;V2;V3;V4"}},
+      {"id": "b1", "type": "str.split", "x": 180, "y": 70},
       {"id": "k2", "type": "const.f64_array", "x": 40, "y": 139, "props": {"value": [4.98, 5.03, 3.29, 12.1]}},
       {"id": "k3", "type": "const.dict", "x": 40, "y": 199, "props": {"value": {"V1": 1.002, "V2": 0.998, "V3": 1.015}}},
-      {"id": "l1", "type": "for", "x": 370, "y": 50, "w": 520, "h": 190, "tunnels": [{"id": "t1", "kind": "in", "y": 39, "mode": "index"}, {"id": "t2", "kind": "in", "y": 99, "mode": "index"}, {"id": "t3", "kind": "in", "y": 159}, {"id": "t4", "kind": "out", "y": 29, "mode": "index"}, {"id": "t5", "kind": "out", "y": 89, "mode": "index"}], "frames": [
+      {"id": "l1", "type": "for", "x": 370, "y": 50, "w": 520, "h": 220, "tunnels": [{"id": "t1", "kind": "in", "y": 50, "mode": "index"}, {"id": "t2", "kind": "in", "y": 99, "mode": "index"}, {"id": "t3", "kind": "in", "y": 159}, {"id": "t4", "kind": "out", "y": 29, "mode": "index"}, {"id": "t5", "kind": "out", "y": 89, "mode": "index"}], "frames": [
         {
           "nodes": [
             {"id": "g", "type": "dict.get", "x": 110, "y": 40},

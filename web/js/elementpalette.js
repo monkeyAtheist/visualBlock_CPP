@@ -25,9 +25,10 @@ import { isConcrete, typeLabel, typeClass } from './types.js';
 export const DRAG = 'application/x-filaire-vue';
 
 // Les formes, dans l'ordre de la palette : [forme, rôle, les réglages qu'elle a en arrivant]. Une forme qui se couche et qui
-// se dresse y a deux lignes.
+// se dresse y a deux lignes, et un champ de texte aussi : au bout du second, un petit dossier fait choisir un fichier.
 export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
-  ['slider', 'control', { dir: 'h' }], ['slider', 'control', { dir: 'v' }], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
+  ['slider', 'control', { dir: 'h' }], ['slider', 'control', { dir: 'v' }], ['knob', 'control'], ['text', 'control'], ['text', 'control', { browse: 'open' }], ['files', 'control'],
+  ['tree', 'control'], ['table', 'control']];
 export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['seven', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
   ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'], ['clock', 'indicator', { hideLabel: true }],
   ['text', 'indicator'], ['picture', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
@@ -57,11 +58,13 @@ export const variableRow = (v, { role, does, used = false, count = 0 }) => ({
   sym: () => h('span', { class: 'pal-sym vd-var ' + typeClass(v.type) }, signOf(v)),
 });
 
+// Ce qui distingue une ligne de l'autre, quand une forme en a deux.
+const variantOf = (set) => (set?.dir === 'v' ? 'v' : set?.browse ? 'file' : '');
 const formRow = ([kind, role, set]) => {
-  const name = nameOf(kind, role === 'control') + (set?.dir ? (set.dir === 'v' ? ' verticale' : ' horizontale') : '');
+  const name = set?.browse ? 'Champ de fichier' : nameOf(kind, role === 'control') + (set?.dir ? (set.dir === 'v' ? ' verticale' : ' horizontale') : '');
   return {
     spec: { kind, role, set }, name, title: `${name} : cliquez pour le poser, ou glissez-le`,
-    sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${set?.dir === 'v' ? ' vs-v' : ''}${role === 'control' ? ' vd-control' : ''}` }),
+    sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${variantOf(set) ? ' vs-' + variantOf(set) : ''}${role === 'control' ? ' vd-control' : ''}` }),
   };
 };
 const decorRow = (kind) => ({
@@ -103,7 +106,7 @@ export function drawPalette(root, query, families, { page, pose, off = false }) 
   drawn = signature;
   const line = (r) => h('div', {
     class: 'pal-item vd-pal' + (r.used ? ' vd-used' : ''), tabindex: '0', role: 'button', draggable: 'true', title: r.title,
-    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.mark || r.spec.kind + (r.spec.set?.dir === 'v' ? '-v' : ''), role: r.spec.role || '' },
+    dataset: r.spec.var ? { var: r.spec.var } : { kind: r.mark || r.spec.kind + (variantOf(r.spec.set) ? '-' + variantOf(r.spec.set) : ''), role: r.spec.role || '' },
     onclick: () => pose(r.spec),
     onkeydown: (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;

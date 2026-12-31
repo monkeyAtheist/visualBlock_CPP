@@ -10,7 +10,7 @@ import urllib.request
 
 import pytest
 
-from harness import ROOT, Server, ecrit
+from harness import ROOT, Server, ecrit, verifie_la_fermeture
 
 
 @pytest.fixture()
@@ -27,7 +27,7 @@ def test_etat_initial_et_exemples_installes(srv):
     code, st = srv.get("/api/state")
     assert code == 200
     assert st["version"] and st["platform"] in ("linux", "macos", "windows")
-    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoPopups", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     by_name = {p["name"]: p for p in st["projects"]}
     assert [g["name"] for g in by_name["DemoVariables"]["globals"]] == ["limite basse (V)", "limite haute (V)", "défauts"]
     assert [(g["name"], g.get("const")) for g in by_name["DemoSequence"]["globals"]] == [("tolérance basse (V)", True), ("tolérance haute (V)", True)]
@@ -273,6 +273,11 @@ def test_fichiers_statiques(srv):
     assert srv.request("POST", "/", {}, token=False)[0] == 405
     assert srv.get("/api/inconnu")[0] == 404
     assert srv.request("PUT", "/api/state", {})[0] == 405
+
+
+def test_la_fin_d_un_long_fichier(srv):
+    """L'éditeur lit un long fichier en entier avant que l'outil ferme la liaison."""
+    verifie_la_fermeture(srv.port, "/style.css", "/js/held.js")
 
 
 def test_requete_mal_formee(srv):
@@ -780,7 +785,7 @@ def test_exemples_et_import(srv):
     import shutil
     ws = srv.workspace
     _, res = srv.get("/api/examples")
-    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoPopups", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert res["examples"][0]["description"].startswith("VI principal de l'exemple")
     assert all(e["description"] for e in res["examples"])
 
@@ -869,8 +874,8 @@ def test_parcourir_les_dossiers(srv):
     srv.post("/api/project/create", {"name": "Jetable"})
     srv.post("/api/project/delete", {"project": "Jetable"})
     _, ls = lister(srv, ws, marks=1)
-    assert ls["isWorkspace"] and ls["projects"] == 59 and not ls["truncated"]
-    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert ls["isWorkspace"] and ls["projects"] == 60 and not ls["truncated"]
+    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoCases", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoEvenements", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGestes", "DemoGlobalesIHM", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoMethodes", "DemoOperateurs", "DemoParallele", "DemoPopups", "DemoProprietes", "DemoRappels", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableauDeBord", "DemoTableaux", "DemoTaches", "DemoTextuel", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVoies", "DemoVueBureau", "DemoVueDessinee", "DemoVueEcrans", "DemoVueFenetres", "DemoVueMenus", "DemoVueOnglets", "DemoVueTableur", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert all(d["project"] for d in ls["dirs"])                                      # la corbeille, dossier caché, n'y figure pas
     assert lister(srv, ws)[1]["projects"] == 0                                        # sans « marks », personne n'a regardé dans les dossiers
     _, ls = lister(srv, os.path.join(ws, "Demo") + os.sep)
@@ -1066,7 +1071,7 @@ def test_changer_de_workspace(srv):
 
     # Retour au premier : rien n'y a changé.
     code, st = srv.post("/api/workspace/open", {"path": ws})
-    assert code == 200 and len(st["projects"]) == 59 and st["recentWorkspaces"] == [other]
+    assert code == 200 and len(st["projects"]) == 60 and st["recentWorkspaces"] == [other]
     assert read_json(srv.config) == {"workspace": ws, "recent": [other]}
 
     code, res = srv.post("/api/workspace/open", {"path": os.path.join(ws, "Demo")})

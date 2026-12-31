@@ -62,8 +62,8 @@ docs/graphes.png : la face-avant d'« Oscilloscope », de DemoGraphes, pendant q
 déroulant de sa valeur efficace et de sa crête, qui montent d'une marche là où l'amplitude a été réglée (0.60).
 docs/graphes-signal.png : celle de « Main », exécuté : le signal et son spectre, deux signaux ; le pointeur sur la raie, à 120 Hz (0.60).
 docs/graphes-xy.png : celle de « Constellation », exécuté : quatre nuages de points sur un repère orthonormé (0.60).
-docs/ihm.png : la face-avant du VI principal de DemoIHM, en mode « Modifier » : la case « IHM du programme », le cadre « Fenêtre du
-programme » et ses poignées, les deux indicateurs laissés dehors, et la fiche de la fenêtre (0.61).
+docs/ihm.png : la face-avant du VI principal de DemoIHM, en mode « Modifier » : le bouton « IHM du programme », enfoncé, le cadre
+« Fenêtre du programme » et ses poignées, les deux indicateurs laissés dehors, et la fiche de la fenêtre (0.61).
 docs/ihm-boite.png : la fenêtre du programme DemoIHM à son ouverture : la boîte « Saisir une valeur » demande le nom de l'opérateur (0.61).
 docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la tension, le voyant, le graphe déroulant, trois relevés (0.61).
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
@@ -94,6 +94,11 @@ cinq autres, chacune sous son onglet et avec ce qu'on lit dessous ; « Réglages
 elle s'ouvre — et, dans la palette, « Écrans et fenêtres » (plusieurs fenêtres, après la 0.62).
 docs/fenetres.png : la fenêtre du programme du même exemple pendant qu'il tourne : « Réglages » ouverte dans elle, « Seuil d'alarme »
 dans « Réglages », et « Alarme », que le diagramme a ouverte (plusieurs fenêtres, après la 0.62).
+docs/popups.png : huit popups du programme DemoPopups, ouvertes l'une après l'autre pendant qu'il tourne, posées ensemble sur une
+page : des cases, un choix, un curseur, une image, une saisie, une erreur, une question, et une notification (des popups, après la
+0.62).
+docs/popups-fiche.png : le diagramme du même exemple, sa popup à cocher choisie, le logo de sa nature sur le bloc ; sa fiche : « Voir la
+popup », son titre, son texte, ses cases, sa nature, ce qu'il faut cocher pour continuer (des popups, après la 0.62).
 docs/tableur.png : la fenêtre du programme DemoVueTableur pendant qu'il tourne : le catalogue, un arbre, l'article qu'on vient
 d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quantité en cours de saisie ; le total (un tableur, un
 arbre, après la 0.62).
@@ -110,17 +115,23 @@ docs/face-onglets.png : la face-avant d'un projet écrit pour la capture, « Ate
 le panneau « Réglages » et ses commandes, des onglets qui montrent « Mesures » et sa courbe ; les onglets choisis, leur fiche —
 l'onglet montré, son titre, son nom, la place de la barre, la variable de l'onglet montré (un panneau, des onglets sur la
 face-avant, après la 0.62).
+docs/face-menus.png : celle d'un autre « Atelier », qui est l'IHM du programme, de même : la barre de menus collée en haut de la
+fenêtre, choisie, son menu « Affichage » déroulé ; des onglets que règle la même variable ; la fiche de la barre — l'entrée
+qu'on règle, son titre, son nom, le bord, la variable (une barre de menus sur la face-avant, après la 0.62).
 docs/tableau-de-bord.png : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue sombre : le cadran du régime,
 l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chiffres, la barre à seuil, le réservoir, le
 bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
 docs/tableau-de-bord-bureau.png : le même tableau de bord, au même instant, dans une fenêtre de bureau : une copie de
 l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (les cadrans dans la
 fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
-docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran sur
+docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran et
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/indicateurs.png : la fenêtre du programme d'un projet écrit pour la capture, « Poste de contrôle », pendant qu'il tourne :
 deux afficheurs 7 segments, une tension et un compte ; une horloge à aiguilles et l'heure en chiffres, à dix heures huit d'où
 que se fasse la capture ; l'image d'une caméra simulée, une cible sur un fond bleu (les indicateurs, après la 0.62).
+docs/fichiers.png : la fenêtre du programme d'un projet écrit pour la capture, « Carnet de mesures », pendant qu'il tourne :
+un explorateur de fichiers sur le dossier « Banc 2 », « essai 7.csv » choisi, sa courbe à droite ; dessous, un champ de texte
+et le petit dossier à son bout (les fichiers, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -163,6 +174,8 @@ remplie et l'appel tel qu'il s'écrira (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
+import base64
+import calendar
 import json
 import math
 import os
@@ -178,6 +191,7 @@ from playwright.sync_api import sync_playwright
 from harness import BINARY, DEV_ARGS, ROOT, Server, chromium_des_essais
 from test_core import make_project, node, wire
 from test_face_avant import projet
+from test_ihm import avec_ihm
 from test_ui import activate, center, new_project, open_vi, pin, place, unfold
 from test_ui_debogage import menu_du_bloc, menu_du_fil, survole
 from test_ui_structures import at, drag, set_value, spot
@@ -246,6 +260,39 @@ def atelier():
     return [boucle], [], variables, elements
 
 
+def atelier_a_menus():
+    """Le VI de la capture d'une barre de menus : tension = consigne × sin(tour ÷ 10), vingt millisecondes par tour, jusqu'à
+    l'article « Quitter ». « commande », une variable locale de texte, reçoit l'article choisi, et dit l'onglet qu'on voit : la
+    courbe, ou le compte des tours."""
+    interieur = ([
+        rd("rc", "v1", 40, 40), node("dix", "const.f64", 40, 120, value=10), node("div", "num.div", 200, 100), node("sin", "num.sin", 320, 100),
+        node("mu", "num.mul", 440, 50), wr("wt", "v3", 560, 54), node("inc", "num.inc", 40, 200), wr("wn", "v4", 200, 204),
+        rd("ra", "v2", 40, 280), node("q", "const.string", 40, 340, value="quitter"), node("eq", "cmp.eq", 200, 300),
+        node("c", "const.i32", 40, 420, value=20), node("at", "time.wait", 200, 410),
+    ], [
+        wire(1, ("rc", "out"), ("mu", "x")), wire(2, ("L", "i"), ("div", "x")), wire(3, ("dix", "out"), ("div", "y")), wire(4, ("div", "out"), ("sin", "x")),
+        wire(5, ("sin", "out"), ("mu", "y")), wire(6, ("mu", "out"), ("wt", "in")), wire(7, ("L", "i"), ("inc", "x")), wire(8, ("inc", "out"), ("wn", "in")),
+        wire(9, ("ra", "out"), ("eq", "x")), wire(10, ("q", "out"), ("eq", "y")), wire(11, ("eq", "out"), ("L", "stop")), wire(12, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 740, "h": 520, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "consigne", "f64", "in", 5), var("v2", "commande", "string", "local", ""), var("v3", "tension", "f64", "local", 0), var("v4", "tours", "i32", "out", 0)]
+    menus = [{"id": "fichier", "title": "Fichier", "items": [{"id": "enregistrer", "title": "Enregistrer…"}, {"sep": True}, {"id": "quitter", "title": "Quitter"}]},
+             {"id": "affichage", "title": "Affichage", "items": [{"id": "courbe", "title": "Courbe"}, {"id": "compteur", "title": "Compteur"}, {"sep": True},
+                                                                 {"id": "effacer", "title": "Effacer la courbe"}]},
+             {"id": "aide", "title": "Aide"}]
+    elements = [
+        {"id": "d1", "kind": "menu", "name": "Menu1", "x": 20, "y": 20, "w": 760, "h": 34, "menus": menus, "menuVar": "v2"},
+        {"var": "v1", "x": 50, "y": 210, "w": 170, "h": 180, "style": "knob", "min": 0, "max": 10, "unit": "V", "digits": 1},
+        {"id": "d2", "kind": "tabs", "name": "Onglets1", "x": 270, "y": 76, "w": 490, "h": 324, "pageVar": "v2",
+         "pages": [{"id": "courbe", "title": "Courbe"}, {"id": "compteur", "title": "Compteur"}]},
+        {"var": "v3", "role": "indicator", "in": "d2", "page": "courbe", "x": 20, "y": 20, "w": 450, "h": 252, "style": "chart", "label": "tension au fil des tours",
+         "yLabel": "tension (V)", "history": 300},
+        {"var": "v4", "in": "d2", "page": "compteur", "x": 20, "y": 20},
+        {"var": "v2", "role": "control", "hidden": True},
+    ]
+    return [boucle], [], variables, elements
+
+
 # L'image que voit la caméra simulée de « Poste de contrôle » : une cible claire, son point orange, sur un fond bleu.
 CIBLE = """fl::img::Raster vue;
 vue.width = 320;
@@ -291,6 +338,53 @@ INDICATEURS = {"format": 11, "window": {"title": "Poste de contrôle", "w": 860,
     {"id": "heure", "kind": "clock", "x": 284, "y": 262, "w": 200, "h": 56, "dial": "digits", "hideLabel": True},
     {"id": "camera", "kind": "picture", "var": "caméra", "x": 514, "y": 24, "w": 322, "h": 292, "label": "Caméra", "fit": "cover"},
 ]}
+
+
+# Ce que « Carnet de mesures » fait d'un fichier : une valeur par ligne.
+LECTURE = """courbe.clear();
+if (!existe) return;
+for (const std::string& ligne : flrt::read_lines(fichier, "Lire les mesures"))
+    if (!ligne.empty()) courbe.push_back(std::strtod(ligne.c_str(), nullptr));
+"""
+
+
+def carnet_de_mesures():
+    """Le VI de la capture des fichiers : à chaque tour, les mesures du fichier choisi dans l'explorateur, sur un graphe."""
+    interieur = ([
+        rd("rf", "v1", 40, 40), node("la", "file.exists", 40, 120),
+        {**node("lit", "code", 240, 40, title="Lire les mesures", text=LECTURE, inputs=[{"id": "fichier", "name": "fichier", "type": "string"}, {"id": "existe", "name": "existe", "type": "bool"}],
+                outputs=[{"id": "courbe", "name": "courbe", "type": "f64[]"}]), "w": 420, "h": 160},
+        wr("wc", "v3", 700, 40), rd("ra", "v4", 40, 260), node("c", "const.i32", 40, 320, value=50), node("at", "time.wait", 200, 320),
+    ], [
+        wire(5, ("rf", "out"), ("la", "p")), wire(6, ("la", "file"), ("lit", "existe")), wire(1, ("rf", "out"), ("lit", "fichier")), wire(2, ("lit", "courbe"), ("wc", "in")), wire(3, ("ra", "out"), ("L", "stop")), wire(4, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 860, "h": 440, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "fichier", "string", "in", ""), var("v2", "rapport", "string", "in", ""), var("v3", "courbe", "f64[]", "out"), var("v4", "arrêter", "bool", "in", False)]
+    return [boucle], [], variables
+
+
+FICHIERS = {"format": 13, "window": {"title": "Carnet de mesures", "w": 860, "h": 430, "stop": "arrêter", "end": "close"}, "items": [
+    {"id": "fichier", "kind": "files", "var": "fichier", "x": 24, "y": 20, "w": 400, "h": 304, "label": "Mesures", "root": "Mesures", "files": "Mesures|*.csv;*.txt"},
+    {"id": "courbe", "kind": "graph", "var": "courbe", "x": 448, "y": 20, "w": 388, "h": 304, "label": "Tension", "xLabel": "échantillon", "yLabel": "V"},
+    {"id": "rapport", "kind": "text", "var": "rapport", "x": 24, "y": 344, "w": 640, "label": "Rapport", "browse": "save", "files": "Rapports|*.txt;*.md"},
+    {"id": "arreter", "kind": "button", "var": "arrêter", "x": 688, "y": 362, "w": 148, "h": 40, "text": "Arrêter"},
+]}
+
+
+def dossier_de_mesures(projet_):
+    """Les fichiers que montre l'explorateur : une oscillation amortie par essai, un dossier d'archives, un relevé. Leurs dates
+    sont fixées : une capture refaite montre les mêmes."""
+    banc = os.path.join(projet_, "Mesures", "Banc 2")
+    os.makedirs(os.path.join(banc, "Archives"))
+    for n in range(1, 13):
+        with open(os.path.join(banc, f"essai {n}.csv"), "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(f"{5 * math.exp(-k / (30 + 6 * n)) * math.cos(k / (2 + n / 3)):.4f}\n" for k in range(120 + 10 * n))
+        jour = calendar.timegm((2026, 12, 6 + 2 * n, 8, 15 + 3 * n, 0))
+        os.utime(os.path.join(banc, f"essai {n}.csv"), (jour, jour))
+    with open(os.path.join(banc, "relevé.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("Banc 2 : douze essais, du 8 au 30 décembre.\n")
+    for nom in ("relevé.txt", "Archives"):
+        os.utime(os.path.join(banc, nom), (jour, jour))
 
 
 def sans_cartouche(page):
@@ -378,9 +472,10 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.tree-row.project[data-project="DemoCadence"] .tree-name').click()      # replié : la liste reste courte
     page.locator('.tree-row.project[data-project="DemoCadence"]').click(button="right")
     page.wait_for_timeout(300)
-    menu = page.locator(".menu").bounding_box()          # tout le menu, jusqu'à « Supprimer »
+    menu, etat = page.locator(".menu").bounding_box(), page.locator("#statusbar").bounding_box()
+    assert menu["y"] + menu["height"] <= etat["y"], (menu, etat)          # tout le menu, jusqu'à « Supprimer »
     out = os.path.join(ROOT, "docs", "projets.png")
-    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": menu["y"] + menu["height"] + 16})
+    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": etat["y"]})
     print("capture écrite :", out)
 
     # Le menu de pose, sur un projet neuf où quelques blocs viennent d'être posés : ils figurent parmi
@@ -629,10 +724,10 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator(".menu.sub").wait_for()
     page.wait_for_timeout(300)
     noeud = page.locator('.node[data-id="u1"]').bounding_box()
-    fiche = page.locator("#inspector").bounding_box()
+    volet = page.locator("#right").bounding_box()
     x0 = max(canvas["x"], noeud["x"] - 330)
     out = os.path.join(ROOT, "docs", "proprietes.png")
-    page.screenshot(path=out, clip={"x": x0, "y": fiche["y"], "width": fiche["x"] + fiche["width"] - x0, "height": 600})
+    page.screenshot(path=out, clip={"x": x0, "y": volet["y"], "width": volet["x"] + volet["width"] - x0, "height": 592})     # au-dessus du cartouche
     print("capture écrite :", out)
 
     # L'héritage (0.44) : la page « Types » de DemoHeritage, la carte de la classe Voltmètre en haut (« Hérite de »,
@@ -1084,7 +1179,8 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     element("v4").locator(".fe-key").click()
     page.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
 
-    feuille = {"x": 250, "y": 72 + HAUT, "width": 920, "height": 528}
+    # La page seule, sans les volets ni le panneau du bas : la barre de la face-avant, et ce que la feuille montre.
+    page_seule = page.locator("#face").bounding_box()
     face_de("Main")
     page.locator("#face-state", has_text="Terminé").wait_for(timeout=120000)
     points("v4", 251)
@@ -1094,7 +1190,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move(box["x"] + cadre[0] + cadre[2] * 120 / 500, box["y"] + cadre[1] + cadre[3] * 0.45)     # la raie, à 120 Hz
     element("v4").locator(".fg-tip").wait_for()
     out = os.path.join(ROOT, "docs", "graphes-signal.png")
-    page.screenshot(path=out, clip=feuille)
+    page.screenshot(path=out, clip=page_seule)
     print("capture écrite :", out)
 
     face_de("Constellation")
@@ -1103,7 +1199,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move(300, 600 + HAUT)
     page.wait_for_timeout(200)
     out = os.path.join(ROOT, "docs", "graphes-xy.png")
-    page.screenshot(path=out, clip={"x": 250, "y": 72 + HAUT, "width": 720, "height": 450})
+    page.screenshot(path=out, clip={**page_seule, "height": 450})
     print("capture écrite :", out)
 
     # L'IHM du programme (0.61) : la face-avant du VI principal de DemoIHM, son cadre et sa fiche ; puis la fenêtre du programme.
@@ -1303,8 +1399,8 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
     # Les écrans d'une vue (après la 0.62) : l'onglet « Vue web » de DemoVueEcrans — au-dessus de la fenêtre du canevas, les
     # onglets de ses trois écrans ; l'écran « Mesures » dessiné, avec ce qui est sur tous : le titre, la barre d'écrans, les
-    # boutons « Précédent » et « Suivant », le bouton « Arrêter ». La palette est descendue à sa section « Écrans », et la
-    # fiche de la vue à ses écrans et à la variable de l'écran montré : chacune défile jusqu'au bout. Deux pixels par point.
+    # boutons « Précédent » et « Suivant », le bouton « Arrêter ». La palette est descendue à sa section « Écrans » ; la fiche
+    # de la vue montre la sienne, et la variable de l'écran montré, sans qu'on la descende. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
     editeur.goto(srv.url + "/")
     editeur.wait_for_selector(".tab.active")
@@ -1312,9 +1408,8 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
     editeur.locator('.vd-screen[data-screen="mesures"]').click()
     editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
-    for dedans in ('.vd-side [data-key="sec-pal-screens"]', '#inspector [data-key="vw-screen-var"]'):
-        editeur.locator(dedans).evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
-            if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
+    editeur.locator('.vd-side [data-key="sec-pal-screens"]').evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+        if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-ecrans.png")
@@ -1406,6 +1501,92 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # Les popups (après la 0.62) : la fenêtre du programme DemoPopups pendant qu'il tourne. Chaque bouton ouvre la sienne ; elles
+    # sont photographiées l'une après l'autre, puis posées ensemble sur une page. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoPopups", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoPopups", "build", "bin", "DemoPopups" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 720, "height": 480}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.add_style_tag(content="body, .prog-back { background: #aab0b8 !important; } #ihm-zone { opacity: 0; }")   # rien derrière elles
+        boite, vues = fenetre.locator(".prog-dialog"), {}
+        valide = boite.locator("button[type=submit]")
+
+        def ouvre(texte, titre):
+            fenetre.get_by_text(texte, exact=True).first.click()
+            boite.locator("h3", has_text=titre).wait_for()
+
+        def garde(nom, quoi):
+            fenetre.mouse.move(2, 2)
+            fenetre.wait_for_timeout(250)
+            b = quoi.bounding_box()                                                   # avec son ombre
+            vues[nom] = fenetre.screenshot(clip={"x": math.floor(b["x"]) - 9, "y": math.floor(b["y"]) - 9, "width": math.ceil(b["width"]) + 19, "height": math.ceil(b["height"]) + 19})
+
+        ouvre("Démarrer…", "Avant de démarrer")
+        boite.locator("input").nth(0).check()
+        boite.locator("input").nth(2).check()
+        garde("cocher", boite)
+        boite.locator("input").nth(1).check()
+        valide.click()
+        garde("avis", fenetre.locator(".prog-notice", has_text="Étuve en marche"))
+        ouvre("Programme…", "Programme")
+        boite.get_by_text("Rampe de 5 °C par minute").click()
+        garde("choix", boite)
+        valide.click()
+        ouvre("Consigne…", "Consigne")
+        fenetre.keyboard.press("ArrowRight")
+        fenetre.keyboard.press("ArrowRight")
+        garde("nombre", boite)
+        valide.click()
+        ouvre("Opérateur…", "Opérateur")
+        garde("saisie", boite)
+        fenetre.keyboard.type("Zoé Martin")
+        valide.click()
+        ouvre("À propos…", "Étuve simulée")
+        boite.locator("canvas").wait_for()
+        garde("image", boite)
+        valide.click()
+        ouvre("Simuler une panne", "Surchauffe")
+        garde("erreur", boite)
+        valide.click()
+        ouvre("Quitter…", "Quitter l'étuve ?")
+        garde("question", boite)
+        valide.click()                                                                # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    planche = browser.new_context(viewport={"width": 940, "height": 700}, device_scale_factor=2).new_page()
+    colonnes = "".join('<div>' + "".join(f'<img src="data:image/png;base64,{base64.b64encode(vues[nom]).decode()}">' for nom in noms) + "</div>"
+                       for noms in (("cocher", "choix", "nombre", "avis"), ("image", "saisie", "erreur", "question")))
+    planche.set_content('<style>body { margin: 0; } #tout { display: flex; width: max-content; padding: 9px; background: #aab0b8; }'
+                        ' #tout > div { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; } img { zoom: .5; }</style>'
+                        f'<div id="tout">{colonnes}</div>')
+    planche.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "popups.png")
+    planche.locator("#tout").screenshot(path=out)
+    print("capture écrite :", out)
+    # La fiche d'une popup : le diagramme du même exemple, sa structure d'événements sur le cadre « démarrer », la popup à cocher
+    # choisie — son titre, son texte, ses cases, sa nature par son logo, ce qu'il faut cocher. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoPopups")
+    show(editeur, "DemoPopups")
+    editeur.locator(".tab.active", has_text="DemoPopups").wait_for()
+    editeur.locator('.node[data-id="a1"] .nt-title').click()
+    editeur.locator('#inspector [data-key="popup-see"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()    # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "popups-fiche.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
     # Un tableur et un arbre (après la 0.62) : la fenêtre du programme DemoVueTableur pendant qu'il tourne. Un article choisi
     # dans le catalogue, « Ajouter au devis » en fait une ligne ; sa quantité, tapée dans sa case, est validée, et le montant
     # suit ; puis celle de la ligne d'avant est rouverte, pour qu'on voie une saisie. Deux pixels par point.
@@ -1549,19 +1730,33 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     # tourne un instant — la consigne montée d'une marche, que la courbe suit —, puis s'arrête ; en « Modifier », un clic sur
     # l'onglet « Mesures » choisit les onglets : leur fiche dit l'onglet montré, son titre, son nom, la place de leur barre et
     # la variable de l'onglet montré, « onglet », qui a reçu le nom de celui qu'on voit. Deux pixels par point.
-    projet(srv.workspace, {"Main": atelier()}, nom="Atelier")
-    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
-    editeur.goto(srv.url + "/")
-    editeur.wait_for_selector(".tab.active")
-    actif = editeur.locator(".tree-row.project.current").get_attribute("data-project")
-    if actif != "Atelier":
-        activate(editeur, "Atelier")
-    open_vi(editeur, "Main", project="Atelier")
-    editeur.keyboard.press("Control+e")
-    editeur.locator("#face").wait_for()
+    def dans_l_atelier(vi, ihm=None):
+        """Écrit le projet « Atelier », l'ouvre sur la face-avant de son VI, et la lance. Rend la page, le projet actif d'avant."""
+        projet(srv.workspace, {"Main": vi}, nom="Atelier")
+        if ihm:
+            avec_ihm(os.path.join(srv.workspace, "Atelier"), ihm)
+        editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+        editeur.goto(srv.url + "/")
+        editeur.wait_for_selector(".tab.active")
+        actif = editeur.locator(".tree-row.project.current").get_attribute("data-project")
+        if actif != "Atelier":
+            activate(editeur, "Atelier")
+        open_vi(editeur, "Main", project="Atelier")
+        editeur.keyboard.press("Control+e")
+        editeur.locator("#face").wait_for()
+        editeur.locator("#face-run").click()
+        editeur.locator("#face-state", has_text="En cours").wait_for(timeout=120000)
+        return editeur, actif
+
+    def range_l_atelier(editeur, actif):
+        """Le projet de la capture s'en va, et le projet actif redevient celui d'avant : les captures qui suivent ne le voient pas."""
+        if actif != "Atelier":
+            activate(editeur, actif)
+        editeur.close()
+        shutil.rmtree(os.path.join(srv.workspace, "Atelier"))
+
+    editeur, actif = dans_l_atelier(atelier())
     pose = lambda cle: editeur.locator(f'.face-item[data-key="{cle}"]')     # noqa: E731
-    editeur.locator("#face-run").click()
-    editeur.locator("#face-state", has_text="En cours").wait_for(timeout=120000)
     editeur.wait_for_timeout(900)
     pose("v:v1").locator("input[type=range]").fill("8")
     editeur.wait_for_timeout(1200)
@@ -1571,17 +1766,35 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator(".face-sheet.editing").wait_for()
     pose("d:d2").locator('.fd-tab[data-onglet="mesures"]').click()
     editeur.locator('#inspector [data-key="fa-pages-var"]').wait_for()
-    editeur.locator('#inspector [data-key="fa-pages-count"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")     # la fiche, à ses onglets
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "face-onglets.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
-    # Le projet de la capture s'en va, et le projet actif redevient celui d'avant : les captures qui suivent ne le voient pas.
-    if actif != "Atelier":
-        activate(editeur, actif)
-    editeur.close()
-    shutil.rmtree(os.path.join(srv.workspace, "Atelier"))
+    range_l_atelier(editeur, actif)
+    # Une barre de menus sur une face-avant (après la 0.62, format 49) : un autre « Atelier », dont la face-avant est l'IHM du
+    # programme. Le VI tourne, trois cents tours, puis « Fichier », « Quitter » l'arrête ; en « Modifier », un clic sur le
+    # titre « Affichage » choisit la barre et déroule ce menu : la fiche règle cette entrée-là. Deux pixels par point.
+    editeur, actif = dans_l_atelier(atelier_a_menus(), {"on": True, "title": "Atelier", "zone": {"x": 20, "y": 20, "w": 760, "h": 400}, "end": "close"})
+    barre = editeur.locator('.face-item[data-key="d:d1"]')
+    titre = lambda nom: barre.locator(".fd-menu-title", has_text=nom)       # noqa: E731
+    editeur.wait_for_timeout(6500)
+    titre("Fichier").click()
+    editeur.locator(".fd-menu-item", has_text="Quitter").click()
+    editeur.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
+    editeur.locator("#face-edit").click()
+    editeur.locator(".face-sheet.editing").wait_for()
+    au_milieu = titre("Affichage").bounding_box()
+    for _ in range(2):                                                         # choisir la barre, puis son entrée
+        editeur.mouse.click(au_milieu["x"] + au_milieu["width"] / 2, au_milieu["y"] + au_milieu["height"] / 2)
+        editeur.locator('#inspector [data-key="fa-menu-count"]').wait_for()
+        editeur.wait_for_timeout(600)                                          # deux clics, pas un double-clic
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "face-menus.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    range_l_atelier(editeur, actif)
     # Les éléments d'un tableau de bord (après la 0.62) : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue
     # sombre — le cadran du régime, ses graduations et sa zone rouge ; la vitesse et la température en grands chiffres ; la
     # barre à seuil, son repère ; le réservoir ; et, sous eux, le bouton rotatif de la consigne, le bouton lumineux,
@@ -1649,7 +1862,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
         print("capture écrite :", out)
     # Leur fiche : l'onglet « Vue web » de DemoTableauDeBord, le cadran « regime » choisi — la palette et ses formes, la vue
-    # sombre sur le canevas, et la fiche du cadran, descendue jusqu'aux réglages de son échelle : la couleur, la valeur en
+    # sombre sur le canevas, et la fiche du cadran, de son ID aux réglages de son échelle : la couleur, la valeur en
     # chiffres, les graduations, les divisions, le repère, les zones de couleur. La fenêtre de la capture est plus large de
     # deux cents pixels que les autres : celle de la vue, 1000 × 520, y tient entre la palette et la fiche.
     editeur = browser.new_context(viewport=taille(1860, 960), device_scale_factor=2).new_page()
@@ -1659,11 +1872,10 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.locator('.tree-row.view[data-project="DemoTableauDeBord"]').click()
     editeur.locator('.vd-sheet .vue-item[data-key="regime"]').click(position={"x": 4, "y": 4})
     editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'regime'")
-    # La palette, montée jusqu'à ses commandes ; la fiche, descendue jusqu'au bout.
-    for dedans, haut in ((editeur.locator(".vd-side .sec-name", has_text="Commandes"), True), (editeur.locator('#inspector [data-key="vi-zone-add"]'), False)):
-        dedans.evaluate("""(n, haut) => { for (let s = n.parentElement; s; s = s.parentElement) {
-            if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
-                s.scrollTop = haut ? s.scrollTop + n.getBoundingClientRect().top - s.getBoundingClientRect().top : s.scrollHeight; return; } } }""", haut)
+    # La palette, montée jusqu'à ses commandes.
+    editeur.locator(".vd-side .sec-name", has_text="Commandes").evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+        if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
+            s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top; return; } } }""")
     editeur.mouse.move(1000, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "elements.png")
@@ -1699,6 +1911,38 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(poste)
+
+    # Les fichiers (après la 0.62) : la fenêtre du programme d'un projet écrit pour la capture, « Carnet de mesures », pendant
+    # qu'il tourne, lancé dans son dossier, comme Filaire le lance. « Banc 2 » ouvert d'un double-clic, « essai 7.csv » choisi :
+    # sa courbe à droite. Le projet s'en va ensuite. Deux pixels par point.
+    carnet = vue(projet(srv.workspace, {"Main": carnet_de_mesures()}, nom="CarnetDeMesures"), FICHIERS, {})
+    dossier_de_mesures(carnet)
+    code, res = srv.post("/api/build", {"project": "CarnetDeMesures", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(carnet, "build", "bin", "CarnetDeMesures" + (".exe" if os.name == "nt" else ""))], cwd=carnet,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 860, "height": 430}, device_scale_factor=2, timezone_id="Europe/Paris").new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#fichier .fx-row", has_text="Banc 2").dblclick()
+        fenetre.locator("#fichier .fx-row", has_text="essai 7.csv").click()
+        fenetre.locator("#rapport input").fill("Rapports/banc-2.txt")
+        fenetre.locator("#rapport input").press("Enter")
+        fenetre.locator("#courbe [data-points='190']").wait_for()                              # ses 190 mesures sont tracées
+        fenetre.mouse.click(850, 424)                                                 # sur le fond : plus rien n'a le clavier
+        fenetre.wait_for_timeout(400)
+        out = os.path.join(ROOT, "docs", "fichiers.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+        shutil.rmtree(carnet)
     # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
     # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
     # et sa fiche : le cadre affiché, les événements qu'il traite, une case par commande, puis ceux de la fenêtre. Deux

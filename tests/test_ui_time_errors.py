@@ -2,6 +2,8 @@
 
     python3 -m pytest tests/test_ui_time_errors.py
 """
+import re
+
 from playwright.sync_api import expect
 
 from test_ui import app, box_of, browser, center, choose, new_project, pin, place, run, saved_vi, wire, wrap_in  # noqa: F401
@@ -65,11 +67,13 @@ def test_boucle_cadencee_a_la_souris(app):
     assert wires == {(("n2", "t1"), ("n2", "period")), (("n3", "out"), ("n2", "count")), (("n2", "i"), ("n4", "x"))}
     assert types(loop["frames"][0]) == ["console.print", "const.i32"]
 
-    # Ses propriétés disent ce qu'est chaque borne ; c'est une boucle : elle accepte un registre à décalage.
+    # Ses propriétés nomment chaque borne, et disent au survol ce qu'elle est ; c'est une boucle : elle accepte un registre à
+    # décalage.
     select_structure(page, "n2")
     panel = page.locator("#inspector")
-    expect(panel).to_contain_text("Période : durée d'un tour, en millisecondes")
-    expect(panel).to_contain_text("Remise à zéro : vrai à la fin d'un tour")
+    for borne, dit in (("Période", "Période : durée d'un tour, en millisecondes"), ("Remise à zéro", "Remise à zéro : vrai à la fin d'un tour")):
+        ligne = panel.locator(".insp-pin", has=page.locator(".pin-name").get_by_text(borne, exact=True))
+        expect(ligne).to_have_attribute("title", re.compile("^" + dit))
     panel.get_by_role("button", name="Ajouter un registre à décalage").click()
     expect(page.locator('.node[data-id="n2"] > .term.shift')).to_have_count(2)
     page.keyboard.press("Control+z")

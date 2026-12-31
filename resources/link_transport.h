@@ -176,6 +176,12 @@ std::unique_ptr<Stream> startProcess(const ProcessSettings& settings);
 // peut être nul.
 bool waitAny(Listener* listener, const std::vector<Stream*>& streams, std::vector<bool>& ready, int ms);
 
+// Finit l'émission d'une réponse dont l'autre bout sait la longueur ; sent : tout ce qu'on lui a envoyé. Sur certains
+// postes Windows, la fin d'un long envoi se perd quand la fermeture la suit de trop près, même entre deux programmes de la
+// machine : l'autre bout l'attend, et vingt secondes plus tard sa connexion est coupée. Or il ferme de lui-même quand il a
+// tout lu : après plus de 32 Ko, c'est lui qu'on attend d'abord, deux secondes au plus.
+void finishOnceRead(Stream& stream, std::size_t sent);
+
 // Un socket UDP (IPv4).
 struct UdpSettings {
     int port = 0;               // le port local ; zéro : un port libre, que le système choisit

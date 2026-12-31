@@ -9,6 +9,7 @@ runtime : un fil ne se détache que derrière sa porte, une interface de Windows
 
     python3 -m pytest tests/test_fenetre.py
 """
+import json
 import os
 import re
 import shutil
@@ -34,6 +35,8 @@ CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 LOCAL = "C:\\Users\\Jérôme\\AppData\\Local"
 URL = "http://127.0.0.1:50123/?t=0123456789abcdef0123456789abcdef"
 FIXES = "--no-first-run --no-default-browser-check --disable-sync --hide-crash-restore-bubble --disable-popup-blocking"
+# Ce qui permet aux pages d'un programme de poser leurs fenêtres sur un autre écran que le leur, là où un navigateur range la réponse.
+PERMISSION = '"profile":{"content_settings":{"exceptions":{"window_placement":{"http://127.0.0.1:*,*":{"setting":1}}}}}'
 
 ATTENDU_WINDOWS = [
     # Trouver le navigateur : Edge, puis Chrome ; ce que l'utilisateur a inscrit, puis la machine ; puis les dossiers habituels.
@@ -66,7 +69,10 @@ ATTENDU_WINDOWS = [
     # au-dessus de toutes, puis redevient ordinaire, sauf si on la gardait au-dessus ; le clavier, Windows le donne ou non.
     # Plus rien une fois le navigateur arrêté.
     "devant_trop_tot=pas trouvée",
+    "boite_trop_tot=aucune",
     "devant_sans_la_sienne=pas trouvée",
+    "boite_sans_la_sienne=1",
+    "boite=4",
     "devant_reduite=trouvée : rouverte 4, au-dessus 4, ordinaire 4, clavier 4",
     "devant=trouvée : au-dessus 4, ordinaire 4, clavier 4",
     "devant_epinglee=trouvée : clavier 5",
@@ -80,9 +86,11 @@ ATTENDU_WINDOWS = [
     "autre_son_debut=pas trouvée",
     "autre_sans_titre=pas trouvée",
     "devant_disparue=trouvée : au-dessus 6, ordinaire 6, clavier 6",
+    "boite_sur_la_sienne=6",
     "arret_dit=oui",
     "arrets=1",
     "devant_arretee=pas trouvée",
+    "boite_arretee=6",
     "handles_ouverts=0",
     # Une seconde fois : le profil existe déjà ; le navigateur s'arrête de lui-même, il n'y a plus rien à arrêter.
     "ouverte_2=oui",
@@ -99,10 +107,16 @@ ATTENDU_WINDOWS = [
     "ouverte_agrandie=oui",
     f'ligne_agrandie="{EDGE}" --app={URL} --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES} --start-maximized',
     "notee_agrandie=rien",
+    "sans_permission=rien",
     # Si sa page en ouvre d'autres, que l'option agrandirait aussi : elle s'ouvre à sa taille, et s'agrandit quand sa page se présente.
     "ouverte_agrandie_seule=oui",
     f'ligne_agrandie_seule="{EDGE}" --app={URL} --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES} --window-size=656,519',
     "notee_agrandie_seule=agrandie 6",
+    # Ses fenêtres vont sur chaque écran : la permission est donnée d'avance dans le profil, sans rien y perdre.
+    f"permission={{{PERMISSION}}}",
+    *[ligne for nom, dite in (*[(cas, PERMISSION[:-1] + ',"name":"é"}}') for cas in ("ajoutee", "retenue")], ("refusee", "rien de changé"), ("tenue", "rien de changé"), ("sans_place", "rien de changé"))
+      for ligne in (f"ouverte_{nom}=oui", f'ligne_{nom}="{EDGE}" --app={URL} --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES} --window-size=656,519', f"notee_{nom}=agrandie 6",
+                    f"permission_{nom}={dite}")],
     "ouverte_plein_edge=oui",
     f'ligne_plein_edge="{EDGE}" --kiosk {URL} --edge-kiosk-type=fullscreen --user-data-dir={LOCAL}\\Filaire\\IHM\\Mon_banc {FIXES}',
     "ouverte_plein_chrome=oui",
@@ -218,6 +232,11 @@ int main(int argc, char** argv)
         w.start = start == "agrandie" ? fl::ihm::Start::Maximized : start == "plein" ? fl::ihm::Start::Fullscreen : fl::ihm::Start::Sized;
         const bool edge = fl::ihm::isEdge(fl::ihm::Browser{argc > 6 ? argv[6] : "", "x"});
         for (const std::string& a : fl::ihm::windowArguments(w, argc > 2 ? argv[2] : "", edge)) std::printf("%s\n", a.c_str());
+    } else if (what == "ouvre") {
+        fl::ihm::WindowSettings w;
+        w.others = argc > 2;
+        std::string error;
+        std::printf("%d\n", fl::ihm::openWindow(fl::ihm::Browser{"/bin/true", "x"}, w, nullptr, error) ? 1 : 0);
     } else if (what == "defaut") {
         std::printf("%d\n", fl::ihm::openDefault(argc > 2 ? argv[2] : "") ? 1 : 0);
     } else if (what == "alerte") {
@@ -280,6 +299,33 @@ def test_aucun_fil_ne_se_detache_avant_d_avoir_commence():
         assert lignes[k].strip() == "t.detach();", (chemin, lignes[k])
         assert re.search(r"std::thread t\(\[gate, run = std::move\(f\)\](\(\) mutable)? \{\n\s+while \(!gate->load\(\)\) std::this_thread::yield\(\);\n\s+run\(\);", autour), (chemin, autour)
         assert autour.index("t.detach();") < autour.rindex("gate->store(true);"), (chemin, autour)
+
+
+def test_une_reponse_se_ferme_une_fois_lue():
+    """Sur certains postes Windows, la fin d'une longue réponse se perd quand la fermeture de la liaison la suit de trop près. Ce
+    que le runtime sert à une page ou à l'outil, et qui se ferme derrière sa réponse, passe donc par finishOnceRead ;
+    tests/test_ihm_transport.py l'éprouve."""
+    vus = {}
+    for nom in sorted(os.listdir(RESOURCES)):
+        if nom.endswith("_transport.cpp") and "Connection: close" in lue(nom):
+            corps = re.search(r"\n( *)void respond\(.*?\n\1\}", lue(nom), re.S)[0]
+            vus[nom] = (corps.count("link::finishOnceRead(stream, "), corps.count("stream.finish("))
+    assert vus == {"debug_transport.cpp": (1, 0), "panel_transport.cpp": (1, 0)}
+
+
+def test_aucun_thread_local_n_a_de_destructeur():
+    """MinGW-w64 rend la mémoire des objets « thread_local » d'un fil qui finit avant d'appeler leurs destructeurs : le programme
+    plante, ou se bloque, quand un autre fil l'a reprise. Le runtime n'en a donc que de simples valeurs, un nombre, un pointeur, un
+    tampon fixe ; ce qui a un destructeur passe par flrt::per_thread. tests/test_windows.py éprouve la règle sous Wine."""
+    trouves = {}
+    for nom in sorted(os.listdir(RESOURCES)):
+        if nom.endswith((".h", ".cpp")):
+            for ligne in lue(nom).splitlines():
+                m = re.search(r"\bthread_local\s+(.+?)\s*\w+\s*(?:=.*|\{\})?;", ligne.split("//")[0])
+                if m:
+                    trouves.setdefault(nom, []).append(m.group(1))
+    assert trouves == {"debug_transport.cpp": ["Thread*"], "fl_events.h": ["bool"], "fl_export.h": ["ExportState"], "fl_runtime.h": ["T"]}
+    assert "std::string" not in lue("fl_export.h").split("struct ExportState {")[1].split("};")[0]
 
 
 def appels_perdus(dossier, texte):
@@ -381,6 +427,40 @@ def test_options_selon_la_fenetre_au_demarrage(banc_posix):
     assert lance(banc_posix, "options", "", "656", "519", "", "/usr/bin/microsoft-edge", env={})[0] == ["--app=" + adresse, *fixes, "--window-size=656,519"]
     # Les options de FILAIRE_IHM_FLAGS suivent toujours les autres.
     assert lance(banc_posix, "options", "", "656", "519", "plein", env={"FILAIRE_IHM_FLAGS": "--a"})[0] == ["--kiosk", "--app=" + adresse, *fixes, "--a"]
+
+
+@posix
+def test_ses_fenetres_vont_sur_chaque_ecran(banc_posix, tmp_path):
+    """Un navigateur garde les fenêtres d'une page sur leur écran, à moins que l'utilisateur ne lui permette davantage. Le programme dont
+    la page en ouvre d'autres le permet d'avance aux siennes, dans son profil : un profil neuf, ou celui d'avant, dont rien d'autre ne
+    change. Il ne touche ni à une réponse qui y est déjà, ni à un fichier qu'il ne comprend pas."""
+    profil = tmp_path / "profil"
+    prefs = profil / "Default" / "Preferences"
+
+    def apres(avant, *autres):
+        shutil.rmtree(profil, ignore_errors=True)
+        if avant is not None:
+            prefs.parent.mkdir(parents=True)
+            prefs.write_text(avant, encoding="utf-8")
+        assert lance(banc_posix, "ouvre", *autres, env={"FILAIRE_IHM_PROFILE": str(profil)})[0] == ["1"]
+        assert not prefs.parent.exists() or os.listdir(prefs.parent) == ["Preferences"]
+        return prefs.read_text(encoding="utf-8") if prefs.exists() else None
+
+    assert (apres(None), apres('{"a":1}')) == (None, '{"a":1}')          # sa page n'en ouvre pas
+    assert apres(None, "autres") == "{" + PERMISSION + "}"
+    for avant in ("{}", ' { "a" : [ { "profile" : { } } ] } ', '{"profile":{}}', '{"profile":{"name":"Été"},"z":"profile"}', '{"profile":{"content_settings":{"pref_version":1}}}',
+                  '{"profile":{"content_settings":{"exceptions":{"sound":{},"window_placement":{}}}},"zoom":{}}',
+                  '{\n  "profile" : {\n    "content_settings" : { "exceptions" : { "window_placement" : { "https://a.fr:443,*" : { "setting" : 2 } } } }\n  }\n}\n',
+                  '{"x":{"profile":{"content_settings":{}}},"y":["profile",{"profile":{}}],"profile":{"content_settings":{}}}', '{"a":"}\\"{\\\\","profile":{"b":"\\\\"}}'):
+        attendu = json.loads(avant)
+        attendu.setdefault("profile", {}).setdefault("content_settings", {}).setdefault("exceptions", {}).setdefault("window_placement", {})["http://127.0.0.1:*,*"] = {"setting": 1}
+        lu = apres(avant, "autres")
+        assert json.loads(lu) == attendu, (avant, lu)
+        k = next(k for k in range(len(avant) + 1) if not lu.startswith(avant[:k + 1])) if not lu.startswith(avant) else len(avant)
+        assert lu.endswith(avant[k:]), (avant, lu)                       # un morceau de plus, et rien d'autre
+        assert apres(lu, "autres") == lu
+    for avant in ("{" + PERMISSION.replace("1}", "2}") + "}", "", "[]", "pas du JSON", '{"profile":7}', '{"profile":{"name":"x"', '{"profile'):
+        assert apres(avant, "autres") == avant
 
 
 @posix

@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
-| `examples/` | 59 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 243 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 60 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 250 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
@@ -41,8 +41,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 
 ## Essayer
 
-Les essais sont écrits pour Linux et n'ont jamais été lancés sous Windows natif : sous Windows, passer par WSL
-ou par une session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
+Les essais sont écrits pour Linux : sous Windows, passer par WSL ou par une session cloud. Seuls ceux du débogage ont été
+joués sur un vrai Windows, par `tests/natif.py`. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
 
 ```
 python3 -m pytest tests/test_ihm.py -q          # une suite : de 1 s à 6 min
@@ -83,7 +83,7 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 
 ## Modifier sans casser
 
-- **`resources/core.blocks.json`** (529 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
+- **`resources/core.blocks.json`** (535 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
   à la main. De même pour les gros documents : `tools/patchlib.py` (un ancien texte présent exactement une fois).
 - **Le format des VI** (`kViFormat`, `src/model.cpp`, aujourd'hui 56) : un VI ne prend un format récent que s'il se sert
   de la nouveauté (`Vi::format()`). Le monter : la procédure est dans `.claude/skills/format-vi/SKILL.md`.
@@ -95,6 +95,9 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **Un fil ne se détache que derrière sa porte** : `fl::ihm::launchDetached` (runtime), `flrt::link_detail::launch_detached`
   (`fl_link.h`), `fl::launchDetached` (outil) — jamais `std::thread(f).detach()`, que les fils de MinGW-w64 font payer
   (`docs/architecture.md` § 8, « Un fil par requête »). `tests/test_fenetre.py` le refuse.
+- **Ce que chaque fil d'exécution a à lui passe par `flrt::per_thread<T>()`** (`resources/fl_runtime.h`), jamais par un
+  `thread_local` dont le type a un destructeur : MinGW-w64 rend sa mémoire, puis le détruit, et le programme plante ou se
+  bloque (`docs/architecture.md` § 6, « Ce que chaque fil a à lui »). `tests/test_fenetre.py` le refuse aussi.
 - **Une interface de Windows (COM) se déclare hors de tout espace de noms anonyme** : dedans, g++ -O2 voit que rien ne la
   réalise et appelle dans le vide (`docs/architecture.md` § 12, « Les interfaces de Windows »). `tests/test_fenetre.py`
   compile chaque source du runtime et compte les appels perdus.

@@ -19,7 +19,9 @@ import shutil
 import pytest
 from playwright.sync_api import expect
 
+from harness import chromium_des_essais
 from test_core import cli
+from test_ihm_transport import Ihm
 from test_ui import app, browser  # noqa: F401
 from test_ui_face_avant import ecrit, face, modifier
 from test_ui_face_conteneurs import boite, champ, elements, options, prend
@@ -517,6 +519,24 @@ def test_la_largeur_d_une_colonne(programmes, fenetre, nom, echelle):  # noqa: F
     page.mouse.move(*milieu(1, 3), steps=4)
     page.mouse.up()
     assert choix(page, "voies")["choisies"] == ["0.1", "0.2", "0.3", "1.1", "1.2", "1.3"]
+
+
+def test_a_l_echelle_de_l_ecran(programmes, browser):  # noqa: F811
+    """Sur un écran à 150 %, la largeur d'un tableur a une fraction de pixel : ses colonnes y tiennent sans qu'il défile de travers.
+    Seuls le font ceux dont les colonnes sont plus larges qu'eux. L'échelle est celle du navigateur : celle que simule un contexte de
+    Playwright n'arrondit pas les bords."""
+    for echelle in (1.25, 1.5, 1.75):
+        i = Ihm(programmes["Releve"], bonjour=False, env={"FILAIRE_IHM_GRACE_MS": "400"})
+        navigateur = browser.browser_type.launch(executable_path=chromium_des_essais(), args=[f"--force-device-scale-factor={echelle}"])
+        try:
+            page = navigateur.new_context(no_viewport=True).new_page()
+            page.goto(f"http://127.0.0.1:{i.port}/?t={i.jeton}")
+            page.wait_for_function("() => { const t = [...document.querySelectorAll('.fe-table')]; return t.length === 8 && t.every((g) => g.style.getPropertyValue('--ft-w')); }")
+            defilent = page.evaluate("[...document.querySelectorAll('.fe-table')].filter((g) => { g.scrollLeft = 50; return g.scrollLeft > 0; }).map((g) => g.closest('[id]').id)")
+            assert defilent == ["voies", "grille"], echelle
+        finally:
+            navigateur.close()
+            i.tue()
 
 
 def test_une_saisie_tient_quand_le_programme_change_le_tableau(programmes, fenetre):  # noqa: F811
@@ -1044,7 +1064,7 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
     assert corps.locator("dd code", has_text="filaire.lire('devis')").count() == 1 and "`" not in corps.inner_text()
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
-    for texte in ("un afficheur, un grand afficheur, un afficheur 7 segments, une barre, un cadran, un réservoir, un thermomètre, une horloge ; un tableur, un arbre ; un afficheur d'image",
+    for texte in ("un afficheur, un grand afficheur, un afficheur 7 segments, une barre, un cadran, un réservoir, un thermomètre, une horloge ; un tableur, un arbre, un explorateur de fichiers ; un afficheur d'image",
                   "Un tableau de clusters : une ligne par élément, une colonne par champ", "un tableau à deux dimensions, une matrice : une case par valeur", "un dictionnaire : ses clés, puis leur valeur",
                   "Un tableau de clusters commence vide : on le remplit à la main, ou le diagramme écrit ses premières lignes dans une variable locale",
                   "Régler une case d'un tableur", "double-clic, Entrée ou F2, ou se mettre à taper", "Entrée valide et descend, Tab valide et va à droite, Échap rend ce qu'il y avait",

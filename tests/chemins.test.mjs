@@ -132,9 +132,15 @@ eq(P.variablePath(doc, ctx, 'g1'), null, 'une globale n\'est pas une variable du
 eq(of('r5'), { kind: 'open', files: [TEXTE], where: [lire] }, 'mais sa lecture nourrit bien un chemin : au dessin de s\'en abstenir');
 
 // --- Les sortes de fichiers, et ce que la boîte dit -------------------------------------------------------------------
-eq(P.parseFilters(['Images|*.png;*.jpg', ' Sons WAV | *.wav ; ', 'sans barre', '|*.x', 'Vide|', 'Vide| ; ']),
-  [{ name: 'Images', patterns: ['*.png', '*.jpg'] }, { name: 'Sons WAV', patterns: ['*.wav'] }]);
-eq(P.parseFilters(undefined), []);
+const { kindsOf } = await import('../web/js/files.js');
+const sortes = (texte) => kindsOf(texte).map((k) => `${k.name}|${k.patterns.join(';')}`);
+eq(sortes('Images|*.png;*.jpg'), ['Images|*.png;*.jpg']);
+eq(sortes(' Sons WAV | *.wav ; '), ['Sons WAV|*.wav']);
+eq(sortes('Mesures|*.csv;*.txt|Images|*.png'), ['Mesures|*.csv;*.txt', 'Images|*.png'], 'plusieurs sortes dans un seul texte');
+eq(sortes('*.csv; *.txt'), ['*.csv;*.txt|*.csv;*.txt'], 'sans nom, une sorte porte celui de ses motifs');
+eq(sortes('|*.x'), ['*.x|*.x']);
+for (const vide of ['', 'Vide|', 'Vide| ; ', ' ; ', undefined, null]) eq(sortes(vide), []);
+eq(sortes('Vide||Images|*.png'), ['Images|*.png']);
 eq(P.wishText(null), '');
 eq(P.wishText(of('c1')), 'pour l\'entrée « chemin » de « Lire un fichier texte »');
 eq(P.wishText(of('c3')), 'pour les entrées « dossier » de « Lister un dossier » et « chemin » de « Lire un fichier texte »');

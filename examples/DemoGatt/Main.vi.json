@@ -31,14 +31,14 @@
             {"id": "e14", "type": "var", "x": 1560, "y": 470, "props": {"var": "v4", "access": "write"}},
             {"id": "e15", "type": "const.string", "x": 1260, "y": 551, "props": {"value": "2a37"}},
             {"id": "e16", "type": "bt.notify", "x": 1400, "y": 530},
-            {"id": "e17", "type": "const.i32", "x": 40, "y": 470, "props": {"value": 10}},
-            {"id": "l1", "type": "for", "x": 40, "y": 520, "w": 1000, "h": 300, "tunnels": [{"id": "t1", "kind": "shift", "y": 59}, {"id": "t2", "kind": "in", "y": 99}, {"id": "t3", "kind": "out", "y": 59, "mode": "index"}], "frames": [
+            {"id": "e17", "type": "const.i32", "x": 50, "y": 540, "props": {"value": 10}},
+            {"id": "l1", "type": "for", "x": 120, "y": 520, "w": 940, "h": 300, "tunnels": [{"id": "t1", "kind": "shift", "y": 59}, {"id": "t2", "kind": "in", "y": 99}, {"id": "t3", "kind": "out", "y": 79, "mode": "index"}], "frames": [
               {
                 "nodes": [
                   {"id": "i1", "type": "bt.wait", "x": 60, "y": 40},
                   {"id": "i2", "type": "bool.not", "x": 330, "y": 110},
                   {"id": "i3", "type": "const.i32", "x": 330, "y": 160, "props": {"value": -19}},
-                  {"id": "i4", "type": "const.string", "x": 330, "y": 200, "props": {"value": "le capteur n'envoie plus de mesure"}},
+                  {"id": "i4", "type": "const.string", "x": 200, "y": 200, "props": {"value": "le capteur n'envoie plus de mesure"}},
                   {"id": "i5", "type": "err.raise_if", "x": 460, "y": 110},
                   {"id": "i6", "type": "bt.heart_rate", "x": 700, "y": 40}
                 ],

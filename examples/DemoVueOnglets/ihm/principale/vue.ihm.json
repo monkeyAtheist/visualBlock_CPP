@@ -6,7 +6,7 @@
     {"id": "reglages", "kind": "panel", "x": 20, "y": 60, "w": 250, "h": 370, "text": "Réglages"},
     {"id": "consigne", "kind": "slider", "in": "reglages", "var": "v1", "x": 14, "y": 14, "w": 220, "min": 0, "max": 10, "unit": "V", "digits": 2},
     {"id": "tolerance", "kind": "field", "in": "reglages", "var": "v2", "x": 14, "y": 90, "min": 0, "max": 1, "unit": "V", "digits": 2},
-    {"id": "note", "kind": "label", "in": "reglages", "x": 14, "y": 170, "w": 220, "bold": false, "text": "Le banc ne mesure que sur l'onglet « Mesures » : le diagramme lit, dans sa variable « onglet », le nom de l'onglet que la fenêtre montre."},
+    {"id": "note", "kind": "label", "in": "reglages", "x": 14, "y": 170, "w": 220, "bold": false, "text": "Le banc ne mesure que sur l'onglet « Mesures » : le diagramme lit, dans sa variable « onglet », le nom de l'onglet que la fenêtre montre."},
     {"id": "classeur", "kind": "tabs", "var": "v5", "x": 290, "y": 60, "w": 510, "h": 370, "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "releves", "title": "Relevés"}]},
     {"id": "tension", "kind": "field", "in": "classeur", "page": "mesures", "var": "v6", "x": 16, "y": 14, "unit": "V", "digits": 3},
     {"id": "voyant", "kind": "led", "in": "classeur", "page": "mesures", "var": "v7", "x": 200, "y": 14, "color": "green", "onText": "oui", "offText": "non"},

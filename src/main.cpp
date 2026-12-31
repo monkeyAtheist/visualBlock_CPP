@@ -115,7 +115,7 @@ int runStreaming(const Command& cmd, std::string* capture = nullptr)
 {
     Process p;
     std::string err;
-    if (!p.start(cmd, err)) {
+    if (!startNew(p, cmd, err, [](const std::string& text) { std::fprintf(stderr, "%s\n", text.c_str()); })) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return -1;
     }

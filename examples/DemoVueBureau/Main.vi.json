@@ -43,7 +43,7 @@
       {"id": "n5", "type": "var", "x": 420, "y": 70, "props": {"var": "v9", "access": "write"}},
       {"id": "n6", "type": "bool.not", "x": 420, "y": 150},
       {"id": "n7", "type": "comment", "x": 40, "y": 250, "props": {"text": "« Annuler » à la saisie du nom : la boucle ne fait qu'un tour."}},
-      {"id": "n8", "type": "while", "x": 540, "y": 60, "w": 1170, "h": 560, "tunnels": [{"id": "t1", "kind": "in", "y": 536}, {"id": "t2", "kind": "out", "y": 410}], "frames": [
+      {"id": "n8", "type": "while", "x": 540, "y": 60, "w": 1170, "h": 600, "tunnels": [{"id": "t1", "kind": "in", "y": 550}, {"id": "t2", "kind": "out", "y": 410}], "frames": [
         {
           "nodes": [
             {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "À chaque tour : une tension simulée autour de la consigne ; le voyant dit si elle tient dans la tolérance. « Perturbation » rend le bruit cinq fois plus fort."}},

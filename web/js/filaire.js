@@ -56,10 +56,11 @@
 // bits en nombre tant qu'il y tient exactement, en BigInt au-delà ; un dictionnaire en objet.
 //
 // La page n'a rien d'autre à faire : ce fichier dit au programme qu'elle est là et quand elle s'en va (c'est la fermeture
-// de la fenêtre qui arrête le programme), met la fenêtre à sa taille, montre les boîtes de dialogue du diagramme
-// (« Message », « Question », « Saisir une valeur ») et l'erreur que rien n'a attrapée.
+// de la fenêtre qui arrête le programme), met la fenêtre à sa taille, montre les popups du diagramme, ses boîtes de dialogue
+// et ses notifications (les blocs du groupe « Popup »), et l'erreur que rien n'a attrapée.
 //
-// Un script ordinaire, sans module ni dépendance : « filaire » existe dès qu'il est lu.
+// Un script ordinaire, sans module : « filaire » existe dès qu'il est lu. Ce qui dessine les popups est à part
+// (filaire/js/dialogbox.js) : il le charge lui-même.
 
 (() => {
   'use strict';
@@ -260,7 +261,8 @@
   let surOrdres = null;
   let enSuspens = [];
   // Les autres fenêtres de la vue (js/windows.js) : { boite(d), cette boîte de dialogue se montre-t-elle dans celle-ci ;
-  // etat(etat), un état que cette page vient de s'appliquer, à leur passer ; fermer(), elles se ferment avec elle }.
+  // avis(liste), les notifications qui s'y montrent ; etat(etat), un état que cette page vient de s'appliquer, à leur passer ;
+  // fermer(), elles se ferment avec elle }.
   let partage = null;
   // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
   // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
@@ -379,38 +381,49 @@
   // Ce que la page voit du programme : ses boîtes de dialogue, son erreur, sa fin
   // ----------------------------------------------------------------------------------------------------------------
 
+  // Ce qui dessine une boîte de dialogue, une popup, une notification : le même module que sur une face-avant (js/dialogbox.js).
+  let boites = null;
+
   // L'habillage de ce que ce fichier montre lui-même. Il repart de l'habillage du navigateur (« all: revert ») : les règles
   // que la page donne à ses propres boutons, à ses titres, à ses champs ne déforment pas une boîte de dialogue. Il est placé
-  // en tête de la page : pour l'habiller autrement, sa feuille de style nomme « dialog.filaire-boite » et « #filaire-etat ».
+  // en tête de la page : pour l'habiller autrement, sa feuille de style nomme « dialog.filaire-boite » (une boîte, une popup),
+  // « .filaire-avis » (les notifications) et « #filaire-etat ». Les couleurs sont des variables, que les deux premiers portent.
   let habille = false;
   function habiller() {
     if (habille) return;
     habille = true;
     const style = document.createElement('style');
     style.textContent = [
-      'dialog.filaire-boite, dialog.filaire-boite * { all: revert; box-sizing: border-box; }',
-      'dialog.filaire-boite { width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border: 1px solid #8a94a3; border-radius: 6px;',
-      '  background: #fff; color: #18222e; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }',
+      // Le dessin d'un logo est dit par ses attributs, que « all: revert » effacerait.
+      'dialog.filaire-boite, dialog.filaire-boite :not(svg, svg *), .filaire-avis, .filaire-avis :not(svg, svg *) { all: revert; box-sizing: border-box; }',
+      'dialog.filaire-boite, .filaire-avis { --ink: #18222e; --ink-2: #33404f; --on-ink: #fff; --on-color: #fff; --slate: #566373; --edge: #8a94a3; --surface: #fff; --pop: #fff; --hover: #e2e7ec;',
+      '  --shade: 24, 34, 46; --info: #2160c4; --ok: #1b7f38; --warn: #b4690e; --err: #cf2b2b; --ask: #6a4cc2; }',
+      ':root[data-theme="dark"] dialog.filaire-boite, :root[data-theme="dark"] .filaire-avis { --ink: #e6eaef; --ink-2: #cbd2d9; --on-ink: #101419; --on-color: #101419; --slate: #a2acb7; --edge: #6b7681;',
+      '  --surface: #2c343d; --pop: #1f262d; --hover: #38424d; --shade: 0, 0, 0; --info: #6ea5fd; --ok: #4fce74; --warn: #eea244; --err: #fe6b68; --ask: #b89eff; }',
+      'dialog.filaire-boite { width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border: 1px solid var(--edge); border-radius: 6px;',
+      '  background: var(--pop); color: var(--ink); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }',
       'dialog.filaire-boite::backdrop { background: rgba(24, 34, 46, 0.35); }',
       'dialog.filaire-boite form { margin: 0; }',
       'dialog.filaire-boite h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }',
       'dialog.filaire-boite p { margin: 0 0 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }',
-      'dialog.filaire-boite input { width: 100%; margin: 0 0 6px; padding: 5px 7px; border: 1px solid #8a94a3; border-radius: 3px; background: #fff; color: inherit; font: inherit; }',
-      'dialog.filaire-boite .filaire-refus { min-height: 1.45em; margin: 0 0 6px; color: #b3261e; font-size: 12.5px; }',
+      'dialog.filaire-boite input { width: 100%; margin: 0 0 6px; padding: 5px 7px; border: 1px solid var(--edge); border-radius: 3px; background: var(--surface); color: inherit; font: inherit; }',
+      'dialog.filaire-boite .filaire-refus { min-height: 1.45em; margin: 0 0 6px; color: var(--err); font-size: 12.5px; }',
       'dialog.filaire-boite .filaire-boutons { display: flex; justify-content: flex-end; gap: 8px; }',
-      'dialog.filaire-boite button { min-width: 76px; padding: 5px 12px; border: 1px solid #8a94a3; border-radius: 3px; background: #fff; color: inherit; font: inherit; cursor: pointer; }',
-      'dialog.filaire-boite button[type=submit] { border-color: #18222e; background: #18222e; color: #fff; }',
+      'dialog.filaire-boite button { min-width: 76px; padding: 5px 12px; border: 1px solid var(--edge); border-radius: 3px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }',
+      'dialog.filaire-boite button:hover { background: var(--hover); }',
+      'dialog.filaire-boite button[type=submit] { border-color: var(--nature); background: var(--nature); color: var(--on-nature); }',
+      'dialog.filaire-boite button[type=submit]:not(:disabled):hover { background: var(--ink-2); }',
+      'dialog.filaire-boite button[type=submit]:disabled { opacity: 0.45; cursor: not-allowed; }',
+      '.filaire-avis { position: fixed; inset: 0; z-index: 2147483646; overflow: hidden; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }',
       '#filaire-etat { all: revert; box-sizing: border-box; position: fixed; right: 8px; bottom: 8px; z-index: 2147483647; max-width: calc(100vw - 16px); padding: 3px 10px; border: 0;',
       '  border-radius: 3px; background: #18222e; color: #fff; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; text-align: left; white-space: pre-wrap; cursor: pointer; }',
       '#filaire-etat.erreur { background: #b3261e; }',
       // Dans une fenêtre sombre (data-theme="dark" sur <html> : le thème que la vue lui donne).
-      ':root[data-theme="dark"] dialog.filaire-boite { border-color: #6b7681; background: #1f262d; color: #e6eaef; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }',
+      ':root[data-theme="dark"] dialog.filaire-boite { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }',
       ':root[data-theme="dark"] dialog.filaire-boite::backdrop { background: rgba(0, 0, 0, 0.55); }',
-      ':root[data-theme="dark"] dialog.filaire-boite input, :root[data-theme="dark"] dialog.filaire-boite button { border-color: #6b7681; background: #2c343d; }',
-      ':root[data-theme="dark"] dialog.filaire-boite .filaire-refus { color: #fe6b68; }',
-      ':root[data-theme="dark"] dialog.filaire-boite button[type=submit] { border-color: #e6eaef; background: #e6eaef; color: #101419; }',
       ':root[data-theme="dark"] #filaire-etat { background: #e6eaef; color: #101419; }',
       ':root[data-theme="dark"] #filaire-etat.erreur { background: #b3261e; color: #fff; }',
+      boites ? boites.boxStyle('dialog.filaire-boite', '.filaire-avis') : '',
     ].join('\n');
     document.head.prepend(style);
   }
@@ -430,71 +443,52 @@
     ligne.classList.toggle('erreur', erreur);
   }
 
-  // Ce qu'une saisie doit être quand le programme attend un nombre (comme dialogbox.js, pour la face-avant).
-  const SAISIES = {
-    f64: [/^\s*[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?\s*$/, 'Un nombre est attendu, par exemple 12 ou 3,5.'],
-    i32: [/^\s*[+-]?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*)\s*$/, 'Un nombre entier est attendu, par exemple 12, -3 ou 0x1F.'],
-  };
-
   let montree = 0;      // la boîte montrée, ou la dernière à laquelle on a répondu
   let ouverte = null;   // celle qui est ouverte
 
   function fermerBoite() {
     if (!ouverte) return;
-    ouverte.close();
-    ouverte.remove();
+    ouverte.stop();
+    ouverte.boite.close();
+    ouverte.boite.remove();
     ouverte = null;
   }
 
-  // La boîte que le programme attend qu'on referme : d = { id, kind, title, text, buttons, value, check, cancel }.
+  // La boîte que le programme attend qu'on referme : d, ce que son état en dit (boxForm, js/dialogbox.js).
   function ouvrirBoite(d) {
     habiller();
-    const creer = (nom, attributs = {}, texte = '') => Object.assign(document.createElement(nom), attributs, texte ? { textContent: texte } : {});
-    const boite = creer('dialog', { className: 'filaire-boite' });
-    const fiche = creer('form', { method: 'dialog' });
-    const saisie = d.kind === 'input' ? creer('input', { type: 'text', value: d.value || '', autocomplete: 'off', spellcheck: false }) : null;
-    const refus = saisie ? creer('div', { className: 'filaire-refus' }) : null;
-    const boutons = creer('div', { className: 'filaire-boutons' });
-    const libelles = Array.isArray(d.buttons) && d.buttons.length ? d.buttons : ['OK'];
-    const repondre = (bouton) => {
-      if (ouverte === boite) fermerBoite();
-      demande('/answer', { id: d.id, button: bouton, text: saisie ? saisie.value : '' }).catch(() => { /* le programme n'est plus là */ });
-    };
-    // Le premier bouton est celui de la touche Entrée, à droite.
-    libelles.slice(1).reverse().forEach((libelle, k) => {
-      const bouton = creer('button', { type: 'button' }, libelle);
-      bouton.addEventListener('click', () => repondre(libelles.length - 1 - k));
-      boutons.append(bouton);
-    });
-    const premier = creer('button', { type: 'submit' }, libelles[0]);
-    boutons.append(premier);
-    if (d.title) fiche.append(creer('h3', {}, d.title));
-    fiche.append(creer('p', {}, d.text || ''));
-    if (saisie) fiche.append(saisie, refus);
-    fiche.append(boutons);
-    fiche.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const regle = saisie && SAISIES[d.check];
-      if (regle && !regle[0].test(saisie.value)) {
-        refus.textContent = regle[1];
-        saisie.focus();
-        saisie.select();
-        return;
-      }
-      repondre(0);
-    });
+    const fiche = boites.boxForm(d, (reponse) => {
+      fermerBoite();
+      demande('/answer', { id: d.id, ...reponse }).catch(() => { /* le programme n'est plus là */ });
+    }, { picture: pixels });
+    const boite = document.createElement('dialog');
+    boite.classList.add('filaire-boite', ...fiche.classes);
+    if (fiche.width) boite.style.setProperty('--prog-w', fiche.width + 'px');
     // Échap referme la boîte qui le permet, sans réponse ; les autres attendent la leur.
     boite.addEventListener('cancel', (e) => {
       e.preventDefault();
-      if (d.cancel) repondre(-1);
+      fiche.cancel?.();
     });
-    boite.append(fiche);
+    // Un navigateur ferme quand même une boîte à la seconde pression d'Échap : elle revient, tant que le programme l'attend.
+    boite.addEventListener('close', () => {
+      if (ouverte?.boite === boite) boite.showModal();
+    });
+    boite.append(fiche.form);
     document.body.append(boite);
     boite.showModal();
-    // Entrée vaut le premier bouton : c'est lui qui a le clavier, ou la saisie, dont la valeur proposée est choisie.
-    if (saisie) saisie.select();
-    else premier.focus();
-    return boite;
+    fiche.focus();
+    return { boite, stop: fiche.stop };
+  }
+
+  // Les notifications du programme, dans les coins de la fenêtre.
+  let avis = null;
+  function montrerAvis(liste) {
+    if (!boites || !Array.isArray(liste) || !liste.length) return;
+    habiller();
+    avis ??= boites.newNotices(document.body, (id) => {
+      demande('/answer', { notice: id }).catch(() => { /* le programme n'est plus là */ });
+    }, { cls: 'filaire-avis' });
+    avis.show(liste);
   }
 
   function montrerBoite(d) {
@@ -506,7 +500,7 @@
     if (d.id === montree) return;   // déjà montrée, ou déjà répondue : le programme n'a pas encore lu la réponse
     montree = d.id;
     fermerBoite();
-    ouverte = ouvrirBoite(d);
+    if (boites) ouverte = ouvrirBoite(d);
   }
 
   // Ferme la fenêtre. Un onglet ordinaire ne se laisse pas fermer par sa page : elle dit alors qu'on peut le faire.
@@ -594,6 +588,10 @@
   }
 
   async function vivre() {
+    // Ce qui dessine les boîtes de dialogue, pendant qu'on lit la vue. Il est toujours là : sinon, la page vit sans elles, et le dit.
+    const chargement = import('/filaire/js/dialogbox.js').then((module) => {
+      boites = module;
+    }, (err) => console.error('filaire : les popups ne s\'afficheront pas : ' + err.message));
     const reponse = await fetch('/vue.json', { cache: 'no-store' });
     if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
     vue = await reponse.json();
@@ -603,6 +601,7 @@
       vue = { ...vue, title: elle.text || elle.id, w: elle.w > 0 ? elle.w : 320, h: elle.h > 0 ? elle.h : 240, start: '' };
     }
     vetir();
+    await chargement;
     for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
       variables.push({
         id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, globale: x.scope === 'global',
@@ -611,7 +610,10 @@
     }
     // La page qui dessine la vue : elle reçoit vue.json, pose ses éléments, et dit quand c'est fait.
     tenirLue(vue);
-    if (dessin) await dessinee;
+    if (dessin) {
+      document.title = vue.title || 'Programme';   // avant perso.js, qui peut en décider autrement
+      await dessinee;
+    }
     for (const cle of new Set([...ecoutes.keys(), ...suivis.keys()])) {
       if (!trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
     }
@@ -671,6 +673,7 @@
       tenirPret(api);
     }
     if (!etat.error || !termine) montrerBoite((ici && etat.dialog) || null);
+    montrerAvis(partage ? partage.avis(etat.notices) : etat.notices);
     if (etat.done && !termine) {
       // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues.
       termine = true;
@@ -831,13 +834,14 @@
       vue: lue,                 // une promesse : vue.json, dès qu'il est lu
       dessinee: () => tenirDessin(),
       dire,
+      demander: demande,        // une demande au programme, et sa réponse : le disque, qu'il lit pour la page (js/files.js)
       ferme: () => fermeture,   // la fenêtre a reçu l'ordre de se fermer : si elle est encore là, elle le dit
       // Les autres fenêtres de la vue (js/windows.js). fenetre : celle que montre cette page, '' pour la principale ; adresse(nom) :
       // celle de la page d'une fenêtre ; quitter() : fermer celle du programme, comme par sa croix.
       fenetre,
       adresse: (nom) => avecJeton('/?w=' + encodeURIComponent(nom)),
       quitter: () => fermer(''),
-      // Dans la page principale : partager({ boite, etat, fermer }) ; montrerBoite(d), quand la fenêtre qui la montrait s'est fermée ;
+      // Dans la page principale : partager({ boite, avis, etat, fermer }) ; montrerBoite(d), quand la fenêtre qui la montrait s'est fermée ;
       // devancer(titre) : le programme met devant celle qui a ce titre. Dans celle d'une autre fenêtre : relayer({ envoyer, tracer }) ;
       // etat(), tout ce que le programme sait ; prendre(état, montrer ici sa boîte).
       partager(f) {

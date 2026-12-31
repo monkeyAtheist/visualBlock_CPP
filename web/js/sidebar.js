@@ -656,6 +656,11 @@ function moreButton(label, open) {
   }, '⋯');
 }
 
+// Ce qu'une ligne propose, à son bout. Ces boutons viennent au survol, ou quand le clavier y arrive ; au repos, ils ne
+// prennent la place de rien : la liste reste nette, un nom se lit en entier.
+const rowTools = (...buttons) => h('span', { class: 'row-tools' }, buttons);
+const moreTool = (label, open) => rowTools(moreButton(label, open));
+
 // ---------------------------------------------------------------------------------------------
 // Arborescence
 // ---------------------------------------------------------------------------------------------
@@ -773,7 +778,7 @@ export function renderTree() {
 
   // Ce que l'arborescence prête aux lignes des fichiers (codetree.js).
   const codeRows = {
-    page, collapsed, more: moreButton, redraw: renderTree,
+    page, collapsed, more: moreTool, redraw: renderTree,
     refold: (key) => {
       if (collapsed.has(key)) collapsed.delete(key);
       else collapsed.add(key);
@@ -807,17 +812,18 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, p.name),
     text ? h('span', { class: 'tree-kind', title: 'Projet textuel : des fichiers, sans diagramme' }, p.files.some((f) => f.kind === 'cpp') || !p.files.some((f) => f.kind === 'c') ? 'C++' : 'C') : null,
     isActive ? h('span', { class: 'tree-tag' }, 'actif') : null,
-    h('button', {
-      class: 'row-action new-vi',
-      title: text ? `Créer un fichier dans « ${p.name} »` : `Créer un VI dans « ${p.name} »`,
-      'aria-label': text ? `Créer un fichier dans « ${p.name} »` : null,
-      onclick: (e) => {
-        e.stopPropagation();
-        if (text) newFile(p.name);
-        else newVi(p.name);
-      },
-    }, text ? '+' : '+ VI'),
-    moreButton(`Actions sur le projet « ${p.name} »`, (x, y) => projectMenu(p, x, y))));
+    rowTools(
+      h('button', {
+        class: 'row-action new-vi',
+        title: text ? `Créer un fichier dans « ${p.name} »` : `Créer un VI dans « ${p.name} »`,
+        'aria-label': text ? `Créer un fichier dans « ${p.name} »` : null,
+        onclick: (e) => {
+          e.stopPropagation();
+          if (text) newFile(p.name);
+          else newVi(p.name);
+        },
+      }, text ? '+' : '+ VI'),
+      moreButton(`Actions sur le projet « ${p.name} »`, (x, y) => projectMenu(p, x, y)))));
     if (!open) continue;
     if (p.error) root.append(h('div', { class: 'empty-note bad' }, p.error));
     if (text) {   // rien que ses fichiers : ni VI, ni ce qui se déclare pour eux
@@ -841,7 +847,7 @@ export function renderTree() {
     h('span', { class: 'vi-icon' }, scopeGlyph('global', 11)),
     h('span', { class: 'tree-name' }, 'Variables globales'),
     count ? h('span', { class: 'tree-count' }, String(count)) : null,
-    moreButton('Actions sur les variables globales', (x, y) => globalsMenu(p, x, y))));
+    moreTool('Actions sur les variables globales', (x, y) => globalsMenu(p, x, y))));
     // Ses types (0.38), les clusters et les énumérations (0.39), sur une page à eux.
     const typeCount = (p.types || []).length;
     root.append(h('div', {
@@ -858,7 +864,7 @@ export function renderTree() {
     h('span', { class: 'vi-icon type-icon' }, '{}'),
     h('span', { class: 'tree-name' }, 'Types'),
     typeCount ? h('span', { class: 'tree-count' }, String(typeCount)) : null,
-    moreButton('Actions sur les types', (x, y) => typesMenu(p, x, y))));
+    moreTool('Actions sur les types', (x, y) => typesMenu(p, x, y))));
     // Ses macros (0.25), sur une page à elles aussi.
     const macroCount = (p.macros || []).length;
     root.append(h('div', {
@@ -875,7 +881,7 @@ export function renderTree() {
     h('span', { class: 'vi-icon macro-icon' }, '#'),
     h('span', { class: 'tree-name' }, 'Macros'),
     macroCount ? h('span', { class: 'tree-count' }, String(macroCount)) : null,
-    moreButton('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
+    moreTool('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
     // Sa vue web, s'il en a choisi une : elle se dessine dans un onglet à elle.
     if (p.ihm === 'web') {
       const viewMenu = (x, y) => showMenu(x, y, [
@@ -895,7 +901,7 @@ export function renderTree() {
       h('span', { class: 'twisty' }),
       h('span', { class: 'vi-icon view-icon' }, s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M0.5 1.5h10v8h-10zM0.5 4h10' }))),
       h('span', { class: 'tree-name' }, 'Vue web'),
-      moreButton('Actions sur la vue web', viewMenu)));
+      moreTool('Actions sur la vue web', viewMenu)));
     }
 
     // Ses bibliothèques (0.49) : une ligne chacune, ses fonctions dessous, qui se glissent sur un diagramme comme des blocs.
@@ -928,7 +934,7 @@ export function renderTree() {
       h('span', { class: 'vi-icon dll-icon' }, 'DLL'),
       h('span', { class: 'tree-name' }, lib.name),
       fns.length ? h('span', { class: 'tree-count' }, String(fns.length)) : null,
-      moreButton('Actions sur la bibliothèque', (x, y) => libraryMenu(p, lib, x, y))));
+      moreTool('Actions sur la bibliothèque', (x, y) => libraryMenu(p, lib, x, y))));
       if (!libOpen) continue;
       for (const fn of fns) {
         root.append(h('div', {
@@ -995,7 +1001,8 @@ export function renderTree() {
       h('span', { class: 'tree-name' }, t.name),
       t.singleton ? h('span', { class: 'tree-tag', title: 'Une seule instance, créée à son premier usage' }, 'unique')
         : t.final ? h('span', { class: 'tree-tag', title: 'Aucune classe n\'en dérive' }, 'finale') : null,
-      members.length ? h('span', { class: 'tree-count' }, String(members.length)) : null));
+      members.length ? h('span', { class: 'tree-count' }, String(members.length)) : null,
+      moreTool('Actions sur les types', (x, y) => typesMenu(p, x, y))));
       if (!unfolded) continue;
       const order = { constructor: 0, destructor: 1, method: 2, operator: 3 };
       const rank = (m) => order[m.op ? 'operator' : m.role] * 10 + (m.op ? OPERATORS.findIndex((o) => o.op === m.op) : 0);
@@ -1040,7 +1047,7 @@ export function renderTree() {
         m.const ? h('span', { class: 'tree-tag', title: 'Constante : elle ne change pas l\'objet' }, op ? 'constant' : 'constante') : null,
         doc?.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
         hasErrors ? h('span', { class: 'dot-error', title: 'Ce membre contient des erreurs' }) : null,
-        moreButton(`Actions sur « ${m.name} »`, (x, y) => memberMenu(p, t.name, m, x, y))));
+        moreTool(`Actions sur « ${m.name} »`, (x, y) => memberMenu(p, t.name, m, x, y))));
       }
     }
 
@@ -1054,6 +1061,16 @@ export function renderTree() {
       const kids = again || depth >= 12 ? [] : calls.get(vi) || [];
       const key = [p.name, ...trail, vi].join('\n');
       const unfolded = kids.length > 0 && !collapsed.has(key);
+      // Sa face-avant (0.59), d'un clic : ses commandes et ses indicateurs, pour l'exécuter seul.
+      const toFace = h('button', {
+        class: 'row-action face-action' + (doc?.face ? ' shown' : ''),
+        title: `Ouvrir la face-avant de « ${vi} »`,
+        'aria-label': `Ouvrir la face-avant de « ${vi} »`,
+        onclick: (e) => {
+          e.stopPropagation();
+          run(openFace(p.name, vi));
+        },
+      }, faceGlyph());
       root.append(h('div', {
         class: 'tree-row vi' + (shown && doc === shown ? ' active' : ''),
         style: { paddingLeft: 26 + depth * 14 + 'px' },
@@ -1089,17 +1106,9 @@ export function renderTree() {
       again ? h('span', { class: 'tree-tag', title: 'Ce VI s\'appelle lui-même, directement ou non' }, 'récursif') : null,
       doc?.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
       hasErrors ? h('span', { class: 'dot-error', title: 'Ce VI contient des erreurs' }) : null,
-      // Sa face-avant (0.59), d'un clic : ses commandes et ses indicateurs, pour l'exécuter seul.
-      h('button', {
-        class: 'row-action face-action' + (doc?.face ? ' shown' : ''),
-        title: `Ouvrir la face-avant de « ${vi} »`,
-        'aria-label': `Ouvrir la face-avant de « ${vi} »`,
-        onclick: (e) => {
-          e.stopPropagation();
-          run(openFace(p.name, vi));
-        },
-      }, faceGlyph()),
-      moreButton(`Actions sur le VI « ${vi} »`, (x, y) => viMenu(p, vi, x, y))));
+      // Ouverte, sa face-avant est une marque de la ligne : elle reste.
+      doc?.face ? toFace : null,
+      rowTools(doc?.face ? null : toFace, moreButton(`Actions sur le VI « ${vi} »`, (x, y) => viMenu(p, vi, x, y)))));
       if (unfolded) {
         for (const kid of kids) addVi(kid, depth + 1, [...trail, vi]);
       }
@@ -1160,7 +1169,7 @@ function drawBlocks(root, query) {
     }
     g.items.push(it);
   }
-  // Chaque famille se replie ; dedans, les mêmes sous-groupes que dans le menu de pose.
+  // Chaque famille se replie ; dedans, les mêmes sous-groupes que dans le menu de pose, sauf le nom qui redirait celui de la famille.
   root.append(...groups.map((g) => section('blocs-' + g.name, g.name, {}, subgroups(g.items).flatMap((sub) => [
-    sub.name ? h('div', { class: 'pal-sub' }, sub.name) : null, ...sub.items.map((it) => paletteItem(it, doc))]))));
+    sub.name && sub.name !== g.name ? h('div', { class: 'pal-sub' }, sub.name) : null, ...sub.items.map((it) => paletteItem(it, doc))]))));
 }

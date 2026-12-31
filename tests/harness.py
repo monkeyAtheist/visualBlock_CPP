@@ -40,6 +40,44 @@ def free_port():
         return s.getsockname()[1]
 
 
+def reponse_sans_fermer(port, chemin):
+    """Demande cette adresse, et lit la réponse jusqu'à la longueur qu'elle annonce : la liaison, toujours ouverte, et le corps."""
+    s = socket.create_connection(("127.0.0.1", port), timeout=10)
+    s.sendall(f"GET {chemin} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+    recu = b""
+    while b"\r\n\r\n" not in recu:
+        recu += s.recv(65536)
+    tete, _, corps = recu.partition(b"\r\n\r\n")
+    while len(corps) < int(re.search(rb"Content-Length: (\d+)", tete)[1]):
+        morceau = s.recv(65536)
+        assert morceau, "la réponse est coupée"
+        corps += morceau
+    return s, corps
+
+
+def verifie_la_fermeture(port, longue, courte):
+    """Quand un serveur ferme la liaison. Derrière une longue réponse, il attend que le client l'ait lue, donc fermée : sur certains
+    postes Windows, la fin de la réponse se perdait quand la fermeture la suivait de trop près. Un client qui ne ferme pas ne le
+    retient que deux secondes ; derrière une réponse courte, il ferme aussitôt."""
+    def attend(s):
+        debut = time.time()
+        assert s.recv(1) == b""
+        s.close()
+        return time.time() - debut
+
+    s, corps = reponse_sans_fermer(port, longue)
+    assert len(corps) > 65536
+    s.settimeout(0.5)
+    try:
+        s.recv(1)
+    except socket.timeout:
+        s.close()
+    else:
+        raise AssertionError("la liaison se ferme sans attendre que le client ait fermé")
+    assert 1 < attend(reponse_sans_fermer(port, longue)[0]) < 5
+    assert attend(reponse_sans_fermer(port, courte)[0]) < 1
+
+
 class Server:
     """Serveur Filaire sur un workspace neuf (les exemples y sont installés au démarrage).
 

@@ -180,6 +180,44 @@ void touch(const std::string& file)
     if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 }
 
+const char* const kSlash = "\\";
+
+// Lit un fichier entier. absent : il n'y en a pas de ce nom. Faux s'il ne se lit pas.
+bool readFile(const std::string& file, std::string& text, bool& absent)
+{
+    const HANDLE h = CreateFileW(widen(file).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const DWORD why = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    absent = why == ERROR_FILE_NOT_FOUND || why == ERROR_PATH_NOT_FOUND;
+    if (h == INVALID_HANDLE_VALUE) return false;
+    text.clear();
+    char part[16384];
+    DWORD n = 0;
+    BOOL ok = ReadFile(h, part, sizeof part, &n, nullptr);
+    while (ok && n > 0) {
+        text.append(part, n);
+        ok = ReadFile(h, part, sizeof part, &n, nullptr);
+    }
+    CloseHandle(h);
+    return ok != 0;
+}
+
+// Donne ce contenu à un fichier, d'un coup : écrit à côté, puis mis à sa place. Un antivirus peut tenir un instant celui qu'on vient
+// d'écrire : on insiste un peu.
+void replaceFile(const std::string& file, const std::string& text)
+{
+    const std::wstring path = widen(file), beside = path + L".filaire";
+    const HANDLE h = CreateFileW(beside.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = 0;
+    const bool whole = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+    CloseHandle(h);
+    for (int k = 0; whole && k < 10; ++k) {
+        if (k > 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (MoveFileExW(beside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    }
+    DeleteFileW(beside.c_str());
+}
+
 // Un nom donné sans dossier (FILAIRE_IHM_BROWSER=msedge) : là où Windows l'a inscrit.
 std::string lookup(const std::string& name)
 {
@@ -224,6 +262,31 @@ void touch(const std::string& file)
     if (fd >= 0) ::close(fd);
 }
 
+const char* const kSlash = "/";
+
+bool readFile(const std::string& file, std::string& text, bool& absent)
+{
+    std::FILE* f = std::fopen(file.c_str(), "rb");
+    absent = !f && errno == ENOENT;
+    if (!f) return false;
+    text.clear();
+    char part[16384];
+    while (const std::size_t n = std::fread(part, 1, sizeof part, f)) text.append(part, n);
+    const bool ok = std::ferror(f) == 0;
+    std::fclose(f);
+    return ok;
+}
+
+void replaceFile(const std::string& file, const std::string& text)
+{
+    const std::string beside = file + ".filaire";
+    const int fd = ::open(beside.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return;
+    const bool whole = ::write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+    ::close(fd);
+    if (!whole || std::rename(beside.c_str(), file.c_str()) != 0) ::unlink(beside.c_str());
+}
+
 // Un nom donné sans dossier : le premier dossier de PATH qui le contient.
 std::string lookup(const std::string& name)
 {
@@ -241,6 +304,68 @@ std::string lookup(const std::string& name)
 }
 
 #endif
+
+// Dans le texte JSON d'un objet, suit ces clés, de l'objet que nomme l'une à celui que nomme la suivante. Rend le nombre de celles
+// qui y sont ; at : juste après le « { » de la dernière, npos si le texte n'est pas fait ainsi.
+std::size_t follow(const std::string& json, const std::vector<std::string>& keys, std::size_t& at)
+{
+    const auto next = [&json](std::size_t from) { return json.find_first_not_of(" \t\r\n", from); };
+    std::size_t found = 0;
+    std::size_t i = next(0);
+    at = std::string::npos;
+    if (i == std::string::npos || json[i] != '{') return found;
+    std::size_t inside = i + 1;
+    int depth = 0;   // sous l'objet où l'on est
+    for (++i; i < json.size(); ++i) {
+        const char c = json[i];
+        if (c == '{' || c == '[') {
+            ++depth;
+        } else if (c == '}' || c == ']') {
+            if (depth-- > 0) continue;
+            at = inside;   // il finit sans avoir la clé
+            break;
+        } else if (c == '"') {
+            const std::size_t start = i + 1;
+            for (++i; i < json.size() && json[i] != '"'; ++i)
+                if (json[i] == '\\') ++i;
+            const std::size_t colon = depth == 0 && i < json.size() ? next(i + 1) : std::string::npos;
+            if (colon == std::string::npos || json[colon] != ':' || json.compare(start, i - start, keys[found]) != 0) continue;
+            i = next(colon + 1);
+            if (i == std::string::npos || json[i] != '{') break;
+            inside = i + 1;
+            if (++found < keys.size()) continue;
+            at = inside;
+            break;
+        }
+    }
+    return found;
+}
+
+// Un navigateur garde les fenêtres d'une page sur l'écran où elles sont, tant que l'utilisateur ne lui a pas permis davantage : celle
+// qu'on a laissée sur l'autre écran n'y reviendrait pas. Dans le profil du programme, qui ne montre que ses pages, la permission est
+// donnée d'avance, là où le navigateur range la réponse à sa question.
+void allowScreens(const std::string& profile)
+{
+    static const std::vector<std::string> keys = {"profile", "content_settings", "exceptions", "window_placement", "http://127.0.0.1:*,*"};
+    const std::string dir = profile + kSlash + "Default", file = dir + kSlash + "Preferences";
+    std::string json;
+    bool absent = false;
+    if (!readFile(file, json, absent)) {
+        bool fresh = false;
+        if (!absent || !makeDirs(dir, fresh)) return;
+        json = "{}";
+    }
+    std::size_t at = 0;
+    const std::size_t found = follow(json, keys, at);
+    if (at == std::string::npos || found == keys.size()) return;
+    std::string added = "{\"setting\":1}";
+    for (std::size_t k = keys.size(); k-- > found;) {
+        added = "\"" + keys[k] + "\":" + added;
+        if (k > found) added = "{" + added + "}";
+    }
+    if (json[json.find_first_not_of(" \t\r\n", at)] != '}') added += ",";
+    replaceFile(file, json.insert(at, added));
+}
 
 }  // namespace
 
@@ -407,12 +532,9 @@ bool openWindow(const Browser& browser, const WindowSettings& settings, std::fun
             profile.clear();   // pas de dossier à lui : la fenêtre s'ouvre dans le profil de tous les jours
         } else if (fresh) {
             // Le témoin « First Run » d'un profil neuf : le navigateur saute ses écrans d'accueil.
-#if defined(_WIN32)
-            touch(profile + "\\First Run");
-#else
-            touch(profile + "/First Run");
-#endif
+            touch(profile + kSlash + "First Run");
         }
+        if (!profile.empty() && settings.others) allowScreens(profile);
     }
     const std::vector<std::string> args = windowArguments(settings, profile, isEdge(browser));
     const Clock::time_point started = Clock::now();
@@ -616,6 +738,27 @@ bool raiseWindow(const std::string& title)
 #else
     (void)title;
     return false;
+#endif
+}
+
+void* frontWindow()
+{
+#if defined(_WIN32)
+    const HWND front = GetForegroundWindow();
+    DWORD process = 0;
+    {
+        Launched& l = launched();
+        const std::lock_guard<std::mutex> lock(l.mu);
+        if (!l.running) return front;
+        process = GetProcessId(l.process);
+    }
+    DWORD owner = 0;
+    if (front) GetWindowThreadProcessId(front, &owner);
+    if (owner == process) return front;
+    const HWND first = windowOf(process);
+    return first ? first : front;
+#else
+    return nullptr;
 #endif
 }
 

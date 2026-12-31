@@ -8,12 +8,12 @@ import { heldIn } from './held.js';
 import {
   S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, openOptions, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
   typeNatures, projectTypes, projectType, openTypes, namedChoices, memberKey, saveDoc, loadState, scheduleCheck,
-  viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload, openView,
+  viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload, openView, projectLibraries,
 } from './store.js';
 import { api } from './api.js';
 import {
   typeLabel, typeClass, typeAbbr, isConcrete, splitType, makeType, cppType, isCluster, valueHint, convertValue, defaultValue, formatValue, isIntegerType,
-  isRealBase, isFloatBase, enumValues, isObject, GENERIC_TYPES, isGenericType, KEY_TYPES, DICT_CONSTANT_VALUES, makeDict,
+  isFloatBase, enumValues, isObject, GENERIC_TYPES, isGenericType, KEY_TYPES, DICT_CONSTANT_VALUES, makeDict,
 } from './types.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseEnum, caseValuesText, parseCaseValues,
@@ -21,6 +21,8 @@ import {
   isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, gestureTip, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
 import { field, fieldGroup, remark, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
+import { inputFields, paramControl } from './blockfields.js';
+import { isPopup, previewPopup, wireInto } from './popups.js';
 import { barButton } from './bar.js';
 import { ask } from './ask.js';
 import { toast } from './dialogs.js';
@@ -44,9 +46,6 @@ import { BROWSE_TIPS } from './pathpick.js';
 import { AIM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets, awaitedKinds } from './ihmprops.js';
 import { CALL_SORTS, ihmCallDef, ihmMethod, ihmMethods, callTargets } from './ihmcalls.js';
 
-// La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
-const choiceValue = (type, text) => (isRealBase(type) ? Number(text) : type === 'bool' ? text === 'true' : text);
-
 // Une propriété marquée « when » ne s'affiche que si les autres propriétés citées ont l'une des valeurs
 // données : { transport: ['serial', 'visa'] }.
 function appliesTo(def, node, when) {
@@ -62,15 +61,28 @@ let pending = 0;
 // Le titre de la fiche, et le « ? » qui ouvre l'aide au sujet topic (0.44).
 const titleLine = (text, topic, label) => h('div', { class: 'insp-title-line' }, h('h2', { class: 'insp-title' }, text), topic ? helpButton(topic, label) : null);
 
+// Où finit la première phrase d'un texte : au premier point, deux-points ou point-virgule qui n'est ni entre guillemets ni
+// entre parenthèses (« trouvée ? » n'est pas la fin d'une phrase) ; −1 s'il n'y en a pas.
+function sentenceEnd(text) {
+  let inside = 0;
+  for (let i = 0; i < text.length; i++) {
+    if ('«('.includes(text[i])) inside++;
+    else if ('»)'.includes(text[i])) inside--;
+    else if (inside <= 0 && '.:;!?'.includes(text[i]) && (i + 1 === text.length || /\s/.test(text[i + 1]))) return i;
+  }
+  return -1;
+}
+
 // Une description de plus de deux lignes se replie : sa première phrase, puis « Plus » (0.44). Ce qui a été déplié le reste.
+// Coupée à un deux-points ou à un point-virgule, elle finit par un point : ce qui suit ne se lit pas.
 const unfolded = new Set();
 function about(text) {
   if (!text) return null;
   const full = String(text);
-  const cut = full.search(/[.:;!?](\s|$)/);
+  const cut = sentenceEnd(full);
   if (full.length <= 150 || cut < 0 || cut >= full.length - 2) return h('p', { class: 'insp-text' }, full);
   const open = unfolded.has(full);
-  return h('p', { class: 'insp-text insp-about' }, open ? full : full.slice(0, cut + 1) + ' ',
+  return h('p', { class: 'insp-text insp-about' }, open ? full : full.slice(0, cut).trimEnd() + (':;'.includes(full[cut]) ? '.' : full[cut]) + ' ',
     h('button', {
       type: 'button', class: 'link insp-more', 'data-key': 'about-more', 'aria-expanded': open ? 'true' : 'false',
       onclick: () => {
@@ -88,7 +100,7 @@ const FAMILY_TOPIC = {
   Dictionnaire: 'dictionnaires', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', IHM: 'rappels',
 };
 // Les groupes qui ont leur sujet à eux, dans une famille (0.58) : la connexion GATT, dans la famille Bluetooth.
-const GROUP_TOPIC = { 'Connexion GATT': 'gatt', 'Mesures standard': 'gatt' };
+const GROUP_TOPIC = { 'Connexion GATT': 'gatt', 'Mesures standard': 'gatt', Popup: 'popups' };
 function nodeTopic(node, def) {
   if (node.type === 'var') return 'variables';
   if (node.type === 'subvi') return 'sousvi';
@@ -166,6 +178,7 @@ function render(root) {
     if (activePage()?.kind === 'globals') renderGlobalsPage(root, activePage().project);
     else if (activePage()?.kind === 'macros') renderMacrosPage(root, activePage());
     else if (activePage()?.kind === 'types') renderTypesPage(root, activePage().project);
+    else if (activePage()?.kind === 'library') renderLibraryPage(root, activePage());
     else if (activePage()?.kind === 'options') renderOptionsPage(root, activePage().project);
     else if (activePage()?.kind === 'view') renderViewInspector(root, activePage(), titleLine);
     else if (activePage()?.kind === 'file') renderFileSheet(root, activePage(), titleLine);
@@ -378,7 +391,7 @@ function structureFields(doc, node) {
     const enumType = caseEnum(node);
     const known = enumType ? enumValues(enumType) : null;
     const enumChoices = namedChoices(doc.project, enumType || null, 'enum').map(([name]) => ['enum:' + name,
-      projectType(doc.project, name)?.kind === 'enum' ? `Énumération « ${name} » : ses valeurs par cas` : `Énumération « ${name} » (absente du projet)`]);
+      projectType(doc.project, name)?.kind === 'enum' ? `Énumération « ${name} »` : `Énumération « ${name} » (absente du projet)`]);
     if (kind === 'enum' && !enumType) enumChoices.unshift(['enum:', 'Énumération à choisir']);
     const setKind = (v) => (v.startsWith('enum:') ? view.setCaseKind(node, 'enum', v.slice(5)) : view.setCaseKind(node, v));
     fields.push(field('Sélecteur', select('case-kind', kind === 'enum' ? 'enum:' + enumType : kind, [...CASE_KINDS, ...enumChoices], setKind),
@@ -408,11 +421,12 @@ function structureFields(doc, node) {
       const taken = new Set(node.frames.flatMap((other) => other.values || []));
       const free = (known || []).filter((v) => !taken.has(v.id));
       fields.push(
-        field('Valeurs de ce cas', values, kind === 'int' ? 'Des entiers, séparés par des virgules.'
+        field('Valeurs du cas', values, kind === 'int' ? 'Des entiers, séparés par des virgules.'
           : kind === 'enum' ? 'Des noms de l\'énumération, séparés par des virgules.'
             : 'Des textes, séparés par des virgules ; entre guillemets s\'ils en contiennent une.'),
         ...(kind === 'enum' ? [remark('case-names', known ? known.map((v) => v.name).join(', ') : 'Le projet n\'a pas cette énumération.')] : []),
-        h('label', { class: 'insp-check' }, fallback, kind === 'enum' ? 'Cas par défaut : les valeurs qui n\'ont pas leur cas' : 'Cas par défaut : toutes les autres valeurs'),
+        field('Autres valeurs', h('span', { class: 'insp-check' }, fallback, h('span', {}, 'Cas par défaut')),
+          kind === 'enum' ? 'Ce cas s\'exécute aussi pour les valeurs de l\'énumération qui n\'ont pas le leur.' : 'Ce cas s\'exécute aussi pour toutes les valeurs qu\'aucun autre ne nomme.'),
         h('div', { class: 'insp-actions' },
           h('button', { class: 'btn', 'data-key': 'case-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cas'),
           h('button', { class: 'btn', onclick: () => view.addFrameTo(node, shown + 1, shown) }, 'Dupliquer'),
@@ -461,8 +475,8 @@ function structureFields(doc, node) {
 
   if (node.type === 'timed') {
     fields.push(
-      fixedList('Bornes de droite, relues à la fin de chaque tour', FIXED.timed.right.slice().reverse()),
-      fixedList('Bornes de gauche, données au début de chaque tour', [['i', 'i32', 'i', 'i : numéro du tour, à partir de 0'], ...FIXED.timed.left.slice(1)]));
+      fixedList('Bornes de droite', 'Relues à la fin de chaque tour.', FIXED.timed.right.slice().reverse()),
+      fixedList('Bornes de gauche', 'Données au début de chaque tour.', [['i', 'i32', 'i', 'i : numéro du tour, à partir de 0'], ...FIXED.timed.left.slice(1)]));
   }
 
   if (node.type === 'task') {
@@ -505,7 +519,7 @@ function structureFields(doc, node) {
           : 'Ce qu\'on fait dans tous les cas, erreur ou non : fermer un fichier, couper une alimentation.'));
     fields.push(h('p', { class: 'insp-hint' }, catches ? 'L\'erreur est attrapée.' : 'Le cadre « En cas d\'erreur » est vide : l\'erreur n\'est pas attrapée.'));
     if (shown === TRY_CATCH) {
-      fields.push(fixedList('Bornes de ce cadre', [...FIXED.try.left, ...FIXED.try.right]));
+      fields.push(fixedList('Bornes de ce cadre', 'L\'erreur attrapée, et de quoi la relancer.', [...FIXED.try.left, ...FIXED.try.right]));
     }
   }
   return fields;
@@ -545,7 +559,8 @@ function specializeFields(doc, node) {
       'Chaque appel garde le premier cadre qui accepte son type T, dans l\'ordre des cadres ; à défaut, le cadre par défaut.'),
     fieldGroup(null, 'Sortes de type', '', kinds),
     field('Types précis', precise, 'Des types du projet, séparés par des virgules : f64, string, u8[], Mesure…'),
-    h('label', { class: 'insp-check' }, fallback, 'Cadre par défaut : les types qu\'aucun cadre n\'accepte'),
+    field('Autres types', h('span', { class: 'insp-check' }, fallback, h('span', {}, 'Cadre par défaut')),
+      'Ce cadre est aussi celui des types qu\'aucun autre n\'accepte.'),
     h('div', { class: 'insp-actions' },
       h('button', { class: 'btn', 'data-key': 'frame-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cadre'),
       h('button', { class: 'btn', onclick: () => view.addFrameTo(node, shown + 1, shown) }, 'Dupliquer'),
@@ -639,21 +654,46 @@ function eventFields(doc, node) {
       h('button', { class: 'btn', 'data-key': 'frame-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cadre'),
       h('button', { class: 'btn', 'data-key': 'frame-copy', onclick: () => view.addFrameTo(node, shown + 1, shown) }, 'Dupliquer'),
       h('button', { class: 'btn danger', 'data-key': 'frame-remove', disabled: count <= 1 ? true : null, onclick: () => view.removeFrameOf(node, shown) }, 'Supprimer ce cadre')),
-    fixedList('Bornes de ce cadre, données à chaque événement', pins),
+    fixedList('Bornes de ce cadre', 'Données à chaque événement.', pins),
     typed ? null : h('p', { class: 'insp-hint', 'data-key': 'event-untyped' }, types.length
       ? 'Les commandes de ce cadre n\'ont pas toutes le même type : la valeur et la valeur d\'avant ne s\'y lisent pas. Donnez un cadre à chaque type.'
       : 'Ce cadre ne traite aucune « valeur changée » : la valeur et la valeur d\'avant ne s\'y lisent pas.'),
   ];
 }
 
-// Légende des bornes fixes d'une structure : leur signe, puis ce qu'elles sont.
-function fixedList(title, list) {
-  return h('div', { class: 'insp-pins' },
-    h('div', { class: 'insp-sub' }, title),
-    list.map(([id, type, text, tip]) => h('div', { class: 'insp-pin fixed' },
-      h('span', { class: 'pin-chip ' + (id === 'stop' ? 'stop' : typeClass(type)) }, id === 'stop' ? '■' : text),
-      h('span', { class: 'pin-note' }, tip))));
+// Une borne de structure se dit « Nom : explication » (geometry.js, structures.js) : sa ligne n'a que son nom, l'explication se
+// lit au survol, et derrière le « ? » de la liste. Un nom qui n'est que le signe de la borne (« i : numéro du tour, à partir
+// de 0 ») laisse la place à ce qu'il veut dire.
+function pinWords(text) {
+  const [, name, why] = /^((?:«[^»]*»|[^«:])*?) : (.*)$/su.exec(text) || [null, text, ''];
+  const said = why && name.length === 1 ? why.replace(/[,;].*$/su, '').trim() : name;
+  return { name: said.replace(/^./u, (c) => c.toUpperCase()), why: why ? text : '' };
 }
+const pinsHelp = (title, intro, texts) => ask([intro, ...texts.map((t) => pinWords(t).why)].filter(Boolean).join('\n'), { label: title });
+
+// Légende des bornes fixes d'une structure : leur signe, leur nom, leur type. intro : quand elles se lisent.
+function fixedList(title, intro, list) {
+  return h('div', { class: 'insp-pins' },
+    h('div', { class: 'insp-sub' }, title, pinsHelp(title, intro, list.map(([, , , tip]) => tip))),
+    list.map(([id, type, text, tip]) => h('div', { class: 'insp-pin fixed', title: pinWords(tip).why || null },
+      h('span', { class: 'pin-chip ' + (id === 'stop' ? 'stop' : typeClass(type)) }, id === 'stop' ? '■' : text),
+      h('span', { class: 'pin-name' }, pinWords(tip).name),
+      h('span', { class: 'pin-type' }, typeLabel(type)))));
+}
+
+// Les bornes d'un bord d'une structure : comme celles d'un bloc, chacune à son nom.
+function edgeList(title, pins, glyph, extra) {
+  const texts = pins.map((p) => p.name);
+  return pinList(title, pins.map((p) => ({ ...p, name: pinWords(p.name).name, tip: pinWords(p.name).why })), glyph, extra, null,
+    texts.some((t) => pinWords(t).why) ? pinsHelp(title, '', texts) : null);
+}
+
+const many = (n, one, several) => (n === 1 ? `1 ${one}` : `${n} ${several}`);
+
+// Au bas de la fiche d'une page, les sujets de l'aide qui en parlent : [sujet, ce qu'on lit].
+const helpLinks = (...topics) => [
+  h('div', { class: 'insp-sub' }, 'Dans l\'aide'),
+  h('div', { class: 'insp-links' }, topics.map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label)))];
 
 // La page « Variables globales » est affichée : ce que sont ces variables, et ce qu'elles deviennent.
 function renderGlobalsPage(root, project) {
@@ -676,7 +716,6 @@ function renderTypesPage(root, project) {
   const fields = types.reduce((n, t) => n + (t.fields || []).length, 0);
   const enums = types.filter((t) => t.kind === 'enum');
   const values = enums.reduce((n, t) => n + (t.values || []).length, 0);
-  const many = (n, one, several) => (n === 1 ? `1 ${one}` : `${n} ${several}`);
   const listed = `${many(enums.length, 'énumération', 'énumérations')}, ${many(values, 'valeur', 'valeurs')}.`;
   const members = classes.reduce((n, t) => n + (projectInfo(project)?.members?.[t.name] || []).length, 0);
   const classCount = classes.length ? ` ${many(classes.length, 'classe', 'classes')}, ${many(members, 'membre', 'membres')}.` : '';
@@ -689,10 +728,20 @@ function renderTypesPage(root, project) {
     titleLine('Types', 'types', 'la page des types'),
     h('p', { class: 'insp-kind' }, `Projet « ${project} »`),
     h('p', { class: 'insp-text' }, count),
-    h('div', { class: 'insp-sub' }, 'Dans l\'aide'),
-    h('div', { class: 'insp-links' }, [['clusters', 'Clusters'], ['enumerations', 'Énumérations'], ['classes', 'Classes'], ['heritage', 'Héritage et interfaces'],
-      ['surcharge', 'Surcharge'], ['operateurs', 'Opérateurs'], ['statiques', 'Membres de classe']]
-      .map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label))));
+    helpLinks(['clusters', 'Clusters'], ['enumerations', 'Énumérations'], ['classes', 'Classes'], ['heritage', 'Héritage et interfaces'],
+      ['surcharge', 'Surcharge'], ['operateurs', 'Opérateurs'], ['statiques', 'Membres de classe']));
+}
+
+// Page d'une bibliothèque (0.49) : ce que le projet en prend, et ce qui l'en empêche, comme sa ligne de l'arbre le dit au survol.
+function renderLibraryPage(root, page) {
+  const lib = projectLibraries(page.project).find((l) => l.name === page.library);
+  put(root,
+    titleLine(page.library, 'bibliotheques', 'les bibliothèques (DLL)'),
+    h('p', { class: 'insp-kind' }, `Bibliothèque du projet « ${page.project} »`),
+    h('p', { class: 'insp-text' }, lib?.enabled ? `${many(lib.enabled, 'fonction cochée', 'fonctions cochées')}.` : 'Aucune fonction cochée pour l\'instant.'),
+    lib && !lib.headerFound ? h('div', { class: 'insp-diag warning' }, 'Son en-tête manque.') : null,
+    lib?.broken ? h('div', { class: 'insp-diag warning' }, `${many(lib.broken, 'fonction cochée', 'fonctions cochées')} sans bloc.`) : null,
+    helpLinks(['bibliotheques', 'Bibliothèques (DLL)'], ['bibliotheque', 'Produire une bibliothèque'], ['clusters', 'Clusters'], ['enumerations', 'Énumérations']));
 }
 
 // Page des options d'un projet : ce qu'en dit l'aide.
@@ -700,9 +749,7 @@ function renderOptionsPage(root, project) {
   put(root,
     titleLine('Options du projet', 'optionsprojet', 'les options du projet'),
     h('p', { class: 'insp-kind' }, `Projet « ${project} »`),
-    h('div', { class: 'insp-sub' }, 'Dans l\'aide'),
-    h('div', { class: 'insp-links' }, [['optionsprojet', 'Options du projet'], ['bibliotheque', 'Produire une bibliothèque'], ['fichiers', 'Fichiers C/C++']]
-      .map(([topic, label]) => h('button', { type: 'button', class: 'link', 'data-help': topic, onclick: () => showHelp(topic) }, label))));
+    helpLinks(['optionsprojet', 'Options du projet'], ['bibliotheque', 'Produire une bibliothèque'], ['fichiers', 'Fichiers C/C++']));
 }
 
 // Page des macros d'un projet (0.25), ou d'un VI (0.28) : ce qu'elle compte, à quoi servent ses lignes ;
@@ -1718,23 +1765,36 @@ function renderNode(root, doc, node) {
         isFloatBase(splitType(typed).base) ? 'Double (DBL) : 64 bits, 15 chiffres. Simple (SGL) : 32 bits, 7 chiffres.'
           : 'I : signé, U : sans signe ; puis le nombre de bits. Un calcul qui déborde de son type reboucle : 200 + 100 donne 44 en U8.'));
     }
+    // Une popup se voit telle que le programme l'ouvrira (popups.js).
+    if (isPopup(node)) {
+      fields.push(h('div', { class: 'insp-actions' }, h('button', {
+        class: 'btn', 'data-key': 'popup-see', title: 'La popup, telle que le programme l\'ouvrira ; un double-clic sur le bloc la montre aussi.',
+        onclick: () => previewPopup(doc, node, def),
+      }, node.type === 'popup.notify' ? 'Voir la notification' : 'Voir la popup')));
+    }
+    // Ce qui s'écrit de ses entrées, tant que rien n'y est câblé ; une valeur d'office ne s'enregistre pas.
+    fields.push(...inputFields(def, node.props, {
+      wired: (pin) => !!wireInto(doc, node, pin), redraw: schedule,
+      set: (id, v) => doc.change(() => {
+        if (JSON.stringify(v) === JSON.stringify(def.inputs.find((q) => q.id === id).default)) delete node.props[id];
+        else node.props[id] = v;
+      }),
+    }));
     for (const param of def.params || []) {
       // Une propriété qui ne vaut que pour certains réglages (0.30) : le port TCP, pour une liaison TCP.
       if (param.when && !appliesTo(def, node, param.when)) continue;
       const value = node.props[param.id] ?? param.default;
       const type = typed && param.id === 'value' ? typed : param.type;
-      if (param.choices) {
-        // Une liste de valeurs (0.30) : leurs libellés ; une valeur venue d'ailleurs reste visible.
-        const options = param.choices.map(([v, label]) => [String(v), label]);
-        if (!options.some(([v]) => v === String(value))) options.push([String(value), String(value)]);
-        fields.push(field(param.name, select(param.id, String(value), options, (v) => set(param.id, choiceValue(param.type, v)))));
+      const own = paramControl(param, value, (v) => set(param.id, v));
+      if (own) {
+        fields.push(field(param.name, own, param.about));
         continue;
       }
-      fields.push(field(param.name, valueField(param.id, type, value, (v) => set(param.id, v), schedule, null, node.props.base), valueHint(type)));
+      fields.push(field(param.name, valueField(param.id, type, value, (v) => set(param.id, v), schedule, null, node.props.base), param.about || valueHint(type)));
       // Une constante câblée sur une entrée qui attend un chemin (paths.js) : il se choisit sur le disque.
       if (def.style === 'const' && param.id === 'value' && type === 'string') fields.push(browseLine(view.pathTarget(node.id), () => view.browsePath(node.id)));
       // Une constante entière : sa base d'affichage, sur le diagramme et dans le code généré.
-      if (isIntegerType(type)) {
+      if (def.style === 'const' && isIntegerType(type)) {
         fields.push(intBaseField('int-base', node.props.base, (b) => doc.change(() => {
           if (b) node.props.base = b;
           else delete node.props.base;
@@ -1766,7 +1826,7 @@ function renderNode(root, doc, node) {
 
   if (g && isStructure(node)) {
     const option = (pin) => indexingToggle(doc, node, pin);
-    put(root, pinList('Bord gauche', g.inputs, '▸', option), pinList('Bord droit', g.outputs, '◂', option),
+    put(root, edgeList('Bord gauche', g.inputs, '▸', option), edgeList('Bord droit', g.outputs, '◂', option),
       node.type === 'sequence' ? pinList('Passages d\'un cadre aux suivants', passages(doc, node), '›') : null);
   } else if (g && node.type === 'code') {
     // Un clic sur une broche ouvre son nom et son type.

@@ -6,9 +6,10 @@
 import { h, s, clamp, textWidth } from './util.js';
 import { on, projectTypes } from './store.js';
 import { typeLabel, typeClass, splitType } from './types.js';
+import { taskName } from './structures.js';
 import { toast } from './dialogs.js';
 import {
-  marksOf, breakAt, probeAt, toggleBreaks, toggleProbe, muteBreak, dropBreak, wireKey, wiresNamed, debugged, paused, underway, callOf, valueOf, staleNote,
+  marksOf, breakAt, probeAt, toggleBreaks, toggleProbe, muteBreak, dropBreak, wireKey, wiresNamed, debugged, underway, moving, callOf, valueOf, staleNote,
 } from './debug.js';
 import { valueLine, valueRows, valueSize, hasParts } from './debugvalue.js';
 
@@ -46,8 +47,11 @@ function canStop(node) {
   return !!node && !['const', 'macro', 'comment', 'unknown'].includes(view.measure(node).kind);
 }
 
+// Le titre d'un bloc du VI affiché ; d'une tâche qui a un nom, comme la feuille l'écrit : « Tâche Acquisition ».
+export const blockTitle = (doc, id) => [view.titleOf(doc.node(id)), taskName(doc.node(id))].filter(Boolean).join(' ');
+
 // Ce que nomme un repère, pour le retrouver dans la liste quand son VI n'est pas ouvert.
-const nodeMark = (doc, id) => ({ vi: doc.name, node: id, label: view.titleOf(doc.node(id)) });
+const nodeMark = (doc, id) => ({ vi: doc.name, node: id, label: blockTitle(doc, id) });
 const wireMark = (doc, id) => ({ vi: doc.name, wire: wireKey(doc, id), label: wireName(id) });
 
 // --- Les menus, le clavier -----------------------------------------------------------------------
@@ -216,10 +220,12 @@ function place(doc, { node, wire }, sort) {
   const o = view.pos.get(node);
   const g = view.geo.get(node);
   if (!o || !g) return;
-  const y = o.y + (g.kind === 'structure' ? 0 : Math.min(10, g.h / 2));
+  // Le cadre passe au large de la légende d'une structure et de ses bornes, à cheval sur son bord ; la flèche se tient au coin
+  // du haut, là où aucun fil n'arrive.
+  const m = g.kind === 'structure' ? 11 : 4;
   layer.append(s('g', { class: 'dbg-at ' + sort, 'data-node': node },
-    s('rect', { x: o.x - 4, y: o.y - 4, width: g.w + 8, height: g.h + 8, rx: 5 }),
-    s('path', { d: `M${o.x - 21} ${y - 3}h6v-4l8 7l-8 7v-4h-6z` })));
+    s('rect', { x: o.x - m, y: o.y - m, width: g.w + 2 * m, height: g.h + 2 * m, rx: 5 }),
+    s('path', { d: `M${o.x - m - 17} ${o.y - 3}h6v-4l8 7l-8 7v-4h-6z` })));
 }
 
 // Le programme s'est arrêté là, ou l'on a choisi un appel, un repère dans les listes : le montrer, sans bouger la feuille
@@ -277,20 +283,22 @@ function hideTip() {
   tip.hidden = true;
 }
 
-// Pendant que le programme tourne, la valeur est relue tant que la souris reste sur le fil.
+// La valeur est relue tant que la souris reste sur le fil et que le programme part ou tourne : ouverte avant qu'il réponde, la
+// bulle la prend dès qu'il en a une ; s'il s'arrête pendant une lecture, la suivante dit celle de l'arrêt.
 async function showTip() {
   const mine = hover;
   const doc = view.doc;
   if (!mine || !doc?.wireEntry(mine.id)) return;
   const key = wireKey(doc, mine.id);
+  const again = moving();
   const got = await valueOf(doc.project, doc.name, key).catch(() => null);
   if (hover !== mine || view.doc !== doc) return;
   fillTip(doc, mine.id, key, got);
   tip.hidden = false;
-  if (!mine.shown) placeTip(mine);
+  placeTip(mine);           // sa taille a pu changer : la valeur y est venue
   mine.shown = true;
   clearTimeout(mine.timer);
-  if (underway() && !paused()) mine.timer = setTimeout(showTip, 250);
+  if (again) mine.timer = setTimeout(showTip, 250);
 }
 
 function placeTip({ x, y }) {

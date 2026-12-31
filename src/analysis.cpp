@@ -168,6 +168,18 @@ bool eventGives(const std::vector<EventWish>& events, const std::string& pin)
     });
 }
 
+bool holds(const NodeInfo& info, const LineCondition& c)
+{
+    const Json& props = info.node->props;
+    const ParamDef* param = info.block->param(c.id);
+    const PinDef* pin = param ? nullptr : info.block->input(c.id);
+    const auto wired = pin ? info.in.find(c.id) : info.in.end();
+    const Json& def = param ? param->def : pin->def;
+    const std::string value = (props.has(c.id) && (param || pin->edit) ? props[c.id] : def).dumpInline();
+    if (!c.values.empty()) return std::any_of(c.values.begin(), c.values.end(), [&](const Json& v) { return v.dumpInline() == value; });
+    return ((wired != info.in.end() && wired->second.connected) || value != def.dumpInline()) != c.absent;
+}
+
 bool ProjectAnalysis::hasErrors(const std::string& vi) const
 {
     for (const Diagnostic& d : diagnostics)
@@ -208,9 +220,20 @@ Json variableJson(const VarInfo& v)
     j.set("writes", v.writes);
     if (v.constant) j.set("const", true);
     if (v.shared) j.set("shared", true);   // partagée entre des tâches (0.29)
+    pathJson(v, j);   // une commande de l'IHM le fait choisir
     return j;
 }
 }  // namespace
+
+void pathJson(const VarInfo& v, Json& j)
+{
+    if (v.path.empty() || v.type != Type::String) return;
+    j.set("path", v.path);
+    if (v.files.empty()) return;
+    Json files = Json::array();
+    for (const std::string& f : v.files) files.push(f);
+    j.set("files", files);
+}
 
 namespace {
 // Les lignes d'une liste de macros (0.28) : [sans FL_DEBUG, avec FL_DEBUG] chacune.
@@ -955,6 +978,24 @@ public:
         }
         // Les constantes qui sont l'ID d'un élément de l'IHM (format 54), de même.
         for (const auto& kv : project_.vis) collectIds(kv.second.diagram, result_.vis[kv.first].ihmIds);
+        // Les variables dont la valeur est un chemin du disque, de même : la commande d'une IHM le fait choisir. Une globale est
+        // lue par tous les VI — sauf par celui dont une variable porte son identifiant.
+        for (auto& kv : result_.vis) {
+            for (auto& vk : kv.second.vars) {
+                if (vk.second.scope == "global") continue;
+                const Expected wanted = expectedValues(kv.first, vk.first);
+                vk.second.path = wanted.path;
+                vk.second.files = wanted.files;
+            }
+        }
+        for (auto& gk : result_.globals) {
+            Expected wanted;
+            for (const auto& kv : project_.vis)
+                if (std::none_of(kv.second.variables.begin(), kv.second.variables.end(), [&](const Variable& v) { return v.id == gk.first; }))
+                    collectExpected(kv.second.diagram, gk.first, wanted);
+            gk.second.path = wanted.path;
+            gk.second.files = wanted.files;
+        }
         // Les membres de classe (0.47) : méthodes de classe et constantes, classes finales et à instance unique.
         checkClassMembers();
         // Les opérateurs des classes (0.46) : leur forme, que les blocs qui les appliquent lisent pendant l'analyse.
@@ -983,6 +1024,7 @@ public:
         shareBetweenTasks();
         shareInInstances();
         for (const auto& kv : project_.vis) checkMacroClashes(kv.second);
+        for (const auto& kv : project_.vis) sayRemarks(kv.first);
         for (auto& kv : result_.vis) kv.second.ok = !result_.hasErrors(kv.first);
     }
 
@@ -2316,6 +2358,18 @@ private:
                                     "faites-les entrer par un tunnel.");
     }
 
+    // Ce que le catalogue dit d'un bloc réglé ainsi (« remarks ») : une popup à cocher sans aucune case.
+    void sayRemarks(const std::string& vi)
+    {
+        for (const auto& kv : result_.vis[vi].nodes) {
+            const NodeInfo& info = kv.second;
+            if (info.kind != NodeKind::Block || !info.block || info.dead) continue;
+            for (const Remark& remark : info.block->remarks)
+                if (std::all_of(remark.when.begin(), remark.when.end(), [&](const LineCondition& c) { return holds(info, c); }))
+                    report("warning", vi, kv.first, "", "", remark.text);
+        }
+    }
+
     // Le #define d'une macro remplace son nom partout dans le code : une variable du VI, ou une globale
     // qu'il emploie, ne peut pas porter le même nom en C++.
     void checkMacroClashes(const Vi& vi)
@@ -3142,6 +3196,11 @@ private:
             for (const ParamDef& p : b->params)
                 if (p.type == Type::Matrix && !isMatrixValue(n.props.has(p.id) ? n.props[p.id] : p.def))
                     error(vi.name, n.id, "Les lignes de cette matrice n'ont pas toutes la même longueur.");
+            // Ce que la fiche écrit d'une entrée (« edit »).
+            for (const PinDef& p : b->inputs)
+                if (p.edit && n.props.has(p.id) && !n.props[p.id].isNull() && !isWrittenValue(p.type, n.props[p.id]))
+                    error(vi.name, n.id, "La valeur écrite pour l'entrée « " + p.name + " » de « " + b->name + " » (" + n.props[p.id].dumpInline() + ") ne convient pas : attendu " +
+                                             typeLabel(p.type) + ".", p.id);
             if (!b->represents.empty()) {
                 // Une constante dont le type se choisit (0.39) : celui du bloc tant que le nœud n'en dit rien.
                 info.represented = b->represents[0];
@@ -3480,9 +3539,9 @@ private:
             // Ce que fait le nœud ; le générateur l'écrit à sa façon (emitBlock), la déclaration et l'entrée
             // « à partir de » en une ligne. Le chemin d'un sous-champ n'est pas un nom de broche que le gabarit sache
             // lire ($f4.f1) : sa ligne n'est pas écrite ici, le générateur s'en charge seul.
-            b->code.push_back("$out = $o;");
+            b->code.emplace_back("$out = $o;");
             for (const Shown& s : shown)
-                if (s.path.find('.') == std::string::npos) b->code.push_back("$out." + s.member + " = $" + s.path + ";");
+                if (s.path.find('.') == std::string::npos) b->code.emplace_back("$out." + s.member + " = $" + s.path + ";");
         }
         info.inputs = b->inputs;
         info.outputs = b->outputs;
@@ -4039,7 +4098,7 @@ private:
             b->inputs.push_back(fallback);
             b->outputs.push_back(makePin("out", t->name, type));
             b->outputs.push_back(makePin("found", "connue ?", Type::Bool));
-            b->code.push_back("$out = flt::from_value(flrt::enum_key($x), $fallback, $found);");
+            b->code.emplace_back("$out = flt::from_value(flrt::enum_key($x), $fallback, $found);");
         }
         info.inputs = b->inputs;
         info.outputs = b->outputs;
@@ -4110,10 +4169,10 @@ private:
             b->inputs.insert(b->inputs.begin(), makePin("s", "texte", Type::String));
             b->outputs.push_back(makePin("n", "lus", Type::I32));
             b->outputs.push_back(makePin("rest", "reste", Type::String));
-            b->code.push_back("$n = flrt::scan($s, " + literal(f.text) + ", $rest" + tail + ");");
+            b->code.emplace_back("$n = flrt::scan($s, " + literal(f.text) + ", $rest" + tail + ");");
         } else if (print) {
-            b->code.push_back(args.empty() ? "flrt::write_text(" + literal(plain) + ");"
-                                           : "flrt::print_format(" + literal(f.text) + tail + ");");
+            b->code.emplace_back(args.empty() ? "flrt::write_text(" + literal(plain) + ");"
+                                              : "flrt::print_format(" + literal(f.text) + tail + ");");
         } else {
             b->outputs.push_back(makePin("out", "chaîne", Type::String));
             b->expr = args.empty() ? "std::string(" + literal(plain) + ")" : "flrt::format(" + literal(f.text) + tail + ")";
@@ -4269,7 +4328,7 @@ private:
         }
         const std::string call = name + "(" + join(args, ", ") + ")";
         if (result == "none") {
-            b->code.push_back(call + ";");
+            b->code.emplace_back(call + ";");
         } else if (result == "first" && b->inputs.empty()) {
             error(vi.name, n.id, "La macro « " + name + " » rend le type de sa première entrée, mais n'en a aucune.");
         } else {

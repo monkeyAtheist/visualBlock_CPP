@@ -30,6 +30,8 @@ from test_variables import rd, var, wr
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoVueWeb")
 PAGE = '<!doctype html>\n<html lang="fr">\n<head><meta charset="utf-8"><title>Essai</title><script src="filaire.js"></script></head>\n<body><p id="p">vue</p></body>\n</html>\n'
+# Ce qui dessine les popups du programme, et que filaire.js charge : toute page d'une vue le reçoit de l'outil.
+BOITES = ["filaire/js/dialogbox.js", "filaire/js/util.js"]
 MODELE = {"format": 1, "window": {"title": "Compteur web", "w": 500, "h": 380, "stop": "arrêter"}, "page": "index.html",
           "vars": [{"var": "seuil", "role": "control"}, {"var": "memo"}]}
 
@@ -113,9 +115,11 @@ def test_un_projet_choisit_sa_vue(tmp_path):
     face = genere(d, "face_Main.cpp")
     assert re.search(r'flrt::Control<[^>]+> \w+\("seuil"', face) and re.search(r'flrt::Indicator<[^>]+> \w+\("memo"', face)
     servis = fichiers_de(genere(d, "fl_ihm_page.cpp"))
-    assert list(servis) == ["index.html", "filaire.js", "vue.json"]
+    assert list(servis) == BOITES + ["index.html", "filaire.js", "vue.json"]
     assert servis["index.html"] == ("text/html; charset=utf-8", PAGE.encode("utf-8"))
     assert servis["filaire.js"] == ("text/javascript; charset=utf-8", ressource("web/js/filaire.js"))
+    for adresse in BOITES:
+        assert servis[adresse] == ("text/javascript; charset=utf-8", ressource("web" + adresse[len("filaire"):])), adresse
     assert servis["vue.json"][0] == "application/json; charset=utf-8"
     v = vue_json(d)
     assert {k: x for k, x in v.items() if k != "variables"} == {"format": 1, "project": "Compteur", "vi": "Main", "view": "principale", "title": "Compteur web", "w": 500, "h": 380,
@@ -166,7 +170,7 @@ def test_sans_la_cle_rien_ne_change(tmp_path):
     assert verifie(avec) == (0, [], []) and cli("gen", avec)[0] == 0
     principal = genere(avec, "main.cpp")
     assert "kPanel" not in principal and "vue web « principale »" in principal and "Compteur d'essai" not in principal
-    assert list(fichiers_de(genere(avec, "fl_ihm_page.cpp"))) == ["index.html", "filaire.js", "vue.json"]
+    assert list(fichiers_de(genere(avec, "fl_ihm_page.cpp"))) == BOITES + ["index.html", "filaire.js", "vue.json"]
     # Une IHM inconnue.
     choisit(avec, kind="sdl")
     code, erreurs, _ = verifie(avec)
@@ -195,7 +199,7 @@ REFUS = [
     ("le modèle absent", None, None, None, "La vue web « principale » : son modèle, ihm/principale/vue.ihm.json, n'existe pas ou ne se lit pas."),
     ("un modèle qui n'est pas du JSON", '{"page": ', None, None, "ihm/principale/vue.ihm.json : "),
     ("un modèle qui n'est pas un objet", "[1, 2]", None, None, "ihm/principale/vue.ihm.json : un objet JSON est attendu."),
-    ("un format plus récent", {**MODELE, "format": 13}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
+    ("un format plus récent", {**MODELE, "format": 14}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
     ("ni éléments ni page", {"format": 1}, None, None,
      "La vue web « principale » n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": \"index.html\" » à "
      "ihm/principale/vue.ihm.json pour l'écrire à la main."),
@@ -262,7 +266,7 @@ def test_ce_que_la_vue_ecarte(tmp_path):
     assert cli("gen", d)[0] == 0
     servis = fichiers_de(genere(d, "fl_ihm_page.cpp"))
     # La page de la vue est d'abord servie à « / », sous le nom index.html ; puis les fichiers, dans l'ordre de leur chemin.
-    assert list(servis) == ["index.html", "accueil.html", "images/point.svg", "style.css", "filaire.js", "vue.json"]
+    assert list(servis) == BOITES + ["index.html", "accueil.html", "images/point.svg", "style.css", "filaire.js", "vue.json"]
     assert servis["index.html"] == servis["accueil.html"] == ("text/html; charset=utf-8", b"<html><body>sans le script</body></html>")
     assert servis["images/point.svg"] == ("image/svg+xml", b"<svg/>") and servis["style.css"] == ("text/css; charset=utf-8", b"p{}")
     assert servis["filaire.js"][1] == ressource("web/js/filaire.js") and json.loads(servis["vue.json"][1])["view"] == "principale"

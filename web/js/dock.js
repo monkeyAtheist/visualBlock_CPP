@@ -142,7 +142,7 @@ export function renderTools() {
     const options = (label, key, tip) => h('button', { type: 'button', class: 'mini' + (typeof label === 'string' ? '' : ' ic'), 'data-key': 'run-options', title: tip, 'aria-label': tip, onclick: () => openOptions(project, 'execution', key) }, label);
     tools.append(
       ...(library ? [options('Choisir un programme cible…', 'run.program', 'Une bibliothèque ne s\'exécute pas seule : le programme qui la charge')] : [
-        h('label', { class: 'tool-field', title: args.title }, h('span', {}, target ? 'Arguments du programme cible' : 'Arguments du programme'), args),
+        h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments', h('span', { class: 'tool-more' }, target ? ' du programme cible' : ' du programme')), args),
         project ? options(icon('settings', 14), 'run.args', 'Options d\'exécution : dossier de travail, environnement…') : '',
       ]),
       h('button', {
@@ -309,7 +309,7 @@ function updateConsoleForm() {
   for (const el of form.querySelectorAll('input, button')) el.disabled = !open;
   const field = document.getElementById('console-in');
   field.placeholder = open ? 'Saisie pour le programme, puis Entrée'
-    : S.job.running && S.job.phase === 'run' ? 'La saisie est terminée' : 'Saisie pour le programme, pendant qu\'il s\'exécute';
+    : S.job.running && S.job.inputOver ? 'La saisie est terminée' : 'Saisie pour le programme, pendant qu\'il s\'exécute';   // un antivirus peut le retenir : il n'est pas encore parti
   if (!S.job.running) pendingPrompt = false;
   showPending();
 }

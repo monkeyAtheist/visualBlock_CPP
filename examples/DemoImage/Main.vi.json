@@ -19,7 +19,7 @@
       {"id": "s1", "type": "const.string", "x": 40, "y": 250, "props": {"value": "sorties"}},
       {"id": "p2", "type": "path.join", "x": 200, "y": 190},
       {"id": "p3", "type": "file.mkdir", "x": 380, "y": 190},
-      {"id": "c2", "type": "comment", "x": 560, "y": 340, "props": {"text": "Écrite en PNG, en BMP et en JPEG, puis relue et comparée : le PNG et le BMP sont sans perte, le JPEG non (« écart moyen », de 0 à 255)."}},
+      {"id": "c2", "type": "comment", "x": 910, "y": 340, "props": {"text": "Écrite en PNG, en BMP et en JPEG, puis relue et comparée : le PNG et le BMP sont sans perte, le JPEG non (« écart moyen », de 0 à 255)."}},
       {"id": "s2", "type": "const.string", "x": 560, "y": 450, "props": {"value": "mire.png"}},
       {"id": "j0", "type": "path.join", "x": 700, "y": 410},
       {"id": "e0", "type": "image.write", "x": 900, "y": 410},
@@ -39,7 +39,7 @@
       {"id": "l2", "type": "image.read", "x": 1110, "y": 670},
       {"id": "m2", "type": "image.compare", "x": 1310, "y": 670},
       {"id": "o4", "type": "var", "x": 1540, "y": 710, "props": {"var": "v4", "access": "write"}},
-      {"id": "c3", "type": "comment", "x": 560, "y": 820, "props": {"text": "Les contours de la mire, en gris, séparés du fond par un seuil choisi d'après l'image ; une miniature tournée d'un quart de tour, collée dans un coin."}},
+      {"id": "c3", "type": "comment", "x": 910, "y": 820, "props": {"text": "Les contours de la mire, en gris, séparés du fond par un seuil choisi d'après l'image ; une miniature tournée d'un quart de tour, collée dans un coin."}},
       {"id": "t1", "type": "image.gray", "x": 560, "y": 890},
       {"id": "t2", "type": "image.edges", "x": 740, "y": 890},
       {"id": "t3", "type": "image.threshold", "x": 920, "y": 890},
@@ -57,7 +57,7 @@
       {"id": "t9", "type": "path.join", "x": 1260, "y": 1240},
       {"id": "t10", "type": "image.write", "x": 1440, "y": 1090},
       {"id": "o6", "type": "var", "x": 1640, "y": 1170, "props": {"var": "v6", "access": "write"}},
-      {"id": "c4", "type": "comment", "x": 40, "y": 1350, "props": {"text": "Sous Windows seulement : une capture de l'écran, écrite dans « sorties ». Ailleurs, la capture lèverait l'erreur −15 : « Windows ? » choisit le cas."}},
+      {"id": "c4", "type": "comment", "x": 560, "y": 1350, "props": {"text": "Sous Windows seulement : une capture de l'écran, écrite dans « sorties ». Ailleurs, la capture lèverait l'erreur −15 : « Windows ? » choisit le cas."}},
       {"id": "w0", "type": "system.pc", "x": 40, "y": 1410},
       {"id": "cs1", "type": "case", "x": 560, "y": 1410, "w": 980, "h": 300, "tunnels": [{"id": "t1", "kind": "in", "y": 120}], "frames": [
         {

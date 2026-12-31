@@ -18,14 +18,14 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire ; le 55 est à un autre lot, et se refuse d'ici là) |
-| Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 59 (`examples/`) |
-| Sujets de l'aide | 60 (`web/js/help.js`) |
-| Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
+| Blocs du catalogue | 535 (`resources/core.blocks.json`) |
+| Exemples | 60 (`examples/`) |
+| Sujets de l'aide | 61 (`web/js/help.js`) |
+| Cœur C++ | 61 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 66 fichiers, 64 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 660 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 115 fichiers, 59 000 lignes (`web/js/` : 113 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 250 suites pytest, 3 908 essais, 164 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -43,8 +43,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni dans Edge, ni avec MSVC.
 - **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
   dictionnaires, références (files, verrous, liaisons, objets…), image, son.
-- **Les 529 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
-  fichiers (texte, INI, JSON), console et boîtes de dialogue, temps, système, synchronisation, liaisons (série, TCP,
+- **Les 535 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
+  fichiers (texte, INI, JSON), console, popups et boîtes de dialogue, temps, système, synchronisation, liaisons (série, TCP,
   UDP, pipes), web (client et serveur HTTP), SSH, instruments (SCPI, VISA), bibliothèques (DLL), image, vidéo et
   caméra, son, Wi-Fi, Bluetooth et BLE.
 - **L'éditeur** : menu de pose par familles, câblage au clic, fils déplaçables, traversée des structures,
@@ -57,6 +57,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **Les options d'un projet** (après la 0.62.0, pas encore dans une version livrée) : une page qui règle ce qu'il produit,
   comment il se compile, en 32 ou en 64 bits, et ce qu'« Exécuter » lance ; un programme cible et sa ligne de commande pour une
   DLL. Essayées sous Linux et sous Wine ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Le débogage sur le diagramme** (après la 0.62.0, pas encore dans une version livrée) : des points d'arrêt sur un bloc, une
+  structure ou un fil, le pas à pas, la valeur d'un fil sous la souris ou sous une sonde ; un programme, un VI seul, une DLL
+  dans son programme cible. Essayé sous Linux, sous Wine, et, le 31 décembre, sur le PC Intel de l'utilisateur, avec son
+  MinGW et dans Edge ; jamais avec MSVC.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -149,8 +153,14 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   LabWindows/CVI, des fenêtres de plus, chacune avec ses éléments, qu'un bouton, un menu ou le diagramme ouvre et
   ferme ; l'une dépend d'une autre, et s'affiche à l'intérieur d'elle, ou d'aucune, et c'est une vraie fenêtre
   (`DemoVueFenetres`). Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; et le fond des deux
-  éditeurs défile. Essayé sous Linux, et sous Wine pour les fenêtres de bureau ; ni dans Edge, ni sous un vrai Windows,
-  ni avec MSVC.
+  éditeurs défile. Essayé sous Linux, et sur son PC pour les programmes, dans Edge et en fenêtres de bureau ; l'éditeur
+  n'y a pas été vu dans Edge, et rien ne l'a été avec MSVC.
+- **Des popups sur le diagramme** (après la 0.62.0, pas encore dans une version livrée) : six blocs qui ouvrent une popup
+  dans la fenêtre du programme et rendent la réponse — informer, faire cocher, choisir, écrire un texte, donner un nombre —,
+  ou une notification qui n'arrête rien. Leurs boutons, leur image, leur nature, qui a son logo et sa couleur, se règlent
+  dans la fiche du bloc, et « Voir la popup » la montre sans rien compiler (`DemoPopups`). Dans la fenêtre d'une face-avant,
+  dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Essayées sous Linux et sous Wine ; ni dans Edge, ni sous
+  un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -2398,6 +2408,47 @@ sans carte graphique, la fenêtre de bureau montre les pixels d'une image agrand
 
 **Choisi sans lui, et modifiable** : les décisions 450 à 460 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, troisième lot
+
+Choisir un fichier depuis une IHM, demandé dans le même message : « pouvoir poser un file browser et/ou ajouter à une
+barre de texte en paramètre (petit icone folder ou autre sur le coté) ». Les deux sont faits, dans une vue web, sur la
+face-avant d'un VI et dans la fenêtre de bureau. Une vue qui a un explorateur passe au format 13 ; le petit dossier d'un
+champ ne change aucun format, et celui des VI ne monte pas.
+
+- **Le petit dossier au bout d'un champ de texte** ouvre la boîte de Windows, « Ouvrir » ou « Enregistrer sous », devant
+  la fenêtre du programme. Il vient de lui-même au champ dont la valeur va à une entrée qui attend un chemin ; la fiche le
+  demande ailleurs, ou l'ôte.
+- **L'explorateur de fichiers** : la liste d'un dossier du disque, qui se parcourt à la souris et au clavier, et se tient
+  à jour. Le chemin de ce qu'on y choisit va dans la variable ; un chemin que le diagramme écrit y mène.
+- **Le programme lit le disque pour sa page** : trois routes de plus (`/files`, `/places`, `/browse`), et une source de
+  runtime (`disk_transport.*`), que seul emporte un programme dont l'IHM fait choisir un fichier. Un disque d'exemple dans
+  le designer et dans l'aperçu.
+- **Trouvé au passage, et corrigé** : dans « Aperçu », un formulaire que la page envoie était bloqué sans un mot par le
+  cadre qui la montre.
+
+**Vérifié**, sous Linux. 92 essais neufs : 59 du runtime, dont 36 fautes posées dans sa source et contre un faux
+Windows ; quinze dans la page d'un programme compilé, sur la face-avant et dans l'éditeur — Chromium — ; dix-huit dans
+la fenêtre de bureau, sur un écran virtuel. 104 autres fautes ont été posées une à une dans la page, l'éditeur, la
+feuille de style et le dessin de la fenêtre ; les essais, complétés pour les 35 qu'ils laissaient passer d'abord, voient
+les autres, sauf quatre sans effet visible ; l'une n'en a un que sous Windows, et c'est Wine qui la montre. Trouvés
+ainsi, et corrigés avant la livraison : une date arrondie à la seconde d'après ; un long chemin qui montrait son début
+dans une fenêtre qu'on ouvre ; la boîte de la page dans une fenêtre basse ; la place dans un dossier, perdue au retour
+de « Modifier ». Les suites voisines, sur l'arbre réuni avec les fenêtres : 1 136 essais, dont neuf échecs, compris et
+corrigés. `tools/controles.sh` : sans remarque. Sous Wine : la vraie boîte de Windows, ouverte, menée au clavier,
+annulée, fermée avec le programme, et la liste d'un dossier et des lecteurs, par une page et par une fenêtre de bureau ;
+avec le g++ 16.1 de Windows, la version de son poste, l'outil sans un avertissement, et ces mêmes essais.
+
+**Pas vérifié** : Edge — et donc que la boîte s'ouvre bien devant sa fenêtre — ; un vrai Windows, pour l'éditeur comme
+pour la fenêtre de bureau ; un lecteur du réseau, présent ou absent ; MSVC ; Firefox ; une passe complète des 246 suites
+(`tools/verifier.sh`).
+
+**Limites.** Un fichier à la fois. L'explorateur range par nom, montre cinq mille entrées au plus, et le dit ; il ne crée,
+ne renomme et n'efface rien. « Aller ailleurs : Non » l'empêche de sortir du dossier de départ, pas le programme de lire
+le disque. Un chemin relatif part du dossier courant du programme : celui du projet quand Filaire le lance, celui de l'exe
+quand on double-clique dessus.
+
+**Choisi sans lui, et modifiable** : les décisions 461 à 474 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -2569,12 +2620,23 @@ dans son programme cible (`tests/test_windows.py`). Par un script à part, sur u
 bureau, qui répond pendant l'arrêt.
 Trouvé par un de ces essais, machine chargée, et corrigé : F5 pressé aussitôt après un changement du projet — la ligne de
 commande, une option, une variable globale, un type, une macro — pouvait partir avec ce qu'il y avait avant.
-**Pas vérifié** : un vrai Windows, Edge, MSVC.
+**Essayé sur son PC le 31 décembre** (Windows 11, g++ 16.1, Edge ; « Tu peux utiliser le PC il est dispo pour 3H ») :
+les trois suites du débogage y passent, 85 essais par les demandes que fait l'éditeur, 36 dans Edge sans fenêtre ; puis, dans
+la vraie fenêtre d'Edge, au clavier et à la souris de Windows, les points d'arrêt, le pas à pas, la bulle, une sonde ; une
+fenêtre de bureau arrêtée huit secondes, qui répond toujours. `docs/debogage.md`, « L'essai sur son PC », a le détail.
+**Trouvé là, et corrigé** : un défaut de MinGW-w64, sans rapport avec le débogage — un programme à tâches ou à boucle
+parallèle plantait ou se bloquait de temps en temps sous Windows, depuis la 0.33, quand un de ses fils d'exécution finissait
+(`docs/architecture.md` § 6, « Ce que chaque fil a à lui ») ; un fichier qu'un autre programme tient un instant, et que l'outil
+n'insistait pas pour remplacer, ou pour ôter avant l'édition de liens ; une console qui ne disait pas qu'un antivirus retenait
+le programme — jusqu'à vingt-six secondes avec Norton 360, à chaque lancement —, et « Arrêter », qui ne le tuait alors qu'une
+fois parti ; un programme suspendu pour toujours, quand l'outil était tué pendant ce temps ; une bulle ouverte trop tôt, qui
+restait sans valeur.
+**Pas vérifié** : MSVC, un PC ARM64, un autre antivirus.
 **Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
 valeur se lit, elle ne se change pas ; un projet C/C++ sans diagramme ne se débogue pas. Compilé avec
 « Débogage », un programme est plus lent : trois millions de tours d'une boucle presque vide passent de 0,17 à 2 s
 quand Filaire le suit (`docs/debogage.md`, « Ce que cela coûte »).
-**Choisi sans lui, et modifiable** : les décisions 1 à 22 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
+**Choisi sans lui, et modifiable** : les décisions 1 à 25 de `docs/debogage.md` ; ce qui pèse le plus : un arrêt arrête
 toutes les tâches ; le premier point d'arrêt coche « Débogage » ; les touches sont celles de Visual Studio ; les points
 d'arrêt restent dans `build`, hors de git.
 
@@ -2653,14 +2715,46 @@ Quatre des autres lots du même jour ont repris cette disposition avant sa fusio
 la limite d'une colonne recouvrait trois pixels de la page, un module des fiches ne se chargeait plus sans navigateur, et
 les menus élargis.
 
+**Relu sur les captures, le 31 décembre**, une fois réunis les autres lots du même jour : les captures du mode d'emploi
+(`docs/*.png`) montraient encore la disposition d'avant. Rejouées par `tests/apercu.py`, comparées aux anciennes, puis
+regardées une à une : des 77, 60 sont remplacées ; les autres ne différaient que par une valeur mesurée ou quelques
+pixels. `vue-bureau-menus.png` n'a pas de scène : elle est restée. Les légendes du mode d'emploi disent ce que
+montrent les nouvelles. Ces images ont montré ce que les essais ne mesuraient pas, corrigé avec elles :
+- une phrase à la place d'un nom : les bornes d'une structure, dans sa fiche, ont maintenant un nom et un type, et le
+  reste derrière un « ? » ; l'action mécanique d'un bouton n'est plus expliquée sous elle, mais derrière le sien ;
+- des noms coupés : bien des projets, dans l'arborescence, par leurs propres boutons — « + VI » et « ⋯ » viennent au survol,
+  ou quand le clavier y arrive, et plus aucun nom n'est coupé dans les 59 exemples dépliés (432 lignes) ; le projet
+  actif, dans une barre d'outils à moitié vide, qui passait aussi sur deux lignes à certaines largeurs de fenêtre (ses listes
+  se resserrent maintenant d'elles-mêmes) ; le champ des arguments, au-dessus de la console, dont le nom s'abrège au lieu de
+  se couper ; « Synchronisation », au menu de pose ;
+- les champs d'un cluster et les variables globales, qui se plient comme les classes et les macros quand la page est étroite ;
+- un deux-points, un point-virgule, un guillemet fermant en tête de ligne, un guillemet ouvrant en fin de ligne : 3 561 signes
+  doubles dans l'aide, 1 362 dans 389 fiches, plus aucun n'est mal placé ;
+- des titres coupés, des mots qui manquaient, une colonne de noms de travers dans « Programme simulé » ; la page d'une
+  bibliothèque, dont la fiche parlait d'un bloc sélectionné ;
+- **des bornes noires au bout d'un fil de couleur** : le tunnel, le registre à décalage, le sélecteur d'une énumération, d'un
+  cluster, d'un objet, d'un U8 (`typeClass`, `docs/architecture.md` § 9). Un vrai défaut de l'éditeur, que rien ne lisait ;
+- des exemples mal rangés : une sortie de `DemoSon` cachée sous un bloc, des tunnels posés sur la borne « N », des commentaires
+  barrés par des fils. Vingt-deux projets rangés ; un essai parcourt maintenant les 310 cadres des 101 VI et refuse ce qui se
+  gêne : 86 fautes sur les fichiers d'avant, aucune depuis. Le C++ généré est le même, hors deux instructions sans rapport dont
+  l'ordre s'inverse dans `DemoSon`, et une espace insécable de plus dans le texte de deux vues.
+
+**Vérifié le 31 décembre**, sous Linux, quatre suites à la fois, sur des copies figées de l'arbre. Les 104 suites de
+l'éditeur : 1 000 essais, un échec, un essai qui cherchait dans une fiche une phrase passée derrière un « ? » ; retouché, il
+passe. Après les corrections venues des images suivantes, les 62 suites qu'elles touchent, dont 54 de l'éditeur : 791 essais,
+aucun échec. `tests/test_son.py` et `tests/test_video.py`, que l'absence de SciPy et d'OpenCV fait sauter en entier : 26
+essais passent une fois ces modules installés. Après la barre d'outils et le dernier exemple rangé, les dix-huit suites qui
+passent par eux : 255 essais, aucun échec. `tools/controles.sh` : sans remarque. Les ressources ré-embarquées
+(`tests/test_embedded.py`). Le C++ des 59 exemples, engendré par le même outil avant et après leur rangement, puis comparé.
+Trois essais de plus : le signe double qui suit son mot, les diagrammes des exemples, la barre d'outils à chaque largeur de
+fenêtre ; les deux derniers échouent sur les fichiers d'avant.
+
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows, dont la police (Bahnschrift) n'a pas les
 largeurs de celle qui la remplace ici : les fiches et les barres sont à regarder chez lui ; Firefox ; un écran tactile, où
-rien ne se survole ; une passe complète des 223 suites (`tools/verifier.sh`).
+rien ne se survole ; une passe complète des suites (`tools/verifier.sh`).
 **Limites.** La description d'un bloc reste écrite dans sa fiche, exprès : c'est elle qu'on vient y lire. Les réglages
-« Oui / Non » sont encore des listes. Dans une fenêtre plus étroite, colonnes ouvertes, les pages d'un projet défilent
-encore de côté : les variables globales à partir de 1400 pixels, les macros de 1360, les types de 1330. Les captures du mode
-d'emploi (`docs/*.png`) montrent encore la disposition d'avant : elles se referont quand les autres lots demandés le même
-jour, qui changent les mêmes écrans, y seront réunis.
+« Oui / Non » sont encore des listes. Dans une fenêtre étroite, colonnes ouvertes, les pages d'un projet défilent encore de
+côté : les variables globales et les macros à partir de 1 240 pixels, les types de 1 200.
 **Choisi sans lui, et modifiable** : les décisions 550 à 557, et ce que `docs/interface.md` range sous « Ce qui a été
 choisi sans lui ».
 
@@ -2741,7 +2835,7 @@ programme cible est celle de Filaire. Les options ne s'exportent pas.
 Demandé le 30 décembre 2026 à 17 h 04 (temps universel), dans le message que six chantiers se partagent : « pouvoir
 poser plusieurs ecran distinct à la façon d'un CVI (en plus des ecran/onglets) », « un panel peut en dépendre d'un autre
 ou non (panel parent) », « naviguer vers le bas sur les vue web et ui designer ». Sa réponse à une carte, à 17 h 26 :
-« Dans son parent, comme CVI ». Ses mots, la carte et les décisions 500 à 520 sont dans `docs/face-avant.md`. Fait sur
+« Dans son parent, comme CVI ». Ses mots, la carte et les décisions 500 à 521 sont dans `docs/face-avant.md`. Fait sur
 une branche à part, sans changer le numéro de version ; les formats 56 des VI et 12 des vues :
 - **une fenêtre de plus**, « Fenêtre » dans la palette : un titre, une taille, ses éléments. Avec une fenêtre parente,
   elle s'affiche à l'intérieur d'elle, se déplace par son titre et se ferme avec elle ; sans, c'est une vraie fenêtre.
@@ -2758,27 +2852,49 @@ une branche à part, sans changer le numéro de version ; les formats 56 des VI 
 
 **Vérifié les 30 et 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : quatre suites neuves
 (`tests/test_fenetres_ihm.py`, `test_ui_fenetres.py`, `test_vue_bureau_fenetres.py`, `test_ui_fenetres_editeur.py`, 87
-essais) ; puis, sur l'arbre réuni avec les pull requests 32 à 38, 65 suites, 1 303 essais — les vues, les faces-avant,
-la fenêtre de bureau, les événements, le débogage, les projets, l'éditeur —, dont un échec, corrigé : un essai de l'aide
-qui attendait encore la liste des formes d'avant l'horloge. `tools/controles.sh` : sans remarque. À la main, dans de
-vraies fenêtres d'application (`--app=`), avec un gestionnaire de fenêtres : cinq défauts que ces suites ne voyaient
-pas, corrigés, chacun avec son essai — une taille fausse quand le diagramme écrit plusieurs réglages de suite ; « Mettre
-au premier plan » sans effet ; la fenêtre du programme qui restait derrière celle d'où l'on y ouvrait quelque chose ;
-une fenêtre qui se rouvrait plus bas de la hauteur de sa barre ; toutes agrandies quand celle du programme l'était.
+essais) ; puis, sur l'arbre réuni avec les pull requests 32 à 38, les 243 suites, 3 646 essais, quatre ou cinq suites à
+la fois. Trois échecs, tous dans des essais, corrigés et rejoués : un essai de l'aide attendait encore la liste des
+formes d'avant l'horloge ; une faute posée dans `fl_panel.h` n'y trouvait plus son texte ; sous Wine, un essai neuf
+laissait son programme en marche, et la fenêtre du suivant ne s'ouvrait pas. `tools/controles.sh` : sans remarque. À la
+main, dans de vraies fenêtres d'application (`--app=`), avec un gestionnaire de fenêtres : cinq défauts que ces suites
+ne voyaient pas, corrigés, chacun avec son essai — une taille fausse quand le diagramme écrit plusieurs réglages de
+suite ; « Mettre au premier plan » sans effet ; la fenêtre du programme qui restait derrière celle d'où l'on y ouvrait
+quelque chose ; une fenêtre qui se rouvrait plus bas de la hauteur de sa barre ; toutes agrandies quand celle du
+programme l'était.
 **Sous Wine** : les fenêtres de bureau du banc, à la vraie souris ; la fenêtre d'un faux navigateur, mise devant par son
 titre, puis agrandie seule (`tests/test_windows.py`). **Au g++ 16.1 de Windows**, la version de son compilateur
 (WinLibs, sous Wine) : une vue, une vue de bureau, une face-avant et `DemoVueFenetres` compilées en « strict », et les
 cinq fichiers du runtime qu'elles prennent, sans un avertissement ; les fenêtres de bureau, jouées.
 Corrigé en passant : « Dupliquer », dans la fiche d'un panneau ou d'onglets, ne recopiait pas ce qu'ils contiennent.
-**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; deux écrans réglés à des échelles différentes. L'option qui laisse la
-page ouvrir une fenêtre sans clic n'a été vue agir que dans Chromium.
+**Sur son PC, dans la nuit du 30 au 31 décembre**, une fois le lot dans main. Son accord, écrit le 31 à 1 h 21 (temps
+universel) : « Tu peux utiliser le PC il est dispo pour 3H après quoi il se mettera en veille ». Windows 11 26H2, Edge
+159, un écran de 2560 × 1600 à 150 %, g++ 16.1 ; dans un dossier à part, supprimé ensuite. `tests/natif_ihm.py` y joue
+`DemoVueFenetres`, le banc des essais dans une vue et sur une face-avant, et le banc en fenêtres de bureau, avec de
+vrais clics et de vraies touches : 74 contrôles, tous bons au dernier passage. Une fenêtre s'ouvre sans clic, sans barre
+d'adresse, à sa place et à sa taille, devant les autres ; « Mettre au premier plan » l'y ramène, avec ou sans clic ; la
+croix et Alt+F4 la ferment, et le diagramme l'apprend ; tout se ferme avec le programme.
+Quatre défauts que rien n'avait montrés sous Linux, corrigés, chacun avec son essai :
+- la page d'un programme restait vide une fois sur deux : la fin d'une réponse de plus de 64 Ko se perdait quand la
+  connexion se fermait trop tôt (`docs/architecture.md` § 8, « La fin d'une longue réponse »), trois demandes sur
+  soixante dans un programme, une sur trois cents dans l'éditeur. Avec la correction, aucune sur 3 900 ;
+- à 150 %, une fenêtre grandissait d'un pixel ou deux chaque fois qu'on la rouvrait ;
+- un long texte dans une petite boîte écrasait son libellé ;
+- à 150 %, un tableau dont les colonnes tenaient dans sa largeur montrait quand même une barre de défilement.
+**Et 221 fautes posées dans le code** de ce lot, une à une, pour voir si les essais les voient : celles qu'ils ne
+voyaient pas ont leur essai — quarante de plus en tout —, sauf cinq, sans effet qu'un essai puisse voir. Cinq autres
+défauts trouvés là et en préparant l'essai, corrigés : avec deux écrans, une fenêtre se rouvrait sur celui du programme
+(décision 521) ; Tab quittait une fenêtre modale ; des champs redevenaient réglables quand le diagramme avait fini ; une
+fenêtre rouverte donnait le clavier au bouton qui l'avait fermée ; la barre de titre montrait un instant l'adresse du
+programme.
+**Pas vérifié** : l'éditeur de ces fenêtres dans Edge ; MSVC ; deux écrans réglés à des échelles différentes ; dans
+Edge, une fenêtre laissée sur l'autre écran — le PC n'en avait qu'un d'allumé.
 **Limites.** Chaque fenêtre existe du début à la fin du programme, en un seul exemplaire : rien ne se charge ni ne se
 libère. Une fenêtre dépendante ne sort pas de sa parente. Une modale ne fait pas attendre le diagramme, et il ne peut
 pas refuser une fermeture. La face-avant d'un sous-VI ne s'ouvre pas quand on l'appelle. Sur une face-avant, un bouton
 n'ouvre rien de lui-même : c'est au diagramme. Dans un navigateur, la croix, les bords et le premier plan d'une fenêtre
 à part sont l'affaire du système ; sous Linux, elle ne passe devant qu'à la suite d'un clic ou d'une touche. L'outil
 d'avant ce lot refuse une vue ou un VI à plusieurs fenêtres, en disant que son format est plus récent.
-**Choisi sans lui, et modifiable** : les décisions 501 à 520 de `docs/face-avant.md`. Ce qui pèse le plus : une fenêtre
+**Choisi sans lui, et modifiable** : les décisions 501 à 521 de `docs/face-avant.md`. Ce qui pèse le plus : une fenêtre
 qui ne dépend d'aucune a sa place dans la barre des tâches ; « Fenêtre fermée » vient après coup ; fermée, une fenêtre
 garde ses valeurs et sa place ; la taille qu'on lui donne est celle de son contenu ; « Exécuter ce VI » laisse toutes
 les fenêtres sur la feuille.
@@ -2835,6 +2951,81 @@ Trouvés en vérifiant, et corrigés :
 
 **Limites.** Une architecture à la fois. La fenêtre de bureau d'une vue n'existe qu'en 64 bits : le projet le dit. Le compilateur
 32 bits ne se choisit pas dans la page.
+## Après la 0.62, pas encore dans une version : des popups sur le diagramme
+
+Demandées le 31 décembre 2026, à 1 h 03 et 1 h 05 (temps universel) : « rajouter des blocs popup avec des popup pouvant
+contenir des checkbox, du texte des images, un bouton A (1) et un bouton B(0) », « forcer à ce que tous soit cocher pour
+passer à la suite », « une popup prompt ou l'utilisateur saisie du texte », « diversifier les popup et leurs
+parametrages » ; puis « des popup ou on affichage seulement de l'information » et « définir la nature de la popup pour
+afficher un logo et un style en fonction ». Ses deux messages entiers, l'annonce et les décisions 580 à 597 sont dans
+`docs/face-avant.md`. Fait sur une branche à part, sans changer le numéro de version, ni aucun format :
+- **six blocs**, le groupe « Popup » de la famille IHM : « Popup », « Popup à cocher », « Popup à choix », « Popup de
+  saisie », « Popup de nombre », « Notification ». Le titre, le texte, les cases s'écrivent dans la fiche du bloc ou se
+  câblent. « bouton » vaut 1 pour A, 0 pour B, 2 pour C, −1 sans réponse ; « validé ? » n'est vrai que pour A ;
+- **leurs réglages** : de zéro à trois boutons et leurs textes ; une nature — neutre, information, réussite,
+  avertissement, erreur, question —, son logo et sa couleur ; une image ; une croix ; un délai au bout duquel elle se
+  ferme seule ; trois largeurs. A qui attend une case, toutes, une réponse, un texte ; une liste, un menu ou des boutons ;
+  une ligne, un mot de passe, plusieurs lignes ; des bornes, une unité, un curseur ;
+- **« Message », « Question » et « Saisir une valeur »** quittent la famille Console pour ce groupe ; les diagrammes qui
+  s'en servent ne changent pas ;
+- **partout le même dessin** (`web/js/dialogbox.js`) : la fenêtre d'une face-avant, une vue dessinée ou écrite à la main,
+  la face-avant exécutée dans l'éditeur ; la fenêtre de bureau le refait aux mêmes mesures. Sans IHM, la console ;
+- **dans l'éditeur** : le bloc porte le logo de sa nature et le début de son titre ; « Voir la popup », ou un double-clic,
+  la montre telle que le programme l'ouvrira ; la vérification dit qu'une popup est vide ;
+- **quatre choses de plus pour tout bloc du catalogue**, ceux des projets compris : une entrée qui s'écrit dans la fiche
+  (`edit`), une ligne de code selon un réglage (`when`), une remarque de la vérification (`remarks`), une image facultative ;
+- un exemple, `DemoPopups`, une étuve simulée dont chaque bouton ouvre une popup ; un sujet d'aide ; deux captures
+  (`docs/popups.png`, `docs/popups-fiche.png`).
+
+**Vérifié le 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13, puis le
+g++ 16.1 de WinLibs) :
+- **les essais du lot** : `tests/test_popups.py` (9), `tests/test_popups_transport.py` (28), `tests/test_ui_popups.py` (17),
+  `tests/test_vue_bureau_popups.py` (12), et deux de `tests/test_windows.py` : des programmes de Windows, l'exemple joué popup
+  par popup, les six sortes dans une console et dans la fenêtre de bureau ;
+- **ces essais, éprouvés** : 121 fautes posées exprès, une à une — 53 dans la page et l'éditeur, 27 dans le cœur, 41 dans la
+  fenêtre de bureau —, en plus des seize que la suite du transport pose elle-même. 107 étaient vues ; les essais qui
+  manquaient sont écrits, et toutes le sont ;
+- **les exemples** : le C++ et les lignes de commande des 59 que `main` a aussi, dans les deux modes, avec g++ et avec clang++,
+  sont ceux de `main`, sauf la page que portent dix d'entre eux ;
+- **les 247 suites** : 238 en une passe, sur une copie figée, où 3 468 essais passent et 17 échouent. Quinze attendaient l'état
+  d'avant — le module de plus que porte une page, le groupe qui a quitté la famille Console — et sont avancés ; les deux
+  autres sont connus, l'un de Wine, l'autre d'une machine chargée. Les neuf autres suites, à part ;
+- **au g++ 16.1 de Windows**, l'outil, l'exemple et la fenêtre de bureau se compilent sans un avertissement.
+
+**Corrigé en passant**, dans la fenêtre de bureau : à 125 % et à 150 %, le bord de tout ce qui a des coins ronds était
+flou ; une liste dépliée sortait de la fenêtre quand elle n'y tenait ni dessous ni dessus. Et, dans la fenêtre d'une
+face-avant, l'erreur qui arrête un programme se montre comme une popup de nature « Erreur ».
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC.
+**Limites.** Une popup à la fois ; elle ne sort pas de la fenêtre du programme, ne se déplace pas, et une boîte de Windows
+passe devant. Trois boutons au plus ; une image au plus, fixe. Le diagramme ne referme pas une popup ouverte : ni
+formulaire à plusieurs champs, ni barre de progression, que l'annonce garde pour la suite. Dans la console, un mot de
+passe se voit pendant qu'on le tape.
+**Choisi sans lui, et modifiable** : les décisions 580 à 597 de `docs/face-avant.md`, hors ce qui y est dit être de lui.
+Ce qui pèse le plus : un sixième bloc pour les nombres, quand l'annonce en disait cinq ; pas de croix d'office, il faut
+répondre ; après B, le bloc rend ce qu'il y avait au départ ; les trois boîtes d'avant gardées à côté des popups.
+
+## Après la 0.62, pas encore dans une version : ces six lots, réunis
+
+Le 31 décembre au matin, six pull requests étaient ouvertes à la fois, de la 40 à la 45 : 32 ou 64 bits, les fichiers dans
+une IHM, le débogage et les fenêtres essayés sur son PC, les captures du mode d'emploi, les popups. Chacune se fusionnait
+seule, mais les quinze paires étaient en conflit : la première fusionnée bloquait les cinq autres. L'utilisateur, le 31 à
+9 h 12 (temps universel), la 40 fusionnée : « J'ai merge la pr 41 mais maintenant j'ai des merge conflit pour merge le
+reste ». Elles sont réunies dans la 43, avec leurs validations telles quelles : la fusionner suffit, GitHub marque les
+autres comme fusionnées.
+
+**Deux défauts que seule la réunion montrait**, corrigés, chacun avec son essai :
+- une popup qui s'ouvrait pendant qu'on choisit un fichier, dans une page qui a son propre explorateur, n'avait pas le
+  clavier : ce qu'on y tapait partait dans l'explorateur, dessous ;
+- une fenêtre fermée puis rouverte d'un trait reprenait un instant celle qui dépend d'elle, sur une machine chargée : la page
+  n'attendait la réponse du programme que pour la première.
+
+**Vérifié le 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
+l'ensemble : les suites que ces lots touchent, 62 des 250, quatre à la fois — les popups, les fichiers, les fenêtres, le
+débogage, les options, les vues et leur fenêtre de bureau, l'éditeur, les 50 essais de Windows —, soit 1 493 essais, tous
+bons ; ESLint et les six essais node. Les autres suites tournaient encore quand cette page a été écrite.
+
+**Pas vérifié** : l'ensemble sur un vrai Windows, ni dans Edge ; MSVC. Le débogage et les fenêtres l'ont été chacun seul, sur
+son PC ; les popups, les fichiers et le 32 bits, sous Wine.
 
 ## Ce qui a tourné, et où
 
@@ -2857,7 +3048,9 @@ et un PC Intel) — ce qu'il a rapporté :
   l'onglet et les écrans d'une vue y sont vus. Il ne l'a pas écrit : rien n'est tenu pour constaté là-dessus ;
 - le 30 décembre, avec son accord, essayé pour lui sur son PC Intel : l'outil compilé par `build.bat`, cinq exemples
   réglés « De bureau » compilés et joués, la fenêtre de bureau menée d'un de ses écrans à l'autre (« La fenêtre de
-  bureau d'une vue », plus haut).
+  bureau d'une vue », plus haut) ;
+- dans la nuit du 30 au 31 décembre, avec son accord encore : les fenêtres d'une IHM, dans Edge et de bureau, et les
+  pages d'un programme et de l'éditeur, demandées 3 900 fois (« Plusieurs fenêtres dans une IHM », plus haut).
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
@@ -2869,7 +3062,8 @@ Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a t
 fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
 sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
 quand on tirait sa fenêtre pendant que le diagramme écrivait (plus haut) : corrigé, rejoué sous Wine, puis, le 30
-décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dessiner.
+décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dessiner. Un second défaut des fils de MinGW-w64,
+lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architecture.md` § 6, « Ce que chaque fil a à lui »).
 
 **Jamais** :
 - MSVC, ni pour l'outil (`build_msvc.bat`) ni pour le C++ généré ;
@@ -2877,7 +3071,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - un vrai matériel : instrument, port série, caméra, carte son, réseau Wi-Fi, appareil Bluetooth ou BLE,
   serveur SSH — tout est joué par des faux (`tests/faux_*.py`, `tests/banc_*.cpp`) ;
 - la fenêtre de bureau d'une vue sur un PC ARM64 ;
-- les suites pytest sous Windows natif.
+- les suites pytest sous Windows natif, sauf les trois du débogage (`tests/natif.py`, le 31 décembre).
 
 `docs/architecture.md`, à la fin du § 10 (« Reste à constater sous Windows »), tient la liste de ce qui attend son œil.
 
@@ -2920,6 +3114,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   concepteurs (tables de vérité et machines à états ; filtres numériques) ni ses modules (UART, sockets, CAN…).
 - Un projet qui produit une DLL peut nommer un programme cible et sa ligne de commande, « comme dans CPM », son extension de VS
   Code ; le menu et les options de build de CPM servent de modèle à ceux de Filaire (30 décembre, 17 h 04).
+- Des popups sur le diagramme : « un bouton A (1) et un bouton B(0) », leurs textes au choix ; une popup à cases qui peut
+  « forcer à ce que tous soit cocher » ; une saisie de texte ; une popup qui n'affiche que de l'information ; une nature, son
+  logo et son style, « neutre (defaults) » (31 décembre, 1 h 03 et 1 h 05).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
   vue dessinée — sa fenêtre de bureau ; pour la face-avant et une page écrite à la main, elle reste à faire.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
@@ -2940,6 +3137,11 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   bas. Ce qui a été choisi sans lui, à lui dire : `docs/face-avant.md`, décisions 501 à 520. À lui demander : si une
   fenêtre doit pouvoir exister en plusieurs exemplaires, et si la face-avant d'un sous-VI doit pouvoir s'ouvrir quand on
   l'appelle, comme sous LabVIEW.
+- **Des popups sur le diagramme** (31 décembre), annoncées à 1 h 07 et faites sans autre message de lui. À essayer chez
+  lui, dans Edge, avec `DemoPopups` : « Démarrer… » et ses trois cases, « Consigne… » et son curseur, « À propos… » et son
+  image, « Quitter… », qui se referme seule ; puis, dans l'éditeur, un double-clic sur un de ces blocs. Ce qui a été choisi
+  sans lui, à lui dire : `docs/face-avant.md`, décisions 580 à 597. À lui demander : s'il veut le formulaire à plusieurs
+  champs et la popup de progression, que l'annonce gardait pour la suite, et s'il lui manque une sorte de popup.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **Déboguer sur le diagramme** (30 décembre), annoncé le jour même et fait sans autre message de lui. À essayer chez lui,
   dans Edge, avec `DemoBoucles` : un point d'arrêt au clic droit dans la boucle, F5, F10, la souris sur les fils, une sonde ;
@@ -3101,7 +3303,9 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   Filaire ne s'y expose plus. Reste à savoir si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
 - Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
   compilé, ce qui peut retarder un premier lancement. Mesuré sur son PC Intel, le 30 décembre : 2,8 s au premier
-  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Rien à corriger dans Filaire.
+  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Le 31, lancé par Filaire : à chaque fois, vingt-six secondes
+  pour un programme qui ne finit pas. La console le dit maintenant (`docs/debogage.md`, « L'essai sur son PC »). Exclure de
+  l'analyse le dossier de son workspace devrait l'éviter : à lui d'en décider ; pas essayé.
 
 ## Ce que le travail a appris
 
@@ -3186,12 +3390,13 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 106
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
   (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
-  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune.
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune ; `DemoPopups`, le 60e, de
+  nouveau (900 px).
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -3204,7 +3409,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
   essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (60
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (61
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au
@@ -3350,6 +3555,13 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   La famille « IHM », posée entre « Console » et « Système », a fait échouer `tests/test_ui_famille_systeme.py`, que
   seule la passe complète a joué : les suites du lot et leurs voisines passaient. La phrase du README qui liste les
   familles (« Sa famille ») avance avec elles ; six familles plus anciennes y manquaient.
+- **Ce qui se dit deux fois se compare.** « Voir la popup » refait dans l'éditeur ce que le programme demande à sa
+  fenêtre (`popupOf`, `web/js/popups.js` ; `PopupBox`, `resources/fl_dialog.h`). La documentation disait l'essai qui les
+  tient d'accord ; il n'existait pas. Écrit, sur trente-cinq popups dont dix-sept aux réglages bizarres, il a trouvé du
+  premier coup cinq écarts : un entier de −2,5 arrondi à −2 d'un côté, à −3 de l'autre ; 1e-05 écrit en toutes lettres ; un
+  pas, une longueur négatifs, que le programme ramène à zéro ; un tiers au seizième chiffre. Et un défaut du programme, un
+  entier de −0,4 montré « -0 ». Quand deux codes doivent dire la même chose, un essai les fait parler tous les deux,
+  et c'est aux bords qu'ils se séparent.
 
 ## Les documents
 

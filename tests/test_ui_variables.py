@@ -361,7 +361,9 @@ def test_definition_d_une_variable(app):
 
 def new_vi(page, project, name):
     # Par le nom exact du projet : « Global » est aussi dans le nom de l'exemple DemoGlobalesIHM.
-    page.locator(f'.tree-row.project[data-project="{project}"]').locator(".row-action.new-vi").click()
+    ligne = page.locator(f'.tree-row.project[data-project="{project}"]')
+    ligne.hover()                                                   # ses boutons viennent au survol
+    ligne.locator(".row-action.new-vi").click()
     page.locator(".dialog input").fill(name)
     page.locator(".dialog button[type=submit]").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text(name)

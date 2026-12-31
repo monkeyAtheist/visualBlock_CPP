@@ -31,6 +31,7 @@
 #include <utility>
 #include <vector>
 
+#include "disk_transport.h"
 #include "ihm_transport.h"
 #include "link_transport.h"
 #include "panel_events.h"
@@ -48,6 +49,7 @@ constexpr int kPollMs = 20000;                        // l'attente d'un changeme
 constexpr int kIhmPollMs = 5000;                      // dans une IHM : la page redit plus souvent qu'elle est là
 constexpr long long kHandoffTalkMs = 1000;            // une page qui parle encore si longtemps après le retrait du navigateur lancé vit ailleurs
 constexpr int kMinGapMs = 30;                         // entre deux états rendus : trente par seconde au plus
+constexpr long long kLateMs = 1500;                   // ce qu'on laisse à la page pour refermer une popup au bout de son temps
 constexpr int kMaxWorkers = 48;                       // requêtes servies à la fois : une page demande d'un coup tous ses fichiers
 constexpr int kMaxDepth = 64;                         // profondeur d'une valeur JSON
 
@@ -334,12 +336,31 @@ struct Registry {
     long long browserExitAt = 0;           // l'instant où le navigateur lancé s'est arrêté ; 0 : il tourne, ou il n'y en a pas
     long long endedAt = 0;                 // celui de la fin du diagramme
     std::uint64_t dialogId = 0;            // la boîte de dialogue en cours, et sa réponse
-    std::string dialogJson;
+    std::string dialogJson;                // … telle que la page la lit, son accolade fermante en moins (dialogText)
     bool dialogOpen = false;
     bool answered = false;
+    long long dialogUntil = 0;             // l'instant où une popup se referme d'elle-même ; zéro : jamais
+    std::size_t dialogItems = 0;           // ses cases, ses réponses
+    Picture dialogPicture;                 // son image
     Answer answer;
+    // Les notifications que la page n'a pas fini de montrer (Notice), de la plus ancienne à la dernière.
+    struct Note {
+        std::uint64_t id = 0;
+        std::string json;                  // telle que la page la lit, son accolade fermante en moins
+        long long lasts = 0;
+        long long until = 0;               // l'instant où elle s'en va ; zéro : personne ne l'a encore vue, ou elle reste
+    };
+    std::vector<Note> notes;
+    std::uint64_t noteId = 0;
     std::string error;                     // l'erreur qui a arrêté le diagramme
     Orders orders;                         // ce que le diagramme fait faire aux éléments (sous mu)
+    // De quoi lire le disque, quand un élément fait choisir un fichier ; et la boîte du système, une à la fois (sous mu) : son
+    // numéro, ce qu'on y a choisi.
+    const fl::disk::Tools* disk = nullptr;
+    std::uint64_t boxId = 0;
+    bool boxOpen = false;
+    fl::disk::Picked picked = fl::disk::Picked::Closed;
+    std::string pickedPath;                // le chemin choisi ; pourquoi la boîte ne s'est pas ouverte, sinon
     std::mutex askMu;                      // une boîte de dialogue à la fois ; pris avant mu
     std::atomic<bool> dialogs{false};      // une page sait montrer les boîtes de dialogue
     std::atomic<bool> closing{false};      // la fenêtre doit se fermer
@@ -499,7 +520,7 @@ void respond(link::Stream& stream, int status, const std::string& body, const ch
     try {
         while (sent < out.size() && Clock::now() < deadline && !registry().finished) sent += stream.send(out.data() + sent, out.size() - sent, 200);
         stream.flush(1000);
-        stream.finish();
+        link::finishOnceRead(stream, out.size());
     } catch (const link::Failure&) {
         // La page est partie avant la réponse : rien à faire.
     }
@@ -565,6 +586,31 @@ std::string calls(Registry& r, std::uint64_t since, std::uint64_t version)
     return out.empty() ? out : ",\"calls\":[" + out + "]";
 }
 
+// La boîte de dialogue qui attend sa réponse, telle que la page la lit ; « left » : le temps qu'il lui reste, en
+// millisecondes, si elle se referme d'elle-même. Sous mu.
+std::string dialogText(const Registry& r)
+{
+    return r.dialogJson + (r.dialogUntil == 0 ? "" : ",\"left\":" + std::to_string((std::max)(0LL, r.dialogUntil - nowMs()))) + "}";
+}
+
+// Les notifications qui n'ont pas fini leur temps : il court du premier état qui les donne — une fenêtre met un instant à
+// s'ouvrir. « left » : ce qu'il leur en reste, en millisecondes ; absent : elles restent jusqu'à ce qu'on les ferme. Sous mu.
+std::string noticesText(Registry& r)
+{
+    const long long now = nowMs();
+    std::string out;
+    for (auto it = r.notes.begin(); it != r.notes.end();) {
+        if (it->until != 0 && now >= it->until) {
+            it = r.notes.erase(it);
+            continue;
+        }
+        if (it->lasts > 0 && it->until == 0) it->until = now + it->lasts;
+        out += (out.empty() ? "" : ",") + it->json + (it->until == 0 ? "" : ",\"left\":" + std::to_string(it->until - now)) + "}";
+        ++it;
+    }
+    return out.empty() ? out : ",\"notices\":[" + out + "]";
+}
+
 std::string collect(std::uint64_t since, bool final)
 {
     Registry& r = registry();
@@ -602,10 +648,11 @@ std::string collect(std::uint64_t since, bool final)
     }
     std::string more;
     if (r.ihm || r.dialogs) {
-        // La boîte de dialogue qui attend sa réponse (0.61) ; et, dans une IHM, l'erreur qui a arrêté le diagramme, la
-        // fenêtre à fermer.
+        // La boîte de dialogue qui attend sa réponse (0.61), les notifications ; et, dans une IHM, l'erreur qui a arrêté le
+        // diagramme, la fenêtre à fermer.
         const std::lock_guard<std::mutex> lock(r.mu);
-        if (r.dialogOpen && !r.answered) more += ",\"dialog\":" + r.dialogJson;
+        if (r.dialogOpen && !r.answered) more += ",\"dialog\":" + dialogText(r);
+        more += noticesText(r);
         if (!r.error.empty()) more += ",\"error\":" + quoted(r.error);
         if (r.closing) more += ",\"closing\":true";
     }
@@ -615,10 +662,21 @@ std::string collect(std::uint64_t since, bool final)
            ",\"values\":{" + values + "}" + (trails.empty() ? "" : ",\"trails\":{" + trails + "}") + more + "}";
 }
 
-// L'image que porte cette variable, ou portait (Slot::picture). Faux : ce n'est pas une image, ou cette variable n'existe pas.
+// Le nom de l'image d'une popup, pour /picture.
+std::string popupPicture(std::uint64_t dialog)
+{
+    return "popup-" + std::to_string(dialog);
+}
+
+// L'image que porte cette variable, ou portait (Slot::picture) ; celle de la popup ouverte. Faux : ce n'est pas une image, ou
+// cette variable n'existe pas.
 bool pictureOf(Registry& r, const std::string& id, Picture& picture)
 {
     const std::lock_guard<std::mutex> lock(r.mu);
+    if (r.dialogOpen && id == popupPicture(r.dialogId)) {
+        picture = r.dialogPicture;
+        return true;
+    }
     for (const Slot* slot : r.slots)
         if (slot->id == id) return slot->picture(picture);
     const auto gone = r.gone.find(id);
@@ -957,22 +1015,126 @@ std::string bye(const std::string& body)
     return "{\"ok\":true}";
 }
 
-// La réponse à la boîte de dialogue en cours.
+// La réponse à la boîte de dialogue en cours ; ou une notification que l'utilisateur a fermée.
 std::string answerTo(const std::string& body)
 {
     std::vector<Member> members;
     if (!splitObject(body, members)) return failure("la demande n'est pas un objet JSON");
+    Registry& r = registry();
+    if (const std::string* note = memberOf(members, "notice")) {
+        const std::uint64_t which = std::strtoull(note->c_str(), nullptr, 10);
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.notes.erase(std::remove_if(r.notes.begin(), r.notes.end(), [&](const Registry::Note& one) { return one.id == which; }), r.notes.end());
+        return "{\"ok\":true}";
+    }
     const std::string* id = memberOf(members, "id");
     const std::string* button = memberOf(members, "button");
     if (!id || !button) return failure("la réponse ne dit ni à quelle boîte elle répond, ni par quel bouton");
-    Registry& r = registry();
     const std::lock_guard<std::mutex> lock(r.mu);
     if (!r.dialogOpen || r.answered || std::strtoull(id->c_str(), nullptr, 10) != r.dialogId) return failure("cette boîte n'attend plus de réponse");
     r.answer = Answer();
     r.answer.button = static_cast<int>(std::strtol(button->c_str(), nullptr, 10));
     if (const std::string* text = memberOf(members, "text")) stringOf(*text, r.answer.text);
+    if (const std::string* on = memberOf(members, "on")) {
+        std::string marks;
+        stringOf(*on, marks);
+        r.answer.on.assign(r.dialogItems, false);
+        for (std::size_t k = 0; k < (std::min)(marks.size(), r.dialogItems); ++k) r.answer.on[k] = marks[k] == '1';
+    }
+    if (const std::string* pick = memberOf(members, "pick")) {
+        const long rank = std::strtol(pick->c_str(), nullptr, 10);
+        if (rank >= 0 && static_cast<unsigned long>(rank) < r.dialogItems) r.answer.pick = static_cast<int>(rank);
+    }
     r.answered = true;
     return "{\"ok\":true}";
+}
+
+// Le texte que porte ce membre ; vide s'il n'y est pas, ou n'en est pas un.
+std::string textOf(const std::vector<Member>& members, const char* name)
+{
+    std::string out;
+    const std::string* raw = memberOf(members, name);
+    return raw && stringOf(*raw, out) ? out : std::string();
+}
+
+// Ce que contient un dossier du disque (disk_transport.h, après la 0.62), pour la page.
+std::string filesOf(const fl::disk::Tools& disk, const std::vector<Member>& members)
+{
+    const fl::disk::Listing found = disk.list(textOf(members, "path"));
+    if (!found.error.empty()) return failure(found.error);
+    const std::string stamp = std::to_string(found.stamp);
+    if (stamp == textOf(members, "stamp")) return "{\"ok\":true,\"same\":true}";
+    std::string dirs;
+    std::string files;
+    for (const fl::disk::Entry& e : found.entries) {
+        std::string& to = e.folder ? dirs : files;
+        to += (to.empty() ? "{\"name\":" : ",{\"name\":") + quoted(e.name) + (e.folder ? std::string() : ",\"size\":" + std::to_string(e.size)) + ",\"mtime\":" + std::to_string(e.time) + "}";
+    }
+    return "{\"ok\":true,\"path\":" + quoted(found.path) + ",\"parent\":" + quoted(found.parent) + ",\"top\":" + (found.top ? "true" : "false") +
+           (found.file.empty() ? std::string() : ",\"file\":" + quoted(found.file)) + ",\"dirs\":[" + dirs + "],\"files\":[" + files + "],\"truncated\":" + (found.truncated ? "true" : "false") +
+           ",\"stamp\":\"" + stamp + "\"}";
+}
+
+// D'où partir, et ce que ce système sait faire.
+std::string startsOf(const fl::disk::Tools& disk)
+{
+    std::string places;
+    for (const fl::disk::Place& p : disk.places()) places += (places.empty() ? "" : ",") + ("{\"id\":" + quoted(p.id) + ",\"path\":" + quoted(p.path) + "}");
+    return "{\"ok\":true,\"places\":[" + places + "],\"sep\":" + quoted(std::string(1, disk.sep)) + ",\"here\":" + quoted(disk.here()) + ",\"box\":" + (disk.box ? "true" : "false") + "}";
+}
+
+// La boîte des fichiers du système. Elle s'ouvre dans un fil à elle, devant la fenêtre où l'utilisateur vient de cliquer ; la
+// page attend ensuite, par ce numéro, qu'il l'ait refermée. « none » : la page a la sienne.
+std::string browse(const fl::disk::Tools& disk, const std::vector<Member>& members)
+{
+    Registry& r = registry();
+    const auto none = [](const std::string& why) { return "{\"ok\":false,\"none\":true,\"error\":" + quoted(why) + "}"; };
+    if (const std::string* ticket = memberOf(members, "ticket")) {
+        const std::uint64_t id = std::strtoull(ticket->c_str(), nullptr, 10);
+        for (const Clock::time_point until = Clock::now() + std::chrono::milliseconds(kPollMs);;) {
+            {
+                const std::lock_guard<std::mutex> lock(r.mu);
+                if (id == 0 || id != r.boxId) return failure("cette boîte n'est plus là");
+                if (!r.boxOpen) {
+                    if (r.picked == fl::disk::Picked::Missing) return none(r.pickedPath);
+                    return "{\"ok\":true,\"done\":true" + (r.picked == fl::disk::Picked::Chosen ? ",\"path\":" + quoted(r.pickedPath) : std::string()) + "}";
+                }
+            }
+            if (r.stopping || Clock::now() >= until) return "{\"ok\":true,\"done\":false}";
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    if (!disk.box) return none("ce système n'a pas de boîte des fichiers à lui");
+    fl::disk::Wish wish;
+    wish.kind = textOf(members, "kind");
+    wish.title = textOf(members, "title");
+    wish.kinds = disk.kindsOf(textOf(members, "files"));
+    wish.value = textOf(members, "value");
+    std::uint64_t id = 0;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        if (r.boxOpen) return failure("une boîte est déjà ouverte : choisissez-y un fichier, ou refermez-la");
+        r.boxOpen = true;
+        id = ++r.boxId;
+    }
+    const auto closed = [](fl::disk::Picked picked, const std::string& text) {
+        Registry& reg = registry();
+        const std::lock_guard<std::mutex> lock(reg.mu);
+        reg.boxOpen = false;
+        reg.picked = picked;
+        reg.pickedPath = text;
+    };
+    try {
+        fl::ihm::launchDetached([wish, closed, pick = disk.pick] {
+            std::string path;
+            std::string why;
+            const fl::disk::Picked picked = pick(wish, fl::ihm::frontWindow(), path, why);
+            closed(picked, picked == fl::disk::Picked::Missing ? why : path);
+        });
+    } catch (const std::exception&) {
+        closed(fl::disk::Picked::Missing, "le système refuse un fil de plus");
+    }
+    return "{\"ok\":true,\"ticket\":" + std::to_string(id) + "}";
 }
 
 // La page demande qu'une des vraies fenêtres qu'elle a ouvertes passe devant : un navigateur ne le lui accorde qu'après un clic.
@@ -985,13 +1147,47 @@ std::string front(const std::string& body)
     return fl::ihm::raiseWindow(title) ? "{\"ok\":true}" : failure("le programme ne peut pas la mettre devant");
 }
 
-// Une boîte de dialogue telle que la page la lit.
+// Des textes, en tableau JSON.
+std::string quotedList(const std::vector<std::string>& texts)
+{
+    std::string out;
+    for (const std::string& text : texts) out += (out.empty() ? "" : ",") + quoted(text);
+    return "[" + out + "]";
+}
+
+// Une boîte de dialogue telle que la page la lit, son accolade fermante en moins (dialogText l'ajoute). Une popup dit en plus ce
+// qu'elle règle, et rien de ce qui a sa valeur d'office.
 std::string dialogJson(const Dialog& d, std::uint64_t id)
 {
-    std::string buttons;
-    for (const std::string& b : d.buttons) buttons += (buttons.empty() ? "" : ",") + quoted(b);
-    return "{\"id\":" + std::to_string(id) + ",\"kind\":" + quoted(d.kind) + ",\"title\":" + quoted(d.title) + ",\"text\":" + quoted(d.text) +
-           ",\"buttons\":[" + buttons + "],\"value\":" + quoted(d.value) + ",\"check\":" + quoted(d.check) + ",\"cancel\":" + (d.cancel ? "true" : "false") + "}";
+    std::string out = "{\"id\":" + std::to_string(id) + ",\"kind\":" + quoted(d.kind) + ",\"title\":" + quoted(d.title) + ",\"text\":" + quoted(d.text) +
+                      ",\"buttons\":" + quotedList(d.buttons) + ",\"value\":" + quoted(d.value) + ",\"check\":" + quoted(d.check) + ",\"cancel\":" + (d.cancel ? "true" : "false");
+    const Dialog plain;
+    const auto word = [&](const char* name, const std::string& value) {
+        if (!value.empty()) out += ",\"" + std::string(name) + "\":" + quoted(value);
+    };
+    const auto number = [&](const char* name, double value, double usual) {
+        if (value != usual && std::isfinite(value)) out += ",\"" + std::string(name) + "\":" + numberText(value);
+    };
+    word("nature", d.nature);
+    number("width", d.width, plain.width);
+    if (d.picture.pixels && d.picture.width > 0 && d.picture.height > 0)
+        out += ",\"picture\":{\"id\":" + quoted(popupPicture(id)) + ",\"w\":" + std::to_string(d.picture.width) + ",\"h\":" + std::to_string(d.picture.height) + "}";
+    if (!d.items.empty()) out += ",\"items\":" + quotedList(d.items);
+    if (std::find(d.on.begin(), d.on.end(), true) != d.on.end()) {
+        std::string marks;
+        for (const bool on : d.on) marks += on ? '1' : '0';
+        word("on", marks);
+    }
+    number("pick", d.pick, plain.pick);
+    number("need", d.need, plain.need);
+    word("look", d.look);
+    word("hint", d.hint);
+    number("most", d.most, plain.most);
+    number("low", d.low, plain.low);
+    number("high", d.high, plain.high);
+    number("step", d.step, plain.step);
+    number("late", d.late, plain.late);
+    return out;
 }
 
 // Arrête le serveur : plus de requête acceptée, celles qui sont servies finissent.
@@ -1111,7 +1307,8 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
+        const bool files = r.disk && (req.path == "/files" || req.path == "/places" || req.path == "/browse");
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front" || files;
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1129,6 +1326,13 @@ void serve(std::unique_ptr<link::Stream> stream)
             }
             respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : req.path == "/front" ? front(req.body) : answerTo(req.body));
             if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
+            return;
+        }
+        if (files) {
+            std::vector<Member> members;
+            if (req.method != "POST") respond(*stream, 405, failure("méthode non permise"));
+            else if (!splitObject(req.body, members)) respond(*stream, 200, failure("la demande n'est pas un objet JSON"));
+            else respond(*stream, 200, req.path == "/files" ? filesOf(*r.disk, members) : req.path == "/places" ? startsOf(*r.disk) : browse(*r.disk, members));
             return;
         }
         if (req.path == "/state") {
@@ -1429,6 +1633,7 @@ bool openIhm(const Ihm& ihm)
         const std::lock_guard<std::mutex> lock(r.mu);
         r.assets = ihm.assets;
         r.assetCount = ihm.assetCount;
+        r.disk = ihm.disk;
         r.stop = ihm.stop;
         r.closeAtEnd = ihm.closeAtEnd;
         r.fullscreen = ihm.start == 2;
@@ -1546,6 +1751,9 @@ bool ask(const Dialog& dialog, Answer& answer)
     {
         const std::lock_guard<std::mutex> lock(r.mu);
         r.dialogJson = dialogJson(dialog, ++r.dialogId);
+        r.dialogUntil = dialog.delay > 0 ? nowMs() + dialog.delay : 0;
+        r.dialogItems = dialog.items.size();
+        r.dialogPicture = dialog.picture;
         r.dialogOpen = true;
         r.answered = false;
     }
@@ -1553,14 +1761,38 @@ bool ask(const Dialog& dialog, Answer& answer)
     for (;;) {
         {
             const std::lock_guard<std::mutex> lock(r.mu);
-            if (r.answered || r.windowGone || r.stopping) {
+            // Au bout de son temps, la page referme la popup, et répond : elle seule sait ce qu'on y a coché ou écrit. Une page
+            // qui ne le fait pas — sa fenêtre est réduite, le navigateur l'endort — ne retient pas le diagramme.
+            const bool late = !r.answered && r.dialogUntil != 0 && nowMs() > r.dialogUntil + kLateMs;
+            if (r.answered || r.windowGone || r.stopping || late) {
                 if (r.answered) answer = r.answer;
+                else if (late && !r.windowGone && !r.stopping && (dialog.kind == "popup" || dialog.late > 0)) answer.button = dialog.late;
                 r.dialogOpen = false;
                 r.dialogJson.clear();
+                r.dialogPicture = Picture();
                 break;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ++r.version;
+    return true;
+}
+
+bool notify(const Notice& notice)
+{
+    Registry& r = registry();
+    if (!asks()) return false;
+    if (r.windowGone || r.done) return true;   // plus personne pour la lire
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        Registry::Note note;
+        note.id = ++r.noteId;
+        note.json = "{\"id\":" + std::to_string(note.id) + ",\"nature\":" + quoted(notice.nature) + ",\"title\":" + quoted(notice.title) + ",\"text\":" + quoted(notice.text) +
+                    ",\"corner\":" + quoted(notice.corner);
+        note.lasts = (std::max)(0LL, notice.lasts);
+        r.notes.push_back(std::move(note));
+        if (r.notes.size() > kNotices) r.notes.erase(r.notes.begin());
     }
     ++r.version;
     return true;

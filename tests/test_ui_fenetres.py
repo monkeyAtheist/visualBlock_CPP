@@ -6,18 +6,21 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
+from harness import chromium_des_essais
 from test_core import cli
 from test_face_avant import projet
 from test_fenetres_ihm import EXEMPLE, LUES, ZONE, dessin, programme_du_banc
 from test_fenetres_ihm import banc as le_vi
 from test_ihm_transport import Ihm
 from test_ui import box_of, browser  # noqa: F401
+from test_ui_ihm import port_libre
 from test_ui_proprietes import sans_fenetre  # noqa: F401
 from test_vue_web import vue
 
@@ -338,6 +341,11 @@ def test_le_clavier_reste_dans_la_fenetre_devant(banc):
         assert page.evaluate(CLAVIER) == "Creuse"
     page.keyboard.press("Tab")
     tient(banc, page, "nom")
+    assert page.evaluate("[document.activeElement.selectionStart, document.activeElement.selectionEnd]") == [0, len("banc")]   # tout son texte, comme le fait le navigateur
+    # Un élément qui se sert de Tab pour lui, comme un tableur, la garde.
+    banc.element("nom").locator("input").evaluate("(n) => n.addEventListener('keydown', (e) => e.preventDefault(), { once: true })")
+    page.keyboard.press("Tab")
+    tient(banc, page, "nom")
     page.keyboard.press("Shift+Tab")
     assert page.evaluate(CLAVIER) == ("Creuse" if banc.vue else "v:marche")
     banc.ordonne("detaille")
@@ -366,6 +374,56 @@ def test_le_clavier_reste_dans_la_fenetre_devant(banc):
     tient(banc, page, "seuil")
 
 
+def test_a_qui_une_fenetre_donne_le_clavier(banc):
+    """Ramenée devant, une fenêtre ouverte le rend à ce qui l'avait dans elle ; ouverte de nouveau, elle le donne à son premier
+    élément, qui que ce soit qui l'ait eu avant qu'elle se ferme."""
+    banc.element("niveau").locator("input").click()
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+    banc.element("marche").locator("button").focus()
+    banc.element("niveau").locator("input").focus()
+    banc.ordonne("avance")
+    tient(banc, banc.page, "marche")
+    banc.ordonne("replie")
+    tient(banc, banc.page, "niveau")
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+
+
+def test_le_clavier_passe_d_une_vraie_fenetre_a_l_autre(banc):
+    """Le clavier quitte la fenêtre du programme pour une autre : pour le diagramme, « Réglages », où il était, l'a perdu ; il
+    l'apprend de nouveau quand on y revient."""
+    journal = banc.vraie("Journal")
+    banc.element("niveau").locator("input").click()                    # il était au journal, ouvert au départ
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+    banc.notes("focus reçu", "Journal", "Reglages")
+    banc.notes("focus perdu", "Journal")
+    banc.element("mode", journal).locator("button").click()
+    banc.notes("focus reçu", "Journal", "Reglages", "Journal")
+    banc.notes("focus perdu", "Journal", "Reglages")
+    banc.element("nom").locator("input").click()
+    banc.notes("focus reçu", "Journal", "Reglages", "Journal", "Reglages")
+
+
+def test_une_fenetre_fermee_pendant_qu_on_y_ecrit(banc):
+    """Le diagramme ferme une fenêtre où l'utilisateur écrit : sa saisie est validée, comme quand il en sort, et la touche Tab reprend
+    au premier élément de ce qui reste."""
+    banc.ordonne("montre")
+    tient(banc, banc.page, "nom")
+    banc.page.keyboard.press("ControlOrMeta+a")
+    banc.page.keyboard.type("neuf")
+    banc.ordonne("replie")
+    expect(banc.fen("Reglages")).to_be_hidden()
+    banc.attend(lambda v: v.get("nom") == "neuf")
+    banc.page.keyboard.press("Tab")
+    tient(banc, banc.page, "niveau")
+
+
+# Ce qui prend encore la souris et le clavier dans une page : l'élément où il est.
+LIBRES = "() => [...document.querySelectorAll('input, button')].filter((n) => n.getClientRects().length && !n.closest('[inert]')).map((n) => n.closest('.face-item')?.dataset.key)"
+
+
 def test_une_modale(banc):
     """Une fenêtre modale retient tout le reste : la fenêtre du programme, celles qui y sont, les vraies fenêtres. Rien n'y prend le
     clavier ni la souris ; elle, si. Un clic à côté la ramène devant. Fermée, tout est rendu."""
@@ -378,10 +436,9 @@ def test_une_modale(banc):
     lu = question.evaluate(VUE_DE)
     assert lu["taille"] == [200, 90] and lu["titre"] == "Question"     # sans titre, son nom
     assert lu["place"] == [round((ZONE["w"] - 202) / 2), round((ZONE["h"] - 120) / 2)], lu    # sans place, au milieu
-    retenus = "() => [...document.querySelectorAll('input, button')].filter((n) => n.getClientRects().length && !n.closest('[inert]')).map((n) => n.closest('.face-item')?.dataset.key)"
-    assert set(page.evaluate(retenus)) == {("e_" if banc.vue else "v:") + "reponse", banc.cle("Question")}
+    assert set(page.evaluate(LIBRES)) == {("e_" if banc.vue else "v:") + "reponse", banc.cle("Question")}
     expect(journal.locator(".fw-veil")).to_have_count(1)
-    assert journal.evaluate(retenus) == []
+    assert journal.evaluate(LIBRES) == []
     # Un clic à côté : il ne règle rien, et elle reste devant, avec le clavier.
     b = box_of(banc.element("nom").locator("input"))
     page.mouse.click(b["x"] + 5, b["y"] + 5)
@@ -406,12 +463,67 @@ def test_une_modale(banc):
     banc.notes("fenêtre fermée", "Question")
 
 
-def tire(page, x, y, dx, dy):
+def tire(page, x, y, dx, dy, bouton="left"):
     page.mouse.move(x, y)
-    page.mouse.down()
+    page.mouse.down(button=bouton)
     page.mouse.move(x + dx / 2, y + dy / 2)
     page.mouse.move(x + dx, y + dy)
-    page.mouse.up()
+    page.mouse.up(button=bouton)
+
+
+def avec(**elements):
+    """De quoi donner aux pages, pour ces éléments, d'autres réglages que ceux du projet (None : sans ce réglage)."""
+    def change(route):
+        lu = route.fetch()
+        ihm = lu.json()
+        for nom, reglages in elements.items():
+            element = next(x for x in ihm["items"] if nom in (x.get("id"), x.get("name"), x.get("var")))
+            for cle, valeur in reglages.items():
+                element.pop(cle, None)
+                if valeur is not None:
+                    element[cle] = valeur
+        route.fulfill(response=lu, json=ihm)
+    return lambda contexte: contexte.route(re.compile(r"/(panel|vue)\.json"), change)
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_une_modale_dans_une_autre_fenetre(programmes, fenetre, nom):
+    """Une modale qui s'affiche dans une autre fenêtre la retient tout entière : ni sa barre, ni ses bords, ni sa croix ne répondent,
+    et le clavier lui reste. « Détail » est modale ici. Une autre modale la retient à son tour. Le diagramme finit pendant qu'elle est
+    là : elle ne retient plus rien, et ce qu'elle retenait ne se règle plus pour autant."""
+    banc = Banc(*fenetre(programmes[nom], avant=avec(Detail={"modal": True})), nom == "Vue")
+    page = banc.page
+    banc.ordonne("montre")
+    banc.ordonne("detaille")
+    tient(banc, page, "seuil")
+    assert set(page.evaluate(LIBRES)) == ({"e_seuil", "Finit", "Detail"} if banc.vue else {"v:seuil", "d:Detail"})
+    vu = banc.fen("Reglages").evaluate(VUE_DE)
+    for prise, dx, dy in ((banc.barre("Reglages"), 60, 10), (banc.fen("Reglages").locator(":scope > .fw-grip.se"), 12, 12), (banc.croix("Reglages"), 8, 8)):
+        b = box_of(prise)
+        tire(page, b["x"] + dx, b["y"] + dy, 40, 20)
+        page.mouse.click(b["x"] + dx, b["y"] + dy)
+        assert not page.evaluate("([x, y]) => document.elementFromPoint(x, y).closest('.fd-popup-bar, .fw-grip')", [b["x"] + dx, b["y"] + dy])
+    assert banc.fen("Reglages").evaluate(VUE_DE) == vu
+    banc.ouvertes("Detail", "Journal", "Reglages")
+    tient(banc, page, "seuil")
+    # Une seconde modale : la dernière ouverte retient la première, et la lui rend en se fermant.
+    banc.ordonne("demande")
+    tient(banc, page, "reponse")
+    assert set(page.evaluate(LIBRES)) == ({"e_reponse", "Question"} if banc.vue else {"v:reponse", "d:Question"})
+    banc.croix("Question").click()
+    tient(banc, page, "seuil")
+    banc.croix("Detail").click()
+    expect(banc.fen("Detail")).to_be_hidden()
+    banc.croix("Reglages").click()
+    expect(banc.fen("Reglages")).to_be_hidden()
+    banc.notes("fenêtre fermée", "Question", "Detail", "Reglages")
+    banc.ordonne("montre")
+    banc.ordonne("detaille")
+    expect(banc.fen("Detail")).to_be_visible()
+    banc.i.regle("stop", True)
+    expect(page.locator("#filaire-etat" if banc.vue else "#ihm-status")).to_have_text("Programme terminé")
+    expect(page.locator(".fw-veil")).to_have_count(0)
+    assert {c.replace("d:", "") for c in page.evaluate(LIBRES) if c} & {"v:nom", "e_nom", "v:seuil", "e_seuil", "Reglages", "Detail"} == {"Reglages", "Detail"}
 
 
 def test_deplacer_et_retailler(banc):
@@ -425,6 +537,9 @@ def test_deplacer_et_retailler(banc):
     expect(fen).to_be_visible()
     b = box_of(banc.barre("Reglages"))
     tire(page, b["x"] + 60, b["y"] + 10, 50, 40)
+    assert fen.evaluate(VUE_DE)["place"] == [90, 100]
+    b = box_of(banc.barre("Reglages"))
+    tire(page, b["x"] + 60, b["y"] + 10, 50, 40, "right")
     assert fen.evaluate(VUE_DE)["place"] == [90, 100]
     b = box_of(fen)
     tire(page, b["x"] + b["width"] - 1, b["y"] + b["height"] - 1, 30, -20)
@@ -451,6 +566,9 @@ def test_deplacer_et_retailler(banc):
     tire(page, b["x"] + 40, b["y"] + 10, 300, 200)
     assert banc.fen("Detail").evaluate(VUE_DE)["place"] == [240 - 48, 130 - 28]
     assert banc.fen("Detail").evaluate("(b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.right - 4, r.top + 5).closest('.decor-popup')?.dataset.key || ''; }") == ""
+    b = box_of(fen)
+    tire(page, b["x"] + b["width"] - 1, b["y"] + b["height"] - 1, -60, -40)   # celle qui la porte rapetisse : elle reste à portée
+    assert (fen.evaluate(VUE_DE)["taille"], banc.fen("Detail").evaluate(VUE_DE)["place"]) == ([180, 90], [180 - 48, 90 - 28])
     # « Loupe » n'a pas de croix, et ne se déplace pas.
     banc.ordonne("equipe")
     banc.ordonne("grossit")
@@ -462,6 +580,60 @@ def test_deplacer_et_retailler(banc):
     b = box_of(banc.barre("Loupe", outils))
     tire(outils, b["x"] + 30, b["y"] + 10, 40, 30)
     assert loupe.evaluate(VUE_DE) == avant
+
+
+def test_ce_que_le_programme_dit_en_retard(banc):
+    """Une fenêtre qu'on ferme se ferme aussitôt, et le programme l'apprend ensuite. Un état d'avant, qui la dit ouverte et n'arrive
+    qu'après, ne la rouvre pas ; un état d'après, venu avant la réponse du programme, compte dès que cette réponse est là."""
+    page, fen = banc.page, banc.fen("Reglages")
+    banc.ordonne("montre")
+    expect(fen).to_be_visible()
+    demandes, libre = [], []                                           # celles de la page, qui ne partent que quand l'essai le veut
+    page.route(re.compile(r"/state\?"), lambda route: route.continue_() if libre else demandes.append(route))
+
+    def suivante():
+        limite = time.time() + 6
+        while not demandes:
+            assert time.time() < limite, "la page ne demande plus rien"
+            banc.pause()
+        return demandes.pop()
+
+    banc.ordonne("lit")                                                # la demande déjà partie revient, et la page en fait une autre
+    demande = suivante()
+    banc.ordonne("replie")
+    banc.ordonne("montre")
+    ancien = demande.fetch()
+    assert ancien.json()["values"]["#Reglages.shown"] is True
+    banc.croix("Reglages").click()
+    expect(fen).to_be_hidden()
+    banc.ouvertes("Journal")
+    demande.fulfill(response=ancien)
+    demande = suivante()                                               # la page l'a lu
+    assert fen.is_hidden()
+    libre.append(True)
+    demande.continue_()
+    # La réponse à ce qu'on règle se fait attendre, et le diagramme rouvre la fenêtre entre-temps.
+    banc.ordonne("montre")
+    expect(fen).to_be_visible()
+    retenus, lues = [], []
+
+    def retient(route):
+        if "#Reglages.shown" in route.request.post_data:
+            retenus.append((route, route.fetch()))
+        else:
+            route.continue_()                                          # un geste, qui passe par là aussi
+
+    page.route(re.compile(r"/set\?"), retient)
+    page.on("request", lambda r: lues.append(int(re.search(r"since=(\d+)", r.url)[1])) if "/state?" in r.url else None)
+    banc.croix("Reglages").click()
+    expect(fen).to_be_hidden()
+    banc.ouvertes("Journal")
+    banc.ordonne("montre")
+    banc.attend(lambda _: lues and lues[-1] >= banc.i.version)         # la page a tout lu
+    assert fen.is_hidden() and len(retenus) == 1
+    route, reponse = retenus.pop()
+    route.fulfill(response=reponse)
+    expect(fen).to_be_visible()
 
 
 def boite_du_programme(banc, page):
@@ -509,6 +681,7 @@ def test_recharger_une_page(banc):
     page, journal = banc.page, banc.vraie("Journal")
     banc.element("mode", journal).locator("button").click()
     banc.attend(lambda v: v.get("mode") is True)
+    banc.notes("clic", "Journal")                                      # la page dit le clic après la valeur : rechargée avant, elle ne le dirait plus
     journal.reload()
     journal = banc.vraie("Journal")
     expect(banc.element("texte", journal)).to_contain_text("clic|Journal")
@@ -605,13 +778,7 @@ def test_la_taille_d_une_vraie_fenetre(programmes, fenetre, nom):
     """Une vraie fenêtre se met à sa taille, son contenu compté, quoi que le navigateur tarde à lui dire : en s'ouvrant, puis quand le
     diagramme lui écrit sa place, sa largeur, sa hauteur et son titre, l'un après l'autre. Il la ferme, et la rouvre : elle est où elle
     était. « Réglages » ne dépend ici d'aucune."""
-    def sans_parente(route):
-        lu = route.fetch()
-        ihm = lu.json()
-        next(x for x in ihm["items"] if "Reglages" in (x.get("id"), x.get("name"))).pop("parent")
-        route.fulfill(response=lu, json=ihm)
-
-    banc = Banc(*fenetre(programmes[nom], script=COMME_UNE_VRAIE, avant=lambda contexte: contexte.route(re.compile(r"/(panel|vue)\.json"), sans_parente)), nom == "Vue")
+    banc = Banc(*fenetre(programmes[nom], script=COMME_UNE_VRAIE, avant=avec(Reglages={"parent": None})), nom == "Vue")
     banc.ordonne("montre")
     reglages = banc.vraie("Reglages")
     reglages.wait_for_function("innerWidth === 280 && innerHeight === 160")
@@ -628,6 +795,54 @@ def test_la_taille_d_une_vraie_fenetre(programmes, fenetre, nom):
     reglages = banc.vraie("Reglages")
     reglages.wait_for_function("innerWidth === 240 && innerHeight === 130")
     assert reglages.evaluate("[screenX, screenY]") == [300, 200]
+
+
+# La même, sur un écran à 150 % : le système la tient en pixels de l'écran, 22 et 57 de plus que son contenu ; la page en voit des
+# pixels entiers à elle, arrondis au-dessus.
+A_150 = """
+if (window.opener) {
+  // Le cadre de la fenêtre, en pixels de l'écran, et ce qu'Edge en dit à la page et en fait, tels que mesurés à 150 %.
+  const cadre = window.cadre = { x: 90, y: 90, w: 862, h: 597 };
+  const [haut, bas] = [(v) => Math.ceil(v / 1.5), (v) => Math.floor(v / 1.5)];
+  const large = () => haut(cadre.x + cadre.w) - bas(cadre.x), grand = () => haut(cadre.y + cadre.h) - bas(cadre.y);
+  const dit = { outerWidth: large, outerHeight: grand, innerWidth: () => haut(cadre.w - 22), innerHeight: () => haut(cadre.h - 57),
+                screenX: () => Math.round(cadre.x / 1.5), screenY: () => Math.round(cadre.y / 1.5) };
+  for (const nom of Object.keys(dit)) Object.defineProperty(window, nom, { get: dit[nom] });
+  window.resizeTo = (w, h) => Object.assign(cadre, { w: Math.ceil((bas(cadre.x) + w) * 1.5) - cadre.x, h: Math.ceil((bas(cadre.y) + h) * 1.5) - cadre.y });
+  window.moveTo = (x, y) => {
+    const [w, h, l, t] = [large(), grand(), Math.floor(x * 1.5), Math.floor(y * 1.5)];
+    Object.assign(cadre, { x: l, y: t, w: Math.ceil((x + w) * 1.5) - l, h: Math.ceil((y + h) * 1.5) - t });
+  };
+}"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_rouverte_a_150_pour_cent(programmes, fenetre, nom):
+    """Sur un écran à 150 %, une fenêtre qu'on ferme et rouvre ne grandit pas d'une fois à l'autre : ni celle que personne n'a
+    touchée, ni, passé deux pixels de page, celle que l'utilisateur a mise ailleurs. Le diagramme change sa largeur pendant qu'elle
+    est fermée : elle se rouvre à celle-là."""
+    banc = Banc(*fenetre(programmes[nom], script=A_150, avant=avec(Reglages={"parent": None})), nom == "Vue")
+
+    def rouvre(mene=None):
+        banc.ordonne("montre")
+        reglages = banc.vraie("Reglages")
+        reglages.wait_for_function("cadre.w !== 862")
+        lu = reglages.evaluate("[cadre.x, cadre.y, cadre.w, cadre.h]")
+        if mene:
+            reglages.evaluate("([x, y, w, h]) => Object.assign(cadre, { x, y, w, h })", mene)
+        banc.ordonne("replie")
+        banc.attend_vraies("Journal")
+        return lu
+
+    premiere = rouvre()
+    assert 0 <= premiere[2] - 22 - 280 * 1.5 <= 3 and 0 <= premiere[3] - 57 - 160 * 1.5 <= 3, premiere
+    assert [rouvre(), rouvre([451, 601, 701, 521])] == [premiere] * 2
+    ailleurs = rouvre()
+    assert ailleurs[:2] == [451, 601] and 0 <= ailleurs[2] - 701 <= 3 and 0 <= ailleurs[3] - 521 <= 3, ailleurs
+    assert [rouvre(), rouvre()] == [ailleurs] * 2
+    banc.ordonne("place")
+    x, y, w, h = rouvre()
+    assert 0 <= w - 22 - 240 * 1.5 <= 3 and 0 <= h - 57 - 130 * 1.5 <= 3, (x, y, w, h)
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
@@ -684,6 +899,54 @@ window.open = (adresse, nom, ...reste) => {
   if (!adresse) tirees.push(nom);
   return ouvre(adresse, nom, ...reste);
 };"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_une_fenetre_laissee_sur_l_autre_ecran(programmes, tmp_path, browser, nom):  # noqa: F811
+    """Un poste à deux écrans, où le programme lance lui-même Chromium. L'utilisateur mène « Journal » sur l'autre écran et la retaille ;
+    le diagramme la ferme et la rouvre : elle y revient, à cette place et à cette taille. De même quand l'utilisateur l'a fermée. Le
+    navigateur la garderait sinon sur l'écran de la fenêtre du programme (allowScreens, ihm_transport.cpp)."""
+    sorte, port, profil = browser.browser_type, port_libre(), str(tmp_path / "profil")
+    i = Ihm(programmes[nom], bonjour=False, adresse=False, env={
+        "FILAIRE_IHM_BROWSER": chromium_des_essais() or sorte.executable_path, "FILAIRE_IHM_PROFILE": profil, "FILAIRE_IHM_GRACE_MS": "400",
+        "FILAIRE_IHM_FLAGS": f"--headless=new --no-sandbox --screen-info={{1600x900}}{{1280x1024}} --remote-debugging-port={port}"})
+    try:
+        navigateur = None
+        for _ in range(150):
+            try:
+                navigateur = sorte.connect_over_cdp(f"http://127.0.0.1:{port}")
+                break
+            except PlaywrightError:
+                time.sleep(0.2)
+        assert navigateur and i.p.poll() is None, i.erreurs
+        [contexte] = navigateur.contexts
+        for _ in range(100):
+            page = next((p for p in contexte.pages if re.search(r"/\?t=\w+$", p.url)), None)
+            if page:
+                break
+            time.sleep(0.05)
+        i.adresse(page.url)
+        b = Banc(i, page, nom == "Vue")
+        ou = "[screenX, screenY, innerWidth, innerHeight, screen.availLeft]"
+        journal = b.vraie("Journal")
+        journal.wait_for_function(ou + ".slice(2, 4).join() === '360,200'")
+        assert journal.evaluate("screen.availLeft") == 0
+        for tour, ferme in enumerate((lambda: b.ordonne("referme"), lambda: journal.close(run_before_unload=True))):
+            cdp = contexte.new_cdp_session(journal)
+            la = cdp.send("Browser.getWindowForTarget")
+            cdp.send("Browser.setWindowBounds", {"windowId": la["windowId"], "bounds": {"left": 1900, "top": 120, "width": 500, "height": 400}})
+            journal.wait_for_function(ou + "[0] === 1900")
+            avant = journal.evaluate(ou)
+            assert avant[1] == 120 and avant[4] == 1600 and avant[2] == 500, avant
+            ferme()
+            b.attend_vraies()
+            b.attend(lambda v: v.get("#Journal.shown") is False)
+            b.ordonne("journalise", tour == 0)
+            journal = b.vraie("Journal")
+            journal.wait_for_function(f"{ou}.join() === '{','.join(map(str, avant))}'")
+    finally:
+        i.tue()
+        subprocess.run(["pkill", "-9", "-f", profil], check=False)
 
 
 @pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
@@ -750,24 +1013,180 @@ def test_un_navigateur_qui_n_ouvre_pas_de_fenetre(programmes, fenetre, nom):
     expect(page.locator(".fw-layer > .decor-popup:not([hidden])")).to_have_count(2)
 
 
+# Le rang de chaque fenêtre de la page, de la plus au fond à celle de devant, parmi celles qu'on voit.
+ETAGES = """() => [...document.querySelectorAll('.fw-layer > .decor-popup:not([hidden])')].sort((a, b) => a.style.zIndex - b.style.zIndex).map((b) => b.dataset.key.replace('d:', ''))"""
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_qui_est_devant_dans_une_page(programmes, fenetre, nom):
+    """Trois fenêtres dans celle du programme, le navigateur n'en ouvrant pas de vraies. Au départ, le clavier reste à celle du
+    programme. Une fenêtre passe devant avec celle où elle est : le clavier dans « Détail » met « Réglages » devant « Journal ».
+    « Toujours devant », elle y reste, quoi qu'on clique. Ouverte par sa propriété, elle prend le clavier comme par la méthode."""
+    banc = Banc(*fenetre(programmes[nom], script="\nwindow.open = () => null;", avant=avec(Outils={"top": True})), nom == "Vue")
+    page, ou = banc.page, "() => document.activeElement.closest('.decor-popup')?.dataset.key ?? ''"
+    expect(banc.fen("Journal")).to_be_visible()
+    assert page.evaluate(ou) == ""
+    banc.ordonne("montre")
+    banc.ordonne("detaille")
+    expect(banc.fen("Detail")).to_be_visible()
+    banc.barre("Journal").click(position={"x": 300, "y": 10})
+    assert page.evaluate(ETAGES) == ["Reglages", "Journal"]
+    banc.element("seuil").locator("input").focus()
+    assert page.evaluate(ETAGES) == ["Journal", "Reglages"] and page.evaluate(ou) == banc.cle("Detail")
+    banc.ordonne("equipe")
+    expect(banc.fen("Outils")).to_be_visible()
+    page.wait_for_function(f"(cle) => ({ou})() === cle", arg=banc.cle("Outils"))   # sur la face-avant, rien ne le prend dans elle : c'est elle qui l'a
+    banc.barre("Reglages").click(position={"x": 20, "y": 10})
+    assert page.evaluate(ETAGES) == ["Journal", "Reglages", "Outils"]
+    banc.croix("Outils").click()
+    banc.ordonne("referme")
+    expect(banc.fen("Journal")).to_be_hidden()
+    banc.element("niveau").locator("input").focus()
+    banc.ordonne("ecrit", True)
+    expect(banc.fen("Journal")).to_be_visible()
+    page.wait_for_function(f"(cle) => ({ou})() === cle", arg=banc.cle("Journal"))
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_au_milieu_de_ce_qu_on_voit(programmes, fenetre, nom):
+    """La fenêtre du programme est plus petite que ce qu'elle montre, et a défilé : une fenêtre sans place s'y ouvre au milieu de ce
+    qu'on voit."""
+    banc = Banc(*fenetre(programmes[nom], 320, 260), nom == "Vue")
+    banc.page.evaluate("document.scrollingElement.scrollTo(100, 60)")
+    banc.ordonne("demande")
+    expect(banc.fen("Question")).to_be_visible()
+    vu = banc.page.evaluate("[document.scrollingElement.scrollLeft, document.scrollingElement.scrollTop]")
+    assert vu == [100, 60] and banc.fen("Question").evaluate(VUE_DE)["place"] == [100 + 160 - 101, 60 + 130 - 60], banc.fen("Question").evaluate(VUE_DE)
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_une_vraie_fenetre_rapetisse(programmes, fenetre, nom):
+    """L'utilisateur agrandit une vraie fenêtre du programme, pousse au bord une fenêtre qu'elle porte, puis la rapetisse : celle
+    qu'elle porte y reste à portée."""
+    banc = Banc(*fenetre(programmes[nom], avant=avec(Loupe={"movable": True})), nom == "Vue")
+    banc.ordonne("equipe")
+    banc.ordonne("grossit")
+    outils = banc.vraie("Outils")
+    loupe = banc.fen("Loupe", outils)
+    expect(loupe).to_be_visible()
+    outils.set_viewport_size({"width": 600, "height": 400})
+    b = box_of(banc.barre("Loupe", outils))
+    tire(outils, b["x"] + 20, b["y"] + 10, 2000, 2000)
+    assert loupe.evaluate(VUE_DE)["place"] == [600 - 48, 400 - 28]
+    outils.set_viewport_size({"width": 320, "height": 220})
+    outils.wait_for_function(f"([cle, x, y]) => {{ const p = ({VUE_DE})(document.querySelector(`.decor-popup[data-key=\"${{cle}}\"]`)).place; return p[0] === x && p[1] === y; }}",
+                             arg=[banc.cle("Loupe"), 320 - 48, 220 - 28])
+
+
 def test_un_graphe_dans_une_vraie_fenetre(banc):
-    """Un graphe déroulant, dans une fenêtre qu'on ouvre plus tard : le programme en a gardé chaque écriture depuis le début."""
+    """Un graphe déroulant, dans une fenêtre qu'on ouvre plus tard : le programme en a gardé chaque écriture depuis le début, ou
+    depuis que le diagramme l'a effacé ; il se compte alors de zéro."""
     for k in range(1, 6):
         banc.ordonne("pas", k * 1.5)
     banc.ordonne("equipe")
-    graphe = banc.element("onde", banc.vraie("Outils")).locator(".fg")
+    outils = banc.vraie("Outils")
+    graphe = banc.element("onde", outils).locator(".fg")
     expect(graphe).to_have_attribute("data-points", "6")               # sa valeur au départ, et les cinq
     banc.ordonne("pas", 20)
     expect(graphe).to_have_attribute("data-points", "7")
+    outils.close(run_before_unload=True)
+    banc.attend_vraies("Journal")
+    banc.ordonne("efface")
+    banc.ordonne("pas", 21)
+    banc.ordonne("pas", 22)
+    banc.ordonne("equipe")
+    graphe = banc.element("onde", banc.vraie("Outils")).locator(".fg")
+    expect(graphe).to_have_attribute("data-points", "2")
+    gauche, droite = map(float, graphe.get_attribute("data-view").split(",")[:2])
+    assert gauche <= 0 and 1 <= droite < 7, (gauche, droite)
+
+
+@pytest.mark.parametrize("nom", ["Face", "Vue"], ids=["face-avant", "vue"])
+def test_pendant_qu_une_vraie_fenetre_s_ouvre(programmes, fenetre, nom):
+    """Le diagramme ouvre une vraie fenêtre, et donne aussitôt le clavier à un de ses éléments : sa page, qui n'était pas encore là,
+    l'apprend en arrivant. De même d'une valeur qui change pendant que cette page lit ce que le programme sait. « Réglages » ne
+    dépend d'aucune ici, et son premier arrêt de Tab est l'autre élément."""
+    retenue, lues = [], []
+
+    def avant(contexte):
+        avec(Reglages={"parent": None}, marche={"tab": 1})(contexte)
+        contexte.route(re.compile(r"[?&]w=Reglages"), retenue.append)
+        contexte.on("request", lambda r: lues.append(int(re.search(r"since=(\d+)", r.url)[1])) if "/state?" in r.url else None)
+
+    banc = Banc(*fenetre(programmes[nom], avant=avant), nom == "Vue")
+    banc.vraie("Journal")
+    banc.ordonne("montre")
+    banc.attend(lambda _: retenue)
+    banc.ordonne("clavier")
+    banc.attend(lambda _: lues[-1] >= banc.i.version)                  # la page du programme a lu cet ordre
+    retenue.pop().continue_()
+    tient(banc, banc.vraie("Reglages"), "nom")
+    banc.ordonne("replie")
+    banc.attend_vraies("Journal")
+    reponses = []
+    banc.page.context.route(re.compile(r"/state\?since=0&t="), lambda route: reponses.append((route, route.fetch())))
+    banc.ordonne("montre")
+    banc.attend(lambda _: retenue)
+    retenue.pop().continue_()
+    banc.attend(lambda _: reponses)
+    assert banc.i.regle("nom", "neuf")[1]["ok"] is True
+    banc.attend(lambda v: v["nom"] == "neuf" and lues[-1] >= banc.i.version)
+    route, reponse = reponses.pop()
+    route.fulfill(response=reponse)
+    expect(banc.element("nom", banc.vraie("Reglages")).locator("input")).to_have_value("neuf")
 
 
 # --- une vue web : ses boutons, ses menus, ses écrans, son script --------------------------------------------------------------
+
+def test_un_titre_des_le_depart(programmes, fenetre):
+    """Une vue qui se lit encore : ses fenêtres ont déjà un titre. Sans lui, un navigateur y écrit l'adresse du programme."""
+    retenues = []
+    _, page = fenetre(programmes["Vue"], avant=lambda contexte: contexte.route("**/vue.json", retenues.append))
+
+    def lit(p, avant, apres):
+        limite = time.time() + 6
+        while not retenues:
+            assert time.time() < limite, "la page ne demande pas la vue"
+            p.wait_for_timeout(20)
+        assert p.title() == avant
+        retenues.pop().continue_()
+        expect(p).to_have_title(apres)
+
+    lit(page, "Programme", "Banc des fenêtres")
+    lit(next(p for p in page.context.pages if p != page) if len(page.context.pages) > 1 else page.context.wait_for_event("page"), "Programme", "Journal")
+
 
 @pytest.fixture
 def web(programmes, fenetre):
     b = Banc(*fenetre(programmes["Vue"]), True)
     b.vraie("Journal")
     return b
+
+
+def test_ce_qu_on_en_disait_avant_ne_rouvre_rien(web):
+    """Une fenêtre fermée et rouverte d'un trait : celle qui dépendait d'elle s'est fermée avec elle. Ce que le programme en disait
+    juste avant, et que la page ne reçoit qu'après, ne la rouvre pas."""
+    page, etats = web.page, []
+    bouton = lambda nom: page.locator(f'.face-item[data-key="{nom}"] button')        # noqa: E731
+    vues = lambda: [web.fen(nom).is_visible() for nom in ("Reglages", "Detail")]     # noqa: E731
+    bouton("Ouvre").click()
+    expect(web.fen("Reglages")).to_be_visible()
+    web.ouvertes("Journal", "Reglages")
+    page.route(re.compile(r"/state\?"), etats.append)
+    web.i.regle("nom", "un tour")                                         # la demande en cours finit, la suivante est retenue ici
+    web.attend(lambda _: etats)
+    bouton("Creuse").click()
+    expect(web.fen("Detail")).to_be_visible()
+    web.ouvertes("Detail", "Journal", "Reglages")
+    demande = etats.pop()
+    reponse = demande.fetch()
+    assert reponse.json()["values"]["#Detail.shown"] is True
+    web.croix("Reglages").evaluate("(croix) => { croix.click(); document.querySelector('[data-key=\"Ouvre\"] button').click(); }")
+    assert vues() == [True, False]
+    web.ouvertes("Journal", "Reglages")
+    demande.fulfill(response=reponse)
+    web.attend(lambda _: etats)                                           # elle l'a lu, et demande la suite
+    assert vues() == [True, False]
 
 
 def test_un_bouton_un_article_ouvrent_et_ferment(web):
@@ -785,6 +1204,12 @@ def test_un_bouton_un_article_ouvrent_et_ferment(web):
     expect(web.fen("Detail")).to_be_hidden()
     assert page.evaluate(CLAVIER) == "Creuse"
     web.notes("fenêtre fermée", "Detail")
+    web.ouvertes("Journal", "Reglages")
+    # Fermée et rouverte d'un trait, sans attendre le programme : celle qui dépendait d'elle s'est fermée avec elle.
+    bouton("Creuse").click()
+    expect(web.fen("Detail")).to_be_visible()
+    web.croix("Reglages").evaluate("(croix) => { croix.click(); document.querySelector('[data-key=\"Ouvre\"] button').click(); }")
+    assert [web.fen(nom).is_visible() for nom in ("Reglages", "Detail")] == [True, False]
     web.ouvertes("Journal", "Reglages")
     # Par un article de menu : une vraie fenêtre ; l'autre, que la vue n'a pas, ne se choisit pas.
     page.locator(".fd-menu-title").click()

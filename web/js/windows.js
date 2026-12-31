@@ -101,7 +101,7 @@ function newArranger(o, ask, recall) {
   const veils = [];
   let rank = 0;
   let front = mine;            // celle qui est devant ; « mine » : la fenêtre que montre la page
-  let path = new Set();        // la modale, et celles où elle est
+  let path = new Set();        // la modale, puis celles où elle est
   let known = null;            // celles qu'on voyait à l'état d'avant ; null : le premier n'est pas venu
 
   const above = (id) => (parents.get(id) && parents.get(id) !== POPUP_MAIN ? parents.get(id) : '');
@@ -194,7 +194,7 @@ function newArranger(o, ask, recall) {
   function block(view) {
     const want = new Set();
     const still = (all, but) => {
-      for (const n of all.children) if (n !== but && !n.matches('.fw-veil, dialog, .prog-back, #filaire-etat, #ihm-status, script')) want.add(n);
+      for (const n of all.children) if (n !== but && !n.matches('.fw-veil, dialog, .prog-back, .prog-notices, .filaire-avis, #filaire-etat, #ihm-status, script')) want.add(n);
     };
     const cover = (all) => {
       const veil = h('div', { class: 'fw-veil' });
@@ -251,6 +251,7 @@ function newArranger(o, ask, recall) {
     for (const id of came) {
       const box = boxOf(id);
       box.hidden = false;
+      last.delete(id);   // elle commence par son premier élément, qui que ce soit qui l'ait fermée
       if (!placed.has(id)) {
         placed.add(id);
         fit(id);
@@ -296,12 +297,13 @@ function newArranger(o, ask, recall) {
   host.addEventListener('pointerdown', (e) => {
     const node = e.target instanceof Element ? e.target : null;
     if (!node) return;
-    if (node.classList.contains('fw-veil')) {
+    const id = windowOf(node);
+    // À côté de la modale : un voile, ou la barre et le bord de celles où elle est, qui ne répondent plus.
+    if (node.classList.contains('fw-veil') || (path.has(id) && id !== [...path][0])) {
       e.preventDefault();
       recall();
       return;
     }
-    const id = windowOf(node);
     raise(id || mine);
     if (!id || id === mine || e.button !== 0) return;
     const { box, it } = entries.get(id);
@@ -353,6 +355,11 @@ function newArranger(o, ask, recall) {
     lifted, windowOf, enter, arrange,
     item: (id) => entries.get(id)?.it.item || {},
     shows: (id) => !!known?.includes(id),
+    // Le diagramme a fini : cet élément ne se règle plus, même rendu par une modale qui s'en va.
+    freeze(node) {
+      if (stilled.has(node)) stilled.set(node, true);
+      node.inert = true;
+    },
     // La boîte d'une fenêtre vient d'être dessinée : où elle va (popupIn, drawView et fillSheet). Rien : elle n'est pas de
     // cette page.
     popupIn(it, els) {
@@ -410,8 +417,9 @@ function newBook(o) {
   const open = new Set();      // les fenêtres ouvertes, de la plus ancienne à la dernière
   const asked = new Map();     // ce qu'on a demandé au programme pour l'une : { version (où il le sait), late (ce qu'il en a dit avant) }
   const real = new Map();      // les vraies fenêtres : nom -> { handle, page (ce que donne sa page en arrivant), calls (ce qu'elle a manqué) }
-  const seats = new Map();     // où l'utilisateur les a laissées : { x, y (à l'écran), w, h (leur contenu) }
+  const seats = new Map();     // où l'utilisateur les a laissées : { x, y (à l'écran), w, h (leur contenu), wide, tall (elles, avec leur barre et leurs bords) }
   const wipes = new Map();     // la dernière fois que le diagramme a effacé chaque graphe : une page qui arrive ne le sait pas
+  const notes = new Map();     // les notifications du programme : numéro -> la page qui la montre
   let dialog = null;           // la boîte de dialogue que le programme attend qu'on referme
   let where = null;            // la page qui la montre ; null : il n'y en a pas
   let active = '';             // la page qui a le clavier, ou qui l'a eu la dernière
@@ -479,12 +487,17 @@ function newBook(o) {
     where = '';
     o.dialog(dialog);
   }
+  // Rend celles que cela change : elle, et celles qui dépendent d'elle, qui se ferment avec elle.
   function put(id, on) {
-    if (on === open.has(id)) return false;
-    if (on) open.add(id);
-    // Celles qui dépendent d'elle se ferment avec elle.
-    else for (const k of [...open]) for (let up = k; up; up = above(up)) if (up === id) open.delete(k);
-    return true;
+    if (on === open.has(id)) return [];
+    if (on) {
+      open.add(id);
+      return [id];
+    }
+    const under = (k) => k === id || (k !== '' && under(above(k)));
+    const gone = [...open].filter(under);
+    for (const k of gone) open.delete(k);
+    return gone;
   }
   function bring(id) {
     if (!id || !seen(id)) return;
@@ -510,13 +523,19 @@ function newBook(o) {
     settle();
     if (on) bring(id);
     if (on && !pageOf(id)) lead('');   // on l'ouvre d'une autre fenêtre : la principale, où elle est, passe devant
-    if (!changed) return;
-    const mine = { version: Infinity, late: null };
-    asked.set(id, mine);
+    if (!changed.length) return;
+    // Le programme ferme lui aussi celles qui dépendent d'elle : ce qu'il en disait avant ne les rouvre pas.
+    const waits = changed.map((k) => [k, { version: Infinity, late: null }]);
+    for (const [k, mine] of waits) asked.set(k, mine);
     o.send({ id: `#${id}.shown`, value: on }).then((res) => {
-      if (asked.get(id) !== mine) return;
-      mine.version = res && res.ok && Number.isFinite(res.version) ? res.version : 0;
-      if (mine.late && mine.late.version >= mine.version && put(id, mine.late.on)) settle();
+      const version = res && res.ok && Number.isFinite(res.version) ? res.version : 0;
+      let news = false;
+      for (const [k, mine] of waits) {
+        if (asked.get(k) !== mine) continue;
+        mine.version = version;
+        if (mine.late && mine.late.version >= version && put(k, mine.late.on).length) news = true;
+      }
+      if (news) settle();
     }).catch(() => { /* le programme n'est plus là */ });
     if (shut) o.shut(id);
   }
@@ -541,6 +560,15 @@ function newBook(o) {
     if (by) trying(() => by(handle));
     if (by && by !== pull && name) trying(() => pull(handle));   // celle qui la met devant en devient l'ouvreuse : elle est à celle-ci
     if (!by && name) o.lead(trying(() => handle.document.title));
+  }
+
+  // Celles que montre cette page ('' : la principale), de toutes celles que dit l'état du programme. Chacune va dans la fenêtre qui
+  // a le clavier quand elle arrive, comme une boîte de dialogue, et y reste.
+  function notices(list, id = '') {
+    const all = Array.isArray(list) ? list : [];
+    for (const n of all) if (!notes.has(n.id)) notes.set(n.id, real.get(active)?.page ? active : '');
+    for (const k of [...notes.keys()]) if (!all.some((n) => n.id === k)) notes.delete(k);
+    return all.filter((n) => notes.get(n.id) === id);
   }
 
   const book = {
@@ -588,7 +616,7 @@ function newBook(o) {
 
   return {
     ...page,
-    ask, quit,
+    ask, quit, notices,
     // Le programme dit si une fenêtre est ouverte ; settle() quand il a tout dit. Tant qu'il n'a pas dit avoir pris ce qu'on
     // vient de lui demander, ce qu'il en dit est plus ancien.
     say(id, on, version) {
@@ -602,7 +630,10 @@ function newBook(o) {
     // Le diagramme déplace, retaille une fenêtre que l'utilisateur avait laissée ailleurs : c'est là qu'elle se rouvrira.
     wrote(id, key) {
       const seat = seats.get(id);
-      if (seat && key in seat && Number.isFinite(page.item(id)[key])) seat[key] = page.item(id)[key];
+      if (seat && key in seat && Number.isFinite(page.item(id)[key])) {
+        seat[key] = page.item(id)[key];
+        delete seat[{ w: 'wide', h: 'tall' }[key]];
+      }
       page.wrote(id, key);
     },
     // Un état du programme, que la page vient de s'appliquer : les autres le reçoivent.
@@ -610,7 +641,7 @@ function newBook(o) {
       const calls = Array.isArray(st.calls) ? st.calls : [];
       for (const c of calls) if (c.do === 'clear') wipes.set(c.id, c);
       for (const [id, r] of [...real]) {
-        if (r.page) trying(() => r.page.state(st, where === id));
+        if (r.page) trying(() => r.page.state({ ...st, notices: notices(st.notices, id) }, where === id));
         else if (r.handle.closed) lost(id);
         else r.calls.push(...calls);
       }
@@ -686,7 +717,13 @@ function joinBook(o) {
   hasKeyboard(() => book?.active(o.mine));
   // Où elle est quand elle s'en va. Fermée par la page principale, elle ne le sait plus au dernier moment : elle s'est déjà défaite
   // de sa barre de titre.
-  const place = () => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight });
+  const place = () => {
+    const at = { x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight, wide: window.outerWidth, tall: window.outerHeight };
+    // L'utilisateur n'y a pas touché : ce qu'on lui avait demandé (stood), et non ce qu'elle en dit.
+    for (const keys of [['x', 'y'], ['wide', 'tall']])
+      if (stood && keys.every((k) => Math.abs(at[k] - stood[k]) <= 3)) for (const k of keys) at[k] = stood[k];
+    return at;
+  };
   let last = null;
   window.addEventListener('beforeunload', () => {
     last = place();
@@ -714,7 +751,7 @@ function joinBook(o) {
       const next = early.filter(([x]) => x.version > since);
       early = null;
       const calls = [...joined.calls, ...held.flatMap(([x]) => x.calls || [])];
-      o.take({ ...st, calls }, false);
+      o.take({ ...st, calls, notices: [] }, false);   // ses notifications sont déjà dans une autre fenêtre
       o.stand(seat);
       arrange(latest);
       page.enter(o.mine);
@@ -757,25 +794,31 @@ export function goWindow(windows, to, node, quit) {
 // taille nouvelle, et celle de son contenu un instant plus tard : mesuré entre les deux, il serait faux. Il vaut donc un moment.
 let rim = null;
 let rimUntil = 0;
+// Ce qu'on a demandé la dernière fois pour elle : { x, y, wide, tall }. Sur un écran à 150 %, un navigateur arrondit au-dessus ce
+// qu'on lui demande, puis ce qu'il en dit, à deux pixels près : redemandé d'après ce qu'elle dit, elle grandirait un peu chaque fois
+// qu'on la rouvre.
+let stood = null;
 // Met la vraie fenêtre de cette page à la taille (w, h : son contenu) et à la place (x, y) que dit item ; au centre de l'écran,
-// sans place.
+// sans place. wide, tall : la taille qu'elle avait elle-même quand on l'a laissée, à reprendre telle quelle.
 export function standWindow(item, { size = true, place = true } = {}) {
   const frame = popupFrame(item);
   if (!(window.outerWidth > 0)) return;   // à peine née, elle ne le sait pas encore : sa page le redemandera
   try {
     const now = performance.now();
     if (now > rimUntil) rim = { w: window.outerWidth - window.innerWidth, h: window.outerHeight - window.innerHeight };
-    const wide = size ? frame.w + rim.w : window.outerWidth;
-    const tall = size ? frame.h + rim.h : window.outerHeight;
+    const wide = size ? item.wide || frame.w + rim.w : window.outerWidth;
+    const tall = size ? item.tall || frame.h + rim.h : window.outerHeight;
+    if (size) stood = { ...stood, wide, tall };
     if (wide !== window.outerWidth || tall !== window.outerHeight) {
       rimUntil = now + 1000;
       window.resizeTo(wide, tall);
     }
     if (!place) return;
     const s = window.screen;
-    const x = Number.isFinite(item.x) ? item.x : (s.availLeft || 0) + Math.max(0, (s.availWidth - wide) / 2);
-    const y = Number.isFinite(item.y) ? item.y : (s.availTop || 0) + Math.max(0, (s.availHeight - tall) / 2);
-    window.moveTo(Math.round(x), Math.round(y));
+    const x = Math.round(Number.isFinite(item.x) ? item.x : (s.availLeft || 0) + Math.max(0, (s.availWidth - wide) / 2));
+    const y = Math.round(Number.isFinite(item.y) ? item.y : (s.availTop || 0) + Math.max(0, (s.availHeight - tall) / 2));
+    stood = { ...stood, x, y };
+    window.moveTo(x, y);
   } catch { /* la fenêtre garde sa taille et sa place */ }
 }
 

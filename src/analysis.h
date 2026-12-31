@@ -134,7 +134,14 @@ struct VarInfo {
     // Partagée entre des fils d'exécution (0.29) : une tâche y accède, et autre chose aussi, et l'un des deux
     // l'écrit. Chaque lecture et chaque écriture passe alors par le verrou des variables partagées.
     bool shared = false;
+    // Sa valeur va à une entrée qui attend un chemin du disque (après la 0.62), comme celle d'un Terminal : une commande de
+    // l'IHM qui la montre fait alors choisir ce chemin. Ne vaut que pour une chaîne ; vide : pas un chemin.
+    std::string path;
+    std::vector<std::string> files;
 };
+
+// Ce chemin, tel qu'on le dit d'une variable : « path », « files ». Rien d'une valeur qui n'en est pas un.
+void pathJson(const VarInfo& v, Json& j);
 
 struct InputInfo {
     bool connected = false;
@@ -243,6 +250,10 @@ struct NodeInfo {
     // registre lit la variable au début de chaque tour et y écrit à la fin ; il n'a pas de copie.
     std::map<std::string, std::string> registerVars;
 };
+
+// Ce qu'attend une ligne ou une remarque d'un bloc (« when », blocks.h) est-il là, sur ce nœud : une valeur de ce réglage ; un fil sur
+// cette entrée, ou autre chose que ce qu'ils valent d'office ; « absent », rien de cela ?
+bool holds(const NodeInfo& info, const LineCondition& condition);
 
 struct ViAnalysis {
     bool ok = false;                        // aucune erreur dans ce VI

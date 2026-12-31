@@ -116,13 +116,50 @@ bool writeFile(const fs::path& path, const std::string& data, std::string* err)
             return false;
         }
     }
-    fs::rename(tmp, path, ec);
-    if (ec) {
+    if (!moveFile(tmp, path, ec)) {
+        if (err) *err = "impossible de remplacer « " + nativePath(path) + " » (erreur " + std::to_string(ec.value()) + " du système)";
         fs::remove(tmp, ec);
-        if (err) *err = "impossible de remplacer « " + nativePath(path) + " »";
         return false;
     }
     return true;
+}
+
+namespace {
+
+// Un fichier à peine écrit est lu aussitôt par l'antivirus, l'indexation, la synchronisation : Windows refuse de le déplacer, de le
+// remplacer ou de l'effacer tant qu'ils le tiennent, quelques millisecondes d'ordinaire. Refait le geste jusqu'à ce qu'il
+// réussisse, deux secondes environ ; ailleurs, une seule fois.
+template <class F>
+bool insist(const F& done)
+{
+#if FL_WINDOWS
+    for (int k = 0; k < 60; ++k) {
+        if (done()) return true;
+        Sleep(k < 20 ? 5 : 40);
+    }
+#endif
+    return done();
+}
+
+}  // namespace
+
+bool moveFile(const fs::path& from, const fs::path& to, std::error_code& ec)
+{
+    insist([&] {
+        fs::rename(from, to, ec);
+        std::error_code ignored;
+        return !ec || !fs::exists(from, ignored);   // ce qui n'y est pas ne se déplacera pas mieux tout à l'heure
+    });
+    return !ec;
+}
+
+bool removeFile(const fs::path& path)
+{
+    return insist([&] {
+        std::error_code ec;
+        fs::remove(path, ec);
+        return !fs::exists(path, ec) && !ec;   // effacé, mais encore tenu : Windows le dit inaccessible, et non absent
+    });
 }
 
 // ---------------------------------------------------------------------------------------------

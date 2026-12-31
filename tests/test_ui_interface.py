@@ -218,7 +218,8 @@ def test_la_fenetre_d_un_programme_reste_claire():
         ihm = f.read()
     assert "/style.css" in ihm and "data-theme" not in ihm and "theme.js" not in ihm
     # Les modules que la fenêtre du programme partage avec l'éditeur ne tirent pas le thème de l'éditeur avec eux.
-    for module in ("sheet.js", "gestures.js", "windows.js", "elements.js", "table.js", "tree.js", "graph.js", "plot.js", "scale.js", "shapes.js", "dialogbox.js", "types.js", "util.js", "ihm.js"):
+    for module in ("sheet.js", "gestures.js", "windows.js", "elements.js", "table.js", "tree.js", "graph.js", "plot.js", "scale.js", "shapes.js", "dialogbox.js", "types.js", "files.js",
+                   "filebrowser.js", "util.js", "ihm.js"):
         with open(os.path.join(ROOT, "web", "js", module), encoding="utf-8") as f:
             imports = re.findall(r"from '\./([\w-]+\.js)'", f.read())
         assert not {"theme.js", "store.js", "settings.js", "panels.js"} & set(imports), module
@@ -600,6 +601,53 @@ def test_les_pictogrammes_de_la_barre_d_outils_ont_un_nom(app):  # noqa: F811
         assert bulle.startswith(nom) and dessins == 1 and texte == "", ident
     # Le nom se retrouve par son rôle, comme du temps où il était écrit sur le bouton.
     expect(page.get_by_role("button", name="Compiler", exact=True)).to_have_attribute("id", "btn-build")
+
+
+BARRE = """(letters) => {
+  const barre = document.getElementById('toolbar'), place = (e) => e.getBoundingClientRect();
+  barre.style.letterSpacing = letters;
+  const l = [...barre.querySelectorAll('button, select, .tb-check, .tb-field span')].filter((e) => e.offsetParent && place(e).width)
+    .map((e) => ({ nom: e.id || e.textContent.trim(), gauche: place(e).left, droite: place(e).right })).sort((a, b) => a.gauche - b.gauche);
+  const fautes = barre.offsetHeight > 40 ? [`la barre a ${barre.offsetHeight} px de haut`] : [];
+  for (const [i, e] of l.entries()) {
+    if (e.droite > innerWidth) fautes.push(`${e.nom} sort de la fenêtre`);
+    if (i && e.gauche < l[i - 1].droite) fautes.push(`${l[i - 1].nom} recouvre ${e.nom}`);
+    if (e.nom.startsWith('sel-') && e.droite - e.gauche < 75) fautes.push(`${e.nom} n'a plus que ${Math.round(e.droite - e.gauche)} px`);
+  }
+  const liste = document.getElementById('sel-project'), stylo = document.createElement('canvas').getContext('2d'), style = getComputedStyle(liste);
+  stylo.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return { fautes, vus: l.map((e) => e.nom), reste: Math.round(place(liste).width - stylo.measureText(liste.selectedOptions[0].text).width) };
+}"""
+
+
+def test_la_barre_d_outils_se_resserre(app):  # noqa: F811
+    """D'une fenêtre large à une étroite, la barre reste sur sa ligne : ses listes se resserrent, puis leurs libellés s'effacent, puis le
+    compilateur la quitte. Rien n'y recouvre rien, avec ou sans les boutons du pas à pas, dans une police plus large aussi. Le nom du
+    projet y est entier tant que la fenêtre n'est pas étroite, et se lit au survol dans tous les cas."""
+    _, page = app
+    page.locator("#sel-project").select_option("DemoSpecialisation")
+    expect(page.locator("#sel-project")).to_have_attribute("title", re.compile(r"^DemoSpecialisation\nProjet actif"))
+    chaine = page.locator("#sel-toolchain option:checked").inner_text()
+    expect(page.locator("#sel-toolchain")).to_have_attribute("title", re.compile("^" + re.escape(chaine) + r"\nCompilateur"))
+    trouve, vus = {}, {}
+    for pas_a_pas in (False, True):
+        page.evaluate("""(on) => { document.getElementById('toolbar').classList.toggle('debugging', on);
+            document.getElementById('dbg-tools').hidden = !on; }""", pas_a_pas)
+        for largeur in range(1500, 610, -7):
+            page.set_viewport_size({"width": largeur, "height": 954})
+            for lettres in ("normal", "0.55px"):
+                lu = page.evaluate(BARRE, lettres)
+                fautes = lu["fautes"] + (["le nom du projet est coupé"] if largeur >= 1100 and lettres == "normal" and lu["reste"] < 24 else [])
+                if fautes:
+                    trouve[(largeur, "pas à pas" if pas_a_pas else "au repos", lettres)] = fautes
+            vus[(largeur, pas_a_pas)] = set(lu["vus"])
+    assert not trouve, trouve
+    # Ce qui reste : les commandes, toujours ; le compilateur, dans une fenêtre large.
+    toujours = {"btn-save", "btn-undo", "btn-redo", "btn-run", "btn-build", "btn-stop", "btn-instruments", "btn-settings", "btn-help"}
+    assert all(toujours <= v for v in vus.values())
+    assert {"sel-project", "sel-toolchain", "Projet", "Compilateur"} <= vus[(1500, False)] and "dbg-over" in vus[(1500, True)]
+    etroite = min(largeur for largeur, _ in vus)
+    assert "sel-project" in vus[(etroite, False)] and "sel-toolchain" not in vus[(etroite, False)] and "dbg-over" in vus[(etroite, True)]
 
 
 # --- la barre d'état --------------------------------------------------------------------------------------------------------

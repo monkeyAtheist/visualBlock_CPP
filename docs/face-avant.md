@@ -21,6 +21,8 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dan
 Le 30 décembre au soir, il a demandé une suite aux éléments d'une IHM, en cinq lots : le premier — la barre, le réservoir,
 la vraie hauteur de chaque élément — est fait ce soir-là. Et plusieurs fenêtres dans une même IHM, à la façon des panels de
 LabWindows/CVI : faites ce soir-là aussi.
+Dans la nuit du 30 au 31 décembre, il a demandé des popups : des blocs qui informent, font cocher, choisir, écrire, et
+attendent la réponse. Elles sont faites cette nuit-là.
 
 ## Où on en est
 
@@ -62,8 +64,10 @@ LabWindows/CVI : faites ce soir-là aussi.
 | La fenêtre de bureau, essayée sur le PC Intel de l'utilisateur : les nombres au milieu de leurs cases et dans la police de la page ; la fenêtre qui garde sa taille apparente d'un écran à l'autre | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, deuxième lot : une horloge, à aiguilles, en chiffres ou en 7 segments, qui montre l'heure du PC ou un instant du programme ; un afficheur 7 segments ; un afficheur d'image, qui montre l'image qu'écrit le diagramme. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Le format 11 des vues | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, troisième lot : un petit dossier au bout d'un champ de texte, qui ouvre la boîte de Windows où choisir un fichier ou un dossier ; un explorateur de fichiers à poser ; dans une vue web, sur une face-avant et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
+| Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
 
 ## Ce qu'il a écrit
 
@@ -694,7 +698,7 @@ design d'un élément neuf, d'après l'image jointe » :
 
 Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
 ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
-avant (décisions 391 à 399), et le deuxième aussi (décisions 450 à 460).
+avant (décisions 391 à 399), le deuxième et le troisième aussi (décisions 450 à 474).
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -736,6 +740,46 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
 > Je commence par la vue web et la fenêtre de bureau, la face-avant d'un VI vient ensuite.
 
 **Son choix, à 17 h 26 : « Dans son parent, comme CVI ».** Le reste est choisi sans lui (décisions 500 à 520).
+
+**31 décembre, 1 h 03 (temps universel)** — dans la nuit, des popups :
+
+> Ah oui et dans les blocs de code de la section IHM il serait bien de rajouter des blocs popup avec des popup pouvant
+> contenir des checkbox, du texte des images, un bouton A (1) et un bouton B(0) (Au choix si 2 boutons etc...) dont on
+> choisie le texte avec la possibilitée par exemple pour l'appel d'une popup checkbox de forcer à ce que tous soit cocher
+> pour passer à la suite etc..., il faudrait aussi une popup prompt ou l'utilisateur saisie du texte etc... Il serait bien
+> de diversifier les popup et leurs parametrages.
+
+Une minute et demie plus tard, à 1 h 05 :
+
+> Il faudrait également des popup ou on affichage seulement de l'information, d'ailleurs il faudrait pouvoir définir la
+> nature de la popup pour afficher un logo et un style en fonction (neutre (defaults), Informations, warnings, erreurs
+> etc...)
+
+L'annonce, à 1 h 07 :
+
+> Je m'y mets. La section IHM aura un groupe « Popup » avec cinq blocs :
+>
+> - **Popup** : un texte, une image si vous en câblez une, et aucun, un, deux ou trois boutons. C'est elle qui sert à
+>   afficher seulement de l'information.
+> - **Popup à cocher** : une liste de cases. Au choix : rien d'obligatoire, au moins une case, ou toutes cochées pour que
+>   le bouton A s'active.
+> - **Popup de saisie** : un texte, un nombre, un mot de passe ou plusieurs lignes, obligatoire ou non.
+> - **Popup à choix** : une réponse parmi plusieurs.
+> - **Notification** : une information dans un coin de la fenêtre pendant quelques secondes, sans arrêter le diagramme.
+>
+> Chacune aura une nature qui donne son logo et sa couleur : neutre (d'office), information, réussite, avertissement,
+> erreur ou question. Vous choisirez le texte des boutons, et le bloc rendra 1 pour A et 0 pour B. Une popup pourra aussi
+> se fermer seule après un délai.
+>
+> Elles s'ouvriront sur la face-avant, dans une vue web et dans la fenêtre de bureau. Les trois boîtes qui existent déjà
+> dans la section Console (« Message », « Question », « Saisir une valeur ») passeront dans ce groupe, sans rien changer à
+> vos diagrammes.
+>
+> Je garde pour la suite un formulaire à plusieurs champs et une barre de progression. S'il vous manque un type de popup,
+> dites-le, je l'ajoute à ce lot.
+
+Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne disait pas est choisi sans lui (décisions 580
+à 597).
 
 ## Ses idées et la feuille de route
 
@@ -830,6 +874,12 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
   autre ou non (panel parent) » ; et « naviguer vers le bas sur les vue web et ui designer ».
 - La suite des éléments d'une IHM, deuxième lot (30 décembre, la même demande) : « un indicateur pour les images », « un
   indicateur horloge, 7segment », dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+- La suite des éléments d'une IHM, troisième lot (30 décembre, la même demande) : « pouvoir poser un file browser et/ou
+  ajouter à une barre de texte en paramètre (petit icone folder ou autre sur le coté) » — les deux, aux mêmes endroits.
+- Des popups sur le diagramme (31 décembre, ses messages de 1 h 03 et 1 h 05) : « des popup pouvant contenir des checkbox, du
+  texte des images, un bouton A (1) et un bouton B(0) », « forcer à ce que tous soit cocher pour passer à la suite », « une
+  popup prompt ou l'utilisateur saisie du texte », « des popup ou on affichage seulement de l'information », et leur nature,
+  « pour afficher un logo et un style en fonction ».
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -842,10 +892,9 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : le petit dossier au bout d'un champ de texte, un explorateur de fichiers à
-  poser (troisième lot) ; des décorations de plusieurs styles (quatrième) ; les familles de design, un élément neuf
-  naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même là « sauf si tu
-  estimes que l'on doit le faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04 : des décorations de plusieurs styles (quatrième lot) ; les familles de design,
+  un élément neuf naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même
+  là « sauf si tu estimes que l'on doit le faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2665,6 +2714,44 @@ fenêtre de bureau.
 460. **Ce qui n'y est pas**, et qu'il peut demander : agrandir une image à la molette, y lire un point sous la souris, y
      dessiner ; une horloge d'un autre fuseau ; un chronomètre.
 
+La suite des éléments d'une IHM, troisième lot, dans la nuit du 30 au 31 décembre : choisir un fichier. Ses mots :
+« pouvoir poser un file browser et/ou ajouter à une barre de texte en paramètre (petit icone folder ou autre sur le
+coté) ». Le reste est choisi sans lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+
+461. **Les deux, et non l'un ou l'autre.** Un petit dossier au bout d'un champ de texte, qui ouvre une boîte ; un
+     explorateur de fichiers qu'on pose, et qui reste là. L'un et l'autre règlent un texte : la variable reçoit le
+     chemin complet.
+462. **Le petit dossier vient de lui-même** au champ dont la valeur va à une entrée qui attend un chemin — celle de
+     « Lire un fichier texte », de « Lire une image » —, comme il vient déjà, dans l'éditeur, au bout d'une constante, et
+     avec les mêmes sortes de fichiers. Une IHM déjà faite le gagne donc à sa prochaine construction. « Parcourir », dans
+     la fiche, le demande ailleurs, dit ce qu'on y choisit — un fichier à lire, un fichier à écrire, un dossier —, ou
+     l'ôte.
+463. **C'est la vraie boîte de Windows**, « Ouvrir » ou « Enregistrer sous », devant la fenêtre du programme : ses
+     emplacements, ses lecteurs du réseau, ses habitudes. Là où le système n'en a pas, la page montre celle de Filaire.
+     Une boîte à la fois ; l'IHM continue de vivre pendant qu'elle est ouverte.
+464. **Dans l'éditeur, le petit dossier d'une face-avant ouvre la boîte de Filaire**, celle des blocs, qui sait écrire un
+     chemin depuis le dossier du projet.
+465. **Dans l'explorateur, un clic choisit, un double clic ouvre.** Un clic sur un fichier donne son chemin au diagramme ;
+     sur un dossier, il ne fait que le désigner — sauf quand « On y choisit » dit « Un dossier ». Tout s'y fait aussi au
+     clavier.
+466. **Il part du dossier du programme**, ou de celui qu'on lui règle, et l'on peut en sortir. « Aller ailleurs : Non »
+     l'y garde : une aide à qui s'en sert, pas une protection.
+467. **Il se tient à jour** : un fichier que le programme vient d'écrire y paraît tout seul, dans les deux secondes, sans
+     rien bouger de ce qu'on regardait. Un dossier effacé reste tel qu'on l'a vu.
+468. **Le diagramme peut l'y mener** : écrire un chemin dans sa variable ouvre le dossier, et montre le fichier choisi. Un
+     chemin qui ne mène nulle part ne bouge rien.
+469. **C'est une commande, jamais un indicateur** : un texte que le programme montre reste un afficheur.
+470. **Il range par nom**, les dossiers d'abord, comme l'explorateur de Windows, la date et la taille à droite quand la
+     largeur le permet. Ce que Windows cache n'y est pas.
+471. **Un disque d'exemple dans le designer et dans « Aperçu »** (`C:\Mesures`) : une page qu'on essaie n'a pas à lire son
+     PC. La face-avant d'un VI exécuté seul montre le vrai, depuis le dossier du projet.
+472. **« Champ de fichier » a sa ligne dans la palette**, à côté de « Champ de texte » : la même forme, son petit dossier
+     déjà demandé.
+473. **Le format 13 des vues**, pour qui pose un explorateur, et pour lui seul ; un petit dossier ne monte rien. Sur une
+     face-avant, c'est un style : le VI garde son format.
+474. **Ce qui n'y est pas**, et qu'il peut demander : choisir plusieurs fichiers à la fois ; en créer, en renommer, en
+     effacer ; ranger par date ou par taille ; un aperçu des images ; glisser un fichier de Windows sur la fenêtre.
+
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.
 
@@ -2760,6 +2847,61 @@ face-avant d'un VI, sauf ce qui dit le contraire.
      le ferait le diagramme.
 520. **Une page écrite à la main garde ses fenêtres**, dans la page : une balise, un script les ouvrent. Le diagramme
      n'en sait rien, comme de tout ce qu'elle contient d'autre que ses variables.
+521. **Une fenêtre laissée sur l'autre écran s'y rouvre.** Un navigateur ne laisse une page placer ses fenêtres que sur
+     l'écran où elle est, à moins que l'utilisateur ne l'y autorise. Le programme se donne cette permission lui-même, dans
+     le profil de navigateur qui n'est qu'à lui, pour sa seule adresse, et seulement s'il a de telles fenêtres : aucune
+     question à l'écran, et rien ne change dans le navigateur de l'utilisateur. S'il a déjà répondu, dans un sens ou dans
+     l'autre, sa réponse reste. (31 décembre : trouvé en préparant l'essai sur son PC, qui a deux écrans.)
+
+Des popups sur le diagramme, le 31 décembre. Le 1 et le 0 des boutons, leurs textes au choix, « forcer à ce que tous soit
+cocher », la nature et son logo sont de lui ; les autres décisions sont prises sans lui. Tout vaut dans la fenêtre d'un
+programme — celle d'une face-avant, d'une vue web, de bureau — et sur la face-avant d'un VI exécuté dans l'éditeur.
+
+580. **Un bloc par sorte de popup**, et non un seul bloc à tout régler : informer, cocher, choisir, écrire, donner un
+     nombre, prévenir sans arrêter. Chacun n'a que ses réglages, et ses sorties sont du type de sa réponse. L'annonce en
+     disait cinq : le nombre a pris le sien, parce qu'il sort en nombre, et qu'il a des bornes, une unité, un curseur.
+581. **« bouton » vaut 1 pour A et 0 pour B** : ce sont ses mots. C vaut 2 ; −1 dit que personne n'a choisi : la croix,
+     Échap, le délai, la fenêtre du programme fermée. « validé ? » n'est vrai que pour A : c'est lui qu'on câble sur une
+     condition, sans rien comparer.
+582. **Après B, ou sans réponse, le bloc rend ce qu'il y avait au départ** — les cases, le choix, le texte, le nombre —,
+     comme « Saisir une valeur » depuis la 0.61. Annuler ne change rien, et le diagramme n'a rien à tester.
+583. **« Pour continuer » dit ce que le bouton A attend** : rien, une case au moins, toutes les cases. Tant qu'il manque
+     quelque chose, A est grisé et la popup dit quoi ; B, C et la croix restent. De même quand une réponse, un texte sont
+     obligatoires. Un nombre hors de ses bornes ne grise rien : il est refusé quand on valide, avec la raison — « 1 » est
+     trop petit tant qu'on n'a pas fini d'écrire « 120 ».
+584. **Six natures** : les quatre qu'il nomme — neutre, d'office ; information ; avertissement ; erreur — et deux de plus,
+     réussite et question. Elle colore le filet du haut, le logo et le bouton A ; une popup neutre garde les couleurs
+     ordinaires, sans logo. Le logo est une forme autant qu'une couleur, un rond, un triangle, un octogone : il se
+     reconnaît sans distinguer les couleurs. Le bloc porte le même sur le diagramme.
+585. **Le titre, le texte, les cases s'écrivent dans la fiche du bloc, ou se câblent.** Une popup ne demande pas six
+     constantes autour d'elle. Le fil l'emporte, et la fiche le dit. « Message », « Question » et « Saisir une valeur »
+     s'écrivent désormais ainsi, elles aussi.
+586. **« Voir la popup » la montre sans rien compiler**, par-dessus l'éditeur, avec ce qu'on en sait : une constante
+     câblée donne sa valeur, un autre fil son nom entre chevrons, l'image un rectangle gris.
+587. **D'office, elle n'a pas de croix** : il faut répondre. « Croix » lui en donne une, et la touche Échap avec. Une
+     popup sans bouton en a toujours une, sauf si elle se ferme seule.
+588. **Celle qui se ferme seule montre son compte à rebours**, sur le bouton par lequel elle se fermera. Elle ne valide
+     pas ce qu'on n'a pas rempli : « Comme par A », quand il manque une case, elle se ferme sans réponse.
+589. **L'image est une entrée du bloc**, pas un fichier à nommer : celle d'un fichier, d'une caméra, ou que le diagramme a
+     dessinée. Trop grande, elle est réduite ; elle n'est jamais agrandie.
+590. **Trois largeurs, et une hauteur qui suit ce qu'elle contient.** Dans une petite fenêtre, la popup défile, et le
+     texte d'un long bouton passe à la ligne : on peut toujours répondre.
+591. **Une notification n'arrête pas le diagramme** : c'est ce qui la sépare d'une popup sans bouton. Cinq au plus à la
+     fois, chacune dans le coin qu'on lui donne ; elle ne s'en va pas sous la souris de qui la lit.
+592. **Une popup est dessinée dans la fenêtre du programme**, celle qui a le clavier, et non par Windows : elle a le thème
+     de la vue, le même aspect partout, et l'on ne la perd pas derrière une autre fenêtre. Une seule à la fois.
+593. **Sans IHM, elle passe par la console**, comme les boîtes d'avant : ses boutons, ses cases, ses réponses s'y
+     choisissent par leur numéro. Le même diagramme sert aux deux.
+594. **Un seul dessin pour toutes les pages** : la fenêtre d'une face-avant, une vue dessinée ou écrite à la main, la
+     face-avant de l'éditeur, « Voir la popup ». La fenêtre de bureau le refait sans navigateur, aux mêmes mesures. L'erreur
+     qui arrête un programme se montre désormais, dans la fenêtre d'une face-avant, comme une popup de nature « Erreur ».
+595. **Les trois boîtes de la 0.61 changent de place, pas de nom** : elles quittent la famille Console pour le groupe
+     « Popup », comme annoncé. Leur identifiant et le C++ qu'elles donnent restent les mêmes. Elles demeurent : des
+     diagrammes s'en servent, et « Question » se pose plus vite qu'une popup à deux boutons.
+596. **Aucun format ne monte** : une popup est un bloc du catalogue, avec ses réglages. Un Filaire d'avant dit ne pas
+     connaître le bloc, et garde le fichier tel quel.
+597. **Un appareil qui dort ne retient pas le diagramme.** Une page réduite dans la barre des tâches peut ne plus compter
+     le temps : le programme referme lui-même une popup qui a un délai, une seconde et demie après.
 
 ## Le principe
 
@@ -2776,11 +2918,18 @@ face-avant d'un VI, sauf ce qui dit le contraire.
 
 ## Ouvert
 
-- Plusieurs fenêtres dans une IHM (décisions 500 à 520), à lui montrer sous son Windows et dans Edge avec
+- Les popups (décisions 580 à 597), à lui montrer sous son Windows et dans Edge avec `DemoPopups` : « Démarrer… » et ses trois
+  cases, « Consigne… », « À propos… » et son image, « Quitter… » qui se referme seule. Puis, dans l'éditeur, un double-clic sur
+  un des blocs. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel et sous Wine. Ce qui a été choisi sans
+  lui, et qu'il peut vouloir autrement : un sixième bloc pour les nombres (décision 580) ; pas de croix d'office (décision 587) ;
+  les trois boîtes de la 0.61 gardées à côté des popups (décision 595). Ce que l'annonce garde pour la suite : un formulaire à
+  plusieurs champs ; une barre de progression, et avec elle une popup que le diagramme referme lui-même.
+- Plusieurs fenêtres dans une IHM (décisions 500 à 521), à lui montrer sous son Windows et dans Edge avec
   `DemoVueFenetres` : « Réglages », puis « Alarme… » dedans ; la consigne au plus haut, et « Alarme » et « Journal » qui
   s'ouvrent seules ; « Quitter ». Puis le même exemple, sa fiche réglée « De bureau ». Et dans l'éditeur, une fenêtre
-  lâchée sur une autre, et le fond qui défile. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel
-  et sous Wine : ni Edge, ni un vrai Windows, ni deux écrans de densités différentes. Ce qui a été choisi sans lui, et
+  lâchée sur une autre, et le fond qui défile. Les fenêtres des programmes ont été essayées pour lui sur son PC, dans la
+  nuit du 30 au 31 décembre, dans Edge et de bureau (`docs/etat.md`) ; il n'en a encore rien dit. Leur éditeur n'a
+  été vu que dans Chromium. Pas essayé : deux écrans de densités différentes. Ce qui a été choisi sans lui, et
   qu'il peut vouloir autrement : le mot « Fenêtre » (décision 501) ; une modale qui ne fait pas attendre le diagramme
   (décision 508) ; pas de « Bouton de fenêtre » sur une face-avant (décision 517) ; les fenêtres qui restent sur la
   feuille pendant « Exécuter ce VI » (décision 518). Ce que le lot ne fait pas, et qu'il peut demander : une fenêtre
@@ -2791,6 +2940,11 @@ face-avant d'un VI, sauf ce qui dit le contraire.
   n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable
   locale créée avec la forme (décision 551), quand la vue web n'en crée pas (décision 552) ; les noms courts (décision
   557).
+- Les fichiers (décisions 461 à 474), à lui montrer sous son Windows, dans Edge et dans une fenêtre de bureau : le petit
+  dossier d'un champ, et surtout la boîte de Windows, qui doit s'ouvrir devant la fenêtre du programme ; un explorateur
+  sur un vrai dossier, avec ses lecteurs. La boîte n'a été vue que sous Wine. Ce qui a été choisi sans lui, et qu'il peut
+  vouloir autrement : le petit dossier qui vient de lui-même (décision 462) ; un clic qui choisit et un double clic qui
+  ouvre (décision 465).
 - L'horloge, les 7 segments, l'image (décisions 450 à 460), à lui montrer sous son Windows et dans Edge, puis dans une
   fenêtre de bureau : les trois à la fois, une image qui change à chaque tour. Rien de cela n'a été vu ailleurs que dans
   Chromium et sur un écran virtuel. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : l'écran d'un

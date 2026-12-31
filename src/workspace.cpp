@@ -260,7 +260,7 @@ bool Workspace::moveToTrash(const fs::path& what, const std::string& label, cons
     const std::string base = label + " (" + fileStamp() + ")";
     fs::path target = trash / toPath(base + suffix);
     for (int k = 2; fs::exists(target, ec) && k < 1000; ++k) target = trash / toPath(base + " " + std::to_string(k) + suffix);
-    fs::rename(what, target, ec);
+    moveFile(what, target, ec);
     if (ec) {
         err = "Impossible de déplacer « " + nativePath(what) + " » dans la corbeille du workspace : "
               "un de ses fichiers est peut-être ouvert dans un autre programme.";
@@ -502,7 +502,7 @@ bool Workspace::renameCode(const std::string& project, const std::string& name, 
     const fs::path target = projectDir(project) / kCodeDir / toPath(newName);
     std::error_code ec;
     fs::create_directories(target.parent_path(), ec);
-    fs::rename(path, target, ec);
+    moveFile(path, target, ec);
     if (!ec) return followExcluded(project, name, newName, err);
     err = "« " + name + " » n'a pas pu être renommé : il est peut-être ouvert dans un autre programme.";
     return false;
@@ -557,7 +557,7 @@ bool Workspace::renameCodeFolder(const std::string& project, const std::string& 
     const fs::path target = projectDir(project) / kCodeDir / toPath(newName);
     std::error_code ec;
     fs::create_directories(target.parent_path(), ec);
-    fs::rename(path, target, ec);
+    moveFile(path, target, ec);
     if (!ec) return followExcluded(project, name, newName, err);
     err = "« " + name + " » n'a pas pu être renommé : un de ses fichiers est peut-être ouvert dans un autre programme.";
     return false;
@@ -675,7 +675,7 @@ bool Workspace::renameProject(const std::string& oldName, const std::string& new
     if (!sameNameIgnoringCase(oldName, newName) && !checkFreeName(newName, err)) return false;
     const bool wasActive = settings()[kActiveKey].asString() == oldName;
     std::error_code ec;
-    fs::rename(projectDir(oldName), projectDir(newName), ec);
+    moveFile(projectDir(oldName), projectDir(newName), ec);
     if (ec) {
         err = "Impossible de renommer le dossier du projet : un de ses fichiers est peut-être ouvert dans un autre programme.";
         return false;
@@ -1703,10 +1703,10 @@ bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::s
         if (sameNameIgnoringCase(r.first, r.second)) {
             // Un changement de casse seul : en deux temps, le système pouvant tenir les deux noms pour un seul.
             const fs::path step = projectDir(project) / kClassesDir / toPath(r.second + " (renommage)");
-            fs::rename(from, step, ec);
-            if (!ec) fs::rename(step, to, ec);
+            moveFile(from, step, ec);
+            if (!ec) moveFile(step, to, ec);
         } else {
-            fs::rename(from, to, ec);
+            moveFile(from, to, ec);
         }
         if (ec) {
             err = "Impossible de renommer le dossier de la classe « " + r.first + " » : un de ses fichiers est peut-être ouvert dans un autre programme.";
@@ -2436,14 +2436,14 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
             }
         }
     }
-    fs::rename(from, to, ec);
+    moveFile(from, to, ec);
     if (ec) {
         err = "Impossible de renommer le fichier du VI.";
         return false;
     }
     renameDebugMarks(projectDir(project), oldName, newName);   // ses points d'arrêt et ses sondes le suivent
     for (const std::string& owner : overriders) {
-        fs::rename(viPath(project, memberKey(owner, member)), viPath(project, memberKey(owner, newMember)), ec);
+        moveFile(viPath(project, memberKey(owner, member)), viPath(project, memberKey(owner, newMember)), ec);
         if (ec) {
             err = "Impossible de renommer « " + member + " » de la classe « " + owner + " », qui redéfinit celle de « " + cls + " ».";
             return false;

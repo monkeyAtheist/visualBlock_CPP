@@ -4,7 +4,8 @@
 // face-avant comme le fait l'éditeur (sheet.js, elements.js, graph.js, dialogbox.js : les mêmes modules), n'en montre que la zone que le
 // VI a donnée à sa fenêtre, et la fait vivre : elle lit l'état du programme (/state), lui envoie les réglages des
 // commandes (/set), montre ses boîtes de dialogue (/answer), et lui dit quand elle arrive (/hello) et quand elle s'en va
-// (/bye) — c'est la fermeture de sa fenêtre qui arrête le programme.
+// (/bye) — c'est la fermeture de sa fenêtre qui arrête le programme. Quand un élément fait choisir un fichier, c'est lui aussi
+// qui lit le disque pour elle (/files, /places, /browse : files.js).
 //
 // Une face-avant peut avoir d'autres fenêtres (windows.js). Celle qui ne dépend d'aucune a cette même page, dont l'adresse dit
 // laquelle montrer (« w ») : elle ne se présente pas au programme et ne lui demande pas son état, que lui passe la page principale.
@@ -18,10 +19,11 @@ import {
   sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceHolders, faceTargets, decorKey, shownOf, obey,
   isPopup, parentsOf, rootOf, windowsOf, popupTitle, propName,
 } from './sheet.js';
-import { openBox, programBox } from './dialogbox.js';
+import { programBox, newNotices } from './dialogbox.js';
 import { listenGestures, postsInTurn } from './gestures.js';
 import { startWindows, standWindow } from './windows.js';
 import { pictureOf } from './elements.js';
+import { choosePath, pathOfVariable, programDisk } from './files.js';
 
 const asked = new URLSearchParams(location.search);
 const token = asked.get('t') || '';
@@ -50,6 +52,7 @@ async function picture(id, by) {
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const disk = programDisk(request);
 
 const zoneEl = document.getElementById('ihm-zone');
 const sheet = document.getElementById('ihm-sheet');
@@ -193,22 +196,27 @@ function showDialog(d) {
   if (d.id === shownId) return;   // déjà montrée, ou déjà répondue : le programme n'a pas encore lu la réponse
   shownId = d.id;
   closeBox();
-  box = programBox(document.body, d, (button, text) => {
+  box = programBox(document.body, d, (reply) => {
     box = null;
-    request('/answer', { id: d.id, button, text }).catch(() => { /* le programme n'est plus là */ });
-  }, zoneEl);
+    request('/answer', { id: d.id, ...reply }).catch(() => { /* le programme n'est plus là */ });
+  }, { behind: zoneEl, picture });
 }
+
+// Ses notifications : fermée par l'utilisateur, le programme n'en parle plus.
+const notices = newNotices(document.body, (id) => {
+  request('/answer', { notice: id }).catch(() => { /* le programme n'est plus là */ });
+});
 
 // L'erreur que rien n'a attrapée : le programme s'est arrêté dessus, et sa fenêtre reste pour la dire.
 function showError(text) {
   say('Le programme s\'est arrêté sur une erreur', true);
   closeBox();
-  box = openBox(document.body, {
-    cls: 'prog-error', heading: 'Le programme s\'est arrêté sur une erreur', text,
-    buttons: [['Fermer la fenêtre', () => closeWindow('Le programme s\'est arrêté sur une erreur.')], ['Voir la face-avant', closeBox]],
-    escape: closeBox,
-    behind: zoneEl,
-  });
+  box = programBox(document.body, {
+    kind: 'popup', nature: 'error', title: 'Le programme s\'est arrêté sur une erreur', text, buttons: ['Fermer la fenêtre', 'Voir la face-avant'], cancel: true,
+  }, ({ button }) => {
+    box = null;
+    if (button === 0) closeWindow('Le programme s\'est arrêté sur une erreur.');
+  }, { behind: zoneEl, cls: 'prog-error' });
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -220,7 +228,9 @@ function end(st) {
   ended = true;
   document.body.classList.add('ended');
   for (const e of drawn.values()) {
-    if (e.it.control) e.box.inert = true;
+    if (!e.it.control) continue;
+    if (windows) windows.freeze(e.box);
+    else e.box.inert = true;
   }
   holdTabs(drawn, false);   // le diagramme ne tient plus les barres d'onglets : on passe de l'un à l'autre pour lire ses résultats
   if (mine) return;         // celle du programme le dit
@@ -309,6 +319,12 @@ async function start() {
     },
     onGesture: (it, event, cells) => gestures.tell(event, it.key, cells),
     picture: (it, by) => picture(it.v.id, by),
+    pathOf: (it) => pathOfVariable(it.v),
+    browse: (it, value, wish) => choosePath(disk, wish, value).catch((err) => {
+      say(err.message, true);
+      return null;
+    }),
+    disk,
     leave,
     popupIn: (it, table) => windows.popupIn(it, table),
   });
@@ -336,6 +352,7 @@ async function start() {
       gestures.hear(st.hears);
     }
     if (!st.error || !ended) showDialog((here && st.dialog) || null);
+    notices.show(windows && !mine ? windows.notices(st.notices) : st.notices);
     // Les fenêtres d'abord : un élément de celle qu'on ouvre peut prendre le clavier.
     if (windows && !mine) {
       for (const [id, wire] of Object.entries(st.values)) {

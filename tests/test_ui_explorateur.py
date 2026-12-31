@@ -96,6 +96,7 @@ def test_l_arbre_mene_a_la_fiche(page):
     # On revient à la liste de ce que le fichier définit.
     fiche.locator('[data-key="bib-back"]').click()
     expect(fiche.locator(".insp-title")).to_have_text("main.cpp")
+    expect(fiche.locator(".insp-kind")).to_have_text(re.compile("^Source C\\+\\+ du projet « .+ »$"))
 
 
 def test_inserer_un_appel(page):

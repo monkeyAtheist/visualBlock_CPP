@@ -23,7 +23,7 @@
       {"id": "k3", "type": "const.f64", "x": 500, "y": 440, "props": {"value": 0.5}},
       {"id": "k4", "type": "const.f64", "x": 500, "y": 470, "props": {"value": 1}},
       {"id": "g1", "type": "sound.generate", "x": 640, "y": 350},
-      {"id": "o1", "type": "var", "x": 900, "y": 250, "props": {"var": "v1", "access": "write"}},
+      {"id": "o1", "type": "var", "x": 1100, "y": 310, "props": {"var": "v1", "access": "write"}},
       {"id": "s2", "type": "const.string", "x": 700, "y": 260, "props": {"value": "la440.wav"}},
       {"id": "f1", "type": "path.join", "x": 900, "y": 240},
       {"id": "s3", "type": "const.string", "x": 900, "y": 410, "props": {"value": "32 bits flottants"}},

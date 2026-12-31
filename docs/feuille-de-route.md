@@ -94,7 +94,8 @@ d'Edge suffisait ; la demande du 25 décembre change la donne, pas ces deux obje
 
 ### Lot 3 — les sélecteurs de fichier et de dossier
 
-**Contenu.** Trois blocs de plus dans la famille Console, groupe « Boîtes de dialogue » : « Choisir un fichier »
+**Contenu.** Trois blocs de plus dans la famille IHM, groupe « Popup », où sont les boîtes de dialogue depuis le 31
+décembre : « Choisir un fichier »
 (ouvrir, avec des filtres), « Enregistrer sous », « Choisir un dossier ». Ils rendent un chemin et « validé ? »,
 comme « Saisir une valeur ». Promis à l'utilisateur dès l'annonce de la 0.61.
 
@@ -115,6 +116,12 @@ programme réponde à ces trois demandes (ce que fait l'outil est dans `src/serv
 le petit dossier d'une commande de chemin, que la face-avant a déjà dans l'éditeur (`spec.path`, `env.browse` dans
 `web/js/elements.js`). La seconde voie reste ouverte : pour l'éditeur, la boîte dessinée a été prise sans que l'utilisateur
 ait tranché (`docs/etat.md`).
+
+**Et depuis le 30 décembre** (lot 5.9). Le programme sait faire l'une et l'autre : lister un dossier, donner les
+emplacements, ouvrir la boîte de Windows devant sa fenêtre (`resources/disk_transport.h` : `fl::disk::list`, `places`,
+`tools().pick`) ; et sa fenêtre a le petit dossier d'une commande de chemin. Restent les trois blocs, qui ouvriraient
+cette boîte depuis le diagramme : les mêmes fonctions, appelées par son fil, et la boîte dessinée là où le système n'en a
+pas.
 
 **Où.** `resources/fl_dialog.h`, `resources/panel_transport.cpp` (les boîtes passent par l'état : `dialog`, `/answer`),
 `web/js/dialogbox.js`, `resources/core.blocks.json`.
@@ -246,7 +253,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes, qui est aussi celui qu'il a fait le lendemain ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.7 | Compléter les formes : une barre et un réservoir dont la hauteur réglée est celle du dessin, couchés ou debout dès la palette, des jeux de couleurs selon le remplissage, un couvercle ; la vraie hauteur de chaque élément | **fait le 30 décembre, sans numéro de version encore** |
 | 5.8 | Des indicateurs : l'afficheur 7 segments, l'horloge, l'afficheur d'image | **fait le 30 décembre (format 11 de `vue.ihm.json`), sans numéro de version encore** |
-| 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | à faire |
+| 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | **fait le 30 décembre (format 13 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.10 | Des décorations de plusieurs styles : traits, formes, cadres en relief | à faire |
 | 5.11 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
 
@@ -261,7 +268,8 @@ de bureau (SDL).
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
   menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
-  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8). Restent le son ; l'ordre de
+  (lot 5.6, le même jour) ; l'image, l'horloge et l'afficheur 7 segments (lot 5.8), et de quoi choisir un fichier (lot
+  5.9). Restent le son ; l'ordre de
   tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
   eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
   énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
@@ -455,6 +463,13 @@ avec ce qui lui a été annoncé à 18 h 06.
    ouvre et ferme. Celle qui dépend d'une autre s'affiche à l'intérieur d'elle, d'après sa carte (« Dans son parent,
    comme CVI ») ; celle qui ne dépend d'aucune est une vraie fenêtre. Dans l'éditeur, une planche qui défile les montre
    toutes. `docs/face-avant.md`, décisions 500 à 520.
+7. **Des popups sur le diagramme : faites le 31 décembre, sans numéro de version encore** (`resources/core.blocks.json`,
+   `resources/fl_dialog.h`, `resources/panel_transport.cpp`, `resources/desktop_transport.cpp`, `web/js/dialogbox.js`,
+   `web/js/popups.js`, `web/js/blockfields.js`, l'exemple `DemoPopups`). C'est sa demande de la nuit : des blocs qui
+   ouvrent une popup — du texte, une image, des cases, un choix, une saisie, un nombre —, dont on choisit les boutons, 1
+   pour A et 0 pour B, et la nature, son logo et sa couleur ; et une notification, qui n'arrête rien. Dans les trois IHM,
+   et dans la console sans elles. `docs/face-avant.md`, décisions 580 à 597. Ce que l'annonce gardait pour la suite : un
+   formulaire, plusieurs champs dans une même popup ; une popup de progression, que le diagramme fait avancer et referme.
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,

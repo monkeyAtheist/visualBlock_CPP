@@ -25,6 +25,8 @@ typedef const wchar_t* LPCWSTR;
 typedef char* LPSTR;
 typedef const char* LPCSTR;
 typedef const char* LPCCH;
+typedef std::size_t SIZE_T;
+typedef SIZE_T* PSIZE_T;
 
 #define TRUE 1
 #define FALSE 0
@@ -40,6 +42,7 @@ typedef const char* LPCCH;
 #define CREATE_NO_WINDOW 0x08000000
 #define CREATE_SUSPENDED 0x00000004
 #define CREATE_UNICODE_ENVIRONMENT 0x00000400
+#define EXTENDED_STARTUPINFO_PRESENT 0x00080000
 #define ZeroMemory(p, n) std::memset((p), 0, (n))
 
 struct SECURITY_ATTRIBUTES {
@@ -56,6 +59,11 @@ struct STARTUPINFOW {
     WORD wShowWindow, cbReserved2;
     LPBYTE lpReserved2;
     HANDLE hStdInput, hStdOutput, hStdError;
+};
+typedef struct PROC_THREAD_ATTRIBUTE_LIST_* LPPROC_THREAD_ATTRIBUTE_LIST;
+struct STARTUPINFOEXW {
+    STARTUPINFOW StartupInfo;
+    LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList;
 };
 struct PROCESS_INFORMATION {
     HANDLE hProcess, hThread;
@@ -78,6 +86,10 @@ DWORD GetLastError();
 BOOL CloseHandle(HANDLE);
 HANDLE CreateJobObjectW(LPSECURITY_ATTRIBUTES, LPCWSTR);
 BOOL AssignProcessToJobObject(HANDLE, HANDLE);
+BOOL IsProcessInJob(HANDLE, HANDLE, BOOL*);
+BOOL InitializeProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST, DWORD, DWORD, PSIZE_T);
+BOOL UpdateProcThreadAttribute(LPPROC_THREAD_ATTRIBUTE_LIST, DWORD, std::uintptr_t, void*, SIZE_T, void*, PSIZE_T);
+void DeleteProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST);
 struct JOBOBJECT_BASIC_LIMIT_INFORMATION { DWORD LimitFlags; };
 struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION { JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation; };
 enum JOBOBJECTINFOCLASS { JobObjectExtendedLimitInformation = 9 };
@@ -274,6 +286,8 @@ typedef unsigned long ULONG;
 #define FILE_APPEND_DATA 0x0004
 #define FILE_SHARE_DELETE 0x00000004
 #define OPEN_ALWAYS 4
+#define CREATE_ALWAYS 2
+#define MOVEFILE_REPLACE_EXISTING 1
 #define FILE_ATTRIBUTE_NORMAL 0x00000080
 #define CSTR_LESS_THAN 1
 #define CSTR_EQUAL 2
@@ -441,6 +455,8 @@ DWORD FormatMessageW(DWORD, const void*, DWORD, DWORD, LPWSTR, DWORD, void*);
 DWORD GetModuleFileNameW(HMODULE, LPWSTR, DWORD);
 DWORD GetFileAttributesW(LPCWSTR);
 BOOL CreateDirectoryW(LPCWSTR, LPSECURITY_ATTRIBUTES);   // la fenêtre d'un programme à IHM (0.61) : le dossier de son profil
+BOOL MoveFileExW(LPCWSTR, LPCWSTR, DWORD);               // … et ce qui y est réglé d'avance
+BOOL DeleteFileW(LPCWSTR);
 DWORD GetFullPathNameW(LPCWSTR, DWORD, LPWSTR, LPWSTR*);
 
 // L'image (0.50) : image_transport.cpp (la capture de l'écran, d'une fenêtre ; gdi32).
@@ -498,5 +514,21 @@ void GetSystemTimeAsFileTime(FILETIME*);
 typedef DWORD(WINAPI* LPTHREAD_START_ROUTINE)(LPVOID);
 HANDLE CreateThread(LPSECURITY_ATTRIBUTES, std::size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
 void DeleteCriticalSection(CRITICAL_SECTION*);
+
+// Le disque d'une IHM (après la 0.62) : disk_transport.cpp (ce que contient un dossier).
+#define ERROR_INVALID_NAME 123L
+#define FIND_FIRST_EX_LARGE_FETCH 0x00000002
+enum FINDEX_INFO_LEVELS { FindExInfoStandard, FindExInfoBasic, FindExInfoMaxInfoLevel };
+enum FINDEX_SEARCH_OPS { FindExSearchNameMatch, FindExSearchLimitToDirectories, FindExSearchLimitToDevices, FindExSearchMaxSearchOp };
+struct WIN32_FIND_DATAW {
+    DWORD dwFileAttributes;
+    FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+    DWORD nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1;
+    WCHAR cFileName[MAX_PATH];
+    WCHAR cAlternateFileName[14];
+};
+HANDLE FindFirstFileExW(LPCWSTR, FINDEX_INFO_LEVELS, LPVOID, FINDEX_SEARCH_OPS, LPVOID, DWORD);
+BOOL FindNextFileW(HANDLE, WIN32_FIND_DATAW*);
+BOOL FindClose(HANDLE);
 
 #include "macros_hostiles.h"

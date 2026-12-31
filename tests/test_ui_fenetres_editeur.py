@@ -30,7 +30,7 @@ from test_ui_face_conteneurs import choisis as choisis_face
 from test_ui_face_conteneurs import regle as regle_face
 from test_ui_structures import save
 from test_ui_vue_apercu import apercu, journal
-from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, ouvre_la_vue, par_le_menu_de, pose, pourquoi, rangs, rangs_du_modele, regle, sur_le_disque,
+from test_ui_vue_dessinee import (ARBRE, canevas, choisis, choisit, choisit_aussi, choix_de, dessine_dans, enregistre, fiche, fiche_lue, fiche_refaite, ouvre_la_vue, par_le_menu_de, pose, pourquoi, rangs, rangs_du_modele, regle, sur_le_disque,
                                   verifie_le_projet)
 from test_ui_vue_reprise import ECRITE, dialogue
 from test_ui_vue_style import fichier
@@ -372,6 +372,11 @@ def test_deplacer_redimensionner_copier_supprimer(atelier):  # noqa: F811
     tire(page, (b["x"] + 4, b["y"] + 4), (b["x"] + 44, b["y"] + 24))
     expect(page.locator('.vd-caption[data-popup="reglages"] > div').first).to_have_text("Réglages, 320 × 180")
     assert lus(page, "reglages")["reglages"] == {"x": 0, "y": 360, "w": 320, "h": 180, "parent": "!main", "at": [40, 60]}
+    b = box_of(pose(page, "reglages").locator(":scope > .face-grip.corner"))
+    tire(page, (b["x"] + 4, b["y"] + 4), (b["x"] - 316, b["y"] - 196))                               # repoussée sur elle-même : il en reste
+    expect(page.locator('.vd-caption[data-popup="reglages"] > div').first).to_have_text("Réglages, 80 × 40")
+    page.keyboard.press("Control+z")
+    expect(page.locator('.vd-caption[data-popup="reglages"] > div').first).to_have_text("Réglages, 320 × 180")
     # Au clavier : à la grille ; avec Maj, d'un pixel.
     page.locator(".vd-sheet").focus()
     page.keyboard.press("ArrowRight")
@@ -408,6 +413,50 @@ def test_deplacer_redimensionner_copier_supprimer(atelier):  # noqa: F811
     enregistre(page)
     assert sur_le_disque(d)["items"][3] == {"id": "reglages", "kind": "popup", "x": 10, "y": 361, "w": 320, "h": 180, "text": "Réglages", "parent": "!main", "at": [40, 60]}
     assert sur_le_disque(d)["items"][6:] == VUE["items"][6:]
+
+
+def se_voit(page, boite_, ou=".vd-scroll"):
+    """Une boîte est-elle tout entière sous les yeux, dans ce qui défile ?"""
+    v, b = box_of(page.locator(ou)), box_of(boite_)
+    return v["y"] <= b["y"] and b["y"] + b["height"] <= v["y"] + v["height"]
+
+
+def test_copier_des_fenetres_liees(atelier):  # noqa: F811
+    """Deux fenêtres recopiées ensemble, dont l'une dépend de l'autre et s'ouvre par un de ses boutons : la copie de l'une dépend
+    de la copie de l'autre, dont le bouton l'ouvre ; ce qui menait ailleurs y mène encore. La planche défile jusqu'à la copie.
+    Collée là où n'est plus celle dont elle dépendait, une fenêtre ne dépend plus de rien."""
+    srv, page, _ = atelier
+    dessine_dans(srv, page, {**VUE, "items": [*VUE["items"], {"id": "detail", "kind": "goto", "in": "reglages", "x": 20, "y": 110, "w": 80, "h": 30, "to": "#seuils"},
+                                              {"id": "suivi", "kind": "goto", "in": "reglages", "x": 20, "y": 70, "w": 80, "h": 30, "to": "#journal"},
+                                              {"id": "seuils", "kind": "popup", "x": 0, "y": 600, "w": 200, "h": 100, "text": "Seuils", "parent": "reglages", "at": [30, 40]}]})
+    passe_a(page, "reglages")
+    choisit_aussi(page, "seuils")
+    defile_a(page, 0)
+    page.keyboard.press("Control+d")
+    expect(pose(page, "fenetre2")).to_be_visible()
+    mene = lambda *noms: page.evaluate("async (noms) => { const l = (await import('/js/store.js')).activePage().model.items; return noms.map((n) => l.find((x) => x.id === n)?.to); }", list(noms))  # noqa: E731
+    assert [e[0] for e in bande(page)["fenetres"][-2:]] == ["Réglages (copie)", "Seuils (copie)"] and sorted(choisis(page)) == ["fenetre1", "fenetre2"]
+    lu = lus(page, "fenetre1", "fenetre2")
+    assert [lu["fenetre1"][k] for k in ("parent", "at")] == ["!main", [60, 80]] and [lu["fenetre2"][k] for k in ("parent", "at")] == ["fenetre1", [50, 60]], lu
+    assert legendes(page)["fenetre2"] == ["Seuils (copie), 200 × 100", "Dans « Réglages (copie) »"]
+    assert mene("fin", "detail", "suivi") == ["!close", "#seuils", "#journal"] and mene("aller1", "aller2", "aller3") == ["!close", "#fenetre2", "#journal"]
+    assert se_voit(page, pose(page, "fenetre1")) and defilement(page)[0] > 0
+    page.keyboard.press("Control+z")
+    expect(pose(page, "fenetre2")).to_have_count(0)
+    # Copiée seule, elle dépend de la même ; collée quand cette fenêtre n'est plus là, d'aucune.
+    choisit(page, "seuils")
+    page.keyboard.press("Control+c")
+    page.keyboard.press("Control+v")
+    expect(fiche(page, "vi-id")).to_have_value("fenetre1")
+    assert lus(page, "fenetre1")["fenetre1"]["parent"] == "reglages"
+    passe_a(page, "reglages")
+    page.locator(".vd-sheet").focus()
+    page.keyboard.press("Delete")
+    expect(pose(page, "reglages")).to_have_count(0)
+    page.keyboard.press("Control+v")
+    expect(fiche(page, "vi-id")).to_have_value("fenetre2")
+    assert "parent" not in lus(page, "fenetre2")["fenetre2"] and legendes(page)["fenetre2"][1] == "À part"
+    assert {n: e["parent"] for n, e in lus(page, "seuils", "fenetre1").items()} == {"seuils": "!main", "fenetre1": "!main"}
 
 
 def champs(page):
@@ -455,6 +504,13 @@ def test_la_fiche_d_une_fenetre(atelier):  # noqa: F811
     fiche_refaite(page, lambda: regle(page, "vi-at-0", "25"))
     fiche_refaite(page, lambda: regle(page, "vi-at-1", "ici"))
     assert fiche_lue(page, "vi-at-0", "vi-at-1") == ["25", "55"] and lus(page, "reglages")["reglages"]["at"] == [25, 55]
+    # Ces champs seuls, car la vérification du geste d'avant peut refaire la fiche : un nombre s'arrondit et reste à l'écran, le
+    # reste rend au champ ce qu'il montrait.
+    assert page.evaluate("""async () => { const { popupFields } = await import('/js/popupedit.js'), dit = [], boite = document.createElement('div');
+        const seule = { id: 'a', kind: 'popup', at: [10, 20] };
+        boite.append(...popupFields(seule, { items: [seule], prefix: 'x', set: (p) => dit.push(p.at), again: () => dit.push('refaite'), room: () => null, opens: '' }).filter(Boolean));
+        for (const v of ['ici', '', '-5', '12,6']) { const c = boite.querySelector('[data-key="x-at-0"]'); c.value = v; c.dispatchEvent(new Event('blur')); }
+        return dit; }""") == ["refaite", "refaite", [0, 20], [13, 20]]
     # Le reste revient à l'office : le modèle n'en garde rien.
     for cle in ("vi-shown", "vi-modal", "vi-closable", "vi-movable", "vi-resizable", "vi-top", "vi-at"):
         fiche_refaite(page, lambda: regle(page, cle, ""))                                            # noqa: B023
@@ -481,6 +537,12 @@ def test_la_fiche_d_une_fenetre(atelier):  # noqa: F811
     fiche_refaite(page, lambda: regle(page, "vi-text", "Options"))
     assert bande(page)["fenetres"][1] == ["Options", "options"] and legendes(page)["options"][0] == "Options, 280 × 160"
     assert pose(page, "options").locator(".fd-popup-text").inner_text() == "Options" and pose(page, "ouvre").locator(".fd-goto").inner_text() == "Options"
+    # Deux du même titre : leur ID les départage, dans les onglets et dans les listes.
+    passe_a(page, "journal")
+    expect(fiche(page, "vi-id")).to_have_value("journal")
+    fiche_refaite(page, lambda: regle(page, "vi-text", "Options"))
+    assert bande(page)["fenetres"] == [PROGRAMME, ["Options (options)", "options"], ["Options (journal)", "journal"]]
+    assert choix_de(page, "vi-parent") == ["Aucune", "La fenêtre du programme", "« Options (options) »"]
     # De bureau : une fenêtre à part se règle comme les autres.
     d = dessine_dans(srv, page, {**VUE, "window": {**VUE["window"], "kind": "desktop"}}, nom="Bureau")
     passe_a(page, "journal")
@@ -489,7 +551,8 @@ def test_la_fiche_d_une_fenetre(atelier):  # noqa: F811
 
 
 MENUS = {"id": "menus1", "kind": "menu", "x": 0, "y": 0, "w": 560, "h": 30, "dock": "top", "menus": [
-    {"id": "fichier", "title": "Fichier", "items": [{"id": "reg", "title": "Réglages…", "to": "#reglages"}, {"id": "quitter", "title": "Quitter", "to": "!close"}]}]}
+    {"id": "fichier", "title": "Fichier", "items": [{"id": "reg", "title": "Réglages…", "to": "#reglages"}, {"id": "quitter", "title": "Quitter", "to": "!close"}]},
+    {"id": "suivi", "title": "Suivi", "to": "#journal"}]}
 
 
 def test_ce_qui_ouvre_et_ce_qui_ferme(atelier):  # noqa: F811
@@ -535,6 +598,13 @@ def test_ce_qui_ouvre_et_ce_qui_ferme(atelier):  # noqa: F811
     assert fiche_lue(page, "vi-menu-to") == ["!close"]
     enregistre(page)
     assert verifie_le_projet(srv) == []
+    # Un menu sans article en ouvre une aussi. Renommée, elle reste celle qu'il ouvre.
+    passe_a(page, "journal")
+    expect(fiche(page, "vi-id")).to_have_value("journal")
+    assert fiche_lue(page, "vi-openers") == ["Ouverte par menus1"]
+    fiche_refaite(page, lambda: regle(page, "vi-id", "trace"))
+    enregistre(page)
+    assert sur_le_disque(d)["items"][0]["menus"][1] == {"id": "suivi", "title": "Suivi", "to": "#trace"} and verifie_le_projet(srv) == []
     # Une fenêtre s'en va : ce qui l'ouvrait n'ouvre plus rien.
     passe_a(page, "reglages")
     page.locator(".vd-sheet").focus()
@@ -601,14 +671,67 @@ def test_defiler_vers_le_bas(atelier):  # noqa: F811
     page.wait_for_function("() => new Promise((fait) => { const s = document.querySelector('.vd-scroll'), avant = s.scrollTop; setTimeout(() => fait(s.scrollTop === avant), 200); })")
     page.mouse.up()
     assert lus(page, "panneau1")["panneau1"]["y"] < 700 - 200
-    # Et vers le bas.
+    # Et vers le bas. Il faut s'y tenir un quart de seconde : un geste qui ne fait que passer au bord ne fait rien défiler.
     page.keyboard.press("Control+z")
     defile_a(page, 0)
+    # Deux images : ce défilement-là est dit, et l'on n'écoute que le suivant.
+    page.evaluate("""async () => { await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+        const s = document.querySelector('.vd-scroll'), bas = s.getBoundingClientRect().top + s.clientHeight, t = window.auBord = { la: 0, defile: 0 };
+        window.addEventListener('pointermove', (e) => { if (e.clientY > bas - 28) t.la ||= performance.now(); }, true);
+        s.addEventListener('scroll', () => { t.defile ||= performance.now(); }); }""")
     x, y = coin(page, "gain", 6, 6)
     tire(page, (x, y), (x + 300, marge["y"] + marge["height"] - 6), garde=True)
     page.wait_for_function("() => document.querySelector('.vd-scroll').scrollTop > 200")
     page.mouse.up()
+    au_bord = page.evaluate("() => window.auBord")
+    assert au_bord["la"] and au_bord["defile"] - au_bord["la"] >= 250, au_bord
     assert lus(page, "gain")["gain"]["y"] > 540 + 100, lus(page, "gain")                             # plus bas que la fenêtre du programme
+
+
+# Deux fenêtres loin sous celle du programme, une petite à côté d'une grande.
+BASSES = [{"id": "petite", "kind": "popup", "x": 420, "y": 900, "w": 120, "h": 80, "text": "Petite", "shown": True},
+          {"id": "grande", "kind": "popup", "x": 0, "y": 900, "w": 380, "h": 260, "text": "Grande", "shown": True}]
+
+
+def test_la_planche_ne_bouge_que_si_on_la_fait_defiler(atelier):  # noqa: F811
+    """Ce qu'on pose d'un clic arrive où l'on regarde : dans la fenêtre dont la planche montre le plus, quand on ne voit plus
+    celle où l'on est. Tant qu'on remonte la dernière fenêtre, la planche ne se resserre pas : elle défilerait sous le
+    pointeur ; lâchée, elle prend sa taille. Chaque vue ouverte garde sa place : passer de l'une à l'autre ne la perd pas."""
+    srv, page, _ = atelier
+    dessine_dans(srv, page, {**VUE, "items": [*VUE["items"], *BASSES]}, nom="Autre")
+    defile_a(page, 800)
+    assert bande(page)["ici"] == "" and not se_voit(page, page.locator(".vd-window"))
+    page.locator('.vd-pal[data-kind="led"]').first.click()
+    expect(fiche(page, "vi-id")).to_have_value("voyant1")
+    assert lus(page, "voyant1")["voyant1"]["in"] == "grande" and defilement(page)[0] == 800
+    page.keyboard.press("Control+z")
+    expect(pose(page, "voyant1")).to_have_count(0)
+    # La dernière, remontée de 40 pixels, la planche à son plus bas.
+    passe_a(page, "grande")
+    page.locator(".vd-sheet").focus()
+    page.keyboard.press("Delete")
+    expect(pose(page, "grande")).to_have_count(0)
+    bas = defilement(page)[1]
+    defile_a(page, bas)
+    x, y = coin(page, "petite", 60, 14)
+    tire(page, (x, y), (x, y - 40), garde=True)
+    assert defilement(page) == [bas, bas] and abs(box_of(pose(page, "petite"))["y"] - (y - 40 - 14)) <= 1, defilement(page)
+    page.mouse.up()
+    page.wait_for_function("(bas) => { const s = document.querySelector('.vd-scroll'); return s.scrollHeight - s.clientHeight === bas - 40; }", arg=bas)
+    assert lus(page, "petite")["petite"]["y"] == 860
+    # Une autre vue, ouverte à côté.
+    defile_a(page, 500)
+    enregistre(page)
+    dessine_dans(srv, page, {**VUE, "items": [*VUE["items"], *BASSES]})
+    defile_a(page, 120)
+    for nom, la in (("Autre", 0), ("Compteur", 120)):
+        ouvre_la_vue(page, nom)
+        assert defilement(page)[0] == la, nom
+    ouvre_la_vue(page, "Autre")
+    defile_a(page, 500)
+    for nom, la in (("Compteur", 120), ("Autre", 500)):
+        ouvre_la_vue(page, nom)
+        assert defilement(page)[0] == la, nom
 
 
 def test_la_fenetre_du_programme_change_de_taille(atelier):  # noqa: F811
@@ -632,8 +755,9 @@ def test_la_fenetre_du_programme_change_de_taille(atelier):  # noqa: F811
     for zoom in ("0.5", "2"):
         page.locator('.vd-bar [data-key="vd-zoom"]').select_option(zoom)
         passe_a(page, "reglages")
-        legende, boite = box_of(page.locator('.vd-caption[data-popup="reglages"]')), box_of(pose(page, "reglages"))
-        assert boite["width"] == 282 * float(zoom) and abs(legende["x"] - boite["x"]) <= 1 and 0 <= legende["y"] - boite["y"] - boite["height"] <= 8, (zoom, legende, boite)
+        for nom, large in (("journal", 202), ("reglages", 282)):
+            legende, boite = box_of(page.locator(f'.vd-caption[data-popup="{nom}"]')), box_of(pose(page, nom))
+            assert boite["width"] == large * float(zoom) and abs(legende["x"] - boite["x"]) <= 1 and 0 <= legende["y"] - boite["y"] - boite["height"] <= 8, (zoom, legende, boite)
         x, y = coin(page, "reglages", 40 * float(zoom), 10 * float(zoom))
         tire(page, (x, y), (x + 60 * float(zoom), y + 20 * float(zoom)))
         expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
@@ -931,11 +1055,71 @@ def test_la_feuille_d_une_face_avant_defile(app):  # noqa: F811
     assert [[e["x"], e["y"]] for e in panneau(page, "Reglages", "Journal").values()] == [[20, 380], [350, 380]]
 
 
+def test_les_fenetres_d_une_face_avant_ne_se_melangent_pas(app):  # noqa: F811
+    """Sur la feuille, une fenêtre n'est pas un élément comme un autre. Lâchée sur une autre, elle n'y entre pas. Ni un cadre de
+    sélection parti de la zone du programme, ni « Tout choisir » n'y prennent les fenêtres, et la zone qu'on ajuste n'entoure
+    que ses éléments. « Même largeur » donne à deux fenêtres des contenus de même largeur. Retirée, une fenêtre laisse à ce
+    dont elle dépendait celles qui dépendaient d'elle."""
+    srv, page = app
+    ouvre_la_face(srv, page)
+    tire(page, coin_face(page, "d:d2", 60, 14), coin_face(page, "d:d1", 100, 60))
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert poses(page)["d:d2"][0] == "" and "in" not in panneau(page, "Journal")["Journal"]
+    page.keyboard.press("Control+z")
+    # Le cadre touche « tours », « Réglages » et « Journal ».
+    z = box_of(page.locator("#face-zone"))
+    cadre(page, (z["x"] + 450, z["y"] + 20), (z["x"] + 230, z["y"] + 420))
+    assert choisis_face(page) == ["v:tours"]
+    page.keyboard.press("Control+a")
+    assert sorted(choisis_face(page)) == ["v:arreter", "v:gain", "v:total", "v:tours"]
+    # Deux fenêtres de même largeur ; et l'une part.
+    prend(page, "d:d1", 60, 14)
+    prend(page, "d:d2", 60, 14, touche="Shift")
+    champ(page, "size-w").click()
+    expect(page.locator('.vd-caption[data-popup="d2"] > div').first).to_have_text("Journal, 280 × 120")
+    assert [panneau(page, "Reglages", "Journal")[n]["w"] for n in ("Reglages", "Journal")] == [280, 280]
+    passe_a(page, "d2", "#face")
+    regle_face(page, "parent", "d1")
+    page.locator('#face .vd-popup[data-popup="d1"]').click(button="right")
+    page.locator(".menu > .menu-item", has_text="Supprimer la fenêtre").click()
+    expect(boite(page, "d:d1")).to_have_count(0)
+    assert legendes(page) == {"d2": ["Journal, 280 × 120", "Dans la fenêtre du programme, ouverte au départ"]}
+    # La zone, ajustée à ce qu'elle montre.
+    passe_a(page, "", "#face")
+    page.locator('#inspector [data-key="ihm-fit"]').click()
+    expect(page.locator("#face-zone")).to_have_text("Fenêtre du programme, 380 × 200")
+
+
+def test_la_feuille_ne_bouge_que_si_on_la_fait_defiler(app):  # noqa: F811
+    """Comme la planche d'une vue web. Ce qu'on pose d'un clic arrive où l'on regarde : dans la fenêtre dont la feuille montre le
+    plus, quand on ne voit plus celle où l'on est. Tant qu'on remonte la dernière fenêtre, la feuille ne se resserre pas ;
+    lâchée, elle prend sa taille."""
+    srv, page = app
+    ouvre_la_face(srv, page, [*FACE, {"id": "d3", "kind": "popup", "name": "Petite", "x": 420, "y": 920, "w": 120, "h": 80, "text": "Petite", "shown": True},
+                              {"id": "d4", "kind": "popup", "name": "Grande", "x": 20, "y": 920, "w": 360, "h": 260, "text": "Grande", "shown": True}])
+    defile_a(page, 820, ".face-scroll")
+    assert bande(page, "#face")["ici"] == "" and not se_voit(page, page.locator("#face-zone"), ".face-scroll")
+    page.locator('.vd-pal[data-kind="led"]').first.click()
+    expect(boite(page, "v:v1")).to_be_visible()
+    assert poses(page)["v:v1"][0] == "d:d4" and defilement(page, ".face-scroll")[0] == 820
+    passe_a(page, "d4", "#face")
+    page.keyboard.press("Delete")
+    expect(boite(page, "d:d4")).to_have_count(0)
+    bas = defilement(page, ".face-scroll")[1]
+    defile_a(page, bas, ".face-scroll")
+    x, y = coin_face(page, "d:d3", 60, 14)
+    tire(page, (x, y), (x, y - 40), garde=True)
+    assert defilement(page, ".face-scroll") == [bas, bas] and abs(coin_face(page, "d:d3", 60, 14)[1] - (y - 40)) <= 1, defilement(page, ".face-scroll")
+    page.mouse.up()
+    page.wait_for_function("(bas) => { const s = document.querySelector('.face-scroll'); return s.scrollHeight - s.clientHeight === bas - 40; }", arg=bas)
+    assert panneau(page, "Petite")["Petite"]["y"] == 880
+
+
 def test_executer_ce_vi_ouvre_et_ferme_les_fenetres(app):  # noqa: F811
     """« Exécuter ce VI » joue la face-avant sur sa feuille : toutes les fenêtres y restent, à leur place de la planche ; celle
-    que le diagramme n'a pas ouverte est pâle, et son onglet pointillé. Le diagramme en ouvre une, elle reprend ses couleurs ;
-    une fenêtre qui dépend d'une fenêtre fermée reste pâle. Sa croix la ferme, et le diagramme l'apprend. Le VI arrêté, tout
-    reste comme il l'a laissé ; en « Modifier », plus rien n'est pâle."""
+    que le diagramme n'a pas ouverte est pâle, et son onglet pointillé. Le diagramme en ouvre une, elle reprend ses couleurs, et
+    la feuille défile jusqu'à elle ; ouverte, une fenêtre qui dépend d'une fenêtre fermée reste pâle. Sa croix la ferme, et le
+    diagramme l'apprend. Le VI arrêté, tout reste comme il l'a laissé ; en « Modifier », plus rien n'est pâle."""
     srv, page = app
     programme_du_banc(srv.workspace, "FaceBanc")
     page.reload()
@@ -953,19 +1137,24 @@ def test_executer_ce_vi_ouvre_et_ferme_les_fenetres(app):  # noqa: F811
     page.locator("#face-run").click()
     expect(page.locator("#face-state")).to_have_text("En cours…", timeout=120000)
     assert fermees() == au_depart
+    appuie("detaille")                                                                               # « Détail » dépend de « Réglages », fermée : ouverte, elle ne se voit pas
+    appuie("demande")
+    ouverte("Question")
+    assert fermees() == ["Reglages", "Detail", "Outils", "Loupe"] == pointilles()
     appuie("montre")
     ouverte("Reglages")
-    fermee("Detail")                                                                                 # elle dépend de « Réglages », et n'est pas ouverte
-    appuie("detaille")
     ouverte("Detail")
-    assert pointilles() == ["Question", "Outils", "Loupe"]
+    assert not se_voit(page, boite(page, "d:Outils"), ".face-scroll")
+    appuie("equipe")
+    ouverte("Outils")
+    assert se_voit(page, boite(page, "d:Outils"), ".face-scroll") and pointilles() == ["Loupe"] == fermees()
     boite(page, "d:Reglages").locator(".fd-popup-close").click()                                     # sa croix : elle, et ce qui en dépend
     fermee("Reglages")
     fermee("Detail")
     expect(boite(page, "v:texte")).to_contain_text("fenêtre fermée|Reglages")
     appuie("stop")
     expect(page.locator("#face-state")).to_have_text("Terminé", timeout=20000)
-    assert fermees() == au_depart
+    assert fermees() == ["Reglages", "Detail", "Loupe"]
     modifier(page)
     assert fermees() == [] == pointilles()
 
@@ -973,7 +1162,8 @@ def test_executer_ce_vi_ouvre_et_ferme_les_fenetres(app):  # noqa: F811
 def test_les_fenetres_d_un_vi_qui_n_est_pas_l_ihm(app):  # noqa: F811
     """La face-avant d'un VI qui n'est pas l'IHM de son programme peut avoir des fenêtres, que « Exécuter ce VI » joue. Tant
     qu'elle n'en a pas, rien n'est au-dessus de sa feuille ; le clic droit et la palette en ajoutent une. L'onglet de ce qui
-    n'est dans aucune dit « Feuille », et ne parle pas du programme."""
+    n'est dans aucune dit « Feuille », et ne parle pas du programme. Celle de l'IHM, qui n'en a pas non plus, propose d'en
+    ajouter une dès qu'on la dispose."""
     srv, page = app
     ouvre_la_face(srv, page, FACE[:2], ihm=False)
     expect(page.locator("#face > .vd-strip")).to_be_hidden()
@@ -989,6 +1179,11 @@ def test_les_fenetres_d_un_vi_qui_n_est_pas_l_ihm(app):  # noqa: F811
     assert choix_face(page, "parent") == ["Aucune", "La fenêtre du programme", "« Fenêtre 1 »"]
     save(page)
     assert saved_vi(srv, "Fen", "Main")["format"] == 56 and verifie_le_projet(srv, "Fen") == []
+    ouvre_la_face(srv, page, FACE[:2], nom="Ihm")
+    expect(page.locator("#face > .vd-strip")).to_be_visible()
+    assert bande(page, "#face") == {"fenetres": [], "ici": "", "plus": "+ Fenêtre"}
+    utiliser(page)
+    expect(page.locator("#face > .vd-strip")).to_be_hidden()
 
 
 def test_l_exemple_dans_l_editeur(app):  # noqa: F811

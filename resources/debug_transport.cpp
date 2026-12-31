@@ -393,15 +393,18 @@ private:
 // Les fichiers du dossier de l'exécution
 // ------------------------------------------------------------------------------------------------------------------
 
-// Le dossier que donne FILAIRE_DEBUG ; vide : on ne débogue pas.
+// Le dossier que donne FILAIRE_DEBUG ; vide : on ne débogue pas. Sous Windows, demandé au système : _wgetenv le rendrait par la
+// page de codes du poste, où un nom de dossier peut ne pas s'écrire.
 std::filesystem::path givenFolder()
 {
 #if defined(_WIN32)
-    const wchar_t* const found = _wgetenv(L"FILAIRE_DEBUG");
+    std::wstring found(GetEnvironmentVariableW(L"FILAIRE_DEBUG", nullptr, 0), L'\0');
+    if (!found.empty()) found.resize(GetEnvironmentVariableW(L"FILAIRE_DEBUG", &found[0], static_cast<DWORD>(found.size())));
+    return std::filesystem::path(found);
 #else
     const char* const found = std::getenv("FILAIRE_DEBUG");
-#endif
     return found ? std::filesystem::path(found) : std::filesystem::path();
+#endif
 }
 
 // Le dossier est pris, la variable s'en va : un programme que celui-ci lance n'est pas celui que l'éditeur débogue.
@@ -414,6 +417,18 @@ void dropFolder()
 #endif
 }
 
+// Ce que Windows refuse un instant, parce que l'outil remplace ce fichier ou qu'un antivirus le lit, il l'accorde peu après : on
+// insiste une seconde. Vrai : c'est fait.
+template <class F>
+bool insist(F&& done)
+{
+    for (int k = 0; k < 40; ++k) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    return false;
+}
+
 // Écrit un fichier d'un seul tenant : sous un autre nom, puis renommé.
 bool writeWhole(const std::filesystem::path& path, const std::string& text)
 {
@@ -424,9 +439,11 @@ bool writeWhole(const std::filesystem::path& path, const std::string& text)
         file << text;
         if (!file) return false;
     }
-    std::error_code ec;
-    std::filesystem::rename(beside, path, ec);
-    return !ec;
+    return insist([&] {
+        std::error_code ec;
+        std::filesystem::rename(beside, path, ec);
+        return !ec;
+    });
 }
 
 // Le code d'une DLL ne doit pas être retiré de la mémoire tant que le serveur y tourne : le programme qui l'a chargée peut la
@@ -1026,7 +1043,7 @@ struct Session {
         std::size_t sent = 0;
         while (sent < text.size() && Clock::now() < until) sent += stream.send(text.data() + sent, text.size() - sent, 200);
         stream.flush(1000);
-        stream.finish();
+        link::finishOnceRead(stream, text.size());
     }
 
     void serve(link::Stream& stream)
@@ -1113,7 +1130,13 @@ struct Session {
     // Ce que l'outil a mis dans le dossier. Faux : il ne se lit pas.
     bool readInit()
     {
-        std::ifstream in(dir / "init.txt", std::ios::binary);
+        const std::filesystem::path given = dir / "init.txt";
+        std::ifstream in;
+        insist([&] {
+            in.open(given, std::ios::binary);
+            std::error_code ec;
+            return in.is_open() || !std::filesystem::exists(given, ec);
+        });
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         std::istringstream lines(text);
         std::string line;
@@ -1150,11 +1173,21 @@ struct Session {
         return opened;
     }
 
-    bool open()
+    // Le dossier est à ce programme, et relu : l'éditeur a pu y poser un point d'arrêt depuis. Faux, sans rien dire : un autre
+    // programme de cette exécution l'a pris.
+    bool take()
     {
         std::error_code ec;
-        if (!std::filesystem::create_directory(dir / "pris", ec)) return false;   // un autre programme de cette exécution l'a pris
-        if (!readInit()) return false;                                            // relu : l'éditeur a pu y poser un point d'arrêt depuis
+        bool taken = false;
+        insist([&] { return (taken = std::filesystem::create_directory(dir / "pris", ec)) || !ec; });
+        if (taken && readInit()) return true;
+        if (taken || ec) complain("le dossier de l'exécution ne se prend pas (erreur " + std::to_string(ec.value()) + ") : le programme tourne sans débogage.");
+        return false;
+    }
+
+    bool open()
+    {
+        if (!take()) return false;
         dropFolder();
         signal();
         try {
@@ -1180,7 +1213,7 @@ struct Session {
             if (!lock.owns_lock()) return;
             done = true;
             ++version;
-            writeWhole(dir / "final.json", finalJson());
+            if (!writeWhole(dir / "final.json", finalJson())) complain("les dernières valeurs ne s'écrivent pas dans le dossier de l'exécution.");
         }
         news.notify_all();
         for (int k = 0; k < 60 && polling > 0; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(5));

@@ -29,6 +29,14 @@ paths:
     (`ask.js`). Un nom de réglage tient sur sa ligne ; « D'office » dit ce qu'on a sans rien choisir ; ce qui a besoin de
     place porte la classe « broad ». `test_chaque_fiche_tient_dans_sa_colonne` ouvre chaque fiche des exemples et refuse
     ce qui s'y écrase ou s'y coupe ;
+  - une borne fixe d'une structure s'écrit « Nom : explication » (`FIXED`, `structures.js` ; `geometry.js`) : la fiche montre
+    le nom, et met le reste derrière le « ? » de la liste ;
+  - un paragraphe se construit par `h('p', …)` (de même `dt`, `dd`) : un signe double y suit son mot sans espace insécable, dans
+    un `<span class="tied">` (`util.js`). Un essai lit donc le texte du paragraphe entier, pas son premier nœud ;
+  - la couleur d'un type se demande à `typeClass(type)` (`types.js`), partout : `t-${base}` écrit à la main n'en a une que pour les
+    types les plus anciens, et laisse en noir une énumération, un cluster, un objet, un U8 ;
+  - une ligne de l'arborescence met ses boutons dans `rowTools` (`sidebar.js`) : ils viennent au survol, et ne prennent pas de
+    place au repos. Un essai survole la ligne (`.hover()`) avant d'y cliquer « + VI » ou « ⋯ » ;
   - **chaque commande d'une fiche a sa clé** (`data-key`), un petit bouton comme un champ : une fiche redessinée rend la main
     à celle qui l'avait par cette clé (`rebuild`, `fields.js`) ; sans elle, la main est perdue au milieu d'un geste ;
   - ce qu'on pose depuis la colonne de gauche prend le clavier (`toSheet`, `designer.js` ; `posing`, `face.js`) ;

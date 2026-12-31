@@ -230,6 +230,60 @@ def test_api_fin_de_saisie():
         assert "(fin de la saisie)" in text and "Erreur -2 : plus rien à lire au clavier" in text
 
 
+RETIENT = r"""// Retient un programme avant de le laisser partir, comme un antivirus qui l'examine : celui que nomme ESSAI_RETIENT,
+// ESSAI_SECONDES durant.
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static int (*real)(const char*, char* const[], char* const[]);
+__attribute__((constructor)) static void ready(void) { *(void**)&real = dlsym(RTLD_NEXT, "execve"); }
+int execve(const char* path, char* const argv[], char* const envp[])
+{
+    const char* const held = getenv("ESSAI_RETIENT");
+    if (held && strstr(path, held)) sleep((unsigned)atoi(getenv("ESSAI_SECONDES")));
+    return real(path, argv, envp);
+}
+"""
+
+
+def retient(tmp_path, monkeypatch, nom, secondes):
+    """Les programmes de ce nom ne partiront, chez l'outil lancé ensuite, qu'au bout de tant de secondes."""
+    source, lib = tmp_path / "retient.c", tmp_path / "retient.so"
+    source.write_text(RETIENT, encoding="utf-8")
+    r = subprocess.run(["gcc", "-shared", "-fPIC", str(source), "-o", str(lib), "-ldl"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    monkeypatch.setenv("LD_PRELOAD", str(lib))
+    monkeypatch.setenv("ESSAI_RETIENT", nom)
+    monkeypatch.setenv("ESSAI_SECONDES", str(secondes))
+
+
+def test_un_programme_que_le_systeme_retient(tmp_path, monkeypatch):
+    """Sous Windows, un antivirus retient un programme neuf avant de le laisser partir : une demi-minute sur le PC de l'utilisateur,
+    parfois deux, le 31 décembre 2026, sans que rien ne dise ce qu'on attendait. La console le dit au bout de cinq secondes, et
+    seulement alors ; le programme tourne ensuite comme d'habitude. Arrêté pendant que le système le retient, il n'exécute rien.
+    « filaire run » le dit de même, sur la sortie d'erreur."""
+    retient(tmp_path, monkeypatch, "DemoTableaux", 7)
+    dit = "un antivirus l'examine sans doute"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoTableaux"), tmp_path / "DemoTableaux")
+    seul = subprocess.Popen([BINARY, "run", *DEV_ARGS, str(tmp_path / "DemoTableaux")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    with Server() as srv:
+        for projet, retenu in (("DemoBoucles", False), ("DemoTableaux", True)):
+            assert srv.post("/api/build", {"project": projet, "run": True})[0] == 200
+            etat, entrees = srv.wait_job(120)
+            assert etat["exitCode"] == 0 and any(dit in e["t"] for e in entrees) == retenu, entrees
+        assert srv.post("/api/build", {"project": "DemoTableaux", "run": True})[0] == 200
+        wait_for(srv, lambda st, es: st["phase"] == "run")
+        time.sleep(1)
+        assert srv.post("/api/job/stop", {})[0] == 200
+        etat, entrees = srv.wait_job(30)
+        assert etat["exitCode"] == -1 and [e["t"] for e in entrees[-2:]] == [
+            "Le système ne l'a pas encore laissé partir : dès qu'il le rendra, le programme s'arrêtera sans avoir rien exécuté.", "Programme arrêté."], entrees
+    sortie, erreurs = seul.communicate(timeout=60)
+    assert seul.returncode == 0 and dit not in sortie and erreurs.count(dit) == 1, (sortie, erreurs)
+
+
 def test_api_un_programme_qui_attend_une_saisie_s_arrete(tmp_path):
     """« Arrêter » pendant qu'un programme attend au clavier : il est tué, et le suivant démarre normalement."""
     with Server() as srv:

@@ -107,7 +107,7 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     srv, page = app
     assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "types", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
                           ["P", "DemoBibliotheque"], ["P", "DemoBlocsCpp"], ["P", "DemoBluetooth"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoCases"], ["P", "DemoClasses"], ["P", "DemoClusters"], ["P", "DemoCode"], ["P", "DemoDictionnaire"], ["P", "DemoDll"], ["P", "DemoEvenements"], ["P", "DemoFaceAvant"], ["P", "DemoFichiers"], ["P", "DemoGatt"], ["P", "DemoGenerique"], ["P", "DemoGestes"], ["P", "DemoGlobalesIHM"], ["P", "DemoGraphes"], ["P", "DemoHeritage"], ["P", "DemoIHM"], ["P", "DemoImage"], ["P", "DemoInstruments"], ["P", "DemoJournal"],
-                          ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoMethodes"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoProprietes"], ["P", "DemoRappels"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableauDeBord"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTextuel"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoVoies"], ["P", "DemoVueBureau"], ["P", "DemoVueDessinee"], ["P", "DemoVueEcrans"], ["P", "DemoVueFenetres"], ["P", "DemoVueMenus"], ["P", "DemoVueOnglets"], ["P", "DemoVueTableur"], ["P", "DemoVueWeb"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
+                          ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoMethodes"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoPopups"], ["P", "DemoProprietes"], ["P", "DemoRappels"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableauDeBord"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTextuel"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoVoies"], ["P", "DemoVueBureau"], ["P", "DemoVueDessinee"], ["P", "DemoVueEcrans"], ["P", "DemoVueFenetres"], ["P", "DemoVueMenus"], ["P", "DemoVueOnglets"], ["P", "DemoVueTableur"], ["P", "DemoVueWeb"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
     active(page, "Demo")
     expect(page.locator("#tree-panel h2")).to_have_text("Workspace")
     expect(page.locator("#workspace-path")).to_contain_text(srv.workspace)
@@ -277,16 +277,16 @@ def test_clic_droit_dans_l_arborescence(app):
                  "Dessiner les blocs booléens avec leur symbole"]
     assert items(page.locator("#workspace-path")) == workspace
     # Sous la dernière ligne. Le projet actif est replié d'abord, la fenêtre agrandie et la limite avec la palette
-    # descendue : avec les cinquante-neuf exemples, la liste remplirait sinon le panneau, sans place sous la dernière
-    # ligne. La limite descend de 800 pixels (400 jusqu'au quarante-troisième exemple, qui tenait à 3 pixels près ; 500
+    # descendue : avec les soixante exemples, la liste remplirait sinon le panneau, sans place sous la dernière ligne.
+    # La limite descend de 900 pixels (400 jusqu'au quarante-troisième exemple, qui tenait à 3 pixels près ; 500
     # jusqu'au quarante-septième, le suivant dépassant de 22 pixels ; 600 jusqu'au cinquante et unième, 700 jusqu'au
-    # cinquante-cinquième, le suivant dépassant de 10 pixels chaque fois).
+    # cinquante-cinquième, 800 jusqu'au cinquante-neuvième, le suivant dépassant de 10 pixels chaque fois).
     viewport = page.viewport_size
     page.set_viewport_size({"width": viewport["width"], "height": viewport["height"] + 1000})
     handle = box_of(page.locator("#left-resize"))
     page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
     page.mouse.down()
-    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2 + 800, steps=4)
+    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2 + 900, steps=4)
     page.mouse.up()
     project_row(page, "Demo").locator(".tree-name").click()
     expect(project_row(page, "Demo").locator(".twisty")).to_have_text("▸")
@@ -310,19 +310,63 @@ def test_clic_droit_dans_l_arborescence(app):
     assert prevented == [True] * 7
     page.keyboard.press("Escape")
 
-    # Les boutons « ⋯ » ouvrent les mêmes menus.
-    project_row(page, "Demo").locator(".row-action.more").click()
+    # Les boutons « ⋯ » ouvrent les mêmes menus. Ils viennent au survol, ou quand le clavier y arrive ; au repos, ils ne prennent
+    # la place de rien : le nom d'un exemple se lit en entier, même sur la ligne du projet actif, et celui d'une méthode à deux
+    # étiquettes ; survolée, sa ligne raccourcit le nom et garde les étiquettes.
+    outils = project_row(page, "Demo").locator(".row-tools")
+    page.mouse.move(700, 300)
+    expect(outils).to_have_css("opacity", "0")
+    coupe = lambda ligne: ligne.locator(".tree-name").evaluate("(e) => e.scrollWidth > e.clientWidth")  # noqa: E731
+    assert page.evaluate('''() => {
+        const actif = document.querySelector('.tree-row.project.current .tree-name'), garde = actif.textContent;
+        const coupes = [...document.querySelectorAll('.tree-row.project .tree-name')].map((e) => e.textContent).filter((nom) => {
+          actif.textContent = nom;
+          return actif.scrollWidth > actif.clientWidth;
+        });
+        actif.textContent = garde;
+        return coupes;
+    }''') == []
+    project_row(page, "DemoHeritage").locator(".tree-name").click()
+    methode = page.locator('.tree-row.member-row[data-project="DemoHeritage"][data-vi="Instrument:mesurer"]')
+    page.mouse.move(700, 300)
+    expect(methode.locator(".row-tools")).to_have_css("opacity", "0")
+    assert not coupe(methode)
+    bout = lambda e: round(e.bounding_box()["x"] + e.bounding_box()["width"])  # noqa: E731
+    droite = bout(methode.locator(".tree-tag").last)
+    methode.hover()
+    expect(methode.locator(".row-tools")).to_have_css("opacity", "1")
+    assert coupe(methode) and bout(methode.locator(".row-tools")) == droite and bout(methode.locator(".tree-tag").last) < droite
+    project_row(page, "DemoHeritage").locator(".tree-name").click()
+    project_row(page, "Demo").hover()
+    expect(outils).to_have_css("opacity", "1")
+    outils.locator(".row-action.more").click()
     expect(page.locator(".menu-item").first).to_have_text("Définir comme projet actif")
     page.keyboard.press("Escape")
+    page.mouse.move(700, 300)
+    expect(outils).to_have_css("opacity", "0")
+    outils.locator(".new-vi").focus()
+    page.keyboard.press("Tab")
+    expect(outils.locator(".more")).to_be_focused()
+    expect(outils).to_have_css("opacity", "1")
     vi_row(page, "Demo", "Main").hover()
     vi_row(page, "Demo", "Main").locator(".row-action.more").click()
     expect(page.locator(".menu-item", has_text="Définir comme VI principal")).to_be_disabled()      # il l'est déjà
+    page.keyboard.press("Escape")
+    project_row(page, "DemoClasses").locator(".tree-name").click()
+    classe = page.locator('.tree-row.class-row[data-cls="Capteur"]')
+    assert items(classe) == items(page.locator('.tree-row.types[data-project="DemoClasses"]'))
+    classe.hover()
+    classe.locator(".row-action.more").click()
+    expect(page.locator(".menu-item", has_text="Ajouter une classe")).to_be_visible()
     page.keyboard.press("Escape")
 
     # Variables globales : la page s'ouvre, une variable y est ajoutée, prête à être nommée.
     menu(page, page.locator('.tree-row.globals[data-project="Demo"]'), "Ajouter une variable globale")
     expect(page.locator(".tab.active .tab-name")).to_have_text("Variables globales")
     expect(page.locator('.tree-row.globals[data-project="Demo"] .tree-count')).to_have_text("1")
+    # Les nombres au bout des lignes sont d'aplomb : ceux des variables, des types, d'une classe.
+    droites = page.evaluate("() => [...document.querySelectorAll('.tree-row .tree-count')].map((e) => Math.round(e.getBoundingClientRect().right))")
+    assert len(droites) >= 3 and len(set(droites)) == 1, droites
     assert srv.get("/api/state")[1]["projects"][0]["globals"][0]["name"] == "globale 1"
 
 
@@ -443,7 +487,7 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     srv, page = app
     ws = srv.workspace
     workspace_menu(page, "Ajouter un exemple…")
-    expect(page.locator(".example-row")).to_have_count(59)
+    expect(page.locator(".example-row")).to_have_count(60)
     expect(page.locator(".example-row.chosen .example-name")).to_have_text("Demo")
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
@@ -635,7 +679,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".menu-item", has_text="ws").click()
     page.locator(".dialog button", has_text="Continuer sans enregistrer").click()
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(59)
+    expect(page.locator(".tree-row.project")).to_have_count(60)
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")     # le VI principal du projet actif
     assert len(saved_vi(srv, os.path.join("..", "bancs", "Demo"), "Main")["diagram"]["nodes"]) == 15     # rien n'a été enregistré
 
@@ -660,7 +704,7 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog .fb-note")).to_have_text("« bancs » est un workspace Filaire.")
     folder_row(page, "ws").dblclick()
     shown(page, ws)
-    expect(page.locator(".dialog .fb-note")).to_have_text("59 projets dans ce dossier.")
+    expect(page.locator(".dialog .fb-note")).to_have_text("60 projets dans ce dossier.")
     folder_row(page, "DemoBoucles").dblclick()
     shown(page, os.path.join(ws, "DemoBoucles"))
     expect(page.locator(".dialog .fb-note")).to_contain_text("celui d'un projet")
@@ -670,7 +714,7 @@ def test_nouveau_workspace_et_retour(app):
     shown(page, ws)
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(59)
+    expect(page.locator(".tree-row.project")).to_have_count(60)
 
     # Rechargée, la page reste sur ce workspace et rouvre les onglets qui étaient les siens.
     open_vi(page, "Moyenne")

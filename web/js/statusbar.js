@@ -13,6 +13,7 @@ import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs, nextTheme } from './theme.js';
 import { PANELS, panelShown, togglePanel, setPanel } from './panels.js';
 import { shownFile, fileCommand } from './filepage.js';
+import { paused } from './debug.js';
 
 const $ = (id) => document.getElementById(id);
 const run = (promise) => Promise.resolve(promise).catch(reportError);
@@ -26,7 +27,9 @@ function renderWorkspace() {
 }
 
 // Le projet actif et ce que l'analyse en dit : exécutable, ou tant d'erreurs ; pendant un travail, ce qu'il fait.
+let halted = false;   // ce que la barre en montre : son programme attend, on le débogue
 function renderProject() {
+  halted = paused();
   const el = $('sb-project');
   const name = activeProject();
   el.hidden = !name;
@@ -38,7 +41,7 @@ function renderProject() {
   let state = '';
   let kind = '';
   if (S.job.running) {
-    state = S.job.phase === 'run' ? 'en cours d\'exécution' : 'compilation…';
+    state = S.job.phase !== 'run' ? 'compilation…' : halted ? 'en pause' : 'en cours d\'exécution';
     kind = 'busy';
   } else if (!analysis) {
     state = '';
@@ -150,6 +153,9 @@ export function initStatusbar() {
     $('sb-version').textContent = S.info?.version ? `Filaire ${S.info.version}` : '';
   });
   on('analysis', renderProject);
+  on('debug', () => {
+    if (paused() !== halted) renderProject();
+  });
   on('file-caret', renderCaret);
   on('active', () => shownFile() || renderCaret(null));
   $('sb-caret').addEventListener('click', () => fileCommand('line'));

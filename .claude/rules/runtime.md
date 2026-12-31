@@ -20,6 +20,9 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   le laisse commencer qu'une fois détaché ; jamais `std::thread(f).detach()` : avec les fils de MinGW-w64 d'avant
   octobre 2026, le fil créé ensuite peut ne jamais tourner (`docs/architecture.md` § 8, « Un fil par requête »).
   Un fil que l'on joint n'est pas concerné.
+- Ce que chaque fil d'exécution a à lui se prend par `flrt::per_thread<T>()` (`fl_runtime.h`). Un `thread_local` n'est permis
+  que sans destructeur, un nombre ou un pointeur : à la fin d'un fil, MinGW-w64 rend la mémoire de ces objets, puis les
+  détruit (`docs/architecture.md` § 6, « Ce que chaque fil a à lui »).
 - Une variable d'IHM qui naît (`PanelValue`, `fl_panel.h`) **s'inscrit d'abord et prend sa version ensuite**, jamais
   l'inverse : une version prise avant l'inscription peut être celle d'un état déjà rassemblé sans elle, et la page, qui ne
   redemande que ce qui a changé depuis l'état qu'elle tient, ne la reçoit plus (`docs/architecture.md` § 8 ;

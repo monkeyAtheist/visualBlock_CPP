@@ -4,7 +4,8 @@
 // d'un bouton rotatif ; un booléen, d'un interrupteur à bascule, à levier, d'un bouton lumineux (scale.js en calcule les
 // échelles : graduations, zones de couleur, angle d'une aiguille). Un nombre encore, en chiffres à sept segments, ou, si
 // c'est un instant, sur une horloge (shapes.js). Une image se montre (picture). Un tableau, un dictionnaire, d'un tableur :
-// une valeur par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js).
+// une valeur par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js), ou, s'il est le chemin
+// d'un fichier, d'un explorateur du disque ; dans un champ, un petit dossier fait choisir ce chemin (files.js).
 //
 // Un élément montre une valeur et, pour une commande, la laisse régler. Il ne connaît ni le VI ni le programme : on
 // lui donne une valeur (set), il dit celles qu'on lui règle (env.onInput). Les valeurs sont celles que l'éditeur garde
@@ -26,6 +27,7 @@ import {
 import { SEGMENTS, CELL, UNIT, cellsOf, cellsWidth, unitRoom, DIAL_FACE, clockFrame, clockOf } from './shapes.js';
 import { createTable, tableKind } from './table.js';
 import { createTree } from './tree.js';
+import { createFiles, wishOf, WISH_TIPS } from './files.js';
 
 // Ce qui va sur une face-avant, et la valeur de départ d'un cluster : dits par types.js, demandés d'ici.
 export { onPanel, clusterDefault };
@@ -52,6 +54,13 @@ export function actionOf(props, style, global = false) {
   const action = ACTIONS.some(([id]) => id === props?.action) ? props.action : style === 'button' ? 'latch-release' : 'switch-press';
   return global && isLatch(action) ? 'switch' + action.slice(5) : action;
 }
+
+// Ce que dit le « ? » de ce réglage : ce que fait l'action choisie, puis la règle. called : l'élément a son VI de rappel, qui
+// lit la valeur d'un bouton armé à la place du diagramme.
+export const actionHelp = (action, { global = false, called = false } = {}) => ACTIONS.find(([id]) => id === action)[2]
+  + (!isLatch(action) ? '' : called ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')
+  + (global ? '\nSur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
+    : '\nComme dans LabVIEW : l\'action dit quand la valeur change, et si elle revient d\'elle-même.');
 
 // Quand une valeur saisie est prise : à chaque frappe, à chaque pas du glissement ; ou à la validation, au relâchement.
 export const WHENS = [['commit', 'À la validation'], ['input', 'Pendant la saisie']];
@@ -83,7 +92,7 @@ export function stylesFor(type, control, fields) {
   }
   if (isScalarEnum(type)) return control ? [['select', 'Liste déroulante']] : [['field', 'Afficheur']];
   if (isScalarCluster(type)) return [['group', 'Groupe'], ...plots];
-  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre']];
+  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre'], ...(control ? [['files', 'Explorateur de fichiers']] : [])];
   if (isImage(type)) return control ? [['text', 'Saisie']] : [['picture', 'Afficheur d\'image'], ['text', 'Texte']];
   const table = tableKind(type) ? [['table', 'Tableur']] : [];
   if (splitType(type).rank === 1 && !control) return [['list', 'Liste'], ['text', 'Texte'], ...table, ...plots];
@@ -119,6 +128,7 @@ export function defaultSize(type, control, style, props = {}) {
   if (isPlot(style)) return style === 'xy' ? { w: 300, h: 300 } : { w: 380, h: 230 };
   if (style === 'table') return { w: 320, h: 180 };
   if (style === 'tree') return { w: 220, h: 200 };
+  if (style === 'files') return { w: 320, h: 240 };
   if (isBool(type)) return { w: style === 'button' ? 120 : 150, h: 0 };
   if (isNumber(type)) {
     if (style === 'gauge') return { w: 200, h: 172 };
@@ -182,8 +192,9 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // tableur, un arbre disent aussi ce qu'on fait de leurs cases, de leurs branches : env.onGesture(événement, cases).
 // Une image demande ses pixels, quand elle change, à env.picture(k) : une promesse d'un ImageData, k fois plus petit que
 // l'image, ou de rien. Une horloge sans variable (spec.loose) montre l'heure du poste.
-// Une commande dont la valeur est un chemin du disque : spec.path ({ tip }, ce qu'en dit son petit dossier) et
-// env.browse(valeur), qui le fait choisir et rend une promesse du chemin choisi, ou de null. Seul l'éditeur les donne.
+// Les fichiers du disque (files.js) : spec.path, ce que le diagramme attend du texte d'une commande quand il en fait un
+// chemin ({ kind, files }) ; env.browse(valeur, demande), qui en fait choisir un et rend une promesse du chemin choisi, ou de
+// null ; env.disk, de quoi lire un dossier. Sans browse, un champ n'a pas de petit dossier.
 // Rend { root, set(valeur, périmée), get() }. Un message : { value } ; pour un bouton armé { value: true, latch: true,
 // held } puis { release: true }. Un graphe (0.60) rend aussi « graph » (graph.js) ; env lui donne more() — les autres
 // indicateurs tracés avec lui, [{ name, type, value }] —, view — où il range son zoom et ses courbes cachées, pour les
@@ -209,7 +220,7 @@ export function createElement(spec, env) {
   if (isNumber(type) && isUpright(style, props)) root.classList.add('fe-upright', 'fe-tall');
   // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
   if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
-  const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree
+  const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree : style === 'files' ? createFiles
     : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement
       : style === 'picture' ? pictureElement : textElement;
   const made = make({ ...spec, style, props }, env, body, root);
@@ -1345,27 +1356,28 @@ function textElement(spec, env, body, root) {
     }
   });
   body.append(input);
-  // Une commande dont la valeur est un chemin : un petit dossier, à droite du champ, le fait choisir sur le disque. Seul
-  // l'éditeur sait le parcourir ; la page d'un programme n'a que le champ. D'un chemin plus long que le champ, c'est la
-  // fin qui se lit : le nom du fichier.
-  const browsed = !tall && type === 'string' && !!spec.path && !!env.browse;
+  // Une commande dont la valeur est un chemin — le diagramme en attend un, ou sa fiche le demande — : un petit dossier, à
+  // droite du champ, le fait choisir sur le disque. D'un chemin plus long que le champ, c'est la fin qui se lit : le nom du
+  // fichier.
+  const wish = type === 'string' && env.browse ? wishOf(props, spec.path) : null;
+  const browsed = !tall && !!wish;
   const showEnd = () => {
     if (browsed && document.activeElement !== input) input.scrollLeft = input.scrollWidth;
   };
   if (browsed) {
-    const button = h('button', { class: 'fe-browse', type: 'button', title: spec.path.tip || 'Parcourir…', 'aria-label': 'Parcourir…' },
+    const button = h('button', { class: 'fe-browse', type: 'button', title: WISH_TIPS[wish.kind], 'aria-label': 'Parcourir…' },
       s('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, s('path', { d: 'M1.5 3.5h4.3l1.5 1.8h7.2v7.2h-13z' })));
     button.addEventListener('click', async () => {
-      const picked = await env.browse(value);
+      const picked = await env.browse(value, wish);
       if (typeof picked !== 'string' || picked === value) return;
       typed.taken();
       value = picked;
       input.value = picked;
-      input.classList.remove('invalid');
       showEnd();
       env.onInput?.({ value });
     });
-    input.addEventListener('blur', showEnd);
+    input.addEventListener('blur', () => setTimeout(showEnd));   // le navigateur, ensuite, remet le champ à son début
+    new ResizeObserver(showEnd).observe(input);                  // à sa création, dans une fenêtre fermée, sous un onglet, il n'a pas encore de place
     body.append(button);
   }
   return {
@@ -1373,7 +1385,7 @@ function textElement(spec, env, body, root) {
       const news = !same(v, value);
       value = v;
       typed.told(news);
-      if (browsed) queueMicrotask(showEnd);   // une fois le champ sur la feuille : à sa création, il n'y est pas encore
+      showEnd();
     },
     get: () => value,
     line: tall ? (k) => showLine(input, k) : null,

@@ -6,7 +6,7 @@ gardent le leur ; les réglages d'une échelle (bornes, graduations, zones de co
 page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'état et l'apparence d'un
 élément — grisé, invisible, ses lettres, son fond, sa bordure — sont dans la table, l'éditeur pose ce qu'elle dit, et le
 cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, l'afficheur 7 segments,
-l'horloge et l'afficheur d'image, la fenêtre de plus, chacun au format où il arrive ; l'exemple DemoTableauDeBord.
+l'horloge, l'afficheur d'image, l'explorateur de fichiers et la fenêtre de plus, chacun au format où il arrive ; l'exemple DemoTableauDeBord.
 
 Ce que l'échelle et l'apparence calculent (web/js/scale.js), les chiffres à segments et l'heure (web/js/shapes.js) sont
 essayés sous Node par tests/editeur.test.mjs ; les éléments à l'écran, dans la fenêtre d'un programme et dans l'éditeur,
@@ -93,7 +93,7 @@ def test_la_table_se_tient():
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "alone", "size", "upright", "keys", "defaults", "without"} and ligne.get("focus", True) is True, nom
         assert set(ligne.get("without", [])) <= set(TABLE["common"]) and ("without" not in ligne or nom in decors), nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12, 13), nom
         assert ligne.get("alone", True) is True and ("alone" not in ligne or nom in formes), nom        # « alone » : la forme vit sans variable
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
@@ -394,6 +394,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
         "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "popup": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
+        "files": lettres + bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
 
@@ -452,15 +453,15 @@ def test_le_tableur_et_l_arbre_dans_la_table():
 
 
 def test_la_fenetre_dans_la_table():
-    """Une autre fenêtre du programme est un décor arrivé au format 12 de vue.ihm.json, le dernier arrivé, avec sa taille
-    d'office. Elle dit son titre (« text »), celle dont elle dépend (« parent »), où elle s'ouvre (« at »), si elle est ouverte
-    au départ (« shown »), ce que l'utilisateur en fait — la fermer, la déplacer, la retailler —, si elle retient les autres
-    (« modal ») ou reste devant (« top »). Le diagramme n'en change, le programme lancé, que l'ouverture, le titre et
+    """Une autre fenêtre du programme est un décor, seul arrivé au format 12 de vue.ihm.json, avec sa taille d'office. Elle dit
+    son titre (« text »), celle dont elle dépend (« parent »), où elle s'ouvre (« at »), si elle est ouverte au départ
+    (« shown »), ce que l'utilisateur en fait — la fermer, la déplacer, la retailler —, si elle retient les autres (« modal »)
+    ou reste devant (« top »). Le diagramme n'en change, le programme lancé, que l'ouverture, le titre et
     l'apparence, celle d'un cadre aux lettres grasses. Rien ne la contient, et la touche Tab n'y a pas de rang : de ce que tout
     élément a, il lui manque le rang, le conteneur, l'onglet et « invisible », puisqu'elle s'ouvre et se ferme."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     fenetre = decors["popup"]
-    assert {d for d, ligne in {**TABLE["forms"], **decors}.items() if ligne["since"] > 11} == {"popup"}
+    assert {d for d, ligne in {**TABLE["forms"], **decors}.items() if ligne["since"] == 12} == {"popup"}
     assert (fenetre["name"], fenetre["a"], fenetre["since"], fenetre["size"], fenetre["focus"], fenetre["defaults"]) == ("Fenêtre", "une fenêtre", 12, [320, 240], True, {"bold": True})
     propres = ["parent", "at", "shown", "modal", "closable", "movable", "resizable", "top"]
     assert fenetre["keys"] == ["text", *propres, *decors["frame"]["keys"][1:]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
@@ -543,6 +544,70 @@ def test_le_format_11_d_une_vue(tmp_path):
         "La vue web « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
         "La vue web « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
         "La vue web « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
+
+
+def test_les_fichiers_dans_la_table():
+    """L'explorateur de fichiers est arrivé au format 13 de vue.ihm.json : une forme d'une commande de texte, après le champ et
+    l'arbre ; une fenêtre qui ne le dessine pas montre un champ de texte. Il dit d'où il part, si l'on peut aller ailleurs, si
+    l'on y choisit un fichier ou un dossier, s'il montre la date et la taille. Un champ de texte dit si un petit dossier, à son
+    bout, ouvre la boîte où choisir : selon le diagramme d'office. L'un et l'autre disent les sortes de fichiers proposées.
+    Rien n'est arrivé après lui."""
+    cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
+    assert {f: [ligne["fallback"], ligne["size"], ligne["focus"], ligne.get("alone", False)] for f, ligne in formes.items() if ligne["since"] == 13} == {
+        "files": ["text", [320, 240], True, False]}
+    assert [(c, role) for c, ligne in fits.items() for role in ROLES if "files" in dict(ligne.get(role, []))] == [("string", "control")]
+    assert [f for f, _ in fits["string"]["control"]] == ["text", "tree", "files"] and [f for f, _ in fits["string"]["indicator"]] == ["text", "tree"]
+    toutes = {**formes, **TABLE["decors"]}
+    assert {c: [nom for nom, ligne in toutes.items() if c in ligne["keys"]] for c in ("browse", "files", "root", "above", "pick", "details")} == {
+        "browse": ["text"], "files": ["text", "files"], "root": ["files"], "above": ["files"], "pick": ["files"], "details": ["files"]}
+    assert {c: [cles[c]["type"], cles[c].get("default")] for c in ("browse", "files", "root", "above", "pick", "details")} == {
+        "browse": ["choice", ""], "files": ["string", None], "root": ["string", None], "above": ["bool", True], "pick": ["choice", "file"], "details": ["bool", True]}
+    assert {c: [v for v, _ in cles[c]["values"]] for c in ("browse", "pick")} == {"browse": ["", "open", "save", "folder", "none"], "pick": ["file", "folder"]}
+    assert max(ligne["since"] for ligne in toutes.values()) == 13
+
+
+# Une vue qui se sert de l'explorateur, et de tout ce qu'il règle ; un champ de texte et son petit dossier.
+EXPLORATEUR = {"id": "mesures", "kind": "files", "var": "s", "x": 20, "y": 20, "w": 400, "h": 260, "root": "Mesures", "above": False, "pick": "folder", "files": "Mesures|*.csv;*.txt",
+               "details": False, "fill": "#fff3b0"}
+PETIT_DOSSIER = {"id": "rapport", "kind": "text", "var": "s", "x": 20, "y": 300, "w": 300, "browse": "save", "files": "*.csv"}
+
+
+def test_le_format_13_d_une_vue(tmp_path):
+    """Une vue qui a un explorateur de fichiers est écrite au format 13, ses réglages tels quels, et la page du programme les
+    reçoit ; le petit dossier d'un champ de texte, un réglage de plus, ne monte rien. Un explorateur sans variable, lié à un
+    indicateur ou à un nombre est signalé, et dessiné comme la forme d'office. Sur la face-avant d'un VI, un explorateur
+    (« style ») ne monte pas le format du VI."""
+    variables = VARIABLES + [var("s", "fichier", "string", "in", ""), var("t", "dit", "string", "out", "")]
+    d = vue(projet(tmp_path / "ws", {"Main": ([], [], variables)}, nom="Moteur"), {"format": 2, "window": {"w": 700, "h": 560}, "items": ANCIENNES}, {})
+    elements = [{**{c: v for c, v in x.items() if c not in ("id", "kind")}, "style": x["kind"]} for x in (EXPLORATEUR,)]
+    face = projet(tmp_path / "ws", {"Main": ([], [], variables, elements)}, nom="Face")
+    nue = projet(tmp_path / "ws", {"Main": ([], [], variables, [{"var": "s", "x": 20, "y": 20}])}, nom="Nue")
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        def enregistre(items):
+            code, lue = srv.get("/api/view?project=Moteur")
+            assert code == 200
+            code, res = srv.post("/api/view/save", {"project": "Moteur", "model": {"window": {"w": 700, "h": 560}, "items": items}, "digest": lue["digest"]})
+            assert code == 200 and res["ok"] is True, res
+            return json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))
+
+        assert enregistre(ANCIENNES)["format"] == 2 and enregistre(ANCIENNES + [PETIT_DOSSIER])["format"] == 2
+        assert enregistre([EXPLORATEUR, PETIT_DOSSIER]) == {"format": 13, "window": {"w": 700, "h": 560}, "items": [EXPLORATEUR, PETIT_DOSSIER]}
+        for nom in ("Face", "Nue"):
+            code, vi = srv.get(f"/api/vi?project={nom}&vi=Main")
+            assert code == 200 and srv.post("/api/vi/save", {"project": nom, "vi": "Main", "data": vi})[0] == 200
+    assert verifie(d) == (0, [], [])
+    assert cli("gen", d)[0] == 0
+    assert vue_json(d)["items"] == [EXPLORATEUR, PETIT_DOSSIER]
+    ecrits = [json.loads(lit(x, "Main.vi.json")) for x in (face, nue)]
+    assert ecrits[0]["panel"]["items"] == elements and ecrits[0]["format"] == ecrits[1]["format"]
+    assert cli("check", face) == (0, "Projet « Face » : 1 VI, aucune erreur.\n")
+    vue(d, {"format": 13, "window": {"w": 700, "h": 560}, "items": [
+        {"id": "a", "kind": "files", "x": 0, "y": 0}, {"id": "b", "kind": "files", "var": "t", "x": 0, "y": 200}, {"id": "c", "kind": "files", "var": "c", "x": 300, "y": 200}]}, {})
+    suite = " Choisissez sa forme dans l'éditeur de la vue."
+    assert verifie(d) == (0, [], [
+        "La vue web « principale » : l'élément « a » (un explorateur de fichiers) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "La vue web « principale » : l'élément « b » (un explorateur de fichiers) ne convient pas à « dit » (chaîne, un indicateur) : il est dessiné comme un afficheur de texte." + suite,
+        "La vue web « principale » : l'élément « c » (un explorateur de fichiers) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite])
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

@@ -192,7 +192,7 @@ def test_un_onglet_de_plus_en_bas(app):
     expect(outils.locator("button")).to_have_text(["Vider"])
 
 
-@pytest.mark.parametrize("projet", ("DemoFichiers", "DemoDll"))
+@pytest.mark.parametrize("projet", ("DemoFichiers", "DemoBibliotheque"))
 def test_la_rangee_du_bas_dans_une_fenetre_etroite(app, projet):
     """Les onglets du panneau du bas et les commandes de celui qu'on regarde tiennent sur une ligne ; quand la place manque, les
     commandes passent dessous. Rien ne se recouvre ni ne sort, avec les cinq onglets d'un projet qui a des fichiers de code comme
@@ -209,15 +209,19 @@ def test_la_rangee_du_bas_dans_une_fenetre_etroite(app, projet):
       const dessus = vus.flatMap((x, k) => vus.slice(k + 1).filter((y) => place(x).left < place(y).right && place(y).left < place(x).right
         && place(x).top < place(y).bottom && place(y).top < place(x).bottom).map((y) => `${nom(x)} / ${nom(y)}`));
       const [onglet, commande, replier] = ['.dock-tabs button', '#dock-tools button', '#fold-dock'].map((s) => place(document.querySelector(s)));
-      return { dehors, dessus, dessous: commande.top >= onglet.bottom, replier: [Math.round(rangee.right - replier.right), Math.round(replier.top - rangee.top)] };
+      const mots = document.querySelector('#dock-tools .tool-field > span');
+      return { dehors, dessus, dessous: commande.top >= onglet.bottom, replier: [Math.round(rangee.right - replier.right), Math.round(replier.top - rangee.top)],
+        libelle: mots && mots.innerText.trim(), coupe: !!mots && (mots.scrollWidth > mots.clientWidth + 1 || place(mots).height > 24) };
     }"""
-    dessous = {}
-    for large in (1440, 1280, 1100, 1000, 900, 800, 700):
+    dessous, libelles = {}, {}
+    for large in range(1440, 620, -20):
         page.set_viewport_size({"width": large, "height": 700})
         vu = page.evaluate(mesure)
-        assert (vu["dehors"], vu["dessus"], vu["replier"]) == ([], [], [8, 1]), (large, vu)
-        dessous[large] = vu["dessous"]
+        assert (vu["dehors"], vu["dessus"], vu["replier"], vu["coupe"]) == ([], [], [8, 1], False), (large, vu)
+        dessous[large], libelles[large] = vu["dessous"], vu["libelle"]
     assert not dessous[1440] and not dessous[1280] and dessous[900], dessous
+    # Son nom en entier quand il tient, un mot sinon : il ne se coupe pas. Une bibliothèque sans programme cible n'a pas d'arguments.
+    assert (libelles[1440], libelles[1280]) == ((None, None) if projet == "DemoBibliotheque" else ("Arguments du programme", "Arguments")), libelles
 
 
 def test_une_barre_n_a_pas_de_groupe_vide(app):
@@ -279,6 +283,12 @@ def test_la_boite_a_outils_suit_la_page(app):
     titre, cherche = page.locator("#palette-title"), page.locator("#palette-search")
     expect(titre).to_have_text("Blocs")
     expect(cherche).to_have_attribute("placeholder", "Rechercher un bloc")
+    # Un sous-titre ne redit pas le titre de sa section, celle des variables du VI y comprise.
+    lus = page.evaluate("""() => [...document.querySelectorAll('#palette .sec')].map((s) => [
+      s.querySelector('.sec-title').textContent, [...s.querySelectorAll('.pal-sub')].map((e) => e.textContent), s.querySelectorAll('.pal-item').length])""")
+    par_titre = {titre_: (sous, n) for titre_, sous, n in lus}
+    assert par_titre["Variables existantes"][0] == [] and par_titre["Variables existantes"][1] > 0, par_titre["Variables existantes"]
+    assert par_titre["Variables"][0] == ["Créer", "Graphes", "Arguments", "Appel"] and [t for t, sous, _ in lus if t in sous] == []
     # Ce qu'on a fait défiler reste où on l'avait mis, d'une boîte à l'autre.
     defile = page.locator("#palette")
     defile.evaluate("(p) => { p.scrollTop = 240; }")
@@ -474,10 +484,15 @@ def test_poser_une_variable_globale_et_les_decors(app):
     un panneau, des onglets, une barre de menus."""
     srv, page = app
     simple(srv, page)
-    globales(os.path.join(srv.workspace, "Pose"), [{"id": "g1", "name": "consigne", "type": "f64", "default": 2.5}])
+    globales(os.path.join(srv.workspace, "Pose"), [{"id": "g1", "name": "consigne", "type": "f64", "default": 2.5}, {"id": "g2", "name": "pas", "type": "f64", "default": 0.1, "const": True}])
     page.reload()
     expect(page.locator(".vd-side")).to_be_visible()
     assert familles(page)[:2] == ["Variables du VI", "Variables globales"]
+    # Chacune a le signe de sa portée, comme dans l'arborescence, et dit au survol ce qu'elle est.
+    for v, nom, sorte, signe in (("g1", "consigne", "variable globale du projet", "M0.5 5.5h10"), ("g2", "pas", "constante du projet", "M2.5 4h6")):
+        ligne = page.locator(f'.vd-pal[data-var="{v}"]')
+        expect(ligne).to_have_attribute("title", f"« {nom} », {sorte} (flottant (DBL)) : un indicateur. Cliquez pour la montrer, ou glissez-la sur la feuille")
+        expect(ligne.locator("svg path")).to_have_attribute("d", re.compile(re.escape(signe)))
     page.get_by_role("button", name="Explication : Variables globales").click()
     page.locator(".ask-bubble").get_by_role("button", name="En savoir plus").click()
     expect(page.locator(".ask-bubble")).to_have_count(0)
@@ -541,18 +556,18 @@ def test_toutes_les_formes_posees_se_compilent(app):
     simple(srv, page, nom="Tout")
     formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
     noms = formes.evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role])")
-    assert len(noms) == 31
+    assert len(noms) == 33
     for n, (forme, role) in enumerate(noms, 1):
         pal(page, forme, role).click()
         expect(page.locator(".face-item")).to_have_count(3 + n)
         expect(page.locator("#inspector .insp-kind")).to_contain_text("Commande" if role == "control" else "Indicateur")
-        assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v')}").count() == 1, (forme, role)
+        assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v').removesuffix('-file')}").count() == 1, (forme, role)
     save(page)
     d = os.path.join(srv.workspace, "Tout")
     code, sortie = cli("check", d)
     assert code == 0, sortie
     vi = saved_vi(srv, "Tout", "Main")
-    assert len(vi["variables"]) == 5 + 31 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    assert len(vi["variables"]) == 5 + 33 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
     page.locator("#face-use").click()
     execute(page)
 
@@ -664,7 +679,7 @@ def test_une_bulle_par_dessus_une_fenetre(app):
     point = fenetre.locator(".set-row", has_text="Police de l'interface").locator(".ask")
     point.click()
     expect(bulle).to_have_text(re.compile("^La police technique des plans, ou celle des fenêtres de Windows"))
-    assert "suivent\u00a0: leur largeur" in bulle.text_content()                               # un signe double ne commence pas une ligne
+    assert "suivent : leur largeur" in bulle.text_content() and bulle.evaluate(SIGNES_SEULS) == []
     assert bulle.evaluate("(b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }")
     page.keyboard.press("Escape")
     expect(bulle).to_have_count(0)
@@ -685,6 +700,36 @@ def test_une_bulle_par_dessus_une_fenetre(app):
     page.keyboard.press("Escape")
     expect(page.locator(".dialog")).to_have_count(0)
     assert page.evaluate("window.rendu") is None
+
+
+def test_un_signe_double_suit_son_mot(app):
+    """Dans un texte qui va à la ligne, « : », « ; », « ! », « ? » et un guillemet fermant ne commencent pas une ligne, un guillemet
+    ouvrant n'en finit pas une : l'aide, chaque sujet l'un après l'autre. Le texte garde ses espaces ordinaires : ce qu'on y copie
+    se colle tel quel, jusque dans du C++."""
+    _, page = app
+    page.evaluate("async () => (await import('/js/help.js')).showHelp('faceavant')")
+    expect(page.locator(".help-topic").first).to_be_visible()
+    lus, seuls, insecables = page.evaluate("""async () => {
+      const seuls = %s, lus = [], dit = [], insecables = [];
+      for (const sujet of [...document.querySelectorAll('.help-topic')].map((e) => e.dataset.topic)) {
+        document.querySelector(`.help-topic[data-topic="${sujet}"]`).click();
+        await new Promise((fait) => requestAnimationFrame(fait));
+        const corps = document.querySelector('.help-body');
+        lus.push(corps.textContent.length);
+        dit.push(...seuls(corps).map((x) => `${sujet} : …${x}…`));
+        if (corps.textContent.includes('\\u00a0')) insecables.push(sujet);
+      }
+      return [lus, dit, insecables];
+    }""" % SIGNES_SEULS)
+    assert len(lus) >= 60 and min(lus) > 100, lus
+    assert seuls == [], "\n".join(seuls)
+    assert insecables == []
+    # Ce qui est tenu : le signe et son mot, celui d'avant le texte compris ; d'un mot trop long pour une ligne, son bout.
+    assert page.evaluate("""async () => {
+      const { h } = await import('/js/util.js');
+      const tenus = (...enfants) => [...h('p', {}, ...enfants).querySelectorAll('.tied')].map((e) => e.textContent);
+      return [tenus('dit « oui » : fini ?'), tenus(h('b', {}, 'int'), ' : le compte'), tenus('/un/chemin/bien/trop/long/pour/tenir ; non'), tenus('rien')];
+    }""") == [["« oui » :", "fini ?"], [" :"], ["op/long/pour/tenir ;"], []]
 
 
 def test_un_nom_designe_sa_commande(app):
@@ -737,8 +782,27 @@ def test_des_barres_de_defilement_fines(app):
 # La place que prend une barre de défilement dans une fenêtre ordinaire : Chromium lancé par Playwright les cache.
 AVEC_LES_BARRES = "#inspector, #page { border-right: 15px solid transparent; }"
 
+# Les signes doubles d'un texte affiché qui commencent une ligne, et les guillemets ouvrants qui en finissent une.
+SIGNES_SEULS = """(racine) => {
+  const dit = [], textes = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  const haut = (n, k) => {
+    const lettre = document.createRange();
+    lettre.setStart(n, k);
+    lettre.setEnd(n, k + 1);
+    return lettre.getBoundingClientRect().top;
+  };
+  for (let n = textes.nextNode(); n; n = textes.nextNode()) {
+    if (!n.parentElement.closest('p, dt, dd') || !n.parentElement.offsetParent) continue;
+    for (const m of n.data.matchAll(/\\S(?= [:;!?»])|«(?= \\S)/g)) {
+      if (haut(n, m.index + 2) > haut(n, m.index) + 4) dit.push(n.data.slice(Math.max(0, m.index - 20), m.index + 20));
+    }
+  }
+  return dit;
+}"""
+
 # Ce qui ne va pas dans la fiche affichée : une commande écrasée, un nom sur plus de deux lignes, un nom qui désigne le « ? »
-# et non sa commande, une fiche plus large que sa colonne.
+# et non sa commande, une fiche plus large que sa colonne ; un titre de section coupé, une borne nommée d'une phrase, une
+# description repliée ailleurs qu'à la fin d'une phrase, un texte où il manque un mot.
 CE_QUI_NE_VA_PAS = """(ou) => {
   const dit = [];
   const fiche = document.querySelector('#inspector');
@@ -747,8 +811,16 @@ CE_QUI_NE_VA_PAS = """(ou) => {
     const r = c.getBoundingClientRect();
     if (r.width && (r.width < 48 || r.right > droite)) dit.push(`${ou} : ${c.dataset.key} fait ${Math.round(r.width)} px`);
   }
-  const lignes = (el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size;
-  for (const nom of fiche.querySelectorAll('.insp-label')) if (lignes(nom) > 2) dit.push(`${ou} : « ${nom.textContent} » sur trois lignes`);
+  const lignes = (el) => {
+    const texte = document.createRange();
+    texte.selectNodeContents(el);
+    return new Set([...texte.getClientRects()].map((r) => Math.round(r.top))).size;
+  };
+  for (const nom of fiche.querySelectorAll('.insp-label, .pin-name')) if (lignes(nom) > 2) dit.push(`${ou} : « ${nom.textContent} » sur trois lignes`);
+  for (const nom of fiche.querySelectorAll('.sec-title > :not(.sec-fold)')) if (nom.scrollWidth > nom.clientWidth) dit.push(`${ou} : le titre « ${nom.textContent} » est coupé`);
+  const repliee = fiche.querySelector('.insp-about')?.firstChild.textContent.trim() || '.';
+  const combien = (signe) => repliee.split(signe).length;
+  if (!/[.!?]$/.test(repliee) || combien('«') !== combien('»') || combien('(') !== combien(')')) dit.push(`${ou} : la description s'arrête à « ${repliee} »`);
   for (const ligne of fiche.querySelectorAll('label.insp-field')) {
     const nom = ligne.querySelector('.insp-label').textContent, liste = ligne.querySelector('select');
     if (ligne.control?.matches('.ask') && ligne.querySelector('input, select, textarea')) dit.push(`${ou} : « ${nom} » désigne son « ? »`);
@@ -759,10 +831,25 @@ CE_QUI_NE_VA_PAS = """(ou) => {
   return dit;
 }"""
 
-# Choisit l'un après l'autre chaque bloc de chaque VI d'un projet, puis chaque élément de ses faces-avant et de sa vue web.
+# Un mot qui manque, à l'écran ou au survol, dans la fiche et dans la boîte à outils ; une variable sans le signe de sa portée.
+CE_QUI_MANQUE = """(ou) => {
+  const dit = [];
+  for (const e of document.querySelectorAll(':is(#inspector, #palette) *')) {
+    for (const t of [e.title, e.getAttribute('aria-label'), e.childElementCount ? '' : e.textContent]) {
+      if (/\\bundefined\\b|\\[object /.test(t || '')) dit.push(`${ou} : « ${t} »`);
+    }
+  }
+  for (const e of document.querySelectorAll('.vd-pal[data-var]')) {
+    if (!e.querySelector('svg path')?.getAttribute('d')) dit.push(`${ou} : « ${e.textContent} » n'a pas de signe`);
+  }
+  return dit;
+}"""
+
+# Choisit l'un après l'autre chaque bloc de chaque VI d'un projet, ceux de ses structures avec eux, puis chaque élément de ses
+# faces-avant et de sa vue web.
 # Deux blocs de même type, aux mêmes réglages, ont la même fiche : un seul est regardé.
 CHAQUE_FICHE = """async ([projet, deja]) => {
-  const mesure = %s;
+  const mesure = %s, manque = %s, seuls = %s;
   const { S, emit, activeDoc, openVi, openView, projectInfo } = await import('/js/store.js');
   const { faceItems } = await import('/js/face.js');
   const image = () => new Promise((fait) => requestAnimationFrame(() => setTimeout(fait, 0)));
@@ -771,7 +858,7 @@ CHAQUE_FICHE = """async ([projet, deja]) => {
     emit('selection');
     await image();
     vues[sorte]++;
-    dit.push(...mesure(ou));
+    dit.push(...mesure(ou), ...manque(ou), ...seuls(document.querySelector('#inspector')).map((x) => `${ou} : une ligne mal coupée, …${x}…`));
   };
   const info = projectInfo(projet);
   for (const nom of info.vis) {
@@ -780,7 +867,7 @@ CHAQUE_FICHE = """async ([projet, deja]) => {
     const caches = [...document.querySelectorAll('.node *')].filter((e) => getComputedStyle(e).display === 'none');
     if (caches.length) dit.push(`${projet}/${nom} : ${caches[0].getAttribute('class')} ne se dessine pas`);
     const vi = activeDoc();
-    for (const n of vi.nodes) {
+    for (const { node: n } of vi.index().nodes.values()) {
       const sorte = JSON.stringify([n.type, Object.keys(n.props || {}).sort(), n.inputs, n.items?.length]);
       if (vus.has(sorte)) continue;
       vus.add(sorte);
@@ -807,14 +894,15 @@ CHAQUE_FICHE = """async ([projet, deja]) => {
   }
   S.tabs.length = 0;
   return [vues, dit, [...vus]];
-}""" % CE_QUI_NE_VA_PAS
+}""" % (CE_QUI_NE_VA_PAS, CE_QUI_MANQUE, SIGNES_SEULS)
 
 
 def test_chaque_fiche_tient_dans_sa_colonne(app):
     """Chaque sorte de bloc des exemples, chaque élément de leurs faces-avant et de leurs vues web, choisi l'un après
     l'autre : dans sa fiche, aucune commande n'est écrasée, aucun nom ne prend trois lignes, chaque nom désigne sa commande,
-    rien ne dépasse de la colonne. En passant, le diagramme : la feuille de style n'en cache rien (une classe de la page
-    qui avait le nom d'une classe d'un bloc, « strip », en effaçait le bandeau)."""
+    rien ne dépasse de la colonne ; un titre de section se lit en entier, une borne a un nom et non une phrase, aucun mot ne
+    manque, ni à l'écran ni au survol, un signe double suit son mot. En passant, le diagramme : la feuille de style n'en cache
+    rien (une classe de la page qui avait le nom d'une classe d'un bloc, « strip », en effaçait le bandeau)."""
     srv, page = app
     page.add_style_tag(content=AVEC_LES_BARRES)
     projets = page.locator(".tree-row.project").evaluate_all("(rangees) => rangees.map((r) => r.dataset.project)")
@@ -867,21 +955,25 @@ MACROS = [
 
 def test_aucune_page_de_projet_ne_depasse_de_sa_feuille(app):
     """Les types, les variables globales et les bibliothèques des exemples, les macros d'un projet, dans une fenêtre de 1440
-    pixels aux colonnes ouvertes : aucune page n'est plus large que sa feuille, aucun de ses boutons ne se cache à droite."""
+    pixels aux colonnes ouvertes, puis dans celles de portables, de 1366 et de 1280 pixels : aucune page n'est plus large que
+    sa feuille, aucun de ses boutons ne se cache à droite."""
     srv, page = app
     write_macros(make_project(srv.workspace, {"Main": ([], [])}, name="Garni"), MACROS)
     recharge(page)
     page.add_style_tag(content=AVEC_LES_BARRES)
-    vues, dit = page.evaluate(CHAQUE_PAGE)
-    print(vues)
-    assert dit == [], "\n".join(dit)
-    assert vues["types"] >= 12 and vues["globales"] >= 5 and vues["bibliotheques"] >= 3 and vues["macros"] == 1, vues
+    for largeur in (1440, 1366, 1280):
+        page.set_viewport_size({"width": largeur, "height": 954})
+        vues, dit = page.evaluate(CHAQUE_PAGE)
+        print(largeur, vues)
+        assert dit == [], f"fenêtre de {largeur} pixels\n" + "\n".join(dit)
+        assert vues["types"] >= 12 and vues["globales"] >= 5 and vues["bibliotheques"] >= 3 and vues["macros"] == 1, vues
 
 
 def test_un_tableau_se_plie_quand_sa_page_se_resserre(app):
     """Un tableau plus large que sa page se plie, sa tête avec lui : la description d'une macro passe sous son nom — sous sa
     seule signature quand son corps prend de la hauteur —, avec le cran de la condition qui l'entoure ; un attribut d'une
-    classe prend deux lignes. Une page plus large les remet sur une ligne."""
+    classe prend deux lignes. Une page plus large les remet sur une ligne. Le champ d'un cluster, une variable globale ne se
+    plient que dans une fenêtre plus étroite : à 1440 pixels, une description de champ se lit encore à côté de lui."""
     srv, page = app
     write_macros(make_project(srv.workspace, {"Main": ([], [])}, name="Garni"), MACROS)
     recharge(page)
@@ -910,6 +1002,29 @@ def test_un_tableau_se_plie_quand_sa_page_se_resserre(app):
     expect(attribut).to_be_visible()
     cases = lambda: attribut.locator("> td").evaluate_all("(l) => l.map((c) => Math.round(c.getBoundingClientRect().top))")  # noqa: E731
     assert len(cases()) == 9 and max(cases()) - min(cases()) > 20, cases()
+
+    # Un cluster, une variable globale : les cases d'une ligne, puis ce que la description montre du texte qu'elle a.
+    page.evaluate("async () => (await import('/js/store.js')).openTypes('DemoClusters')")
+    champs = page.locator("#page tr.t-field")
+    expect(champs).to_have_count(7)
+    attribut, dite = champs.last, page.get_by_label("Description du champ « conforme »")
+    expect(dite).to_have_value("la valeur est dans ses limites")
+    tient = lambda: dite.evaluate("(e) => e.scrollWidth <= e.clientWidth")  # noqa: E731
+    assert len(cases()) == 6 and max(cases()) - min(cases()) <= 1 and tient(), cases()
+    page.set_viewport_size({"width": 1280, "height": 954})
+    assert cases()[4] - cases()[0] > 25 and max(cases()[:4] + cases()[5:]) - cases()[0] <= 6 and tient(), cases()
+    page.evaluate("async () => (await import('/js/store.js')).openGlobals('DemoRappels')")
+    globale = page.locator("#page tbody.g-var").first
+    expect(globale).to_be_visible()
+    lignes = lambda: [bouge(f"#page tbody.g-var:nth-of-type(1) td.{sorte}")["y"] for sorte in ("g-name", "g-actions", "g-more", "g-usage")]  # noqa: E731
+    nom, bouton, plus, usage = lignes()
+    assert abs(nom - bouton) <= 1 and nom + 20 < plus and plus + 15 < usage, lignes()
+    page.set_viewport_size({"width": 1440, "height": 954})
+    nom, bouton, plus, usage = lignes()
+    assert abs(nom - bouton) <= 1 and nom + 20 < plus and abs(usage - nom) <= 1, lignes()
+    page.evaluate("async () => (await import('/js/store.js')).openTypes('DemoClasses')")
+    attribut = page.locator("#page tr.t-field").first
+    expect(page.locator("#page .class-card")).not_to_have_count(0)
 
     # Une fenêtre plus large : tout revient sur une ligne.
     page.set_viewport_size({"width": 1780, "height": 954})

@@ -36,7 +36,7 @@ struct WindowSettings {
     int width = 0;        // la taille de la fenêtre, en pixels ; zéro : celle que choisit le navigateur
     int height = 0;
     Start start = Start::Sized;
-    bool others = false;  // agrandie, sa page en ouvrira d'autres, qui gardent leur taille : voir windowArguments
+    bool others = false;  // sa page en ouvrira d'autres : agrandie, elle l'est seule (windowArguments) ; elles vont sur chaque écran (openWindow)
 };
 
 // Ce navigateur est-il Microsoft Edge ? Son plein écran se demande autrement que celui de Chrome.
@@ -56,7 +56,8 @@ std::string profileDir(const std::string& app);
 std::vector<std::string> windowArguments(const WindowSettings& settings, const std::string& profile, bool edge = false);
 
 // Ouvre la fenêtre. onExit, s'il est donné, est appelé depuis un autre fil quand le navigateur lancé s'arrête, avec sa
-// durée de vie en millisecondes. Rend faux, et dit pourquoi, si rien n'a pu être lancé.
+// durée de vie en millisecondes. Rend faux, et dit pourquoi, si rien n'a pu être lancé. Si sa page doit en ouvrir d'autres, le
+// profil à elle permet d'avance aux pages du programme (http://127.0.0.1) de les poser sur un autre écran que le leur.
 bool openWindow(const Browser& browser, const WindowSettings& settings, std::function<void(long long)> onExit, std::string& error);
 
 // Arrête le navigateur lancé par openWindow, s'il tourne encore : le dernier recours, quand la page n'a pas su fermer sa
@@ -74,6 +75,11 @@ bool raiseWindow(const std::string& title);
 // peut en ouvrir d'autres ensuite, et c'est elle que raiseWindow met au premier plan. Agrandie sans que le navigateur le sache
 // (windowArguments), elle l'est à cet instant. Sans effet hors de Windows, où sa page s'agrandit elle-même (windows.js).
 void noteWindow();
+
+// La fenêtre où l'utilisateur vient d'agir (un HWND), pour ouvrir devant elle une boîte du système (après la 0.62) : celle du
+// navigateur lancé par openWindow qui est au premier plan, à défaut sa première fenêtre ; s'il n'y en a pas, la fenêtre au premier
+// plan. Ailleurs que sous Windows : nul.
+void* frontWindow();
 
 // Ouvre l'adresse dans le navigateur par défaut du système. Faux s'il n'y a rien pour l'ouvrir.
 bool openDefault(const std::string& url);

@@ -6,7 +6,10 @@ la 0.62 les y a rangés, et c'est avec eux qu'elle a été vérifiée.
 
 Tout est écrit pour Linux (Ubuntu 24.04 : g++ 13, clang++ 18).
 Sous Windows : WSL, ou une session cloud de Claude Code.
-Les essais eux-mêmes (`tests/`) n'ont jamais été lancés sous Windows natif.
+Sous un vrai Windows, seuls les essais du débogage ont été joués, par `tests/natif.py` : un greffon de pytest qui traduit
+ce que Windows ne comprend pas, et de quoi lancer des suites en morceaux, dans l'Edge du poste. D'autres suites peuvent y
+passer ; aucune autre n'a été essayée. `tests/natif_fenetre.py` y ouvre la vraie fenêtre de l'éditeur et s'en sert au clavier et
+à la souris de Windows : seulement quand personne n'est au poste.
 
 ## Au quotidien
 

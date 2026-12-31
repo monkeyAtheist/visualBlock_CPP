@@ -30,7 +30,7 @@ import {
 } from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
-import { programBox } from './dialogbox.js';
+import { programBox, newNotices } from './dialogbox.js';
 import { field, fieldGroup, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
 import { viewBar, fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
 import { helpButton } from './help.js';
@@ -41,7 +41,7 @@ import {
 } from './popupedit.js';
 import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
-import { onPanel, stylesFor, styleOf, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, pictureOf } from './elements.js';
+import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
 import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
@@ -58,7 +58,8 @@ import { listenGestures, postsInTurn } from './gestures.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, DECOR_STEMS, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
-import { pickPath, BROWSE_TIPS } from './pathpick.js';
+import { pickPath, projectDisk } from './pathpick.js';
+import { pathOfVariable } from './files.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, isCluster, typeLabel, isIntBase } from './types.js';
 
 const LOOP_MS = 250;   // en continu : le temps laissé entre la fin d'une exécution et la suivante
@@ -75,6 +76,7 @@ let watching = null;   // le VI en cours d'exécution depuis sa face-avant
 let latest = null;     // le dernier lancé : l'outil en a encore les images, même quand il a fini
 let scroll = null;     // ce qui fait défiler la feuille
 let box = null;        // la boîte de dialogue montrée : { doc, id, close }
+let notices = null;    // les notifications du VI exécuté, sur sa face-avant (newNotices)
 let gestures = null;   // ce que l'utilisateur fait d'un élément du VI qui tourne : un clic, une touche (gestures.js)
 const posts = postsInTurn();
 const postToProgram = (message) => posts.post(() => api.faceSet(message));
@@ -123,12 +125,13 @@ export function placeGlobal(doc, id, control, place = {}) {
 }
 
 // La commande d'une chaîne que lisent, sur le diagramme, des entrées qui attendent un chemin du disque (paths.js) : ce
-// qu'elles attendent, et ce qu'en dit le petit dossier posé à droite de son champ. Rien pour les autres éléments.
+// qu'elles attendent. Rien pour les autres éléments.
 function pathOf(doc, it) {
   if (it.decor || !it.control || it.type !== 'string') return null;
   const p = proj(doc.project);
-  const found = variablePath(doc, { blocks: p.blocks, analysis: p.analysis }, it.v.id);
-  return found ? { ...found, tip: BROWSE_TIPS[found.kind] } : null;
+  // Une globale est lue par tous les VI du projet : c'est leur analyse qui le sait.
+  if (it.v.scope === 'global') return pathOfVariable(p.analysis?.globals?.[it.v.id]);
+  return variablePath(doc, { blocks: p.blocks, analysis: p.analysis }, it.v.id);
 }
 
 // --- Graphes (0.60) : voir sheet.js ---
@@ -638,6 +641,9 @@ function shutPopup(doc, key) {
 
 export function initFace() {
   root = document.getElementById('face');
+  notices = newNotices(root, (id) => {
+    api.faceAnswer({ notice: id }).catch(() => { /* le programme n'est plus là */ });
+  });
   bar = viewBar('La face-avant');
   bar.classList.add('face-bar');
   sheet = h('div', { class: 'face-sheet', tabindex: '0' });
@@ -699,7 +705,9 @@ const mine = () => (shownDoc && shownDoc === activeDoc() && shownDoc.face ? show
 export function render(force = false) {
   const doc = activeDoc();
   const came = !!doc?.face && doc !== shownDoc;
-  shownDoc = doc && doc.face ? doc : null;
+  const next = doc && doc.face ? doc : null;
+  if (next !== shownDoc) notices.clear();
+  shownDoc = next;
   root.hidden = !shownDoc;
   syncBox();
   if (!shownDoc) {
@@ -749,12 +757,14 @@ function build(items) {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
     onGesture: (it, event, at) => gestures.tell(event, it.key, at),
     picture: (it, by) => pictureFor(doc, it.v.id, by),
-    // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
+    // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers, ou dans un
+    // explorateur posé là. Celui d'une face-avant qu'on dispose montre un disque d'exemple.
     pathOf: (it) => pathOf(doc, it),
-    browse: (it, value) => pickPath(doc.project, pathOf(doc, it), value).catch((err) => {
+    browse: (it, value, wish) => pickPath(doc.project, { ...pathOf(doc, it), kind: wish.kind, files: [wish.files] }, value).catch((err) => {
       reportError(err);
       return null;
     }),
+    disk: editing ? null : projectDisk(doc.project),
   });
   // Tant que le VI tourne, lui seul change l'onglet de ceux dont la variable est un indicateur.
   holdTabs(els, turning(doc));
@@ -1110,8 +1120,8 @@ function onInput(doc, it, message) {
 
 // --- Les boîtes de dialogue du VI (0.61) --------------------------------------------------------------------------------
 
-// Un VI exécuté depuis sa face-avant montre ici ses boîtes de dialogue (« Message », « Question », « Saisir une valeur ») :
-// par-dessus la feuille, qui ne se règle plus tant qu'on n'a pas répondu ; la barre reste à portée, pour arrêter le VI.
+// Un VI exécuté depuis sa face-avant montre ici ses boîtes de dialogue, ses popups et ses notifications (les blocs du groupe
+// « Popup ») : par-dessus la feuille, qui ne se règle plus tant qu'on n'a pas répondu ; la barre reste à portée, pour arrêter le VI.
 
 // Accorde la boîte montrée au VI affiché : la sienne, s'il en attend une ; aucune sinon.
 function syncBox() {
@@ -1122,11 +1132,11 @@ function syncBox() {
     box = null;
   }
   if (!d || box) return;
-  const opened = programBox(root, d, (button, text) => {
+  const opened = programBox(root, d, (reply) => {
     box = null;
     doc.faceAnswered = d.id;
-    api.faceAnswer({ id: d.id, button, text }).catch(reportError);
-  }, scroll);
+    api.faceAnswer({ id: d.id, ...reply }).catch(reportError);
+  }, { behind: scroll, picture: async (id, by) => pictureOf(await api.facePicture(id, by)) });
   box = { doc, id: d.id, close: opened.close };
 }
 
@@ -1137,6 +1147,18 @@ function setDialog(doc, d) {
   if ((d ? d.id : 0) === had) return;
   if (shownDoc === doc) syncBox();
   else if (d && d.id !== doc.faceAnswered) toast(`« ${doc.name} » attend une réponse : sa boîte de dialogue est sur sa face-avant.`, 'info', 6000);
+}
+
+// Ses notifications : sur sa face-avant, ou en bas de l'éditeur quand il montre autre chose. Chacune une fois.
+function showNotices(doc, list) {
+  const fresh = (Array.isArray(list) ? list : []).filter((n) => n.id > doc.faceNoticed);
+  if (!fresh.length) return;
+  doc.faceNoticed = Math.max(...fresh.map((n) => n.id));
+  if (shownDoc === doc) {
+    notices.show(fresh);
+    return;
+  }
+  for (const n of fresh) toast(`« ${doc.name} » : ${[n.title, n.text].filter(Boolean).join(' — ')}`, { error: 'error', warning: 'warning' }[n.nature] || 'info', n.left ?? 8000);
 }
 
 // --- Exécuter le VI ---------------------------------------------------------------------------------------------------
@@ -1174,7 +1196,9 @@ export async function runFace(doc) {
   doc.faceRun = { state: 'building', code: 0 };
   doc.faceFresh.clear();
   doc.faceProps.clear();   // chaque exécution repart des réglages de la fiche
-  doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution
+  doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution ; les notifications aussi
+  doc.faceNoticed = 0;
+  notices.clear();
   setDialog(doc, null);
   watching = doc;
   latest = doc;
@@ -1215,6 +1239,7 @@ async function watch(doc) {
         }
         first = false;
         setDialog(doc, st.done ? null : st.dialog || null);
+        showNotices(doc, st.notices);
         held = orders(doc, [...held, ...(st.calls || [])], !!st.dialog);
         if (st.done) {
           finish(doc, 'done', st.code);
@@ -1257,6 +1282,7 @@ function orders(doc, calls, asking) {
 function finish(doc, state, code) {
   doc.faceRun = { state, code };
   setDialog(doc, null);   // il ne tourne plus : sa boîte n'attend plus personne
+  if (state !== 'done') notices.clear();   // ce qu'il a dit en finissant se lit encore
   if (watching === doc) {
     watching = null;
     gestures.hear({});
@@ -1753,7 +1779,7 @@ function paletteFamilies(doc) {
       tools: () => [barButton('fa-new-var', 'Créer une variable', { icon: 'add', title: 'locale au VI, et posée sur la face-avant', onclick: () => mine() && newVariable(mine()) })],
     },
     {
-      key: 'globals', title: 'Variables globales', rows: doc.globals().filter((g) => !doc.variable(g.id) && onPanel(g.type)).map(row),
+      key: 'globals', title: 'Variables globales', rows: doc.allVariables().filter((v) => v.scope === 'global' && onPanel(v.type)).map(row),
       why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.', topic: 'globales',
     },
     ...elementFamilies(FACE_DECORS),
@@ -2388,10 +2414,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     const action = actionOf(it.props, it.style, global);
     put(rootEl,
       field('Action mécanique', select('fa-action', action, actionsFor(global).map(([id, name]) => [id, name]), (v) => set({ action: v })),
-        global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
-          : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
-      h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2]
-        + (!isLatch(action) ? '' : callbackOf(doc.project, it.props) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
+        actionHelp(action, { global, called: !!callbackOf(doc.project, it.props) })));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
   if (it.type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'fa', text }));
@@ -2410,7 +2433,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
   if (!plot) {
     const items = it.style === 'tree' ? faceItems(doc) : [];
     put(rootEl, extraFields(it, {
-      set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille',
+      set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille', path: pathOf(doc, it), folder: (value) => pickPath(doc.project, { kind: 'folder' }, value),
       lists: moreChoices(doc, it, items).map((o) => [o.v.id, o.props.label || o.v.name]), from: moreOf(doc, it, items)[0]?.v.id ?? '',
     }));
   }

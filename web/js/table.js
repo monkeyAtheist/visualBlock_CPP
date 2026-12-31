@@ -541,7 +541,10 @@ export function createTable(spec, env, body, root, { lineText }) {
   // Les places de tout : à refaire quand les colonnes, le nombre de lignes ou la largeur changent.
   function measure() {
     numW = numbered ? Math.max(32, String(Math.max(0, lines.length - 1)).length * 8 + 14) : 0;
-    layout = layoutOf(cols, grid.clientWidth - numW - delW, widths);
+    // Sur un écran à 150 %, la largeur vraie a une fraction de pixel, et clientWidth l'arrondit parfois au-dessus : les colonnes en
+    // laissent un, sans quoi la grille défilerait de travers pour rien.
+    const wide = grid.clientWidth - (Number.isInteger(window.devicePixelRatio) ? 0 : 1);
+    layout = layoutOf(cols, wide - numW - delW, widths);
     const total = numW + layout.width + delW;
     grid.style.setProperty('--ft-w', `max(100%, ${total}px)`);
     grid.style.setProperty('--ft-num', numW + 'px');

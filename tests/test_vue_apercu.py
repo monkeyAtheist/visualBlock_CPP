@@ -28,7 +28,7 @@ from test_face_avant import boucle, genere, projet
 from test_variables import var
 from test_vue_dessinee import FICHIERS, MODELE, VUE
 from test_vue_web import MODELE as A_LA_MAIN
-from test_vue_web import PAGE, compteur, fichiers_de, lit, ressource
+from test_vue_web import BOITES, PAGE, compteur, fichiers_de, lit, ressource
 
 REMPLACE = "Cet aperçu a été remplacé par un autre : relancez-le depuis l'éditeur."
 QUE_SES_FICHIERS = "L'aperçu d'une vue ne sert que ses fichiers : sa page parle à un programme simulé, par filaire.js."
@@ -94,7 +94,8 @@ def test_l_apercu_sert_ce_que_le_programme_servirait(tmp_path):
         assert res["vue"] == json.loads(servis["vue.json"][1]) and res["vue"]["drawn"] is True and (res["errors"], res["warnings"]) == ([], [])
         # Les fichiers du programme, un par un.
         assert sorted(servis) == sorted(["index.html", "filaire.js", "vue.json", "logo.png", "perso.css", "perso.js", "filaire/style.css", "filaire/vue.css"] + [
-            f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "util")])
+            f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "dialogbox", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "files",
+                                           "filebrowser", "util")])
         for adresse, (mime, octets) in servis.items():
             attendu = pont(srv, res["key"]) + b"\n" + octets if adresse == "filaire.js" else octets
             assert a_l_adresse(f"{res['origin']}/{adresse}") == (200, mime, attendu), adresse
@@ -178,14 +179,14 @@ def test_l_apercu_prend_ce_qui_n_est_pas_enregistre(tmp_path):
 
 def test_l_apercu_d_une_page_ecrite_a_la_main(tmp_path):
     """Une vue écrite à la main a le même aperçu : sa page à « / » et sous son nom, ses fichiers à leur chemin, filaire.js
-    précédé du pont, vue.json ; les modules de l'outil n'y sont pas, puisque le programme ne les lui servirait pas. La
-    page qu'on écrit dans l'éditeur et qui n'est pas enregistrée est celle qu'on voit. Une page qui ne s'appelle pas
+    précédé du pont, vue.json ; des modules de l'outil, ceux qui dessinent les popups, et eux seuls, comme le programme les lui
+    servirait. La page qu'on écrit dans l'éditeur et qui n'est pas enregistrée est celle qu'on voit. Une page qui ne s'appelle pas
     index.html est servie sous les deux noms."""
     ws = tmp_path / "ws"
     d = compteur(ws, A_LA_MAIN, {"index.html": PAGE, "css/style.css": "p { color: #18222e; }\n"})
     compteur(ws, {**A_LA_MAIN, "page": "accueil.html"}, {"accueil.html": PAGE.replace("Essai", "Accueil")}, nom="Accueil")
     servis = du_programme(d)
-    assert sorted(servis) == ["css/style.css", "filaire.js", "index.html", "vue.json"]
+    assert sorted(servis) == sorted(BOITES + ["css/style.css", "filaire.js", "index.html", "vue.json"])
     with Server(workspace=str(ws)) as srv:
         res = apercu(srv)
         assert res["vue"] == json.loads(servis["vue.json"][1]) and "drawn" not in res["vue"] and "types" not in res["vue"] and (res["errors"], res["warnings"]) == ([], [])

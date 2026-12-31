@@ -31,6 +31,7 @@ import {
   holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle,
 } from './viewsheet.js';
 import { listenGestures } from './gestures.js';
+import { choosePath, programDisk } from './files.js';
 import { startWindows, goWindow, standWindow } from './windows.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
@@ -514,6 +515,8 @@ async function start() {
     }
   };
 
+  // Le disque, que le programme lit pour la page quand un élément fait choisir un fichier (files.js).
+  const disk = programDisk(gate.demander);
   const draw = {
     fields, variables, editing: false, ids: true, popups,
     screens: Array.isArray(vue.screens) ? vue.screens : [],
@@ -528,6 +531,11 @@ async function start() {
       node.innerHTML = text;
     },
     picture: gate.image,
+    browse: (it, value, wish) => choosePath(disk, wish, value).catch((err) => {
+      gate.dire(err.message, true);
+      return null;
+    }),
+    disk,
     onGesture: (it, event, at) => gestures?.tell(event, it.key, at),
     onInput: (it, message) => {
       const e = els.get(it.key);
@@ -787,7 +795,9 @@ async function start() {
     document.body.classList.add('ended');
     if (!mine) document.title = `${document.title} — terminé`;
     for (const e of all.values()) {
-      if (!e.it.decor && e.it.control) e.box.inert = true;
+      if (e.it.decor || !e.it.control) continue;
+      if (windows) windows.freeze(e.box);
+      else e.box.inert = true;
     }
     screens?.release();
     tabs?.release();
@@ -799,7 +809,7 @@ async function start() {
       liste: () => popups.map((item) => ({ nom: item.id, titre: popupTitle({ ...item, ...windows.item(item.id) }), ouverte: windows.shows(item.id) })),
       mener: (name, on) => windows.ask(name, on, !on),
     });
-    if (!mine) gate.partager({ boite: windows.hosts, etat: windows.state, fermer: windows.quit });
+    if (!mine) gate.partager({ boite: windows.hosts, avis: windows.notices, etat: windows.state, fermer: windows.quit });
     if (!drawn) {
       for (const item of popups) windows.say(item.id, item.shown === true, 0);
       windows.settle();

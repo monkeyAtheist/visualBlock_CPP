@@ -253,7 +253,10 @@ public:
     {
         std::lock_guard<std::mutex> lock(mu_);
         if (!running_) return;
+        if (!cancelled_ && starting_)
+            entries_.emplace_back("info", "Le système ne l'a pas encore laissé partir : dès qu'il le rendra, le programme s'arrêtera sans avoir rien exécuté.");
         cancelled_ = true;
+        if (starting_) starting_->kill();
         if (proc_) proc_->kill();
         if (compilation_) compilation_->cancel();
     }
@@ -312,6 +315,7 @@ public:
         j.set("running", running_);
         j.set("phase", phase_);
         j.set("input", running_ && phase_ == "run" && proc_ != nullptr && !inputClosed_);   // une saisie peut être envoyée
+        j.set("inputOver", running_ && inputClosed_);                                        // « Fin de saisie » : il n'en lira plus
         j.set("ok", ok_);
         j.set("exitCode", exitCode_);
         // Une fois la compilation finie, réussie ou non : ce que le compilateur a signalé, rendu aux blocs.
@@ -359,15 +363,23 @@ private:
     bool runProcess(const Command& cmd, int& exitCode, std::string* capture = nullptr)
     {
         auto proc = std::make_shared<Process>();
-        std::string err;
-        if (!proc->start(cmd, err)) {
-            add("err", "Erreur : " + err + ".");
-            return false;
-        }
         {
             std::lock_guard<std::mutex> lock(mu_);
-            proc_ = proc;
+            starting_ = proc;
             if (cancelled_) proc->kill();
+        }
+        std::string err;
+        const bool started = startNew(*proc, cmd, err, [this](const std::string& text) {
+            if (!cancelled()) add("info", text);
+        });
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            starting_.reset();
+            if (started) proc_ = proc;
+        }
+        if (!started) {
+            add("err", "Erreur : " + err + ".");
+            return false;
         }
         std::string chunk, carry;
         while (proc->read(chunk)) {
@@ -587,7 +599,8 @@ private:
     bool compiled_ = false;      // la compilation de la tâche en cours est finie, réussie ou non
     Json diagnostics_ = Json::array();   // ce qu'elle a signalé, rendu aux blocs (voir compileDiagnostics)
     bool inputClosed_ = false;   // la saisie du programme en cours a été déclarée terminée
-    std::shared_ptr<Process> proc_;
+    std::shared_ptr<Process> starting_;   // le programme que l'on lance, tant que le système ne l'a pas laissé partir
+    std::shared_ptr<Process> proc_;       // celui qui tourne
     std::shared_ptr<Compilation> compilation_;   // la compilation en cours, pour pouvoir l'arrêter
 };
 

@@ -163,11 +163,23 @@ def test_une_bibliotheque_enregistree_pendant_qu_on_dessine(app):
     expect_no_error(page)
 
 
+def fiche_de_la_page(page, nom, projet, lignes):
+    """La fiche d'une bibliothèque dont la page est ouverte : son nom, son projet, l'aide, et ces lignes, ce qu'elle compte et ce
+    qui manque."""
+    fiche = page.locator("#inspector")
+    expect(fiche.locator(".insp-title")).to_have_text(nom)
+    expect(fiche.locator(".insp-kind")).to_have_text(f"Bibliothèque du projet « {projet} »")
+    expect(fiche.locator('.insp-links [data-help="bibliotheques"]')).to_be_visible()
+    expect(fiche.locator(".insp-text, .insp-diag")).to_have_text(lignes)
+
+
 def test_un_entete_qui_ne_se_lit_pas(app):
-    """Saisi à la main : ce que la lecture n'a pas compris se dit sous l'en-tête, ligne par ligne, et le reste se lit."""
+    """Saisi à la main : ce que la lecture n'a pas compris se dit sous l'en-tête, ligne par ligne, et le reste se lit. La fiche, à
+    droite, compte les fonctions cochées ; l'en-tête perdu, elle le dit, et ce qu'il emporte."""
     srv, page = app
     new_project(page, "Entete")
     new_library(page, "Entete", "essai")
+    fiche_de_la_page(page, "essai", "Entete", ["Aucune fonction cochée pour l'instant."])
     entete = page.locator('[data-key="lp-header"]')
     entete.fill("int bon(int a);\nint casse(int a,, int b);\nstruct point { int x; double y; };\nint deplacer(struct point* p, int dx);\n")
     page.locator('[data-key="lp-file-linux"]').click()          # quitter la zone : l'en-tête s'enregistre
@@ -179,8 +191,13 @@ def test_un_entete_qui_ne_se_lit_pas(app):
     page.locator('[data-key="lp-fold-deplacer"]').click()
     expect(card(page, "deplacer").locator('tr[data-param="p"] .lib-becomes')).to_have_text("entrée et sortie Point")
     expect(page.locator(".lib-types")).to_contain_text("Point — cluster, 2 champs")
-    with open(os.path.join(srv.workspace, "Entete", "dll", "essai.h"), encoding="utf-8") as f:
+    essai_h = os.path.join(srv.workspace, "Entete", "dll", "essai.h")
+    with open(essai_h, encoding="utf-8") as f:
         assert "int casse(int a,, int b);" in f.read()
+    fiche_de_la_page(page, "essai", "Entete", ["1 fonction cochée."])
+    os.remove(essai_h)
+    page.evaluate("() => import('/js/store.js').then((m) => m.libraryChanged('Entete'))")
+    fiche_de_la_page(page, "essai", "Entete", ["1 fonction cochée.", "Son en-tête manque.", "1 fonction cochée sans bloc."])
 
 
 def test_la_famille_bibliotheques_et_ses_types(app):
@@ -215,6 +232,7 @@ def test_la_famille_bibliotheques_et_ses_types(app):
     expect(carte.locator("input")).to_have_count(0)            # rien ne s'y modifie
     carte.locator("button", has_text="Page de la bibliothèque").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("DLL crt")
+    fiche_de_la_page(page, "crt", "DemoDll", ["6 fonctions cochées."])
     page.locator(".page-title-line .help-q").click()
     fenetre = page.locator(".help-window")
     expect(fenetre.locator(".help-topic.active")).to_have_attribute("data-topic", "bibliotheques")
