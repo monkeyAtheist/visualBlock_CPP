@@ -21,11 +21,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
 | Exemples | 60 (`examples/`) |
 | Sujets de l'aide | 61 (`web/js/help.js`) |
-| Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 66 fichiers, 63 000 lignes (`resources/`) |
+| Cœur C++ | 61 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 66 fichiers, 64 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 115 fichiers, 59 000 lignes (`web/js/` : 113 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 250 suites pytest, 3 895 essais, 160 000 lignes ; six essais node (`tests/`) |
+| Essais | 250 suites pytest, 3 905 essais, 164 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2735,7 +2735,7 @@ montrent les nouvelles. Ces images ont montré ce que les essais ne mesuraient p
 - **des bornes noires au bout d'un fil de couleur** : le tunnel, le registre à décalage, le sélecteur d'une énumération, d'un
   cluster, d'un objet, d'un U8 (`typeClass`, `docs/architecture.md` § 9). Un vrai défaut de l'éditeur, que rien ne lisait ;
 - des exemples mal rangés : une sortie de `DemoSon` cachée sous un bloc, des tunnels posés sur la borne « N », des commentaires
-  barrés par des fils. Vingt-deux projets rangés ; un essai parcourt maintenant les 296 cadres des 99 VI et refuse ce qui se
+  barrés par des fils. Vingt-deux projets rangés ; un essai parcourt maintenant les 310 cadres des 101 VI et refuse ce qui se
   gêne : 86 fautes sur les fichiers d'avant, aucune depuis. Le C++ généré est le même, hors deux instructions sans rapport dont
   l'ordre s'inverse dans `DemoSon`, et une espace insécable de plus dans le texte de deux vues.
 
@@ -3367,7 +3367,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 105
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 106
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
