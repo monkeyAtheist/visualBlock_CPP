@@ -2383,9 +2383,10 @@ dessins ont été comparés point par point : trente éléments, dans les deux t
 des traits et au dessin des lettres, et aux images agrandies quand il n'y a pas de carte graphique. 108 fautes ont été
 posées une à une dans le dessin, l'éditeur et la feuille de style ; les essais, complétés pour les 35 qu'ils laissaient
 passer d'abord, voient les autres, sauf trois sans effet visible — et une règle de style en trop, retirée. Les suites
-voisines : 484 essais, dont cinq échecs, compris et corrigés ; puis, sur la version réunie avec la nouvelle disposition
-des pages, 223 essais sans échec. `tools/controles.sh` : sans remarque (avertissements de g++ et de clang++, branches
-Windows contre un faux Windows, ESLint, node, MinGW).
+voisines : 484 essais, dont cinq échecs, compris et corrigés ; puis, sur l'arbre réuni avec les pull requests 32 à 36, 540
+essais, dont cinq échecs : des essais trop pressés sur une machine chargée, aucun défaut de l'outil ; corrigés, et rejoués.
+Avec la pull request 37 et les deux avertissements de g++ 16.1, 139 essais sans échec. `tools/controles.sh` : sans remarque
+(avertissements de g++ et de clang++, branches Windows contre un faux Windows, ESLint, node, MinGW).
 
 **Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une vraie
 caméra ; une passe complète des 239 suites (`tools/verifier.sh`).

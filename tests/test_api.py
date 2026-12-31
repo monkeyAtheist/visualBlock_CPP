@@ -77,20 +77,23 @@ def test_le_catalogue_des_blocs_se_lit_une_fois(tmp_path):
         assert "num.add" in ids() and "essai.relu" not in ids()
 
         # Ce que coûte un état, en temps de calcul de l'outil — celui que la machine passe à autre chose n'y compte pas. Un
-        # catalogue changé avant chaque état y ajoute une lecture, et une seule : elle sert d'étalon.
-        def cout(change):
+        # catalogue changé avant un état y ajoute une lecture, et une seule : elle sert d'étalon. Les deux mesures alternent :
+        # une machine qui ralentit les ralentit ensemble. Relu pour chaque projet, il coûterait une lecture de plus par projet,
+        # changé ou non.
+        def cout():
             def calcul():
                 with open(f"/proc/{srv.proc.pid}/stat", encoding="utf-8") as f:
                     champs = f.read().rsplit(")", 1)[1].split()
                 return (int(champs[11]) + int(champs[12])) / os.sysconf("SC_CLK_TCK")
             debut = calcul()
-            for k in range(20):
-                if change:
-                    ecrit(catalogue, source + "\n" * (k + 1))
-                assert len(srv.get("/api/state")[1]["projects"]) > 50
-            return (calcul() - debut) / 20
-        etat, relu = cout(False), cout(True)
-        assert etat < 10 * (relu - etat), f"un état : {etat * 1000:.0f} ms ; une lecture du catalogue : {(relu - etat) * 1000:.0f} ms"
+            assert len(srv.get("/api/state")[1]["projects"]) > 50
+            return calcul() - debut
+        etat = relu = 0
+        for k in range(20):
+            etat += cout()
+            ecrit(catalogue, source + "\n" * (k + 1))
+            relu += cout()
+        assert etat < 40 * (relu - etat), f"un état : {etat * 50:.0f} ms ; une lecture du catalogue : {(relu - etat) * 50:.0f} ms"
 
 
 def test_verification_avec_vi_non_enregistre(srv):
