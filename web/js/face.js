@@ -42,7 +42,9 @@ import {
 import { sampleType, nameOf } from './viewsheet.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
-import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones } from './elementfields.js';
+import {
+  globalRemark, tabTools, placeFields, extraFields, formHas, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones,
+} from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -50,7 +52,7 @@ import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
-  holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
+  holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH, decorSize,
   innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller, pageTeller,
   faceTargets, decorKey, shownOf, obey, isPopup, POPUP_MAIN, parentsOf, windowsOf, popupFrame,
 } from './sheet.js';
@@ -1387,8 +1389,12 @@ function onSheetDown(e) {
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
-  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change.
-  let tall = grip === 'se' && box.classList.contains('sized');
+  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change. Au pied d'un
+  // trait debout, elle seule se règle.
+  const wide = grip !== 's';
+  const deep = grip === 'se' || grip === 's';
+  const least = box.classList.contains('decor') ? 2 * GRID : 60;
+  let tall = deep && box.classList.contains('sized');
   let aim = null;   // le conteneur visé, pendant qu'on déplace
   const aimAt = (to) => {
     if (aim?.key === to?.key) return;
@@ -1405,9 +1411,9 @@ function onSheetDown(e) {
     edges.note(ev);
     if (grip) {
       changed = true;
-      tall = grip === 'se' && (tall || dy !== 0);
+      tall = deep && (tall || dy !== 0);
       const size = framed ? popupFrame({ ...framed, ...contentOf(framed, { w: own.w + dx, h: own.h + (tall ? dy : 0) }) }) : null;
-      box.style.width = (size ? size.wide : Math.max(60, own.w + dx)) + 'px';
+      if (wide) box.style.width = (size ? size.wide : Math.max(least, own.w + dx)) + 'px';
       if (tall) {
         box.style.height = (size ? size.tall : Math.max(20, own.h + dy)) + 'px';
         box.classList.add('sized');
@@ -1454,7 +1460,7 @@ function onSheetDown(e) {
         // Celui que la feuille rangeait d'office prend la place où il est ; les autres gardent la leur, au pixel.
         const place = box.classList.contains('auto') ? { x: snap(r.x, GRID), y: snap(r.y, GRID) } : {};
         const size = framed ? contentOf(framed, r) : { w: snap(r.w, GRID), h: snap(r.h, GRID) };
-        doc.setPanelItem(key, { ...place, w: size.w, ...(tall ? { h: size.h } : {}) });
+        doc.setPanelItem(key, { ...place, ...(wide ? { w: size.w } : {}), ...(tall ? { h: size.h } : {}) });
       });
       return;
     }
@@ -1565,7 +1571,8 @@ function bandSelect(doc, e, within = null) {
 // s'écrivent comptées du coin de ce qui le contient.
 
 // La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : tous, sauf une glissière couchée et un texte.
-const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
+const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip:is(.corner, .foot)');
+const takesWidth = (e) => !e.box.querySelector(':scope > .face-grip.foot');   // tous, sauf un trait debout
 const chosenEls = (doc) => outermostOf(insideOf(doc), [...doc.faceSel]).map((k) => els.get(k)).filter((e) => e && !unseen(e));
 // La fenêtre où un élément seul se centre : la zone que montre la fenêtre du programme, si cette face-avant est son IHM.
 const frameOf = (doc) => (ihmOn(doc) ? doc.ihm.zone : null);
@@ -1608,7 +1615,7 @@ const rectsOf = (doc, only = () => true) => chosenEls(doc).filter(only).map((e) 
 const arranging = (doc) => ({
   align: (side) => arrange(doc, aligned(rectsOf(doc), side, holdOf(doc) ? placeOf(holdOf(doc)) : frameOf(doc)), (place, from) => ({ [axisOf(side)]: Math.max(0, place - from[axisOf(side)]) })),
   spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place, from) => ({ [way === 'v' ? 'y' : 'x']: Math.max(0, place - from[way === 'v' ? 'y' : 'x']) })),
-  size: (dim) => arrange(doc, sized(rectsOf(doc, dim === 'h' ? takesHeight : undefined), dim), (size, from, it) => {
+  size: (dim) => arrange(doc, sized(rectsOf(doc, dim === 'h' ? takesHeight : takesWidth), dim), (size, from, it) => {
     const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
     return { [dim]: !frame ? size : dim === 'w' ? size - (frame.wide - frame.w) : size - (frame.tall - frame.h) };
   }),
@@ -1619,6 +1626,10 @@ const arrangeable = (doc) => {
   const chosen = chosenCount(doc);
   return chosen.count > 1 || (chosen.count === 1 && chosen.framed);
 };
+
+// Devant, derrière : les décors se dessinent dans leur ordre, le dernier dessus — les formes, les cadres et les conteneurs
+// restant sous les commandes et les indicateurs.
+const reorder = (doc, keys, front) => changeFace(doc, () => doc.reorderPanel(keys, front));
 
 // Ce que le menu « Édition » fait d'une face-avant qu'on dispose (« Modifier ») : tout choisir et retirer ce qui est
 // choisi, comme ses touches (faceKey), et ranger les éléments choisis. Rien si ce n'est pas elle que l'onglet montre.
@@ -1689,6 +1700,10 @@ function onContext(e) {
     }))] : []),
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
+    ...(editing && it.decor && !isPopup(it.decor) ? [
+      { label: 'Mettre devant', action: () => reorder(doc, [key], true) },
+      { label: 'Mettre derrière', action: () => reorder(doc, [key], false) },
+    ] : []),
     ...callbackItems(doc.project, it.props),
     editing && isPopup(it.decor) && doc.faceSel.size === 1 ? {
       key: 'fc-popup-parent', label: 'Dépend de',
@@ -1756,12 +1771,13 @@ function saveImage(url, name) {
 // ------------------------------------------------------------------------------------------------------------------
 //
 // Comme sur une vue web, un clic pose l'élément à une place libre, et glissé, il arrive où on le lâche, dans le panneau ou
-// les onglets qu'il vise. Mais un élément d'une face-avant montre toujours une variable : une forme posée arrive avec la
-// sienne, une variable locale, dont l'accès est posé sur le diagramme, comme dans LabVIEW une commande y amène son
-// terminal. Une variable n'a qu'un élément : déjà posée, un clic le choisit, et la glisser l'amène là.
+// les onglets qu'il vise. Mais un élément d'une face-avant montre toujours une variable, sauf un décor et une horloge, qui
+// dit l'heure du PC : une forme posée arrive avec la sienne, une variable locale, dont l'accès est posé sur le diagramme,
+// comme dans LabVIEW une commande y amène son terminal. Une variable n'a qu'un élément : déjà posée, un clic le choisit, et
+// la glisser l'amène là.
 
 // Ce que la palette propose : les variables du VI et du projet, puis les éléments, et les décors d'une face-avant.
-const FACE_DECORS = ['label', 'frame', 'panel', 'tabs', 'menu', 'popup'];
+const FACE_DECORS = ['label', 'frame', 'line', 'shape', 'panel', 'tabs', 'menu', 'popup'];
 function paletteFamilies(doc) {
   const placed = new Map(faceItems(doc).filter((it) => !it.decor && !it.hidden).map((it) => [it.v.id, it]));
   const row = (v) => {
@@ -1838,14 +1854,16 @@ function poseNew(doc, { name, type, control, style = null, more = {} }, place) {
 const DECOR_STARTS = {
   label: ['text', { text: 'Texte' }], frame: ['frame', { w: 240, h: 160, text: 'Cadre' }], panel: ['panel', { w: 240, h: 160, text: 'Panneau' }],
   tabs: ['tabs', { w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }],
+  line: ['line', {}], shape: ['shape', {}], clock: ['clock', {}],
 };
-function poseDecor(doc, kind, place) {
+// more : les réglages que la ligne de la palette lui donne.
+function poseDecor(doc, kind, place, more = {}) {
   if (kind === 'menu') {
     addBar(doc, place);
     return;
   }
   const [sort, start] = DECOR_STARTS[kind];
-  posed(doc, () => 'd:' + doc.addPanelDecor(sort, { ...place, ...start }).id);
+  posed(doc, () => 'd:' + doc.addPanelDecor(sort, { ...place, ...start, ...more }).id);
 }
 
 // Pose une variable du VI ou du projet ; celle qui a déjà son élément l'amène où on la lâche, ou le choisit.
@@ -1892,9 +1910,10 @@ function pose(doc, spec, at = null, into = null) {
     poseVariable(doc, spec.var, at, into);
     return;
   }
-  if (FACE_DECORS.includes(spec.kind)) {
-    const { w, h: tall } = DECOR_STARTS[spec.kind]?.[1] || { w: 320, h: 30 };
-    poseDecor(doc, spec.kind, landing(doc, { w: w || 60, h: tall || 20 }, at, into));
+  if (spec.kind in DECOR_STARTS || FACE_DECORS.includes(spec.kind)) {
+    const more = comesWith(spec);
+    const { w, h: tall } = decorSize({ decor: spec.kind, item: more });
+    poseDecor(doc, spec.kind, landing(doc, { w: w || 60, h: tall || 20 }, at, into), more);
     return;
   }
   const type = sampleType(spec.kind);
@@ -2110,7 +2129,7 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
       : remark('face-count', `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}`),
     ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
     // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
-    ...(chosen.length > 1 ? lookFields(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') }) : []),
+    ...(chosen.length > 1 ? [drawnFields, lookFields].flatMap((of) => of(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') })) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
     less.length ? remark('face-less', `Sans élément : ${less.map((v) => `« ${v.name} »`).join(', ')}`,
       `${less.map((v) => `« ${v.name} » : ${typeLabel(typeOf(doc, v))}`).join(' ; ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null);
@@ -2166,7 +2185,9 @@ function patchItems(doc, patches) {
   });
 }
 
-const DECOR_NAMES = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Barre de menus', popup: 'Fenêtre' };
+const DECOR_NAMES = {
+  text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Barre de menus', line: 'Trait', shape: 'Forme', clock: 'Horloge', popup: 'Fenêtre',
+};
 
 // Où est posé un élément, dans sa fiche : ce qui le contient (« Dans ») et, dans des onglets, son onglet. Rien tant que
 // la face-avant n'a ni panneau, ni onglets, ni fenêtre où le mettre. Une fenêtre, elle, n'est dans rien.
@@ -2295,11 +2316,20 @@ function whereFields(doc, it, set) {
   const holder = insideOf(doc).get(it.key);
   return [
     placeFields(it.item, rectOf(el.box), {
-      set: (patch) => arrange(doc, [[it.key, patch]], (p) => p), prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
+      set: (patch) => arrange(doc, [[it.key, patch]], (p) => p), prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), fixed: it.decor ? decorSize(it).fixed : '',
+      where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
     }),
     !it.decor && Number.isFinite(it.item?.x) ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'fa-office', onclick: () => set(OFFICE) }, 'Remettre à sa place')) : null,
   ];
 }
+
+// Une horloge qui n'est à aucune variable : son libellé, et ce que règle sa forme (elementfields.js).
+const clockFields = (it, { set, prefix, again, text }) => [
+  remark(`${prefix}-alone`, 'Montre l\'heure du PC', 'Pour montrer l\'instant que dit le diagramme, donnez la forme « Horloge » à une variable numérique : elle en lit les secondes, ce que rend le bloc « Horodatage ».'),
+  text('label', 'Libellé', 'Le nom montré au-dessus d\'elle ; vide : « Horloge ».'),
+  field('Libellé montré', select(`${prefix}-hideLabel`, it.props.hideLabel ? '1' : '', [['', 'Oui'], ['1', 'Non']], (v) => set({ hideLabel: v === '1' ? true : null })), 'Sans son libellé, elle ne montre que l\'heure.'),
+  extraFields({ style: 'clock', props: it.props, control: false, type: 'f64', key: it.key, loose: true }, { set, prefix, again }),
+];
 
 // Combien d'éléments un panneau contient, et comment ils y entrent.
 function panelRemark(doc, key) {
@@ -2331,7 +2361,8 @@ function elementSheet(rootEl, doc, it, titleLine) {
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
-  const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(doc, patches), prefix: 'fa', again, skip });
+  const how = { write: (patches) => patchItems(doc, patches), prefix: 'fa', again };
+  const look = (skip = []) => lookFields([it], { ...how, skip });
   const text = (k, label, hint, multi = false) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => set({ [k]: v.trim() }), multi), hint);
   const number = (k, label, hint) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -2362,13 +2393,15 @@ function elementSheet(rootEl, doc, it, titleLine) {
     };
     put(rootEl,
       titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
-      h('p', { class: 'insp-kind' }, isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : 'Décor de la face-avant'),
+      h('p', { class: 'insp-kind' }, it.decor === 'clock' ? 'Indicateur — l\'heure du PC' : isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : 'Décor de la face-avant'),
       field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
       holderFields(doc, it),
       isPopup(it.decor) ? windowFields(doc, it, set, again) : null,
-      it.decor === 'tabs' || it.decor === 'menu' || isPopup(it.decor) ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
-        it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
+      ['text', 'frame', 'panel'].includes(it.decor) ? text('text', it.decor === 'text' ? 'Texte' : 'Titre',
+        it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text') : null,
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
+      drawnFields([it], how),
+      it.decor === 'clock' ? clockFields(it, { set, prefix: 'fa', again, text }) : null,
       it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
       it.decor === 'menu' ? menuFields(doc, it) : null,
       it.decor === 'panel' ? panelRemark(doc, key) : null,
@@ -2379,7 +2412,10 @@ function elementSheet(rootEl, doc, it, titleLine) {
       }),
       look(it.decor === 'text' ? ['size', 'bold'] : []),
       whereFields(doc, it, set),
-      h('div', { class: 'insp-actions insp-end' }, h('button', { type: 'button', class: 'danger', 'data-key': 'fa-del', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
+      h('div', { class: 'insp-actions insp-end' },
+        isPopup(it.decor) ? null : barButton('fa-front', 'Devant', { icon: 'front', title: 'le mettre devant les autres décors', onclick: () => reorder(doc, [key], true) }),
+        isPopup(it.decor) ? null : barButton('fa-back', 'Derrière', { icon: 'back', title: 'le mettre derrière les autres décors', onclick: () => reorder(doc, [key], false) }),
+        h('button', { type: 'button', class: 'danger', 'data-key': 'fa-del', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
   }
   const { base, rank } = splitType(it.type);

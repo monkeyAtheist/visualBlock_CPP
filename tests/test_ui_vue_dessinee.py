@@ -489,7 +489,9 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
-           ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"],
+           ["menu", "", "Barre de menus"], ["line", "", "Trait horizontal"], ["line-v", "", "Trait vertical"], ["line-end", "", "Flèche"], ["shape", "", "Rectangle"],
+           ["shape-round", "", "Rectangle arrondi"], ["shape-ellipse", "", "Ellipse"], ["shape-triangle", "", "Triangle"], ["shape-raised", "", "Plaque en relief"],
+           ["shape-sunken", "", "Plaque en creux"], ["frame-etched", "", "Cadre gravé"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"],
            ["popup", "", "Fenêtre"], ["goto-popup", "", "Bouton de fenêtre"]]
 
 
@@ -603,14 +605,14 @@ def enregistre(page):
 def test_l_onglet_de_la_vue_web(atelier):
     """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
     — leur portée, leur rôle, et combien d'éléments s'en servent —, les variables globales du projet s'il en a
-    (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les conteneurs, de quoi changer d'écran
+    (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les traits et les formes, les conteneurs, de quoi changer d'écran
     (tests/test_ui_vue_ecrans.py) et ouvrir d'autres fenêtres (tests/test_ui_fenetres_editeur.py). Au milieu, la fenêtre du
     programme à sa taille, ses éléments à leur place. À droite, la fiche de la
     vue et de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans et fenêtres"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Écrans et fenêtres"]
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "2"], ["tours", "tours", "2"],
                          ["seuil", "seuil", "1"], ["memo", "mémo", "1"]]

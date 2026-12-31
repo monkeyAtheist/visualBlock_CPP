@@ -304,7 +304,7 @@ def test_la_boite_a_outils_suit_la_page(app):
     face(page)
     expect(titre).to_have_text("Éléments")
     expect(cherche).to_have_value("")
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Fenêtres"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
     cherche.fill("GLISSIERE")
     expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière horizontale", "Glissière verticale"])
     cherche.fill("conteneurs")                                                  # une famille se cherche aussi par son nom
@@ -380,7 +380,7 @@ def test_poser_une_forme_cree_sa_variable(app):
     retire le tout. Glissée, la forme arrive où on la lâche, et dans le panneau qu'elle vise."""
     srv, page = app
     simple(srv, page)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Fenêtres"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Traits et formes", "Conteneurs", "Fenêtres"]
     expect(feuille(page)).not_to_have_class(re.compile(r"\bediting\b"))
     pal(page, "slider", "control").click()
     expect(feuille(page)).to_have_class(re.compile(r"\bediting\b"))
@@ -550,8 +550,9 @@ def test_ce_qu_on_prend_dans_la_palette_repond_au_clavier(app):
 
 
 def test_toutes_les_formes_posees_se_compilent(app):
-    """Chaque forme de la palette, posée d'un clic : sa variable, son type, son élément. Le projet se vérifie sans erreur, et
-    le VI s'exécute seul, avec ces commandes et ces indicateurs."""
+    """Chaque forme de la palette, posée d'un clic : sa variable, son type, son élément — l'horloge n'en prend pas, elle montre
+    l'heure du PC. Puis les traits et les formes. Le projet se vérifie sans erreur, et le VI s'exécute seul, avec ces commandes
+    et ces indicateurs."""
     srv, page = app
     simple(srv, page, nom="Tout")
     formes = page.locator('.vd-side [data-key="sec-pal-controls"] .vd-pal, .vd-side [data-key="sec-pal-indicators"] .vd-pal')
@@ -562,12 +563,18 @@ def test_toutes_les_formes_posees_se_compilent(app):
         expect(page.locator(".face-item")).to_have_count(3 + n)
         expect(page.locator("#inspector .insp-kind")).to_contain_text("Commande" if role == "control" else "Indicateur")
         assert page.locator(f".face-item.selected .fs-{forme.removesuffix('-v').removesuffix('-file')}").count() == 1, (forme, role)
+    dessins = page.locator('.vd-side [data-key="sec-pal-drawings"] .vd-pal')
+    assert dessins.count() == 10
+    for n in range(10):
+        dessins.nth(n).click()
+        expect(page.locator(".face-item.decor .fd-art")).to_have_count(n + 1)
     save(page)
     d = os.path.join(srv.workspace, "Tout")
     code, sortie = cli("check", d)
     assert code == 0, sortie
     vi = saved_vi(srv, "Tout", "Main")
-    assert len(vi["variables"]) == 5 + 33 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    assert len(vi["variables"]) == 5 + 32 and all(len(acces(vi, v["id"])) == 1 for v in vi["variables"])
+    assert [i["kind"] for i in vi["panel"]["items"] if "kind" in i] == ["clock", *["line"] * 3, *["shape"] * 6, "frame"]
     page.locator("#face-use").click()
     execute(page)
 

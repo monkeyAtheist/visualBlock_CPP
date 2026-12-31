@@ -254,16 +254,17 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.7 | Compléter les formes : une barre et un réservoir dont la hauteur réglée est celle du dessin, couchés ou debout dès la palette, des jeux de couleurs selon le remplissage, un couvercle ; la vraie hauteur de chaque élément | **fait le 30 décembre, sans numéro de version encore** |
 | 5.8 | Des indicateurs : l'afficheur 7 segments, l'horloge, l'afficheur d'image | **fait le 30 décembre (format 11 de `vue.ihm.json`), sans numéro de version encore** |
 | 5.9 | Des fichiers : un petit dossier au bout d'un champ de texte, qui ouvre la boîte « Ouvrir » de Windows ; un explorateur à poser | **fait le 30 décembre (format 13 de `vue.ihm.json`), sans numéro de version encore** |
-| 5.10 | Des décorations de plusieurs styles : traits, formes, cadres en relief | à faire |
-| 5.11 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
+| 5.10 | Des décorations de plusieurs styles : des traits, des flèches, des formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief | **fait le 31 décembre (formats 14 de `vue.ihm.json` et 55 des VI), sans numéro de version encore** |
+| 5.11 | Un cadre web : une page entière, avec son CSS et son JavaScript, dans un encadré — un fichier du projet, une adresse, ou du HTML qu'écrit le diagramme (demandé le 31 décembre, 0 h 14) ; dans la fenêtre de bureau, un bouton qui l'ouvre dans le navigateur | à faire |
+| 5.12 | Des familles de design pour les boutons, voyants, interrupteurs et cadrans, au choix dans la fiche ; un élément neuf naît en « Moderne », ce qui est déjà dessiné garde son allure (sa réponse du 30 décembre) | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que
 dit une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Les
-cinq derniers viennent de son message du 30 décembre, 17 h 04 (temps universel), cité dans `docs/face-avant.md`. Il y
-demande aussi de quoi dessiner ses propres éléments et les ranger dans la palette, « à la fin sauf si tu estimes que
-l'on doit le faire en priorités » : ce sera après le lot 5.11, dont les familles sont pensées pour y servir. Menés à
-part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre
-de bureau (SDL).
+derniers viennent de ses messages du 30 décembre, 17 h 04, et du 31, 0 h 14 (temps universel), cités dans
+`docs/face-avant.md`. Il y demande aussi de quoi dessiner ses propres éléments et les ranger dans la palette, « à la fin
+sauf si tu estimes que l'on doit le faire en priorités » : ce sera après le lot 5.12, dont les familles sont pensées
+pour y servir. Menés à part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes
+(lot 4), et la fenêtre de bureau (SDL).
 
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de

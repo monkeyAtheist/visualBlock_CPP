@@ -265,12 +265,11 @@ namespace {
 //        « onOpen », « onFold » d'un élément de « panel ») ;
 //   54 : nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil, par son ID (« wired », et la sorte qu'on y
 //        attend, « kind ») ;
-//   55 : réservé à un autre lot, que cette version n'a pas (kViReserved) ;
+//   55 : sur la face-avant, un trait, une forme, une horloge sans variable (« kind » : « line », « shape », « clock ») ;
 //   56 : sur la face-avant, une fenêtre de plus (« kind » : « popup » ; « parent », « at », « shown », « modal »…), et ce
 //        qu'elle contient ; l'utilisateur la ferme (« event » : « shut », et son VI de rappel, « onClose ») ; un nœud
 //        « Méthode » ou « Propriétés » qui l'ouvre, la ferme, dit si elle est ouverte.
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
-const int kViReserved = 55;
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
 // (view.cpp).
@@ -466,7 +465,8 @@ void normalizeIhmProp(Json& props)
 // Par quoi commence l'ID d'office d'un décor : sa sorte, telle que l'éditeur la nomme (DECOR_STEMS, web/js/doc.js).
 std::string decorStem(const std::string& kind)
 {
-    static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"}, {"popup", "Fenetre"}};
+    static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"},
+                                                             {"line", "Trait"}, {"shape", "Forme"}, {"clock", "Horloge"}, {"popup", "Fenetre"}};
     const auto it = stems.find(kind);
     return it == stems.end() ? "Decor" : it->second;
 }
@@ -1030,7 +1030,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         return false;
     }
     const int format = j["format"].asInt(1);
-    if (format > kViFormat || format == kViReserved) {
+    if (format > kViFormat) {
         err = "format de VI plus récent que cette version de l'outil";
         return false;
     }
@@ -1682,6 +1682,16 @@ bool Vi::hasPanelHolders() const
 // la dessiner, et rien ne choisirait plus ses articles.
 bool Vi::hasPanelMenus() const { return std::any_of(panel.begin(), panel.end(), isPanelMenu); }
 
+// Ce que le format 55 apporte aux VI : un trait, une forme, une horloge qui montre l'heure du PC. Une version antérieure les
+// retirerait de la face-avant en l'enregistrant.
+bool Vi::hasPanelDrawings() const
+{
+    return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) {
+        const std::string kind = item.id.empty() ? std::string() : item.data["kind"].asString();
+        return kind == "line" || kind == "shape" || kind == "clock";
+    });
+}
+
 // Ce que le format 50 apporte aux VI : le VI de rappel d'un élément de la face-avant. Une version antérieure garderait la
 // clé sans rien en faire : son programme n'appellerait pas le VI.
 bool Vi::hasCallbacks() const
@@ -1758,6 +1768,7 @@ bool Vi::hasPopups() const
 int Vi::format() const
 {
     if (hasPopups()) return 56;
+    if (hasPanelDrawings()) return 55;
     if (hasWiredTargets()) return 54;
     if (hasGestures(true)) return 53;
     if (hasIhmMethods()) return 52;

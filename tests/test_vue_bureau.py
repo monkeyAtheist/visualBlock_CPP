@@ -577,8 +577,13 @@ def ecran():
     """Un écran de 1280 × 800 qui n'existe pas (Xvfb), tenu par un gestionnaire de fenêtres (openbox) : sans lui, une
     fenêtre n'a pas de barre de titre, ne s'agrandit pas et ne passe pas en plein écran. Un seul pour la suite ; chaque
     programme y est seul le temps de son essai. Rend l'environnement qui y mène."""
+    yield from ecran_virtuel(1280, 800)
+
+
+def ecran_virtuel(large, haut):
+    """L'écran de ces essais, à la taille qu'on veut : l'environnement qui y mène ; il s'arrête avec l'essai, ou la suite."""
     lecture, ecriture = os.pipe()
-    serveur = subprocess.Popen(["Xvfb", "-displayfd", str(ecriture), "-screen", "0", "1280x800x24", "-nolisten", "tcp"], pass_fds=[ecriture],
+    serveur = subprocess.Popen(["Xvfb", "-displayfd", str(ecriture), "-screen", "0", f"{large}x{haut}x24", "-nolisten", "tcp"], pass_fds=[ecriture],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.close(ecriture)
     # Il écrit son numéro, puis sa fin de ligne, en deux fois. Fermer le tube entre les deux l'arrête aussitôt (« Cannot
@@ -4551,7 +4556,7 @@ def test_les_reglages_d_apparence_que_la_fenetre_lit():
     dessinees = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", lit(ROOT, "src", "view.cpp"), re.S).group(1))
     dites = {nom: " ".join(k for k in forme["keys"] if k in APPARENCE) for sorte in ("forms", "decors") for nom, forme in table[sorte].items() if nom in dessinees}
     assert lues == {nom: cles for nom, cles in dites.items() if cles}, "kLookKeys (resources/desktop_transport.cpp) et « keys » (resources/ihm.elements.json) ne disent pas la même chose"
-    assert len(lues) == 37 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
+    assert len(lues) == 38 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
     # Les bornes des nombres.
     for cle in ("size", "borderWidth", "radius"):
         assert f'wholeSaid(props, "{cle}", {table["keys"][cle]["min"]}, {table["keys"][cle]["max"]}, ' in runtime, cle

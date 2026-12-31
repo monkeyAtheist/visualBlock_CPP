@@ -706,7 +706,8 @@ def test_l_aide_dit_les_indicateurs(app):  # noqa: F811
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
     for texte in ("Un afficheur 7 segments", "« Nombre de chiffres » en fixe les cases", "une valeur qui n'y tient pas se montre par des tirets", "« Zéros devant »", "« Segments éteints »",
-                  "Une horloge", "celui que rend le bloc « Horodatage »", "Dans une vue web, sans variable, elle montre l'heure du PC", "Un afficheur d'image",
+                  "Une horloge", "celui que rend le bloc « Horodatage »", "Sans variable, elle montre l'heure du PC, et avance seule", "sur une face-avant comme dans une vue web",
+                  "Un afficheur d'image",
                   "« Ajustement » la montre entière, lui fait remplir le cadre, l'étire, ou la garde à sa taille", "« Pixels nets »", "Sous la forme « Texte », on n'en lit que la taille"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()

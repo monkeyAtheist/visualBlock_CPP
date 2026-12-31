@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire ; le 55 est à un autre lot, et se refuse d'ici là) |
+| Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
 | Exemples | 60 (`examples/`) |
 | Sujets de l'aide | 61 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 66 fichiers, 64 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 115 fichiers, 59 000 lignes (`web/js/` : 113 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 250 suites pytest, 3 908 essais, 164 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 116 fichiers, 60 000 lignes (`web/js/` : 114 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 253 suites pytest, 3 951 essais, 166 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -127,6 +127,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   choisi parmi des branches rangées les unes dans les autres — dans une vue web (`DemoVueTableur`), dans une fenêtre de
   bureau et sur la face-avant d'un VI. C'est le sixième et dernier lot de la demande du 28 décembre. Essayés sous Linux
   dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+- **La suite des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : une barre et un réservoir
+  couchés ou debout dès la palette, gradués, aux couleurs de leur remplissage, un couvercle ; une horloge, un afficheur
+  7 segments, un afficheur d'image ; un petit dossier au bout d'un champ de texte, un explorateur de fichiers ; des
+  traits, des formes, du relief. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Ce sont les
+  quatre premiers lots d'une demande du 30 décembre. Essayés sous Linux, et sous Wine pour les fichiers ; ni dans Edge,
+  ni sous un vrai Windows, ni avec MSVC.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -2449,6 +2455,40 @@ quand on double-clique dessus.
 
 **Choisi sans lui, et modifiable** : les décisions 461 à 474 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, quatrième lot
+
+De quoi dessiner autour des commandes, demandé dans le même message : « des décorations que l'on puisse poser (avec
+differents styles) pour travailler notre design ». Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de
+bureau. Une vue qui a un trait ou une forme passe au format 14, un VI dont la face-avant en a — ou une horloge sans
+variable — au format 55 ; les autres gardent le leur.
+
+- **Des traits et des formes** : un trait couché, debout ou en diagonale, ses pointes de flèche, son épaisseur ; un
+  rectangle, une ellipse, un triangle, un losange, un hexagone, une flèche. Dix dessins tout faits dans la palette, sous
+  « Traits et formes » ; dans la fiche, chaque choix est une image.
+- **Des styles**, pour eux comme pour un cadre : en relief, en creux, gravé ; des tirets, des points, un trait double ;
+  une ombre ; un dégradé. Un cadre déjà posé garde son dessin, point par point.
+- **Une horloge sans variable sur une face-avant**, comme dans une vue web ; et « Devant », « Derrière » au menu d'un
+  décor de la face-avant, qui n'y étaient pas.
+
+**Vérifié**, sous Linux. 42 essais neufs : cinq du cœur ; seize dans la page d'un programme compilé, sur la face-avant
+et dans l'éditeur — Chromium — ; vingt et un dans la fenêtre de bureau, sur un écran virtuel, dont le dessin, comparé à
+celui de la page dans les deux thèmes. 189 fautes ont été posées une à une dans la page, l'éditeur, la feuille de style
+et le dessin de la fenêtre ; les essais, complétés pour les 70 qu'ils laissaient passer d'abord, les voient toutes, sauf
+une, sans effet visible. Les suites voisines : 1 116 essais, dont quatre échecs, dans des essais qui écrivent en entier
+la liste des formes, corrigés. `tools/controles.sh` : sans remarque, l'outil compilé pour Windows par MinGW-w64 compris.
+Le lot a ensuite été repris sur le `main` du 31 décembre, qui réunit six autres lots (8a64f9d) : 1 327 essais y ont été
+rejoués, de 71 suites, sans un échec ; les contrôles aussi, et l'outil compilé au g++ 16.1 de Windows, sans un
+avertissement, avec ses essais.
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
+complète des 253 suites (`tools/verifier.sh`).
+
+**Limites.** Une forme ne se tourne pas d'un angle quelconque, et ne porte pas de texte : un texte se pose devant elle.
+Ni ligne brisée, ni arc. L'ombre est toujours la même. Dans la fenêtre de bureau, une ombre est faite de seize copies de
+la forme : ses bords en sont un peu moins fondus que dans la page.
+
+**Choisi sans lui, et modifiable** : les décisions 475 à 483 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -3274,6 +3314,12 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des colonnes et celle des branches. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 360 à
   384) ; ce qui pèse le plus : un tableau de clusters commence vide ; le diagramme reçoit le nom d'une branche ; pas
   d'annulation dans la fenêtre du programme.
+- **La suite des éléments d'une IHM** (30 et 31 décembre), annoncée le 30 à 17 h 08 et faite lot après lot, sans message
+  de lui sur ce qui est livré. À essayer chez lui, dans Edge puis dans une fenêtre de bureau : tirer la hauteur d'une
+  barre et celle d'un réservoir ; le petit dossier d'un champ, dont la boîte doit s'ouvrir devant la fenêtre du
+  programme ; l'explorateur, sur un dossier du réseau s'il en a un ; une plaque en relief, un cadre et un bouton dessus.
+  Et `DemoSon`, `DemoVideo`, que le deuxième lot a corrigés sous Windows. Ce qui a été choisi sans lui, à lui dire :
+  `docs/face-avant.md`, décisions 391 à 399 et 450 à 483.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -3390,7 +3436,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 106
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 107
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

@@ -93,7 +93,7 @@ def test_la_table_se_tient():
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "alone", "size", "upright", "keys", "defaults", "without"} and ligne.get("focus", True) is True, nom
         assert set(ligne.get("without", [])) <= set(TABLE["common"]) and ("without" not in ligne or nom in decors), nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12, 13), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12, 13, 14), nom
         assert ligne.get("alone", True) is True and ("alone" not in ligne or nom in formes), nom        # « alone » : la forme vit sans variable
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
@@ -394,9 +394,13 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
         "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "popup": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
-        "files": lettres + bord,
+        "files": lettres + bord, "line": [], "shape": bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
+
+
+# Ce qu'un cadre dit de son dessin depuis qu'il y a des traits et des formes, et qu'aucun autre décor d'avant ne dit.
+DESSIN = ("fade", "dash", "relief", "shadow")
 
 
 def test_les_conteneurs_dans_la_table():
@@ -406,9 +410,10 @@ def test_les_conteneurs_dans_la_table():
     haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
     l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée avec eux."""
     cles, decors = TABLE["keys"], TABLE["decors"]
+    cadre = [c for c in decors["frame"]["keys"] if c not in DESSIN]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
     assert all(ligne["since"] != 5 for ligne in TABLE["forms"].values())
-    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == decors["frame"]["keys"][1:]
+    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == cadre[1:]
     assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
     assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
     assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side"}
@@ -420,8 +425,9 @@ def test_la_barre_de_menus_dans_la_table():
     un séparateur) et le bord où elle se colle (« dock » : en haut d'office, en bas, à gauche, à droite). Elle prend l'état
     et l'apparence d'un cadre, sans lettres grasses d'office. Aucune forme n'est arrivée avec elle."""
     cles, decors = TABLE["keys"], TABLE["decors"]
+    cadre = [c for c in decors["frame"]["keys"] if c not in DESSIN]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 6} == {"menu": [6, [320, 30]]}
-    assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == decors["frame"]["keys"][1:] and "defaults" not in decors["menu"]
+    assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == cadre[1:] and "defaults" not in decors["menu"]
     assert {c: cles[c]["type"] for c in ("menus", "dock")} == {"menus": "list", "dock": "choice"}
     assert [v for v, _ in cles["dock"]["values"]] == ["top", "bottom", "left", "right"] and cles["dock"]["default"] == "top"
     assert {c: x["type"] for c, x in cles["menus"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "items": "list"}
@@ -464,7 +470,7 @@ def test_la_fenetre_dans_la_table():
     assert {d for d, ligne in {**TABLE["forms"], **decors}.items() if ligne["since"] == 12} == {"popup"}
     assert (fenetre["name"], fenetre["a"], fenetre["since"], fenetre["size"], fenetre["focus"], fenetre["defaults"]) == ("Fenêtre", "une fenêtre", 12, [320, 240], True, {"bold": True})
     propres = ["parent", "at", "shown", "modal", "closable", "movable", "resizable", "top"]
-    assert fenetre["keys"] == ["text", *propres, *decors["frame"]["keys"][1:]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
+    assert fenetre["keys"] == ["text", *propres, *[c for c in decors["frame"]["keys"][1:] if c not in DESSIN]] and fenetre["without"] == ["tab", "invisible", "in", "page"]
     assert [c for c in cles if c in fenetre["keys"] and not any(c in ligne["keys"] for d, ligne in {**TABLE["forms"], **decors}.items() if d != "popup")] == propres
     assert {c: cles[c]["type"] for c in propres} == {"parent": "string", "at": "place", **{c: "bool" for c in propres[2:]}}
     assert {c: cles[c]["default"] for c in propres[2:]} == {"shown": False, "modal": False, "closable": True, "movable": True, "resizable": True, "top": False}
@@ -550,8 +556,7 @@ def test_les_fichiers_dans_la_table():
     """L'explorateur de fichiers est arrivé au format 13 de vue.ihm.json : une forme d'une commande de texte, après le champ et
     l'arbre ; une fenêtre qui ne le dessine pas montre un champ de texte. Il dit d'où il part, si l'on peut aller ailleurs, si
     l'on y choisit un fichier ou un dossier, s'il montre la date et la taille. Un champ de texte dit si un petit dossier, à son
-    bout, ouvre la boîte où choisir : selon le diagramme d'office. L'un et l'autre disent les sortes de fichiers proposées.
-    Rien n'est arrivé après lui."""
+    bout, ouvre la boîte où choisir : selon le diagramme d'office. L'un et l'autre disent les sortes de fichiers proposées."""
     cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
     assert {f: [ligne["fallback"], ligne["size"], ligne["focus"], ligne.get("alone", False)] for f, ligne in formes.items() if ligne["since"] == 13} == {
         "files": ["text", [320, 240], True, False]}
@@ -563,7 +568,29 @@ def test_les_fichiers_dans_la_table():
     assert {c: [cles[c]["type"], cles[c].get("default")] for c in ("browse", "files", "root", "above", "pick", "details")} == {
         "browse": ["choice", ""], "files": ["string", None], "root": ["string", None], "above": ["bool", True], "pick": ["choice", "file"], "details": ["bool", True]}
     assert {c: [v for v, _ in cles[c]["values"]] for c in ("browse", "pick")} == {"browse": ["", "open", "save", "folder", "none"], "pick": ["file", "folder"]}
-    assert max(ligne["since"] for ligne in toutes.values()) == 13
+
+
+def test_les_traits_et_les_formes_dans_la_table():
+    """Un trait et une forme sont deux décors arrivés au format 14 de vue.ihm.json, avec leur taille d'office. Un trait dit sa
+    direction, ses pointes, sa couleur, son épaisseur ; une forme, ce qu'elle est, où elle pointe, et l'apparence d'une boîte :
+    son fond, uni, en dégradé ou absent, sa bordure, ses coins. L'un et l'autre disent le style du trait, le relief et l'ombre ;
+    un cadre aussi, et son dégradé — sans que son format change. Rien n'est arrivé après eux."""
+    cles, decors = TABLE["keys"], TABLE["decors"]
+    toutes = {**TABLE["forms"], **decors}
+    assert {d: [ligne["name"], ligne["a"], ligne["size"]] for d, ligne in toutes.items() if ligne["since"] == 14} == {
+        "line": ["Trait", "un trait", [200, 2]], "shape": ["Forme", "une forme", [140, 90]]}
+    assert max(ligne["since"] for ligne in toutes.values()) == 14 and decors["frame"]["since"] == 2
+    propres = ("figure", "turn", "way", "ends", "thick", "dash", "relief", "shadow", "fade", "hollow")
+    assert {c: [nom for nom, ligne in toutes.items() if c in ligne["keys"]] for c in propres} == {
+        "figure": ["shape"], "turn": ["shape"], "way": ["line"], "ends": ["line"], "thick": ["line"], "hollow": ["shape"], "fade": ["frame", "shape"],
+        "dash": ["frame", "line", "shape"], "relief": ["frame", "line", "shape"], "shadow": ["frame", "line", "shape"]}
+    assert {c: [cles[c]["type"], cles[c].get("default")] for c in propres} == {
+        "figure": ["choice", "rect"], "turn": ["choice", ""], "way": ["choice", "h"], "ends": ["choice", "none"], "thick": ["int", 2], "dash": ["choice", "solid"], "relief": ["choice", "flat"],
+        "shadow": ["bool", False], "fade": ["color", None], "hollow": ["bool", False]}
+    assert [cles["thick"]["min"], cles["thick"]["max"]] == [1, 60]
+    assert {c: [v for v, _ in cles[c]["values"]] for c in propres if cles[c]["type"] == "choice"} == {
+        "figure": ["rect", "ellipse", "triangle", "diamond", "hexagon", "arrow"], "turn": ["", "up", "right", "down", "left"], "way": ["h", "v", "down", "up"],
+        "ends": ["none", "end", "start", "both"], "dash": ["solid", "dash", "dot", "dashdot", "double"], "relief": ["flat", "raised", "sunken", "etched"]}
 
 
 # Une vue qui se sert de l'explorateur, et de tout ce qu'il règle ; un champ de texte et son petit dossier.

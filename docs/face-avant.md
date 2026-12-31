@@ -65,6 +65,7 @@ attendent la réponse. Elles sont faites cette nuit-là.
 | La suite des éléments d'une IHM, premier lot : la hauteur qu'on règle est celle du dessin ; une barre et une glissière dans chaque sens dès la palette, la barre déjà graduée ; des jeux de couleurs tout faits, qui peignent ce qui est rempli selon la valeur, zone par zone ou en dégradé ; le couvercle d'un réservoir ; le texte d'état qu'on cache ; la place et la taille au pixel sur la face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, deuxième lot : une horloge, à aiguilles, en chiffres ou en 7 segments, qui montre l'heure du PC ou un instant du programme ; un afficheur 7 segments ; un afficheur d'image, qui montre l'image qu'écrit le diagramme. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Le format 11 des vues | après la 0.62.0, sans numéro encore | 30 décembre |
 | La suite des éléments d'une IHM, troisième lot : un petit dossier au bout d'un champ de texte, qui ouvre la boîte de Windows où choisir un fichier ou un dossier ; un explorateur de fichiers à poser ; dans une vue web, sur une face-avant et dans la fenêtre de bureau | après la 0.62.0, sans numéro encore | 30 décembre |
+| La suite des éléments d'une IHM, quatrième lot : des décorations — des traits, des flèches, des rectangles, des ellipses et d'autres formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief — ; une horloge sans variable sur une face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Les formats 14 des vues et 55 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 | Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
@@ -696,9 +697,9 @@ design d'un élément neuf, d'après l'image jointe » :
 - « Encre, comme aujourd'hui » : « Rien ne change d'office. Les autres familles se choisissent dans les paramètres. »
 - « Relief » : « Un élément neuf naît en Relief, métal clair et volumes. Ce qui est déjà fait garde son dessin. »
 
-Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles dans
-ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour le cinquième lot ; le premier est dessiné comme
-avant (décisions 391 à 399), le deuxième et le troisième aussi (décisions 450 à 474).
+Avec cette raison : « Elle va à tous les programmes. Dans tous les cas, chaque élément garde le choix des cinq familles
+dans ses paramètres. » **Son choix, à 17 h 26 : « Moderne ».** Il vaudra pour les familles de design, le dernier de ces
+lots ; les autres sont dessinés comme avant (décisions 391 à 399, 450 à 483).
 
 Du même message, sur les vues de design ; `docs/interface.md` garde ce qui touche au reste de l'éditeur :
 
@@ -740,6 +741,27 @@ fenêtre de bureau et en face-avant. » Et l'annonce, aussitôt après :
 > Je commence par la vue web et la fenêtre de bureau, la face-avant d'un VI vient ensuite.
 
 **Son choix, à 17 h 26 : « Dans son parent, comme CVI ».** Le reste est choisi sans lui (décisions 500 à 520).
+
+**31 décembre, 0 h 14 (temps universel)** — un élément de plus :
+
+> Ah oui et parmis les elements à ajouter au UI designer j'ai oublié de mentionné un cadre "webviewer" si cela est
+> possible, l'idée est d'afficher un contenue HTML/CSS/JS si possible dans un encadré (à voir si cela est faisable)
+
+Répondu à 0 h 16 :
+
+> Oui, c'est faisable, et je l'ajoute : un « Cadre web » à poser comme les autres éléments. Il montrera une page
+> entière, avec son CSS et son JavaScript : un fichier du projet, une adresse, ou du HTML que votre diagramme écrit dans
+> une variable.
+>
+> - **Vue web et face-avant** : oui, la page vit dans son cadre. Seule limite : certains sites publics interdisent qu'on
+>   les affiche ainsi, et le cadre resterait vide.
+> - **Fenêtre de bureau SDL** : pas directement, elle ne sait pas lire du HTML. J'y mettrai un bouton qui ouvre la page
+>   dans votre navigateur. On pourrait aussi y intégrer Edge, sous Windows, par son composant WebView2 ; mais ces
+>   programmes-là dépendraient d'un webviewer, ce que vous vouliez éviter. Dites-moi si vous le souhaitez quand même.
+>
+> […]
+>
+> Je le fais juste après les décorations, avant les familles de design.
 
 **31 décembre, 1 h 03 (temps universel)** — dans la nuit, des popups :
 
@@ -880,6 +902,9 @@ Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne dis
   texte des images, un bouton A (1) et un bouton B(0) », « forcer à ce que tous soit cocher pour passer à la suite », « une
   popup prompt ou l'utilisateur saisie du texte », « des popup ou on affichage seulement de l'information », et leur nature,
   « pour afficher un logo et un style en fonction ».
+- La suite des éléments d'une IHM, quatrième lot (31 décembre, la même demande) : « des décorations que l'on puisse
+  poser (avec differents styles) pour travailler notre design », dans une vue web, sur la face-avant d'un VI et dans la
+  fenêtre de bureau.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -892,9 +917,9 @@ Rien n'est revenu de lui pendant que le lot se faisait : ce que l'annonce ne dis
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : des décorations de plusieurs styles (quatrième lot) ; les familles de design,
-  un élément neuf naissant en « Moderne » (cinquième). Et, à la fin, le designer d'éléments à lui, qu'il range lui-même
-  là « sauf si tu estimes que l'on doit le faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04, et de son message du 31, 0 h 14 : le cadre web (cinquième lot) ; les familles
+  de design, un élément neuf naissant en « Moderne » (sixième). Et, à la fin, le designer d'éléments à lui, qu'il range
+  lui-même là « sauf si tu estimes que l'on doit le faire en priorités ».
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2692,7 +2717,7 @@ fenêtre de bureau.
      variable : c'est le seul élément dans ce cas. Liée à un nombre, elle montre l'instant qu'il dit, en secondes depuis
      1970 — ce que rend le bloc « Horodatage » — : l'heure d'une mesure, d'un arrêt.
 451. **Sur une face-avant, elle arrive avec sa variable**, comme toute forme (décision 551), et dit « --:-- » tant que
-     le diagramme n'y a rien écrit. Une horloge sans variable y viendra avec les décorations du quatrième lot.
+     le diagramme n'y a rien écrit. Depuis le quatrième lot, elle y arrive sans variable (décision 481).
 452. **Elle est à aiguilles, en chiffres ou en 7 segments.** L'aiguille des secondes d'office ; la date et les chiffres
      du cadran, sur demande. La date est en français ; l'heure, dans le fuseau du PC.
 453. **Un afficheur 7 segments ne montre jamais une partie d'un nombre.** Ce qui ne tient pas dans ses cases, et ce qui
@@ -2751,6 +2776,34 @@ coté) ». Le reste est choisi sans lui, et vaut dans une vue web, sur la face-a
      face-avant, c'est un style : le VI garde son format.
 474. **Ce qui n'y est pas**, et qu'il peut demander : choisir plusieurs fichiers à la fois ; en créer, en renommer, en
      effacer ; ranger par date ou par taille ; un aperçu des images ; glisser un fichier de Windows sur la fenêtre.
+
+La suite des éléments d'une IHM, quatrième lot, dans la nuit du 30 au 31 décembre : les décorations. Ses mots : « des
+décorations que l'on puisse poser (avec differents styles) pour travailler notre design ». Tout le reste est choisi sans
+lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau.
+
+475. **Dix dessins tout faits dans la palette**, sous « Traits et formes » : trois traits, quatre formes, une plaque en
+     relief, une plaque en creux, un cadre gravé. Derrière eux, deux sortes d'éléments seulement, un trait et une
+     forme : la fiche change chacun en un autre, et chaque choix y est une image, pas un mot.
+476. **Le relief a trois styles** — en relief, en creux, gravé —, et vaut pour un trait, une forme et un cadre. La
+     lumière vient d'en haut à gauche ; c'est l'épaisseur de la bordure qui fait celle du relief, et il prend la couleur
+     de ce qui le porte. Une flèche reste à plat ; ce qui est en relief est toujours plein.
+477. **Un cadre déjà posé ne change pas d'un pixel.** Il gagne les mêmes réglages — relief, ombre, style du trait,
+     dégradé —, et ne se dessine autrement que si l'on en demande un, ou s'il est posé sur une forme : son titre y
+     interrompt son trait, au lieu d'avoir derrière lui un morceau du fond de la fenêtre.
+478. **La souris passe au travers**, comme d'un texte et d'un cadre : un bouton posé sur une plaque, et même sous elle,
+     reçoit son clic. Si le programme attend un clic sur une forme, elle le prend.
+479. **Une forme posée ne cache rien** : elle arrive sous les boutons et les champs, et sur les autres fonds. Un cadre
+     qu'on pose sur une plaque se voit devant elle. Sur une face-avant, où les commandes et les indicateurs sont
+     toujours devant, « Devant » et « Derrière » rangent les décors entre eux ; ils n'y étaient pas.
+480. **Un trait n'a que sa longueur.** Couché ou debout, sa boîte a son épaisseur et rien de plus : il s'aligne sur ce
+     qui l'entoure, et n'a qu'une poignée, à son bout. On le prend aussi juste à côté. Tourné, il garde sa longueur.
+481. **Une horloge vit sans variable sur une face-avant aussi** : c'est ainsi qu'elle y arrive, de la palette. Celle
+     qu'on donne à une variable numérique montre toujours l'instant que dit le diagramme.
+482. **Le format 14 des vues, le 55 des VI**, pour qui pose un trait, une forme ou cette horloge, et pour lui seul ; le
+     relief d'un cadre ne monte rien.
+483. **Ce qui n'y est pas**, et qu'il peut demander : tourner une forme d'un angle quelconque ; une ligne brisée, un
+     arc ; un texte dans une forme ; des dessins tout faits d'un métier — une pompe, une vanne, une cuve — ; régler la
+     place et le flou d'une ombre.
 
 La même disposition sur la face-avant et dans l'onglet « Vue web », le 30 décembre. Il a demandé la palette à gauche et
 des vues de design uniformes ; le reste est choisi sans lui.

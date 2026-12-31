@@ -66,6 +66,7 @@
 #include <ctime>
 #include <deque>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <locale>
 #include <map>
@@ -799,6 +800,7 @@ struct Item {
     Var own;
     bool decor = false;
     bool loose = false;       // lié à rien : il se dessine, et rien ne s'y règle
+    bool over = false;        // un cadre posé sur une forme : il est devant elle (readVue)
     std::string screen;       // son écran — celui de son conteneur, s'il en a un — ; vide : il est sur tous
     int tab = 0;              // son rang de tabulation, ou 0
     float x = 0;              // sa place, depuis le coin de la vue, ou du contenu de son conteneur
@@ -869,7 +871,7 @@ const Var* variableOf(const std::vector<Var>& vars, const std::string& said)
 bool isDecorKind(const std::string& kind)
 {
     return kind == "label" || kind == "frame" || kind == "image" || kind == "html" || kind == "nav" || kind == "goto" || kind == "panel" || kind == "tabs" || kind == "menu" ||
-           kind == "popup";
+           kind == "popup" || kind == "line" || kind == "shape";
 }
 
 // Une fenêtre de plus (format 12 des vues) : elle s'ouvre et se ferme pendant que le programme tourne.
@@ -946,13 +948,68 @@ std::string dialOf(const JsonValue& props)
     return dial == "digits" || dial == "seven" ? dial : std::string();
 }
 
+// L'un de ces mots, ou celui qu'on prend sans eux.
+std::string oneOf(const std::string& said, std::initializer_list<const char*> words, const char* other)
+{
+    for (const char* word : words)
+        if (said == word) return said;
+    return other;
+}
+
+bool wholeSaid(const JsonValue& props, const char* key, double lo, double hi, float& out);   // plus bas, avec l'apparence
+
+// La direction d'un trait : « h », couché ; « v », debout ; « down », « up », d'un coin à l'autre.
+std::string wayOf(const JsonValue& props) { return oneOf(textOf(props, "way"), {"v", "down", "up"}, "h"); }
+
+// Le relief d'un trait, d'une forme, d'un cadre, et le style de son trait (decor.js, reliefOf et dashOf) : une flèche reste à
+// plat ; ce qui est en relief est toujours plein.
+bool hasHeads(const JsonValue& props) { return oneOf(textOf(props, "ends"), {"end", "start", "both"}, "none") != "none"; }
+std::string reliefOf(const JsonValue& props) { return hasHeads(props) ? "flat" : oneOf(textOf(props, "relief"), {"raised", "sunken", "etched"}, "flat"); }
+std::string dashOf(const JsonValue& props) { return reliefOf(props) != "flat" ? "solid" : oneOf(textOf(props, "dash"), {"dash", "dot", "dashdot", "double"}, "solid"); }
+
+// L'épaisseur d'un trait (thickOf) : un relief en veut deux pixels, un trait double trois.
+float leastOf(const JsonValue& props) { return reliefOf(props) != "flat" ? 2.0f : dashOf(props) == "double" ? 3.0f : 1.0f; }
+float thickOf(const JsonValue& props)
+{
+    float thick = 2;
+    wholeSaid(props, "thick", 1, 60, thick);
+    return (std::max)(leastOf(props), thick);
+}
+
+// La pointe d'une flèche, d'après l'épaisseur du trait : sa longueur, et la moitié de sa largeur (headOf) ; ce que prend une
+// flèche en travers, autant de pixels que son trait à un nombre pair près (acrossOf).
+struct Head {
+    float length = 0;
+    float half = 0;
+};
+Head headOf(float thick)
+{
+    const float length = (std::max)(9.0f, 4 * thick);
+    return {length, 0.45f * length};
+}
+float acrossOf(float thick)
+{
+    const float wide = std::ceil(0.9f * (std::max)(9.0f, 4 * thick));
+    return wide + (std::fmod(std::fabs(wide - thick), 2.0f) != 0 ? 1.0f : 0.0f);
+}
+
 // La taille d'office d'un élément : sa largeur, et sa hauteur quand elle se règle (elements.js, defaultSize ;
-// viewsheet.js, sizeOf).
+// viewsheet.js, sizeOf). Un trait couché ou debout impose son épaisseur, ou celle de ses pointes (decor.js, drawnSize).
 void defaultSize(const Types& types, Item& it)
 {
     float w = 0;
     float h = 0;
-    if (it.kind == "frame" || it.kind == "panel") {
+    if (it.kind == "line") {
+        const std::string way = wayOf(it.props);
+        const float across = hasHeads(it.props) ? acrossOf(thickOf(it.props)) : thickOf(it.props);
+        w = way == "h" ? 200.0f : way == "v" ? across : 160.0f;
+        h = way == "h" ? across : way == "v" ? 200.0f : 100.0f;
+        if (way == "h") it.h = h;
+        if (way == "v") it.w = w;
+    } else if (it.kind == "shape") {
+        w = 140;
+        h = 90;
+    } else if (it.kind == "frame" || it.kind == "panel") {
         w = 240;
         h = 160;
     } else if (it.kind == "tabs") {
@@ -1082,10 +1139,27 @@ void readHolders(Vue& vue)
             vue.popups.push_back(it.popup);
         } else (it.in >= 0 ? at(it.in).held : vue.roots).push_back(k);
     }
-    // À chaque niveau, dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure.
-    const auto framesFirst = [&](std::vector<std::size_t>& list) { std::stable_partition(list.begin(), list.end(), [&](std::size_t k) { return items[k].kind == "frame"; }); };
-    framesFirst(vue.roots);
-    for (Item& it : items) framesFirst(it.held);
+    // À chaque niveau, dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure, mais devant une
+    // forme posée avant lui : il vient juste après elle (paintOrder, viewsheet.js).
+    const auto settle = [&](std::vector<std::size_t>& list) {
+        std::vector<std::size_t> behind;
+        std::vector<std::size_t> others;
+        std::size_t spot = 0;   // où vient un cadre, parmi les autres : après la dernière forme ; aucune encore, tout au fond
+        for (const std::size_t k : list) {
+            if (items[k].kind != "frame") {
+                others.push_back(k);
+                if (items[k].kind == "shape") spot = others.size();
+            } else {
+                items[k].over = spot > 0;
+                if (spot == 0) behind.push_back(k);
+                else others.insert(others.begin() + static_cast<std::ptrdiff_t>(spot++), k);
+            }
+        }
+        behind.insert(behind.end(), others.begin(), others.end());
+        list = std::move(behind);
+    };
+    settle(vue.roots);
+    for (Item& it : items) settle(it.held);
 }
 
 // Celle dont dépend chaque fenêtre de plus (« parent » : sheet.js, parentsOf ; src/model.cpp, settlePopups) : la principale
@@ -5017,9 +5091,9 @@ void noteKey(State& st, const std::string& key)
     if (!key.empty() && !st.hears.empty()) st.typed.push_back({key, ImGui::GetCurrentContext()->InputEventsNextEventId});
 }
 
-// Un texte, un cadre laissent passer le pointeur à ce qu'ils couvrent (web/vue.css) ; celui dont le programme attend un clic
-// le prend, et le montre.
-bool isThin(const Item& it) { return it.kind == "label" || it.kind == "frame"; }
+// Un texte, un cadre, un trait, une forme laissent passer le pointeur à ce qu'ils couvrent (web/vue.css) ; celui dont le
+// programme attend un clic le prend, et le montre.
+bool isThin(const Item& it) { return it.kind == "label" || it.kind == "frame" || it.kind == "line" || it.kind == "shape"; }
 bool takesClick(const State& st, const Item& it) { return isThin(it) && (st.hears.count({"#" + it.id, kEventClick}) || st.hears.count({"#" + it.id, kEventDouble})); }
 
 // Un élément et ses conteneurs, de l'intérieur vers le dehors ; aucun pour -1.
@@ -5459,6 +5533,7 @@ const struct {
     {"files", "labelInk font size bold italic ink fill border borderWidth radius"},
     {"label", "size bold font italic fill border borderWidth radius"},
     {"frame", "font size bold italic ink fill border borderWidth radius"},
+    {"shape", "fill border borderWidth radius"},
     {"image", "border borderWidth radius"},
     {"nav", "font size bold italic ink fill border borderWidth radius"},
     {"goto", "font size bold italic ink fill border borderWidth radius"},
@@ -14029,6 +14104,500 @@ void drawFrame(const Ctx& g, State& st, const Item& it, const ImVec4& r)
     zone("/#coin", x + w - 9, y + h - 9, x + w + 5, y + h + 5);
 }
 
+// ----------------------------------------------------------------------------------------------------------------------
+// Les traits et les formes : ce qui décore une vue, sans rien montrer d'une variable (web/js/decor.js)
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// Les calculs sont ceux de la page, dans le même ordre et sous les mêmes noms, mais en pixels de la fenêtre : la boîte y est
+// posée sur des pixels entiers, une épaisseur y est un nombre entier de pixels. Ce que la page confie au navigateur — un
+// dégradé, une ombre portée, des bouts ronds — est refait ici. Qui change l'un change l'autre :
+// tests/test_vue_bureau_decors.py compare les deux dessins.
+
+using Points = std::vector<ImVec2>;
+
+// Où pointent un triangle, une flèche (turnOf).
+std::string figureOf(const JsonValue& props) { return oneOf(textOf(props, "figure"), {"ellipse", "triangle", "diamond", "hexagon", "arrow"}, "rect"); }
+std::string turnOf(const JsonValue& props) { return oneOf(textOf(props, "turn"), {"up", "right", "down", "left"}, figureOf(props) == "arrow" ? "right" : "up"); }
+
+// La bordure d'une forme, d'un cadre, en pixels du modèle (rimOf).
+float rimOf(const Ctx& g, const JsonValue& props)
+{
+    const float said = edgeWidth(g, 1);
+    return said > 0 ? (std::max)(leastOf(props), said) : 0.0f;
+}
+
+// Chacun des deux filets d'un trait double : le tiers de son épaisseur (thinOf).
+float thinOf(float thick) { return (std::max)(1.0f, std::floor(thick / 3 + 0.5f)); }
+
+// Les coins d'une forme dans une boîte de w sur h, dans le sens des aiguilles d'une montre (cornersOf) : un triangle, une
+// flèche sont dessinés pointe en haut, puis tournés.
+Points cornersOf(const std::string& figure, const std::string& turn, float w, float h)
+{
+    if (figure == "diamond") return {{w / 2, 0}, {w, h / 2}, {w / 2, h}, {0, h / 2}};
+    if (figure == "hexagon") {
+        const float q = (std::min)(w / 4, h / 2);
+        return {{q, 0}, {w - q, 0}, {w, h / 2}, {w - q, h}, {q, h}, {0, h / 2}};
+    }
+    if (figure != "triangle" && figure != "arrow") return {{0, 0}, {w, 0}, {w, h}, {0, h}};
+    const bool lying = turn == "left" || turn == "right";
+    const float a = lying ? h : w;   // sa largeur et sa hauteur, pointe en haut
+    const float b = lying ? w : h;
+    const float head = 0.6f * (std::min)(a, b);
+    Points points{{a / 2, 0}, {a, b}, {0, b}};
+    if (figure == "arrow") points = {{a / 2, 0}, {a, head}, {a * 0.74f, head}, {a * 0.74f, b}, {a * 0.26f, b}, {a * 0.26f, head}, {0, head}};
+    for (ImVec2& p : points) {
+        if (turn == "right") p = {w - p.y, p.x};
+        else if (turn == "down") p = {w - p.x, h - p.y};
+        else if (turn == "left") p = {p.y, h - p.x};
+    }
+    return points;
+}
+
+// Un contour rentré de d pixels (shrink) : chaque côté avance vers l'intérieur, et deux voisins se rejoignent où ils se
+// croisent alors.
+Points shrink(const Points& points, float d)
+{
+    if (d <= 0) return points;
+    struct Side {
+        float x, y, ux, uy;
+    };
+    const std::size_t n = points.size();
+    const auto side = [&](std::size_t k) {
+        const ImVec2 p = points[k % n];
+        const ImVec2 q = points[(k + 1) % n];
+        const float length = (std::max)(1e-6f, std::hypot(q.x - p.x, q.y - p.y));
+        const float ux = (q.x - p.x) / length;
+        const float uy = (q.y - p.y) / length;
+        return Side{p.x - uy * d, p.y + ux * d, ux, uy};
+    };
+    Points out;
+    for (std::size_t k = 0; k < n; ++k) {
+        const Side a = side(k + n - 1);
+        const Side b = side(k);
+        const float cross = a.ux * b.uy - a.uy * b.ux;
+        const float t = std::fabs(cross) < 1e-6f ? 0.0f : ((b.x - a.x) * b.uy - (b.y - a.y) * b.ux) / cross;
+        out.push_back(std::fabs(cross) < 1e-6f ? ImVec2(b.x, b.y) : ImVec2(a.x + a.ux * t, a.y + a.uy * t));
+    }
+    return out;
+}
+
+// Un contour fermé, rentré de « inset » (outlineOf) : une ellipse et des coins arrondis sont suivis d'assez près pour que
+// leurs cordes ne se voient pas.
+Points outlineOf(const std::string& figure, const std::string& turn, float w, float h, float radius, float inset)
+{
+    constexpr int kArc = 12;
+    constexpr int kRound = 96;
+    if (figure != "ellipse" && figure != "rect") return shrink(cornersOf(figure, turn, w, h), inset);
+    Points points;
+    const auto on = [&](float cx, float cy, float a, float b, double angle) {
+        points.push_back({cx + a * static_cast<float>(std::cos(angle)), cy + b * static_cast<float>(std::sin(angle))});
+    };
+    if (figure == "ellipse") {
+        for (int k = 0; k < kRound; ++k) on(w / 2, h / 2, (std::max)(0.0f, w / 2 - inset), (std::max)(0.0f, h / 2 - inset), 2 * kPi * k / kRound - kPi / 2);
+        return points;
+    }
+    const float x1 = (std::max)(inset, w - inset);
+    const float y1 = (std::max)(inset, h - inset);
+    const float r = (std::max)(0.0f, (std::min)(radius, (std::min)(w, h) / 2) - inset);
+    if (r < 0.5f) return {{inset, inset}, {x1, inset}, {x1, y1}, {inset, y1}};
+    const ImVec2 hubs[] = {{inset + r, inset + r}, {x1 - r, inset + r}, {x1 - r, y1 - r}, {inset + r, y1 - r}};
+    for (int corner = 0; corner < 4; ++corner)
+        for (int k = 0; k <= kArc; ++k) on(hubs[corner].x, hubs[corner].y, r, r, kPi * (1 + corner / 2.0 + k / (2.0 * kArc)));
+    return points;
+}
+
+// Les facettes d'un relief, entre deux contours du même nombre de points (facetsOf) : ce que chacune reçoit de la lumière, qui
+// vient d'en haut à gauche — 1, un bord du haut ; -1, un bord du bas —, et ses points, l'intérieur au retour.
+struct Facet {
+    float light = 0;
+    Points points;
+};
+std::vector<Facet> facetsOf(const Points& outer, const Points& inner, bool sunken)
+{
+    const std::size_t n = outer.size();
+    std::vector<float> lights;
+    for (std::size_t k = 0; k < n; ++k) {
+        const float dx = outer[(k + 1) % n].x - outer[k].x;
+        const float dy = outer[(k + 1) % n].y - outer[k].y;
+        const float light = std::floor((std::max)(-1.0f, (std::min)(1.0f, (dx - dy) / (std::max)(1e-6f, std::hypot(dx, dy)))) * 8 + 0.5f) / 8;
+        lights.push_back(sunken ? -light : light);
+    }
+    std::size_t start = 0;
+    while (start < n && lights[start] == lights[(start + n - 1) % n]) ++start;
+    std::vector<Facet> out;
+    for (std::size_t first = start; start < n && first < start + n;) {
+        std::size_t last = first;
+        while (last + 1 < start + n && lights[(last + 1) % n] == lights[first % n]) ++last;
+        Facet facet;
+        facet.light = lights[first % n];
+        for (std::size_t k = first; k <= last + 1; ++k) facet.points.push_back(outer[k % n]);
+        for (std::size_t k = last + 2; k-- > first;) facet.points.push_back(inner[k % n]);
+        out.push_back(std::move(facet));
+        first = last + 1;
+    }
+    return out;
+}
+
+// Ce qui se répète le long d'un trait, pour une épaisseur : ses morceaux, et le pas de l'un au suivant. Un point est un
+// morceau sans longueur, que son bout rond dessine.
+struct Beat {
+    std::vector<std::pair<float, float>> pieces;
+    float step = 0;
+};
+Beat beatOf(const std::string& dash, float thick)
+{
+    const float u = (std::max)(2.0f, thick);
+    if (dash == "dash") return {{{0.0f, 3 * u}}, 5 * u};
+    if (dash == "dot") return {{{0.0f, 0.0f}}, 2 * u};
+    return {{{0.0f, 3 * u}, {4.5f * u, 5.5f * u}}, 7 * u};
+}
+
+// Les morceaux d'un trait de cette longueur (piecesOf) : il commence et finit par un morceau entier, et c'est l'écart qui
+// s'étire.
+std::vector<std::pair<float, float>> piecesOf(const std::string& dash, float thick, float length)
+{
+    if (dash != "dash" && dash != "dot" && dash != "dashdot") return {{0.0f, length}};
+    const Beat beat = beatOf(dash, thick);
+    const float tail = beat.pieces[0].second;
+    if (length <= tail) return {{0.0f, length}};
+    const float n = (std::max)(1.0f, std::floor((length - tail) / beat.step + 0.5f));
+    const float pace = (length - tail) / n;
+    std::vector<std::pair<float, float>> out;
+    for (float k = 0; k < n; ++k)
+        for (const auto& [a, b] : beat.pieces) {
+            const float from = k * pace + (a > 0 ? tail + (a - tail) * pace / beat.step : 0.0f);
+            out.push_back({from, from + (b - a)});
+        }
+    out.push_back({length - tail, length});
+    return out;
+}
+
+// Les mêmes morceaux le long d'un contour fermé (rimPieces) : des lignes brisées ; un point n'en a qu'un.
+std::vector<Points> rimPieces(const Points& points, const std::string& dash, float thick)
+{
+    const std::size_t n = points.size();
+    std::vector<float> at{0.0f};
+    for (std::size_t k = 0; k < n; ++k) at.push_back(at[k] + std::hypot(points[(k + 1) % n].x - points[k].x, points[(k + 1) % n].y - points[k].y));
+    const float length = at[n];
+    std::vector<Points> out;
+    if (!(length > 0)) return out;
+    const Beat beat = beatOf(dash, thick);
+    const float count = (std::max)(1.0f, std::floor(length / beat.step + 0.5f));
+    const float wide = length / count / beat.step;
+    const auto spotAt = [&](float t) {
+        std::size_t k = 0;
+        while (k < n - 1 && at[k + 1] < t) ++k;
+        const float part = at[k + 1] > at[k] ? (t - at[k]) / (at[k + 1] - at[k]) : 0.0f;
+        const ImVec2 p = points[k];
+        const ImVec2 q = points[(k + 1) % n];
+        return ImVec2(p.x + (q.x - p.x) * part, p.y + (q.y - p.y) * part);
+    };
+    for (float k = 0; k < count; ++k)
+        for (const auto& [a, b] : beat.pieces) {
+            const float from = (k * beat.step + a) * wide;
+            const float to = (k * beat.step + b) * wide;
+            Points piece{spotAt(from)};
+            for (std::size_t i = 1; i < n; ++i)
+                if (at[i] > from && at[i] < to) piece.push_back(points[i]);
+            if (b > a) piece.push_back(spotAt((std::min)(to, length)));
+            out.push_back(std::move(piece));
+        }
+    return out;
+}
+
+// De quoi peindre un trait, une forme : où elle est, en pixels entiers de la fenêtre, ce qui la décale (l'ombre), et la
+// couleur qui remplace alors toutes les siennes.
+struct Brush {
+    const Ctx& g;
+    ImVec2 corner;
+    float w = 0;
+    float h = 0;
+    ImVec2 shift{0, 0};
+    ImU32 cast = 0;
+
+    ImU32 tint(ImU32 c) const { return cast ? cast : col(c); }
+    Points placed(const Points& points) const
+    {
+        Points out;
+        for (const ImVec2& p : points) out.push_back({corner.x + shift.x + p.x, corner.y + shift.y + p.y});
+        return out;
+    }
+    // Un rectangle droit, peint pour ce qu'il couvre de chaque pixel : un trait, un filet, une plaque restent nets quel que soit
+    // le moteur de rendu, quand leurs bords tombent sur des pixels entiers ; et un tiret finit où il finit.
+    void bar(ImVec2 a, ImVec2 b, ImU32 c) const
+    {
+        struct Span {
+            float from, to, part;
+        };
+        const auto spans = [](float from, float to, Span out[3]) {
+            const auto near_whole = [](float v) { return std::fabs(v - std::floor(v + 0.5f)) < 0.02f ? std::floor(v + 0.5f) : v; };
+            from = near_whole(from);
+            to = near_whole(to);
+            const float in = std::ceil(from);
+            const float end = std::floor(to);
+            if (to <= from) return 0;
+            if (in > end) {   // tout entier dans un pixel
+                out[0] = {end, in, to - from};
+                return 1;
+            }
+            int n = 0;
+            if (in > from) out[n++] = {std::floor(from), in, in - from};
+            if (end > in) out[n++] = {in, end, 1};
+            if (to > end) out[n++] = {end, std::ceil(to), to - end};
+            return n;
+        };
+        Span across[3];
+        Span down[3];
+        const int columns = spans((std::min)(a.x, b.x), (std::max)(a.x, b.x), across);
+        const int rows = spans((std::min)(a.y, b.y), (std::max)(a.y, b.y), down);
+        for (int i = 0; i < columns; ++i) {
+            for (int j = 0; j < rows; ++j) {
+                const float alpha = static_cast<float>(c >> 24) * across[i].part * down[j].part;
+                g.dl->AddRectFilled({across[i].from, down[j].from}, {across[i].to, down[j].to}, (c & 0x00FFFFFFu) | (static_cast<ImU32>(alpha + 0.5f) << 24));
+            }
+        }
+    }
+    // Quatre coins d'un rectangle droit, dans le sens des aiguilles d'une montre depuis celui du haut à gauche.
+    static bool upright(const Points& at)
+    {
+        const auto same = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+        return at.size() == 4 && same(at[0].y, at[1].y) && same(at[1].x, at[2].x) && same(at[2].y, at[3].y) && same(at[3].x, at[0].x) && at[1].x >= at[0].x && at[2].y >= at[1].y;
+    }
+    // Une surface : convexe, sauf une flèche et les facettes d'un relief.
+    void fill(const Points& points, ImU32 c, bool convex = true) const
+    {
+        const Points at = placed(points);
+        if (at.size() < 3) return;
+        if (upright(at)) bar(at[0], at[2], tint(c));
+        else if (convex) g.dl->AddConvexPolyFilled(at.data(), static_cast<int>(at.size()), tint(c));
+        else g.dl->AddConcavePolyFilled(at.data(), static_cast<int>(at.size()), tint(c));
+    }
+    // Une ligne brisée, ouverte ou fermée, son trait à cheval sur elle ; un point seul est un disque, un morceau droit un
+    // rectangle : ses bouts y sont lissés comme ses côtés, ce qu'une ligne brisée ne fait pas. Le pourtour d'un rectangle est
+    // fait de quatre, qui ne se recouvrent pas.
+    void stroke(const Points& points, ImU32 c, float thick, bool closed = false) const
+    {
+        const Points at = placed(points);
+        if (at.size() == 1) g.dl->AddCircleFilled(at[0], thick / 2, tint(c), (std::max)(16, g.dl->_CalcCircleAutoSegmentCount(thick / 2)));
+        else if (at.size() == 2) {
+            const ImVec2 p = at[0];
+            const ImVec2 q = at[1];
+            const float m = thick / 2;
+            if (std::fabs(p.y - q.y) < 0.01f) return bar({p.x, p.y - m}, {q.x, p.y + m}, tint(c));
+            if (std::fabs(p.x - q.x) < 0.01f) return bar({p.x - m, p.y}, {p.x + m, q.y}, tint(c));
+            const float half = m / (std::max)(1e-6f, std::hypot(q.x - p.x, q.y - p.y));
+            const ImVec2 off{(p.y - q.y) * half, (q.x - p.x) * half};
+            const ImVec2 slant[] = {{p.x - off.x, p.y - off.y}, {q.x - off.x, q.y - off.y}, {q.x + off.x, q.y + off.y}, {p.x + off.x, p.y + off.y}};
+            g.dl->AddConvexPolyFilled(slant, 4, tint(c));
+        } else if (closed && upright(at) && at[1].x - at[0].x >= thick && at[2].y - at[1].y >= thick) {
+            const float m = thick / 2;
+            const ImVec2 p = at[0];
+            const ImVec2 q = at[2];
+            bar({p.x - m, p.y - m}, {q.x + m, p.y + m}, tint(c));
+            bar({p.x - m, q.y - m}, {q.x + m, q.y + m}, tint(c));
+            bar({p.x - m, p.y + m}, {p.x + m, q.y - m}, tint(c));
+            bar({q.x - m, p.y + m}, {q.x + m, q.y - m}, tint(c));
+        } else g.dl->AddPolyline(at.data(), static_cast<int>(at.size()), tint(c), thick, closed ? ImDrawFlags_Closed : ImDrawFlags_None);
+    }
+};
+
+// Le ton d'une facette (toneOf) : celui de ce qui porte le relief, éclairci ou assombri (--bevel-light, --bevel-dark).
+ImU32 facetTone(const Ctx& g, ImU32 tone, float light)
+{
+    if (light > 0) return mix(rgb(0xffffff), tone, (g.c->dark ? 0.26f : 0.60f) * light);
+    return light < 0 ? mix(rgb(0x000000), tone, (g.c->dark ? 0.52f : 0.36f) * -light) : tone;
+}
+
+// Une forme, ou le pourtour d'un cadre (figureParts). face, line, tone : son fond, son trait, ce qui porte son relief ; un
+// fond à zéro : on voit au travers. fade : la couleur du bas de son fond, ou zéro. gap : ce que le titre d'un cadre prend du
+// bord du haut, où rien ne se trace — du premier au second, comptés de sa boîte ; égaux : rien.
+void paintFigure(const Brush& b, const JsonValue& props, bool frame, ImU32 face, ImU32 fade, ImU32 line, ImU32 tone, ImVec2 gap = {0, 0})
+{
+    const Ctx& g = b.g;
+    const std::string figure = frame ? "rect" : figureOf(props);
+    const std::string turn = turnOf(props);
+    const std::string relief = reliefOf(props);
+    const std::string dash = dashOf(props);
+    const float rim = rimOf(g, props) > 0 ? g.T(rimOf(g, props)) : 0.0f;
+    const float radius = roundOf(g) * g.k;
+    const auto at = [&](float inset) { return outlineOf(figure, turn, b.w, b.h, radius, inset); };
+    if (face >> 24) {
+        const float inset = b.cast || (relief == "flat" && dash != "solid") ? 0.0f : rim / 2;
+        const int first = g.dl->VtxBuffer.Size;
+        b.fill(at(inset), face, figure != "arrow");
+        const float top = b.corner.y + inset;
+        if ((fade >> 24) && !b.cast) ImGui::ShadeVertsLinearColorGradientKeepAlpha(g.dl, first, g.dl->VtxBuffer.Size, {0, top}, {0, top + b.h - 2 * inset}, col(face), col(fade));
+        if (b.cast) return;   // l'ombre d'une forme pleine est celle de sa surface
+        // Où le titre interrompt le trait, le fond va jusqu'au bord.
+        if (gap.y > gap.x && inset > 0) g.dl->AddRectFilled({b.corner.x + gap.x, b.corner.y}, {b.corner.x + gap.y, b.corner.y + std::ceil(inset)}, col(face));
+    }
+    if (rim <= 0) return;
+    const auto edge = [&] {
+        if (relief != "flat" && !b.cast) {
+            // Le ton de ce qui porte le relief, sous les facettes : la couture de deux voisines ne laisse pas voir le fond.
+            b.stroke(at(rim / 2), tone, rim, true);
+            const auto facets = [&](float from, float to, bool sunken) {
+                for (const Facet& facet : facetsOf(at(from), at(to), sunken)) b.fill(facet.points, facetTone(g, tone, facet.light), false);
+            };
+            if (relief == "etched") {
+                const float half = std::floor(rim / 2 + 0.5f);   // un sillon : son bord extérieur descend, l'intérieur remonte
+                facets(0, half, true);
+                facets(half, rim, false);
+            } else {
+                facets(0, rim, relief == "sunken");
+                const float hair = g.T(1);   // un filet autour : le bord que la lumière touche se voit aussi sur un fond clair
+                b.stroke(at(hair / 2), g.c->dark ? IM_COL32(0, 0, 0, 56) : IM_COL32(24, 34, 46, 56), hair, true);
+            }
+        } else if (dash == "double") {
+            const float thin = g.T(thinOf(rimOf(g, props)));
+            for (const float inset : {thin / 2, rim - thin / 2}) b.stroke(at(inset), line, thin, true);
+        } else if (dash != "solid") {
+            for (const Points& piece : rimPieces(at(rim / 2), dash, rim)) {
+                // Un point que le titre couperait en deux n'y est pas.
+                const ImVec2 p = piece.front();
+                if (piece.size() > 1 || gap.y <= gap.x || p.y >= rim || p.x <= gap.x - rim || p.x >= gap.y + rim) b.stroke(piece, line, rim);
+            }
+        } else b.stroke(at(rim / 2), line, rim, true);
+    };
+    if (gap.y <= gap.x) return edge();
+    // Tout sauf le passage du titre, dans l'épaisseur du bord du haut : à sa gauche, à sa droite, au-dessous. Ces découpes ont
+    // des bords entiers : SDL tronque leur largeur et leur hauteur.
+    const float out = std::ceil(9 * g.k);
+    const float x0 = std::floor(b.corner.x + b.shift.x);
+    const float y0 = std::floor(b.corner.y + b.shift.y);
+    const float foot = y0 + rim + 1;
+    const ImVec4 bands[] = {{x0 - out, y0 - out, x0 + gap.x, foot}, {x0 + gap.y, y0 - out, x0 + b.w + out, foot}, {x0 - out, foot, x0 + b.w + out, y0 + b.h + out}};
+    for (const ImVec4& band : bands) {
+        g.dl->PushClipRect({band.x, band.y}, {band.z, band.w}, true);
+        edge();
+        g.dl->PopClipRect();
+    }
+}
+
+// Un trait (lineOf, strokesOf, halvesOf, lineParts). En relief, il a deux moitiés : l'une dans la lumière, l'autre dans l'ombre.
+void paintLine(const Brush& b, const JsonValue& props, ImU32 line, ImU32 tone)
+{
+    const Ctx& g = b.g;
+    const std::string way = wayOf(props);
+    const std::string dash = dashOf(props);
+    const float thick = g.T(thickOf(props));
+    const float m = thick / 2;
+    // Couché ou debout, au milieu de sa boîte, son bord sur un pixel entier ; en diagonale, d'un coin à l'autre.
+    const auto middle = [&](float room) { return std::floor(room / 2 - m + 0.5f) + m; };
+    ImVec2 from{0, middle(b.h)};
+    ImVec2 to{b.w, from.y};
+    if (way == "v") {
+        from = {middle(b.w), 0};
+        to = {from.x, b.h};
+    } else if (way != "h") {
+        const float right = (std::max)(m, b.w - m);
+        const float bottom = (std::max)(m, b.h - m);
+        from = {m, way == "down" ? m : bottom};
+        to = {right, way == "down" ? bottom : m};
+    }
+    const float length = std::hypot(to.x - from.x, to.y - from.y);
+    const float ux = length > 0 ? (to.x - from.x) / length : 1.0f;
+    const float uy = length > 0 ? (to.y - from.y) / length : 0.0f;
+    const auto at = [&](float t, float off) { return ImVec2(from.x + ux * t - uy * off, from.y + uy * t + ux * off); };
+    const std::string ends = textOf(props, "ends");
+    const bool start = ends == "start" || ends == "both";
+    const bool end = ends == "end" || ends == "both";
+    const Head tip = headOf(thickOf(props));
+    const float room = (std::min)(tip.length * g.k, length / 2);
+    const float half = tip.half * room / tip.length;
+    const float a = start ? room * 0.8f : 0.0f;
+    const float z = length - (end ? room * 0.8f : 0.0f);
+    const auto run = [&](float off, float wide, ImU32 c) {
+        for (const auto& [p, q] : piecesOf(dash, thick, (std::max)(0.0f, z - a))) {
+            if (dash == "dot") b.stroke({at(a + (p + q) / 2, off)}, c, wide);
+            else b.stroke({at(a + p, off), at(a + q, off)}, c, wide);
+        }
+    };
+    if (reliefOf(props) != "flat") {
+        // Le côté qui regarde la lumière : au-dessus d'un trait couché, à gauche d'un trait debout.
+        const float lit = uy - ux <= 0 ? -1.0f : 1.0f;
+        const float up = reliefOf(props) == "raised" ? 1.0f : -1.0f;
+        const float front = std::ceil(thick / 2);
+        const float rest = thick - front;
+        run(lit * (thick - front) / 2, front, facetTone(g, tone, up));
+        if (rest > 0) run(-lit * (thick - rest) / 2, rest, facetTone(g, tone, -up));
+        return;
+    }
+    if (dash == "double") {
+        const float thin = g.T(thinOf(thickOf(props)));
+        for (const float off : {-(thick - thin) / 2, (thick - thin) / 2}) run(off, thin, line);
+    } else run(0, thick, line);
+    const auto head = [&](float t, float back) { b.fill({at(t, 0), at(t + back, back > 0 ? -half : half), at(t + back, back > 0 ? half : -half)}, line); };
+    if (start) head(0, room);
+    if (end) head(length, -room);
+}
+
+// Un cadre qui a un relief, une ombre, un dégradé ou un trait qui n'est pas plein se dessine comme une forme, et son trait
+// s'interrompt sous son titre ; de même un cadre titré posé sur une forme (over). Tout autre a derrière son titre le papier de la
+// fenêtre (drawnFrame, decor.js).
+bool drawnFrame(const Ctx& g, const Item& it)
+{
+    ImU32 fade = 0;
+    return reliefOf(it.props) != "flat" || dashOf(it.props) != "solid" || flagOf(it.props, "shadow", false) || saidColor(*g.c, textOf(it.props, "fade"), fade) ||
+           (it.over && !textOf(it.props, "text").empty());
+}
+
+// Un trait, une forme, le pourtour d'un cadre, dans la boîte x, y, w, h, avec son ombre portée : un peu plus bas, floue comme
+// l'est celle de la page (.fd-cast : drop-shadow(0 2px 2.5px rgba(var(--shade), 0.4))). gap : le passage du titre d'un cadre,
+// compté de sa boîte, en pixels du modèle.
+void drawArt(const Ctx& g, const Item& it, float x, float y, float w, float h, ImVec2 gap = {0, 0})
+{
+    const bool frame = it.kind == "frame";
+    const bool isLine = it.kind == "line";
+    ImU32 fade = 0;
+    if (!isLine && !saidColor(*g.c, textOf(it.props, "fade"), fade)) fade = 0;
+    const bool bare = isLine || flagOf(it.props, "hollow", false) || (frame && !g.look.filled && !fade);
+    const ImU32 face = fillOf(g, g.c->panel);
+    ImU32 line = edgeOf(g, g.c->ink);
+    ImU32 tone = edgeOf(g, bare ? g.c->paper : face);
+    if (ImU32 ink = 0; isLine && saidColor(*g.c, textOf(it.props, "color"), ink)) line = tone = ink;
+    Brush b{g, {g.X(x), g.Y(y)}};
+    b.w = (std::max)(1.0f, g.X(x + w) - b.corner.x);
+    b.h = (std::max)(1.0f, g.Y(y + h) - b.corner.y);
+    const auto paint = [&] {
+        if (isLine) paintLine(b, it.props, line, tone);
+        else paintFigure(b, it.props, frame, bare ? 0 : face, fade, line, tone, {g.X(x + gap.x) - g.X(x), g.X(x + gap.y) - g.X(x)});
+    };
+    if (flagOf(it.props, "shadow", false)) {
+        // Une loi normale, en seize copies décalées et presque transparentes : ensemble, elles ont l'opacité de l'ombre, 0,4. Une
+        // carte graphique arrondit chaque couche ; seize, à 8/255, sont celles où ces arrondis ne se voient pas.
+        constexpr int kCopies = 16;
+        const float blur = 2.5f * g.k;
+        const ImU32 shade = g.c->dark ? rgb(0x000000) : rgb(0x18222e);
+        const auto copies = [&] {
+            for (int k = 0; k < kCopies; ++k) {
+                const double reach = blur * std::sqrt(-2 * std::log(1 - (k + 0.5) / kCopies));
+                b.shift = {static_cast<float>(reach * std::cos(2.399963 * k)), 2 * g.k + static_cast<float>(reach * std::sin(2.399963 * k))};
+                paint();
+            }
+        };
+        b.cast = col((shade & 0x00FFFFFFu) | (8u << 24));
+        // Sous une forme pleine, on ne la voit pas : pour un rectangle, seul ce qui l'entoure est dessiné.
+        const float out = std::ceil(4 * blur + 2 * g.k);
+        const float in = (std::min)(std::ceil((std::min)(b.w, b.h) / 2), std::ceil(roundOf(g) * g.k) + 1);
+        if (!bare && (frame || figureOf(it.props) == "rect")) {
+            const float x0 = b.corner.x;
+            const float y0 = b.corner.y;
+            const float x1 = x0 + b.w;
+            const float y1 = y0 + b.h;
+            const ImVec4 bands[] = {{x0 - out, y0 - out, x1 + out, y0 + in}, {x0 - out, y1 - in, x1 + out, y1 + out}, {x0 - out, y0 + in, x0 + in, y1 - in}, {x1 - in, y0 + in, x1 + out, y1 - in}};
+            for (const ImVec4& band : bands) {
+                g.dl->PushClipRect({band.x, band.y}, {band.z, band.w}, true);
+                copies();
+                g.dl->PopClipRect();
+            }
+        } else copies();
+        b.shift = {0, 0};
+        b.cast = 0;
+    }
+    paint();
+}
+
 SDL_Texture* greyImage(State& st, const std::string& src);
 
 void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const Look& look)
@@ -14045,9 +14614,13 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
     const float h = r.w;
     if (it.kind == "frame") {
         // Ce qu'on lui règle : son fond ; son trait — couleur, épaisseur, arrondi — ; les lettres de son titre et leur
-        // couleur. Le titre reste à cheval sur le bord du haut, sur le fond de la fenêtre.
-        box(g, x, y, w, h, g.look.filled ? g.look.fill : 0, edgeOf(g, g.c->ink), edgeWidth(g, 1), roundOf(g));
+        // couleur ; son relief, le style de son trait, son ombre, un dégradé. Le titre est à cheval sur le bord du haut, sur le
+        // papier de la fenêtre ; d'un cadre qui se dessine, il interrompt le trait et ne cache rien de ce qui est derrière lui, sauf
+        // sur un fond réglé où il ne se lirait pas.
         const std::string title = textOf(it.props, "text");
+        const bool art = drawnFrame(g, it);
+        if (!art) box(g, x, y, w, h, g.look.filled ? g.look.fill : 0, edgeOf(g, g.c->ink), edgeWidth(g, 1), roundOf(g));
+        else if (title.empty()) drawArt(g, it, x, y, w, h);
         if (!title.empty()) {
             const Face face = lettered(g, g.bold);
             const float css = sizedOr(g, 12);
@@ -14055,10 +14628,15 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
             const float top = y - (g.look.size > 0 ? 0.72f * css : 9.0f);
             const std::string shown = fitted(g, face, css, title, (std::max)(10.0f, w - 30));
             const float tw = textWidth(g, face, css, shown);
-            box(g, x + 10, top, tw + 10, line, g.c->paper, 0, 0);
+            if (art) drawArt(g, it, x, y, w, h, {10, tw + 20});
+            const int apart = g.look.onFill;   // l'encre qui se lirait sur son fond : 1, la sombre ; 2, la claire ; 3, celle des couleurs
+            if (!art || apart == 3 || apart == (g.c->dark ? 1 : 2)) box(g, x + 10, top, tw + 10, line, g.c->paper, 0, 0);
             text(g, face, css, line, x + 15, top, g.look.inked ? g.look.ink : g.c->ink, shown);
         }
         st.said[it.id] = title;
+    } else if (it.kind == "line" || it.kind == "shape") {
+        drawArt(g, it, x, y, w, h);
+        st.said[it.id] = it.kind == "line" ? wayOf(it.props) : figureOf(it.props);
     } else if (it.kind == "panel") {
         // Son titre, s'il en a un : une barre en dedans de sa bordure, un filet dessous. Avec un fond réglé, elle est ce
         // fond mêlé de 10 % d'encre.
@@ -14369,15 +14947,19 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         drawTone = before;
         if (look.dimmed || look.invisible || look.family >= 0 || look.weight != 0 || look.italic) st.looks[it.id] = lookSeen(own, look, flat);
         if (look.invisible) continue;
-        // Ce qu'il vient de peindre, pour qui sera grisé au-dessus de lui : un cadre, un texte ne couvrent que leur
-        // bord, et leur fond s'ils en ont un — uni, s'il n'est pas lui-même pâli par l'opacité.
+        // Ce qu'il vient de peindre, pour qui sera grisé au-dessus de lui : un cadre, un texte, un rectangle ne couvrent que
+        // leur bord, et leur fond s'ils en ont un — uni, sans dégradé, et s'il n'est pas lui-même pâli par l'opacité.
         Painted done;
         done.r = r;
-        if (it.kind == "frame" || (it.kind == "label" && look.filled)) {
-            done.plain = !paled;
-            done.inset = (std::max)(look.edgeW >= 0 ? look.edgeW : 1.0f, (std::max)(0.0f, look.round));
-            done.filled = look.filled;
-            done.fill = !look.filled ? 0 : look.dimmed ? flattened(look.fill, under) : look.fill;
+        const bool plate = it.kind == "shape" && figureOf(it.props) == "rect";
+        if (it.kind == "frame" || plate || (it.kind == "label" && look.filled)) {
+            ImU32 fade = 0;
+            const ImU32 fill = look.filled ? look.fill : g.c->panel;
+            done.plain = !paled && !(it.kind != "label" && saidColor(*g.c, textOf(it.props, "fade"), fade));
+            const float rim = look.edgeW >= 0 ? look.edgeW : 1.0f;
+            done.inset = (std::max)(rim > 0 && it.kind != "label" ? (std::max)(rim, leastOf(it.props)) : rim, (std::max)(0.0f, look.round));
+            done.filled = plate ? !flagOf(it.props, "hollow", false) : look.filled;
+            done.fill = !done.filled ? 0 : look.dimmed ? flattened(fill, under) : fill;
         }
         painted.push_back(done);
     }

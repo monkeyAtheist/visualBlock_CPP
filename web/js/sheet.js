@@ -19,6 +19,7 @@ import { createElement, onPanel, styleOf, defaultSize, takesHeight, clusterDefau
 import { plotStyles, newTrail, feedTrail, wipeTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
 import { lookOf } from './scale.js';
+import { isDrawn, drawnSize, decorBody } from './decor.js';
 
 export const GRID = 10;
 export const LEFT = 40;       // la colonne des commandes
@@ -1007,9 +1008,19 @@ export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
   return null;
 }
 
-// La taille d'office d'un décor ; un texte prend celle de ses lettres.
+// La taille d'office d'un décor d'une face-avant ; un texte prend celle de ses lettres, un trait impose son épaisseur
+// (« fixed » : decor.js).
 const DECOR_SIZES = { frame: { w: 240, h: 160 }, panel: { w: 240, h: 160 }, tabs: { w: 320, h: 200 }, menu: { w: 320, h: 30 }, popup: { w: 320, h: 240 } };
-const decorSize = (kind) => DECOR_SIZES[kind] || { w: 0, h: 0 };
+export const decorSize = (it) => (it.decor === 'line' || it.decor === 'shape' ? drawnSize(it.decor, it.item)
+  : it.decor === 'clock' ? defaultSize('f64', false, 'clock', it.item) : DECOR_SIZES[it.decor] || { w: 0, h: 0 });
+
+// Les poignées d'un élément qu'on dispose : à droite, pour sa largeur ; au coin, pour sa hauteur aussi, si elle se règle
+// (tall). Ce que son dessin impose (fixed : « w », « h ») n'en a pas : un trait debout a la sienne au pied.
+export function gripsOf(fixed, tall) {
+  if (fixed === 'w') return [h('span', { class: 'face-grip foot', dataset: { grip: 's' }, title: 'Faire glisser pour changer la longueur' })];
+  const side = h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: `Faire glisser pour changer la ${fixed === 'h' ? 'longueur' : 'largeur'}` });
+  return tall && fixed !== 'h' ? [side, h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' })] : [side];
+}
 
 // Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
 function letGo(node) {
@@ -1165,6 +1176,13 @@ function bodyOf(it, list, o, els) {
     return { node: holderNode(it.decor, it.item, told?.control ? said || was : was || said), handle: null };
   }
   if (it.decor === 'menu') return { node: menuNode(it.item), handle: null };
+  if (isDrawn(it.decor, it.item, it.over)) return { node: decorBody(it.decor, it.item), handle: null };
+  // Une horloge qui n'est à aucune variable : l'heure du PC. Elle avance d'elle-même.
+  if (it.decor === 'clock') {
+    const clock = createElement({ type: 'f64', control: false, style: 'clock', props: it.item, name: 'Horloge', loose: true }, { fields: o.fields });
+    clock.set(0);   // la voilà en marche
+    return { node: clock.root, handle: null };
+  }
   if (it.decor) {
     // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
     const text = it.item.text || (it.decor === 'frame' || (it.written && 'text' in it.written) ? '' : 'Texte');
@@ -1196,10 +1214,10 @@ const sourcesOf = (it, handle, list, o) => (handle?.follows ? [it.v.id, ...moreO
 // Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend. Celle d'une fenêtre
 // a son bord et sa barre de titre en plus.
 function sizeBox(box, it) {
-  const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
+  const size = it.decor ? decorSize(it) : defaultSize(it.type, it.control, it.style, it.props);
   const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
-  const w = frame ? frame.wide : it.item?.w > 0 ? it.item.w : size.w;
-  const tall = frame ? frame.tall : it.item?.h > 0 ? it.item.h : size.h;
+  const w = frame ? frame.wide : it.item?.w > 0 && size.fixed !== 'w' ? it.item.w : size.w;
+  const tall = frame ? frame.tall : it.item?.h > 0 && size.fixed !== 'h' ? it.item.h : size.h;
   box.style.width = w ? w + 'px' : '';
   box.style.height = tall ? tall + 'px' : '';
   box.classList.toggle('sized', !!tall);
@@ -1227,6 +1245,7 @@ function redress(e, it, list, o, els) {
     e.menu?.close();
     (o.leave || letGo)(e.box);
   }
+  it.over = e.it.over;
   e.it = it;
   if (!isPopup(it.decor)) {
     sizeBox(e.box, it);
@@ -1284,18 +1303,19 @@ export function fillSheet(sheet, items, o) {
   const autos = { true: [], false: [] };
   const inside = faceHolders(list);
   const made = [];
+  const plates = new Set();   // la feuille, un conteneur où une forme est posée : un cadre qui la suit est devant elle
   for (const it of list) {
     if (it.hidden) continue;
+    const level = inside.get(it.key) || '';
+    if (it.decor === 'shape') plates.add(level);
+    it.over = it.decor === 'frame' && plates.has(level);
     const { node, handle } = bodyOf(it, list, o, els);
     const box = h('div', { class: 'face-item' + (it.decor ? ' decor decor-' + it.decor : ''), dataset: { key: it.key } }, node);
     const size = sizeBox(box, it);
     applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
     if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
-    if (o.editing) {
-      box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
-      if (it.decor ? size.h || it.decor === 'frame' : takesHeight(it.style, it.props)) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
-    }
+    if (o.editing) box.append(...gripsOf(size.fixed, it.decor && it.decor !== 'clock' ? size.h > 0 : takesHeight(it.style, it.props)));
     made.push([it, box]);
     const e = { handle, it, box, sources: sourcesOf(it, handle, list, o) };
     e.redress = (next) => redress(e, next, list, o, els);

@@ -91,10 +91,11 @@ export function saidOf(item, { variable = '', more = [], role = '' } = {}) {
 
 // La boîte d'un élément, sur une ligne. e : { id, decor (la sorte d'un décor, sinon rien), item (l'élément du modèle),
 // x, y, w, h (en pixels ; w et h à 0 : ceux de son contenu), loose (rien ne le lie), outside (tout entier hors de la
-// fenêtre), said (ce que dit un élément lié — ou un panneau, des onglets), html (le HTML d'un bloc), screen (son écran ;
-// rien : il est sur tous), page (dans des onglets : le sien), inside (ce qu'un panneau, des onglets ou une fenêtre
-// contiennent : ces boîtes-là sont écrites dans la sienne, une par ligne) }. screens : les écrans de la vue ; popups : ses
-// fenêtres ; pad : le retrait de la ligne. Une fenêtre n'a pas de place dans la page : elle s'affiche devant, une fois ouverte.
+// fenêtre), over (un cadre devant une forme : paintOrder, viewsheet.js), said (ce que dit un élément lié — ou un panneau, des
+// onglets), html (le HTML d'un bloc), screen (son écran ; rien : il est sur tous), page (dans des onglets : le sien), inside
+// (ce qu'un panneau, des onglets ou une fenêtre contiennent : ces boîtes-là sont écrites dans la sienne, une par ligne) }.
+// screens : les écrans de la vue ; popups : ses fenêtres ; pad : le retrait de la ligne. Une fenêtre n'a pas de place dans la
+// page : elle s'affiche devant, une fois ouverte.
 function boxHtml(e, screens, popups, pad = '  ') {
   const inside = e.inside?.length ? `\n${e.inside.map((x) => boxHtml(x, screens, popups, pad + '  ')).join('\n')}\n${pad}` : '';
   if (e.decor === 'popup') return `${pad}<div id="${attr(e.id)}" hidden data-filaire=${quoted(JSON.stringify(e.said))}>${inside}</div>`;
@@ -105,6 +106,7 @@ function boxHtml(e, screens, popups, pad = '  ') {
   const style = [`left: ${Number(e.x) || 0}px`, `top: ${Number(e.y) || 0}px`];
   if (e.w > 0) style.push(`width: ${e.w}px`);
   if (e.h > 0) style.push(`height: ${e.h}px`);
+  if (e.over) style.push('z-index: 1');
   // L'état et l'apparence réglés d'un décor, écrits comme applyLook (elements.js) les pose sur une vue dessinée : une
   // classe par réglage (« fl-… »), sa valeur dans une variable (« --fl-… »), que la feuille de style de l'outil lit. La
   // boîte d'un élément lié les dit dans data-filaire : le module les pose en le dessinant — celle d'un panneau ou d'onglets

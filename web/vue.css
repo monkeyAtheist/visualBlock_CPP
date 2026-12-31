@@ -6,9 +6,10 @@
    ------------------------------------------------------------------------------------------------------------------ */
 
 /* Dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure, comme sur une face-avant
-   (style.css : .face-item, .face-item.decor-frame). Il laisse passer la souris ; une image, un bloc de HTML la reçoivent. */
+   (style.css : .face-item, .face-item.decor-frame). Il laisse passer la souris, comme un texte, un trait, une forme ; une
+   image, un bloc de HTML la reçoivent. */
 .face-sheet:not(.editing) .vue-item.decor { pointer-events: auto; }
-.face-sheet:not(.editing) .vue-item.decor-frame, .face-sheet:not(.editing) .vue-item.decor-label { pointer-events: none; }
+.face-sheet:not(.editing) .vue-item:is(.decor-frame, .decor-label, .decor-line, .decor-shape) { pointer-events: none; }
 .vue-item .fd-text { overflow-wrap: anywhere; }
 .vue-item .fd-image { display: block; max-width: none; }
 .vue-item.sized > .fd-image, .vue-item[style*="width"] > .fd-image { width: 100%; }
@@ -168,6 +169,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-label::before { content: 'T'; position: static; font-weight: 700; }
 .vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
 .vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }
+.vd-art { --panel: var(--panel-2); --paper: var(--surface); }   /* un trait, une forme : leur dessin même, en petit (decor.js) */
 .vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
 /* Ce qui contient : un panneau et sa barre de titre ; des onglets, le premier plein, au-dessus de leur contenu. */
 .vs-panel::before { inset: 2px; border-style: solid; border-color: var(--ink); border-width: 4px 1px 1px; }
