@@ -12,10 +12,10 @@ const signaler = (err) => {
 // Les commandes : les entrées du VI principal, que la page règle
 // ---------------------------------------------------------------------------------------------------------------------
 
-// La consigne, une glissière. « ecrire » la donne au programme ; « ecouter » rend ce qu'il en dit, et d'abord sa valeur
-// de départ.
-$('consigne').addEventListener('input', (e) => filaire.ecrire('consigne', e.target.value).catch(signaler));
-filaire.ecouter('consigne', (v) => {
+// La consigne, une glissière. « set » la donne au programme ; « listen » rend ce qu'il en dit, et d'abord sa valeur de
+// départ.
+$('consigne').addEventListener('input', (e) => filaire.set('consigne', e.target.value).catch(signaler));
+filaire.listen('consigne', (v) => {
   $('consigne').value = v;
   $('consigne-lue').textContent = nombre(v, 2) + ' V';
   tracer();
@@ -23,7 +23,7 @@ filaire.ecouter('consigne', (v) => {
 
 // La tolérance, un champ de texte : « 0,25 » convient. Ce qui n'est pas un nombre est refusé, et la raison s'affiche.
 $('tolerance').addEventListener('change', (e) => {
-  filaire.ecrire('tolérance', e.target.value).then(
+  filaire.set('tolérance', e.target.value).then(
     () => {
       $('tolerance-refus').textContent = '';
     },
@@ -31,50 +31,50 @@ $('tolerance').addEventListener('change', (e) => {
       $('tolerance-refus').textContent = err.message;
     });
 });
-filaire.ecouter('tolérance', (v) => {
+filaire.listen('tolérance', (v) => {
   $('tolerance').value = nombre(v, 2, 3);
 });
 
-// Deux boutons : « appuyer » met la commande à vrai, le temps que le diagramme la lise.
-$('relever').addEventListener('click', () => filaire.appuyer('relever').catch(signaler));
-$('arreter').addEventListener('click', () => filaire.appuyer('arrêter').catch(signaler));
+// Deux boutons : « press » met la commande à vrai, le temps que le diagramme la lise.
+$('relever').addEventListener('click', () => filaire.press('relever').catch(signaler));
+$('arreter').addEventListener('click', () => filaire.press('arrêter').catch(signaler));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Les indicateurs : les sorties du VI principal, que la page lit
 // ---------------------------------------------------------------------------------------------------------------------
 
-filaire.ecouter('opérateur', (v) => {
+filaire.listen('opérateur', (v) => {
   $('operateur').textContent = v || '—';
 });
-filaire.ecouter('tension', (v) => {
+filaire.listen('tension', (v) => {
   $('tension').textContent = nombre(v, 3);
 });
-filaire.ecouter('dans la tolérance', (v) => {
+filaire.listen('dans la tolérance', (v) => {
   $('voyant').classList.toggle('allume', v);
   $('voyant-texte').textContent = v ? 'dans la tolérance' : 'hors tolérance';
 });
-filaire.ecouter('relevés', (liste) => {
+filaire.listen('relevés', (liste) => {
   $('releves').replaceChildren(...liste.map((v) => Object.assign(document.createElement('li'), { textContent: nombre(v, 3) })));
   $('releves').lastElementChild?.scrollIntoView({ block: 'nearest' });
 });
 // Deux variables locales du VI : le modèle de la vue (vue.ihm.json, « vars ») les lie, en indicateurs.
-filaire.ecouter('écart', (v) => {
+filaire.listen('écart', (v) => {
   $('ecart').textContent = (v < 0 ? '−' : '+') + nombre(Math.abs(v), 3);
 });
-filaire.ecouter('tours', (v) => {
+filaire.listen('tours', (v) => {
   $('tours').textContent = v;
 });
 
 // Le diagramme a fini : il ne lit plus ses commandes.
-filaire.fini.then(({ erreur }) => {
+filaire.finished.then(({ error }) => {
   for (const e of document.querySelectorAll('.commandes input, .commandes button')) e.disabled = true;
-  if (!erreur) $('etat').textContent = 'Essai terminé.';
+  if (!error) $('etat').textContent = 'Essai terminé.';
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 // La courbe : chaque écriture de « évolution », une autre variable locale du VI
 // ---------------------------------------------------------------------------------------------------------------------
-// « ecouter » rend la dernière valeur ; « suivre » rend toutes les écritures, avec leur instant. Le programme garde pour
+// « listen » rend la dernière valeur ; « follow » rend toutes les écritures, avec leur instant. Le programme garde pour
 // la page les 300 dernières.
 
 const POINTS = 300;
@@ -82,7 +82,7 @@ const mesures = [];    // { t : l'instant, en secondes depuis le départ du diag
 let pointeur = null;   // l'abscisse que le pointeur désigne sur la courbe, en pixels
 let prevu = false;
 
-filaire.suivre('évolution', (v, t) => {
+filaire.follow('évolution', (v, t) => {
   mesures.push({ t, v });
   if (mesures.length > POINTS) mesures.shift();
   tracer();
@@ -122,7 +122,7 @@ function dessiner() {
   const finesse = window.devicePixelRatio || 1;
   toile.width = Math.round(largeur * finesse);   // donner sa taille à la toile l'efface
   toile.height = Math.round(hauteur * finesse);
-  const consigne = filaire.lire('consigne');
+  const consigne = filaire.get('consigne');
   $('bulle').hidden = true;
   if (!mesures.length || !Number.isFinite(consigne) || largeur < 160 || hauteur < 80) return;
   const c = toile.getContext('2d');

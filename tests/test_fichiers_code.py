@@ -55,7 +55,7 @@ def test_l_exemple(tmp_path):
                                "résumé": "Essai : 4 valeurs, moyenne 5", "contrôle": "44790"}
     strict(d)
     cmake = open(os.path.join(d, "build", "gen", "CMakeLists.txt"), encoding="utf-8").read()
-    assert "LANGUAGES C CXX" in cmake and '"../../code/controle.c"' in cmake and '"../../code/mesures.cpp"' in cmake
+    assert "LANGUAGES C CXX" in cmake and '"../../code/checksum.c"' in cmake and '"../../code/measurements.cpp"' in cmake
     out = str(tmp_path / "cmake")
     subprocess.run(["cmake", "-S", os.path.join(d, "build", "gen"), "-B", out], check=True, capture_output=True, timeout=120)
     subprocess.run(["cmake", "--build", out], check=True, capture_output=True, timeout=300)
@@ -77,7 +77,7 @@ def test_dans_une_bibliotheque(tmp_path):
     lib.DemoFichiers_free(tableau)
     lib.DemoFichiers_free(resume)
     code, out = cli("build", d, "--sortie", "lib")
-    assert code == 0 and "code_mesures.o" in out, out
+    assert code == 0 and "code_measurements.o" in out, out
 
 
 def test_les_types(tmp_path):
@@ -283,6 +283,6 @@ def test_copier_un_projet_emporte_ses_fichiers(tmp_path):
     with Server() as srv:
         assert srv.post("/api/project/example", {"example": "DemoFichiers", "name": "Copie"})[0] == 200
         assert srv.post("/api/project/duplicate", {"project": "Copie", "newName": "Copie 2"})[0] == 200
-        assert sorted(os.listdir(os.path.join(srv.workspace, "Copie 2", "code"))) == ["controle.c", "controle.h", "mesures.cpp", "mesures.h"]
-        assert sorted(blocs(srv, "Copie 2")) == ["fn.fletcher16", "fn.mesures.energie", "fn.mesures.moyenne", "fn.mesures.normaliser",
-                                                 "fn.mesures.resume"]
+        assert sorted(os.listdir(os.path.join(srv.workspace, "Copie 2", "code"))) == ["checksum.c", "checksum.h", "measurements.cpp", "measurements.h"]
+        assert sorted(blocs(srv, "Copie 2")) == ["fn.fletcher16", "fn.measurements.average", "fn.measurements.energy", "fn.measurements.normalize",
+                                                 "fn.measurements.summary"]

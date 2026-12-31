@@ -136,7 +136,7 @@ def test_un_appui_et_un_clic_dans_l_instant(programme_du_banc, fenetre):  # noqa
     choisie, puis c'est un clic, dans cet ordre. De même un appui, longtemps avant son relâchement : la case est déjà dite."""
     i, page, _ = fenetre(programme_du_banc, largeur=1000, hauteur=480)
     expect(page.locator("#Compte output")).to_have_text("0")
-    page.evaluate("(v) => filaire.ecrire('voies', v)", VOIES)
+    page.evaluate("(v) => filaire.set('voies', v)", VOIES)
     expect(page.locator("#Voies .ft-row")).to_have_count(3)
     note = Journal(i)
     note.suit("changement|voies")

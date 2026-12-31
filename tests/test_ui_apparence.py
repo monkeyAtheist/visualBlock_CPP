@@ -262,7 +262,7 @@ def test_grise_et_invisible_dans_la_fenetre(programmes, fenetre):
         atteints.append(page.evaluate("() => document.activeElement?.closest('.vue-item')?.id ?? ''"))
     assert {"temoin", "maigre", "arret"} <= set(atteints) and not {"grisee", "suivi", "cache", "marche", "note", "zone"} & set(atteints), atteints
     # Un élément invisible reçoit toujours sa valeur.
-    page.evaluate("filaire.ecrire('pas', 7)")
+    page.evaluate("filaire.set('pas', 7)")
     expect(element(page, "cache").locator("input")).to_have_value("7")
     assert page.evaluate("() => {" + LIT + " return etat('cache'); }") == vu["cache"]
     # Ses réglages du moment, reposés : la main rendue, puis reprise.

@@ -73,7 +73,7 @@ def ouvre(programme, fenetre):  # noqa: F811
     def ouvrir(*args):
         i, page, problemes = fenetre(programme, *args, largeur=800, hauteur=540)
         expect(element(page, "fig_rect").locator(".fd-face")).to_have_count(1)
-        page.evaluate("filaire.pret.then(() => null)")
+        page.evaluate("filaire.ready.then(() => null)")
         return i, page, problemes
     return ouvrir
 
@@ -193,7 +193,7 @@ def test_un_reglage_que_le_diagramme_ecrit(ouvre):
     _, page, _ = ouvre()
     avant = {n: traces(page, n) for n in ("forme", "trait", "cadre")}
     assert len(avant["forme"]) == 2 and avant["trait"] == [["fd-stroke", "M0 1L200 1"]]
-    ecrire = lambda **v: page.evaluate("(v) => Promise.all(Object.entries(v).map(([nom, x]) => filaire.ecrire(nom, x)))", v)      # noqa: E731
+    ecrire = lambda **v: page.evaluate("(v) => Promise.all(Object.entries(v).map(([nom, x]) => filaire.set(nom, x)))", v)      # noqa: E731
     ecrire(figure="arrow", pointe="up", fond="#2160c4", epais=0, large=120, bouts="both", couleur="#2160c4", relief="etched")
     ecrire(écrire=True)
     expect(element(page, "forme")).to_have_css("width", "120px")

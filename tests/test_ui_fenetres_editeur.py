@@ -838,7 +838,7 @@ def test_reprendre_a_la_main_une_vue_a_fenetres(atelier):  # noqa: F811
     ecrite = fichier(d, "index.html")
     for attendu in ('<div id="reglages" hidden data-filaire=\'{"kind":"popup","text":"Réglages","parent":"!main","x":40,"y":60,"w":280,"h":160}\'>\n    <div id="pas" class="face-item vue-item"',
                     '<div id="journal" hidden data-filaire=\'{"kind":"popup","text":"Journal","shown":true,"w":200,"h":120}\'>\n    <div id="produit" class="face-item vue-item"',
-                    'data-vers="#reglages">Réglages</button>', 'data-vers="!close">Fermer</button>', "filaire.ouvrir(nom)"):
+                    'data-goto="#reglages">Réglages</button>', 'data-goto="!close">Fermer</button>', "filaire.open(name)"):
         assert ecrite.count(attendu) == 1, attendu
     sous_onglet(page, "Vue")
     expect(fiche(page, "vw-mode")).to_be_visible()
@@ -1215,7 +1215,7 @@ def test_l_aide(app):  # noqa: F811
         expect(aide).to_contain_text("voir « Plusieurs fenêtres »")
     page.locator('.help-topic[data-topic="fenetres"]').click()
     expect(aide.locator(".help-title")).to_have_text("Plusieurs fenêtres")
-    for texte in ("LabWindows/CVI", "« Dépend de », dans sa fiche", "« Bouton de fenêtre »", "« Ouvrir la fenêtre »", "« fenêtre fermée »", "« À la fermeture »", "filaire.ouvrir(nom)", "« DemoVueFenetres »"):
+    for texte in ("LabWindows/CVI", "« Dépend de », dans sa fiche", "« Bouton de fenêtre »", "« Ouvrir la fenêtre »", "« fenêtre fermée »", "« À la fermeture »", "filaire.open(name)", "« DemoVueFenetres »"):
         expect(aide).to_contain_text(texte)
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)

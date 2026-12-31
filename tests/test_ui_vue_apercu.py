@@ -29,13 +29,13 @@ from test_vue_web import POINT_PNG
 # Ce que l'utilisateur ajoute à la vue d'essai (la boucle de test_face_avant, dessinée : tests/test_vue_dessinee.py) : une
 # feuille de style qui se voit, un script qui écoute le programme.
 PERSO_CSS = "#titre .fd-text { color: rgb(0, 0, 255); }\n"
-PERSO_JS = """window.perso = { titre: !!document.getElementById('titre'), filaire: typeof filaire.ecouter };
-filaire.ecouter('tours', (v) => { document.getElementById('titre').dataset.tours = v; });
+PERSO_JS = """window.perso = { titre: !!document.getElementById('titre'), filaire: typeof filaire.listen };
+filaire.listen('tours', (v) => { document.getElementById('titre').dataset.tours = v; });
 """
 FICHIERS = {"logo.png": POINT_PNG, "perso.css": PERSO_CSS, "perso.js": PERSO_JS}
 PRESENTEE = "La page s'est présentée au programme."
 # Un script qui cesse de rendre la main : dès que le programme écrit 77 dans « tours », il tourne sans fin.
-SANS_FIN = PERSO_JS + "filaire.ecouter('tours', (v) => { if (v === 77) for (;;) { /* ne rend plus la main */ } });\n"
+SANS_FIN = PERSO_JS + "filaire.listen('tours', (v) => { if (v === 77) for (;;) { /* ne rend plus la main */ } });\n"
 # Et la faute la plus ordinaire : une boucle sans fin dès la première ligne du script.
 DES_LE_CHARGEMENT = "for (;;) { /* dès le chargement */ }\n" + PERSO_JS
 MUETTE = re.compile(r"^La page ne répond plus : un de ses scripts tourne peut-être sans fin\. L'éditeur n'en souffre pas\.")
@@ -50,10 +50,10 @@ PAGE = """<!doctype html>
 <p>tours : <output id="tours">?</output> — produit : <output id="produit">?</output></p>
 <p><button id="plus" type="button">gain = 7</button> <button id="stop" type="button">Arrêter</button></p>
 <script>
-  filaire.ecouter('tours', (v) => { document.getElementById('tours').textContent = v; });
-  filaire.ecouter('produit', (v) => { document.getElementById('produit').textContent = v; });
-  document.getElementById('plus').onclick = () => filaire.ecrire('gain', 7);
-  document.getElementById('stop').onclick = () => filaire.appuyer('arrêter');
+  filaire.listen('tours', (v) => { document.getElementById('tours').textContent = v; });
+  filaire.listen('produit', (v) => { document.getElementById('produit').textContent = v; });
+  document.getElementById('plus').onclick = () => filaire.set('gain', 7);
+  document.getElementById('stop').onclick = () => filaire.press('arrêter');
 </script>
 </body>
 </html>
@@ -215,7 +215,7 @@ def test_l_apercu_montre_ce_qui_n_est_pas_enregistre(atelier):  # noqa: F811
     assert sous_onglets(page)["modifies"] == ["Dessin", "Style", "Script"] and page.locator(".tab.active .dot-dirty").count() == 1
     vue = apercu(page)
     assert places(vue)["gain"][:2] == [30, 50] and vue.title() == "Autre titre"
-    assert vue.evaluate("filaire.pret.then(() => [window.neuf, getComputedStyle(document.querySelector('#titre .fd-text')).letterSpacing])") == [8, "3px"]
+    assert vue.evaluate("filaire.ready.then(() => [window.neuf, getComputedStyle(document.querySelector('#titre .fd-text')).letterSpacing])") == [8, "3px"]
     assert sur_le_disque(d) == MODELE and fichier(d, "perso.css") is None and fichier(d, "perso.js") is None
     # La fiche de l'élément choisi : sa glissière va jusqu'à vingt.
     assert vue.locator("#gain input.fe-range").get_attribute("max") == "10"
@@ -298,7 +298,7 @@ def test_l_apercu_d_une_page_ecrite_a_la_main(atelier):  # noqa: F811
     assert page.locator('[data-key="vp-finish"]').is_disabled()
     # La page telle qu'on l'écrit : un mot de plus, et une faute dans son script.
     montre(page, "Page")
-    ecrit(page, PAGE.replace("<p>tours", '<p id="neuf">pas encore enregistré</p>\n<p>tours').replace("  filaire.ecouter('tours'", "  console.warn('en cours');\n  filaire.ecouter('tours'"))
+    ecrit(page, PAGE.replace("<p>tours", '<p id="neuf">pas encore enregistré</p>\n<p>tours').replace("  filaire.listen('tours'", "  console.warn('en cours');\n  filaire.listen('tours'"))
     vue = apercu(page)
     assert vue.locator("#neuf").inner_text() == "pas encore enregistré" and fichier(d, "index.html") == PAGE
     expect(page.locator(".vp-log li.warn")).to_have_text("en cours")

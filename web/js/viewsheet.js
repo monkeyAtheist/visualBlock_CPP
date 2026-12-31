@@ -15,7 +15,8 @@
 // l'écran où il est (« screen ») ; sans rien dire, il est sur tous. Deux décors mènent d'un écran à l'autre : la barre
 // d'écrans (« nav »), un onglet par écran, et le bouton d'écran (« goto », « to »). Ce module les dessine ; c'est la page
 // qui change d'écran (vue.js), d'après ce que chacun dit sur sa balise : data-ecran, l'écran d'une boîte ; data-vers, où
-// mène un onglet ou un bouton.
+// mène un onglet ou un bouton. Une balise qu'écrit l'utilisateur le dit en anglais, data-screen, data-goto (« Ce qu'une balise
+// dit d'elle-même », plus bas).
 //
 // Deux décors contiennent d'autres éléments : le panneau (« panel »), un rectangle avec son titre, et les onglets
 // (« tabs », « pages » : [{ id, title }]), qui montrent un onglet à la fois. Un élément dit ce qui le contient (« in »,
@@ -234,6 +235,15 @@ export function boxSize(it) {
   return { w: it.item.w > 0 && size.fixed !== 'w' ? it.item.w : size.w, h: it.item.h > 0 && size.fixed !== 'h' ? it.item.h : size.h };
 }
 
+// Ce qu'une balise dit d'elle-même : son écran, où elle mène d'un clic, l'onglet où elle va. Dans une page écrite à la main, dans
+// un bloc de HTML, c'est l'utilisateur qui l'écrit : data-screen, data-goto, data-tab. Les noms d'avant, en français (data-ecran,
+// data-vers, data-onglet), valent toujours ; ce que Filaire dessine lui-même les porte encore.
+export const ON_SCREEN = '[data-screen], [data-ecran]';
+export const LEADS = '[data-goto], [data-vers]';
+export const screenSaid = (node) => node.dataset.screen ?? node.dataset.ecran;
+export const leadSaid = (node) => node.dataset.goto ?? node.dataset.vers;
+const tabSaid = (node) => node.dataset.tab ?? node.dataset.onglet;
+
 // Le corps d'un décor.
 function decorNode(it, o) {
   const item = it.item;
@@ -447,8 +457,7 @@ export function drawView(sheet, list, o) {
 // (« Reprendre la page à la main », ou une page qu'on écrit ainsi). La page les place et les dimensionne elle-même ;
 // chacune reçoit le corps de son élément, à la place de ce qu'elle contenait.
 // Un panneau, des onglets, une fenêtre gardent ce que la page a écrit dans leur boîte — d'autres boîtes, ou ses propres balises — :
-// chaque balise va dans leur contenu ; dans des onglets, dans celui de l'onglet qu'elle dit (data-onglet), le premier
-// sinon.
+// chaque balise va dans leur contenu ; dans des onglets, dans celui de l'onglet qu'elle dit (data-tab), le premier sinon.
 // pairs : [boîte, élément prêt à dessiner (viewItems)], dans l'ordre de la page ; o : comme pour drawView. Rend la même table.
 export function dressView(pairs, o) {
   const els = new Map();
@@ -459,7 +468,7 @@ export function dressView(pairs, o) {
     // Ce que la page a écrit dans un conteneur : ses balises, telles quelles — ce qu'elles contiennent les suit.
     const kept = holds(it.decor) ? [...box.children] : [];
     box.replaceChildren(node);
-    for (const child of kept) holdFor(box, it.item, { page: child.dataset.onglet })?.append(child);
+    for (const child of kept) holdFor(box, it.item, { page: tabSaid(child) })?.append(child);
     applyLook(box, it.item);
     rankBox(box, it.item);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });

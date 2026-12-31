@@ -425,22 +425,22 @@ def test_des_fichiers_libres(tmp_path, outil):
     code, out = filaire(outil, "run", "DemoFichiers", cwd=tmp_path)
     assert code == 0 and "\nénergie = 120\nrésumé = Essai : 4 valeurs, moyenne 5\ncontrôle = 44790\n" in out, out[-1500:]
     exe = tmp_path / "DemoFichiers" / "build" / "bin" / "DemoFichiers.exe"
-    assert exe.read_bytes()[:2] == b"MZ" and "-x c -c ../code/controle.c" in out
-    with open(tmp_path / "DemoFichiers" / "code" / "mesures.cpp", "a", encoding="utf-8") as f:
+    assert exe.read_bytes()[:2] == b"MZ" and "-x c -c ../code/checksum.c" in out
+    with open(tmp_path / "DemoFichiers" / "code" / "measurements.cpp", "a", encoding="utf-8") as f:
         f.write("int fautive() { return absente; }\n")
-    ligne = (tmp_path / "DemoFichiers" / "code" / "mesures.cpp").read_text(encoding="utf-8").count("\n")
+    ligne = (tmp_path / "DemoFichiers" / "code" / "measurements.cpp").read_text(encoding="utf-8").count("\n")
     code, out = filaire(outil, "build", "DemoFichiers", cwd=tmp_path)
-    assert code == 1 and f"[code/mesures.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
+    assert code == 1 and f"[code/measurements.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
 
 
 def test_un_projet_textuel(tmp_path, outil):
     """DemoTextuel, un projet sans diagramme, compilé et exécuté par l'outil de Windows : du C++ et du C dans des dossiers, un
     fichier de données, les arguments de sa ligne de commande, ses accents."""
     shutil.copytree(os.path.join(ROOT, "examples", "DemoTextuel"), tmp_path / "DemoTextuel")
-    code, out = filaire(outil, "run", "DemoTextuel", "--", "code/donnees/temperatures.csv", "3", cwd=tmp_path)
-    assert code == 0 and "\n24 relevés lus dans code/donnees/temperatures.csv\n\n" in out and "\n  écart type    4.2 °C\n" in out, out[-1500:]
+    code, out = filaire(outil, "run", "DemoTextuel", "--", "code/data/temperatures.csv", "3", cwd=tmp_path)
+    assert code == 0 and "\n24 relevés lus dans code/data/temperatures.csv\n\n" in out and "\n  écart type    4.2 °C\n" in out, out[-1500:]
     assert len(re.findall(r"^ +\d+\.\d à +\d+\.\d \|#+ \d+$", out, re.M)) == 3 and "\r" not in out, out[-600:]
-    assert "-x c -c ../code/affichage/histogramme.c" in out and " -o bin/DemoTextuel.exe " in out and "-static" in out, out[:3000]
+    assert "-x c -c ../code/display/histogram.c" in out and " -o bin/DemoTextuel.exe " in out and "-static" in out, out[:3000]
     assert sous_systeme(str(tmp_path / "DemoTextuel" / "build" / "bin" / "DemoTextuel.exe")) == 3       # une console
     code, out = filaire(outil, "run", "DemoTextuel", "--", "absent.csv", cwd=tmp_path)
     assert code == 1 and "Déjà compilé" in out and out.endswith("Le fichier « absent.csv » ne s'ouvre pas.\n"), out[-600:]
@@ -495,8 +495,8 @@ def test_un_projet_textuel_dans_l_editeur(tmp_path, outil):
         assert fin["ok"], dit(entrees)[-6:]
         bin_ = tmp_path / "Ma Mesure" / "build" / "bin"
         noms = subprocess.run(["x86_64-w64-mingw32-objdump", "-p", str(bin_ / "Ma_Mesure.dll")], capture_output=True, text=True, check=True).stdout
-        assert "ma_mesure_additionner" in noms, sorted(os.listdir(bin_))
-        (tmp_path / "appel.cpp").write_text('#include "ma_mesure.h"\nint main() { return ma_mesure_additionner(2, 3) == 5 ? 0 : 1; }\n')
+        assert "ma_mesure_add" in noms, sorted(os.listdir(bin_))
+        (tmp_path / "appel.cpp").write_text('#include "ma_mesure.h"\nint main() { return ma_mesure_add(2, 3) == 5 ? 0 : 1; }\n')
         r = subprocess.run([GXX, "-static", "-I", str(tmp_path / "Ma Mesure" / "code"), str(tmp_path / "appel.cpp"), str(bin_ / "libMa_Mesure.dll.a"), "-o", str(bin_ / "appel.exe")],
                            capture_output=True, text=True, timeout=300)
         assert r.returncode == 0, r.stderr[:2000]

@@ -25,7 +25,7 @@ from test_ui_face_avant import face, modifier, regle
 from test_ui_structures import save
 from test_ui_ihm import voit
 from test_ui_vue_dessinee import canevas, choix_de, familles, fiche, fiche_lue, ouvre_la_vue, pose, pourquoi, regle as regle_la_vue
-from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
+from test_ui_vue_web import atelier, etat_de, fenetre, ferme, liee, sans_fenetre  # noqa: F401
 from test_vue_web import vue
 
 VIDE = {"format": 2, "window": {"w": 500, "h": 380}, "items": []}
@@ -398,8 +398,8 @@ PAGE = """<!doctype html>
 <body><p id="mesure"></p>
 <script>
   window.tours = [];
-  filaire.ecouter('mesure', (v) => { document.getElementById('mesure').textContent = v; });
-  filaire.suivre('tours', (v) => tours.push(v));
+  filaire.listen('mesure', (v) => { document.getElementById('mesure').textContent = v; });
+  filaire.follow('tours', (v) => tours.push(v));
 </script></body>
 </html>
 """
@@ -487,10 +487,10 @@ def test_la_vue_dessinee_dans_la_fenetre_du_programme(programmes, fenetre):
     i, page, _ = fenetre(programmes["Dessin"], largeur=400, hauteur=300, avant=note_les_reglages(envois))
     expect(page).to_have_title("Banc dessiné")
     expect(page.locator(".vue-item")).to_have_count(8)
-    assert page.evaluate("filaire.pret.then(() => filaire.variables)") == [
-        {"nom": "consigne", "id": "g1", "role": "commande", "type": "f64", "globale": True}, {"nom": "mesure", "id": "g2", "role": "indicateur", "type": "f64", "globale": True},
-        {"nom": "arrêt", "id": "g3", "role": "commande", "type": "bool", "globale": True}, {"nom": "limite", "id": "g4", "role": "indicateur", "type": "f64", "globale": True},
-        {"nom": "tours", "id": "g5", "role": "indicateur", "type": "i32", "globale": True}, {"nom": "marche", "id": "g7", "role": "commande", "type": "bool", "globale": True}]
+    assert page.evaluate("filaire.ready.then(() => filaire.variables)") == [
+        liee("consigne", "g1", True, "f64", True), liee("mesure", "g2", False, "f64", True),
+        liee("arrêt", "g3", True, "bool", True), liee("limite", "g4", False, "f64", True),
+        liee("tours", "g5", False, "i32", True), liee("marche", "g7", True, "bool", True)]
     piece = lambda nom: page.locator(f"#{nom}.vue-item")  # noqa: E731
     expect(piece("mesure").locator("output")).to_have_text("5")
     expect(piece("tours").locator("output")).not_to_have_text("0")
@@ -516,8 +516,8 @@ def test_la_vue_dessinee_dans_la_fenetre_du_programme(programmes, fenetre):
     expect(marche).to_have_attribute("aria-pressed", "true")
     voit(i, lambda p: p.valeurs.get("g7") is True)
     assert envois[-1] == {"id": "g7", "value": True, "latch": False, "held": False} and [e["id"] for e in envois] == ["g1", "g1", "g7"], envois
-    assert page.evaluate("essai.refus(() => filaire.appuyer('marche'))") == (
-        "filaire : « marche » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.ecrire, à vrai puis à faux")
+    assert page.evaluate("essai.refus(() => filaire.press('marche'))") == (
+        "filaire : « marche » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.set, à vrai puis à faux")
     assert etat_de(page).count() == 0
     ferme(page)
     assert i.sortie() == 0 and i.sorties == []
@@ -530,17 +530,17 @@ def test_une_page_ecrite_a_la_main_lit_et_regle_des_globales(programmes, fenetre
     un bouton qu'on voudrait armer ou tenir. La fenêtre se ferme : la globale d'arrêt passe à vrai, le programme finit."""
     i, page, _ = fenetre(programmes["Page"], largeur=400, hauteur=300)
     lu = page.evaluate("""async () => {
-        await filaire.pret;
+        await filaire.ready;
         await essai.attendre('mesure', 5);
-        return { variables: filaire.variables, consigne: filaire.lire('consigne'), parIdentifiant: filaire.lire('g1'), limite: filaire.lire('limite'), arret: filaire.lire('arrêt'),
-                 titre: filaire.lire('titre') === undefined };
+        return { variables: filaire.variables, consigne: filaire.get('consigne'), parIdentifiant: filaire.get('g1'), limite: filaire.get('limite'), arret: filaire.get('arrêt'),
+                 titre: filaire.get('titre') === undefined };
     }""")
     assert lu == {"consigne": 2.5, "parIdentifiant": 2.5, "limite": 10, "arret": False, "titre": True, "variables": [
-        {"nom": "consigne", "id": "g1", "role": "commande", "type": "f64", "globale": True}, {"nom": "mesure", "id": "g2", "role": "indicateur", "type": "f64", "globale": True},
-        {"nom": "arrêt", "id": "g3", "role": "commande", "type": "bool", "globale": True}, {"nom": "limite", "id": "g4", "role": "indicateur", "type": "f64", "globale": True},
-        {"nom": "tours", "id": "g5", "role": "indicateur", "type": "i32", "globale": True}]}
+        liee("consigne", "g1", True, "f64", True), liee("mesure", "g2", False, "f64", True),
+        liee("arrêt", "g3", True, "bool", True), liee("limite", "g4", False, "f64", True),
+        liee("tours", "g5", False, "i32", True)]}
     regle_ = page.evaluate("""async () => {
-        const rendu = await filaire.ecrire('consigne', 4);
+        const rendu = await filaire.set('consigne', 4);
         const mesure = await essai.attendre('mesure', 8);
         return { rendu, mesure, affiche: document.getElementById('mesure').textContent };
     }""")
@@ -552,12 +552,12 @@ def test_une_page_ecrite_a_la_main_lit_et_regle_des_globales(programmes, fenetre
     assert suivis == list(range(suivis[0], suivis[0] + len(suivis))), suivis
     refus = page.evaluate("""async () => {
         const dits = [];
-        for (const f of [() => filaire.ecrire('mesure', 1), () => filaire.ecrire('limite', 1), () => filaire.appuyer('arrêt'), () => filaire.tenir('g3'), () => filaire.ecrire('titre', 'x')]) {
+        for (const f of [() => filaire.set('mesure', 1), () => filaire.set('limite', 1), () => filaire.press('arrêt'), () => filaire.hold('g3'), () => filaire.set('titre', 'x')]) {
             dits.push(await essai.refus(f));
         }
         return dits;
     }""")
-    arme = "filaire : « arrêt » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.ecrire, à vrai puis à faux"
+    arme = "filaire : « arrêt » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.set, à vrai puis à faux"
     assert refus == ["filaire : « mesure » est un indicateur : le programme l'écrit, la page ne le règle pas",
                      "filaire : « limite » est un indicateur : le programme l'écrit, la page ne le règle pas", arme, arme,
                      "filaire : la vue ne lie pas de variable « titre » (consigne, mesure, arrêt, limite, tours)"]
@@ -632,7 +632,7 @@ def test_l_aide_parle_des_globales_sur_une_ihm(app):
                                         "il commute, il ne s'arme pas", "l'écriture du diagramme remplace le réglage", "Supprimer une globale posée sur une IHM", "Sans IHM", "Dans un nœud de code",
                                         "flg::consigne.get()", "DemoGlobalesIHM")),
                           ("ihm", ("Une variable globale dans la zone", "Ce peut être une variable globale posée en commande")),
-                          ("vueweb", ("Elle se lie aussi aux variables globales du projet", "« Variables globales », dans la palette", "Pas sur une variable globale", "globale: true",
+                          ("vueweb", ("Elle se lie aussi aux variables globales du projet", "« Variables globales », dans la palette", "Pas sur une variable globale", "global: true",
                                       "une variable globale que la fenêtre règle et que le diagramme écrit", "« DemoGlobalesIHM » : une vue qui ne lie que des variables globales"))):
         aide.locator(f'.help-topic[data-topic="{sujet}"]').click()
         expect(aide.locator(".help-topic.active")).to_have_attribute("data-topic", sujet)

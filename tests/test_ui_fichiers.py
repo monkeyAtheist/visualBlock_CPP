@@ -715,7 +715,7 @@ def test_l_apercu_et_son_disque_d_exemple(atelier, a_la_main):  # noqa: F811
     expect(recu("fichier")).to_have_text("C:\\Mesures\\semaine 3\\notes.txt")
     x.locator('.fx-row[data-name="Archives"]').dblclick()
     expect(x.locator(".fx-step.here")).to_have_text("Archives")
-    v.evaluate("filaire.ecrire('fichier', 'C:/mesures/schéma.png')")
+    v.evaluate("filaire.set('fichier', 'C:/mesures/schéma.png')")
     expect(x.locator(".fx-row.on .fx-name")).to_have_text("schéma.png")
     # Le petit dossier d'un champ : la boîte de la page, sur le même disque.
     assert [v.locator(f"#{nom} .fe-browse").count() for nom in ("lire", "libre", "cible")] == [1, 1, 0]

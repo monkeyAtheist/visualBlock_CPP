@@ -564,8 +564,9 @@ la vue graphique doit pouvoir servir d'aide au codage textuel.
   code complet pour ces fichiers ; de son extension VS Code « CPM », l'explorateur de bibliothèques et les aides à l'écriture.
 - **Fait** (31 décembre, après la 0.62.0), à sa demande de 15 h 44 (`docs/code-textuel.md`) : une IHM dans un projet textuel, dessinée
   dans le designer, et `ui.h`, l'en-tête que l'outil en écrit — constantes, prototypes, fonctions —, à la manière de LabWindows/CVI.
-- **À la suite, annoncé** : les noms anglais dans les scripts d'une IHM (`filaire.get` à côté de `filaire.lire`), les noms français y
-  restant valables. C'est la seconde moitié de sa demande de 15 h 58, « uniformiser le tous en anglais ».
+- **Fait** (31 décembre, après la 0.62.0), la seconde moitié de sa demande de 15 h 58, « uniformiser le tous en anglais » : les noms
+  anglais dans les scripts d'une IHM (`filaire.get` à côté de `filaire.lire`), les noms français y restant valables. À la suite :
+  la trentaine de noms français du C++ écrit depuis un diagramme.
 - Reste, si l'usage le demande :
   - pour une IHM en code, ce que CVI permet encore : refuser la fermeture, griser un article de menu, changer les choix d'une liste
     pendant que le programme tourne, dessiner trait par trait ;

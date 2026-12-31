@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 72 fichiers, 70 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 119 fichiers, 62 000 lignes (`web/js/` : 117 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 263 suites pytest, 4 235 essais, 171 000 lignes ; six essais node (`tests/`) |
+| Essais | 263 suites pytest, 4 236 essais, 171 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2749,6 +2749,34 @@ menu ne se grise pas, les choix d'une liste déroulante ne changent pas pendant 
 trait par trait : il donne une image. Un projet CVI ne se convertit pas. Pas de pas à pas dans les sources.
 
 **Choisi sans lui, et modifiable** : les décisions 9 à 18 de `docs/code-textuel.md`.
+
+## Après la 0.62, pas encore dans une version : le code en anglais, dans les scripts d'une IHM et dans ce que l'outil propose
+
+La seconde moitié de sa demande du 31 décembre, à 15 h 58 : « il faudrait peut etre uniformiser le tous en anglais », dont il a
+dit à 16 h 29 qu'elle vaut pour « juste le code ». Ce qui s'écrit dans le script et dans la page d'une IHM se dit maintenant en
+anglais ; ce qui est écrit en français marche comme avant. Comment : `docs/architecture.md` § 6, « Les noms d'avant ». Aucun
+format ne change.
+
+- **Dans un script** : `filaire.get`, `set`, `listen`, `press`, `hold`, `release`, `follow`, `showScreen`, `open`, `close`, `ready`,
+  `finished`, `screen`, `screens`, `window`, `windows`, `project` ; les événements `filaire-screen`, `filaire-window`, `filaire-tab`.
+- **Dans une page** : `data-goto`, `data-screen`, `data-tab`, et `:root[data-shown-screen]` dans la feuille de style.
+- **Ce que l'outil écrit** suit : la page de départ, une page reprise à la main, la complétion du script, l'aide, deux exemples.
+- **Dans du C et du C++** : les modèles d'un fichier neuf, les extraits, le début d'une bibliothèque, les sources de
+  `DemoTextuel` et de `DemoFichiers`. Un fichier déjà écrit ne change pas.
+
+**Vérifié**, sous Linux :
+- **les 44 suites que le lot touche**, 794 essais, quatre à la fois sur une copie figée, dont un essai neuf : une page qui se sert des
+  noms d'avant et des nouveaux, côte à côte (`tests/test_ui_vue_web.py`). Elles ont montré un défaut du lot, corrigé : l'ordre
+  `close` se cherchait comme un morceau de texte, et une page qui dit `data-goto="!close"` faisait passer toutes les fenêtres pour
+  des fenêtres que l'on ferme. Deux autres essais attendaient un ancien nom dans l'aide et dans une fiche ;
+- **les 74 scènes des captures** rejouées ; deux images refaites, celles qui montrent `DemoTextuel` ;
+- **sous Windows, par Wine** : les fichiers libres et le projet textuel, par MinGW-w64, puis par le g++ 16.1 du poste de
+  l'utilisateur, qui compile l'outil sans avertissement ;
+- `tools/controles.sh`, sans remarque ; les ressources ré-embarquées (`tests/test_embedded.py`).
+
+**Pas vérifié** : Edge ; Firefox. La passe complète n'a pas été rejouée : les suites que le lot touche, et elles seules.
+**Reste en français** : une trentaine de noms du C++ écrit depuis un diagramme (`fl_appel`, `suite_n1`, `fl_rappels.cpp`).
+**Choisi sans lui, et modifiable** : les décisions 19 à 22 de `docs/code-textuel.md`.
 
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 

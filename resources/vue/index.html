@@ -15,99 +15,99 @@
   body { margin: 0; padding: 18px 22px; background: #f4f5f7; color: #18222e; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
   h1 { margin: 0 0 4px; font-size: 19px; }
   h2 { margin: 18px 0 6px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: #5a6676; }
-  .aide { margin: 0; color: #5a6676; }
-  .ligne { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #e1e4ea; background: #fff; }
-  .ligne:first-child { border-top: 1px solid #e1e4ea; }
-  .nom small { color: #8a94a3; }
+  .hint { margin: 0; color: #5a6676; }
+  .row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #e1e4ea; background: #fff; }
+  .row:first-child { border-top: 1px solid #e1e4ea; }
+  .name small { color: #8a94a3; }
   input[type=text], input[type=number] { box-sizing: border-box; width: 100%; padding: 4px 6px; border: 1px solid #8a94a3; border-radius: 3px; font: inherit; }
   output { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .voyant { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #5a6676; border-radius: 50%; background: #fff; vertical-align: -1px; }
-  .voyant.vrai { border-color: #1b7a3d; background: #2fb45f; }
-  .refus { grid-column: 2; color: #b3261e; font-size: 12.5px; }
-  .vide { padding: 6px 10px; color: #5a6676; }
-  #fin { margin-top: 16px; font-weight: 600; }
+  .led { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #5a6676; border-radius: 50%; background: #fff; vertical-align: -1px; }
+  .led.on { border-color: #1b7a3d; background: #2fb45f; }
+  .refusal { grid-column: 2; color: #b3261e; font-size: 12.5px; }
+  .empty { padding: 6px 10px; color: #5a6676; }
+  #end { margin-top: 16px; font-weight: 600; }
 </style>
 </head>
 <body>
-<h1 id="titre"></h1>
-<p class="aide">La page de départ de la vue. Modifiez <code>index.html</code>, dans le dossier de la vue, puis relancez le programme.</p>
+<h1 id="title"></h1>
+<p class="hint">La page de départ de la vue. Modifiez <code>index.html</code>, dans le dossier de la vue, puis relancez le programme.</p>
 
 <h2>Commandes</h2>
-<div id="commandes"></div>
+<div id="controls"></div>
 <h2>Indicateurs</h2>
-<div id="indicateurs"></div>
-<p id="fin" hidden></p>
+<div id="indicators"></div>
+<p id="end" hidden></p>
 
 <script>
 // Ce qu'une valeur donne à lire : un nombre tel quel, le reste en JSON (un entier de 64 bits y passe en texte).
-const texte = (v) => (typeof v === 'number' || typeof v === 'string' ? String(v) : JSON.stringify(v, (cle, x) => (typeof x === 'bigint' ? String(x) : x)));
-const nombre = (type) => /^[iu](8|16|32|64)$|^f(32|64)$/.test(type);
+const asText = (v) => (typeof v === 'number' || typeof v === 'string' ? String(v) : JSON.stringify(v, (key, x) => (typeof x === 'bigint' ? String(x) : x)));
+const isNumber = (type) => /^[iu](8|16|32|64)$|^f(32|64)$/.test(type);
 
 // Une ligne par variable : son nom et son type, puis de quoi la régler (une commande) ou la lire (un indicateur).
-function ligne(variable) {
-  const racine = document.createElement('div');
-  racine.className = 'ligne';
-  const nom = document.createElement('div');
-  nom.className = 'nom';
-  nom.append(variable.nom + ' ', Object.assign(document.createElement('small'), { textContent: variable.type }));
-  racine.append(nom);
+function rowOf(variable) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.append(variable.name + ' ', Object.assign(document.createElement('small'), { textContent: variable.type }));
+  row.append(name);
 
-  if (variable.role === 'indicateur') {
-    const valeur = document.createElement('output');
-    filaire.ecouter(variable.nom, (v) => {
+  if (!variable.control) {
+    const output = document.createElement('output');
+    filaire.listen(variable.name, (v) => {
       if (variable.type !== 'bool') {
-        valeur.textContent = texte(v);
+        output.textContent = asText(v);
         return;
       }
-      const voyant = Object.assign(document.createElement('span'), { className: 'voyant' + (v ? ' vrai' : '') });
-      valeur.replaceChildren(voyant, v ? 'vrai' : 'faux');
+      const led = Object.assign(document.createElement('span'), { className: 'led' + (v ? ' on' : '') });
+      output.replaceChildren(led, v ? 'vrai' : 'faux');
     });
-    racine.append(valeur);
-    return racine;
+    row.append(output);
+    return row;
   }
 
   // Une commande : une case pour un booléen, un champ pour le reste. Le programme dit ce qu'il refuse, et pourquoi.
-  const champ = document.createElement('input');
-  const refus = Object.assign(document.createElement('div'), { className: 'refus' });
-  const simple = variable.type === 'bool' || variable.type === 'string' || nombre(variable.type);
-  champ.type = variable.type === 'bool' ? 'checkbox' : nombre(variable.type) ? 'number' : 'text';
-  if (champ.type === 'number') champ.step = 'any';
-  champ.addEventListener('change', () => {
-    refus.textContent = '';
-    let valeur = champ.type === 'checkbox' ? champ.checked : champ.value;
+  const input = document.createElement('input');
+  const refusal = Object.assign(document.createElement('div'), { className: 'refusal' });
+  const simple = variable.type === 'bool' || variable.type === 'string' || isNumber(variable.type);
+  input.type = variable.type === 'bool' ? 'checkbox' : isNumber(variable.type) ? 'number' : 'text';
+  if (input.type === 'number') input.step = 'any';
+  input.addEventListener('change', () => {
+    refusal.textContent = '';
+    let value = input.type === 'checkbox' ? input.checked : input.value;
     try {
-      if (!simple) valeur = JSON.parse(champ.value);   // un tableau, un cluster : en JSON
+      if (!simple) value = JSON.parse(input.value);   // un tableau, un cluster : en JSON
     } catch {
-      refus.textContent = 'Ce n\'est pas du JSON.';
+      refusal.textContent = 'Ce n\'est pas du JSON.';
       return;
     }
-    filaire.ecrire(variable.nom, valeur).catch((err) => {
-      refus.textContent = err.message;
+    filaire.set(variable.name, value).catch((err) => {
+      refusal.textContent = err.message;
     });
   });
-  filaire.ecouter(variable.nom, (v) => {
-    if (champ.type === 'checkbox') champ.checked = !!v;
-    else if (document.activeElement !== champ) champ.value = texte(v);   // pas pendant qu'on y écrit
+  filaire.listen(variable.name, (v) => {
+    if (input.type === 'checkbox') input.checked = !!v;
+    else if (document.activeElement !== input) input.value = asText(v);   // pas pendant qu'on y écrit
   });
-  racine.append(champ, refus);
-  return racine;
+  row.append(input, refusal);
+  return row;
 }
 
-filaire.pret.then(() => {
-  document.getElementById('titre').textContent = filaire.fenetre.titre;
-  for (const role of ['commande', 'indicateur']) {
-    const liste = document.getElementById(role + 's');
-    const variables = filaire.variables.filter((v) => v.role === role);
-    liste.append(...variables.map(ligne));
-    if (!variables.length) liste.append(Object.assign(document.createElement('div'), { className: 'vide', textContent: 'Aucune.' }));
+filaire.ready.then(() => {
+  document.getElementById('title').textContent = filaire.window.title;
+  for (const [id, control] of [['controls', true], ['indicators', false]]) {
+    const list = document.getElementById(id);
+    const variables = filaire.variables.filter((v) => v.control === control);
+    list.append(...variables.map(rowOf));
+    if (!variables.length) list.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Aucune.' }));
   }
 });
 
 // Le diagramme a fini : la fenêtre reste sur ses dernières valeurs, jusqu'à ce qu'on la ferme.
-filaire.fini.then(({ code }) => {
-  const fin = document.getElementById('fin');
-  fin.textContent = code === 0 ? 'Le programme a fini.' : `Le programme a fini (code ${code}).`;
-  fin.hidden = false;
+filaire.finished.then(({ code }) => {
+  const end = document.getElementById('end');
+  end.textContent = code === 0 ? 'Le programme a fini.' : `Le programme a fini (code ${code}).`;
+  end.hidden = false;
 });
 </script>
 </body>

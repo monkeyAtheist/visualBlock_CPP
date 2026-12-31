@@ -143,7 +143,7 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
         "vw-mode", "vw-kind", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-icon", "vw-kit",
         "vw-folder"]                                                                           # « Fenêtre », l'icône : la fenêtre de bureau
-    assert pourquoi(page, "vw-one-screen") == ("Avec plusieurs, la fenêtre en montre un à la fois : dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; "
+    assert pourquoi(page, "vw-one-screen") == ("Avec plusieurs, la fenêtre en montre un à la fois : dans la page, une balise dit son écran (data-screen) et ce qui y mène dit où (data-goto) ; "
                                                "une variable du diagramme peut aussi dire l'écran montré.")
     assert fiche_lue(page, "vw-one-screen", "vw-mode", "vw-fit", "vw-files", "vw-kit") == [
         "Un seul écran", "hand", "", "ihm/principale : vue.ihm.json, index.html, perso.css, perso.js, point.png.", "La page garde les éléments de Filaire"]
@@ -265,7 +265,7 @@ def test_le_programme_sert_la_page_reprise(atelier, fenetre):  # noqa: F811
                            "arret": [20, 320, 120, 0], "tours": [260, 60, 100, 0], "produit": [380, 60, 100, 0], "jauge": [260, 120, 220, 0], "memo": [260, 180, 100, 0],
                            "point": [460, 10, 20, 20], "bloc": [260, 250, 220, 60], "loin": [0, 0, 0, 0], "cadre": [10, 40, 230, 260]}
     assert zone(fen) == [0, 0, 500, 380] and sans_defilement(fen) and fen.locator("#loin").is_hidden() and fen.locator("#a-moi").inner_text() == "À moi"
-    assert fen.evaluate("filaire.pret.then(() => filaire.variables.map((v) => `${v.nom} : ${v.role}`))") == [
+    assert fen.evaluate("filaire.ready.then(() => filaire.variables.map((v) => `${v.name} : ${v.control ? 'commande' : 'indicateur'}`))") == [
         "gain : commande", "arrêter : commande", "pas : commande", "total : commande", "produit : indicateur", "tours : indicateur", "seuil : commande", "mémo : indicateur"]
     # Une commande et ses deux éléments ; une variable locale.
     gain = element(fen, "gain").locator("input.fe-box")

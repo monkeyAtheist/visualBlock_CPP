@@ -66,7 +66,7 @@ import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, boxSize, tabRank, movesScreen, screensOf,
   screenTo, holds, holdersOf, paintOrder, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
-  innerRoom, unfoldIn, isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, windowsOf, popupTitle, popupFrame,
+  innerRoom, unfoldIn, isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, windowsOf, popupTitle, popupFrame, LEADS, leadSaid,
 } from './viewsheet.js';
 import { pathOfVariable } from './files.js';
 import { isDrawn } from './decor.js';
@@ -1987,7 +1987,7 @@ function cssProperties() {
 function buildText(page, entry) {
   const language = webLanguage(entry.name);
   const hint = entry.name === OWN_STYLE ? '/* La feuille de style de la vue. Chaque élément y porte son nom :\n   #titre { color: var(--err); }                       Ctrl+Espace les propose */'
-    : entry.name === OWN_SCRIPT ? `// Le script de la vue. « filaire » y lit, règle et écoute ${coded(page) ? 'les éléments' : 'les variables'} :\n// filaire.ecouter('nom', (valeur) => { … });          Ctrl+Espace les propose` : '';
+    : entry.name === OWN_SCRIPT ? `// Le script de la vue. « filaire » y lit, règle et écoute ${coded(page) ? 'les éléments' : 'les variables'} :\n// filaire.listen('nom', (value) => { … });          Ctrl+Espace les propose` : '';
   const input = h('textarea', { class: 'field mono', dataset: { key: 'vd-text' }, wrap: 'off', 'aria-label': `Texte de ${entry.name}`, placeholder: hint || null });
   input.value = entry.text;
   const pre = h('pre', { class: 'field mono cf-hl', 'aria-hidden': 'true' });
@@ -2378,9 +2378,11 @@ function renderCanvas(force) {
   ui.sheet.classList.toggle('tabbing', !!page.tabbing);
   renderScreens();
   renderPopups();
-  // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
-  if (screen) ui.top.dataset.ecranMontre = screen;
-  else delete ui.top.dataset.ecranMontre;
+  // L'écran qu'on dessine, comme la page du programme le dit, sous ses deux noms : la feuille de style de la vue peut le nommer.
+  for (const name of ['shownScreen', 'ecranMontre']) {
+    if (screen) ui.top.dataset[name] = screen;
+    else delete ui.top.dataset[name];
+  }
   const list = readied(page, shownItems(page), vars);
   // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
@@ -2426,15 +2428,15 @@ function renderCanvas(force) {
 // vue.js) : ce qui ne mène nulle part depuis l'écran dessiné — « Précédent » sur le premier écran, « Suivant » sur le
 // dernier, un écran que la vue n'a pas — ; et, quand la variable de l'écran montré est un indicateur, tout ce qui mène à
 // un autre écran, puisque seul le diagramme choisit. De même ce qui ouvre une fenêtre que la vue n'a pas. Une balise d'un
-// bloc de HTML qui dit où elle mène (data-vers) suit la même règle. Rien ne s'y clique de toute façon : c'est ce que la
+// bloc de HTML qui dit où elle mène (data-goto) suit la même règle. Rien ne s'y clique de toute façon : c'est ce que la
 // fenêtre montrera.
 function dimLinks(page, screens, screen, vars, popups) {
   const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
   const bound = said ? variableOf(vars.filter(saysScreen), said) : null;
   const free = !bound || bound.role === 'control';
-  for (const node of ui.sheet.querySelectorAll('[data-vers]')) {
+  for (const node of ui.sheet.querySelectorAll(LEADS)) {
     if (!('disabled' in node)) continue;
-    const to = node.dataset.vers;
+    const to = leadSaid(node);
     if (movesPopup(to)) node.disabled = opensPopup(to) && !popups.some((x) => '#' + x.id === to);
     else if (screens.length) {
       const target = screenTo(screens, screen, to);
@@ -3188,7 +3190,7 @@ function screenFields(page, vars) {
   if (!screens.length) {
     return [head,
       remark('vw-one-screen', 'Un seul écran', 'Avec plusieurs, la fenêtre en montre un à la fois : '
-        + (hand ? 'dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l\'écran montré.'
+        + (hand ? 'dans la page, une balise dit son écran (data-screen) et ce qui y mène dit où (data-goto) ; une variable du diagramme peut aussi dire l\'écran montré.'
           : `on passe de l'un à l'autre par une barre d'écrans ou des boutons posés sur la vue, ou par ${coded(page) ? 'le programme (ui_show_screen)' : 'une variable du diagramme'}.`)),
       listTools(barGroup('Ajouter', barButton('vw-screen-add', 'Ajouter un écran', { icon: 'add', text: true, onclick: () => addScreen(page) })))];
   }
@@ -3212,7 +3214,7 @@ function screenFields(page, vars) {
       + ' Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est.';
   return [head,
     hand ? remark('vw-screen-count', `${screens.length} écran${screens.length > 1 ? 's' : ''}, que la page nomme`,
-      'Une balise qui porte data-ecran n\'est montrée que sur le sien, et ce qui porte data-vers y mène d\'un clic. Cette liste dit leurs noms, leurs titres et leur ordre ; '
+      'Une balise qui porte data-screen n\'est montrée que sur le sien, et ce qui porte data-goto y mène d\'un clic. Cette liste dit leurs noms, leurs titres et leur ordre ; '
       + 'la page, elle, ne change que dans le sous-onglet « Page ».')
       : remark('vw-screen-count', `${screens.length} écran${screens.length > 1 ? 's' : ''} ; ici, ${own} élément${own > 1 ? 's' : ''}` + (everywhere ? ` et ${everywhere} commun${everywhere > 1 ? 's' : ''}` : ''),
         everywhere ? 'Un élément commun est sur tous les écrans : il reste en place quand la fenêtre en change.' : ''),
@@ -3220,10 +3222,10 @@ function screenFields(page, vars) {
       (hand ? 'Celui dont on règle ici le titre, le nom et la place dans la liste. ' : 'Celui que le canevas montre, comme ses onglets au-dessus de la fenêtre. ')
       + 'Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
     field('Titre', textInput('vw-screen-title', screens[k].title ?? '', (v) => editScreen(page, current, { title: v })),
-      hand ? 'Ce que « filaire.ecrans » en dit au script de la page ; vide : son nom. Les onglets écrits dans la page gardent leur texte.' : 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
+      hand ? 'Ce que « filaire.screens » en dit au script de la page ; vide : son nom. Les onglets écrits dans la page gardent leur texte.' : 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
     field('Nom', textInput('vw-screen-id', current, (v) => editScreen(page, current, { id: v })),
-      hand ? `La page le nomme : data-ecran="${current}" sur ses balises, data-vers="${current}" sur ce qui y mène. Le changer ici ne change pas la page : changez-le aussi dans le sous-onglet « Page ».`
-        : (coded(page) ? 'Sa constante, dans le code, en vient. ' : '') + `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre="${current}"] », et le script aussi, « filaire.afficher('${current}') ».`),
+      hand ? `La page le nomme : data-screen="${current}" sur ses balises, data-goto="${current}" sur ce qui y mène. Le changer ici ne change pas la page : changez-le aussi dans le sous-onglet « Page ».`
+        : (coded(page) ? 'Sa constante, dans le code, en vient. ' : '') + `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-shown-screen="${current}"] », et le script aussi, « filaire.showScreen('${current}') ».`),
     coded(page) ? partLine(page.project, '', current, 'vw-screen-constant') : null,
     listTools(
       barGroup('Ajouter',
@@ -3234,7 +3236,7 @@ function screenFields(page, vars) {
         barButton('vw-screen-last', 'Vers la fin', { icon: 'down', off: k === screens.length - 1, title: 'cet écran, d\'un rang', onclick: () => moveScreen(page, current, 1) })),
       barGroup('Retirer', barButton('vw-screen-del', 'Supprimer', {
         icon: 'trash', danger: true, onclick: () => removeScreen(page, current),
-        title: hand ? 'cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-ecran) ne serait plus montré : retirez-le aussi de la page.'
+        title: hand ? 'cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-screen) ne serait plus montré : retirez-le aussi de la page.'
           : 'cet écran, et ses éléments avec lui',
       }))),
     coded(page) ? null : field('Variable', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
@@ -3772,7 +3774,7 @@ function tabsFields(page, it, vars, set) {
       'Celui dont le canevas montre le contenu. Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
     k < 0 ? null : field('Titre', textInput('vi-pages-title', pages[k].title ?? '', (v) => editTab(page, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
     k < 0 ? null : field('Nom', textInput('vi-pages-id', current, (v) => editTab(page, key, current, { id: v })),
-      `${coded(page) ? 'Sa constante, dans le code, en vient' : 'Une variable de texte le dit au diagramme par ce nom'} ; le script de la vue le reçoit à chaque changement (l'événement « filaire-onglet »).`),
+      `${coded(page) ? 'Sa constante, dans le code, en vient' : 'Une variable de texte le dit au diagramme par ce nom'} ; le script de la vue le reçoit à chaque changement (l'événement « filaire-tab »).`),
     coded(page) && k >= 0 ? partLine(page.project, key, current, 'vi-pages-constant') : null,
     tabTools('vi', k, pages.length, { add: () => addTab(page, key), move: (by) => moveTab(page, key, current, by), remove: () => removeTab(page, key, current) }),
     field('Barre', select('vi-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],

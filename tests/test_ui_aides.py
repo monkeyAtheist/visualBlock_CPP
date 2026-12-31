@@ -119,7 +119,7 @@ def test_dans_l_arbre_et_la_recherche(page):
     ouvre(page, "main.c", "EnC")
     page.locator("#palette-search").fill("ligne à ligne")
     page.locator(".bib-row").first.dblclick()
-    assert texte(page).startswith("#include <stdio.h>\n#include <string.h>\n") and "fgets(ligne, sizeof(ligne), f)" in texte(page)
+    assert texte(page).startswith("#include <stdio.h>\n#include <string.h>\n") and "fgets(line, sizeof(line), f)" in texte(page)
 
 
 def test_en_tete_puis_evolutions(page):

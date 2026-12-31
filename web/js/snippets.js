@@ -214,7 +214,7 @@ export function functionComment(text, at, opened = null) {
 // --- La garde d'un en-tête --------------------------------------------------------------------------------------------
 
 function guardEdits(text, a, b, { garde }) {
-  const name = identOf(garde.trim() || 'EN_TETE_H');
+  const name = identOf(garde.trim() || 'HEADER_H');
   const top = `#ifndef ${name}\n#define ${name}\n\n`;
   const end = `#endif /* ${name} */\n`;
   if (!text.trim()) return [{ from: 0, to: text.length, text: `${top}\n\n${end}`, a: top.length, b: top.length }];
@@ -236,13 +236,13 @@ const list = (text) => text.split(/[\s,;]+/).map((n) => identOf(n)).filter(Boole
 
 // Une machine à états : le type, un cas par état, chacun menant au suivant.
 function stateMachine({ type, etats, fonction }, c) {
-  const name = identOf(type || 'Etat');
+  const name = identOf(type || 'State');
   const states = list(etats || '');
   const kept = states.length ? states : ['INIT'];
   const said = (s) => (c ? `${name.toUpperCase()}_${s}` : `${name}::${s}`);
-  const cases = kept.map((s, k) => `    case ${said(s)}:\n${k + 1 < kept.length ? `        ${c ? '*' : ''}etat = ${said(kept[k + 1])};\n` : ''}        break;\n`).join('');
+  const cases = kept.map((s, k) => `    case ${said(s)}:\n${k + 1 < kept.length ? `        ${c ? '*' : ''}state = ${said(kept[k + 1])};\n` : ''}        break;\n`).join('');
   const head = c ? `typedef enum {\n${kept.map((s) => `    ${said(s)},\n`).join('')}} ${name};\n` : `enum class ${name} {\n${kept.map((s) => `    ${s},\n`).join('')}};\n`;
-  return `${head}\nvoid ${identOf(fonction || 'avancer')}(${name}${c ? ' *' : '& '}etat)\n{\n    switch (${c ? '*' : ''}etat) {\n${cases}    }\n}\n`;
+  return `${head}\nvoid ${identOf(fonction || 'step')}(${name}${c ? ' *' : '& '}state)\n{\n    switch (${c ? '*' : ''}state) {\n${cases}    }\n}\n`;
 }
 
 const tcpClient = (c) => `#if defined(_WIN32)
@@ -260,7 +260,7 @@ typedef int socket_t;
 #include <string.h>
 
 /* Se connecte à un serveur, par son nom ou son adresse ; INVALID_SOCKET : pas de réponse. */
-static socket_t {{fonction}}(const char *serveur, const char *port)
+static socket_t {{fonction}}(const char *host, const char *port)
 {
 #if defined(_WIN32)
     WSADATA data;
@@ -272,7 +272,7 @@ static socket_t {{fonction}}(const char *serveur, const char *port)
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo *found = ${c ? 'NULL' : 'nullptr'};
-    if (getaddrinfo(serveur, port, &hints, &found) != 0)
+    if (getaddrinfo(host, port, &hints, &found) != 0)
         return INVALID_SOCKET;
 
     socket_t s = INVALID_SOCKET;
@@ -380,18 +380,18 @@ export const SNIPPETS = [
       {
         name: 'Sortie unique (goto)', lang: 'c', what: 'Une ressource ouverte, et un seul endroit où la rendre, quoi qu\'il arrive entre les deux.', header: 'stdio.h',
         params: [
-          ['type', '', '', 'FILE *', { label: 'Type' }], ['ressource', '', '', 'fichier', { label: 'Ressource' }],
-          ['ouvrir', '', '', 'fopen("donnees.bin", "rb")', { label: 'L\'ouvrir' }], ['fermer', '', '', 'fclose', { label: 'La rendre' }],
+          ['type', '', '', 'FILE *', { label: 'Type' }], ['ressource', '', '', 'file', { label: 'Ressource' }],
+          ['ouvrir', '', '', 'fopen("data.bin", "rb")', { label: 'L\'ouvrir' }], ['fermer', '', '', 'fclose', { label: 'La rendre' }],
         ],
         make: ({ type, ressource, ouvrir, fermer }) => `int status = 0;\n\n${type}${/[*&]$/.test(type) ? '' : ' '}${ressource} = ${ouvrir};\nif (${ressource} == NULL) {\n    status = -1;\n    goto cleanup;\n}\n\n{{|}}\n\ncleanup:\nif (${ressource} != NULL)\n    ${fermer}(${ressource});\nreturn status;\n`,
       },
       {
         name: 'Ressource rendue toute seule', lang: 'cpp', what: 'Une ressource du C (un fichier, une prise…) rendue dès qu\'on quitte le bloc, même par une exception.', header: 'cstdio, memory',
         params: [
-          ['type', '', 'Ce sur quoi pointe la ressource', 'std::FILE', { label: 'Type' }], ['ressource', '', '', 'fichier', { label: 'Ressource' }],
-          ['ouvrir', '', '', 'std::fopen("donnees.bin", "rb")', { label: 'L\'ouvrir' }], ['fermer', '', '', 'std::fclose', { label: 'La rendre' }], failField(),
+          ['type', '', 'Ce sur quoi pointe la ressource', 'std::FILE', { label: 'Type' }], ['ressource', '', '', 'file', { label: 'Ressource' }],
+          ['ouvrir', '', '', 'std::fopen("data.bin", "rb")', { label: 'L\'ouvrir' }], ['fermer', '', '', 'std::fclose', { label: 'La rendre' }], failField(),
         ],
-        insert: 'auto rendre = []({{type}}* p) { {{fermer}}(p); };\nstd::unique_ptr<{{type}}, decltype(rendre)> {{ressource}}({{ouvrir}}, rendre);\nif (!{{ressource}}) {\n    {{sinon}}\n}\n\n{{|}}\n',
+        insert: 'auto release = []({{type}}* p) { {{fermer}}(p); };\nstd::unique_ptr<{{type}}, decltype(release)> {{ressource}}({{ouvrir}}, release);\nif (!{{ressource}}) {\n    {{sinon}}\n}\n\n{{|}}\n',
       },
       {
         name: 'Macro de contrôle', lang: 'c', what: 'Une macro qui essaie une expression, et va à « cleanup » si elle échoue : à écrire avant les fonctions qui s\'en servent.',
@@ -406,15 +406,15 @@ export const SNIPPETS = [
       {
         name: 'Lire un fichier ligne à ligne', lang: 'c', what: 'Un fichier de texte, une ligne à la fois, sans sa fin de ligne.', header: 'stdio.h, string.h',
         params: [
-          ['chemin', '', '', '"donnees.txt"', { label: 'Fichier', path: 'open' }], ['fichier', '', '', 'f', { label: 'Variable' }],
+          ['chemin', '', '', '"data.txt"', { label: 'Fichier', path: 'open' }], ['fichier', '', '', 'f', { label: 'Variable' }],
           ['taille', '', 'La plus longue ligne qu\'on lit d\'un coup', '512', { label: 'Tampon' }], failField(),
         ],
-        insert: 'FILE *{{fichier}} = fopen({{chemin}}, "r");\nif ({{fichier}} == NULL) {\n    perror({{chemin}});\n    {{sinon}}\n}\n\nchar ligne[{{taille}}];\nwhile (fgets(ligne, sizeof(ligne), {{fichier}}) != NULL) {\n    ligne[strcspn(ligne, "\\r\\n")] = \'\\0\';\n    {{|}}\n}\nfclose({{fichier}});\n',
+        insert: 'FILE *{{fichier}} = fopen({{chemin}}, "r");\nif ({{fichier}} == NULL) {\n    perror({{chemin}});\n    {{sinon}}\n}\n\nchar line[{{taille}}];\nwhile (fgets(line, sizeof(line), {{fichier}}) != NULL) {\n    line[strcspn(line, "\\r\\n")] = \'\\0\';\n    {{|}}\n}\nfclose({{fichier}});\n',
       },
       {
         name: 'Lire un fichier ligne à ligne', lang: 'cpp', what: 'Un fichier de texte, une ligne à la fois, sans sa fin de ligne.', header: 'fstream, iostream, string',
-        params: [['chemin', '', '', '"donnees.txt"', { label: 'Fichier', path: 'open' }], ['fichier', '', '', 'fichier', { label: 'Variable' }], failField()],
-        insert: 'std::ifstream {{fichier}}({{chemin}});\nif (!{{fichier}}) {\n    std::cerr << {{chemin}} << " : fichier illisible\\n";\n    {{sinon}}\n}\n\nstd::string ligne;\nwhile (std::getline({{fichier}}, ligne)) {\n    {{|}}\n}\n',
+        params: [['chemin', '', '', '"data.txt"', { label: 'Fichier', path: 'open' }], ['fichier', '', '', 'file', { label: 'Variable' }], failField()],
+        insert: 'std::ifstream {{fichier}}({{chemin}});\nif (!{{fichier}}) {\n    std::cerr << {{chemin}} << " : fichier illisible\\n";\n    {{sinon}}\n}\n\nstd::string line;\nwhile (std::getline({{fichier}}, line)) {\n    {{|}}\n}\n',
       },
       {
         name: 'Ouvrir un port série (Windows)', what: 'Un port COM ouvert et réglé : 8 bits, sans parité, un bit d\'arrêt, une seconde d\'attente au plus.', header: 'windows.h',
@@ -427,13 +427,13 @@ export const SNIPPETS = [
           const zero = x.c ? ' = { 0 }' : '{}';
           return `HANDLE {{variable}} = CreateFileA("\\\\\\\\.\\\\{{port}}", GENERIC_READ | GENERIC_WRITE, 0, ${none}, OPEN_EXISTING, 0, ${none});\nif ({{variable}} == INVALID_HANDLE_VALUE) {\n    {{sinon}}\n}\n\n`
             + `DCB dcb${zero};\ndcb.DCBlength = sizeof(dcb);\nGetCommState({{variable}}, &dcb);\ndcb.BaudRate = {{vitesse}};\ndcb.ByteSize = 8;\ndcb.Parity = NOPARITY;\ndcb.StopBits = ONESTOPBIT;\nSetCommState({{variable}}, &dcb);\n\n`
-            + `COMMTIMEOUTS delais${zero};\ndelais.ReadIntervalTimeout = 50;\ndelais.ReadTotalTimeoutConstant = 1000;\ndelais.WriteTotalTimeoutConstant = 1000;\nSetCommTimeouts({{variable}}, &delais);\n\n{{|}}\n\nCloseHandle({{variable}});\n`;
+            + `COMMTIMEOUTS timeouts${zero};\ntimeouts.ReadIntervalTimeout = 50;\ntimeouts.ReadTotalTimeoutConstant = 1000;\ntimeouts.WriteTotalTimeoutConstant = 1000;\nSetCommTimeouts({{variable}}, &timeouts);\n\n{{|}}\n\nCloseHandle({{variable}});\n`;
         },
       },
       {
         name: 'Client TCP', what: 'Une fonction qui se connecte à un serveur, sous Windows comme sous Linux ; on lui parle ensuite avec send et recv. À écrire en dehors de toute fonction.',
         note: ['Windows : ws2_32', 'Sous Windows, ajoutez « ws2_32 » aux bibliothèques à lier : les options du projet.'],
-        params: [['fonction', '', '', 'connecter', { label: 'Fonction' }]], insert: (x) => tcpClient(x.c),
+        params: [['fonction', '', '', 'connect_to', { label: 'Fonction' }]], insert: (x) => tcpClient(x.c),
       },
     ],
   },
@@ -443,8 +443,8 @@ export const SNIPPETS = [
       {
         name: 'Machine à états', what: 'Le type de ses états, et la fonction qui passe de l\'un à l\'autre. À écrire en dehors de toute fonction.',
         params: [
-          ['type', '', '', 'Etat', { label: 'Type' }], ['etats', '', 'Séparés par des virgules', 'INIT, ATTENTE, MARCHE, ERREUR', { label: 'États' }],
-          ['fonction', '', '', 'avancer', { label: 'Fonction' }],
+          ['type', '', '', 'State', { label: 'Type' }], ['etats', '', 'Séparés par des virgules', 'INIT, IDLE, RUNNING, FAULT', { label: 'États' }],
+          ['fonction', '', '', 'step', { label: 'Fonction' }],
         ],
         make: (values, x) => stateMachine(values, x.c),
       },

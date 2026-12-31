@@ -2,6 +2,6 @@
 // « filaire » y lit et règle les variables du VI principal, par leur nom ; chaque élément de la vue porte le sien.
 
 // La tension passe au rouge quand elle sort de la tolérance (la règle est dans perso.css).
-filaire.ecouter('dans la tolérance', (dedans) => {
+filaire.listen('dans la tolérance', (dedans) => {
   document.getElementById('tension').classList.toggle('hors', !dedans);
 });

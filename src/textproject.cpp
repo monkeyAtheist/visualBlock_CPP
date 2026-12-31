@@ -17,7 +17,7 @@ namespace {
 // « Ma mesure » : « MA_MESURE », pour les macros d'un en-tête.
 std::string macroName(const std::string& name)
 {
-    std::string id = cppIdent(name, "projet");
+    std::string id = cppIdent(name, "project");
     for (char& c : id) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     return id;
 }
@@ -108,7 +108,7 @@ std::vector<std::pair<std::string, std::string>> starterTextProject(const std::s
         return {{"main.cpp", "// " + name + "\n#include <iostream>\n\nint main()\n{\n    std::cout << \"Bonjour !\\n\";\n    return 0;\n}\n"}};
     }
     // Une bibliothèque : son en-tête, que l'on donne avec elle, et sa source.
-    std::string id = cppIdent(name, "projet");
+    std::string id = cppIdent(name, "project");
     for (char& ch : id) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (!isCodeFileName(id + ".h", nullptr, true)) id += "_lib";   // « Math » ne masque pas math.h
     const std::string macro = macroName(name);
@@ -125,9 +125,9 @@ std::vector<std::pair<std::string, std::string>> starterTextProject(const std::s
                   "#endif\n\n";
     }
     header += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n" + (dll ? macro + "_API " : std::string()) + "int " + id +
-              "_additionner(int a, int b);\n\n#ifdef __cplusplus\n}\n#endif\n";
+              "_add(int a, int b);\n\n#ifdef __cplusplus\n}\n#endif\n";
     const std::string source = (c ? "/* " + name + " */\n" : "// " + name + "\n") + (dll ? "#define " + macro + "_EXPORTS\n" : std::string()) +
-                               "#include \"" + id + ".h\"\n\nint " + id + "_additionner(int a, int b)\n{\n    return a + b;\n}\n";
+                               "#include \"" + id + ".h\"\n\nint " + id + "_add(int a, int b)\n{\n    return a + b;\n}\n";
     return {{id + ".h", header}, {id + (c ? ".c" : ".cpp"), source}};
 }
 

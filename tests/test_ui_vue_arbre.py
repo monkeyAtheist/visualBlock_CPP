@@ -96,7 +96,7 @@ def ouvre(programme, fenetre):  # noqa: F811
         i, page, _ = fenetre(programme, largeur=760, hauteur=520)
         expect(page.locator("#plan .fn-line")).to_have_count(5)
         if chemins is not None:
-            page.evaluate("(c) => filaire.ecrire('chemins', c)", chemins)
+            page.evaluate("(c) => filaire.set('chemins', c)", chemins)
             page.evaluate("(n) => essai.jusqua('chemins lu', (v) => v.length === n)", len(chemins))
         return i, page
     return ouvrir
@@ -163,7 +163,7 @@ def test_un_arbre_au_clavier(ouvre):
     i, page = ouvre()
     page.locator("#plan .fe-tree").focus()
     assert lu(page, "plan")[0] == "▾ Moteur ◻"
-    choix_ = lambda: page.evaluate("filaire.lire('choix')")  # noqa: E731
+    choix_ = lambda: page.evaluate("filaire.get('choix')")  # noqa: E731
     touches(page, "ArrowDown")
     assert lu(page, "plan")[:2] == ["▾ Moteur", "  · Vitesse ● ◻"] and choix_() == "vitesse"
     touches(page, "ArrowDown")
@@ -217,14 +217,14 @@ def test_les_branches_d_un_tableau(ouvre):
     ligne(page, "large", "Pompe/Pression").click()
     choisi(i, "Pompe/Pression")
     # Le programme change le tableau : ce qui est ouvert le reste, la branche choisie n'y est plus, puis y revient.
-    page.evaluate("filaire.ecrire('chemins', ['Pompe/Débit', 'Four/Zone 1'])")
+    page.evaluate("filaire.set('chemins', ['Pompe/Débit', 'Four/Zone 1'])")
     expect(page.locator("#suivi .fn-line")).to_have_count(3)
-    assert lu(page, "suivi") == ["▾ Pompe", "  · Débit", "▸ Four"] and page.evaluate("filaire.lire('choix')") == "Pompe/Pression"
-    page.evaluate("filaire.ecrire('chemins', ['Four/Zone 1', 'Pompe/Pression/Aval'])")
+    assert lu(page, "suivi") == ["▾ Pompe", "  · Débit", "▸ Four"] and page.evaluate("filaire.get('choix')") == "Pompe/Pression"
+    page.evaluate("filaire.set('chemins', ['Four/Zone 1', 'Pompe/Pression/Aval'])")
     expect(page.locator("#suivi .fn-line.on")).to_have_text("Pression")
     assert lu(page, "suivi") == ["▸ Four", "▾ Pompe", "  ▾ Pression ● ◻", "    · Aval"]
     # Un autre séparateur, et plus grand.
-    page.evaluate("filaire.ecrire('mots', ['a.b', 'a/c', 'a.d.e'])")
+    page.evaluate("filaire.set('mots', ['a.b', 'a/c', 'a.d.e'])")
     expect(page.locator("#points .fn-line")).to_have_count(2)
     chevron(page, "points", "a").click()
     assert lu(page, "points") == ["▾ a ◻", "  · b", "  ▸ d", "· a/c"]
@@ -236,21 +236,21 @@ def test_un_indicateur_montre_la_branche_nommee(ouvre):
     montre aucune. Une commande fait de même quand c'est le programme qui l'écrit."""
     i, page = ouvre([f"Groupe {g}/Voie {g}.{v}" for g in range(60) for v in range(6)])
     assert ligne(page, "suivi", "Groupe 0").count() == 1 and ligne(page, "suivi", "Groupe 40").count() == 0      # plus bas que ce qu'on voit
-    page.evaluate("filaire.ecrire('choix', 'Groupe 40/Voie 40.4')")
+    page.evaluate("filaire.set('choix', 'Groupe 40/Voie 40.4')")
     choisi(i, "Groupe 40/Voie 40.4")
     expect(page.locator("#suivi .fn-line.on")).to_have_text("Voie 40.4")
     vue = "(() => { const t = document.querySelector('#suivi .fe-tree').getBoundingClientRect(), l = document.querySelector('#suivi .fn-line.on').getBoundingClientRect(); return l.top >= t.top && l.bottom <= t.bottom; })()"
     assert page.evaluate(vue) is True
     chevron(page, "suivi", "Groupe 40").click()
     expect(page.locator("#suivi .fn-line.on")).to_have_count(0)
-    page.evaluate("filaire.ecrire('mots', ['x'])")
+    page.evaluate("filaire.set('mots', ['x'])")
     page.evaluate("essai.jusqua('mots lu', (v) => v.length === 1)")
     assert page.locator("#suivi .fn-line.on").count() == 0
-    page.evaluate("filaire.ecrire('choix', 'nulle part')")
+    page.evaluate("filaire.set('choix', 'nulle part')")
     choisi(i, "nulle part")
     assert page.locator(".fn-line.on").count() == 0
     # La commande, écrite par le programme : elle s'ouvre jusqu'à sa branche.
-    page.evaluate("filaire.ecrire('choix', 'aval')")
+    page.evaluate("filaire.set('choix', 'aval')")
     expect(page.locator("#plan .fn-line.on")).to_have_text("aval")
     assert "    · aval ● ◻" in lu(page, "plan")
 
@@ -259,7 +259,7 @@ def test_un_arbre_de_milliers_de_branches(ouvre):
     """Vingt mille textes : la page n'en dessine que les lignes qu'on voit, et deux de plus de chaque côté ; Fin mène à la
     dernière branche, qu'on ouvre et dont on choisit la dernière."""
     i, page = ouvre()
-    page.evaluate("filaire.ecrire('chemins', Array.from({ length: 20000 }, (_, k) => `Groupe ${Math.floor(k / 100)}/Voie ${k}`))")
+    page.evaluate("filaire.set('chemins', Array.from({ length: 20000 }, (_, k) => `Groupe ${Math.floor(k / 100)}/Voie ${k}`))")
     page.evaluate("essai.jusqua('chemins lu', (v) => v.length === 20000)")
     expect(ligne(page, "large", "Groupe 0/Voie 3")).to_have_count(1)
     combien = lambda nom: page.locator(f"#{nom} .fn-line").count()  # noqa: E731
@@ -552,7 +552,7 @@ def test_l_apercu_et_la_page_reprise(atelier, fenetre):  # noqa: F811
     expect(fen.locator("#plan .fn-line")).to_have_count(5)
     ligne(fen, "plan", "vitesse").click()
     choisi(i, "vitesse")
-    fen.evaluate("filaire.ecrire('chemins', ['a/vitesse', 'vitesse'])")
+    fen.evaluate("filaire.set('chemins', ['a/vitesse', 'vitesse'])")
     expect(fen.locator("#suivi .fn-line.on")).to_have_text("vitesse")
     assert lu(fen, "suivi") == ["▸ a", "· vitesse ● ◻"]
 

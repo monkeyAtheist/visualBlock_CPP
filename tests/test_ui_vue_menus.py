@@ -85,7 +85,7 @@ LONGUES = [{"id": "menus", "kind": "menu", "var": "écran", "x": 0, "y": 0, "w":
                 {"id": "gros", "title": "Gros", "items": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]}]},
            *({**e, "y": e["y"] + 100} for e in ELEMENTS[1:])]
 # Ce que la page note des articles choisis, pour l'essai.
-ECOUTE = "window.choix = []; document.addEventListener('filaire-menu', (e) => window.choix.push(e.detail.menu + ' : ' + e.detail.article));"
+ECOUTE = "window.choix = []; document.addEventListener('filaire-menu', (e) => window.choix.push(e.detail.menu + ' : ' + e.detail.item + (e.detail.article === e.detail.item ? '' : ' ?')));"
 # Un navigateur d'avant l'API Popover : ses deux méthodes n'existent pas.
 SANS_POPOVER = "delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover;"
 
@@ -268,7 +268,7 @@ def test_la_fenetre_dessine_la_barre_de_menus(programmes, fenetre):
 
 def test_un_article_choisi_arrive_au_diagramme(programmes, fenetre):
     """Choisir un article referme son menu, rend le clavier à son titre, et dit son nom : à la variable de la barre — un
-    réglage ordinaire, que le diagramme lit — et à la page, par l'événement « filaire-menu » ({ menu : la barre, article }).
+    réglage ordinaire, que le diagramme lit — et à la page, par l'événement « filaire-menu » ({ menu : la barre, item : l'article }).
     Le même article choisi deux fois de suite est réglé deux fois : un diagramme qui attend ses événements les reçoit tous
     les deux. Un article grisé ne se choisit pas. Un menu sans article se choisit d'un clic sur son titre. Une barre que
     rien ne lie ne règle rien : la page seule l'entend. Le diagramme fini, les menus se déroulent encore et la page les
@@ -1416,7 +1416,7 @@ def test_l_aide_dit_la_barre_de_menus(atelier):
                   "« Menu », « Article », « Séparateur », pour en ajouter", "Un menu sans article est lui-même un article : on clique son titre", "Deux niveaux, sans sous-menus",
                   "deux cents lignes au plus par barre",
                   "La variable de l'article choisi", "« Variable », dans la fiche d'une barre : une variable de texte, en commande", "à chaque fois, même deux fois de suite le même",
-                  "Le diagramme la lit, agit, puis la vide pour attendre le choix suivant", "filaire-menu", "{ menu, article }",
+                  "Le diagramme la lit, agit, puis la vide pour attendre le choix suivant", "filaire-menu", "{ menu, item }",
                   "Un article qui mène à un écran", "« Mène à », dans la fiche d'un article — ou d'un menu sans article", "Il suit la règle d'un bouton d'écran",
                   "tant que le diagramme choisit seul l'écran",
                   "Une barre de menus dans une page écrite à la main", "« kind » est « menu »", '{ "sep": true }', "« dock », le bord vers lequel elle est tournée",

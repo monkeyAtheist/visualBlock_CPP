@@ -1219,7 +1219,9 @@ Tranché en les faisant, sans lui, et dit à la livraison :
 81. **Une page écrite à la main nomme ses écrans elle-même** : `data-ecran` sur une balise la range sur un écran,
     `data-vers` sur une autre y mène, `filaire.afficher(nom)` en change par script, `filaire-ecran` le lui dit. « Reprendre
     la page à la main » écrit la page ainsi. La fiche de la vue garde la liste des écrans — leurs noms, leurs titres,
-    leur ordre — et dit que c'est la page qui les nomme : renommer un écran dans la fiche ne récrit pas la page.
+    leur ordre — et dit que c'est la page qui les nomme : renommer un écran dans la fiche ne récrit pas la page. Depuis
+    le 31 décembre, ces noms sont en anglais — `data-screen`, `data-goto`, `filaire.showScreen(name)`, `filaire-screen` —,
+    et ceux d'avant toujours lus (`docs/code-textuel.md`, décisions 19 à 21).
 82. **L'aperçu joue les écrans** : la page y change d'écran comme dans le programme. Une variable de l'écran qui est un
     indicateur n'y varie pas d'office — la fenêtre changerait d'écran sans cesse — ; elle s'y règle à la main, et sa
     case « varie » fait défiler les écrans.
@@ -1957,7 +1959,7 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
      onglets comme une boîte qui dit ce qu'elle est (`data-filaire`, « kind » : « panel » ou « tabs »), et les boîtes de
      ce qu'ils contiennent dans la leur ; dans des onglets, chacune dit le sien (`data-onglet`). Le module de l'outil
      dessine le conteneur autour d'elles. La page apprend un changement d'onglet par l'événement `filaire-onglet`, sur
-     la boîte des onglets.
+     la boîte des onglets. Depuis le 31 décembre : `data-tab`, `filaire-tab`, les noms d'avant toujours lus.
 240. **L'aperçu joue les conteneurs** : la page y change d'onglet comme dans le programme. Une variable de l'onglet
      montré qui est un indicateur n'y varie pas toute seule, comme celle de l'écran (décision 82) : les onglets
      changeraient sans cesse. Pour une page écrite à la main, l'aperçu ne sait pas quelle variable dit l'onglet : elle

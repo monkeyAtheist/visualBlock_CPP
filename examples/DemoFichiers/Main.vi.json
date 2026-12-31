@@ -1,6 +1,6 @@
 {
   "format": 26,
-  "description": "Un diagramme qui appelle des fonctions écrites à la main, en C++ (code/mesures.cpp) et en C (code/controle.c) ; et un fichier C++ qui appelle un VI.",
+  "description": "Un diagramme qui appelle des fonctions écrites à la main, en C++ (code/measurements.cpp) et en C (code/checksum.c) ; et un fichier C++ qui appelle un VI.",
   "variables": [
     {"id": "v1", "name": "moyenne", "type": "f64", "scope": "out", "default": 0},
     {"id": "v2", "name": "normalisées", "type": "f64[]", "scope": "out", "default": []},
@@ -10,34 +10,34 @@
   ],
   "diagram": {
     "nodes": [
-      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Les fichiers de code/ (mesures.cpp, controle.c) sont compilés avec le programme.\nChaque fonction que déclarent leurs en-têtes est un bloc : glissez-la depuis l'arbre du projet."}},
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Les fichiers de code/ (measurements.cpp, checksum.c) sont compilés avec le programme.\nChaque fonction que déclarent leurs en-têtes est un bloc : glissez-la depuis l'arbre du projet."}},
       {"id": "k1", "type": "const.f64_array", "x": 40, "y": 120, "props": {"value": [2, 4, 6, 8]}},
-      {"id": "f1", "type": "fn.mesures.moyenne", "x": 300, "y": 90},
+      {"id": "f1", "type": "fn.measurements.average", "x": 300, "y": 90},
       {"id": "o1", "type": "var", "x": 620, "y": 110, "props": {"var": "v1", "access": "write"}},
       {"id": "k2", "type": "const.f64", "x": 190, "y": 219, "props": {"value": 10}},
-      {"id": "f2", "type": "fn.mesures.normaliser", "x": 300, "y": 180},
+      {"id": "f2", "type": "fn.measurements.normalize", "x": 300, "y": 180},
       {"id": "o2", "type": "var", "x": 620, "y": 200, "props": {"var": "v2", "access": "write"}},
-      {"id": "f3", "type": "fn.mesures.energie", "x": 300, "y": 290},
+      {"id": "f3", "type": "fn.measurements.energy", "x": 300, "y": 290},
       {"id": "o3", "type": "var", "x": 620, "y": 310, "props": {"var": "v3", "access": "write"}},
       {"id": "k3", "type": "const.string", "x": 140, "y": 389, "props": {"value": "Essai"}},
-      {"id": "f4", "type": "fn.mesures.resume", "x": 300, "y": 370},
+      {"id": "f4", "type": "fn.measurements.summary", "x": 300, "y": 370},
       {"id": "o4", "type": "var", "x": 620, "y": 390, "props": {"var": "v4", "access": "write"}},
       {"id": "f5", "type": "fn.fletcher16", "x": 300, "y": 470},
       {"id": "o5", "type": "var", "x": 620, "y": 490, "props": {"var": "v5", "access": "write"}},
-      {"id": "c2", "type": "comment", "x": 40, "y": 550, "props": {"text": "« energie » (C++) calcule chaque carré par le VI « Carre » : mesures.cpp inclut \"vi_Carre.h\"."}}
+      {"id": "c2", "type": "comment", "x": 40, "y": 550, "props": {"text": "« energy » (C++) calcule chaque carré par le VI « Carre » : measurements.cpp inclut \"vi_Carre.h\"."}}
     ],
     "wires": [
-      {"id": "w1", "from": ["k1", "out"], "to": ["f1", "valeurs"]},
+      {"id": "w1", "from": ["k1", "out"], "to": ["f1", "values"]},
       {"id": "w2", "from": ["f1", "result"], "to": ["o1", "in"]},
-      {"id": "w3", "from": ["k1", "out"], "to": ["f2", "valeurs"]},
+      {"id": "w3", "from": ["k1", "out"], "to": ["f2", "values"]},
       {"id": "w4", "from": ["k2", "out"], "to": ["f2", "maximum"]},
-      {"id": "w5", "from": ["f2", "valeurs_out"], "to": ["o2", "in"]},
-      {"id": "w6", "from": ["k1", "out"], "to": ["f3", "valeurs"]},
+      {"id": "w5", "from": ["f2", "values_out"], "to": ["o2", "in"]},
+      {"id": "w6", "from": ["k1", "out"], "to": ["f3", "values"]},
       {"id": "w7", "from": ["f3", "result"], "to": ["o3", "in"]},
-      {"id": "w8", "from": ["k3", "out"], "to": ["f4", "nom"]},
-      {"id": "w9", "from": ["k1", "out"], "to": ["f4", "valeurs"]},
+      {"id": "w8", "from": ["k3", "out"], "to": ["f4", "name"]},
+      {"id": "w9", "from": ["k1", "out"], "to": ["f4", "values"]},
       {"id": "w10", "from": ["f4", "result"], "to": ["o4", "in"]},
-      {"id": "w11", "from": ["k3", "out"], "to": ["f5", "texte"]},
+      {"id": "w11", "from": ["k3", "out"], "to": ["f5", "text"]},
       {"id": "w12", "from": ["f5", "result"], "to": ["o5", "in"]}
     ]
   }

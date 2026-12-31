@@ -81,6 +81,8 @@ std::vector<std::string> split(const std::string& s, char sep);
 std::string join(const std::vector<std::string>& parts, const std::string& sep);
 std::string replaceAll(std::string s, const std::string& from, const std::string& to);
 std::string toLowerAscii(std::string s);
+// Vrai si le texte contient le mot, entier : « e1 » est dans « e1 + e2 », pas dans « e10 ».
+bool citesWord(const std::string& text, const std::string& word);
 
 // --- Noms et identifiants ---
 // Translittère une chaîne UTF-8 en [A-Za-z0-9_]* (« Température (°C) » -> « Temperature_degC »).

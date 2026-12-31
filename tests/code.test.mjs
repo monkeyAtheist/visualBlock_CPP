@@ -825,8 +825,8 @@ namespace geo { double aire(const P &, unsigned, long long n); }
   // Un paramètre sans nom n'y est pas.
   assert.deepEqual(insere(doc, '¦double aire(double, int arg2, ...);\n').match(/@param \w*/g), ['@param arg2']);
   const etats = (valeurs) => insere(extrait('Machine à états'), '¦', valeurs);
-  assert.ok(etats({ fonction: 'suivre', etats: 'A, B' }).includes('void suivre(Etat& etat)') && etats({ fonction: '' }).includes('void avancer(') && etats({ type: 'Phase' }).startsWith('enum class Phase {'));
-  assert.deepEqual(etats({ etats: 'A, B' }).match(/case .*|etat = .*/g), ['case Etat::A:', 'etat = Etat::B;', 'case Etat::B:']);      // le dernier ne mène nulle part
+  assert.ok(etats({ fonction: 'follow', etats: 'A, B' }).includes('void follow(State& state)') && etats({ fonction: '' }).includes('void step(') && etats({ type: 'Phase' }).startsWith('enum class Phase {'));
+  assert.deepEqual(etats({ etats: 'A, B' }).match(/case .*|state = .*/g), ['case State::A:', 'state = State::B;', 'case State::B:']);      // le dernier ne mène nulle part
   const [tape, ici] = lu('struct P {\n    /**¦\n    double aire(double r);\n};\n', '¦');
   const suite = functionComment(tape, ici, [ici - 3, ici]);
   assert.equal(ecrit(applique(tape, suite), suite.a, suite.b, '¦'), 'struct P {\n    /**\n     * @brief ¦\n     *\n     * @param r \n     * @return \n     */\n    double aire(double r);\n};\n');
@@ -835,8 +835,8 @@ namespace geo { double aire(const P &, unsigned, long long n); }
   assert.equal(insere(extrait('Garde d\'en-tête'), '¦'), '#ifndef MA_SONDE_H\n#define MA_SONDE_H\n\n¦\n\n#endif /* MA_SONDE_H */\n');
   assert.equal(insere(extrait('Garde d\'en-tête'), '// Titre\n\n#pragma once\n\nint f¦();\n'), '// Titre\n\n#ifndef MA_SONDE_H\n#define MA_SONDE_H\n\nint f¦();\n\n#endif /* MA_SONDE_H */\n');
   // Ce qui entoure : la sélection se met à la place du curseur, au retrait de celle-ci.
-  const avec = insere(extrait('Lire un fichier ligne à ligne'), 'int main()\n{\n¦    traite(ligne);¦\n}\n');
-  assert.ok(avec.startsWith('#include <fstream>\n#include <iostream>\n#include <string>\n\nint main()\n{\n    std::ifstream fichier("donnees.txt");\n') && avec.includes('ligne)) {\n        traite(ligne);¦\n    }\n}\n'), avec);
+  const avec = insere(extrait('Lire un fichier ligne à ligne'), 'int main()\n{\n¦    handle(line);¦\n}\n');
+  assert.ok(avec.startsWith('#include <fstream>\n#include <iostream>\n#include <string>\n\nint main()\n{\n    std::ifstream file("data.txt");\n') && avec.includes('line)) {\n        handle(line);¦\n    }\n}\n'), avec);
 
   // Un extrait gardé : ses champs, ceux que l'outil remplit, un champ vidé qui reste vide, ce qui n'en est pas un.
   const sien = ownSnippet({ name: 'Journal', code: '// {{fichier}} {{Auteur}}\nlog("{{message=départ}}", {{niveau}});\nstd::array<int, 2> a{{1, 2}};\n{{|}}\n#endif // {{garde}} {{message}}\n' });

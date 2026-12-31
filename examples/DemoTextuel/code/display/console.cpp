@@ -4,13 +4,13 @@
 #include <windows.h>
 #endif
 
-namespace affichage {
+namespace display {
 
-void enUtf8()
+void useUtf8()
 {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
 }
 
-}  // namespace affichage
+}  // namespace display

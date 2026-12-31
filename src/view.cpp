@@ -1778,30 +1778,35 @@ bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& 
     return true;
 }
 
-// Le script de la vue, ou l'un de ses blocs de HTML, donne-t-il cet ordre à une fenêtre (« ouvrir », « fermer », filaire.js) ? On
-// ne sait pas laquelle : ce que fait un script ne se lit pas, et il suffit qu'il nomme l'ordre. Une fenêtre de bureau n'a ni l'un
-// ni les autres.
-bool pageOrders(const View& view, const std::string& order)
+// Le script de la vue, ou l'un de ses blocs de HTML, donne-t-il cet ordre à une fenêtre (« open », « close », filaire.js ; before :
+// son nom d'avant, « ouvrir », « fermer ») ? On ne sait pas laquelle : ce que fait un script ne se lit pas, et il suffit qu'il nomme
+// l'ordre. Une fenêtre de bureau n'a ni l'un ni les autres.
+bool pageOrders(const View& view, const char* order, const char* before)
 {
     if (viewDesktop(view)) return false;
+    // En mot entier : « closest » n'est pas l'ordre « close », ni « !close », où mène une balise (htmlLeads), qui ne ferme que la sienne.
+    const auto names = [&](const std::string& text) {
+        const std::string said = replaceAll(text, kPopupClose, "");
+        return citesWord(said, order) || citesWord(said, before);
+    };
     std::string script;
-    if (std::any_of(view.files.begin(), view.files.end(), [](const ViewFile& f) { return f.path == kOwnScript; }) && readFile(view.dir / kOwnScript, script) &&
-        script.find(order) != std::string::npos)
+    if (std::any_of(view.files.begin(), view.files.end(), [](const ViewFile& f) { return f.path == kOwnScript; }) && readFile(view.dir / kOwnScript, script) && names(script))
         return true;
-    return std::any_of(view.items.begin(), view.items.end(), [&](const ViewItem& item) { return item.kind == "html" && item.data["html"].asString().find(order) != std::string::npos; });
+    return std::any_of(view.items.begin(), view.items.end(), [&](const ViewItem& item) { return item.kind == "html" && names(item.data["html"].asString()); });
 }
 
-// Où mènent les balises d'un bloc de HTML (« data-vers="#Reglages" ») : d'un clic, elles ouvrent une fenêtre ou ferment la leur.
+// Où mènent les balises d'un bloc de HTML (« data-goto="#Settings" », ou « data-vers », son nom d'avant) : d'un clic, elles ouvrent une
+// fenêtre ou ferment la leur.
 std::vector<std::string> htmlLeads(const View& view, const ViewItem& item)
 {
     std::vector<std::string> leads;
     if (item.kind != "html" || viewDesktop(view)) return leads;
     const std::string html = item.data["html"].asString();
-    const std::string attribute = "data-vers";
-    for (std::size_t at = html.find(attribute); at != std::string::npos; at = html.find(attribute, at + 1)) {
-        const std::size_t from = html.find_first_not_of(" \t\r\n=\"'", at + attribute.size());
-        if (from != std::string::npos) leads.push_back(html.substr(from, html.find_first_of(" \t\r\n\"'>", from) - from));
-    }
+    for (const std::string attribute : {"data-goto", "data-vers"})
+        for (std::size_t at = html.find(attribute); at != std::string::npos; at = html.find(attribute, at + 1)) {
+            const std::size_t from = html.find_first_not_of(" \t\r\n=\"'", at + attribute.size());
+            if (from != std::string::npos) leads.push_back(html.substr(from, html.find_first_of(" \t\r\n\"'>", from) - from));
+        }
     return leads;
 }
 
@@ -1868,7 +1873,7 @@ std::vector<std::string> viewShutPopups(const View& view)
             if (movesPopup(to)) opened.insert(to.substr(1));
     }
     std::vector<std::string> shut;
-    if (pageOrders(view, "ouvrir")) return shut;
+    if (pageOrders(view, "open", "ouvrir")) return shut;
     for (const ViewItem& item : view.items)
         if (item.kind == kPopupKind && !item.data["shown"].asBool(false) && !opened.count(item.id)) shut.push_back(item.id);
     return shut;
@@ -2234,7 +2239,7 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
     for (const ViewItem& item : project.view.items)
         if (const auto e = out.elements.find(item.id); e != out.elements.end() && e->second.control) holdCommand(out, out.elements, e->second.shown.front(), item.data);
     // Un bouton, un article de menu, une balise d'un bloc de HTML qui ferme la fenêtre où il est ; le script, n'importe laquelle.
-    const bool scripted = pageOrders(project.view, "fermer");
+    const bool scripted = pageOrders(project.view, "close", "fermer");
     for (auto& kv : out.elements) kv.second.closes = kv.second.closes || (scripted && kv.second.kind == kPopupKind);
     for (const ViewItem& item : project.view.items) {
         const std::vector<std::string> leads = htmlLeads(project.view, item);
@@ -3199,7 +3204,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     }
     if (kit) {
         // Ses écrans, dans l'ordre, chacun avec son titre (à défaut, son nom) : le premier est montré au départ. Une page
-        // écrite à la main qui garde les éléments de l'outil les reçoit aussi : ses boîtes disent leur écran (data-ecran).
+        // écrite à la main qui garde les éléments de l'outil les reçoit aussi : ses boîtes disent leur écran (data-screen).
         if (!view.screens.empty()) {
             Json screens = Json::array();
             for (const ViewScreen& screen : view.screens) {

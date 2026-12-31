@@ -151,7 +151,7 @@ def ouvre(programmes, fenetre, nom="Releve", voies=VOIES, **options):  # noqa: F
     i, page, problemes = fenetre(programmes[nom], largeur=options.pop("largeur", 760), hauteur=options.pop("hauteur", 520), **options)
     expect(page.locator("#voies .fe-table")).to_have_count(1)
     if voies:
-        page.evaluate("(v) => filaire.ecrire('voies', v)", voies)
+        page.evaluate("(v) => filaire.set('voies', v)", voies)
         page.evaluate("(n) => essai.jusqua('voies lu', (v) => v.length === n)", len(voies))
         expect(page.locator("#voies .ft-row")).to_have_count(len(voies))
     return i, page, problemes
@@ -173,7 +173,7 @@ def test_la_fenetre_dessine_un_tableur(programmes, fenetre):  # noqa: F811
     i, page, _ = ouvre(programmes, fenetre, voies=None)
     assert lu(page, "voies") == {"titres": TITRES, "rangs": [], "lignes": [], "pied": ["+ Ligne", "tableau vide"]}
     assert lu(page, "lues") == {"titres": ["En service", "valeur", "nom", "mode", "rang"], "rangs": [], "lignes": [], "pied": ["tableau vide"]}
-    page.evaluate("(v) => filaire.ecrire('voies', v)", VOIES)
+    page.evaluate("(v) => filaire.set('voies', v)", VOIES)
     expect(page.locator("#lues .ft-row")).to_have_count(3)
     assert lu(page, "voies") == {"titres": TITRES, "rangs": ["0", "1", "2"], "lignes": CASES, "pied": ["+ Ligne"]}
     assert lu(page, "lues") == {"titres": ["En service", "valeur", "nom", "mode", "rang"], "rangs": [], "pied": [],
@@ -202,7 +202,7 @@ def test_la_fenetre_dessine_un_tableur(programmes, fenetre):  # noqa: F811
     fond = lambda nom: page.evaluate("(n) => [0, 1].map((r) => getComputedStyle(document.querySelector(`#${n} .ft-row[data-r=\"${r}\"]`)).backgroundColor)", nom)  # noqa: E731
     assert fond("lues")[0] != fond("lues")[1] and fond("voies")[0] == fond("voies")[1]
     # Son libellé reste entier, aussi long que soit le tableau.
-    page.evaluate("filaire.ecrire('mots', Array.from({ length: 300 }, (_, k) => 'mot ' + k))")
+    page.evaluate("filaire.set('mots', Array.from({ length: 300 }, (_, k) => 'mot ' + k))")
     expect(page.locator('#gris .ft-row[data-r="3"]')).to_have_count(1)
     assert page.evaluate("(() => { const l = document.querySelector('#gris .fe-label'); return [l.scrollHeight <= l.clientHeight, l.clientHeight >= 14, document.querySelector('#gris .fe-table').getBoundingClientRect().bottom <= document.querySelector('#gris').getBoundingClientRect().bottom]; })()") == [True, True, True]
 
@@ -413,7 +413,7 @@ def test_choisir_des_cases(programmes, fenetre):  # noqa: F811
     assert page.evaluate("document.querySelector('#voies .fe-table').scrollLeft") == 0
     # Le programme change le tableau : ce qu'on avait choisi reste sur ce qui existe encore.
     case(page, "voies", 2, 1).click()
-    page.evaluate("(v) => filaire.ecrire('voies', v)", VOIES[:2])
+    page.evaluate("(v) => filaire.set('voies', v)", VOIES[:2])
     expect(page.locator("#voies .ft-row")).to_have_count(2)
     expect(page.locator("#lues .ft-row")).to_have_count(2)
     assert choix(page, "voies") == {"choisies": ["1.1"], "la": "1.1", "clavier": True}
@@ -473,7 +473,7 @@ def test_copier_et_coller(programmes, fenetre, presse_papiers):  # noqa: F811
     expect(page.locator("#fixe .ft-said")).to_have_text("1 ligne de trop : ce tableau garde les siennes.")
     attend(i, "mots", ["trois", "quatre"])
     # Un texte de plusieurs lignes tient dans sa case, copié puis collé.
-    page.evaluate("filaire.ecrire('chemins', ['une\\ndeux', 'a\\tb'])")
+    page.evaluate("filaire.set('chemins', ['une\\ndeux', 'a\\tb'])")
     expect(page.locator("#chemins .ft-row")).to_have_count(2)
     case(page, "chemins", 0, 0).click()
     tape(page, "<Control+a>", "<Control+c>")
@@ -505,7 +505,7 @@ def test_la_largeur_d_une_colonne(programmes, fenetre, nom, echelle):  # noqa: F
     page.mouse.up()
     assert largeurs()[0] == depart[0] + 60
     # Le programme change le tableau : la largeur tirée reste.
-    page.evaluate("(v) => filaire.ecrire('voies', v)", VOIES[:2])
+    page.evaluate("(v) => filaire.set('voies', v)", VOIES[:2])
     expect(page.locator("#voies .ft-row")).to_have_count(2)
     assert largeurs()[0] == depart[0] + 60
     page.wait_for_timeout(550)                                   # au-delà d'un double-clic : l'appui d'avant ne compte plus
@@ -546,21 +546,21 @@ def test_une_saisie_tient_quand_le_programme_change_le_tableau(programmes, fenet
     i, page, _ = ouvre(programmes, fenetre)
     case(page, "voies", 1, 1).click()
     tape(page, "9")
-    page.evaluate("(v) => filaire.ecrire('voies', v)", [*VOIES, {**VOIES[0], "nom": "Four"}])
+    page.evaluate("(v) => filaire.set('voies', v)", [*VOIES, {**VOIES[0], "nom": "Four"}])
     expect(page.locator("#voies .ft-row")).to_have_count(4)
     assert saisie(page) == ["TEXTAREA", "9", False]
     tape(page, "5", "<Enter>")
     assert [x[:2] for x in lignes(page, "voies")] == [["Moteur", "12.5"], ["Pompe", "95"], ["Vanne", "1000"], ["Four", "12.5"]]
     voit(i, lambda p: [v["val"] for v in p.valeurs.get("luvoies", [])] == [12.5, 95, 1000, 12.5])
     case(page, "voies", 3, 0).dblclick()
-    page.evaluate("(v) => filaire.ecrire('voies', v)", VOIES[:1])
+    page.evaluate("(v) => filaire.set('voies', v)", VOIES[:1])
     expect(page.locator("#voies .ft-row")).to_have_count(1)
     assert saisie(page) is None and choix(page, "voies") == {"choisies": ["0.0"], "la": "0.0", "clavier": True}
     voit(i, lambda p: [v["nom"] for v in p.valeurs.get("luvoies", [])] == ["Moteur"])
     # Un dictionnaire : une clé qui se range avant celle qu'on règle ne lui prend pas la saisie.
     case(page, "seuils", 1, 1).click()
     tape(page, "7")
-    page.evaluate("filaire.ecrire('seuils', { alpha: 0, bas: 1, haut: 9.5 })")
+    page.evaluate("filaire.set('seuils', { alpha: 0, bas: 1, haut: 9.5 })")
     expect(page.locator("#seuils .ft-row")).to_have_count(3)
     tape(page, "<Enter>")
     attend(i, "seuils", {"alpha": 0, "bas": 1, "haut": 7})
@@ -575,11 +575,11 @@ def test_le_programme_ecrit_pendant_un_clic(programmes, fenetre):  # noqa: F811
         ou = page.locator(cible).bounding_box()
         page.mouse.move(ou["x"] + ou["width"] / 2, ou["y"] + ou["height"] / 2)
         page.mouse.down()
-        page.evaluate("(v) => filaire.ecrire('chemins', v)", ecrit)
+        page.evaluate("(v) => filaire.set('chemins', v)", ecrit)
         assert lignes(page, "chemins") == [[x] for x in ecrit]
         page.mouse.up()
 
-    page.evaluate("filaire.ecrire('chemins', ['un'])")
+    page.evaluate("filaire.set('chemins', ['un'])")
     assert lignes(page, "chemins") == [["un"]]
     clic("#chemins .ft-add", ["deux"])
     assert lignes(page, "chemins") == [["deux"], [""]]
@@ -593,7 +593,7 @@ def test_un_long_tableau(programmes, fenetre):  # noqa: F811
     réglé pour suivre la dernière ligne la garde en vue quand le programme en ajoute, tant qu'on ne l'a pas fait défiler
     vers le haut."""
     i, page, _ = ouvre(programmes, fenetre, voies=None)
-    page.evaluate("filaire.ecrire('grille', Array.from({ length: 20000 }, (_, r) => [r, r / 2]))")
+    page.evaluate("filaire.set('grille', Array.from({ length: 20000 }, (_, r) => [r, r / 2]))")
     page.evaluate("essai.jusqua('grille lu', (v) => v.length === 20000)")
     dessinees = lambda nom: page.evaluate("(n) => [...document.querySelectorAll(`#${n} .ft-row`)].map((l) => +l.dataset.r).sort((a, b) => a - b)", nom)  # noqa: E731
     assert dessinees("grille") == list(range(len(dessinees("grille")))) and len(dessinees("grille")) <= 8
@@ -607,13 +607,13 @@ def test_un_long_tableau(programmes, fenetre):  # noqa: F811
     haut = page.evaluate("document.querySelector('#grille .fe-table').scrollTop")
     assert haut > 470000 and page.evaluate("document.querySelector('#grille .fe-table').scrollTop") == haut
     # Suivre la dernière ligne.
-    page.evaluate("filaire.ecrire('chemins', Array.from({ length: 40 }, (_, k) => 'ligne ' + k))")
+    page.evaluate("filaire.set('chemins', Array.from({ length: 40 }, (_, k) => 'ligne ' + k))")
     expect(case(page, "fin", 39, 0)).to_have_text("ligne 39")
     en_bas = "(() => { const g = document.querySelector('#fin .fe-table'); return Math.abs(g.scrollTop + g.clientHeight - g.scrollHeight) <= 1; })()"
     assert page.evaluate(en_bas)
     page.evaluate("document.querySelector('#fin .fe-table').scrollTop = 100")
     expect(case(page, "fin", 5, 0)).to_have_text("ligne 5")
-    page.evaluate("filaire.ecrire('chemins', Array.from({ length: 50 }, (_, k) => 'ligne ' + k))")
+    page.evaluate("filaire.set('chemins', Array.from({ length: 50 }, (_, k) => 'ligne ' + k))")
     page.evaluate("essai.jusqua('chemins lu', (v) => v.length === 50)")
     expect(page.locator("#fin .fe-table")).to_have_attribute("aria-rowcount", "51")
     assert page.evaluate("document.querySelector('#fin .fe-table').scrollTop") == 100
@@ -624,7 +624,7 @@ def test_dans_un_onglet_cache(programmes, fenetre):  # noqa: F811
     et y retrouve sa place quand on y revient."""
     i, page, _ = ouvre(programmes, fenetre, "Onglets", voies=None)
     beaucoup = [{**VOIES[0], "rang": k} for k in range(60)]
-    page.evaluate("(v) => filaire.ecrire('voies', v)", beaucoup)
+    page.evaluate("(v) => filaire.set('voies', v)", beaucoup)
     page.evaluate("essai.jusqua('voies lu', (v) => v.length === 60)")
     assert page.locator("#voies .ft-row").count() == 0
     onglet = lambda nom: page.locator(f'#vues .fd-tab[data-onglet="{nom}"]')  # noqa: E731
@@ -1061,7 +1061,7 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
                   "Le tableur et l'arbre dans une fenêtre de bureau", "elle les dessine et les joue comme la page : on saisit dans une case", "échangent les mêmes cases avec un tableur du bureau",
                   "Du doigt, un appui choisit et un glissement fait défiler"):
         expect(corps).to_contain_text(texte)
-    assert corps.locator("dd code", has_text="filaire.lire('devis')").count() == 1 and "`" not in corps.inner_text()
+    assert corps.locator("dd code", has_text="filaire.get('devis')").count() == 1 and "`" not in corps.inner_text()
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
     for texte in ("un afficheur, un grand afficheur, un afficheur 7 segments, une barre, un cadran, un réservoir, un thermomètre, une horloge ; un tableur, un arbre, un explorateur de fichiers ; un afficheur d'image",

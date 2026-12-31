@@ -51,7 +51,7 @@ PAGE = """<!DOCTYPE html>
 <body class="filaire-vue">
 <div id="filaire-zone"><div class="face-sheet" id="filaire-feuille">
   <div id="niveau" class="face-item vue-item" style="left: 20px; top: 20px; width: 120px" data-filaire='{"kind":"field","var":"niveau"}'></div>
-  <p style="position: absolute; left: 20px; top: 90px"><a href="#" data-vers="#Reglages">Réglages…</a> <button type="button" id="rien" data-vers="#Rien">Rien</button></p>
+  <p style="position: absolute; left: 20px; top: 90px"><a href="#" data-goto="#Reglages">Réglages…</a> <button type="button" id="rien" data-goto="#Rien">Rien</button></p>
   <div id="Reglages" hidden data-filaire='{"kind":"popup","text":"Réglages","parent":"!main","x":40,"y":60,"w":280,"h":160,"modal":true}'>
     <div id="nom" class="face-item vue-item" style="left: 10px; top: 10px; width: 160px" data-filaire='{"kind":"text","var":"nom"}'></div>
     <button type="button" id="finit" data-vers="!close" style="position: absolute; left: 10px; top: 80px">Fermer</button>
@@ -68,8 +68,8 @@ PAGE = """<!DOCTYPE html>
 
 # La feuille de style et le script d'une vue : le script dit où il est, et remplit un cadre de la fenêtre « Journal ».
 PERSO = {"perso.css": "#Reglages input, #Journal input { letter-spacing: 3px; }\n#Journal { --encre-du-journal: 7px; }\n",
-         "perso.js": """document.documentElement.dataset.ici = filaire.fenetre.nom || 'programme';
-if (filaire.fenetre.nom === 'Journal') filaire.ecouter('niveau', (v) => { document.documentElement.dataset.niveau = v; });
+         "perso.js": """document.documentElement.dataset.ici = filaire.window.name || 'programme';
+if (filaire.window.name === 'Journal') filaire.listen('niveau', (v) => { document.documentElement.dataset.niveau = v; });
 """}
 
 
@@ -1238,39 +1238,42 @@ def test_un_bouton_un_article_ouvrent_et_ferment(web):
 
 
 def test_le_script_de_la_vue(web):
-    """filaire.fenetres dit les fenêtres de la vue, et lesquelles on voit ; filaire.ouvrir et filaire.fermer en changent, et le
-    programme le sait ; « filaire-fenetre » dit chaque changement. La page d'une vraie fenêtre a le même script : filaire.fenetre.nom
-    dit laquelle c'est."""
+    """filaire.windows dit les fenêtres de la vue, et lesquelles on voit ; filaire.open et filaire.close en changent, et le
+    programme le sait ; « filaire-window » dit chaque changement. La page d'une vraie fenêtre a le même script : filaire.window.name
+    dit laquelle c'est. Leurs noms d'avant, en français, disent la même chose avec leurs clés."""
     page, journal = web.page, web.vraie("Journal")
-    toutes = [{"nom": n, "titre": t, "ouverte": n == "Journal"} for n, t in (("Reglages", "Réglages"), ("Detail", "Détail"), ("Question", "Question"), ("Journal", "Journal"),
-                                                                             ("Outils", "Outils"), ("Loupe", "Loupe"))]
-    page.wait_for_function("filaire.fenetres.some((f) => f.ouverte)")
-    assert page.evaluate("filaire.fenetres") == toutes
-    journal.wait_for_function("filaire.fenetres.some((f) => f.ouverte)")
-    assert journal.evaluate("filaire.fenetres") == toutes
-    assert page.evaluate("filaire.fenetre") == {"nom": "", "titre": "Banc des fenêtres", "largeur": ZONE["w"], "hauteur": ZONE["h"]}
-    assert journal.evaluate("filaire.fenetre") == {"nom": "Journal", "titre": "Journal", "largeur": 360, "hauteur": 200}
-    page.evaluate("window.dits = []; document.addEventListener('filaire-fenetre', (e) => dits.push(e.detail))")
-    page.evaluate("filaire.ouvrir('Reglages')")
+    toutes = [{"name": n, "title": t, "open": n == "Journal"} for n, t in (("Reglages", "Réglages"), ("Detail", "Détail"), ("Question", "Question"), ("Journal", "Journal"),
+                                                                           ("Outils", "Outils"), ("Loupe", "Loupe"))]
+    page.wait_for_function("filaire.windows.some((f) => f.open)")
+    assert page.evaluate("filaire.windows") == toutes
+    journal.wait_for_function("filaire.windows.some((f) => f.open)")
+    assert journal.evaluate("filaire.windows") == toutes
+    assert page.evaluate("filaire.window") == {"name": "", "title": "Banc des fenêtres", "width": ZONE["w"], "height": ZONE["h"]}
+    assert journal.evaluate("filaire.window") == {"name": "Journal", "title": "Journal", "width": 360, "height": 200}
+    assert journal.evaluate("[filaire.fenetre, filaire.fenetres]") == [{"nom": "Journal", "titre": "Journal", "largeur": 360, "hauteur": 200},
+                                                                       [{"nom": x["name"], "titre": x["title"], "ouverte": x["open"]} for x in toutes]]
+    page.evaluate("window.dits = []; document.addEventListener('filaire-window', (e) => dits.push(e.detail))")
+    page.evaluate("window.avant = []; document.addEventListener('filaire-fenetre', (e) => avant.push({ window: e.detail.fenetre, open: e.detail.ouverte }))")
+    page.evaluate("filaire.open('Reglages')")
     web.ouvertes("Journal", "Reglages")
-    journal.evaluate("filaire.ouvrir('Detail')")
+    journal.evaluate("filaire.open('Detail')")
     web.ouvertes("Detail", "Journal", "Reglages")
     expect(web.fen("Detail")).to_be_visible()
-    journal.evaluate("filaire.fermer('Reglages')")
+    journal.evaluate("filaire.close('Reglages')")
     web.ouvertes("Journal")
     web.notes("fenêtre fermée", "Reglages")
-    journal.evaluate("filaire.fermer()")                               # la sienne
+    journal.evaluate("filaire.close()")                               # la sienne
     web.attend_vraies()
     web.ouvertes()
-    assert page.evaluate("dits") == [{"fenetre": "Reglages", "ouverte": True}, {"fenetre": "Detail", "ouverte": True}, {"fenetre": "Reglages", "ouverte": False},
-                                     {"fenetre": "Detail", "ouverte": False}, {"fenetre": "Journal", "ouverte": False}]
-    dit = page.evaluate("(() => { try { filaire.ouvrir('Rien'); } catch (e) { return e.message; } })()")
+    dits = [{"window": "Reglages", "open": True}, {"window": "Detail", "open": True}, {"window": "Reglages", "open": False}, {"window": "Detail", "open": False}, {"window": "Journal", "open": False}]
+    assert page.evaluate("[dits, avant]") == [dits, dits]
+    dit = page.evaluate("(() => { try { filaire.open('Rien'); } catch (e) { return e.message; } })()")
     assert dit == "filaire : la vue n'a pas de fenêtre « Rien » (Reglages, Detail, Question, Journal, Outils, Loupe)"
 
 
 def test_la_feuille_et_le_script_dans_chaque_fenetre(programmes, fenetre):
     """« Style » et « Script » valent pour chaque vraie fenêtre, dont la page les charge aussi, une fois son contenu dessiné : la
-    feuille y règle ses éléments, le script y sait où il est (filaire.fenetre.nom) et y suit les variables."""
+    feuille y règle ses éléments, le script y sait où il est (filaire.window.name) et y suit les variables."""
     web = Banc(*fenetre(programmes["VueStyle"]), True)
     page, journal = web.page, web.vraie("Journal")
     journal.wait_for_function("document.documentElement.dataset.niveau !== undefined")
@@ -1329,10 +1332,10 @@ def test_des_ecrans_et_des_fenetres(programmes, fenetre):
     expect(page.locator("#Premier")).to_be_hidden()
     expect(web.fen("Reglages")).to_be_visible()
     expect(suite).to_be_disabled()
-    assert page.evaluate("filaire.ecran") == "deux" and journal.evaluate("filaire.ecran") == "deux"
+    assert page.evaluate("filaire.screen") == "deux" and journal.evaluate("filaire.screen") == "deux"
     page.locator("#Retour button").click()
     expect(suite).to_be_enabled()
-    journal.evaluate("filaire.afficher('deux')")
+    journal.evaluate("filaire.showScreen('deux')")
     expect(page.locator("#Second")).to_be_visible()
 
 
@@ -1345,7 +1348,7 @@ def test_une_page_ecrite_a_la_main(programmes, fenetre):
     expect(reglages).to_be_hidden()
     assert journal.locator(".fd-popup-text").inner_text() == "Journal" and page.locator("#Journal .fd-hold > #texte").count() == 1
     expect(page.locator("#rien")).to_be_disabled()
-    page.evaluate("window.dits = []; document.addEventListener('filaire-fenetre', (e) => dits.push(e.detail.fenetre + (e.detail.ouverte ? ' ouverte' : ' fermée')))")
+    page.evaluate("window.dits = []; document.addEventListener('filaire-window', (e) => dits.push(e.detail.window + (e.detail.open ? ' ouverte' : ' fermée')))")
     page.get_by_text("Réglages…").click()
     expect(reglages).to_be_visible()
     lu = reglages.evaluate(VUE_DE)
@@ -1355,12 +1358,12 @@ def test_une_page_ecrite_a_la_main(programmes, fenetre):
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.type("à la main")
     page.keyboard.press("Enter")
-    page.wait_for_function("filaire.lire('nom') === 'à la main'")
+    page.wait_for_function("filaire.get('nom') === 'à la main'")
     page.locator("#finit").click()
     expect(reglages).to_be_hidden()
-    page.evaluate("filaire.fermer('Journal')")
+    page.evaluate("filaire.close('Journal')")
     expect(journal).to_be_hidden()
-    page.evaluate("filaire.ouvrir('Reglages')")
+    page.evaluate("filaire.open('Reglages')")
     expect(reglages).to_be_visible()
     assert page.evaluate("dits") == ["Reglages ouverte", "Reglages fermée", "Journal fermée", "Reglages ouverte"]
     i.etat(since=0, page="")
