@@ -243,7 +243,8 @@ def test_montrer_une_ligne(banque):
 def test_montrer_une_ligne_hors_de_vue(programmes, fenetre):  # noqa: F811
     """Un élément qu'on ne voit pas — dans un onglet qu'on n'a pas encore ouvert, ou qu'on a quitté — montre la ligne demandée
     dès qu'on y vient ; de deux demandes, la dernière. Il ne la montre qu'une fois : ce que l'utilisateur fait défiler ensuite
-    reste où il l'a mis, l'onglet quitté puis repris. Visée par sa variable, une ligne se montre dans tous ses éléments."""
+    reste où il l'a mis, l'onglet quitté puis repris. Visée par sa variable, une ligne se montre dans tous ses éléments. Un long
+    texte dans une petite boîte défile sous son libellé, et ne prend pas sa place."""
     i, page = fenetre(programmes["Vue"], ZONE["w"], ZONE["h"])
 
     def range_(les):
@@ -259,6 +260,7 @@ def test_montrer_une_ligne_hors_de_vue(programmes, fenetre):  # noqa: F811
         for rang in rangs:
             ordonne(i, "rang", rang)
         page.wait_for_function(lignes, arg=[toutes[0], ["onde"], rangs[-1]])      # celui-là se voit
+        assert boite(page, "onde").locator(".fe-label").evaluate("(e) => [e.textContent, e.clientHeight >= 14]") == ["journal", True]
         onglet.nth(1).click()
         page.wait_for_function(lignes, arg=[*toutes, rangs[-1]])
         # Il remonte à la main.

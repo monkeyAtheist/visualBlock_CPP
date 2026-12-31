@@ -2781,11 +2781,12 @@ face-avant d'un VI, sauf ce qui dit le contraire.
 
 ## Ouvert
 
-- Plusieurs fenêtres dans une IHM (décisions 500 à 520), à lui montrer sous son Windows et dans Edge avec
+- Plusieurs fenêtres dans une IHM (décisions 500 à 521), à lui montrer sous son Windows et dans Edge avec
   `DemoVueFenetres` : « Réglages », puis « Alarme… » dedans ; la consigne au plus haut, et « Alarme » et « Journal » qui
   s'ouvrent seules ; « Quitter ». Puis le même exemple, sa fiche réglée « De bureau ». Et dans l'éditeur, une fenêtre
-  lâchée sur une autre, et le fond qui défile. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel
-  et sous Wine : ni Edge, ni un vrai Windows, ni deux écrans de densités différentes. Ce qui a été choisi sans lui, et
+  lâchée sur une autre, et le fond qui défile. Les fenêtres des programmes ont été essayées pour lui sur son PC, dans la
+  nuit du 30 au 31 décembre, dans Edge et de bureau (`docs/etat.md`) ; il n'en a encore rien dit. Leur éditeur n'a
+  été vu que dans Chromium. Pas essayé : deux écrans de densités différentes. Ce qui a été choisi sans lui, et
   qu'il peut vouloir autrement : le mot « Fenêtre » (décision 501) ; une modale qui ne fait pas attendre le diagramme
   (décision 508) ; pas de « Bouton de fenêtre » sur une face-avant (décision 517) ; les fenêtres qui restent sur la
   feuille pendant « Exécuter ce VI » (décision 518). Ce que le lot ne fait pas, et qu'il peut demander : une fenêtre

@@ -241,16 +241,31 @@ def test_le_clavier_revient(banc, ecran, tmp_path):  # noqa: F811
         voir:#ouvertes=Reglages,Journal
         attendre:250
         etat:vraie
+        clic:e_marche
+        clic:e_mode
+        clic:#fenetre@0.9,0.6
+        attendre:150
+        etat:par_un_clic
+        clic:e_marche
+        clic:e_mode
+        attendre:80
+        fermer:Journal
+        voir:#ouvertes=Reglages
+        attendre:250
+        etat:de_retour
         fermer
     """, vue=avec(banc, "avance", "replie", "referme", "journalise", y=300))
     assert [p.etat(n)["focus"] for n in ("ouverte", "dedans", "revenu", "ramenee", "rouverte")] == ["e_nom", "e_seuil", "Creuse", "e_marche", "e_nom"]
     assert p.etat("vraie")["active"] == "Journal" and p.etat("vraie")["apart"]["Journal"]["focus"] == "e_mode"
+    # On quitte la fenêtre du programme pour « Journal ». Un clic à côté de tout y ramène, et ne donne le clavier à rien ; « Journal »
+    # fermée, il revient de lui-même à ce qui l'avait.
+    assert [(p.etat(n)["active"], p.etat(n)["focus"]) for n in ("par_un_clic", "de_retour")] == [("", ""), ("", "e_marche")]
 
 
 @a_l_ecran
 def test_fermee_pendant_qu_on_y_appuie(banc, ecran, tmp_path):  # noqa: F811
     """Le diagramme ferme une fenêtre pendant que l'utilisateur y tient un bouton enfoncé : le bouton est relâché, comme quand un
-    écran s'en va."""
+    écran s'en va ; et de même quand une autre fenêtre, ouverte entre-temps, a pris le clavier au bouton."""
     p = joue(ecran, tmp_path, banc.exe, """
         voir:#ouvertes=Journal
         clic:Ouvre
@@ -264,6 +279,28 @@ def test_fermee_pendant_qu_on_y_appuie(banc, ecran, tmp_path):  # noqa: F811
         fermer
     """, vue=avec(banc, "replie", dans="Reglages", x=170, y=66, change={"c_replie": {"kind": "button", "w": 90, "action": "switch-hold"}}))
     assert [x.split(" (")[0] for x in p.reglages if x.startswith("replie")] == ["replie = true", "replie = false"], p.reglages
+    ailleurs = tmp_path / "ailleurs"
+    ailleurs.mkdir()
+    p = joue(ecran, ailleurs, banc.exe, """
+        voir:#ouvertes=Journal
+        clic:Ouvre
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        appuyer:c_demande
+        voir:#ouvertes=Journal,Reglages,Question
+        attendre:150
+        touche:Tab
+        touche:Espace
+        voir:#ouvertes=Journal,Question
+        attendre:200
+        lacher
+        attendre:100
+        etat:fermee
+        fermer
+    """, vue=avec(banc, "demande", "replie", dans="Reglages", x=170, y=66, change={
+        "c_demande": {"kind": "button", "w": 90, "action": "switch-hold"}, "c_replie": {"in": "Question", "x": 100, "y": 52}}))
+    assert p.etat("fermee")["focus"] == "c_replie"
+    assert [x.split(" (")[0] for x in p.reglages if x.startswith("demande")] == ["demande = true", "demande = false"], p.reglages
 
 
 @a_l_ecran
@@ -441,6 +478,63 @@ def test_deplacer_et_retailler(banc, ecran, tmp_path):  # noqa: F811
 
 
 @a_l_ecran
+def test_la_croix(banc, ecran, tmp_path):  # noqa: F811
+    """La croix ferme quand on y relâche la souris, pas quand on l'a quittée. Celle où s'affiche une modale ne se ferme pas, ni ne se
+    déplace, avant elle."""
+    p = joue(ecran, tmp_path, banc.exe, """
+        voir:#ouvertes=Journal
+        clic:Ouvre
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        appuyer:Reglages/#croix
+        glisser:-60,80
+        lacher
+        attendre:150
+        etat:quittee
+        clic:Creuse
+        voir:#ouvertes=Journal,Reglages,Detail
+        attendre:150
+        clic:Reglages/#croix
+        attendre:150
+        appuyer:Reglages/#titre@0.3,0.5
+        glisser:40,30
+        lacher
+        attendre:150
+        etat:retenue
+        clic:Detail/#croix
+        voir:#ouvertes=Journal,Reglages
+        attendre:150
+        clic:Reglages/#croix
+        voir:#ouvertes=Journal
+        fermer
+    """, vue=avec(banc, change={"Detail": {"modal": True}}))
+    quittee, retenue = ouvertes(p.etat("quittee")), ouvertes(p.etat("retenue"))
+    assert set(retenue) == {"Journal", "Reglages", "Detail"} and quittee["Reglages"] == retenue["Reglages"], (quittee, retenue)
+
+
+@a_l_ecran
+def test_au_milieu_de_ce_qu_on_voit(banc, ecran, tmp_path):  # noqa: F811
+    """La fenêtre du programme est plus petite que ce qu'elle montre, et a défilé : une fenêtre sans place s'y ouvre au milieu de ce
+    qu'on voit."""
+    p = joue(ecran, tmp_path, banc.exe, """
+        voir:#ouvertes=Journal
+        taille:400x300
+        voir:#taille=400x300
+        survol:#fenetre@0.9,0.8
+        molette:30
+        attendre:200
+        clic:c_demande
+        voir:#ouvertes=Journal,Question
+        attendre:200
+        etat:ouverte
+        fermer
+    """, vue=avec(banc, "demande", dans="Journal", x=250, y=100))
+    vue = p.etat("ouverte")
+    (x, y, w, h), (gauche, haut) = ouvertes(vue)["Question"], vue["origin"]
+    assert haut < -50 and abs(x + gauche + w / 2 - 200) <= 8 and abs(y + haut + (h + 30) / 2 - 150) <= 8, (x, y, w, h, vue["origin"])
+
+
+@a_l_ecran
 def test_ce_que_le_diagramme_en_fait(banc, ecran, tmp_path):  # noqa: F811
     """Les nœuds « Méthode » et « Propriétés » ouvrent une fenêtre, la passent devant, la ferment ; lisent si elle est ouverte ;
     lui donnent sa place, sa taille, son titre — dans la fenêtre du programme, et à une vraie. Une fenêtre ouverte dans une autre
@@ -456,6 +550,9 @@ def test_ce_que_le_diagramme_en_fait(banc, ecran, tmp_path):  # noqa: F811
         voir:#ouvertes=Journal,Detail,Reglages
         attendre:150
         etat:ouvre
+        %scoin
+        attendre:80
+        etat:tiree
         clic:c_place
         voir:#titres=Réglages du banc
         attendre:300
@@ -472,15 +569,18 @@ def test_ce_que_le_diagramme_en_fait(banc, ecran, tmp_path):  # noqa: F811
     """
     commandes = ("clavier", "detaille", "lit", "montre", "place", "avance", "replie")
     # Les interrupteurs sont dans une vraie fenêtre, à côté : aucune autre ne les couvre.
-    p = joue(ecran, tmp_path / "dans", banc.exe, sc.replace("%s", "").replace("voir:#titres=Réglages du banc\n", ""), vue=avec(banc, *commandes, dans="Journal", x=10, y=200, change={"Journal": {"w": 520, "h": 330}}))
-    attend, ouvre, place, devant, ferme = (p.etat(n) for n in ("attend", "ouvre", "place", "devant", "ferme"))
+    p = joue(ecran, tmp_path / "dans", banc.exe, sc.replace("%scoin", "appuyer:Reglages/#coin\nglisser:50,40\nlacher").replace("%s", "").replace("voir:#titres=Réglages du banc\n", ""),
+             vue=avec(banc, *commandes, dans="Journal", x=10, y=200, change={"Journal": {"w": 520, "h": 330}}))
+    attend, ouvre, tiree, place, devant, ferme = (p.etat(n) for n in ("attend", "ouvre", "tiree", "place", "devant", "ferme"))
     assert attend["windows"]["Detail"]["open"] is True and ouvertes(attend) == {"Journal": (0, 0, 520, 330)} and attend["focus"] == ""
     assert ouvertes(ouvre) == {"Reglages": (40, 60, 280, 160), "Detail": (100, 30, 160, 90), "Journal": (0, 0, 520, 330)}
-    assert ouvertes(place)["Reglages"] == (120, 30, 240, 130) and place["windows"]["Reglages"]["title"] == "Réglages du banc"
+    # La taille qu'il écrit remplace celle que l'utilisateur vient de lui donner.
+    assert ouvertes(tiree)["Reglages"] == (40, 60, 330, 200) and ouvertes(place)["Reglages"] == (120, 30, 240, 130)
+    assert place["windows"]["Reglages"]["title"] == "Réglages du banc"
     # Le diagramme ouvre et passe devant une fenêtre de celle du programme ; il ne prend pas le clavier à une autre pour autant.
     assert devant["front"] == "Reglages" and ouvertes(ferme) == {"Journal": (0, 0, 520, 330)} and [e["active"] for e in (ouvre, place, devant, ferme)] == ["Journal"] * 4
     # « Réglages » sans parente : une vraie fenêtre ; ce que le diagramme écrit y vaut de même, et la place est celle de l'écran.
-    p = joue(ecran, tmp_path / "part", banc.exe, sc.replace("%s", "Reglages>").replace("voir:#titres=", "voir:Reglages>#titre="),
+    p = joue(ecran, tmp_path / "part", banc.exe, sc.replace("%scoin", "").replace("%s", "Reglages>").replace("voir:#titres=", "voir:Reglages>#titre="),
              vue=avec(banc, *commandes, dans="Journal", x=10, y=200, change={"Journal": {"w": 520, "h": 330}, "Reglages": {"parent": None}}))
     ouvre, place, devant, ferme = (p.etat(n) for n in ("ouvre", "place", "devant", "ferme"))
     assert sorted(ouvre["apart"]) == ["Journal", "Reglages"] and ouvertes(ouvre["apart"]["Reglages"])["Detail"] == (100, 30, 160, 90) and ouvre["active"] == "Reglages"
@@ -575,6 +675,8 @@ def test_un_bouton_un_article_ouvrent_et_ferment(banc, ecran, tmp_path):  # noqa
         clic:Ouvre
         clic:Creuse
         voir:#ouvertes=Journal,Outils,Reglages,Detail
+        attendre:100
+        etat:creusee
         clic:Finit
         voir:#ouvertes=Journal,Outils,Reglages
         clic:c_grossit
@@ -597,6 +699,8 @@ def test_un_bouton_un_article_ouvrent_et_ferment(banc, ecran, tmp_path):  # noqa
     f = outils["apart"]["Outils"]["window"]
     assert (f["w"], f["h"]) == (320, 220) and 0 <= f["x"] - 700 <= 4 and 0 <= f["y"] - 80 <= 40 and outils["active"] == "Outils", f
     assert outils["apart"]["Outils"]["focus"] == "Journalise" and (journal_["active"], journal_["apart"]["Journal"]["focus"]) == ("Journal", "e_mode")
+    # Un bouton sans texte porte le titre de la fenêtre qu'il ouvre.
+    assert [p.etat("creusee")["said"][b] for b in ("Ouvre", "Creuse", "Finit")] == ["Réglages…", "Détail", "Fermer"]
     # « Loupe » n'a pas de croix et ne se déplace pas ; elle est au milieu de la fenêtre dont elle dépend.
     zones = loupe["apart"]["Outils"]["zones"]
     assert "Loupe/#titre" in zones and "Loupe/#croix" not in zones and ouvertes(loupe["apart"]["Outils"])["Loupe"] == (84, 55, 150, 80)
@@ -736,7 +840,8 @@ def test_des_ecrans_et_des_fenetres(banc, ecran, tmp_path):  # noqa: F811
 def test_ce_qu_elles_dessinent(banc, ecran, tmp_path):  # noqa: F811
     """Dans les deux thèmes : le bord, la barre, le fond et l'ombre d'une fenêtre qui s'affiche dans une autre, aux couleurs de
     l'éditeur et aux mesures de web/style.css ; le titre de celle qui n'est pas devant, plus pâle. Une vraie fenêtre n'a ni bord
-    ni barre : son contenu remplit la sienne. Une fenêtre grisée : ce qu'elle montre est estompé, et ne se règle plus."""
+    ni barre : son contenu remplit la sienne, sur le fond qu'elle se règle. Une fenêtre grisée : ce qu'elle montre est estompé, et ne
+    se règle plus."""
     for theme, palette in zip(("light", "dark"), palettes_de_l_editeur()):
         p = joue(ecran, tmp_path / theme, banc.exe, """
             voir:#ouvertes=Journal
@@ -770,8 +875,12 @@ def test_ce_qu_elles_dessinent(banc, ecran, tmp_path):  # noqa: F811
         voir:#ouvertes=Journal
         attendre:150
         capture:Journal>j.bmp
+        clic:c_equipe
+        voir:#ouvertes=Journal,Outils
+        attendre:150
+        capture:Outils>o.bmp
         clic:Ouvre
-        voir:#ouvertes=Journal,Reglages
+        voir:#ouvertes=Journal,Outils,Reglages
         attendre:150
         clic:e_marche
         clic:Reglages/#croix
@@ -782,10 +891,11 @@ def test_ce_qu_elles_dessinent(banc, ecran, tmp_path):  # noqa: F811
         attendre:150
         etat:a
         fermer
-    """, vue=avec(banc, theme="dark", change={"Reglages": {"dimmed": True}, "Journal": {"dimmed": True}}))
+    """, vue=avec(banc, "equipe", theme="dark", change={"Reglages": {"dimmed": True}, "Journal": {"dimmed": True}, "Outils": {"fill": "#204060"}}))
     a, pale = p.etat("a"), franche(p.image("j"), papier, 10, 150, 60, 175)
     assert 0.3 * ecart(nette, papier) < ecart(pale, papier) < 0.7 * ecart(nette, papier), (nette, pale, papier)
     assert ouvertes(a)["Reglages"] == (40, 60, 280, 160) and (a["said"]["e_marche"], a["apart"]["Journal"]["said"]["e_mode"]) == ("faux", "faux")
+    assert p.image("o").pixel(2, 2) == p.image("o").pixel(316, 216) == (0x20, 0x40, 0x60)
 
 
 @a_l_ecran

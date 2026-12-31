@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
+| Essais | 243 suites pytest, 3 686 essais, 155 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -149,8 +149,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   LabWindows/CVI, des fenêtres de plus, chacune avec ses éléments, qu'un bouton, un menu ou le diagramme ouvre et
   ferme ; l'une dépend d'une autre, et s'affiche à l'intérieur d'elle, ou d'aucune, et c'est une vraie fenêtre
   (`DemoVueFenetres`). Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; et le fond des deux
-  éditeurs défile. Essayé sous Linux, et sous Wine pour les fenêtres de bureau ; ni dans Edge, ni sous un vrai Windows,
-  ni avec MSVC.
+  éditeurs défile. Essayé sous Linux, et sur son PC pour les programmes, dans Edge et en fenêtres de bureau ; l'éditeur
+  n'y a pas été vu dans Edge, et rien ne l'a été avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -2741,7 +2741,7 @@ dans un autre projet. La console d'un programme cible est celle de Filaire. Les 
 Demandé le 30 décembre 2026 à 17 h 04 (temps universel), dans le message que six chantiers se partagent : « pouvoir
 poser plusieurs ecran distinct à la façon d'un CVI (en plus des ecran/onglets) », « un panel peut en dépendre d'un autre
 ou non (panel parent) », « naviguer vers le bas sur les vue web et ui designer ». Sa réponse à une carte, à 17 h 26 :
-« Dans son parent, comme CVI ». Ses mots, la carte et les décisions 500 à 520 sont dans `docs/face-avant.md`. Fait sur
+« Dans son parent, comme CVI ». Ses mots, la carte et les décisions 500 à 521 sont dans `docs/face-avant.md`. Fait sur
 une branche à part, sans changer le numéro de version ; les formats 56 des VI et 12 des vues :
 - **une fenêtre de plus**, « Fenêtre » dans la palette : un titre, une taille, ses éléments. Avec une fenêtre parente,
   elle s'affiche à l'intérieur d'elle, se déplace par son titre et se ferme avec elle ; sans, c'est une vraie fenêtre.
@@ -2772,15 +2772,35 @@ titre, puis agrandie seule (`tests/test_windows.py`). **Au g++ 16.1 de Windows**
 (WinLibs, sous Wine) : une vue, une vue de bureau, une face-avant et `DemoVueFenetres` compilées en « strict », et les
 cinq fichiers du runtime qu'elles prennent, sans un avertissement ; les fenêtres de bureau, jouées.
 Corrigé en passant : « Dupliquer », dans la fiche d'un panneau ou d'onglets, ne recopiait pas ce qu'ils contiennent.
-**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; deux écrans réglés à des échelles différentes. L'option qui laisse la
-page ouvrir une fenêtre sans clic n'a été vue agir que dans Chromium.
+**Sur son PC, dans la nuit du 30 au 31 décembre**, une fois le lot dans main. Son accord, écrit le 31 à 1 h 21 (temps
+universel) : « Tu peux utiliser le PC il est dispo pour 3H après quoi il se mettera en veille ». Windows 11 26H2, Edge
+159, un écran de 2560 × 1600 à 150 %, g++ 16.1 ; dans un dossier à part, supprimé ensuite. `tests/natif_ihm.py` y joue
+`DemoVueFenetres`, le banc des essais dans une vue et sur une face-avant, et le banc en fenêtres de bureau, avec de
+vrais clics et de vraies touches : 74 contrôles, tous bons au dernier passage. Une fenêtre s'ouvre sans clic, sans barre
+d'adresse, à sa place et à sa taille, devant les autres ; « Mettre au premier plan » l'y ramène, avec ou sans clic ; la
+croix et Alt+F4 la ferment, et le diagramme l'apprend ; tout se ferme avec le programme.
+Quatre défauts que rien n'avait montrés sous Linux, corrigés, chacun avec son essai :
+- la page d'un programme restait parfois vide, trois fois sur soixante : la fin d'une réponse de plus de 64 Ko s'y
+  perdait quand la connexion se fermait trop tôt (`docs/architecture.md` § 8, « La fin d'une longue réponse »). Avec la
+  correction, aucune perte sur 3 900 demandes, dans les programmes comme dans l'éditeur ;
+- à 150 %, une fenêtre grandissait d'un pixel ou deux chaque fois qu'on la rouvrait ;
+- un long texte dans une petite boîte écrasait son libellé ;
+- à 150 %, un tableau dont les colonnes tenaient dans sa largeur montrait quand même une barre de défilement.
+**Et 221 fautes posées dans le code** de ce lot, une à une, pour voir si les essais les voient : celles qu'ils ne
+voyaient pas ont leur essai — quarante de plus en tout —, sauf quatre, sans effet qu'un essai puisse voir. Cinq autres
+défauts trouvés là et en préparant l'essai, corrigés : avec deux écrans, une fenêtre se rouvrait sur celui du programme
+(décision 521) ; Tab quittait une fenêtre modale ; des champs redevenaient réglables quand le diagramme avait fini ; une
+fenêtre rouverte donnait le clavier au bouton qui l'avait fermée ; la barre de titre montrait un instant l'adresse du
+programme.
+**Pas vérifié** : l'éditeur de ces fenêtres dans Edge ; MSVC ; deux écrans réglés à des échelles différentes ; dans
+Edge, une fenêtre laissée sur l'autre écran — le PC n'en avait qu'un d'allumé.
 **Limites.** Chaque fenêtre existe du début à la fin du programme, en un seul exemplaire : rien ne se charge ni ne se
 libère. Une fenêtre dépendante ne sort pas de sa parente. Une modale ne fait pas attendre le diagramme, et il ne peut
 pas refuser une fermeture. La face-avant d'un sous-VI ne s'ouvre pas quand on l'appelle. Sur une face-avant, un bouton
 n'ouvre rien de lui-même : c'est au diagramme. Dans un navigateur, la croix, les bords et le premier plan d'une fenêtre
 à part sont l'affaire du système ; sous Linux, elle ne passe devant qu'à la suite d'un clic ou d'une touche. L'outil
 d'avant ce lot refuse une vue ou un VI à plusieurs fenêtres, en disant que son format est plus récent.
-**Choisi sans lui, et modifiable** : les décisions 501 à 520 de `docs/face-avant.md`. Ce qui pèse le plus : une fenêtre
+**Choisi sans lui, et modifiable** : les décisions 501 à 521 de `docs/face-avant.md`. Ce qui pèse le plus : une fenêtre
 qui ne dépend d'aucune a sa place dans la barre des tâches ; « Fenêtre fermée » vient après coup ; fermée, une fenêtre
 garde ses valeurs et sa place ; la taille qu'on lui donne est celle de son contenu ; « Exécuter ce VI » laisse toutes
 les fenêtres sur la feuille.
@@ -2806,7 +2826,9 @@ et un PC Intel) — ce qu'il a rapporté :
   l'onglet et les écrans d'une vue y sont vus. Il ne l'a pas écrit : rien n'est tenu pour constaté là-dessus ;
 - le 30 décembre, avec son accord, essayé pour lui sur son PC Intel : l'outil compilé par `build.bat`, cinq exemples
   réglés « De bureau » compilés et joués, la fenêtre de bureau menée d'un de ses écrans à l'autre (« La fenêtre de
-  bureau d'une vue », plus haut).
+  bureau d'une vue », plus haut) ;
+- dans la nuit du 30 au 31 décembre, avec son accord encore : les fenêtres d'une IHM, dans Edge et de bureau, et les
+  pages d'un programme et de l'éditeur, demandées 3 900 fois (« Plusieurs fenêtres dans une IHM », plus haut).
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
