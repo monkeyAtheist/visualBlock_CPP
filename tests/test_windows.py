@@ -1637,7 +1637,8 @@ int main()
 def test_un_fichier_tenu_un_instant(tmp_path, outil):
     """Un antivirus lit un fichier à peine écrit, et Windows refuse alors de le remplacer ou de l'effacer (vu le 31 décembre 2026 sur le
     PC de l'utilisateur : un workspace neuf qui ne se remplissait pas, « impossible de remplacer … »). L'outil insiste. Tenu plus
-    longtemps, il le dit, ne perd pas l'ancien fichier, et ne laisse rien à côté. De même pour le dossier d'une exécution à déboguer."""
+    longtemps, il le dit, ne perd pas l'ancien fichier, et ne laisse rien à côté. De même pour le dossier d'une exécution à déboguer,
+    et pour un programme que l'on recompile : l'éditeur de liens échouait (vu là aussi)."""
     ws = tmp_path / "ws"
     d = banc_du_debogage(ws)
     exe = str(tmp_path / "tient.exe")
@@ -1677,6 +1678,18 @@ def test_un_fichier_tenu_un_instant(tmp_path, outil):
             dbg.reperes()
             assert dbg.fais("continue")["ok"] and dbg.attend("done")["over"]
             srv.wait_job(180)
+        # Le programme lui-même, que l'on recompile aussitôt : l'éditeur de liens, lui, n'attend pas. Les objets des deux façons de
+        # compiler sont là d'abord : il commence tout de suite.
+        programme = os.path.join(d, "build", "bin", "Banc.exe")
+        for ms, debogue in ((0, False), (1200, True), (6000, False)):
+            p = tient(programme, ms) if ms else None
+            assert srv.post("/api/build", {"project": "Banc", "run": False, "debug": debogue})[0] == 200
+            etat, entrees = srv.wait_job(180)
+            dit = [e["t"] for e in entrees if "« Banc.exe » est tenu par un autre programme" in e["t"]]
+            assert len(dit) == (ms == 6000), entrees
+            assert etat["exitCode"] == 0 or ms == 6000, entrees         # le g++ de Linux qui sert ici, lui, remplace même un fichier tenu
+            if p:
+                p.wait()
 
 
 def test_ce_que_windows_cache(tmp_path, outil):

@@ -10,7 +10,7 @@ l'aide de l'éditeur, « Débogage ».
 | Lot | Version | Livré |
 | --- | --- | --- |
 | Points d'arrêt, pas à pas, sondes, valeur au survol, onglet « Débogage » ; une DLL dans son programme cible | après la 0.62.0, sans numéro encore | 30 décembre, pull request 34 |
-| L'essai sur son PC, sous Windows et dans Edge, et ce qu'il a fait corriger | après la 0.62.0, sans numéro encore | 31 décembre, pull request NN |
+| L'essai sur son PC, sous Windows et dans Edge, et ce qu'il a fait corriger | après la 0.62.0, sans numéro encore | 31 décembre, pull request 42 |
 | La lampe, les points d'arrêt à condition, l'historique d'une sonde, la pause sur une erreur | — | annoncé, pas commencé |
 | Le pas à pas dans du C++ écrit à la main (gdb) | — | à lui demander |
 
@@ -129,9 +129,9 @@ Windows ne comprend pas ; la vraie fenêtre, par `tests/natif_fenetre.py`.
 | L'outil tué pendant que Norton retient le programme | 40 s après, rien n'est resté derrière lui ; avec l'outil d'avant, un programme suspendu, et son exécutable pris |
 
 **Ce que Norton fait d'un programme neuf.** Celui que Filaire vient de compiler, il ne l'a jamais vu. D'après ce qu'on mesure, il
-le joue d'abord dans son bac à sable, d'où rien ne sort, puis le laisse partir pour de bon. Le premier lancement attend donc ce
-que dure le programme, vingt-six secondes au plus ; le suivant, d'ordinaire, n'attend plus. Le programme cible d'une DLL que l'on
-débogue, lui, a été retenu vingt-six secondes à chacun de huit F5, et celui qu'il lance, autant encore.
+le joue d'abord dans son bac à sable, d'où rien ne sort, puis le laisse partir pour de bon. Le lancement attend donc ce que dure
+le programme, jusqu'à vingt-six secondes. Plus encore quand on lui en donne beaucoup à la fois : deux programmes lancés parmi
+d'autres tout neufs n'étaient pas partis au bout de presque quatre minutes, et un `g++` appelé pendant ce temps attendait aussi.
 
 | Le programme dure | Son premier lancement attend |
 | --- | --- |
@@ -141,6 +141,16 @@ débogue, lui, a été retenu vingt-six secondes à chacun de huit F5, et celui 
 | 15 s | 15,6 à 16,0 s |
 | 1 min | 26,5 s |
 | 10 min | 25,9 à 26,9 s |
+
+Ceux-là, un script Python les lançait, et leur second lancement n'attendait plus. Lancé par Filaire, un programme attend à chaque
+fois, sans même être recompilé ; pourquoi, on ne le sait pas. Trois lancements de suite :
+
+| Lancé par Filaire | Attente |
+| --- | --- |
+| un programme qui finit aussitôt | 1,6 s, 0,8 s, 0,8 s |
+| un programme qui ne finit pas | 25,9 s, 26,0 s, 26,0 s |
+| un programme débogué, jusqu'à son point d'arrêt | 0,8 s, 0,1 s, 0,1 s |
+| une DLL déboguée dans son programme cible, de même | 26,5 s, 26,0 s, 25,9 s |
 
 La copie qu'il joue a une console à elle, qui passe devant tout et prend le clavier : elle s'ouvre même quand l'outil a demandé
 qu'il n'y en ait pas, comme il le fait toujours. Soixante-huit pendant une passe des essais ; et un même programme relancé quatre
@@ -157,6 +167,9 @@ cents fois de suite y repasse environ une fois sur deux, 0,1 à 0,3 s.
   fichier. Jamais revu depuis, en 1 200 workspaces neufs, la moitié avec l'ancien outil, les deux tiers pendant que Norton
   examinait huit programmes à la fois : on ne sait pas ce qui tenait ce fichier. L'outil insiste maintenant deux secondes, et
   dit l'erreur du système.
+- **Un programme recompilé aussitôt** a échoué une fois à l'édition de liens. L'ancien était sans doute encore tenu par
+  l'antivirus ; ce n'est pas prouvé : l'échec n'est pas revenu, ni en quarante-deux tours avec l'outil d'avant, ni en trente avec
+  le nouveau. L'outil ôte maintenant l'ancien d'abord, en insistant de même, et dit qu'on le tient s'il ne le peut pas.
 - **Rien ne disait que l'antivirus retenait le programme** (décision 24) ; et le champ de la console disait « La saisie est
   terminée » à un programme qui n'était pas encore parti.
 - **« Arrêter », pressé pendant que le système retenait le programme**, ne le tuait qu'une fois parti ; sur un poste chargé, il

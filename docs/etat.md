@@ -2580,9 +2580,10 @@ fenêtre de bureau arrêtée huit secondes, qui répond toujours. `docs/debogage
 **Trouvé là, et corrigé** : un défaut de MinGW-w64, sans rapport avec le débogage — un programme à tâches ou à boucle
 parallèle plantait ou se bloquait de temps en temps sous Windows, depuis la 0.33, quand un de ses fils d'exécution finissait
 (`docs/architecture.md` § 6, « Ce que chaque fil a à lui ») ; un fichier qu'un autre programme tient un instant, et que l'outil
-n'insistait pas pour remplacer ; une console qui ne disait pas qu'un antivirus retenait le programme — jusqu'à vingt-six
-secondes avec Norton 360 —, et « Arrêter », qui ne le tuait alors qu'une fois parti ; un programme suspendu pour toujours,
-quand l'outil était tué pendant ce temps ; une bulle ouverte trop tôt, qui restait sans valeur.
+n'insistait pas pour remplacer, ou pour ôter avant l'édition de liens ; une console qui ne disait pas qu'un antivirus retenait
+le programme — jusqu'à vingt-six secondes avec Norton 360, à chaque lancement —, et « Arrêter », qui ne le tuait alors qu'une
+fois parti ; un programme suspendu pour toujours, quand l'outil était tué pendant ce temps ; une bulle ouverte trop tôt, qui
+restait sans valeur.
 **Pas vérifié** : MSVC, un PC ARM64, un autre antivirus.
 **Limites** : l'intérieur d'un nœud de code C++ s'exécute d'un trait — le pas à pas dans du C++ demanderait gdb — ; une
 valeur se lit, elle ne se change pas ; un projet C/C++ sans diagramme ne se débogue pas. Compilé avec
@@ -3061,7 +3062,9 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   Filaire ne s'y expose plus. Reste à savoir si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
 - Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
   compilé, ce qui peut retarder un premier lancement. Mesuré sur son PC Intel, le 30 décembre : 2,8 s au premier
-  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Rien à corriger dans Filaire.
+  lancement d'un programme neuf, 0,07 à 0,15 s aux suivants. Le 31, lancé par Filaire : à chaque fois, vingt-six secondes
+  pour un programme qui ne finit pas. La console le dit maintenant (`docs/debogage.md`, « L'essai sur son PC »). Exclure de
+  l'analyse le dossier de son workspace devrait l'éviter : à lui d'en décider ; pas essayé.
 
 ## Ce que le travail a appris
 
