@@ -1,6 +1,6 @@
 {
   "format": 56,
-  "description": "Une étuve simulée, dont l'IHM a plusieurs fenêtres, comme les panels de LabWindows/CVI ; elles se dessinent ensemble dans l'onglet « Vue web » (sous le projet).\n« Réglages », « Quitter » et « Alarme » dépendent de la fenêtre du programme, et s'affichent dedans ; « Seuil d'alarme », dans « Réglages » ; « Journal » est une fenêtre à part. Des boutons et un menu ouvrent les unes ; le diagramme ouvre et ferme « Alarme ». F5 lance le programme : montez la consigne au-dessus du seuil.",
+  "description": "Une étuve simulée, dont l'IHM a plusieurs fenêtres, comme les panels de LabWindows/CVI ; elles se dessinent ensemble dans l'onglet « IHM » (sous le projet).\n« Réglages », « Quitter » et « Alarme » dépendent de la fenêtre du programme, et s'affichent dedans ; « Seuil d'alarme », dans « Réglages » ; « Journal » est une fenêtre à part. Des boutons et un menu ouvrent les unes ; le diagramme ouvre et ferme « Alarme ». F5 lance le programme : montez la consigne au-dessus du seuil.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 60},
     {"id": "v2", "name": "seuil", "type": "f64", "scope": "in", "default": 80},
@@ -9,7 +9,7 @@
   ],
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : sa fenêtre, et cinq autres."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet) : sa fenêtre, et cinq autres."}},
       {"id": "n1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Leurs boutons et leur menu en ouvrent quatre sans le diagramme. Lui ouvre et ferme « Alarme », et ouvre « Journal » : nœuds « Propriétés » et « Méthode »."}},
       {"id": "L", "type": "while", "x": 40, "y": 90, "w": 1140, "h": 570, "tunnels": [], "frames": [
         {

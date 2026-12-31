@@ -304,13 +304,12 @@ def test_aucun_fil_ne_se_detache_avant_d_avoir_commence():
 def test_une_reponse_se_ferme_une_fois_lue():
     """Sur certains postes Windows, la fin d'une longue réponse se perd quand la fermeture de la liaison la suit de trop près. Ce
     que le runtime sert à une page ou à l'outil, et qui se ferme derrière sa réponse, passe donc par finishOnceRead ;
-    tests/test_ihm_transport.py l'éprouve."""
+    tests/test_ihm_transport.py et tests/test_frame_transport.py l'éprouvent."""
     vus = {}
     for nom in sorted(os.listdir(RESOURCES)):
         if nom.endswith("_transport.cpp") and "Connection: close" in lue(nom):
-            corps = re.search(r"\n( *)void respond\(.*?\n\1\}", lue(nom), re.S)[0]
-            vus[nom] = (corps.count("link::finishOnceRead(stream, "), corps.count("stream.finish("))
-    assert vus == {"debug_transport.cpp": (1, 0), "panel_transport.cpp": (1, 0)}
+            vus[nom] = (lue(nom).count("link::finishOnceRead(stream, "), lue(nom).count("stream.finish("))
+    assert vus == {"debug_transport.cpp": (1, 0), "frame_transport.cpp": (1, 0), "panel_transport.cpp": (1, 0)}
 
 
 def test_aucun_thread_local_n_a_de_destructeur():

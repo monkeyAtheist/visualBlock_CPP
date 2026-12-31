@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "disk_transport.h"
+#include "frame_transport.h"
 #include "ihm_transport.h"
 #include "link_transport.h"
 #include "panel_events.h"
@@ -361,6 +362,12 @@ struct Registry {
     bool boxOpen = false;
     fl::disk::Picked picked = fl::disk::Picked::Closed;
     std::string pickedPath;                // le chemin choisi ; pourquoi la boîte ne s'est pas ouverte, sinon
+    // Les pages des cadres web : de quoi ouvrir leur adresse, quand l'IHM en a un ; ouverte à la première demande, elle, et le
+    // lieu de ces pages (sous frameMu).
+    const fl::frame::Tools* frames = nullptr;
+    std::mutex frameMu;
+    std::unique_ptr<fl::frame::Server> frameServer;
+    std::string framePlace;
     std::mutex askMu;                      // une boîte de dialogue à la fois ; pris avant mu
     std::atomic<bool> dialogs{false};      // une page sait montrer les boîtes de dialogue
     std::atomic<bool> closing{false};      // la fenêtre doit se fermer
@@ -1075,6 +1082,37 @@ std::string filesOf(const fl::disk::Tools& disk, const std::vector<Member>& memb
            ",\"stamp\":\"" + stamp + "\"}";
 }
 
+// La page d'un cadre web (frame_transport.h, après la 0.62) : un fichier de la vue, du disque ; du HTML que le diagramme a écrit.
+// Elle a son adresse à elle, d'où elle ne peut rien sur celle-ci. Un chemin part du dossier courant, comme dans tout bloc.
+std::string frameOf(Registry& r, const std::vector<Member>& members)
+{
+    fl::frame::Server* pages = nullptr;
+    std::string place;
+    try {
+        const std::lock_guard<std::mutex> lock(r.frameMu);
+        if (!r.frameServer) {
+            r.frameServer = r.frames->open("127.0.0.2");
+            r.framePlace = r.frameServer->place([&r](const std::string& name, std::string& bytes) {
+                // Les fichiers de la vue, et non ceux de la page du programme : ils ne vivent que dans sa fenêtre.
+                if (name == "index.html" || name == "vue.json" || name == "filaire.js" || name.compare(0, 8, "filaire/") == 0) return false;
+                for (std::size_t k = 0; k < r.assetCount; ++k) {
+                    if (name != r.assets[k].path) continue;
+                    bytes.assign(reinterpret_cast<const char*>(r.assets[k].data), r.assets[k].size);
+                    return true;
+                }
+                return false;
+            }, ".");
+        }
+        pages = r.frameServer.get();
+        place = r.framePlace;
+    } catch (const std::exception& e) {
+        return failure(std::string("les pages des cadres web n'ont pas pu avoir leur adresse : ") + e.what());
+    }
+    const fl::frame::Page page = memberOf(members, "text") ? pages->text(place, textOf(members, "frame"), textOf(members, "text")) : pages->file(place, textOf(members, "path"));
+    if (!page.error.empty()) return failure(page.error);
+    return "{\"ok\":true,\"url\":" + quoted(page.url) + (page.stamp.empty() ? std::string() : ",\"stamp\":" + quoted(page.stamp)) + "}";
+}
+
 // D'où partir, et ce que ce système sait faire.
 std::string startsOf(const fl::disk::Tools& disk)
 {
@@ -1198,7 +1236,9 @@ void shutServer(Registry& r)
     const Clock::time_point drained = Clock::now() + std::chrono::milliseconds(1500);
     while (r.workers.load() > 0 && Clock::now() < drained) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     r.finished = true;
-    if (r.workers.load() == 0) r.listener.reset();   // un fil encore là s'en sert peut-être : l'écoute se fermera avec le programme
+    if (r.workers.load() != 0) return;   // un fil encore là s'en sert peut-être : l'écoute se fermera avec le programme
+    r.listener.reset();
+    r.frameServer.reset();   // les pages des cadres web, de même
 }
 
 // La fenêtre se ferme, le diagramme tourne encore : la commande d'arrêt, s'il y en a une, passe à vrai — comme si
@@ -1308,7 +1348,8 @@ void serve(std::unique_ptr<link::Stream> stream)
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
         const bool files = r.disk && (req.path == "/files" || req.path == "/places" || req.path == "/browse");
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front" || files;
+        const bool frames = r.frames && req.path == "/frame";
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front" || files || frames;
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1328,10 +1369,11 @@ void serve(std::unique_ptr<link::Stream> stream)
             if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
             return;
         }
-        if (files) {
+        if (files || frames) {
             std::vector<Member> members;
             if (req.method != "POST") respond(*stream, 405, failure("méthode non permise"));
             else if (!splitObject(req.body, members)) respond(*stream, 200, failure("la demande n'est pas un objet JSON"));
+            else if (frames) respond(*stream, 200, frameOf(r, members));
             else respond(*stream, 200, req.path == "/files" ? filesOf(*r.disk, members) : req.path == "/places" ? startsOf(*r.disk) : browse(*r.disk, members));
             return;
         }
@@ -1634,6 +1676,7 @@ bool openIhm(const Ihm& ihm)
         r.assets = ihm.assets;
         r.assetCount = ihm.assetCount;
         r.disk = ihm.disk;
+        r.frames = ihm.frames;
         r.stop = ihm.stop;
         r.closeAtEnd = ihm.closeAtEnd;
         r.fullscreen = ihm.start == 2;

@@ -28,7 +28,7 @@ from test_variables import const, rd, var, wr
 from test_vue_web import lit, verifie, vue
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoGestes")
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 # Chaque geste : son mot dans un cadre et entre le programme et sa fenêtre, la clé de son VI de rappel, comme on le dit. Quatre
 # ne se font que dans un tableur, que dans un arbre (format 53) : tests/test_gestes_cases.py ; le dernier, que d'une fenêtre de
 # plus de l'IHM (format 56) : tests/test_fenetres_ihm.py.
@@ -141,7 +141,7 @@ def test_format_51_et_modele(tmp_path):
     assert '    {"var": "stop", "x": 40, "y": 40, "onKey": "Noter", "on": "Noter"},\n' in texte["Rappel"], texte["Rappel"]
     assert '    {"id": "d1", "kind": "text", "name": "Titre", "x": 40, "y": 100, "text": "Banc", "onClick": "Noter"}\n' in texte["Rappel"], texte["Rappel"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
+        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -171,8 +171,8 @@ def test_format_9_des_vues(tmp_path):
         for encore, format_ in (({}, 8), ({"onClick": "Noter"}, 9)):
             assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "items": [*sans["items"], {**arbre, **encore}]}, "digest": ""})[0] == 200
             assert json.loads(lit(d, *chemin))["format"] == format_
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 15}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-    vue(d, {**dessin([ARRET]), "format": 15}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 16}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+    vue(d, {**dessin([ARRET]), "format": 16}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 
@@ -197,7 +197,7 @@ def test_ce_qu_un_cadre_peut_attendre(tmp_path):
         assert bilan(d) == (1, [dit]), bilan(d)
     # Un élément que la vue web n'a pas. Sans vue web dessinée, l'analyse ne peut que prévenir (plus bas).
     d = vue(projet(tmp_path, {"Main": ecoute(elements=[], cadres=[cadre([geste("key", element="Texte9")])])}, nom="Vue"), dessin([BOUTON, TITRE]), {})
-    assert bilan(d) == (1, [E + "« touche » de « Texte9 », un élément que la vue web « principale » n'a pas, ou n'a plus : retirez cet événement du cadre, ou redonnez cet ID à "
+    assert bilan(d) == (1, [E + "« touche » de « Texte9 », un élément que l'IHM « principale » n'a pas, ou n'a plus : retirez cet événement du cadre, ou redonnez cet ID à "
                                 "l'élément, dans l'éditeur de la vue."]), bilan(d)
     deux = [cadre([geste("click", decor="d1"), geste("click"), geste("double", decor="d1")]), cadre([geste("click", decor="d1"), geste("click"), geste("click", var="nom")])]
     d = projet(tmp_path, {"Main": ecoute(cadres=deux)}, nom="Deux")
@@ -243,8 +243,8 @@ def test_ce_qui_ne_viendra_jamais(tmp_path):
     d = globales(projet(tmp_path, {"Main": ecoute(elements=[*FACE, *montres], cadres=cadres, variables=plus)}), GLOBALES)
     assert bilan(d) == (0, [
         A % ("Main", "clic", "interne") + "la face-avant de ce VI ne montre pas cette variable.",
-        A % ("Main", "clic", "consigne") + "aucune IHM ne montre cette variable globale : ni une face-avant, ni la vue web du projet.",
-        A % ("Main", "clic", "Texte1") + "c'est un élément d'une vue web dessinée, et le projet n'en a pas.",
+        A % ("Main", "clic", "consigne") + "aucune IHM ne montre cette variable globale : ni une face-avant, ni l'IHM du projet.",
+        A % ("Main", "clic", "Texte1") + "c'est un élément d'une IHM dessinée, et le projet n'en a pas.",
         A % ("Main", "touche", "Titre") + clavier + "la touche de la fenêtre, ou celle d'une commande.",
         A % ("Main", "focus reçu", "Titre") + clavier + "le clavier d'une commande.",
     ]), bilan(d)
@@ -258,7 +258,7 @@ def test_ce_qui_ne_viendra_jamais(tmp_path):
     vue(globales(d, GLOBALES), dessin([BOUTON, texte, *vus]), {})
     code, dites = bilan(d)
     assert code == 0 and [x for x in dites if "/ E]" in x] == [
-        A % ("Main", "clic", "interne") + "ni la face-avant de ce VI ni la vue web « principale » ne montrent cette variable."], dites
+        A % ("Main", "clic", "interne") + "ni la face-avant de ce VI ni l'IHM « principale » ne montrent cette variable."], dites
 
 
 # --- le C++ généré ----------------------------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@ caché vit encore ; un onglet qu'on quitte relâche le bouton qu'on y tenait, va
 la variable qui dit l'onglet montré — une commande, texte ou nombre, que la fenêtre règle, ou un indicateur, par lequel le
 diagramme choisit seul ; un conteneur grisé ou invisible l'est avec ce qu'il contient ; la touche Tab suit le dessin.
 
-Puis dans l'éditeur, onglet « Vue web » : la palette a ses conteneurs ; le canevas montre d'onglets le contenu d'un seul,
+Puis dans l'éditeur, onglet « IHM » : la palette a ses conteneurs ; le canevas montre d'onglets le contenu d'un seul,
 celui qu'on clique ; un élément lâché sur un conteneur y entre, lâché dehors en sort ; un conteneur se déplace, se copie
 et se supprime avec ce qu'il contient ; dans son intérieur, on trace un cadre de sélection ; la fiche règle le titre d'un
 panneau, les onglets — leur liste, leur barre, la variable qui dit l'onglet montré — et ce qui contient un élément ;
@@ -1347,7 +1347,7 @@ def test_l_apercu_d_une_vue_a_conteneurs(atelier):
 
 
 def test_l_aide_dit_les_conteneurs(atelier):
-    """Le sujet « Vue web » de l'aide dit les panneaux et les onglets : ce qu'ils sont ; comment un élément y entre et en
+    """Le sujet « Dessiner l'IHM » de l'aide dit les panneaux et les onglets : ce qu'ils sont ; comment un élément y entre et en
     sort ; les onglets d'un élément « Onglets » ; la variable de l'onglet montré, en commande ou en indicateur ; ce qu'une
     page écrite à la main en dit ; le modèle ; l'ordre de tabulation ; l'exemple. La fiche d'onglets y mène."""
     srv, page, _ = atelier
@@ -1357,7 +1357,7 @@ def test_l_aide_dit_les_conteneurs(atelier):
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« Panneau », « Onglets »", "sous « Conteneurs » : deux éléments qui en contiennent d'autres", "s'il a un titre, sa barre de titre",
                   "en haut, en bas, à gauche, à droite, ou cachée", "se déplace, se grise et se cache avec eux", "ce qui dépasse de leur intérieur est coupé, et rien n'y défile",
                   "Un élément caché par ses onglets garde sa valeur et continue de la recevoir",
@@ -1427,7 +1427,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
 
 
 def test_l_exemple_dans_l_editeur(atelier):
-    """L'exemple DemoVueOnglets, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, où le panneau
+    """L'exemple DemoVueOnglets, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas, où le panneau
     et les onglets portent leurs éléments aux places de son modèle ; un clic sur « Relevés » dessine cet onglet. La
     fiche des onglets dit la variable de l'onglet montré, « onglet », une commande de texte. Rien n'y est à redire, et le
     parcourir ne modifie rien."""

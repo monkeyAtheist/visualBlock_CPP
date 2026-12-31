@@ -98,7 +98,7 @@ def test_format_45_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] == 43
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
+        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -124,9 +124,9 @@ def test_une_globale_montree_ne_se_retire_pas(tmp_path):
         for gid, pourquoi in (("g1", "La variable globale « consigne » est encore posée sur la face-avant du VI « Main » : retirez-en d'abord son élément."),
                               ("g7", "La variable globale « canal » est encore posée sur la face-avant du VI « Autre » : retirez-en d'abord son élément."),
                               ("g2", "La variable globale « mesure » est encore posée sur la face-avant du VI « Autre » : retirez-en d'abord son élément."),
-                              ("g3", "La variable globale « arrêt » est encore liée par la vue web « principale » : retirez-en d'abord ses éléments."),
-                              ("g5", "La variable globale « tours » est encore liée par la vue web « principale » : retirez-en d'abord ses éléments."),
-                              ("g6", "La variable globale « titre » est encore liée par la vue web « principale » : retirez-en d'abord ses éléments.")):
+                              ("g3", "La variable globale « arrêt » est encore liée par l'IHM « principale » : retirez-en d'abord ses éléments."),
+                              ("g5", "La variable globale « tours » est encore liée par l'IHM « principale » : retirez-en d'abord ses éléments."),
+                              ("g6", "La variable globale « titre » est encore liée par l'IHM « principale » : retirez-en d'abord ses éléments.")):
             assert retire(gid) == (400, {"error": pourquoi}), gid
         assert retire("g8")[0] == 200
         variables = [g for g in variables if g["id"] != "g8"]
@@ -524,7 +524,7 @@ def test_ce_que_la_vue_refuse_et_signale(tmp_path):
     def avec(items, window=None, **k):
         return verifie(dessine(tmp_path / str(len(os.listdir(tmp_path))), {"format": 2, "window": window or {}, "items": items}, **k))
     champ = {"id": "a", "kind": "field", "x": 0, "y": 0}
-    v = "La vue web « principale »"
+    v = "L'IHM « principale »"
     assert avec([{**champ, "var": "consigne", "role": "control"}, {**champ, "id": "b", "var": "g1"}]) == (
         1, [v + " montre « consigne » une fois en commande et une fois en indicateur (l'élément « b ») : une variable globale n'a qu'un rôle."], [])
     assert avec([{**champ, "var": "canal"}], variables=GLOBALES + [{"id": "g7", "name": "canal", "type": "queue<f64>"}]) == (
@@ -536,7 +536,7 @@ def test_ce_que_la_vue_refuse_et_signale(tmp_path):
         1, [v + " : l'élément « a » (un champ) montre « inconnue » : le VI principal « Main » n'a pas de variable « inconnue », et le projet n'a pas de variable globale de ce "
             "nom (ni de cet identifiant)."], [])
     assert avec([{**champ, "kind": "led", "var": "arrêt"}], {"stop": "arrêt"}) == (
-        1, ["La commande d'arrêt de la vue web « principale » (« stop » : « arrêt ») n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un "
+        1, ["La commande d'arrêt de l'IHM « principale » (« stop » : « arrêt ») n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un "
             "élément, ou par « vars »."], [])
     assert avec([{**champ, "var": "mesure", "role": "control"}]) == (
         0, [], [v + " règle la variable globale « mesure », une commande, et le diagramme l'écrit (VI « Mesurer ») : une écriture du diagramme remplace ce qu'on vient de régler "

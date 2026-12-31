@@ -4,7 +4,7 @@ dossier au bout d'un champ de texte.
 Dans la fenêtre d'un programme, qui lit le disque pour sa page : ce que l'explorateur montre d'un dossier, ce qu'on y fait à la
 souris et au clavier, ce que le diagramme y écrit, le dossier dont on ne sort pas, un dossier qui change ou qui manque ; sous un
 Windows que l'essai joue, les lecteurs et la casse. Les champs qui ont un petit dossier, la boîte de la page, celle du système.
-Sur la face-avant d'un VI exécuté seul. Dans l'onglet « Vue web » : la palette, la fiche, le format du modèle, l'aperçu et son
+Sur la face-avant d'un VI exécuté seul. Dans l'onglet « IHM » : la palette, la fiche, le format du modèle, l'aperçu et son
 disque d'exemple. L'aide.
 
 Le diagramme et les mêmes gestes dans la fenêtre de bureau : tests/test_vue_bureau_fichiers.py ; ce que lit le disque lui-même :
@@ -590,7 +590,7 @@ def test_sur_la_face_avant(app):  # noqa: F811
     expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
-# --- dans l'éditeur : l'onglet « Vue web » --------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » --------------------------------------------------------------------------------------
 
 def test_la_palette_et_la_fiche(atelier):  # noqa: F811
     """Sous « Commandes », « Champ de fichier » et « Explorateur de fichiers », chacun à sa taille d'office ; le canevas montre un disque
@@ -731,7 +731,7 @@ def test_l_apercu_et_son_disque_d_exemple(atelier, a_la_main):  # noqa: F811
 
 
 def test_l_aide_dit_les_fichiers(app):  # noqa: F811
-    """« Face-avant » dit le petit dossier et l'explorateur, et leurs réglages ; « Vue web », où les prendre, et le disque d'exemple."""
+    """« Face-avant » dit le petit dossier et l'explorateur, et leurs réglages ; « Dessiner l'IHM », où les prendre, et le disque d'exemple."""
     _, page = app
     page.locator("#btn-help").click()
     aide = page.locator(".help-window")
@@ -741,6 +741,6 @@ def test_l_aide_dit_les_fichiers(app):  # noqa: F811
     for texte in ("Petit dossier au bout d'un champ de texte", "il ouvre la boîte de Windows où choisir un fichier ou un dossier", "« Parcourir », dans la fiche", "Un explorateur de fichiers", "« Dossier de départ »", "« Aller ailleurs »", "« Sortes de fichiers »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« Champ de fichier », « Explorateur de fichiers »", "Le canevas et l'aperçu montrent un disque d'exemple"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

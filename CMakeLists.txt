@@ -30,6 +30,7 @@ add_library(filaire_objets OBJECT
   src/dll.cpp
   src/embedded_assets.cpp
   src/formats.cpp
+  src/frame_transport.cpp
   src/macros.cpp
   src/http.cpp
   src/instrument_console.cpp
@@ -38,6 +39,7 @@ add_library(filaire_objets OBJECT
   src/json.cpp
   src/launch.cpp
   src/library.cpp
+  src/link_transport.cpp
   src/main.cpp
   src/model.cpp
   src/options.cpp

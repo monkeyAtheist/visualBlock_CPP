@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Un tableau de bord : le régime d'un moteur simulé sur un cadran à aiguille, sa vitesse et sa température en grands chiffres, une barre à seuil, un réservoir, un bouton rotatif pour la consigne, un bouton lumineux et un interrupteur à bascule. La fenêtre du programme est une vue web dessinée dans l'onglet « Vue web » (sous le projet), au thème sombre ; la face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes — un thermomètre, un interrupteur à levier. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "description": "Un tableau de bord : le régime d'un moteur simulé sur un cadran à aiguille, sa vitesse et sa température en grands chiffres, une barre à seuil, un réservoir, un bouton rotatif pour la consigne, un bouton lumineux et un interrupteur à bascule. La fenêtre du programme est dessinée dans l'onglet « IHM » (sous le projet), au thème sombre ; la face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes — un thermomètre, un interrupteur à levier. « Exécuter » (F5) lance le programme dans sa fenêtre.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 30},
     {"id": "v2", "name": "marche", "type": "bool", "scope": "in", "default": true},
@@ -29,7 +29,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un cadran, de grands afficheurs, une barre à seuil, un réservoir, un bouton rotatif. La face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet) : un cadran, de grands afficheurs, une barre à seuil, un réservoir, un bouton rotatif. La face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes. F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "while", "x": 40, "y": 90, "w": 1180, "h": 560, "tunnels": [], "frames": [
         {
           "nodes": [

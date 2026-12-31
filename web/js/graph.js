@@ -13,7 +13,7 @@ import { colorOf, MARKS, extent, niceRange, ticksOf, tickText, readText, thin, s
 
 // Les couleurs du dessin. Un canevas ne suit pas la feuille de style : elles y sont lues, une fois par thème, sur le
 // graphe lui-même — il tient ses variables de la page où il est : celle de l'éditeur, celle d'un programme, ou le
-// canevas de l'onglet « Vue web », qui a le thème de sa vue et non celui de l'éditeur. « dark » dit que ce lieu est sombre
+// canevas de l'onglet « IHM », qui a le thème de sa vue et non celui de l'éditeur. « dark » dit que ce lieu est sombre
 // (color-scheme, que pose le thème sombre) : les courbes y prennent leurs couleurs claires. CLAIR est ce qu'elles valent
 // dans le thème clair : c'est aussi ce que prend l'image qu'on exporte, faite pour un document, et ce qui vaut sans page
 // (les essais sous node). « family » : la police du graphe, lue au même endroit — celle de la page, ou celle qu'on a

@@ -1,0 +1,11 @@
+{
+  "format": 15,
+  "window": {"title": "Banc d'essai de pompe", "w": 900, "h": 500, "end": "close", "stop": "arrêter"},
+  "items": [
+    {"id": "notice", "kind": "web", "x": 20, "y": 20, "w": 440, "h": 460, "hideLabel": true, "url": "notice/index.html", "border": "#9aa7b4", "radius": 8},
+    {"id": "releves", "kind": "web", "var": "relevés", "x": 480, "y": 20, "w": 400, "h": 270, "hideLabel": true, "url": "<p>Réglez le débit, puis cliquez « Relever ».</p>", "border": "#9aa7b4", "radius": 8},
+    {"id": "debit", "kind": "knob", "var": "débit", "x": 480, "y": 306, "w": 170, "h": 174, "label": "Débit", "unit": "l/min", "min": 0, "max": 60, "step": 1, "digits": 0},
+    {"id": "relever", "kind": "button", "var": "relever", "x": 670, "y": 344, "w": 210, "h": 44, "text": "Relever"},
+    {"id": "arreter", "kind": "button", "var": "arrêter", "x": 670, "y": 404, "w": 210, "h": 44, "text": "Arrêter"}
+  ]
+}

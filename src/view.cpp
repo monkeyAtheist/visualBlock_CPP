@@ -15,21 +15,23 @@
 
 #include "resources.h"
 
+#include "../resources/frame_transport.h"   // ce que nomme la page d'un cadre web, le type d'un fichier : la règle du programme
+
 namespace fl {
 
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers (« files ») ; 12 : une vue qui a une
-// fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : un afficheur 7 segments, une
-// horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément a un VI de rappel pour
+// 15 : un cadre web (« web ») ; 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers
+// (« files ») ; 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la
+// sienne ; 11 : un afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément a un VI de rappel pour
 // ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste
 // (« onClick », « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel
 // (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert
 // d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 :
 // une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
 // a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 14;
+const int kViewFormat = 15;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
@@ -64,7 +66,7 @@ const int kMaxItemSide = 10000;
 
 // Les fichiers que le programme sert lui-même sous ces noms, et les adresses de son serveur (panel_transport.h) : un
 // fichier du dossier ne peut pas les porter.
-const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer", "picture", "files", "places", "browse"};
+const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer", "picture", "files", "places", "browse", "frame"};
 // Le dossier où le programme sert la page qui dessine une vue, sa feuille de style et ses modules.
 const char* const kDrawnDir = "filaire/";
 
@@ -91,6 +93,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/files.js", "web/js/files.js", "text/javascript; charset=utf-8"},
     {"filaire/js/decor.js", "web/js/decor.js", "text/javascript; charset=utf-8"},
     {"filaire/js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/webframe.js", "web/js/webframe.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
 // Le module qui dessine une vue, tel qu'une page le nomme : une page écrite à la main qui le charge garde les éléments de
@@ -159,7 +162,7 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "files", "group", "chart", "graph", "xy", "label", "frame", "line", "shape",
+                                     "seven", "clock", "picture", "web", "select", "text", "list", "table", "tree", "files", "group", "chart", "graph", "xy", "label", "frame", "line", "shape",
                                      "image", "nav", "goto", "panel", "tabs", "menu", "popup"};
 
 bool desktopDraws(const std::string& kind)
@@ -206,6 +209,15 @@ std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
     (void)kind;
     (void)data;
     return {};
+}
+
+// Un cadre web (format 15) : une page entière — un site, un fichier, du HTML — dans un encadré. Le programme la donne, d'une
+// adresse à elle (resources/frame_transport.h).
+const char* const kWebKind = "web";
+
+bool hasWebFrame(const View& view)
+{
+    return std::any_of(view.items.begin(), view.items.end(), [](const ViewItem& item) { return item.kind == kWebKind; });
 }
 
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
@@ -265,7 +277,7 @@ std::string where(const View& view)
 
 std::string label(const View& view)
 {
-    return "La vue web « " + view.name + " »";
+    return "L'IHM « " + view.name + " »";
 }
 
 // Un morceau de chemin que la page demande tel quel, sans rien y coder : des lettres sans accent, des chiffres, « - »,
@@ -290,25 +302,7 @@ bool litter(const std::string& segment)
 
 // Le type MIME d'un fichier de la vue, d'après son extension. Le serveur du programme interdit au navigateur de le
 // deviner (X-Content-Type-Options: nosniff) : un script, une feuille de style doivent dire ce qu'ils sont.
-std::string mimeOf(const std::string& path)
-{
-    static const std::pair<const char*, const char*> kTypes[] = {
-        {".html", "text/html; charset=utf-8"},       {".htm", "text/html; charset=utf-8"},  {".css", "text/css; charset=utf-8"},
-        {".js", "text/javascript; charset=utf-8"},   {".mjs", "text/javascript; charset=utf-8"},
-        {".json", "application/json; charset=utf-8"}, {".txt", "text/plain; charset=utf-8"}, {".csv", "text/csv; charset=utf-8"},
-        {".svg", "image/svg+xml"},                   {".png", "image/png"},                 {".jpg", "image/jpeg"},
-        {".jpeg", "image/jpeg"},                     {".gif", "image/gif"},                 {".webp", "image/webp"},
-        {".ico", "image/x-icon"},                    {".bmp", "image/bmp"},                 {".woff2", "font/woff2"},
-        {".woff", "font/woff"},                      {".ttf", "font/ttf"},                  {".otf", "font/otf"},
-        {".mp3", "audio/mpeg"},                      {".wav", "audio/wav"},                 {".ogg", "audio/ogg"},
-        {".mp4", "video/mp4"},                       {".webm", "video/webm"},               {".wasm", "application/wasm"},
-        {".pdf", "application/pdf"},                 {".xml", "application/xml; charset=utf-8"},
-    };
-    const std::string lower = toLowerAscii(path);
-    for (const auto& t : kTypes)
-        if (endsWith(lower, t.first)) return t.second;
-    return "application/octet-stream";
-}
+std::string mimeOf(const std::string& path) { return frame::typeOf(path); }
 
 // « 12,3 Mo ».
 std::string megabytes(std::uintmax_t bytes)
@@ -414,7 +408,7 @@ void listFiles(View& view)
                                 "sans accent, des chiffres, « - », « _ » et « . ».");
     if (odd.size() > 5) view.problems.push_back(label(view) + " : " + std::to_string(odd.size() - 5) + " autres fichiers ont un nom qui ne convient pas.");
     if (total > kViewBytes)
-        view.problems.push_back("Les fichiers de la vue web « " + view.name + " » pèsent " + megabytes(total) + " : le programme les emporte, et sa compilation devient trop "
+        view.problems.push_back("Les fichiers de l'IHM « " + view.name + " » pèsent " + megabytes(total) + " : le programme les emporte, et sa compilation devient trop "
                                 "longue au-delà de " + megabytes(kViewBytes) + ".");
 }
 
@@ -553,6 +547,14 @@ bool isViewFilePath(const std::string& path)
     for (const char* taken : kReserved)
         if (path == taken) return false;
     return path != kViewFile;
+}
+
+bool viewKeepsName(const std::string& name)
+{
+    if (name == "index.html" || startsWith(name, kDrawnDir)) return true;
+    for (const char* taken : kReserved)
+        if (name == taken) return true;
+    return false;
 }
 
 std::string viewFileType(const std::string& path)
@@ -1048,7 +1050,7 @@ void readModel(View& view, const Json& j, const std::string& model)
 void checkPage(View& view, const std::string& model)
 {
     if (view.page.empty()) {
-        view.problems.push_back(label(view) + " n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": "
+        view.problems.push_back(label(view) + " n'a ni éléments ni page : ouvrez-la dans l'éditeur (« IHM », sous le projet) pour la dessiner, ou ajoutez « \"page\": "
                                               "\"index.html\" » à " + model + " pour l'écrire à la main.");
     } else if (view.page.find('/') != std::string::npos || view.page.find('\\') != std::string::npos) {
         view.problems.push_back(label(view) + " : sa page, « " + view.page + " », doit être à la racine de son dossier, " + where(view) +
@@ -1091,6 +1093,32 @@ void checkDrawn(View& view)
         const std::string src = item.data["src"].asString();
         if (src.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
         else if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
+    }
+    // La page d'un cadre web : un fichier de la vue, que le programme emporte ; sinon du dossier d'où il part, celui du projet quand
+    // Filaire le lance. Un chemin entier est celui du poste où il tournera.
+    for (const ViewItem& item : view.items) {
+        std::string page;
+        if (item.kind != kWebKind || frame::kindOf(item.data["url"].asString(), page) != frame::Kind::File) continue;
+        std::replace(page.begin(), page.end(), '\\', '/');
+        while (startsWith(page, "./")) page.erase(0, 2);
+        if (page.empty() || toPath(page).has_root_path() || startsWith(toLowerAscii(page), "file:")) continue;
+        const auto found = [&](std::string name) {
+            while (!name.empty() && name.back() == '/') name.pop_back();
+            std::error_code ec;
+            const fs::path there = view.dir.parent_path().parent_path() / toPath(name);
+            return (has(name) && !viewKeepsName(name)) || has(name + "/index.html") || fs::is_regular_file(there, ec) || fs::is_regular_file(there / "index.html", ec);
+        };
+        // « aide/index.html#réglages » : ce qui suit va avec l'adresse, à moins que le fichier ne s'appelle ainsi.
+        bool there = found(page);
+        std::string plain = page;
+        for (std::size_t cut = page.find_last_of("#?"); !there && cut != std::string::npos && cut > 0; cut = page.find_last_of("#?", cut - 1)) {
+            plain = trim(page.substr(0, cut));
+            there = found(plain);
+        }
+        if (there) continue;
+        view.remarks.push_back(label(view) + " : le cadre web « " + item.id + " » nomme « " + page + " », " +
+                               (has(plain) ? "un nom que la page du programme garde pour elle. Rangez ce fichier dans un sous-dossier de la vue, ou donnez-lui un autre nom."
+                                           : "qui n'est ni dans le dossier de la vue, " + where(view) + ", ni dans celui du projet."));
     }
     // Un bouton, un article de menu qui ouvre une fenêtre : la vue l'a-t-elle ?
     const auto opens = [&](const std::string& to) {
@@ -1163,6 +1191,9 @@ void checkDesktop(View& view)
     for (const ViewItem& item : view.items) {
         if (item.kind == "html")
             view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
+        else if (item.kind == kWebKind)
+            view.remarks.push_back(label(view) + " : le cadre web « " + item.id + " » ne montre pas sa page dans une fenêtre de bureau, qui n'a pas de navigateur. Il montre son nom, et un bouton "
+                                   "qui l'ouvre dans celui du poste.");
         else if (!desktopDraws(item.kind)) {
             // La forme qui la remplace, nommée comme dans la palette : un champ qu'on ne règle pas est un afficheur.
             const std::string other = desktopStandIn(item.kind);
@@ -1481,8 +1512,12 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             if (isViewDecor(item.kind)) continue;
             const std::string said = label(view) + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
             if (item.var.empty()) {
-                // Une horloge vit sans variable : elle montre l'heure du poste.
-                if (!kindLine(item.kind)["alone"].asBool(false)) links.warnings.push_back(said + " n'est lié à aucune variable : il est dessiné, et ne fait rien.");
+                // Une horloge vit sans variable : elle montre l'heure du poste. Un cadre web, la page de sa fiche.
+                if (item.kind == kWebKind) {
+                    if (trim(item.data["url"].asString()).empty()) links.warnings.push_back(said + " ne nomme aucune page, et n'est lié à aucune variable qui en dise une : il reste vide.");
+                } else if (!kindLine(item.kind)["alone"].asBool(false)) {
+                    links.warnings.push_back(said + " n'est lié à aucune variable : il est dessiné, et ne fait rien.");
+                }
                 continue;
             }
             std::string why;
@@ -1577,7 +1612,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     if (!screen.empty()) {
         std::string why;
         const VarInfo* v = find(screen, why);
-        const std::string said = "L'écran montré par la vue web « " + view.name + " » (« screen » : « " + screen + " »)";
+        const std::string said = "L'écran montré par l'IHM « " + view.name + " » (« screen » : « " + screen + " »)";
         if (!v) {
             links.errors.push_back(said + " : " + why);
         } else if (!(isNumeric(v->type) || v->type == Type::String)) {
@@ -1641,7 +1676,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     if (!stop.empty()) {
         std::string why;
         const VarInfo* v = find(stop, why);
-        const std::string said = "La commande d'arrêt de la vue web « " + view.name + " » (« stop » : « " + stop + " »)";
+        const std::string said = "La commande d'arrêt de l'IHM « " + view.name + " » (« stop » : « " + stop + " »)";
         if (v && controlOf(*v) && v->type == Type::Bool) links.stop = v->id;
         else if (v && v->scope == "global") links.errors.push_back(said + " n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, ou par « vars ».");
         else if (v) links.errors.push_back(said + " n'est pas une commande booléenne " + ofMain + ".");
@@ -1672,11 +1707,11 @@ bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& 
         result.diagnostics.push_back(d);
     };
     if (!project.hasView()) {
-        report("error", "project.json : l'IHM « " + project.ihmKind + " » n'est pas connue de cette version de l'outil (« web », une vue web).");
+        report("error", "project.json : l'IHM « " + project.ihmKind + " » n'est pas connue de cette version de l'outil (« web », l'IHM du projet).");
         return false;
     }
     if (project.isLibrary()) {
-        report("warning", "Le projet produit une bibliothèque, qui n'a pas d'IHM : sa vue web « " + project.view.name + " » ne sert pas.");
+        report("warning", "Le projet produit une bibliothèque, qui n'ouvre pas de fenêtre : son IHM « " + project.view.name + " » ne sert pas.");
         return false;
     }
     links = viewLinks(project, result);
@@ -2053,6 +2088,7 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
         const std::string wanted = item ? item->data["style"].asString() : std::string();
         e.kind = among(forms, wanted) ? wanted : forms.front();
         e.data = item ? item->data : Json::object();
+        e.page = e.kind == kWebKind;
         e.control = control;
         e.type = type;
         e.shown.push_back(id);
@@ -2079,6 +2115,7 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
             e.kind = faceDecorKind(item);
             e.data = programItem(item.data);
             e.closes = e.kind == kPopupKind && e.data["closable"].asBool(true);
+            e.page = e.kind == kWebKind;
             out.decors[item.id] = std::move(e);
         }
     }
@@ -2102,6 +2139,7 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
         e.kind = item.kind;
         e.data = programItem(item.data);
         e.closes = e.kind == kPopupKind && e.data["closable"].asBool(true);
+        e.page = e.kind == kWebKind && !viewDesktop(project.view);
         const auto shown = links.shown.find(item.id);
         if (shown == links.shown.end()) {
             out.elements[item.id] = std::move(e);
@@ -2119,6 +2157,7 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
         }
         const std::vector<std::string> forms = viewForms(type, role->second, analysis);
         if (!forms.empty() && !among(forms, e.kind)) e.kind = forms.front();
+        e.page = e.page && e.kind == kWebKind;
         e.control = role->second;
         e.type = type;
         e.shown.push_back(shown->second);
@@ -2329,7 +2368,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 take(faces[kv.first].vars, var);
                 if (main) take(view.vars, var, true);
                 if (aimed.empty())
-                    warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent "
+                    warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni l'IHM « " + project.view.name + " » ne montrent "
                                                                    : "La face-avant de ce VI ne montre pas ") +
                                 named + "." + nothing + " Posez la variable sur l'IHM, ou retirez ce nœud.");
             } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
@@ -2341,7 +2380,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 for (const auto& face : faces) take(face.second.globals, global);
                 take(view.globals, global, true);
                 if (aimed.empty())
-                    warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni la vue web du projet." + nothing +
+                    warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni l'IHM du projet." + nothing +
                                 " Posez-la sur l'IHM, ou retirez ce nœud.");
             } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
                 named = "l'élément « " + element + " »";
@@ -2355,9 +2394,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 }
                 // Une vue dessinée qui n'a pas cet élément : l'analyse du VI l'a refusé. Ici, le projet sans vue dessinée.
                 else if (!(links && project.view.drawn()))
-                    warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : " +
+                    warn(n, "Ce nœud vise " + named + " d'une IHM dessinée, et le projet n'en a pas : " +
                                 (call ? std::string("il ne fait rien.") : std::string("il ne change rien, et ses lectures rendent le réglage absent.")) +
-                                " Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
+                                " Choisissez « IHM du projet » dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
             } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
                 if (const auto it = faces[kv.first].decors.find(decor); it != faces[kv.first].decors.end()) {
                     aimed.push_back(&it->second);
@@ -2437,6 +2476,12 @@ bool takesKeys(const std::string& event)
     return event == "key" || event == "focus" || event == "blur";
 }
 
+// Un clic, une touche dans la page d'un cadre web sont à elle : le programme n'en voit rien. De son libellé, le clic vient encore.
+bool keptByPage(const std::string& event, const IhmElement& e)
+{
+    return e.page && (event == "click" || event == "double" || event == "key");
+}
+
 // Pourquoi aucun de ces éléments ne fera jamais ce geste, quand il ne se fait que dans un tableur, que dans un arbre, que sur
 // une fenêtre ; vide si l'un d'eux le peut. Un élément qui n'est lié à rien : viewLinks le dit.
 std::string outsideOf(const IhmGesture& gesture, const std::vector<const IhmElement*>& aimed)
@@ -2504,18 +2549,18 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
                     if (!w.var.empty() && vi.findVariable(w.var)) {
                         take(faces[kv.first].vars);
                         if (main) take(view.vars);
-                        nowhere = main && drawn ? "ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent cette variable"
+                        nowhere = main && drawn ? "ni la face-avant de ce VI ni l'IHM « " + project.view.name + " » ne montrent cette variable"
                                                 : "la face-avant de ce VI ne montre pas cette variable";
                     } else if (!w.var.empty()) {
                         aimedIn(result.ihmAimed[w.var], kv.first);
                         for (const auto& face : faces) take(face.second.globals);
                         take(view.globals);
-                        nowhere = "aucune IHM ne montre cette variable globale : ni une face-avant, ni la vue web du projet";
+                        nowhere = "aucune IHM ne montre cette variable globale : ni une face-avant, ni l'IHM du projet";
                     } else if (!w.element.empty()) {
                         for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
                             if (e.id == w.element) aimedIn(e.aimed, kv.first);
                         if (const auto it = view.elements.find(w.element); it != view.elements.end()) aimed.push_back(&it->second);
-                        nowhere = "c'est un élément d'une vue web dessinée, et le projet n'en a pas";
+                        nowhere = "c'est un élément d'une IHM dessinée, et le projet n'en a pas";
                     } else {
                         if (const auto it = faces[kv.first].decors.find(w.decor); it != faces[kv.first].decors.end()) aimed.push_back(&it->second);
                         nowhere = "la face-avant de ce VI ne montre pas ce décor";
@@ -2527,6 +2572,8 @@ void checkIhmGestures(const Project& project, ProjectAnalysis& result, const Vie
                     else if (takesKeys(w.kind) && std::none_of(aimed.begin(), aimed.end(), [](const IhmElement* e) { return typesInto(*e); }))
                         warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : cet élément ne prend pas le clavier. Attendez " +
                                            (gesture->window ? "la touche de la fenêtre, ou celle d'une commande." : "le clavier d'une commande."));
+                    else if (std::all_of(aimed.begin(), aimed.end(), [&](const IhmElement* e) { return keptByPage(w.kind, *e); }))
+                        warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", un cadre web : ce qu'on fait dans sa page est à elle, et ce geste n'en viendra pas.");
                 }
             }
         }
@@ -2786,11 +2833,13 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
     }
     if (named.empty()) return out;
 
-    // Ce que l'IHM montre, pour dire d'un élément s'il prend le clavier, si c'est un tableur, un arbre. asked : ce geste le
-    // demande ; sinon, on s'en passe.
-    const auto asked = [](const std::string& event) {
+    // Ce que l'IHM montre, pour dire d'un élément s'il prend le clavier, si c'est un tableur, un arbre, un cadre web. asked : ce
+    // geste le demande ; sinon, on s'en passe.
+    const bool pages = links ? hasWebFrame(project.view)
+                             : std::any_of(vi.panel.begin(), vi.panel.end(), [](const PanelItem& i) { return i.data["style"].asString() == kWebKind || i.data["kind"].asString() == kWebKind; });
+    const auto asked = [pages](const std::string& event) {
         const IhmGesture* gesture = ihmGesture(event);
-        return takesKeys(event) || (gesture && *gesture->form);
+        return takesKeys(event) || (gesture && *gesture->form) || (pages && event != kEventValue);
     };
     const bool seen = std::any_of(named.begin(), named.end(), [&](const Named& n) { return asked(n.event); });
     const IhmShown ground = !seen ? IhmShown() : links ? viewShown(project, analysis, *links) : faceShown(project, analysis, root);
@@ -2846,6 +2895,8 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
             out.warnings.push_back({names + ", qui ne sera jamais appelé : " + why + ".", n.element});
             continue;
         }
+        if (const IhmElement* e = pages ? elementOf(n) : nullptr; e && keptByPage(n.event, *e))
+            out.warnings.push_back({names + ", que sa page n'appellera pas : ce qu'on y fait est à elle.", n.element});
         const std::string call = n.event + "\n" + n.on;
         if (!refusals.count(call)) refusals[call] = callbackRefusal(project, analysis, root, n.on, n.event);
         if (!refusals[call].empty()) {
@@ -3154,6 +3205,27 @@ bool ihmPicksFiles(const Project& project, const ProjectAnalysis& analysis, cons
     return false;
 }
 
+bool ihmShowsPages(const Project& project, const IhmShown& shown, bool view)
+{
+    if (view && project.view.drawn()) return hasWebFrame(project.view);
+    for (const auto* where : {&shown.vars, &shown.globals})
+        for (const auto& kv : *where)
+            for (const IhmElement& e : kv.second)
+                if (e.kind == kWebKind) return true;
+    // Sur la face-avant d'un VI, un cadre sans variable est un décor.
+    for (const auto& kv : shown.decors)
+        if (kv.second.kind == kWebKind) return true;
+    // Une page écrite à la main qui garde les éléments de l'outil ne dit les siens que dans son texte : « "kind":"web" ».
+    if (!view || !viewKeepsElements(project.view)) return false;
+    for (const ViewFile& file : project.view.files) {
+        std::string data;
+        if (!isPageName(file.path) || !readFile(project.view.dir / toPath(file.path), data) || !namesKit(file.path, data)) continue;
+        for (const char* said : {"\"web\"", "'web'", "&quot;web&quot;"})
+            if (data.find(said) != std::string::npos) return true;
+    }
+    return false;
+}
+
 bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err, const ViewTexts* texts)
 {
     const View& view = project.view;
@@ -3232,13 +3304,15 @@ bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, 
     known.data = viewJson(project, analysis, links);
     out.push_back(std::move(known));
     // Les images que ses éléments nomment, une fois chacune, et son icône : ce que la fenêtre sait lire, et rien d'autre du
-    // dossier — ni page, ni feuille de style, ni script.
+    // dossier — ni page, ni feuille de style, ni script. Avec un cadre web, tout le dossier : la page qu'il ouvre dans le
+    // navigateur y est peut-être, avec ce qu'elle nomme.
+    const bool whole = hasWebFrame(view);
     std::set<std::string> wanted;
     for (const ViewItem& item : view.items)
         if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src)) wanted.insert(src);
     wanted.insert(kIcon);
     for (const ViewFile& file : view.files) {
-        if (!wanted.count(file.path)) continue;
+        if (whole ? viewKeepsName(file.path) : !wanted.count(file.path)) continue;
         ViewAsset asset;
         if (!readFile(view.dir / toPath(file.path), asset.data)) {
             err = "Le fichier " + where(view) + "/" + file.path + " de la vue ne se lit plus.";
@@ -3257,9 +3331,9 @@ bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, c
     const bool desktop = viewDesktop(view);
     std::vector<ViewAsset> assets;
     if (!(desktop ? viewDesktopAssets(project, analysis, links, assets, err) : viewAssets(project, analysis, links, assets, err))) return false;
-    std::string s = desktop ? banner("la vue de l'IHM : vue.json, ce que l'outil sait de la vue web « " + view.name + " » (" + where(view) +
+    std::string s = desktop ? banner("vue.json, ce que l'outil sait de l'IHM « " + view.name + " » (" + where(view) +
                                      "), et les images qu'elle nomme. Le programme les lit lui-même pour dessiner sa fenêtre de bureau.")
-                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine l'IHM « " : "les fichiers de l'IHM « ") + view.name + " » (" +
                                      where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
     s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
     std::string table;

@@ -1002,7 +1002,7 @@ const callbackRows = (doc, id) => {
       name: 'VI de rappel', note: note(vi, key), tip: `Montrer ${what(item.startsWith('d:') ? 'decor' : key)} sur la face-avant`, show: () => editElement(doc, item),
     })),
     ...doc.viewCallbacksOn(id).map((c) => ({
-      name: 'VI de rappel', note: `${note(c.on, c.key)}, vue web`, tip: `Montrer ${what(c.key)} sur la vue web`, show: () => openView(doc.project, true, c.element),
+      name: 'VI de rappel', note: `${note(c.on, c.key)}, IHM du projet`, tip: `Montrer ${what(c.key)} sur l'IHM du projet`, show: () => openView(doc.project, true, c.element),
     })),
   ];
 };
@@ -1123,7 +1123,7 @@ function renderVariable(root, doc, node) {
         lost = doc.retargetCallbacks(v.id, other.id);   // ses VI de rappel (formats 50 et 51)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe`
-        + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '')
+        + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans l\'IHM du projet, où elle a un VI de rappel' : '')
         + (unstopped ? ', et l\'IHM n\'a plus de commande d\'arrêt' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
       return;
     }
@@ -1260,9 +1260,9 @@ function formField(doc, v, change) {
 // cible —, une rangée par réglage, lu ou écrit, et leur nombre. Ce que l'analyse en dit (une cible qu'aucune IHM ne
 // montre, un réglage que la cible n'a pas) s'écrit dessous, avec les autres messages du nœud.
 const IHM_AIMED = {
-  var: 'Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s\'il est le VI principal.',
-  global: 'Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur la vue web.',
-  element: 'L\'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».',
+  var: 'Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur l\'IHM du projet s\'il est le VI principal.',
+  global: 'Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur l\'IHM du projet.',
+  element: 'L\'élément de l\'IHM du projet qui a cet ID : celui de sa fiche, dans l\'onglet « IHM ».',
   decor: 'Le texte, le cadre, le panneau ou les onglets de la face-avant de ce VI qui ont cet ID : celui de leur fiche.',
 };
 // Ce que vise un nœud de l'IHM : la sorte de sa cible, puis la cible. key : « ihmprop », « ihmcall » ; sorts : les sortes
@@ -1272,7 +1272,7 @@ function ihmTargetFields(node, { target, found }, key, sorts, targets) {
   const offered = sorts.filter(([sort]) => sort === target?.sort || targets[sort].length);
   fields.push(field('Vise', select(key + '-sort', target?.sort || '', target ? offered : [['', 'Choisir…'], ...offered], (v) => {
     if (v && v !== target?.sort && targets[v].length) view.setIhmTarget(node.id, v, targets[v][0][0]);
-  }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul. Un élément reçu sur un fil : '
+  }), 'Une variable : tous les éléments qui la montrent. Un élément de l\'IHM du projet, un décor de la face-avant : celui-là seul. Un élément reçu sur un fil : '
     + 'celui dont l\'ID arrive à l\'entrée « ID » du nœud, le même sous-VI servant alors à plusieurs.'
     + (targets.window ? ' La fenêtre : celle du programme, quel que soit le VI d\'où il part.' : '')));
   if (target?.sort === 'wired') {

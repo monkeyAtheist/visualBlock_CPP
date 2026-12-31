@@ -1,5 +1,5 @@
 // view.h — la vue web d'un projet : la page que le programme sert à sa fenêtre à la place de la face-avant de son VI
-// principal, et qui lit et règle ses variables. Elle est dessinée dans l'éditeur visuel (l'onglet « Vue web »), ou écrite
+// principal, et qui lit et règle ses variables. Elle est dessinée dans l'éditeur visuel (l'onglet « IHM »), ou écrite
 // à la main.
 //
 // Le projet la choisit dans project.json : "ihm": {"kind": "web", "view": "principale"}. Sans cette clé, rien ne change :
@@ -170,7 +170,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 14 (un trait, une forme)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 15 (un cadre web)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -280,6 +280,8 @@ struct IhmElement {
     std::vector<std::string> holds;
     // Une fenêtre (format 56) que l'utilisateur ferme : par sa croix, ou par un bouton, un article de menu posés dans elle.
     bool closes = false;
+    // Un cadre web qui montre sa page (après la 0.62) : ce qu'on y fait est à elle. Celui d'une fenêtre de bureau n'a qu'une carte.
+    bool page = false;
 };
 // Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
 std::vector<std::string> ihmKeys(const std::string& kind);
@@ -313,6 +315,9 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
 // au bout duquel un petit dossier ouvre la boîte « Ouvrir » ? Le programme emporte alors de quoi le lire
 // (resources/disk_transport.h), et sa page de quoi le demander. root : le VI d'où il part ; view : c'est la vue du projet.
 bool ihmPicksFiles(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const IhmShown& shown, bool view);
+// Cette IHM a-t-elle un cadre web (après la 0.62) ? Le programme emporte alors de quoi donner la page qu'il montre
+// (resources/frame_transport.h). view : c'est la vue du projet.
+bool ihmShowsPages(const Project& project, const IhmShown& shown, bool view);
 // Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
 // elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
 // place sur la planche de l'éditeur, dont le programme n'a que faire. Tout autre élément est rendu tel quel.
@@ -511,6 +516,9 @@ bool starterPage(std::string& html, std::string& err);
 // Un fichier que l'éditeur ajoute au dossier d'une vue : une image. Son chemin dans le dossier, tel que la page le
 // demandera : des lettres sans accent, des chiffres, « - », « _ » et « . », dans des sous-dossiers au besoin.
 bool isViewFilePath(const std::string& path);
+// Ce nom est-il l'un de ceux que le programme sert lui-même, à côté des fichiers de la vue : sa page, ses modules, vue.json ? Un
+// cadre web ne les montre pas : ils ne vivent que dans la fenêtre.
+bool viewKeepsName(const std::string& name);
 // Le type MIME d'un fichier d'une vue, d'après son extension : celui sous lequel le programme le sert.
 std::string viewFileType(const std::string& path);
 // Un texte du dossier d'une vue, que l'éditeur ouvre et enregistre : sa feuille de style et son script (perso.css,

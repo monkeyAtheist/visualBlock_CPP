@@ -50,7 +50,7 @@ export const FORMS = {
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
   rocker: 'Interrupteur à bascule', toggle: 'Interrupteur à levier', lit: 'Bouton lumineux', knob: 'Bouton rotatif',
   gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur', seven: 'Afficheur 7 segments', clock: 'Horloge',
-  picture: 'Afficheur d\'image', table: 'Tableur', tree: 'Arbre', files: 'Explorateur de fichiers',
+  picture: 'Afficheur d\'image', web: 'Cadre web', table: 'Tableur', tree: 'Arbre', files: 'Explorateur de fichiers',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; trois contiennent
 // d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu ») ; deux ne sont que des
@@ -104,10 +104,11 @@ const SAMPLES = {
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
   rocker: ['bool', true], toggle: ['bool', true], lit: ['bool', true], knob: ['f64', true],
   gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false], seven: ['f64', false], clock: ['f64', false],
-  picture: ['image', false], table: ['f64[][]', true], tree: ['string', true], files: ['string', true],
+  picture: ['image', false], web: ['string', false], table: ['f64[][]', true], tree: ['string', true], files: ['string', true],
 };
-// Les formes qui vivent sans variable (« alone », resources/ihm.elements.json) : une horloge montre alors l'heure du PC.
-const ALONE = new Set(['clock']);
+// Les formes qui vivent sans variable (« alone », resources/ihm.elements.json) : une horloge montre alors l'heure du PC, un
+// cadre web la page que dit sa fiche.
+const ALONE = new Set(['clock', 'web']);
 // Le type que montre cette forme sans variable : celui de la variable qu'une face-avant lui crée quand on l'y pose (face.js).
 export const sampleType = (kind) => SAMPLES[kind]?.[0] || null;
 
@@ -282,7 +283,7 @@ function boxOf(node) {
   return null;
 }
 
-// Donne son rang à tout ce qui prend le clavier dans la boîte d'un élément — ses champs, ses boutons, ses listes ; ce
+// Donne son rang à tout ce qui prend le clavier dans la boîte d'un élément — ses champs, ses boutons, ses listes, sa page ; ce
 // que l'élément redessine ensuite (les champs d'un groupe, les lignes d'un tableau) le reprend. Ce qui refuse le clavier
 // (tabindex="-1") le refuse toujours. Le rang d'un panneau ou d'onglets ne vaut que pour eux — les boutons de leur
 // barre — : ce qui est posé dedans a le sien.
@@ -295,7 +296,7 @@ function rankBox(box, item) {
     return !!hold && boxOf(hold) === box;
   };
   const apply = () => {
-    for (const node of box.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')) {
+    for (const node of box.querySelectorAll('input, select, textarea, button, a[href], iframe, [tabindex]')) {
       if (node.tabIndex >= 0 && node.tabIndex !== rank && boxOf(node) === box && !held(node)) node.tabIndex = rank;
     }
   };
@@ -320,6 +321,7 @@ function bodyOf(it, o) {
     picture: o.picture && !it.loose ? (by) => o.picture(it.v.id, by) : null,
     browse: o.browse ? (value, wish) => o.browse(it, value, wish) : null,
     disk: o.disk || null,
+    frames: o.frames || null,
   });
   handle.set(o.value(it), false);
   return { node: handle.root, handle };
@@ -348,6 +350,7 @@ function placeBox(box, it) {
 // vivent. Leur titre, leur barre, leur apparence sont refaits autour (dressHolder) ; ce qu'ils contiennent n'en sait
 // rien, et y garde le clavier tant qu'ils ne sont ni grisés ni invisibles. Une fenêtre de même, qui garde aussi sa place et
 // sa taille : l'utilisateur les a peut-être changées, et c'est windows.js qui les tient.
+// Un cadre web prend ses réglages sans que son corps soit refait : la page qu'il montre n'y survivrait pas (webframe.js).
 // e : l'élément dessiné, { it, box, handle, sources, menu (pour une barre de menus qui vit : wireMenu) } ; it : le même,
 // sous ses nouveaux réglages ; o : comme pour drawView, et leave(nœud) (de quoi quitter ce qu'on grise : keepKeyboard).
 export function redressView(e, it, o) {
@@ -360,6 +363,11 @@ export function redressView(e, it, o) {
   if (!isPopup(it.decor)) placeBox(e.box, it);
   if (holds(it.decor) || it.decor === 'menu') {
     dressHolder(e.box, it.item, o);
+    return;
+  }
+  if (e.handle?.redress) {
+    e.handle.redress(it.props);
+    applyLook(e.box, it.item);
     return;
   }
   const old = e.box.firstElementChild;
@@ -402,7 +410,8 @@ export function paintOrder(list) {
 // dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit), popups (ses fenêtres, leurs éléments du
 // modèle), page(nom) (l'onglet que montrent des onglets ; rien : le premier), popupIn(it, table) (où va la boîte d'une fenêtre,
 // qui n'est dans aucun élément ; rien : nulle part. Sans elle, sur la feuille : la planche d'un éditeur), browse(it, valeur,
-// demande) (en faire choisir le chemin sur le disque) et disk (lire un dossier : files.js) }.
+// demande) (en faire choisir le chemin sur le disque) et disk (lire un dossier : files.js), frames (donner la page d'un cadre
+// web : webframe.js) }.
 // Une boîte dit l'écran de son élément (data-ecran) : qui la dessine décide de ce qui se voit. Ce qui est dans un
 // conteneur n'en dit pas : il est sur l'écran de son conteneur.
 // Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.

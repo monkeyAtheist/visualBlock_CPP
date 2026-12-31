@@ -125,7 +125,7 @@ def nomme(page, vi, debut="fa"):
 
 
 def onglet(page, nom):
-    """L'onglet d'une page du projet : « Main », « Vue web »."""
+    """L'onglet d'une page du projet : « Main », « IHM »."""
     return page.locator(f'.tab[title="Banc / {nom}"]')
 
 
@@ -395,14 +395,14 @@ def test_une_commande_de_la_vue_y_tient_de_meme(app):  # noqa: F811
     assert touche() == ["stop", "gain", "seuil", "repris"] and touche("Autre") == []
     revient_a_la_vue(page)
     enregistre(page)
-    onglet(page, "Vue web").locator(".tab-close").click()
-    expect(onglet(page, "Vue web")).to_have_count(0)
+    onglet(page, "IHM").locator(".tab-close").click()
+    expect(onglet(page, "IHM")).to_have_count(0)
     assert touche() == ["stop", "gain", "seuil", "repris"]
     # La fiche du VI y mène.
     entrees = page.locator("#inspector .insp-pins", has=page.locator(".insp-sub", has_text="Entrées")).locator("button.insp-pin")
-    assert [(b.locator(".pin-name").inner_text(), b.get_attribute("title")) for b in entrees.all()] == [(nom, "Montrer cette commande sur la vue web") for nom in ("stop", "gain", "seuil", "repris")]
+    assert [(b.locator(".pin-name").inner_text(), b.get_attribute("title")) for b in entrees.all()] == [(nom, "Montrer cette commande sur l'IHM du projet") for nom in ("stop", "gain", "seuil", "repris")]
     entrees.nth(1).click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("IHM")
     expect(fiche(page, "vi-id")).to_have_value("reglage")
     # Sans son VI de rappel, dans la vue, plus rien ne se sert de « stop ».
     choisit_dans_la_vue(page, "arret")
@@ -430,10 +430,10 @@ def test_les_deux_ihm_d_une_meme_commande(app):  # noqa: F811
     lus = lambda: [(b.locator(".pin-name").inner_text(), b.locator(".pin-type").inner_text(), b.get_attribute("title")) for b in acces.all()][1:]  # noqa: E731
     page.locator('.node.k-var[data-id="rg"]').click()
     expect(acces).to_have_count(3)
-    assert lus() == [("VI de rappel", "« Doubler »", "Montrer cette commande sur la face-avant"), ("VI de rappel", "« Noter », vue web", "Montrer cette commande sur la vue web")]
+    assert lus() == [("VI de rappel", "« Doubler »", "Montrer cette commande sur la face-avant"), ("VI de rappel", "« Noter », IHM du projet", "Montrer cette commande sur l'IHM du projet")]
     expect(page.locator("#inspector .insp-sub", has_text="Définition")).to_have_text("Définition, commune à ses 3 accès")
     acces.last.click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("IHM")
     expect(fiche(page, "vi-id")).to_have_value("reglage")
     open_vi(page, "Main", project="Banc")
     page.locator('.node.k-var[data-id="rg"]').click()
@@ -442,7 +442,7 @@ def test_les_deux_ihm_d_une_meme_commande(app):  # noqa: F811
     champ_.fill("seuil")
     champ_.press("Enter")
     expect(page.locator(".toast.info").last).to_have_text(
-        "Une variable « seuil » existait déjà : « gain » l'a rejointe, sauf dans la vue web, où elle a un VI de rappel (Ctrl+Z pour annuler).")
+        "Une variable « seuil » existait déjà : « gain » l'a rejointe, sauf dans l'IHM du projet, où elle a un VI de rappel (Ctrl+Z pour annuler).")
     save(page)
     lu = saved_vi(srv, "Banc", "Main")
     assert [v["name"] for v in lu["variables"]][:2] == ["gain", "seuil"] and enregistres(srv) == {"v9": "Doubler"}
@@ -636,8 +636,8 @@ def ouvre_la_vue_de(srv, page, elements, **vis):
 
 
 def revient_a_la_vue(page):
-    onglet(page, "Vue web").click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
+    onglet(page, "IHM").click()
+    expect(page.locator(".tab.active .tab-name")).to_have_text("IHM")
 
 
 def nommes(d):
@@ -794,16 +794,16 @@ def test_un_tableur_et_un_arbre_d_une_face_avant(app):  # noqa: F811
 
 
 def test_un_message_mene_a_l_element_de_la_vue(app):  # noqa: F811
-    """Ce que la vérification dit du VI de rappel d'un élément de la vue mène à cet élément, dans l'onglet « Vue web »."""
+    """Ce que la vérification dit du VI de rappel d'un élément de la vue mène à cet élément, dans l'onglet « IHM »."""
     srv, page = app
     ouvre(srv, page, [], modele=dessin([{**GLISSE, "on": "Fantome"}, ARRET, VU]))
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     message = page.locator(".diag.error")
     expect(message.locator(".diag-msg")).to_have_text(
-        "La vue web « principale » : l'élément « glisse » (une glissière) nomme le VI de rappel « Fantome », qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche "
+        "L'IHM « principale » : l'élément « glisse » (une glissière) nomme le VI de rappel « Fantome », qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche "
         "(« Au changement »), ou retirez-le.")
     message.click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("IHM")
     expect(fiche(page, "vi-id")).to_have_value("glisse")
     dit = rappel(page, "vi")
     assert dit["offre"][-2:] == ["Fantome (absent du projet)", NOUVEAU] and dit["ouvre"] is None, dit
@@ -902,7 +902,7 @@ def test_renommer_et_supprimer_un_vi_de_rappel(app):  # noqa: F811
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     absent = " nomme le VI de rappel « Journal », qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche (« Au changement »), ou retirez-le."
     expect(page.locator(".diag.error .diag-msg")).to_have_text(
-        ["La variable globale « consigne »" + absent, "La vue web « principale » : l'élément « glisse » (une glissière)" + absent])
+        ["La variable globale « consigne »" + absent, "L'IHM « principale » : l'élément « glisse » (une glissière)" + absent])
     choisit(page, "g:g1")
     assert rappel(page)["offre"][-2:] == ["Journal (absent du projet)", NOUVEAU]
 
@@ -946,7 +946,7 @@ def test_l_arborescence_range_les_vi_de_rappel(app):  # noqa: F811
     ensuite = [("Main", 0), ("Arreter", 1), ("Quitter", 1), ("Seul", 1), ("Doubler", 0), ("Noter", 0)]
     expect(page.locator('.tree-row.vi[data-vi="Noter"][data-depth="0"]')).to_have_count(1)
     assert arbre(page) == ensuite
-    for nom in ("Main", "Vue web"):
+    for nom in ("Main", "IHM"):
         onglet(page, nom).click()
         enregistre(page)
         onglet(page, nom).locator(".tab-close").click()
@@ -1009,7 +1009,7 @@ def test_la_page_reprise_a_la_main(app):  # noqa: F811
     expect(page.locator(".toast.info").last).to_contain_text("La page est écrite")
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator(".diag.warning .diag-msg")).to_have_text([
-        "La vue web « principale » est écrite à la main : les VI de rappel de ses éléments (« on ») ne sont pas appelés. Ils le sont dans une vue dessinée."])
+        "L'IHM « principale » est écrite à la main : les VI de rappel de ses éléments (« on ») ne sont pas appelés. Ils le sont dans une vue dessinée."])
     assert arbre(page) == [("Main", 0), ("Doubler", 0), ("Noter", 0), ("Quitter", 0)]
     enregistre(page)
     assert sur_le_disque(d)["page"] == "index.html" and nommes(d) == {"glisse": "Doubler", "arret": "Quitter"}        # le dessin est gardé, ses VI aussi

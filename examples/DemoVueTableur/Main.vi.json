@@ -1,6 +1,6 @@
 {
   "format": 39,
-  "description": "Un devis dont la fenêtre montre un arbre et trois tableurs, dessinés dans l'onglet « Vue web » (sous le projet) : le catalogue, un arbre dont les branches sont les clés du tarif ; les lignes du devis et le tarif, deux tableurs que l'on règle case par case ; les montants, un troisième, que le diagramme calcule, comme le total. « Ajouter au devis » fait une ligne de l'article choisi dans l'arbre. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "description": "Un devis dont la fenêtre montre un arbre et trois tableurs, dessinés dans l'onglet « IHM » (sous le projet) : le catalogue, un arbre dont les branches sont les clés du tarif ; les lignes du devis et le tarif, deux tableurs que l'on règle case par case ; les montants, un troisième, que le diagramme calcule, comme le total. « Ajouter au devis » fait une ligne de l'article choisi dans l'arbre. « Exécuter » (F5) lance le programme dans sa fenêtre.",
   "variables": [
     {"id": "v1", "name": "tarif", "type": "dict<string,f64>", "scope": "in", "default": {"Visserie/Vis M4": 0.12, "Visserie/Vis M6": 0.18, "Visserie/Écrou M4": 0.05, "Électricité/Câble": 0.9, "Électricité/Relais": 6.4, "Main-d'œuvre": 45}},
     {"id": "v2", "name": "catalogue", "type": "string[]", "scope": "out", "default": []},
@@ -13,7 +13,7 @@
   ],
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un arbre, le catalogue ; trois tableurs — le devis et le tarif, que l'on règle, et les montants, que le diagramme calcule. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet) : un arbre, le catalogue ; trois tableurs — le devis et le tarif, que l'on règle, et les montants, que le diagramme calcule. F5 lance le programme dans sa fenêtre."}},
       {"id": "S", "type": "sequence", "x": 40, "y": 90, "w": 2190, "h": 800, "props": {"layout": "flat"}, "tunnels": [], "frames": [
         {
           "w": 660,

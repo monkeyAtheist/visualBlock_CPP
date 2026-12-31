@@ -524,7 +524,7 @@ def test_les_indicateurs_sur_la_face_avant(app):  # noqa: F811
     expect(page.locator("#face-state")).to_have_text("Terminé")
 
 
-# --- dans l'éditeur : l'onglet « Vue web » --------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » --------------------------------------------------------------------------------------
 
 def cles(page):
     """Les champs que la fiche montre, dans l'ordre, sans ceux de tout élément."""
@@ -698,7 +698,7 @@ def test_dans_une_page_ecrite_a_la_main(atelier):  # noqa: F811
 
 
 def test_l_aide_dit_les_indicateurs(app):  # noqa: F811
-    """« Face-avant » dit les trois formes et leurs réglages ; « Vue web », ce que le script de la page prend d'une image."""
+    """« Face-avant » dit les trois formes et leurs réglages ; « Dessiner l'IHM », ce que le script de la page prend d'une image."""
     _, page = app
     page.locator("#btn-help").click()
     aide = page.locator(".help-window")
@@ -706,11 +706,11 @@ def test_l_aide_dit_les_indicateurs(app):  # noqa: F811
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
     for texte in ("Un afficheur 7 segments", "« Nombre de chiffres » en fixe les cases", "une valeur qui n'y tient pas se montre par des tirets", "« Zéros devant »", "« Segments éteints »",
-                  "Une horloge", "celui que rend le bloc « Horodatage »", "Sans variable, elle montre l'heure du PC, et avance seule", "sur une face-avant comme dans une vue web",
+                  "Une horloge", "celui que rend le bloc « Horodatage »", "Sans variable, elle montre l'heure du PC, et avance seule", "sur une face-avant comme dans l'IHM du projet",
                   "Un afficheur d'image",
                   "« Ajustement » la montre entière, lui fait remplir le cadre, l'étire, ou la garde à sa taille", "« Pixels nets »", "Sous la forme « Texte », on n'en lit que la taille"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("filaire.image(nom, k)", "les pixels d'une variable de type image", "les chiffres à segments, l'horloge, l'image"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

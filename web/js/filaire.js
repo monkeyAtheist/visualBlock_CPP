@@ -593,7 +593,7 @@
       boites = module;
     }, (err) => console.error('filaire : les popups ne s\'afficheront pas : ' + err.message));
     const reponse = await fetch('/vue.json', { cache: 'no-store' });
-    if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
+    if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par le programme dont elle est l\'IHM');
     vue = await reponse.json();
     if (fenetre) {
       const elle = (Array.isArray(vue.items) ? vue.items : []).find((x) => x && x.kind === 'popup' && x.id === fenetre);

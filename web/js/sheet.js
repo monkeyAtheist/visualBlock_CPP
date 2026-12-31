@@ -1008,11 +1008,16 @@ export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
   return null;
 }
 
+// Les formes d'un élément qu'une face-avant montre aussi sans variable, chacune un décor de son nom : une horloge, l'heure du PC ; un
+// cadre web, la page que dit sa fiche. type : celui de la variable qu'elle montrerait ; name : ce qu'elle porte tant qu'elle n'a pas
+// de libellé ; first : la valeur qui la met en marche.
+export const FREE = { clock: { type: 'f64', name: 'Horloge', first: 0 }, web: { type: 'string', name: 'Page web', first: '' } };
+
 // La taille d'office d'un décor d'une face-avant ; un texte prend celle de ses lettres, un trait impose son épaisseur
 // (« fixed » : decor.js).
 const DECOR_SIZES = { frame: { w: 240, h: 160 }, panel: { w: 240, h: 160 }, tabs: { w: 320, h: 200 }, menu: { w: 320, h: 30 }, popup: { w: 320, h: 240 } };
 export const decorSize = (it) => (it.decor === 'line' || it.decor === 'shape' ? drawnSize(it.decor, it.item)
-  : it.decor === 'clock' ? defaultSize('f64', false, 'clock', it.item) : DECOR_SIZES[it.decor] || { w: 0, h: 0 });
+  : FREE[it.decor] ? defaultSize(FREE[it.decor].type, false, it.decor, it.item) : DECOR_SIZES[it.decor] || { w: 0, h: 0 });
 
 // Les poignées d'un élément qu'on dispose : à droite, pour sa largeur ; au coin, pour sa hauteur aussi, si elle se règle
 // (tall). Ce que son dessin impose (fixed : « w », « h ») n'en a pas : un trait debout a la sienne au pied.
@@ -1167,7 +1172,7 @@ export function holdTabs(els, running) {
 }
 
 // Le corps d'un élément — celui d'un décor, ou un élément de face-avant — et de quoi le régler (handle ; rien pour un
-// décor). list : les éléments de la feuille, tels qu'elle les montre ; els : la table de ceux qu'elle dessine.
+// décor) ; wear(réglages) l'habille d'autres réglages, quand il ne peut pas être refait. list : les éléments de la feuille, tels qu'elle les montre ; els : la table de ceux qu'elle dessine.
 function bodyOf(it, list, o, els) {
   if (holds(it.decor)) {
     const told = o.editing ? null : pageTeller(it, list);
@@ -1177,11 +1182,12 @@ function bodyOf(it, list, o, els) {
   }
   if (it.decor === 'menu') return { node: menuNode(it.item), handle: null };
   if (isDrawn(it.decor, it.item, it.over)) return { node: decorBody(it.decor, it.item), handle: null };
-  // Une horloge qui n'est à aucune variable : l'heure du PC. Elle avance d'elle-même.
-  if (it.decor === 'clock') {
-    const clock = createElement({ type: 'f64', control: false, style: 'clock', props: it.item, name: 'Horloge', loose: true }, { fields: o.fields });
-    clock.set(0);   // la voilà en marche
-    return { node: clock.root, handle: null };
+  // Une horloge, un cadre web qui ne sont à aucune variable : l'heure du PC, qui avance d'elle-même ; la page de sa fiche.
+  if (FREE[it.decor]) {
+    const { type, name, first } = FREE[it.decor];
+    const made = createElement({ type, control: false, style: it.decor, props: it.item, name, loose: true }, { fields: o.fields, frames: o.frames || null });
+    made.set(first);
+    return { node: made.root, handle: null, wear: made.redress };
   }
   if (it.decor) {
     // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
@@ -1199,13 +1205,14 @@ function bodyOf(it, list, o, els) {
     onGesture: (event, at) => o.onGesture?.(it, event, at),
     browse: o.browse ? (value, wish) => o.browse(it, value, wish) : null,
     disk: o.disk || null,
+    frames: o.frames || null,
     more: () => moreOf(it, list, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
     trails: () => trailsOf(o.live, it, list, o.fields),
     view: viewOf(o.live, it.key),
     picture: o.picture ? (by) => o.picture(it, by) : null,
   });
   handle.set(currentOf(o.live, it, o.fields), !it.control && !o.live.faceFresh.has(it.v.id) && !o.idle);
-  return { node: handle.root, handle };
+  return { node: handle.root, handle, wear: handle.redress };
 }
 
 // Un graphe suit sa variable et celles qu'il trace avec elle.
@@ -1255,12 +1262,18 @@ function redress(e, it, list, o, els) {
     dressHolder(e.box, it.item, { editing: !!o.editing });
     return;
   }
+  if (e.wear) {   // un cadre web : la page qu'il montre ne survivrait pas à un corps neuf (webframe.js)
+    e.wear(it.props);
+    applyLook(e.box, it.props, { editing: !!o.editing });
+    return;
+  }
   const old = e.box.firstElementChild;
   const focused = old && !off ? settle(old) : -1;
-  const { node, handle } = bodyOf(it, list, o, els);
+  const { node, handle, wear } = bodyOf(it, list, o, els);
   if (old) old.replaceWith(node);
   else e.box.prepend(node);
   e.handle = handle;
+  e.wear = wear;
   e.sources = sourcesOf(it, handle, list, o);
   applyLook(e.box, it.props, { editing: !!o.editing });
   refocus(node, focused);
@@ -1284,7 +1297,7 @@ function wireBar(e, els, items, o) {
 // (ce qu'un tableur, un arbre dit de lui-même : tell, gestures.js), leave(nœud) (de quoi quitter ce qu'on cache ou ce qu'on
 // grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, pour les fichiers du disque (files.js), pathOf(it) (ce que le
 // diagramme attend du texte d'une commande quand il en fait un chemin, ou rien), browse(it, valeur, demande) (en faire choisir
-// un), disk (lire un dossier).
+// un), disk (lire un dossier) ; frames, de quoi donner la page d'un cadre web (webframe.js).
 // Une feuille qu'on dispose montre les réglages de la fiche ; sinon, par-dessus, ceux que le diagramme a écrits.
 // Ce qui est posé dans un panneau ou dans des onglets est dessiné dans leur boîte, à sa place comptée de leur intérieur.
 // D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon
@@ -1309,15 +1322,15 @@ export function fillSheet(sheet, items, o) {
     const level = inside.get(it.key) || '';
     if (it.decor === 'shape') plates.add(level);
     it.over = it.decor === 'frame' && plates.has(level);
-    const { node, handle } = bodyOf(it, list, o, els);
+    const { node, handle, wear } = bodyOf(it, list, o, els);
     const box = h('div', { class: 'face-item' + (it.decor ? ' decor decor-' + it.decor : ''), dataset: { key: it.key } }, node);
     const size = sizeBox(box, it);
     applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
     if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
-    if (o.editing) box.append(...gripsOf(size.fixed, it.decor && it.decor !== 'clock' ? size.h > 0 : takesHeight(it.style, it.props)));
+    if (o.editing) box.append(...gripsOf(size.fixed, it.decor && !FREE[it.decor] ? size.h > 0 : takesHeight(it.style, it.props)));
     made.push([it, box]);
-    const e = { handle, it, box, sources: sourcesOf(it, handle, list, o) };
+    const e = { handle, wear, it, box, sources: sourcesOf(it, handle, list, o) };
     e.redress = (next) => redress(e, next, list, o, els);
     els.set(it.key, e);
   }

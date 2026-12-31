@@ -6,7 +6,7 @@ article grisé ne se choisit pas ; un article peut mener à un écran, et suit a
 clavier ; une barre grisée ou invisible ; une fenêtre mise à l'échelle ; un menu plus haut que la fenêtre ; un navigateur
 sans l'API Popover.
 
-Puis dans l'éditeur, onglet « Vue web » : la palette a sa barre de menus ; elle se pose collée au bord haut de la fenêtre,
+Puis dans l'éditeur, onglet « IHM » : la palette a sa barre de menus ; elle se pose collée au bord haut de la fenêtre,
 ou du conteneur où on la lâche ; sa fiche règle ses menus, ses articles et ses séparateurs, son bord et sa variable ; le
 canevas déroule le menu qu'on règle, et un clic y choisit une entrée ; collée, elle suit la taille de ce qui la tient.
 « Reprendre la page à la main » et « Aperçu » ; l'aide ; l'exemple DemoVueMenus, dans sa fenêtre et dans l'éditeur.
@@ -804,7 +804,7 @@ def collee(page):
 def regle_la_vue(page, cle, valeur):
     """Règle un champ de la fiche de la vue : rien n'est choisi."""
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     fiche_refaite(page, lambda: regle(page, cle, valeur))
 
 
@@ -1041,7 +1041,7 @@ def test_dire_ou_mene_un_article(atelier):
     # Renommer l'écran « mesures » : ce qui y mène suit — un menu sans article, un article, même grisé.
     dessine_l_ecran(page, "mesures")
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     regle(page, "vw-screen-id", "releves")
     expect(page.locator('.vd-screen[data-screen="releves"]')).to_have_attribute("aria-selected", "true")
     enregistre(page)
@@ -1360,7 +1360,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
 
 
 def test_l_exemple_dans_l_editeur(atelier):
-    """L'exemple DemoVueMenus, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, où ses deux
+    """L'exemple DemoVueMenus, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas, où ses deux
     barres sont collées à leur bord — celle de gauche sous celle du haut. Un clic sur un titre choisit la barre et
     déroule son menu : sous lui pour la barre du haut, à sa droite pour celle de gauche. Leur variable est « choix », une
     variable locale du VI, en commande. Rien n'y est à redire, et le parcourir ne modifie rien."""
@@ -1396,7 +1396,7 @@ def test_l_exemple_dans_l_editeur(atelier):
 # --- l'aide -------------------------------------------------------------------------------------------------------------------------
 
 def test_l_aide_dit_la_barre_de_menus(atelier):
-    """Le sujet « Vue web » de l'aide dit la barre de menus : ce qu'elle est, et comment ses menus se déroulent ; le bord
+    """Le sujet « Dessiner l'IHM » de l'aide dit la barre de menus : ce qu'elle est, et comment ses menus se déroulent ; le bord
     où elle se colle, et comment plusieurs barres se partagent les bords ; ses menus, ses articles, ses séparateurs ; la
     variable de l'article choisi et l'événement que le script entend ; un article qui mène à un écran ; ce qu'une page
     écrite à la main en dit ; le modèle ; l'ordre de tabulation ; l'exemple. La fiche d'une barre y mène."""
@@ -1407,7 +1407,7 @@ def test_l_aide_dit_la_barre_de_menus(atelier):
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« Barre de menus »", "dans la palette, sous « Décor »", "d'un clic, au survol une fois un menu déroulé, au clavier : les flèches, Entrée, Échap",
                   "Elle se colle à un bord de la fenêtre, ou de l'intérieur du panneau ou des onglets où elle est posée", "en haut, en bas, à gauche, à droite",
                   "ses menus se déroulent vers l'intérieur, au-dessus de tout", "Collée, elle suit la taille de ce qui la tient", "« La recoller à son bord » l'y remet",

@@ -3,7 +3,7 @@ aucun autre : c'est ce qui tient la feuille de style d'accord avec la table. Dan
 Chromium : un élément grisé est pâli, ne se règle plus et garde sa valeur à jour ; un élément invisible ne se voit pas et
 garde sa place ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la
 bordure — sa couleur, son épaisseur, son arrondi —, l'encre que les lettres prennent d'elles-mêmes sur un fond réglé, dans
-les deux thèmes. Dans l'éditeur : « État » et « Apparence » dans la fiche d'un élément de l'onglet « Vue web », la police
+les deux thèmes. Dans l'éditeur : « État » et « Apparence » dans la fiche d'un élément de l'onglet « IHM », la police
 qu'on nomme, la fiche de plusieurs éléments choisis ; les mêmes sur la face-avant d'un VI, qui s'exécute avec eux ; une
 page reprise à la main, qui les garde ; l'aide.
 
@@ -55,13 +55,13 @@ def a_la_classe(classe):
 # Un VI qui n'a que des variables, une par sorte de forme ; et la variable de chaque forme.
 VARIABLES = [var("cb", "marche", "bool", "in", False), var("ib", "alarme", "bool", "out", False), var("cn", "consigne", "f64", "in", 5), var("in", "mesure", "f64", "out", 0),
              var("ce", "teinte", "Couleur", "in"), var("cp", "point", "Point", "in"), var("cs", "nom", "string", "in", "abc"), var("il", "courbe", "f64[]", "out", [1.5, 2.5, 4]),
-             var("ix", "points", "Point[]", "out"), var("ii", "photo", "image", "out")]
+             var("ix", "points", "Point[]", "out"), var("ii", "photo", "image", "out"), var("is", "page", "string", "out")]
 VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "toggle": "cb", "lit": "cb", "led": "ib", "field": "cn", "slider": "cn", "knob": "cn", "bar": "in",
             "gauge": "in", "tank": "in", "thermo": "in", "big": "in", "chart": "in", "select": "ce", "group": "cp", "text": "cs", "list": "il", "graph": "il", "xy": "ix",
-            "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii", "files": "cs"}
+            "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii", "files": "cs", "web": "is"}
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
-         "line": {"w": 200}, "shape": {"w": 140, "h": 90},
+         "line": {"w": 200}, "shape": {"w": 140, "h": 90}, "web": {"url": "aide/index.html"},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},
          "panel": {"text": "Panneau", "w": 200, "h": 120}, "tabs": {"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 120},
          "menu": {"menus": [{"id": "un", "title": "Un", "items": [{"id": "article", "title": "Article"}]}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 30},
@@ -368,7 +368,7 @@ def regle_et_voit(page, cle, valeur, nom, classe, la=True):
 
 
 def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
-    """La fiche d'un élément de l'onglet « Vue web » a deux titres de plus, « État » et « Apparence », avant sa place :
+    """La fiche d'un élément de l'onglet « IHM » a deux titres de plus, « État » et « Apparence », avant sa place :
     « Grisé », « Invisible » ; la police, la taille des lettres, « Gras », « Italique », la couleur des lettres, celle du
     libellé, celle du fond, celle de la bordure, son épaisseur, son arrondi — ceux que sa forme prend. Le canevas suit
     chaque réglage ; grisé ou invisible, l'élément s'y choisit et s'y règle encore, et l'invisible s'y voit, très pâle. Une
@@ -594,7 +594,7 @@ def test_plusieurs_elements_choisis_se_reglent_ensemble(atelier):
     assert ecrit_["format"] == 2 and [de(nom, ecrit_) for nom in ("gain", "arret", "titre", "produit")] == [{"font": "mono", "bold": True, **regles}, regles, regles, {}]
     # Un champ et une barre : toute l'apparence qu'ils prennent tous deux, la couleur du libellé comprise.
     page.locator(".vd-sheet").click(position={"x": 600, "y": 440})                                  # un clic sur le fond : plus rien n'est choisi
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     choisit(page, "gain")
     choisit_aussi(page, "produit")
     lus = cles(page)
@@ -753,7 +753,7 @@ def test_une_page_reprise_garde_l_etat_et_l_apparence(atelier):
 def test_l_aide_dit_l_etat_et_l_apparence(app):
     """Le sujet « Face-avant » de l'aide dit l'état — grisé, invisible —, l'apparence et ce sur quoi elle porte, la police
     qu'on nomme, les couleurs et l'encre d'un fond réglé, le texte et le cadre, la fiche de plusieurs éléments choisis ; le
-    sujet « Vue web » y renvoie."""
+    sujet « Dessiner l'IHM » y renvoie."""
     srv, page = app
     page.locator("#btn-help").click()
     aide = page.locator(".help-window")
@@ -766,6 +766,6 @@ def test_l_aide_dit_l_etat_et_l_apparence(app):
                   "dit « (différents) »", "Un geste, une seule annulation"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     expect(aide.locator(".help-body")).to_contain_text("Puis son état — grisé, invisible — et son apparence : ses lettres, son fond, sa bordure, comme sur une face-avant")
     assert "`" not in aide.locator(".help-body").inner_text()

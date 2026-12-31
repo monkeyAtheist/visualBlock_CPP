@@ -55,7 +55,7 @@ export const IHM_SIGNS = {
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
 const DECOR_SIGNS = {
-  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens', popup: 'popup', clock: 'element',
+  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens', popup: 'popup', clock: 'element', web: 'element',
 };
 
 // La table des éléments, lue une fois au démarrage (elementfields.js, loadElementTable). Sans elle, le nœud n'offre rien.

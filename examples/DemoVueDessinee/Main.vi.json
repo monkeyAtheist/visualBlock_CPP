@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Un banc de mesure dont l'IHM est une vue web dessinée dans l'éditeur : la ligne « Vue web », sous le projet, ouvre son onglet — une palette, la fenêtre du programme, la fiche de l'élément choisi. Ses éléments règlent et lisent les variables de ce VI. « Exécuter » (F5) lance le programme dans sa fenêtre ; la face-avant (Ctrl+E) reste là pour le labo.",
+  "description": "Un banc de mesure dont l'IHM est dessinée dans l'éditeur : la ligne « IHM », sous le projet, ouvre son onglet — une palette, la fenêtre du programme, la fiche de l'élément choisi. Ses éléments règlent et lisent les variables de ce VI. « Exécuter » (F5) lance le programme dans sa fenêtre ; la face-avant (Ctrl+E) reste là pour le labo.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
     {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
@@ -31,7 +31,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet). Ses éléments règlent les entrées de ce VI et lisent ses sorties ; le graphe et les deux afficheurs du bas montrent des variables locales. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet). Ses éléments règlent les entrées de ce VI et lisent ses sorties ; le graphe et les deux afficheurs du bas montrent des variables locales. F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "const.string", "x": 40, "y": 80, "props": {"value": "Nom de l'opérateur"}},
       {"id": "n2", "type": "const.string", "x": 40, "y": 130, "props": {"value": "Banc de mesure"}},
       {"id": "n3", "type": "const.string", "x": 40, "y": 180, "props": {"value": "anonyme"}},

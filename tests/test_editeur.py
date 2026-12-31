@@ -1,7 +1,7 @@
 """L'éditeur de code (0.31), sans navigateur : le découpage du C++ (web/js/cpp.js), l'aperçu des macros
 (web/js/preproc.js), dont les expansions sont comparées à celles de g++ -E, et les contrôles des
 macros et du code (web/js/macrocheck.js). Le travail est fait par tests/editeur.test.mjs, sous Node, qui essaie aussi
-ce que l'onglet « Vue web » calcule sans la page : ses langages (web/js/weblang.js), le programme simulé de l'aperçu
+ce que l'onglet « IHM » calcule sans la page : ses langages (web/js/weblang.js), le programme simulé de l'aperçu
 (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin — aligner,
 répartir, donner la même taille, ce qu'une face-avant fait aussi — (web/js/viewgeom.js) ; l'ID d'un élément et les
 onglets d'une face-avant (web/js/doc.js) ; et ce que la page d'un programme calcule aussi : l'échelle d'un élément gradué

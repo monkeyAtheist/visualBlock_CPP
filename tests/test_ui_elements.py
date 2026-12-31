@@ -4,7 +4,7 @@ réservoir, un thermomètre, un grand afficheur, une glissière debout ; tous su
 tourne au clavier et à la souris, et sa valeur est prise à chaque pas ou au relâchement ; l'interrupteur à bascule,
 l'interrupteur à levier, le bouton lumineux, le voyant carré et sa couleur ; l'exemple DemoTableauDeBord ; la hauteur
 réglée, qui est celle du dessin ; ce que les zones peignent sur ce qui est rempli ; le couvercle d'un réservoir. Dans
-l'éditeur : la palette de l'onglet « Vue web » et la fiche d'un élément gradué — couleur, graduations, repère, zones de
+l'éditeur : la palette de l'onglet « IHM » et la fiche d'un élément gradué — couleur, graduations, repère, zones de
 couleur et jeux tout faits, remplissage, couvercle, sens, taille des lettres —, le format du modèle qui en résulte ; les
 mêmes formes et la même fiche sur la face-avant d'un VI, qui s'exécute avec elles, la place et la taille au pixel ; l'aide.
 
@@ -511,7 +511,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     assert i.sortie() == 0
 
 
-# --- dans l'éditeur : l'onglet « Vue web » --------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » --------------------------------------------------------------------------------------
 
 def dessine(page, nom):
     """Ce que le canevas dessine d'un élément gradué, lu en une fois."""
@@ -528,7 +528,7 @@ def cles(page):
 
 
 def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
-    """Les formes nouvelles sont dans la palette de l'onglet « Vue web » ; posées, elles ont leur taille d'office et un nom
+    """Les formes nouvelles sont dans la palette de l'onglet « IHM » ; posées, elles ont leur taille d'office et un nom
     libre. La fiche d'un cadran règle sa couleur, ses graduations et leur nombre, la valeur en chiffres, son repère et ses
     zones de couleur — ajoutées à 80 % de l'échelle puis à mi-chemin du haut, rangées par leur début, d'une couleur qui a
     un nom ou qu'on écrit — ; le canevas suit chaque réglage. La vue enregistrée est au format 4 ; le cadran changé en
@@ -933,7 +933,7 @@ def test_la_place_et_la_taille_au_pixel_sur_la_face_avant(app):
 
 def test_l_aide_dit_les_formes_nouvelles(app):
     """Le sujet « Face-avant » de l'aide dit les formes à échelle et leurs réglages, les zones de couleur, le sens d'une
-    barre, le bouton rotatif et ses touches, la couleur, le grand afficheur ; le sujet « Vue web » y renvoie, et nomme
+    barre, le bouton rotatif et ses touches, la couleur, le grand afficheur ; le sujet « Dessiner l'IHM » y renvoie, et nomme
     l'exemple."""
     srv, page = app
     page.locator("#btn-help").click()
@@ -946,7 +946,7 @@ def test_l_aide_dit_les_formes_nouvelles(app):
                   "Page précédente et Page suivante de dix", "« Autre… », qui s'écrit #c00000", "Un grand afficheur"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("un bouton, une glissière, un cadran, un graphe… de la palette", "ses graduations, ses zones de couleur, son repère (voir « Face-avant »)",
                   "« DemoTableauDeBord » : le tableau de bord d'un moteur simulé, au thème sombre"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

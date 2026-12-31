@@ -3,7 +3,7 @@ le modèle de la vue — chaque élément à sa place, sous son nom —, les ind
 règlent, plusieurs éléments montrent la même variable, une variable locale se règle ; chaque sorte d'élément, dans les
 deux sens ; les graphes et leurs courbes ; le décor (texte, cadre, image, bloc de HTML) ; la feuille de style et le script
 de l'utilisateur (perso.css, perso.js) ; la fenêtre à sa taille ou à l'échelle ; la fin du diagramme, l'erreur que rien
-n'attrape, le programme qui s'en va ; l'exemple DemoVueDessinee. Dans l'éditeur : l'onglet « Vue web » — sa palette, son
+n'attrape, le programme qui s'en va ; l'exemple DemoVueDessinee. Dans l'éditeur : l'onglet « IHM » — sa palette, son
 canevas, sa fiche —, poser, lier, déplacer, redimensionner, choisir, copier, aligner, annuler, enregistrer ; la fiche d'un
 élément et celle de la fenêtre ; le décor ; la vue dessinée et la page écrite à la main ; l'onglet « Erreurs », qui parle
 de la vue avant qu'elle soit enregistrée ; F5 ; le canevas, qui a toutes les règles de style de la fenêtre ; l'aide.
@@ -471,7 +471,7 @@ def test_l_exemple_dessine_dans_sa_fenetre(programmes, fenetre):
     assert i.sortie() == 0 and i.sorties[0] == "opérateur = Ada", i.sorties
 
 
-# --- dans l'éditeur : l'onglet « Vue web » --------------------------------------------------------------------------------------
+# --- dans l'éditeur : l'onglet « IHM » --------------------------------------------------------------------------------------
 
 # Une vue dessinée encore vide, et une vue de quatre éléments : deux commandes, deux indicateurs.
 VIDE = {"format": 2, "window": {"w": 640, "h": 480}, "items": []}
@@ -486,7 +486,7 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["slider", "control", "Glissière horizontale"], ["slider-v", "control", "Glissière verticale"], ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"],
            ["text-file", "control", "Champ de fichier"], ["files", "control", "Explorateur de fichiers"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
            ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"], ["seven", "indicator", "Afficheur 7 segments"],
-           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"],
+           ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"], ["web", "indicator", "Cadre web"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
            ["menu", "", "Barre de menus"], ["line", "", "Trait horizontal"], ["line-v", "", "Trait vertical"], ["line-end", "", "Flèche"], ["shape", "", "Rectangle"],
@@ -496,13 +496,13 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
 
 
 def ouvre_la_vue(page, nom):
-    """Ouvre l'onglet « Vue web » d'un projet, par sa ligne dans l'arbre, et attend sa barre puis sa fiche : la fiche est
+    """Ouvre l'onglet « IHM » d'un projet, par sa ligne dans l'arbre, et attend sa barre puis sa fiche : la fiche est
     reconstruite de façon différée, un instant après le canevas."""
     ligne = page.locator(f'.tree-row.view[data-project="{nom}"]')
     if ligne.count() == 0:
         unfold(page, nom)
     ligne.click()
-    expect(page.locator(".tab.active")).to_have_attribute("title", f"{nom} / Vue web")
+    expect(page.locator(".tab.active")).to_have_attribute("title", f"{nom} / IHM")
     expect(page.locator(".vd-bar")).to_be_visible()
     expect(page.locator("#inspector .insp-kind")).to_have_text(f"Projet « {nom} »")
 
@@ -603,7 +603,7 @@ def enregistre(page):
 
 
 def test_l_onglet_de_la_vue_web(atelier):
-    """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
+    """La ligne « IHM », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
     — leur portée, leur rôle, et combien d'éléments s'en servent —, les variables globales du projet s'il en a
     (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les traits et les formes, les conteneurs, de quoi changer d'écran
     (tests/test_ui_vue_ecrans.py) et ouvrir d'autres fenêtres (tests/test_ui_fenetres_editeur.py). Au milieu, la fenêtre du
@@ -649,7 +649,7 @@ def test_l_onglet_de_la_vue_web(atelier):
     assert (canevas(page)["titre"], canevas(page)["sorte"]) == ("Texte", "Décor de la vue") and fiche_lue(page, "vi-text", "vi-size") == ["Compteur", "18"]
     # Recharger la page : l'onglet revient, avec la vue.
     page.reload()
-    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / Vue web")
+    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / IHM")
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(10)
     assert not canevas(page)["modifie"] and sur_le_disque(os.path.join(srv.workspace, "Compteur")) == MODELE
 
@@ -690,7 +690,7 @@ def test_poser_et_lier_des_elements(atelier):
     expect(page.locator(".ask-bubble")).to_have_count(0)
     assert choisis(page) == ["voyant1"]
     assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Afficheur 7 segments", "Barre", "Cadran", "Réservoir", "Thermomètre", "Horloge",
-                                         "Afficheur de texte", "Afficheur d'image", "Arbre", "Liste", "Tableur", "Graphe déroulant", "Graphe", "Graphe XY"]
+                                         "Afficheur de texte", "Afficheur d'image", "Cadre web", "Arbre", "Liste", "Tableur", "Graphe déroulant", "Graphe", "Graphe XY"]
     # Lié par sa fiche à un nombre : un voyant n'y convient pas, il devient un afficheur.
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
@@ -815,7 +815,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     page.keyboard.press("Control+a")
     assert choisis(page) == ["gain", "pas", "tours", "courbe"]
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert choisis(page) == []
     choisit(page, "gain")
     page.keyboard.press("Control+d")
@@ -908,7 +908,7 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
     par_le_menu(page, "m-undo")
     assert {place[0] for place in canevas(page)["places"].values()} == {40, 300} and not canevas(page)["modifie"]
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     # Devant, derrière : l'ordre du modèle, le dernier dessus.
     choisit(page, "gain")
     par_le_menu(page, "m-view-front")
@@ -970,7 +970,7 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
     page.keyboard.press("Escape")
     par_le_menu(page, "m-select-all")
     expect(page.locator(".node.selected")).to_have_count(blocs)
-    page.locator(".tab", has_text="Vue web").click()
+    page.locator(".tab", has_text="IHM").click()
     expect(page.locator(".vd-bar")).to_be_visible()
     assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe", "champ1"] and choisis(page) == []
     assert edition(page) == ["m-undo", "m-redo", "m-paste", "m-select-all", "m-view-all"]
@@ -1100,7 +1100,7 @@ def test_la_fiche_d_un_element(atelier):
     expect(fiche(page, "vi-id")).to_have_value("champ1")
     assert canevas(page)["places"]["champ1"][:2] == [53, 20] and fiche_lue(page, "vi-var", "vi-label", "vi-unit") == ["gain", "Consigne", "V"]
     fiche(page, "vi-del").click()
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert "champ1" not in canevas(page)["places"]
     enregistre(page)
     assert sur_le_disque(d)["items"] == [
@@ -1162,7 +1162,7 @@ def test_la_fenetre_de_la_vue(atelier):
     glisse(page, g["x"] + 3, g["y"] + 3, -104, 58)
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 800 × 140")
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert fiche_lue(page, "vw-w", "vw-h") == ["800", "140"]
     # Le dossier de la vue.
     dossier = os.path.join(d, "ihm", "principale")
@@ -1277,7 +1277,7 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     assert canevas(page)["places"]["image1"][2:] == [40, 40]
     # La même image, importée depuis la fiche de la vue : un second élément, et un seul fichier.
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert fiche_lue(page, "vw-files") == ["ihm/principale : vue.ihm.json, Mon-logo-e.png."]
     with page.expect_file_chooser() as choix:
         fiche(page, "vw-image").click()
@@ -1296,7 +1296,7 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     expect(bloc.locator("img")).to_have_attribute("alt", "ici")
     assert bloc.evaluate("(b) => [b.inert, b.querySelectorAll('script').length, [...b.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).sort().join()]") == [
         True, 0, "alt,data-file,style"]
-    assert page.title() == "Vue web — Compteur — Filaire"
+    assert page.title() == "IHM — Compteur — Filaire"
     enregistre(page)
     nouveaux = sur_le_disque(d)["items"][4:]
     assert [(e["id"], e["kind"]) for e in nouveaux] == [("libelle1", "label"), ("cadre1", "frame"), ("image1", "image"), ("image2", "image"), ("bloc1", "html")]
@@ -1409,7 +1409,7 @@ def test_repartir_les_elements(atelier):
     # Déjà répartis : rien ne change.
     fiche(page, "vw-spread-v").click()
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert not canevas(page)["modifie"] and canevas(page)["places"]["pas"][1] == reparti
     # En largeur : trois cadres, celui du milieu se range à égale distance des deux autres.
     choisit(page, "c1")
@@ -1519,7 +1519,7 @@ def test_centrer_et_donner_la_meme_taille(atelier):
     # Déjà de la même largeur : le geste ne change rien, l'onglet reste enregistré.
     fiche(page, "vw-size-w").click()
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     assert not canevas(page)["modifie"]
 
     # Même hauteur : un grand cadre, un petit, et une glissière couchée. Le petit cadre prend la hauteur du grand ; la
@@ -1626,7 +1626,7 @@ def test_l_ordre_de_tabulation(atelier):
     choisit(page, "bloc")
     assert fiche_lue(page, "vi-tab") == ["3"]
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     # Le mode se quitte aussi d'un clic sur le fond ; reprendre repart de un, et efface les rangs d'avant.
     bouton.click()
     expect(bouton).to_have_attribute("aria-pressed", "true")
@@ -1709,7 +1709,7 @@ def test_creer_une_variable_depuis_la_palette(atelier):
     expect(fiche(page, "vi-id")).to_have_value("afficheur1")
     vu = canevas(page)
     assert (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (["afficheur1"], "niveau", "Indicateur — flottant (DBL)", True)
-    assert page.locator(".tab.active").get_attribute("title") == "Compteur / Vue web"
+    assert page.locator(".tab.active").get_attribute("title") == "Compteur / IHM"
     onglet = page.locator('.tab[title="Compteur / Main"]')
     assert onglet.count() == 1 and onglet.locator(".dot-dirty").count() == 1                         # le VI est ouvert, et reste à enregistrer
     page.locator(".dock-tabs button", has_text="Erreurs").click()
@@ -1773,7 +1773,7 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     lignes = page.locator(".diag")
     expect(lignes).to_have_count(3)
     dit = lambda: lignes.evaluate_all("(l) => l.map((e) => [e.classList.contains('error') ? 'erreur' : 'avertissement', e.querySelector('.diag-msg').textContent])")  # noqa: E731
-    vue_ = "La vue web « principale » : l'élément "
+    vue_ = "L'IHM « principale » : l'élément "
     assert dit() == [
         ["erreur", vue_ + "« v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."],
         ["avertissement", vue_ + "« t » (une glissière) ne convient pas à « tours » (entier (I32), un indicateur) : il est dessiné comme un afficheur. Choisissez sa forme dans "
@@ -1787,7 +1787,7 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     assert dit()[3] == ["avertissement", vue_ + "« glissiere1 » (une glissière) n'est lié à aucune variable : il est dessiné, et ne fait rien."] and len(sur_le_disque(d)["items"]) == 4
     # Un clic sur une ligne choisit l'élément.
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     page.locator(".diag", has_text="glissiere1").click()
     expect(fiche(page, "vi-id")).to_have_value("glissiere1")
     assert choisis(page) == ["glissiere1"]
@@ -1795,7 +1795,7 @@ def test_l_onglet_erreurs_parle_de_la_vue(atelier):
     page.locator('.tree-row.vi[data-project="Compteur"][data-vi="Main"]').first.click()
     expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / Main")
     page.locator(".diag", has_text="vitesse").click()
-    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / Vue web")
+    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / IHM")
     expect(fiche(page, "vi-id")).to_have_value("v")
     assert choisis(page) == ["v"] and canevas(page)["sorte"] == "Commande — sans variable"
     assert fiche_lue(page, "vi-missing", "vi-var") == ["Variable « vitesse » introuvable", "vitesse"]
@@ -1837,14 +1837,14 @@ def test_une_variable_partie_ne_cede_pas_son_element(atelier):
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     erreurs = page.locator(".diag.error .diag-msg")
     expect(erreurs).to_have_count(0)
-    perdue = "La vue web « principale » : l'élément « curseur » (une glissière) montre « v2 » : le VI principal « Main » n'a pas de variable « v2 » (ni de ce nom, ni de cet identifiant)."
+    perdue = "L'IHM « principale » : l'élément « curseur » (une glissière) montre « v2 » : le VI principal « Main » n'a pas de variable « v2 » (ni de ce nom, ni de cet identifiant)."
 
     def au_diagramme(geste):
         """Un geste sur le diagramme du VI principal, puis retour à la vue, l'élément choisi."""
         open_vi(page, "Main", project="Partie")
         geste()
-        page.locator('.tab[title="Partie / Vue web"]').click()
-        expect(page.locator(".tab.active")).to_have_attribute("title", "Partie / Vue web")
+        page.locator('.tab[title="Partie / IHM"]').click()
+        expect(page.locator(".tab.active")).to_have_attribute("title", "Partie / IHM")
         page.keyboard.press("Escape")
         choisit(page, "curseur")
 
@@ -1952,7 +1952,7 @@ def test_le_modele_change_ailleurs(atelier_qui_refuse):
     # F5 ne lance rien tant que la vue n'est pas enregistrée.
     page.keyboard.press("F5")
     boite.locator("button", has_text="Annuler").click()
-    expect(page.locator(".toast, #console-out", has_text="La vue web n'est pas enregistrée : rien n'a été lancé.").first).to_be_visible()
+    expect(page.locator(".toast, #console-out", has_text="L'IHM du projet n'est pas enregistrée : rien n'a été lancé.").first).to_be_visible()
     page.keyboard.press("Control+s")
     boite.locator("button", has_text="Écraser").click()
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
@@ -1965,10 +1965,10 @@ def test_le_modele_change_ailleurs(atelier_qui_refuse):
     expect(boite).to_contain_text("Fermer sans enregistrer ?")
     boite.locator("button", has_text="Annuler").click()
     expect(boite).to_have_count(0)
-    assert page.locator(".tab.active").get_attribute("title") == "Compteur / Vue web" and len(canevas(page)["places"]) == 6
+    assert page.locator(".tab.active").get_attribute("title") == "Compteur / IHM" and len(canevas(page)["places"]) == 6
     page.locator(".tab.active .tab-close").click()
     boite.locator("button", has_text="Fermer sans enregistrer").click()
-    expect(page.locator('.tab[title="Compteur / Vue web"]')).to_have_count(0)
+    expect(page.locator('.tab[title="Compteur / IHM"]')).to_have_count(0)
     ouvre_la_vue(page, "Compteur")
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(5)
     assert not canevas(page)["modifie"] and len(sur_le_disque(d)["items"]) == 5
@@ -2017,7 +2017,7 @@ def test_le_canevas_a_toutes_les_regles_de_la_fenetre(atelier):
 
 
 def test_l_exemple_dans_l_editeur(atelier):
-    """L'exemple DemoVueDessinee, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, avec ses quatorze
+    """L'exemple DemoVueDessinee, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas, avec ses quatorze
     éléments aux places de son modèle, dans la fenêtre du programme à sa taille. Rien n'y est à redire, et l'ouvrir ne
     modifie rien."""
     srv, page, _ = atelier
@@ -2038,7 +2038,7 @@ def test_l_exemple_dans_l_editeur(atelier):
 
 
 def test_l_aide_dit_comment_dessiner_la_vue(atelier):
-    """Le sujet « Vue web » de l'aide dit comment dessiner la vue : l'onglet et ses sous-onglets, la palette et la fiche, le
+    """Le sujet « Dessiner l'IHM » de l'aide dit comment dessiner la vue : l'onglet et ses sous-onglets, la palette et la fiche, le
     décor, l'onglet « Erreurs », la feuille de style et le script de l'utilisateur — où ils s'écrivent, ce que la liste y
     propose, ce que le canevas en montre et ce qu'il ne fait pas —, le thème de la fenêtre, la page écrite à la main, le
     modèle, l'exemple ; créer une variable, répartir des éléments, l'ordre de tabulation. La fiche d'un élément y mène."""
@@ -2046,12 +2046,12 @@ def test_l_aide_dit_comment_dessiner_la_vue(atelier):
     dessine_dans(srv, page, QUATRE)
     choisit(page, "gain")
     bouton = page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]')
-    assert bouton.get_attribute("title") == "Aide : la vue web et son éditeur" and page.locator('.vd-bar .help-q[data-help="vueweb"]').count() == 1
+    assert bouton.get_attribute("title") == "Aide : l'IHM du projet et son éditeur" and page.locator('.vd-bar .help-q[data-help="vueweb"]').count() == 1
     bouton.click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
-    for texte in ("L'onglet « Vue web »", "Poser une variable", "« Poser les entrées et les sorties »", "Poser une forme", "Le décor", "un bloc de HTML", "au pas de la grille",
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
+    for texte in ("L'onglet « IHM »", "Poser une variable", "« Poser les entrées et les sorties »", "Poser une forme", "Le décor", "un bloc de HTML", "au pas de la grille",
                   "La fiche d'un élément", "La fiche de la vue", "« Contenu », « À l'échelle »", "Ctrl+Z, Ctrl+Y, Ctrl+S", "avant même qu'elle soit enregistrée", "perso.css", "perso.js",
                   "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee", "« Dessin », « Style », « Script »", "Ctrl+Espace propose ce que la vue a",
                   "aucun script n'y tourne", "rien ne s'y charge d'ailleurs que de ce dossier", "« Thème », dans la fiche de la vue", "« Comme le système »",

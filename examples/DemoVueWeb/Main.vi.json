@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Un banc de mesure dont l'IHM est une vue web : une page écrite à la main (ihm/principale/index.html, dans le dossier du projet), que le programme compilé ouvre dans sa fenêtre et qui règle et lit les variables de ce VI par filaire.js. « Exécuter » (F5) le lance dans sa fenêtre ; la face-avant (Ctrl+E) reste là pour le labo.",
+  "description": "Un banc de mesure dont l'IHM est une page écrite à la main (ihm/principale/index.html, dans le dossier du projet), que le programme compilé ouvre dans sa fenêtre et qui règle et lit les variables de ce VI par filaire.js. « Exécuter » (F5) le lance dans sa fenêtre ; la face-avant (Ctrl+E) reste là pour le labo.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
     {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
@@ -31,7 +31,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web : la page du dossier ihm/principale du projet (clic droit sur le projet, « IHM du programme »). Elle règle les entrées de ce VI, lit ses sorties, et les variables locales que son modèle (vue.ihm.json) nomme. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une page écrite à la main, celle du dossier ihm/principale du projet (clic droit sur le projet, « IHM du programme »). Elle règle les entrées de ce VI, lit ses sorties, et les variables locales que son modèle (vue.ihm.json) nomme. F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "const.string", "x": 40, "y": 80, "props": {"value": "Nom de l'opérateur"}},
       {"id": "n2", "type": "const.string", "x": 40, "y": 130, "props": {"value": "Banc de mesure"}},
       {"id": "n3", "type": "const.string", "x": 40, "y": 180, "props": {"value": "anonyme"}},

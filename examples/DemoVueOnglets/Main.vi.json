@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Un banc de mesure dont la fenêtre range ses éléments dans un panneau et des onglets, dessinés dans l'onglet « Vue web » (sous le projet) : le panneau « Réglages » garde la consigne et la tolérance sous les yeux, les onglets « Mesures » et « Relevés » se partagent le reste de la fenêtre. La fenêtre écrit le nom de l'onglet qu'elle montre dans l'entrée « onglet », et le diagramme ne mesure que sur l'onglet « Mesures ». « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "description": "Un banc de mesure dont la fenêtre range ses éléments dans un panneau et des onglets, dessinés dans l'onglet « IHM » (sous le projet) : le panneau « Réglages » garde la consigne et la tolérance sous les yeux, les onglets « Mesures » et « Relevés » se partagent le reste de la fenêtre. La fenêtre écrit le nom de l'onglet qu'elle montre dans l'entrée « onglet », et le diagramme ne mesure que sur l'onglet « Mesures ». « Exécuter » (F5) lance le programme dans sa fenêtre.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
     {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
@@ -33,7 +33,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un panneau, et des onglets qui montrent un contenu à la fois. La fenêtre écrit le nom de l'onglet montré dans l'entrée « onglet » : « mesures » ou « releves ». F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet) : un panneau, et des onglets qui montrent un contenu à la fois. La fenêtre écrit le nom de l'onglet montré dans l'entrée « onglet » : « mesures » ou « releves ». F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "while", "x": 40, "y": 90, "w": 1400, "h": 660, "tunnels": [], "frames": [
         {
           "nodes": [

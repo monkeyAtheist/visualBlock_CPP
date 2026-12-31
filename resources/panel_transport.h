@@ -75,6 +75,9 @@
 namespace fl::disk {
 struct Tools;   // disk_transport.h
 }
+namespace fl::frame {
+struct Tools;   // frame_transport.h
+}
 
 namespace fl::panel {
 
@@ -284,6 +287,8 @@ struct Ihm {
     std::size_t assetCount = 0;
     // Le disque (disk_transport.h, après la 0.62), quand un élément fait choisir un fichier. Nul : aucun, et la page n'en lit rien.
     const fl::disk::Tools* disk = nullptr;
+    // De quoi donner les pages des cadres web (frame_transport.h, après la 0.62), quand l'IHM en a un. Nul : aucun.
+    const fl::frame::Tools* frames = nullptr;
 };
 
 // Ouvre l'IHM : le serveur, puis la fenêtre ; attend que la page s'y présente (une minute au plus). Rend faux si la fenêtre

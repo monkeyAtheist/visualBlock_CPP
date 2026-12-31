@@ -29,7 +29,7 @@ from test_variables import const, rd, var, wr
 from test_vue_web import lit, verifie, vue
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoRappels")
-VUE = "La vue web « principale »"
+VUE = "L'IHM « principale »"
 # Ce que les VI de rappel d'ici écrivent : des variables globales, que l'IHM montre.
 GLOBALES = [
     {"id": "g1", "name": "consigne", "type": "f64", "default": 1.5},
@@ -148,7 +148,7 @@ def test_format_50_et_modele(tmp_path):
     assert texte.count('"on"') == 4 and '"pageVar": "onglet", "on": "Noter"}' in texte and '"menuVar": "choix", "on": "Noter"}' in texte, texte
     assert json.loads(lit(d, "Sans.vi.json"))["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
+        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out    # le VI est écarté du projet, et l'outil le dit
 
@@ -189,9 +189,9 @@ def test_format_7_des_vues(tmp_path):
         assert json.loads(lit(d, *chemin))["format"] == 2
         ecrit = lit(d, *chemin)
         # 8 : un tableur, un arbre ; 9 : un geste (tests/test_gestes.py).
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 15}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 16}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert lit(d, *chemin) == ecrit
-    vue(d, {**dessin([VU]), "format": 15}, {})
+    vue(d, {**dessin([VU]), "format": 16}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

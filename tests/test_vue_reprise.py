@@ -1,5 +1,5 @@
 """La page écrite à la main qui garde les éléments de l'outil, dans le cœur. « Reprendre la page à la main », dans l'onglet
-« Vue web », écrit une fois pour toutes le HTML d'une vue dessinée : chaque élément y est une boîte qui dit ce qu'elle
+« IHM », écrit une fois pour toutes le HTML d'une vue dessinée : chaque élément y est une boîte qui dit ce qu'elle
 montre (data-filaire), et la page charge le module des éléments de l'outil (filaire/js/vue.js), qui les habille. Le cœur
 reconnaît une telle page à ce nom de module : le programme lui sert alors, sous « filaire/ », la feuille de style et les
 modules qu'il sert à une vue dessinée, et vue.json lui dit de quoi dessiner les éléments — les types du projet, la

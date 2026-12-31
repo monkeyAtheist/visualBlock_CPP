@@ -121,7 +121,7 @@ const run = (promise) => promise.catch(reportError);
 const IHM_HINTS = {
   none: 'Le programme parle dans la console.',
   panel: 'Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.',
-  web: 'Le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se dessine dans l\'éditeur : « Vue web », sous le projet.',
+  web: 'Le programme ouvre dans sa fenêtre une IHM à lui, liée aux variables de son VI principal. Elle se dessine dans l\'éditeur : « IHM », sous le projet.',
 };
 
 // Ce qu'un projet peut être : des diagrammes de blocs, ou des fichiers texte avec leur propre main.
@@ -174,7 +174,7 @@ async function newProject() {
 // La vue web, choisie pour la première fois, est créée vide : on dit où elle se dessine.
 function viewCreated(res) {
   if (!res?.created) return;
-  toast(`La vue web du projet est créée dans ${res.created}. Elle se dessine dans l'onglet « Vue web », sous le projet : posez-y des éléments, liés aux variables du VI principal.`, 'info', 9000);
+  toast(`L'IHM du projet est créée dans ${res.created}. Elle se dessine dans l'onglet « IHM », sous le projet : posez-y des éléments, liés aux variables du VI principal.`, 'info', 9000);
 }
 
 // Choisir la vue web ouvre son éditeur.
@@ -520,8 +520,8 @@ export function projectItems(p, own = false) {
       items: [
         ...IHMS.map(([v, label]) => ({ label: (projectIhm(p.name) === v ? '✓ ' : '') + label, action: () => chooseIhm(p.name, v) })),
         '-',
-        { label: 'Dessiner la vue web', disabled: projectIhm(p.name) !== 'web', action: () => openView(p.name) },
-        { label: 'Ouvrir le dossier de la vue web', disabled: projectIhm(p.name) !== 'web', action: () => run(reveal('view', p.name)) },
+        { label: 'Dessiner l\'IHM', disabled: projectIhm(p.name) !== 'web', action: () => openView(p.name) },
+        { label: 'Ouvrir le dossier de l\'IHM', disabled: projectIhm(p.name) !== 'web', action: () => run(reveal('view', p.name)) },
       ],
     },
     '-',
@@ -886,12 +886,12 @@ export function renderTree() {
     if (p.ihm === 'web') {
       const viewMenu = (x, y) => showMenu(x, y, [
         { label: 'Ouvrir', action: () => openView(p.name) },
-        { label: 'Ouvrir le dossier de la vue web', action: () => run(reveal('view', p.name)) },
+        { label: 'Ouvrir le dossier de l\'IHM', action: () => run(reveal('view', p.name)) },
       ]);
       root.append(h('div', {
         class: 'tree-row vi view' + (page?.kind === 'view' && page.project === p.name ? ' active' : ''),
         dataset: { project: p.name, page: 'view' },
-        title: 'Vue web : l\'IHM du programme, qui se dessine dans cet onglet — ses éléments, liés aux variables du VI principal',
+        title: 'L\'IHM du projet, qui se dessine dans cet onglet — ses éléments, liés aux variables du VI principal',
         onclick: () => openView(p.name),
         oncontextmenu: (e) => {
           e.preventDefault();
@@ -900,8 +900,8 @@ export function renderTree() {
       },
       h('span', { class: 'twisty' }),
       h('span', { class: 'vi-icon view-icon' }, s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M0.5 1.5h10v8h-10zM0.5 4h10' }))),
-      h('span', { class: 'tree-name' }, 'Vue web'),
-      moreTool('Actions sur la vue web', viewMenu)));
+      h('span', { class: 'tree-name' }, 'IHM'),
+      moreTool('Actions sur l\'IHM', viewMenu)));
     }
 
     // Ses bibliothèques (0.49) : une ligne chacune, ses fonctions dessous, qui se glissent sur un diagramme comme des blocs.

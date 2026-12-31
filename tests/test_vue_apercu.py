@@ -1,4 +1,4 @@
-"""L'aperçu d'une vue web, dans le cœur : ce que l'outil prépare et sert quand l'onglet « Vue web » demande à voir la page
+"""L'aperçu d'une vue web, dans le cœur : ce que l'outil prépare et sert quand l'onglet « IHM » demande à voir la page
 d'une vue sans compiler son programme. /api/view/preview garde ce que le programme servirait — la page, les fichiers de
 la vue, les modules de l'outil, vue.json — et le sert à la racine d'une autre adresse de la boucle locale, 127.0.0.2 :
 un autre site que l'éditeur pour le navigateur, qui donne alors à la page un processus à elle. Chaque aperçu prend
@@ -95,7 +95,7 @@ def test_l_apercu_sert_ce_que_le_programme_servirait(tmp_path):
         # Les fichiers du programme, un par un.
         assert sorted(servis) == sorted(["index.html", "filaire.js", "vue.json", "logo.png", "perso.css", "perso.js", "filaire/style.css", "filaire/vue.css"] + [
             f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "dialogbox", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "files",
-                                           "decor", "filebrowser", "util")])
+                                           "decor", "filebrowser", "webframe", "util")])
         for adresse, (mime, octets) in servis.items():
             attendu = pont(srv, res["key"]) + b"\n" + octets if adresse == "filaire.js" else octets
             assert a_l_adresse(f"{res['origin']}/{adresse}") == (200, mime, attendu), adresse
@@ -251,7 +251,7 @@ def test_un_apercu_remplace_le_precedent(tmp_path):
         assert res["warnings"] == [VUE + " : l'élément « libre » (un interrupteur) n'est lié à aucune variable : il est dessiné, et ne fait rien."]
         assert a_l_adresse(res["url"])[2] == ressource("web/vue.html") and [e["id"] for e in res["vue"]["items"]] == ["libre", "v"] and "var" not in res["vue"]["items"][1]
         # Pas de vue, pas d'aperçu ; et celui d'avant reste.
-        assert srv.post("/api/view/preview", {"project": "Sans", "overrides": {}}) == (400, {"error": "Ce projet n'a pas de vue web."})
+        assert srv.post("/api/view/preview", {"project": "Sans", "overrides": {}}) == (400, {"error": "Ce projet n'a pas d'IHM à lui."})
         code, refus = srv.post("/api/view/preview", {"project": "Inconnu", "overrides": {}})
         assert code in (400, 404) and "Inconnu" in refus["error"], refus
         assert a_l_adresse(res["url"])[0] == 200 and REMPLACE not in a_l_adresse(res["url"])[2].decode("utf-8")

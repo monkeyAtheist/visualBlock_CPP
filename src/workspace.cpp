@@ -897,7 +897,7 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
             if (!starterView(files, err)) return false;
             fs::create_directories(dir, ec);
             if (ec) {
-                err = "Impossible de créer le dossier de la vue web, " + std::string(kIhmDir) + "/" + view + ".";
+                err = "Impossible de créer le dossier de l'IHM du projet, " + std::string(kIhmDir) + "/" + view + ".";
                 return false;
             }
             if (fs::is_regular_file(dir / "index.html", ec)) {
@@ -964,7 +964,7 @@ bool viewOf(const Workspace& ws, const std::string& project, Project& p, std::st
     if (!ws.load(project, p, err)) return false;
     std::error_code ec;
     if (!p.hasView() || !isViewName(p.ihmView) || !fs::is_directory(p.view.dir, ec)) {
-        err = "Le projet « " + project + " » n'a pas de vue web : choisissez « Vue web » dans « IHM du programme », au menu du projet.";
+        err = "Le projet « " + project + " » n'a pas d'IHM à lui : choisissez « IHM du projet » dans « IHM du programme », au menu du projet.";
         return false;
     }
     return true;
@@ -1346,7 +1346,7 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
         }
         // De même pour la vue web du projet, qui la lie.
         if (viewNames(current, g)) {
-            err = "La variable globale « " + g.name + " » est encore liée par la vue web « " + current.view.name + " » : retirez-en d'abord ses éléments.";
+            err = "La variable globale « " + g.name + " » est encore liée par l'IHM « " + current.view.name + " » : retirez-en d'abord ses éléments.";
             return false;
         }
     }

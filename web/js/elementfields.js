@@ -1,7 +1,8 @@
 // elementfields.js — les réglages qu'une forme d'élément a en plus des autres : l'échelle d'un cadran, d'une barre, d'un
 // réservoir, d'un bouton rotatif — son sens, ses graduations, ses zones de couleur, son repère —, la couleur d'un élément,
 // le contour d'un voyant ; les colonnes d'un tableur, et ce qu'on y fait des lignes ; les branches d'un arbre, ou la
-// variable qui les donne (treeedit.js) ; le petit dossier d'un champ, le dossier d'où part un explorateur, ce qu'on y choisit.
+// variable qui les donne (treeedit.js) ; le petit dossier d'un champ, le dossier d'où part un explorateur, ce qu'on y choisit ; la
+// page d'un cadre web.
 // Et ceux que tous les éléments ont : leur état (grisé, invisible) et leur apparence — la police, la taille, la graisse et
 // la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields) ; ce que
 // dessinent un trait, une forme, un cadre (drawnFields).
@@ -50,7 +51,7 @@ const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.k
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
 const EXTRA = ['dir', 'lid', 'dial', 'seconds', 'date', 'numerals', 'places', 'zeros', 'ghost', 'fit', 'sharp', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'paint', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
-  'nodes', 'unfolded', 'browse', 'root', 'above', 'pick', 'files', 'details'];
+  'nodes', 'unfolded', 'browse', 'root', 'above', 'pick', 'files', 'details', 'url'];
 
 // Un élément qui montre ou règle une variable globale du projet : ce que cela change, dans sa fiche.
 export const globalRemark = (key, v, control) => remark(key, v.const ? 'Constante du projet' : 'Variable globale du projet',
@@ -345,8 +346,9 @@ function treeFields(it, { set, prefix, again, lists, from, sheet }) {
 // clé à null retire le réglage ; prefix : le début du nom de chaque champ (« vi », « fa ») ; again() redessine la fiche,
 // quand une saisie est refusée ; fields et value : pour les colonnes d'un tableur (columnFields) ; lists et from : pour les
 // branches d'un arbre (treeFields) ; path : ce que le diagramme attend d'un texte dont il fait un chemin (pathOfVariable,
-// files.js) ; folder(chemin) : fait choisir un dossier du disque, et rend son chemin ou null.
-export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '', path = null, folder = async () => null }) {
+// files.js) ; folder(chemin) : fait choisir un dossier du disque, et rend son chemin ou null ; page(texte), de même, la page d'un
+// cadre web.
+export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '', path = null, folder = async () => null, page = async () => null }) {
   if (!table?.forms?.[it.style]) return [];
   const keys = table.forms[it.style].keys || [];
   const props = it.props || {};
@@ -420,6 +422,14 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
       return input;
     },
     details: () => yesNo('details', props.details !== false),
+    // La page d'un cadre web : une adresse, un fichier — le petit dossier le fait choisir —, du HTML.
+    url: () => {
+      const input = textInput(`${prefix}-url`, props.url ?? '', (v) => set({ url: v.trim() || null }));
+      input.placeholder = 'https://… ou aide/index.html';
+      return h('span', { class: 'insp-color' }, input, barButton(`${prefix}-url-pick`, 'Parcourir…', {
+        icon: 'folder', title: 'choisir une page sur le disque', onclick: () => page(props.url || '').then((picked) => typeof picked === 'string' && set({ url: picked })),
+      }));
+    },
   };
   return EXTRA.filter((k) => keys.includes(k)).flatMap((k) => {
     if (k === 'zones') return [zonesField(it, prefix, set, again)];

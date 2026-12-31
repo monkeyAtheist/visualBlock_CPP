@@ -93,7 +93,7 @@ def test_la_table_se_tient():
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "alone", "size", "upright", "keys", "defaults", "without"} and ligne.get("focus", True) is True, nom
         assert set(ligne.get("without", [])) <= set(TABLE["common"]) and ("without" not in ligne or nom in decors), nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12, 13, 14), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8, 11, 12, 13, 14, 15), nom
         assert ligne.get("alone", True) is True and ("alone" not in ligne or nom in formes), nom        # « alone » : la forme vit sans variable
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
@@ -207,7 +207,7 @@ def test_l_editeur_dessine_ce_que_dit_la_table():
     assert editeur["FORMS"] == {f: ligne["name"] for f, ligne in TABLE["forms"].items()}
     assert editeur["DECORS"] == {d: ligne["name"] for d, ligne in TABLE["decors"].items()}
     assert editeur["colors"] == [c for c, _ in TABLE["colors"]]
-    assert editeur["alone"] == [f for f, ligne in TABLE["forms"].items() if ligne.get("alone")] == ["clock"]
+    assert editeur["alone"] == [f for f, ligne in TABLE["forms"].items() if ligne.get("alone")] == ["clock", "web"]
     cle = TABLE["keys"]
     for forme, ligne in TABLE["forms"].items():
         e = editeur["forms"][forme]
@@ -327,10 +327,10 @@ def test_une_forme_qui_ne_convient_pas(tmp_path):
     code, erreurs, avis = verifie(d)
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert code == 0 and erreurs == [] and avis == [
-        "La vue web « principale » : l'élément « a » (un cadran) ne convient pas à « marche » (booléen, une commande) : il est dessiné comme un bouton." + suite,
-        "La vue web « principale » : l'élément « b » (un bouton lumineux) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite,
-        "La vue web « principale » : l'élément « c » (un bouton rotatif) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
-        "La vue web « principale » : l'élément « e » (un interrupteur à bascule) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
+        "L'IHM « principale » : l'élément « a » (un cadran) ne convient pas à « marche » (booléen, une commande) : il est dessiné comme un bouton." + suite,
+        "L'IHM « principale » : l'élément « b » (un bouton lumineux) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite,
+        "L'IHM « principale » : l'élément « c » (un bouton rotatif) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
+        "L'IHM « principale » : l'élément « e » (un interrupteur à bascule) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
     ], avis
 
 
@@ -394,7 +394,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
         "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "popup": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
-        "files": lettres + bord, "line": [], "shape": bord,
+        "files": lettres + bord, "web": lettres + bord, "line": [], "shape": bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
 
@@ -546,10 +546,10 @@ def test_le_format_11_d_une_vue(tmp_path):
         {"id": "e", "kind": "picture", "var": "r", "x": 0, "y": 200}, {"id": "f", "kind": "gauge", "var": "im", "x": 300, "y": 200}]}, {})
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert verifie(d) == (0, [], [
-        "La vue web « principale » : l'élément « a » (un afficheur 7 segments) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
-        "La vue web « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
-        "La vue web « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
-        "La vue web « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
+        "L'IHM « principale » : l'élément « a » (un afficheur 7 segments) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "L'IHM « principale » : l'élément « c » (une horloge) ne convient pas à « alarme » (booléen, un indicateur) : il est dessiné comme un voyant." + suite,
+        "L'IHM « principale » : l'élément « e » (un afficheur d'image) ne convient pas à « régime » (flottant (DBL), un indicateur) : il est dessiné comme un afficheur." + suite,
+        "L'IHM « principale » : l'élément « f » (un cadran) ne convient pas à « caméra » (image, un indicateur) : il est dessiné comme un afficheur d'image." + suite])
 
 
 def test_les_fichiers_dans_la_table():
@@ -561,7 +561,7 @@ def test_les_fichiers_dans_la_table():
     assert {f: [ligne["fallback"], ligne["size"], ligne["focus"], ligne.get("alone", False)] for f, ligne in formes.items() if ligne["since"] == 13} == {
         "files": ["text", [320, 240], True, False]}
     assert [(c, role) for c, ligne in fits.items() for role in ROLES if "files" in dict(ligne.get(role, []))] == [("string", "control")]
-    assert [f for f, _ in fits["string"]["control"]] == ["text", "tree", "files"] and [f for f, _ in fits["string"]["indicator"]] == ["text", "tree"]
+    assert [f for f, _ in fits["string"]["control"]] == ["text", "tree", "files"] and [f for f, _ in fits["string"]["indicator"]] == ["text", "tree", "web"]
     toutes = {**formes, **TABLE["decors"]}
     assert {c: [nom for nom, ligne in toutes.items() if c in ligne["keys"]] for c in ("browse", "files", "root", "above", "pick", "details")} == {
         "browse": ["text"], "files": ["text", "files"], "root": ["files"], "above": ["files"], "pick": ["files"], "details": ["files"]}
@@ -570,16 +570,29 @@ def test_les_fichiers_dans_la_table():
     assert {c: [v for v, _ in cles[c]["values"]] for c in ("browse", "pick")} == {"browse": ["", "open", "save", "folder", "none"], "pick": ["file", "folder"]}
 
 
+def test_le_cadre_web_dans_la_table():
+    """Le cadre web est arrivé au format 15 de vue.ihm.json, le dernier : une forme d'un indicateur de texte, qui se pose aussi sans
+    variable ; il dit alors la page qu'il montre, et ce réglage n'est qu'à lui. Une fenêtre qui ne le connaît pas montre un
+    afficheur de texte. Il prend les lettres et la boîte des autres : du HTML sans page à lui s'en habille."""
+    cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
+    toutes = {**formes, **TABLE["decors"]}
+    assert {f: ligne for f, ligne in toutes.items() if ligne["since"] == max(x["since"] for x in toutes.values())} == {
+        "web": {"name": "Cadre web", "a": "un cadre web", "since": 15, "focus": True, "fallback": "text", "alone": True, "size": [360, 260],
+                "keys": ["label", "hideLabel", "labelInk", "url", *(c for c in APPARENCE if c != "labelInk")]}}
+    assert [(c, role) for c, ligne in fits.items() for role in ROLES if "web" in dict(ligne.get(role, []))] == [("string", "indicator")]
+    assert [nom for nom, ligne in toutes.items() if "url" in ligne["keys"]] == ["web"] and [cles["url"]["name"], cles["url"]["type"]] == ["Page", "string"]
+
+
 def test_les_traits_et_les_formes_dans_la_table():
     """Un trait et une forme sont deux décors arrivés au format 14 de vue.ihm.json, avec leur taille d'office. Un trait dit sa
     direction, ses pointes, sa couleur, son épaisseur ; une forme, ce qu'elle est, où elle pointe, et l'apparence d'une boîte :
     son fond, uni, en dégradé ou absent, sa bordure, ses coins. L'un et l'autre disent le style du trait, le relief et l'ombre ;
-    un cadre aussi, et son dégradé — sans que son format change. Rien n'est arrivé après eux."""
+    un cadre aussi, et son dégradé — sans que son format change."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     toutes = {**TABLE["forms"], **decors}
     assert {d: [ligne["name"], ligne["a"], ligne["size"]] for d, ligne in toutes.items() if ligne["since"] == 14} == {
         "line": ["Trait", "un trait", [200, 2]], "shape": ["Forme", "une forme", [140, 90]]}
-    assert max(ligne["since"] for ligne in toutes.values()) == 14 and decors["frame"]["since"] == 2
+    assert decors["frame"]["since"] == 2
     propres = ("figure", "turn", "way", "ends", "thick", "dash", "relief", "shadow", "fade", "hollow")
     assert {c: [nom for nom, ligne in toutes.items() if c in ligne["keys"]] for c in propres} == {
         "figure": ["shape"], "turn": ["shape"], "way": ["line"], "ends": ["line"], "thick": ["line"], "hollow": ["shape"], "fade": ["frame", "shape"],
@@ -632,9 +645,9 @@ def test_le_format_13_d_une_vue(tmp_path):
         {"id": "a", "kind": "files", "x": 0, "y": 0}, {"id": "b", "kind": "files", "var": "t", "x": 0, "y": 200}, {"id": "c", "kind": "files", "var": "c", "x": 300, "y": 200}]}, {})
     suite = " Choisissez sa forme dans l'éditeur de la vue."
     assert verifie(d) == (0, [], [
-        "La vue web « principale » : l'élément « a » (un explorateur de fichiers) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
-        "La vue web « principale » : l'élément « b » (un explorateur de fichiers) ne convient pas à « dit » (chaîne, un indicateur) : il est dessiné comme un afficheur de texte." + suite,
-        "La vue web « principale » : l'élément « c » (un explorateur de fichiers) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite])
+        "L'IHM « principale » : l'élément « a » (un explorateur de fichiers) n'est lié à aucune variable : il est dessiné, et ne fait rien.",
+        "L'IHM « principale » : l'élément « b » (un explorateur de fichiers) ne convient pas à « dit » (chaîne, un indicateur) : il est dessiné comme un afficheur de texte." + suite,
+        "L'IHM « principale » : l'élément « c » (un explorateur de fichiers) ne convient pas à « consigne » (flottant (DBL), une commande) : il est dessiné comme un champ." + suite])
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

@@ -434,7 +434,7 @@ const hasC = (c) => (c.info.files || []).some((f) => f.kind === 'c') || c.get('c
 const hasCpp = (c) => !c.text || (c.info.files || []).some((f) => f.kind === 'cpp') || !hasC(c);
 
 export const OUTPUTS = [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']];
-export const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web', 'Vue web']];
+export const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web', 'IHM du projet']];
 const STANDARDS = [['c++11', 'C++11'], ['c++14', 'C++14'], ['c++17', 'C++17'], ['c++20', 'C++20'], ['c++23', 'C++23']];
 // Le code que Filaire génère demande le C++17 ; un projet textuel n'a que le vôtre.
 export const standardsFor = (project) => STANDARDS.filter(([v]) => isTextProject(project) || v >= 'c++17');
@@ -663,7 +663,7 @@ const produced = (c) => (c.report?.output ? h('p', { class: 'po-said' }, inProje
 function ihm(c) {
   const el = select('po-ihm', projectIhm(c.project), IHMS, (v) => track(c, 'ihm', setProjectIhm(c.project, v)));
   el.setAttribute('aria-label', 'IHM du programme');
-  return h('div', { class: 'po-line' }, el, projectIhm(c.project) === 'web' ? h('button', { type: 'button', class: 'mini', onclick: () => openView(c.project) }, 'Dessiner la vue') : null);
+  return h('div', { class: 'po-line' }, el, projectIhm(c.project) === 'web' ? h('button', { type: 'button', class: 'mini', onclick: () => openView(c.project) }, 'Dessiner l\'IHM') : null);
 }
 
 function preview(c) {

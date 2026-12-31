@@ -3703,7 +3703,7 @@ private:
             // rien, et checkIhmProps le dit.
             if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
                 std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == element; }))
-                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément « " + element + " »." + choose +
+                error(vi.name, n.id, "L'IHM « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément « " + element + " »." + choose +
                                          " Ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
             return " de l'élément « " + element + " »";
         } else if (!decor.empty()) {
@@ -3712,7 +3712,7 @@ private:
             error(vi.name, n.id, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + choose);
         } else {
             error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "
-                                 "de la vue web, un décor de la face-avant, un élément reçu sur un fil" + std::string(n.type == kNodeIhmCall ? ", la fenêtre." : "."));
+                                 "de l'IHM du projet, un décor de la face-avant, un élément reçu sur un fil" + std::string(n.type == kNodeIhmCall ? ", la fenêtre." : "."));
         }
         return std::string();
     }
@@ -6810,7 +6810,7 @@ private:
             // Le projet a une vue dessinée : elle a cet élément, ou la structure est en erreur.
             if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
                 std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == w.element; })) {
-                error(vi.name, n.id, awaits + " de « " + w.element + " », un élément que la vue web « " + project_.view.name + " » n'a pas, ou n'a plus : retirez "
+                error(vi.name, n.id, awaits + " de « " + w.element + " », un élément que l'IHM « " + project_.view.name + " » n'a pas, ou n'a plus : retirez "
                                          "cet événement du cadre, ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
                 return false;
             }

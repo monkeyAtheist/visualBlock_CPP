@@ -28,7 +28,7 @@ from test_variables import const, rd, var, wr
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoIHM")
 PAGE = ["index.html", "style.css", "js/ihm.js", "js/sheet.js", "js/dialogbox.js", "js/gestures.js", "js/windows.js", "js/elements.js", "js/table.js", "js/tree.js", "js/graph.js", "js/plot.js", "js/scale.js", "js/shapes.js", "js/types.js", "js/files.js",
-        "js/decor.js", "js/filebrowser.js", "js/util.js"]
+        "js/decor.js", "js/filebrowser.js", "js/webframe.js", "js/util.js"]
 ZONE = {"x": 20, "y": 10, "w": 500, "h": 380}
 IHM = {"on": True, "title": "Compteur d'essai", "zone": ZONE, "stop": "arreter"}
 OUI = {"ok": True}

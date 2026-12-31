@@ -61,7 +61,7 @@ paths:
   ce qu'appellent les pages des utilisateurs : on en ajoute, on n'en renomme pas. Ses essais : `tests/test_ui_vue_web.py`.
 - `viewsheet.js` et `vue.js` sont **la page d'un programme à vue web dessinée** (`vue.html`, `vue.css`), avec les modules
   d'une face-avant cités plus haut : même règle, rien du reste de l'éditeur. `viewsheet.js` dessine aussi le canevas de
-  l'onglet « Vue web » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
+  l'onglet « IHM » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
   conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et la table des éléments (« fits »,
   `resources/ihm.elements.json`, que lit `viewForms`, `src/view.cpp`) — et `tests/test_vue_dessinee.py` et
   `tests/test_elements.py` les tiennent d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
@@ -131,7 +131,7 @@ paths:
   Les essais : `tests/test_ui_globales_ihm.py`.
 - **Les textes d'une vue web et son canevas** (troisième étape) : `weblang.js` découpe et colore le CSS, le JavaScript et
   le HTML pour l'éditeur de code (`editor.js`, `opts.language`), dit ce qui cloche et ce que la liste propose ; il
-  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « Vue web » est un arbre à part
+  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « IHM » est un arbre à part
   (shadow DOM, hôte `.vd-page`) qui reprend la page du programme : la feuille de style de la vue s'y applique sans toucher
   à l'éditeur. Tout ce qui y entre de l'utilisateur passe par `tamed`, `loadsElsewhere` et `blockHtml` (`designer.js`) :
   rien ne s'y charge d'ailleurs que du dossier de la vue, rien ne s'y exécute, rien n'atteint l'hôte de l'arbre. Le thème
@@ -149,6 +149,12 @@ paths:
   commande rien à l'éditeur** — ni enregistrer, ni exécuter, ni ouvrir : elle peut venir du projet d'un autre. Un message
   qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
   journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
+- **Un cadre web** (`webframe.js`) montre une page que donne un serveur à part (`resources/frame_transport.cpp`), sous
+  une clé, à une autre adresse de la boucle locale que l'IHM : 127.0.0.2 pour un programme, 127.0.0.18 pour l'outil.
+  C'est la raison de l'aperçu : un autre site, donc un autre processus, et rien à lire de l'IHM. Dans l'attribut
+  `sandbox`, `allow-same-origin` n'est donné ni à un texte ni à l'adresse du programme ; `allow-top-navigation`, à
+  personne. La page neuve se charge derrière l'ancienne (`.coming`) : un essai vise `.fe-web-page:not(.coming)`. Les
+  essais : `tests/test_ui_cadre_web.py`, `tests/test_frame_transport.py`.
 - **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
   habille (`data-filaire`). La boîte d'un décor y porte son état et son apparence, écrits comme `applyLook` les pose.
   Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :

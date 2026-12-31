@@ -1,4 +1,4 @@
-"""L'aperçu d'une vue web, à l'écran : le sous-onglet « Aperçu » de l'onglet « Vue web », qui joue la page de la vue sans
+"""L'aperçu d'une vue web, à l'écran : le sous-onglet « Aperçu » de l'onglet « IHM », qui joue la page de la vue sans
 compiler son programme. À droite, la vraie page — celle que le programme servirait, dessinée ou écrite à la main, avec la
 feuille de style et le script de l'utilisateur — dans un cadre à la taille de sa fenêtre ; à gauche, le programme
 simulé : ses indicateurs se règlent là ou varient tout seuls, ses commandes montrent ce que la page a réglé, et le
@@ -363,7 +363,7 @@ def test_la_page_de_l_apercu_est_tenue_a_l_ecart(atelier_et_sa_console):
         try { window.top.location = 'about:blank'; essais.sortir = 'parti'; } catch (e) { essais.sortir = e.name; }
         essais.boite = window.confirm('?');
         return essais; }""" % srv.url) == {"editeur": "SecurityError", "jeton": "SecurityError", "api": "TypeError", "fenetre": True, "sortir": "SecurityError", "boite": False}
-    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / Vue web")                # l'éditeur est toujours là
+    expect(page.locator(".tab.active")).to_have_attribute("title", "Compteur / IHM")                # l'éditeur est toujours là
     # Ce que le navigateur en a dit : attendu.
     attendus = [p for p in problemes if "sandboxed" in p or "allow-modals" in p or "allow-popups" in p or "Access-Control-Allow-Origin" in p or "Failed to load resource" in p
                 or "Unsafe attempt" in p or "net::ERR_FAILED" in p]
@@ -516,11 +516,11 @@ def test_l_apercu_dans_les_menus(atelier):  # noqa: F811
     srv, page, _ = atelier
     lire = lambda: page.locator('.menu.bar [data-key="m-preview"]').evaluate("(e) => [e.textContent.trim(), e.disabled]")  # noqa: E731
     page.locator('.menu-top[data-menu="execution"]').click()
-    assert lire() == ["Aperçu de la vue web, sans compiler", True]                                     # l'onglet d'un VI
+    assert lire() == ["Aperçu de l'IHM, sans compiler", True]                                     # l'onglet d'un VI
     page.keyboard.press("Escape")
     dessine_dans(srv, page, MODELE, FICHIERS)
     page.locator('.menu-top[data-menu="execution"]').click()
-    assert lire() == ["Aperçu de la vue web, sans compiler", False]
+    assert lire() == ["Aperçu de l'IHM, sans compiler", False]
     page.locator('.menu.bar [data-key="m-preview"]').click()
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Aperçu")
     vue = cadre(page)
@@ -540,7 +540,7 @@ def test_l_apercu_dans_les_menus(atelier):  # noqa: F811
 
 
 def test_l_aide_dit_ce_que_joue_l_apercu(atelier):  # noqa: F811
-    """Le sujet « Vue web » de l'aide dit ce qu'est l'aperçu : la vraie page devant un programme simulé, ce qu'on y règle et
+    """Le sujet « Dessiner l'IHM » de l'aide dit ce qu'est l'aperçu : la vraie page devant un programme simulé, ce qu'on y règle et
     ce qu'on y lit, ce qui le relance, sa fenêtre, ce qu'il ne joue pas, à qui va le clavier, et ce que devient un script
     qui ne rend pas la main. Le bouton d'aide de la barre de l'onglet y mène, depuis l'aperçu comme depuis le dessin."""
     srv, page, _ = atelier
@@ -549,7 +549,7 @@ def test_l_aide_dit_ce_que_joue_l_apercu(atelier):  # noqa: F811
     page.locator('.vd-bar .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
     expect(aide).to_be_visible()
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("« Dessin », « Style », « Script », « Aperçu »", "la vue jouée sans compiler", "un programme simulé lui répond", "« Les indicateurs varient »",
                   "ce qu'elle a à redire", "« Relancer », « Finir le diagramme »", "La commande d'arrêt de la vue, réglée à vrai par la page, le finit aussi",
                   "l'enregistrer ne relance rien", "La fenêtre de l'aperçu", "« Y revenir »", "Ce que l'aperçu ne joue pas", "Ni les boîtes de dialogue du diagramme",

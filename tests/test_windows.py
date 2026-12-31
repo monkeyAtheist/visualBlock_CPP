@@ -55,6 +55,7 @@ from test_debogage_transport import BANC as BANC_DEBOGAGE, LIAISON, RESOURCES, T
 from test_dll import ESSAI as DLL_ESSAI, appels as appels_d_une_dll, projet as projet_a_dll
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
+from test_frame_transport import Banc, lit
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_methodes import FENETRE, banc as banc_des_methodes
 from test_options_projet import png, regle
@@ -542,7 +543,7 @@ def test_une_vue_web(tmp_path, outil, lance):
     assert p.sortie() == 0
     tours = int(p.sorties[1].split(" = ")[1])
     assert p.sorties == [p.sorties[0], f"tours = {tours}", f"total = {100 + tours}"] and tours >= 3
-    # L'éditeur : « Vue web », choisie pour un projet qui n'en a pas.
+    # L'éditeur : « IHM », choisie pour un projet qui n'en a pas.
     neuf = projet(tmp_path / "w", {"Main": boucle()}, nom="Neuf")
     with ServeurWindows(outil, str(tmp_path / "w")) as srv:
         assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "web"}) == (200, {"ok": True, "rewritten": False, "created": "ihm/principale"})
@@ -1982,6 +1983,38 @@ def test_les_fichiers_d_une_ihm(tmp_path, prefixe, ecran):  # noqa: F811
     assert not (ici / "Mesures" / "neuf.csv").exists()
 
 
+def test_les_pages_des_cadres_web(tmp_path, prefixe):
+    """Ce qui donne leurs pages aux cadres web d'une IHM (frame_transport.cpp), contre le code de Wine : ses chemins, ses lecteurs, sa
+    seconde adresse. Un nom que Windows lit autrement — « index.html. », un flux, un lecteur — n'ouvre rien. Le banc est celui de
+    tests/test_frame_transport.py."""
+    exe = str(tmp_path / "banc.exe")
+    sources = [os.path.join(ROOT, "tests", "banc_cadres.cpp"), *(os.path.join(RESSOURCES, f + "_transport.cpp") for f in ("frame", "link"))]
+    r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-I", RESSOURCES, "-static", "-o", exe, *sources, "-lws2_32"], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    ici = tmp_path / "ici"
+    for chemin, octets in (("Mes notes/été.html", b"celle-ci"), ("Mes notes/style.css", b"p {}"), ("index.html", b"l'accueil"), ("../voisin.html", b"au-dessus")):
+        (ici / chemin).parent.mkdir(parents=True, exist_ok=True)
+        (ici / chemin).write_bytes(octets)
+    racine = windows(str(ici))
+    with Banc([WINE, exe], ici, env=prefixe) as b:
+        assert b("ouvre", "127.0.0.2") is True
+        cle = b("lieu", 0, racine)
+        page = b("fichier", cle, "Mes notes\\été.html")
+        hote = page["url"].split("/~")[0]
+        assert re.fullmatch(r"http://127\.0\.0\.2:\d+", hote) and page["url"] == f"{hote}/~{cle}/Mes%20notes/%C3%A9t%C3%A9.html" and page["stamp"].startswith("8-") and not page["error"]
+        for chemin in ("Mes notes/été.html", racine + "\\Mes notes\\été.html", racine.replace("\\", "/") + "/Mes notes/./été.html", "file:///" + urllib.parse.quote(racine.replace("\\", "/") + "/Mes notes/été.html")):
+            assert b("fichier", cle, chemin) == page, chemin
+        assert lit(page["url"])[::2] == (200, b"celle-ci") and lit(f"{hote}/~{cle}/Mes%20notes/style.css")[::2] == (200, b"p {}") and lit(f"{hote}/~{cle}/")[::2] == (200, b"l'accueil")
+        haut = b("fichier", cle, "..\\voisin.html")
+        assert not haut["url"].startswith(f"{hote}/~{cle}/") and lit(haut["url"])[::2] == (200, b"au-dessus")
+        for reste in ("../voisin.html", "..%5Cvoisin.html", "Mes%20notes%5Cstyle.css", "index.html.", "index.html%20", "index.html::$DATA", "C:/windows/win.ini", "Mes%20notes./style.css", "%5C%5C.%5CC:%5Cwindows%5Cwin.ini"):
+            assert lit(f"{hote}/~{cle}/{reste}")[0] == 404, reste
+        assert b("fichier", cle, "Mes notes\\absent.html")["error"] == f"« Mes notes\\absent.html » est introuvable dans {racine}."
+        assert b("fichier", cle, "Q:\\absent.html")["error"] == "« Q:\\absent.html » est introuvable."
+        assert lit(b("texte", cle, "c", "<p>été</p>")["url"])[::2] == (200, "<p>été</p>".encode())
+        assert b("ferme") < 1500
+
+
 def test_face_avant(tmp_path, prefixe, lance):
     """Le VI exécuté depuis sa face-avant, comme l'éditeur le lance : « --filaire-face=<dossier> ». Le programme ne voit
     pas cette option parmi les siennes (la faute de la 0.59 et de la 0.60 sous Windows), écrit son port, répond à qui a le
@@ -2802,7 +2835,9 @@ def test_la_fenetre_du_programme_s_agrandit_seule(tmp_path, prefixe, lance, ecra
     nav, journal = faux_navigateur_a_fenetres(tmp_path), str(tmp_path / "journal.txt")
     d = programme_du_banc(str(tmp_path), "Face", start="maximized")
     genere(d)
-    p = lance("explorer", "/desktop=essai,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav),
+    # Un bureau de Wine à lui : tant que celui de l'essai d'avant se ferme, « explorer » rend aussitôt la main à qui en redemande
+    # un du même nom, et le programme passerait pour fini.
+    p = lance("explorer", "/desktop=agrandie,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav),
               FAUX_NAV_JOURNAL=windows(journal), FAUX_NAV_COURT="1", FILAIRE_IHM_GONE_MS="400")
     lancee = lit_le_journal(journal, "couverte", p)[0]
     assert "--start-maximized" not in lancee and re.search(r" --window-size=\d+,\d+$", lancee), lancee

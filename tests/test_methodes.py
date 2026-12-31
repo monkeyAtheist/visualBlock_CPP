@@ -224,7 +224,7 @@ def test_format_52_et_modele(tmp_path):
     assert json.loads(texte["Main"])["format"] == 52 and json.loads(texte["Sans"])["format"] < 46
     assert '      {"id": "A", "type": "ihmcall", "x": 40, "y": 40, "props": {"method": "focus", "var": "nom"}},\n' in texte["Main"], texte["Main"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
+        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -248,7 +248,7 @@ def test_ce_que_l_analyse_refuse(tmp_path):
     un élément que la vue web dessinée du projet n'a pas ; un nœud sans méthode ; une méthode inconnue de la table ; celle d'un
     élément pour la fenêtre du programme."""
     viser = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le."
-    aucune = ("Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de la vue web, un décor de la face-avant, "
+    aucune = ("Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément de l'IHM du projet, un décor de la face-avant, "
               "un élément reçu sur un fil, la fenêtre.")
     cas = {
         "SansRien": (None, {}, aucune),
@@ -256,7 +256,7 @@ def test_ce_que_l_analyse_refuse(tmp_path):
         "Variable": ("focus", {"var": "v9"}, "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« v9 »)." + viser),
         "Globale": ("reset", {"global": "g9"}, "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« g9 »)." + viser),
         "Decor": ("focus", {"decor": "d9"}, "Le décor que vise ce nœud n'est pas, ou n'est plus, sur la face-avant de ce VI." + viser),
-        "Element": ("focus", {"element": "fantome"}, "La vue web « principale » n'a pas, ou n'a plus, d'élément « fantome »." + viser + " Ou redonnez cet ID à l'élément, dans "
+        "Element": ("focus", {"element": "fantome"}, "L'IHM « principale » n'a pas, ou n'a plus, d'élément « fantome »." + viser + " Ou redonnez cet ID à l'élément, dans "
                                                      "l'éditeur de la vue."),
         "SansMethode": (None, {"var": "nom"}, "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche."),
         "FenetreNue": (None, FENETRE, "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche."),
@@ -281,10 +281,10 @@ def test_ce_que_l_analyse_signale(tmp_path):
     autre = rien + " Choisissez une autre méthode, ou une autre cible."
     vis = {
         "Locale": ("focus", {"var": "onglet"}, "La face-avant de ce VI ne montre pas « onglet »." + rien + poser),
-        "Globale": ("reset", {"global": "g1"}, "Aucune IHM ne montre la variable globale « seuil » : ni une face-avant, ni la vue web du projet." + rien + " Posez-la sur l'IHM, ou "
+        "Globale": ("reset", {"global": "g1"}, "Aucune IHM ne montre la variable globale « seuil » : ni une face-avant, ni l'IHM du projet." + rien + " Posez-la sur l'IHM, ou "
                                                "retirez ce nœud."),
-        "Element": ("focus", {"element": "titre"}, "Ce nœud vise l'élément « titre » d'une vue web dessinée, et le projet n'en a pas : il ne fait rien. Choisissez une vue web pour "
-                                                   "IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud."),
+        "Element": ("focus", {"element": "titre"}, "Ce nœud vise l'élément « titre » d'une IHM dessinée, et le projet n'en a pas : il ne fait rien. Choisissez « IHM du projet » "
+                                                   "dans les propriétés du projet, ou donnez une autre cible à ce nœud."),
         "Indicateur": ("focus", {"var": "moyenne"}, "« Donner le clavier » n'est pas une méthode de « moyenne » (un champ)." + autre),
         "PasUnGraphe": ("clear", {"var": "nom"}, "« Effacer le graphe » n'est pas une méthode de « nom » (un texte)." + autre),
         "Texte": ("reset", {"decor": "d3"}, "« Remettre à la valeur initiale » n'est pas une méthode du décor « Titre » (un décor de face-avant)." + autre),

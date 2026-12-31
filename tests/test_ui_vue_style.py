@@ -1,5 +1,5 @@
 """Ce qu'on ajoute à la main à une vue web, dans Filaire : sa feuille de style et son script (perso.css, perso.js), écrits
-dans les sous-onglets « Style » et « Script » de l'onglet « Vue web » ; la page et les fichiers d'une vue écrite à la
+dans les sous-onglets « Style » et « Script » de l'onglet « IHM » ; la page et les fichiers d'une vue écrite à la
 main, dans les leurs ; et le thème de la fenêtre du programme, que la fiche de la vue choisit. Dans Chromium : l'éditeur,
 où le canevas applique la feuille de style telle qu'elle est écrite sans que rien n'en sorte ni que rien ne s'y charge
 d'ailleurs ; puis la fenêtre d'un programme compilé, claire, sombre, ou comme le système.
@@ -40,7 +40,7 @@ SCRIPT = "filaire.ecouter('tours', (v) => { document.title = v; });\n"
 
 
 def sous_onglets(page):
-    """Les sous-onglets de l'onglet « Vue web », lus en une fois : leurs noms, celui qui est montré, ceux qui portent le point
+    """Les sous-onglets de l'onglet « IHM », lus en une fois : leurs noms, celui qui est montré, ceux qui portent le point
     de ce qui n'est pas enregistré."""
     return page.evaluate("""() => { const l = [...document.querySelectorAll('.vd-tabs .tb')]; const nom = (b) => b.textContent.trim();
         return { noms: l.map(nom), montre: l.filter((b) => b.classList.contains('on')).map(nom).join(), modifies: l.filter((b) => b.querySelector('.dot-dirty')).map(nom) }; }""")
@@ -291,7 +291,7 @@ def test_un_texte_change_ailleurs(atelier_qui_refuse):  # noqa: F811
     assert zone(page).input_value() == "/* pas fini */\n"
     page.locator(".tab.active .tab-close").click()
     boite.locator("button", has_text="Fermer sans enregistrer").click()
-    expect(page.locator('.tab[title="Compteur / Vue web"]')).to_have_count(0)
+    expect(page.locator('.tab[title="Compteur / IHM"]')).to_have_count(0)
     assert fichier(d, "perso.css") == "/* de retour */\n"
 
 
@@ -648,12 +648,12 @@ def test_le_canevas_ne_charge_rien_d_ailleurs_et_rien_n_en_sort(atelier):  # noq
         "gestes": [], "adresses": [["img", "src", "blob:"], ["a", "href", "#"], ["use", "href", "#r"]], "loin": [],
         "mot": ["rgb(0, 102, 204)", "none", "", "rgb(204, 0, 0)", "none"],
         "rect": [None, "url(#trait)"], "feuille": None,
-        "pris": ["undefined", "Vue web — Compteur — Filaire", False],
+        "pris": ["undefined", "IHM — Compteur — Filaire", False],
     }
     # Un clic sur le bloc choisit l'élément, comme partout sur le canevas : son lien, son bouton ne reçoivent rien.
     pose(page, "bloc").click(position={"x": 30, "y": 60})
     expect(fiche(page, "vi-id")).to_have_value("bloc")
-    assert page.evaluate("[typeof window.pris, document.title]") == ["undefined", "Vue web — Compteur — Filaire"] and page.url == srv.url + "/"
+    assert page.evaluate("[typeof window.pris, document.title]") == ["undefined", "IHM — Compteur — Filaire"] and page.url == srv.url + "/"
     # Le sous-onglet « Style » montre la feuille telle qu'elle est écrite : rien n'y est retiré. On y ajoute un élément
     # géant, posé par-dessus tout : il couvre le canevas, comme il couvrirait la fenêtre du programme, et rien de l'éditeur.
     montre(page, "Style")

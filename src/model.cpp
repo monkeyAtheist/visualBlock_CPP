@@ -190,7 +190,7 @@ const char* const kPinEventRow = "row";
 const char* const kPinEventCol = "col";
 const char* const kPinEventName = "name";
 
-const int kViFormat = 56;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 57;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -268,7 +268,8 @@ namespace {
 //   55 : sur la face-avant, un trait, une forme, une horloge sans variable (« kind » : « line », « shape », « clock ») ;
 //   56 : sur la face-avant, une fenêtre de plus (« kind » : « popup » ; « parent », « at », « shown », « modal »…), et ce
 //        qu'elle contient ; l'utilisateur la ferme (« event » : « shut », et son VI de rappel, « onClose ») ; un nœud
-//        « Méthode » ou « Propriétés » qui l'ouvre, la ferme, dit si elle est ouverte.
+//        « Méthode » ou « Propriétés » qui l'ouvre, la ferme, dit si elle est ouverte ;
+//   57 : sur la face-avant, un cadre web sans variable, qui montre la page de sa fiche (« kind » : « web »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -466,7 +467,7 @@ void normalizeIhmProp(Json& props)
 std::string decorStem(const std::string& kind)
 {
     static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"},
-                                                             {"line", "Trait"}, {"shape", "Forme"}, {"clock", "Horloge"}, {"popup", "Fenetre"}};
+                                                             {"line", "Trait"}, {"shape", "Forme"}, {"clock", "Horloge"}, {"web", "Page"}, {"popup", "Fenetre"}};
     const auto it = stems.find(kind);
     return it == stems.end() ? "Decor" : it->second;
 }
@@ -1692,6 +1693,12 @@ bool Vi::hasPanelDrawings() const
     });
 }
 
+// Ce que le format 57 apporte aux VI : un cadre web qui n'est à aucune variable. De même.
+bool Vi::hasPanelPages() const
+{
+    return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) { return !item.id.empty() && item.data["kind"].asString() == "web"; });
+}
+
 // Ce que le format 50 apporte aux VI : le VI de rappel d'un élément de la face-avant. Une version antérieure garderait la
 // clé sans rien en faire : son programme n'appellerait pas le VI.
 bool Vi::hasCallbacks() const
@@ -1767,6 +1774,7 @@ bool Vi::hasPopups() const
 
 int Vi::format() const
 {
+    if (hasPanelPages()) return 57;
     if (hasPopups()) return 56;
     if (hasPanelDrawings()) return 55;
     if (hasWiredTargets()) return 54;

@@ -137,7 +137,7 @@ export class ViewPage {
   constructor(project) {
     this.kind = 'view';
     this.project = project;
-    this.name = 'Vue web';
+    this.name = 'IHM';
     this.dirty = false;
     this.loaded = false;
     this.error = '';
@@ -1077,7 +1077,7 @@ export async function saveProject(project) {
     if (!(await saveFile(t))) throw new Refusal(`« ${t.file} » n'est pas enregistré : rien n'a été lancé.`);
   }
   for (const t of S.tabs.filter((x) => x.kind === 'view' && x.project === project)) {
-    if (!(await saveView(t))) throw new Refusal('La vue web n\'est pas enregistrée : rien n\'a été lancé.');
+    if (!(await saveView(t))) throw new Refusal('L\'IHM du projet n\'est pas enregistrée : rien n\'a été lancé.');
   }
 }
 
@@ -1760,7 +1760,7 @@ export async function removeGlobal(project, id) {
   if (page && g) {
     const main = projectInfo(project)?.main;
     const doc = docs().find((d) => d.project === project && !d.cls && d.name === main);
-    if (namesGlobal(page.model, g, doc ? doc.variables : page.declared)) throw new Refusal('Cette variable globale est encore liée par la vue web : retirez-en d\'abord ses éléments.');
+    if (namesGlobal(page.model, g, doc ? doc.variables : page.declared)) throw new Refusal('Cette variable globale est encore liée par l\'IHM du projet : retirez-en d\'abord ses éléments.');
   }
   await queueGlobals(project, (globals) => globals.filter((g) => g.id !== id));
 }

@@ -54,13 +54,13 @@ import {
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
   holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH, decorSize,
   innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller, pageTeller,
-  faceTargets, decorKey, shownOf, obey, isPopup, POPUP_MAIN, parentsOf, windowsOf, popupFrame,
+  faceTargets, decorKey, shownOf, obey, isPopup, POPUP_MAIN, parentsOf, windowsOf, popupFrame, FREE,
 } from './sheet.js';
 import { listenGestures, postsInTurn } from './gestures.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, DECOR_STEMS, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
-import { pickPath, projectDisk } from './pathpick.js';
+import { pickPath, pickPage, projectDisk, projectFrames } from './pathpick.js';
 import { pathOfVariable } from './files.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, isCluster, typeLabel, isIntBase } from './types.js';
 
@@ -767,6 +767,8 @@ function build(items) {
       return null;
     }),
     disk: editing ? null : projectDisk(doc.project),
+    // Un cadre web montre sa page quand la face-avant sert ; celui d'une face-avant qu'on dispose dit laquelle.
+    frames: editing ? null : projectFrames(doc.project),
   });
   // Tant que le VI tourne, lui seul change l'onglet de ceux dont la variable est un indicateur.
   holdTabs(els, turning(doc));
@@ -923,8 +925,8 @@ function ihmSheet(rootEl, doc) {
       h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
       h('span', {}, 'Cette face-avant')),
     on ? remark('ihm-hint', 'Dans sa fenêtre, sans console', 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.')
-      : webView(doc) ? remark('ihm-hint', 'Le programme ouvre la vue web',
-        'Le projet a choisi une vue web : cette face-avant reste pour le labo. Cochée, c\'est de nouveau elle que le programme ouvre, et la vue web reste dans son dossier.')
+      : webView(doc) ? remark('ihm-hint', 'Le programme ouvre l\'IHM du projet',
+        'Le projet a son IHM à lui : cette face-avant reste pour le labo. Cochée, c\'est de nouveau elle que le programme ouvre, et l\'IHM du projet reste dans son dossier.')
         : remark('ihm-hint', 'Le programme reste dans la console', 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
   if (!on) return;
   put(rootEl,
@@ -1771,10 +1773,10 @@ function saveImage(url, name) {
 // ------------------------------------------------------------------------------------------------------------------
 //
 // Comme sur une vue web, un clic pose l'élément à une place libre, et glissé, il arrive où on le lâche, dans le panneau ou
-// les onglets qu'il vise. Mais un élément d'une face-avant montre toujours une variable, sauf un décor et une horloge, qui
-// dit l'heure du PC : une forme posée arrive avec la sienne, une variable locale, dont l'accès est posé sur le diagramme,
-// comme dans LabVIEW une commande y amène son terminal. Une variable n'a qu'un élément : déjà posée, un clic le choisit, et
-// la glisser l'amène là.
+// les onglets qu'il vise. Mais un élément d'une face-avant montre toujours une variable, sauf un décor, une horloge, qui dit
+// l'heure du PC, et un cadre web, qui montre la page de sa fiche : une forme posée arrive avec la sienne, une variable locale,
+// dont l'accès est posé sur le diagramme, comme dans LabVIEW une commande y amène son terminal. Une variable n'a qu'un
+// élément : déjà posée, un clic le choisit, et la glisser l'amène là.
 
 // Ce que la palette propose : les variables du VI et du projet, puis les éléments, et les décors d'une face-avant.
 const FACE_DECORS = ['label', 'frame', 'line', 'shape', 'panel', 'tabs', 'menu', 'popup'];
@@ -1854,7 +1856,7 @@ function poseNew(doc, { name, type, control, style = null, more = {} }, place) {
 const DECOR_STARTS = {
   label: ['text', { text: 'Texte' }], frame: ['frame', { w: 240, h: 160, text: 'Cadre' }], panel: ['panel', { w: 240, h: 160, text: 'Panneau' }],
   tabs: ['tabs', { w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }],
-  line: ['line', {}], shape: ['shape', {}], clock: ['clock', {}],
+  line: ['line', {}], shape: ['shape', {}], clock: ['clock', {}], web: ['web', {}],
 };
 // more : les réglages que la ligne de la palette lui donne.
 function poseDecor(doc, kind, place, more = {}) {
@@ -2186,7 +2188,8 @@ function patchItems(doc, patches) {
 }
 
 const DECOR_NAMES = {
-  text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Barre de menus', line: 'Trait', shape: 'Forme', clock: 'Horloge', popup: 'Fenêtre',
+  text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Barre de menus', line: 'Trait', shape: 'Forme', clock: 'Horloge', web: 'Cadre web',
+  popup: 'Fenêtre',
 };
 
 // Où est posé un élément, dans sa fiche : ce qui le contient (« Dans ») et, dans des onglets, son onglet. Rien tant que
@@ -2323,13 +2326,27 @@ function whereFields(doc, it, set) {
   ];
 }
 
-// Une horloge qui n'est à aucune variable : son libellé, et ce que règle sa forme (elementfields.js).
-const clockFields = (it, { set, prefix, again, text }) => [
-  remark(`${prefix}-alone`, 'Montre l\'heure du PC', 'Pour montrer l\'instant que dit le diagramme, donnez la forme « Horloge » à une variable numérique : elle en lit les secondes, ce que rend le bloc « Horodatage ».'),
-  text('label', 'Libellé', 'Le nom montré au-dessus d\'elle ; vide : « Horloge ».'),
-  field('Libellé montré', select(`${prefix}-hideLabel`, it.props.hideLabel ? '1' : '', [['', 'Oui'], ['1', 'Non']], (v) => set({ hideLabel: v === '1' ? true : null })), 'Sans son libellé, elle ne montre que l\'heure.'),
-  extraFields({ style: 'clock', props: it.props, control: false, type: 'f64', key: it.key, loose: true }, { set, prefix, again }),
-];
+// Une horloge, un cadre web qui ne sont à aucune variable (FREE, sheet.js) : leur libellé, et ce que règle leur forme
+// (elementfields.js). Ce que la fiche en dit : sous son titre ; une remarque, et son « ? » ; ce que vaut un libellé vide ; ce qui
+// reste sans lui.
+const FREE_SAYS = {
+  clock: ['l\'heure du PC', 'Montre l\'heure du PC',
+    'Pour montrer l\'instant que dit le diagramme, donnez la forme « Horloge » à une variable numérique : elle en lit les secondes, ce que rend le bloc « Horodatage ».',
+    'Le nom montré au-dessus d\'elle ; vide : « Horloge ».', 'Sans son libellé, elle ne montre que l\'heure.'],
+  web: ['une page', 'Montre la page de sa fiche',
+    'Le diagramme la change par la propriété « Page » (nœud « Propriétés »). Ou donnez la forme « Cadre web » à une variable de texte que le diagramme écrit : elle dit alors l\'adresse, le '
+    + 'chemin ou le HTML à montrer.',
+    'Le nom montré au-dessus de lui ; vide : « Page web ».', 'Sans son libellé, il ne montre que la page.'],
+};
+const freeFields = (it, { set, prefix, again, text, page }) => {
+  const [, said, why, name, bare] = FREE_SAYS[it.decor];
+  return [
+    remark(`${prefix}-alone`, said, why),
+    text('label', 'Libellé', name),
+    field('Libellé montré', select(`${prefix}-hideLabel`, it.props.hideLabel ? '1' : '', [['', 'Oui'], ['1', 'Non']], (v) => set({ hideLabel: v === '1' ? true : null })), bare),
+    extraFields({ style: it.decor, props: it.props, control: false, type: FREE[it.decor].type, key: it.key, loose: true }, { set, prefix, again, page }),
+  ];
+};
 
 // Combien d'éléments un panneau contient, et comment ils y entrent.
 function panelRemark(doc, key) {
@@ -2393,7 +2410,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     };
     put(rootEl,
       titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
-      h('p', { class: 'insp-kind' }, it.decor === 'clock' ? 'Indicateur — l\'heure du PC' : isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : 'Décor de la face-avant'),
+      h('p', { class: 'insp-kind' }, FREE[it.decor] ? `Indicateur — ${FREE_SAYS[it.decor][0]}` : isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : 'Décor de la face-avant'),
       field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
       holderFields(doc, it),
       isPopup(it.decor) ? windowFields(doc, it, set, again) : null,
@@ -2401,7 +2418,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
         it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text') : null,
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
       drawnFields([it], how),
-      it.decor === 'clock' ? clockFields(it, { set, prefix: 'fa', again, text }) : null,
+      FREE[it.decor] ? freeFields(it, { set, prefix: 'fa', again, text, page: (value) => pickPage(doc.project, value) }) : null,
       it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
       it.decor === 'menu' ? menuFields(doc, it) : null,
       it.decor === 'panel' ? panelRemark(doc, key) : null,
@@ -2470,6 +2487,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     const items = it.style === 'tree' ? faceItems(doc) : [];
     put(rootEl, extraFields(it, {
       set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille', path: pathOf(doc, it), folder: (value) => pickPath(doc.project, { kind: 'folder' }, value),
+      page: (value) => pickPage(doc.project, value),
       lists: moreChoices(doc, it, items).map((o) => [o.v.id, o.props.label || o.v.name]), from: moreOf(doc, it, items)[0]?.v.id ?? '',
     }));
   }

@@ -1,6 +1,6 @@
 {
   "format": 53,
-  "description": "Un relevé de cotes et une liste de pièces : un tableur et un arbre, dont le diagramme apprend quelle case on a réglée ou choisie, quelle branche on a ouverte ou refermée.\nUne structure d'événements attend ces quatre gestes. La fenêtre est dessinée dans l'onglet « Vue web » (sous le projet) ; « Exécuter » (F5) la lance.",
+  "description": "Un relevé de cotes et une liste de pièces : un tableur et un arbre, dont le diagramme apprend quelle case on a réglée ou choisie, quelle branche on a ouverte ou refermée.\nUne structure d'événements attend ces quatre gestes. La fenêtre est dessinée dans l'onglet « IHM » (sous le projet) ; « Exécuter » (F5) la lance.",
   "variables": [
     {"id": "v1", "name": "relevé", "type": "Cote[]", "scope": "local"},
     {"id": "v2", "name": "verdicts", "type": "Verdict[]", "scope": "out"},

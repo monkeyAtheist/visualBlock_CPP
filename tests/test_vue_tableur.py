@@ -95,7 +95,7 @@ def tableurs(root, elements=None, fichiers=None, nom="Releve", **autre):
 
 VUE = "ihm/principale/vue.ihm.json"
 ARBRE_A = VUE + " : l'arbre « a »"
-LA_VUE = "La vue web « principale »"
+LA_VUE = "L'IHM « principale »"
 NOM = " ne convient pas au nom d'une branche (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »). Elle est ignorée, avec celles qu'elle contient."
 
 

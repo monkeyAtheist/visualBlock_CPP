@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 57 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
-| Exemples | 60 (`examples/`) |
+| Exemples | 61 (`examples/`) |
 | Sujets de l'aide | 61 (`web/js/help.js`) |
-| Cœur C++ | 61 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 66 fichiers, 64 000 lignes (`resources/`) |
+| Cœur C++ | 63 fichiers, 46 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 68 fichiers, 65 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 116 fichiers, 60 000 lignes (`web/js/` : 114 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 253 suites pytest, 3 951 essais, 166 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 117 fichiers, 60 000 lignes (`web/js/` : 115 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 257 suites pytest, 4 057 essais, 168 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -130,9 +130,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La suite des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : une barre et un réservoir
   couchés ou debout dès la palette, gradués, aux couleurs de leur remplissage, un couvercle ; une horloge, un afficheur
   7 segments, un afficheur d'image ; un petit dossier au bout d'un champ de texte, un explorateur de fichiers ; des
-  traits, des formes, du relief. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Ce sont les
-  quatre premiers lots d'une demande du 30 décembre. Essayés sous Linux, et sous Wine pour les fichiers ; ni dans Edge,
-  ni sous un vrai Windows, ni avec MSVC.
+  traits, des formes, du relief ; une page web dans un cadre (`DemoCadreWeb`). Dans une vue web, sur la face-avant d'un
+  VI et dans la fenêtre de bureau, où la page d'un cadre s'ouvre dans le navigateur. Ce sont les cinq premiers lots de
+  deux demandes, du 30 et du 31 décembre. Essayés sous Linux, et sous Wine pour les fichiers et ce qui donne les pages ;
+  ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -2489,6 +2490,63 @@ la forme : ses bords en sont un peu moins fondus que dans la page.
 
 **Choisi sans lui, et modifiable** : les décisions 475 à 483 de `docs/face-avant.md`.
 
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, cinquième lot
+
+Une page web dans un encadré, demandée le 31 décembre à 0 h 14 (temps universel) : « un cadre "webviewer" si cela est
+possible, l'idée est d'afficher un contenue HTML/CSS/JS si possible dans un encadré (à voir si cela est faisable) ».
+Faite dans une vue web et sur la face-avant d'un VI ; dans la fenêtre de bureau, qui ne sait pas lire du HTML, un bouton
+ouvre la page dans le navigateur. Une vue qui en a une passe au format 15, un VI dont la face-avant en a une sans
+variable au format 57 ; les autres gardent le leur. Le 61e exemple, `DemoCadreWeb`, en a deux.
+
+- **Un « Cadre web »** montre une page entière, avec ses styles et ses scripts, qui défile et vit chez elle. Ce qu'il
+  montre est un texte : une adresse, un fichier de la vue ou du disque, ou du HTML. Le diagramme l'écrit dans une
+  variable, ou par la propriété « Page ».
+- **Une page à part** : elle ne lit rien de l'IHM, et n'arrête pas la fenêtre quand elle calcule. Le programme la donne
+  à une seconde adresse de la machine (`127.0.0.2`), sous une clé tirée au sort ; un programme sans cadre web n'emporte
+  rien de cela (`resources/frame_transport.*`).
+- **Un fichier qu'on récrit** se recharge de lui-même ; un texte que le diagramme récrit sans cesse ne clignote pas.
+- **Dans l'éditeur**, le designer en montre le nom ; « Aperçu » et « Utiliser », la page.
+
+**Vérifié**, sous Linux. 105 essais neufs : onze du cœur et de ce qu'il écrit ; soixante-cinq de ce qui donne les pages,
+dont quarante-cinq fautes posées une à une dans sa source, que les autres voient toutes ; vingt et un dans la page d'un
+programme compilé, sur la face-avant et dans l'éditeur — Chromium — ; six dans la fenêtre de bureau, sur un écran
+virtuel ; deux dans des suites voisines. Ces suites voisines : 124 groupes d'essais joués, quatre échecs, compris et
+corrigés. `tools/controles.sh` : sans remarque, l'outil compilé pour Windows par MinGW-w64 compris. Avec le g++ 16.1 de
+Windows, la version de son poste : l'outil sans un avertissement, et huit essais. Sous Wine, les 43 essais de
+`tests/test_windows.py` : un échec, de l'essai lui-même, qui partageait son bureau avec celui d'avant, corrigé.
+Le lot a ensuite été repris sur les décorations et sur le `main` du 31 décembre (8a64f9d), avec le nom « IHM », que dit
+la section suivante : 1 533 essais rejoués, de 95 suites, et quatre échecs. Trois venaient de textes que ce nom a changés.
+Le dernier montrait un vrai défaut, de ceux que seul un vrai Windows fait voir : la liaison se fermait aussitôt la
+réponse partie, et sur un poste comme le sien la fin d'une longue page se serait perdue (`docs/architecture.md` § 8, « La
+fin d'une longue réponse »). Corrigés et rejoués ; les contrôles et le g++ 16.1 aussi, sans remarque.
+
+**Pas vérifié** : Edge, et donc qu'il isole ces pages comme Chromium ; un vrai Windows, pour l'éditeur comme pour la
+fenêtre de bureau — l'adresse `127.0.0.2` n'y a été ouverte que sous Wine — ; MSVC ; Firefox ; un site public connu, que
+le réseau de la session refuse ; une passe complète des 257 suites (`tools/verifier.sh`).
+
+**Limites.** Un site qui refuse d'être montré dans une autre page n'y laisse que le signe d'erreur du navigateur. Une
+page trouve ses images et ses styles dans son dossier et dans ceux qu'il contient, pas plus haut. Un clic, une touche
+dans la page ne vont pas au diagramme. Une page lue sur le disque peut lire ce que son dossier contient. Ouverte dans le
+navigateur par une fenêtre de bureau, elle ne se recharge plus une fois le programme fermé.
+
+**Choisi sans lui, et modifiable** : les décisions 484 à 495 de `docs/face-avant.md`.
+
+## Après la 0.62, pas encore dans une version : « Vue web » s'appelle « IHM »
+
+Demandé le 31 décembre à 9 h 38 (temps universel) : « Il faudrait également mettre à jour le nom de "Vue web" en IHM car
+celle-ci peut être du compiler ming maintenant et donc non une vue web ». C'est fait partout où l'on lit : l'onglet, la
+ligne sous le projet, les menus, l'aide, ce que disent l'outil et les programmes, les exemples, le mode d'emploi. Dans
+« IHM du programme », le choix s'appelle « IHM du projet ». Les projets n'en sont pas changés : ni leurs fichiers, ni
+leurs dossiers, ni leur format. Le code la nomme encore « vue », et les documents « vue web » là où ils racontent.
+
+**Vérifié**, sous Linux. Un essai lit ce que disent l'éditeur, l'aide, l'outil, les exemples et le mode d'emploi, et
+refuse l'ancien nom (`test_le_nom_que_lit_l_utilisateur`, `tests/test_vue_web.py`) ; les 1 533 essais dits plus haut ont
+été joués avec le nouveau. Les 71 scènes du mode d'emploi rejouées : onze images refaites, où l'ancien nom se lisait.
+
+**Pas vérifié** : Edge ; un vrai Windows.
+
+**Choisi sans lui, et modifiable** : les décisions 640 à 642 de `docs/face-avant.md`.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -3323,9 +3381,11 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
 - **La suite des éléments d'une IHM** (30 et 31 décembre), annoncée le 30 à 17 h 08 et faite lot après lot, sans message
   de lui sur ce qui est livré. À essayer chez lui, dans Edge puis dans une fenêtre de bureau : tirer la hauteur d'une
   barre et celle d'un réservoir ; le petit dossier d'un champ, dont la boîte doit s'ouvrir devant la fenêtre du
-  programme ; l'explorateur, sur un dossier du réseau s'il en a un ; une plaque en relief, un cadre et un bouton dessus.
-  Et `DemoSon`, `DemoVideo`, que le deuxième lot a corrigés sous Windows. Ce qui a été choisi sans lui, à lui dire :
-  `docs/face-avant.md`, décisions 391 à 399 et 450 à 483.
+  programme ; l'explorateur, sur un dossier du réseau s'il en a un ; une plaque en relief, un cadre et un bouton dessus
+  ; `DemoCadreWeb`, puis un cadre web sur une page à lui. Et `DemoSon`, `DemoVideo`, que le deuxième lot a corrigés sous
+  Windows. Ce qui a été choisi sans lui, à lui dire : `docs/face-avant.md`, décisions 391 à 399 et 450 à 495. Dit le 31
+  décembre, sans réponse : Edge dans la fenêtre de bureau, par WebView2, pour qu'un cadre web y montre sa page ; ces
+  programmes dépendraient alors d'un webviewer.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -3442,12 +3502,13 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 107
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 108
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
   (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
-  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune ; `DemoPopups`, le 60e, de
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel`, `DemoVueFenetres` et
+  `DemoCadreWeb`, du 58e au 60e, aucune ; `DemoPopups`, le 60e, de
   nouveau (900 px).
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.

@@ -141,7 +141,7 @@ def test_formes_selon_le_type(app):
         "s0": nombre, "s1": nombre,
         "s2": ["Liste", "Texte", "Tableur", "Graphe"], "s3": ["Texte", "Tableur", "Graphe", "Graphe XY"], "s4": ["Texte", "Tableur", "Graphe", "Graphe XY"],
         "s5": ["Liste", "Texte", "Tableur", "Graphe XY", "Graphe"], "s6": ["Groupe", "Graphe"], "s7": ["Liste", "Texte", "Tableur", "Graphe"],
-        "s8": ["Liste", "Texte", "Tableur", "Graphe XY"], "s9": ["Afficheur de texte", "Arbre"], "s10": ["Voyant", "Case"], "s11": ["Liste", "Texte", "Tableur"],
+        "s8": ["Liste", "Texte", "Tableur", "Graphe XY"], "s9": ["Afficheur de texte", "Arbre", "Cadre web"], "s10": ["Voyant", "Case"], "s11": ["Liste", "Texte", "Tableur"],
     }
     for vid, attendu in voulu.items():
         assert formes(page, vid) == attendu, (vid, formes(page, vid))

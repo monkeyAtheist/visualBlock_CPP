@@ -607,6 +607,7 @@ struct Vi {
     bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
     bool hasPanelDrawings() const;  // trait, forme, horloge sans variable sur la face-avant (format 55)
+    bool hasPanelPages() const;     // cadre web sans variable sur la face-avant (format 57)
     bool hasCallbacks() const;      // VI de rappel d'un élément de la face-avant (format 50)
     // Geste sur un élément : dans une structure d'événements, ou son VI de rappel (format 51) ; inside : seulement ceux d'un
     // tableur, d'un arbre (format 53).

@@ -1,6 +1,6 @@
 {
   "format": 42,
-  "description": "Le banc de mesure de DemoVueDessinee dans une fenêtre de bureau : sa vue est dessinée dans l'onglet « Vue web » (sous le projet), et la fiche de la vue dit « Fenêtre : de bureau ». Le programme dessine alors lui-même sa fenêtre, sans navigateur, avec l'icône rangée dans le dossier de la vue (favicon.ico). La fiche règle aussi la croix, la taille, le déplacement et le premier plan de la fenêtre. « Exécuter » (F5) lance le programme ; la toute première fois, Filaire compile aussi de quoi dessiner les fenêtres de bureau, pour ce poste : compter une minute.",
+  "description": "Le banc de mesure de DemoVueDessinee dans une fenêtre de bureau : sa vue est dessinée dans l'onglet « IHM » (sous le projet), et la fiche de la vue dit « Fenêtre : de bureau ». Le programme dessine alors lui-même sa fenêtre, sans navigateur, avec l'icône rangée dans le dossier de la vue (favicon.ico). La fiche règle aussi la croix, la taille, le déplacement et le premier plan de la fenêtre. « Exécuter » (F5) lance le programme ; la toute première fois, Filaire compile aussi de quoi dessiner les fenêtres de bureau, pour ce poste : compter une minute.",
   "variables": [
     {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
     {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
@@ -35,7 +35,7 @@
   ]},
   "diagram": {
     "nodes": [
-      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue dessinée dans l'onglet « Vue web » (sous le projet), dont la fiche dit « Fenêtre : de bureau » : le programme dessine lui-même sa fenêtre, sans navigateur. Ses éléments règlent les entrées de ce VI et lisent ses sorties ; le graphe, la barre et les deux afficheurs du bas montrent des variables locales. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet), dont la fiche dit « Fenêtre : de bureau » : le programme dessine lui-même sa fenêtre, sans navigateur. Ses éléments règlent les entrées de ce VI et lisent ses sorties ; le graphe, la barre et les deux afficheurs du bas montrent des variables locales. F5 lance le programme dans sa fenêtre."}},
       {"id": "n1", "type": "const.string", "x": 40, "y": 80, "props": {"value": "Nom de l'opérateur"}},
       {"id": "n2", "type": "const.string", "x": 40, "y": 130, "props": {"value": "Banc de mesure"}},
       {"id": "n3", "type": "const.string", "x": 40, "y": 180, "props": {"value": "anonyme"}},

@@ -129,7 +129,7 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
     page.wait_for_function("getComputedStyle(%s.querySelector('.vd-sheet .vue-item[data-key=\"titre\"] .fd-text')).color !== 'rgb(0, 0, 255)'" % ARBRE)
     assert couleur_du_titre(page) == "rgb(24, 34, 46)"                                     # l'encre du thème clair (--ink)
     expect(page.locator(".diag")).to_have_count(4)
-    vue_ = "La vue web « principale » : "
+    vue_ = "L'IHM « principale » : "
     assert erreurs_dites(page) == [
         ["avertissement", "ihm/principale/perso.css : la fenêtre de bureau n'a pas de navigateur, cette feuille de style ne s'y applique pas."],
         ["avertissement", "ihm/principale/perso.js : la fenêtre de bureau n'a pas de navigateur, ce script ne s'y exécute pas."],
@@ -162,7 +162,7 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
     choisit(page, "gain")
     assert fiche(page, "vi-desktop").count() == 0
     page.keyboard.press("Escape")
-    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    expect(page.locator("#inspector .insp-title")).to_have_text("IHM")
     enregistre(page)
     assert sur_le_disque(d)["window"]["kind"] == "desktop" and [gravite for gravite, _ in verifie_le_projet(srv)] == ["warning"] * 4
     # Retour à la fenêtre du navigateur : la feuille s'applique de nouveau, plus rien n'est dit.
@@ -190,7 +190,7 @@ def test_une_fenetre_de_bureau_prend_tout_ce_qu_on_pose(atelier):  # noqa: F811
     regle(page, "vw-kind", "desktop")
     expect(fiche(page, "vw-desktop")).to_have_text("Sans un bloc HTML")
     expect(page.locator(".diag")).to_have_count(1)
-    assert erreurs_dites(page) == [["avertissement", "La vue web « principale » : le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide "
+    assert erreurs_dites(page) == [["avertissement", "L'IHM « principale » : le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide "
                                     "tient sa place."]]
     regle(page, "vw-kind", "")
     expect(page.locator(".diag")).to_have_count(0)
@@ -266,7 +266,7 @@ def test_une_page_ecrite_a_la_main_n_a_pas_de_fenetre_de_bureau(atelier):  # noq
                                             "Choisissez la fenêtre du navigateur, ou « Dessinée ici ».")
     assert "warn" in fiche(page, "vw-desktop").get_attribute("class")
     expect(page.locator(".diag.error")).to_have_count(1)
-    assert erreurs_dites(page) == [["erreur", "La vue web « principale » demande une fenêtre de bureau, que le programme dessine lui-même d'après les éléments de la vue : sa page écrite à la "
+    assert erreurs_dites(page) == [["erreur", "L'IHM « principale » demande une fenêtre de bureau, que le programme dessine lui-même d'après les éléments de la vue : sa page écrite à la "
                                     "main, « index.html », ne s'y montre pas. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou dessinez la vue."]]
     regle(page, "vw-kind", "")
     expect(fiche(page, "vw-desktop")).to_have_count(0)
@@ -325,14 +325,14 @@ def test_f5_ouvre_la_fenetre_de_bureau(browser, poste, ecran, tmp_path, monkeypa
 
 
 def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
-    """Le sujet « Vue web » de l'aide dit ce qu'est une fenêtre de bureau, où on la choisit, ce qu'elle ne montre pas,
+    """Le sujet « Dessiner l'IHM » de l'aide dit ce qu'est une fenêtre de bureau, où on la choisit, ce qu'elle ne montre pas,
     qu'elle dessine comme la page les cadrans et les interrupteurs, le tableur et l'arbre, l'état et l'apparence d'un
     élément, les panneaux, les onglets et les menus, ses réglages, son icône, et comment elle se compile."""
     srv, page, _ = atelier
     dessine_dans(srv, page, VUE)
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
     aide = page.locator(".help-window")
-    expect(aide.locator(".help-title")).to_have_text("Vue web")
+    expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
     for texte in ("Une vue dessinée peut aussi avoir une fenêtre de bureau", "« Fenêtre », dans la fiche de la vue", "une application de bureau, qui ne demande ni navigateur ni serveur local",
                   "« Reprendre la page à la main… » ne se propose pas tant que la fenêtre est de bureau",
                   "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG",
@@ -352,7 +352,7 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
 
 
 def test_l_exemple_dans_l_editeur(atelier):  # noqa: F811
-    """L'exemple DemoVueBureau, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, dont l'étiquette
+    """L'exemple DemoVueBureau, tel qu'un workspace neuf le reçoit : sa ligne « IHM » ouvre le canevas, dont l'étiquette
     dit la fenêtre de bureau ; chaque élément y est à la place de son modèle. La fiche de la vue dit « De bureau », nomme
     l'icône de la fenêtre, et n'a rien à signaler : la vue n'a ni feuille de style, ni script, ni bloc de HTML. Ses quatre
     réglages sont ceux d'une fenêtre ordinaire. Rien n'y est à redire, et le parcourir ne modifie rien."""

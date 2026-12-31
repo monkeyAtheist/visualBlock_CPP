@@ -1,0 +1,100 @@
+{
+  "format": 47,
+  "description": "Un banc d'essai de pompe dont la fenêtre montre deux pages web, chacune dans un « cadre web » dessiné dans l'onglet « IHM » (sous le projet) : la notice, un fichier HTML rangé avec la vue, avec ses styles et son script ; les relevés, un tableau que le diagramme écrit en HTML dans une variable de texte. Sous 4 bar, la ligne est en rouge, et la notice s'ouvre au bon chapitre. F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "débit", "type": "f64", "scope": "in", "default": 30},
+    {"id": "v2", "name": "relever", "type": "bool", "scope": "in", "default": false},
+    {"id": "v3", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "relevés", "type": "string", "scope": "out", "default": ""},
+    {"id": "v5", "name": "lignes", "type": "string", "scope": "local", "default": ""},
+    {"id": "v6", "name": "numéro", "type": "i32", "scope": "local", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Deux cadres web dans la fenêtre : la notice est un fichier de la vue (ihm/principale/notice) ; les relevés sont du HTML, que ce diagramme écrit."}},
+      {"id": "L", "type": "while", "x": 40, "y": 60, "w": 2220, "h": 660, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "E", "type": "event", "x": 40, "y": 40, "w": 2090, "h": 570, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+              {
+                "values": [{"event": "value", "var": "v2"}],
+                "nodes": [
+                  {"id": "a0", "type": "comment", "x": 70, "y": 14, "props": {"text": "« Relever » : la pression que donne cette pompe à ce débit, 6,2 bar moins 0,0011 fois le débit au carré."}},
+                  {"id": "a1", "type": "var", "x": 80, "y": 76, "props": {"var": "v1", "access": "read"}},
+                  {"id": "a2", "type": "num.mul", "x": 200, "y": 66},
+                  {"id": "a3", "type": "const.f64", "x": 200, "y": 126, "props": {"value": 0.0011}},
+                  {"id": "a4", "type": "num.mul", "x": 300, "y": 76},
+                  {"id": "a5", "type": "const.f64", "x": 300, "y": 36, "props": {"value": 6.2}},
+                  {"id": "a6", "type": "num.sub", "x": 400, "y": 56},
+                  {"id": "a7", "type": "const.f64", "x": 400, "y": 126, "props": {"value": 4}},
+                  {"id": "a8", "type": "cmp.lt", "x": 500, "y": 96},
+                  {"id": "b0", "type": "comment", "x": 70, "y": 166, "props": {"text": "Une ligne de plus en tête du tableau, en rouge sous 4 bar ; puis la page entière, dans « relevés »."}},
+                  {"id": "b1", "type": "const.string", "x": 470, "y": 207, "props": {"value": " class=\"faible\""}},
+                  {"id": "b2", "type": "const.string", "x": 550, "y": 247, "props": {"value": ""}},
+                  {"id": "b3", "type": "cmp.select", "x": 770, "y": 186},
+                  {"id": "b4", "type": "var", "x": 770, "y": 355, "props": {"var": "v6", "access": "read"}},
+                  {"id": "b5", "type": "num.inc", "x": 880, "y": 345},
+                  {"id": "b6", "type": "var", "x": 980, "y": 405, "props": {"var": "v6", "access": "write"}},
+                  {"id": "b0b", "type": "var", "x": 780, "y": 287, "props": {"var": "v1", "access": "read"}},
+                  {"id": "b7", "type": "format", "x": 980, "y": 206, "props": {"format": "<tr%s><td>%d</td><td>%.0f</td><td>%.2f</td></tr>"}},
+                  {"id": "b8", "type": "var", "x": 1220, "y": 345, "props": {"var": "v5", "access": "read"}},
+                  {"id": "b9", "type": "str.concat", "x": 1360, "y": 226},
+                  {"id": "c1", "type": "var", "x": 1560, "y": 320, "props": {"var": "v5", "access": "write"}},
+                  {"id": "c2", "type": "format", "x": 1560, "y": 206, "props": {"format": "<style>h3 { margin: 0 0 8px } table { width: 100%%; border-collapse: collapse } th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid #8886 } .faible td { color: #c62828; font-weight: 600 }</style>\n<h3>Relevés</h3>\n<table><tr><th>N°</th><th>Débit (l/min)</th><th>Pression (bar)</th></tr>\n%s</table>"}},
+                  {"id": "c3", "type": "var", "x": 1940, "y": 247, "props": {"var": "v4", "access": "write"}},
+                  {"id": "d0", "type": "comment", "x": 70, "y": 426, "props": {"text": "Sous 4 bar, la notice s'ouvre d'elle-même au bon chapitre : le nœud « Propriétés » écrit sa page."}},
+                  {"id": "d1", "type": "const.string", "x": 420, "y": 467, "props": {"value": "notice/index.html#pression-faible"}},
+                  {"id": "d2", "type": "const.string", "x": 460, "y": 507, "props": {"value": "notice/index.html#courbe"}},
+                  {"id": "d3", "type": "cmp.select", "x": 840, "y": 446},
+                  {"id": "d4", "type": "ihmprop", "x": 1040, "y": 446, "props": {"items": ["=url"], "element": "notice"}}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["a1", "out"], "to": ["a2", "x"]},
+                  {"id": "w2", "from": ["a1", "out"], "to": ["a2", "y"]},
+                  {"id": "w3", "from": ["a2", "out"], "to": ["a4", "x"]},
+                  {"id": "w4", "from": ["a3", "out"], "to": ["a4", "y"]},
+                  {"id": "w5", "from": ["a5", "out"], "to": ["a6", "x"]},
+                  {"id": "w6", "from": ["a4", "out"], "to": ["a6", "y"]},
+                  {"id": "w7", "from": ["a6", "out"], "to": ["a8", "x"]},
+                  {"id": "w8", "from": ["a7", "out"], "to": ["a8", "y"]},
+                  {"id": "w9", "from": ["b1", "out"], "to": ["b3", "t"]},
+                  {"id": "w10", "from": ["a8", "out"], "to": ["b3", "s"]},
+                  {"id": "w11", "from": ["b2", "out"], "to": ["b3", "f"]},
+                  {"id": "w12", "from": ["b4", "out"], "to": ["b5", "x"]},
+                  {"id": "w13", "from": ["b5", "out"], "to": ["b6", "in"]},
+                  {"id": "w14", "from": ["b3", "out"], "to": ["b7", "v1"]},
+                  {"id": "w15", "from": ["b5", "out"], "to": ["b7", "v2"]},
+                  {"id": "w16", "from": ["b0b", "out"], "to": ["b7", "v3"]},
+                  {"id": "w17", "from": ["a6", "out"], "to": ["b7", "v4"]},
+                  {"id": "w18", "from": ["b7", "out"], "to": ["b9", "a"]},
+                  {"id": "w19", "from": ["b8", "out"], "to": ["b9", "b"]},
+                  {"id": "w20", "from": ["b9", "out"], "to": ["c1", "in"]},
+                  {"id": "w21", "from": ["b9", "out"], "to": ["c2", "v1"]},
+                  {"id": "w22", "from": ["c2", "out"], "to": ["c3", "in"]},
+                  {"id": "w23", "from": ["d1", "out"], "to": ["d3", "t"]},
+                  {"id": "w24", "from": ["a8", "out"], "to": ["d3", "s"]},
+                  {"id": "w25", "from": ["d2", "out"], "to": ["d3", "f"]},
+                  {"id": "w26", "from": ["d3", "out"], "to": ["d4", "=url"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v3"}],
+                "nodes": [
+                  {"id": "q0", "type": "comment", "x": 70, "y": 14, "props": {"text": "« Arrêter », ou la croix de la fenêtre : la boucle finit."}},
+                  {"id": "q1", "type": "const.bool", "x": 1880, "y": 66, "props": {"value": true}}
+                ],
+                "wires": [
+                  {"id": "w30", "from": ["q1", "out"], "to": ["E", "t1"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w40", "from": ["E", "t1"], "to": ["L", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

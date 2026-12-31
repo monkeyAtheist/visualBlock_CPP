@@ -1,4 +1,4 @@
-// preview.js — le sous-onglet « Aperçu » de l'onglet « Vue web » : la page de la vue, jouée sans compiler.
+// preview.js — le sous-onglet « Aperçu » de l'onglet « IHM » : la page de la vue, jouée sans compiler.
 //
 // À droite, la vraie page de la vue, dans un cadre à la taille de sa fenêtre : celle que le programme servirait, avec le
 // modèle et les textes tels qu'ils sont dans l'éditeur, enregistrés ou non. L'outil la sert à une autre adresse de la
@@ -351,13 +351,25 @@ const DISK = {
   files: ({ path = '', stamp = '' }) => disk.list(path, { stamp }),
   browse: () => ({ ok: false, none: true }),
 };
-async function readDisk(now, what, body) {
-  if (what === 'places') log('info', 'La page parcourt le disque : ici, un disque d\'exemple. Le programme montrera celui du poste.');
+const askedOf = (body) => {
   let asked = null;
   try {
     asked = JSON.parse(body);
   } catch { /* la demande n'est pas du JSON : elle ne dit rien */ }
-  return { status: 200, text: JSON.stringify(await DISK[what](asked && typeof asked === 'object' ? asked : {})) };
+  return asked && typeof asked === 'object' ? asked : {};
+};
+async function readDisk(now, what, body) {
+  if (what === 'places') log('info', 'La page parcourt le disque : ici, un disque d\'exemple. Le programme montrera celui du poste.');
+  return { status: 200, text: JSON.stringify(await DISK[what](askedOf(body))) };
+}
+
+// La page d'un cadre web (webframe.js) : l'outil la donne, d'une adresse à elle, comme le programme — un fichier de la vue, tel
+// que l'aperçu le sert, ou du dossier du projet ; du HTML. Le reste du disque ne se montre pas à une page de l'aperçu.
+async function openFrame(now, body) {
+  const { frame, path, text, stamp } = askedOf(body);
+  const wish = { frame: String(frame ?? ''), preview: now.key, ...(typeof text === 'string' ? { text } : { path: String(path ?? ''), stamp: String(stamp ?? '') }) };
+  const res = await api.frame(now.page.project, wish).catch((err) => ({ ok: false, error: err.message }));
+  return { status: 200, text: JSON.stringify(res) };
 }
 
 // Les messages du cadre : ce que la page demande à son programme, ce qu'elle a à redire. Rien n'y est cru sur parole : on
@@ -380,7 +392,7 @@ function onMessage(e) {
   }
   const id = Number(m.id) || 0;
   const body = String(m.body ?? '').slice(0, 4 << 20);
-  (m.what in DISK ? readDisk(now, m.what, body) : answer(now.program, m.what, String(m.query ?? '').slice(0, 2000), body)).then((res) => {
+  (m.what in DISK ? readDisk(now, m.what, body) : m.what === 'frame' ? openFrame(now, body) : answer(now.program, m.what, String(m.query ?? '').slice(0, 2000), body)).then((res) => {
     if (!res || !id || live !== now) return;
     now.frame.contentWindow?.postMessage({ filaire: 'apercu', key: now.key, id, status: res.status, text: res.text }, now.origin);
   }).catch(reportError);

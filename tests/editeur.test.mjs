@@ -1,7 +1,7 @@
 // L'éditeur de code de la 0.31, ses parties sans DOM, sous Node : le découpage du C++ (web/js/cpp.js),
 // l'expansion des macros (web/js/preproc.js), comparée à celle de g++ -E quand il est là, et les contrôles
 // des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
-// page — (web/js/weblang.js) ; ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
+// page — (web/js/weblang.js) ; ce que l'onglet « IHM » calcule sans la page : le programme simulé de l'aperçu
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
 // aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle
 // d'un élément gradué — ses bornes, ses graduations, ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un
@@ -363,7 +363,7 @@ for (const [nom, params] of FILAIRE) {
   else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
 }
 
-// Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « Vue web ») : ses adresses y deviennent ce
+// Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « IHM ») : ses adresses y deviennent ce
 // qu'on en dit — rien : elles ne mènent nulle part —, et elle n'importe plus rien.
 const vues = [];
 const ailleurs = cssRehomed('@import "a.css";\n@import url(b.css) screen;\n#a { background: url( img/a.png ) no-repeat, url("b \\"c\\".png"), url(\'data:image/png;base64,AA==\'), url(#g); }\n'

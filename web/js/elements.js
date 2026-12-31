@@ -5,7 +5,8 @@
 // échelles : graduations, zones de couleur, angle d'une aiguille). Un nombre encore, en chiffres à sept segments, ou, si
 // c'est un instant, sur une horloge (shapes.js). Une image se montre (picture). Un tableau, un dictionnaire, d'un tableur :
 // une valeur par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js), ou, s'il est le chemin
-// d'un fichier, d'un explorateur du disque ; dans un champ, un petit dossier fait choisir ce chemin (files.js).
+// d'un fichier, d'un explorateur du disque ; dans un champ, un petit dossier fait choisir ce chemin (files.js). Un texte
+// encore, s'il est une adresse, un fichier ou du HTML, d'un cadre web : la page elle-même, dans un encadré (webframe.js).
 //
 // Un élément montre une valeur et, pour une commande, la laisse régler. Il ne connaît ni le VI ni le programme : on
 // lui donne une valeur (set), il dit celles qu'on lui règle (env.onInput). Les valeurs sont celles que l'éditeur garde
@@ -28,6 +29,7 @@ import { SEGMENTS, CELL, UNIT, cellsOf, cellsWidth, unitRoom, DIAL_FACE, clockFr
 import { createTable, tableKind } from './table.js';
 import { createTree } from './tree.js';
 import { createFiles, wishOf, WISH_TIPS } from './files.js';
+import { createWebFrame } from './webframe.js';
 
 // Ce qui va sur une face-avant, et la valeur de départ d'un cluster : dits par types.js, demandés d'ici.
 export { onPanel, clusterDefault };
@@ -92,7 +94,7 @@ export function stylesFor(type, control, fields) {
   }
   if (isScalarEnum(type)) return control ? [['select', 'Liste déroulante']] : [['field', 'Afficheur']];
   if (isScalarCluster(type)) return [['group', 'Groupe'], ...plots];
-  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre'], ...(control ? [['files', 'Explorateur de fichiers']] : [])];
+  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre'], control ? ['files', 'Explorateur de fichiers'] : ['web', 'Cadre web']];
   if (isImage(type)) return control ? [['text', 'Saisie']] : [['picture', 'Afficheur d\'image'], ['text', 'Texte']];
   const table = tableKind(type) ? [['table', 'Tableur']] : [];
   if (splitType(type).rank === 1 && !control) return [['list', 'Liste'], ['text', 'Texte'], ...table, ...plots];
@@ -129,6 +131,7 @@ export function defaultSize(type, control, style, props = {}) {
   if (style === 'table') return { w: 320, h: 180 };
   if (style === 'tree') return { w: 220, h: 200 };
   if (style === 'files') return { w: 320, h: 240 };
+  if (style === 'web') return { w: 360, h: 260 };
   if (isBool(type)) return { w: style === 'button' ? 120 : 150, h: 0 };
   if (isNumber(type)) {
     if (style === 'gauge') return { w: 200, h: 172 };
@@ -194,7 +197,8 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // l'image, ou de rien. Une horloge sans variable (spec.loose) montre l'heure du poste.
 // Les fichiers du disque (files.js) : spec.path, ce que le diagramme attend du texte d'une commande quand il en fait un
 // chemin ({ kind, files }) ; env.browse(valeur, demande), qui en fait choisir un et rend une promesse du chemin choisi, ou de
-// null ; env.disk, de quoi lire un dossier. Sans browse, un champ n'a pas de petit dossier.
+// null ; env.disk, de quoi lire un dossier. Sans browse, un champ n'a pas de petit dossier. La page d'un cadre web (webframe.js) :
+// env.frames, de quoi la donner ; sans lui, le cadre dit seulement ce qu'il montrera.
 // Rend { root, set(valeur, périmée), get() }. Un message : { value } ; pour un bouton armé { value: true, latch: true,
 // held } puis { release: true }. Un graphe (0.60) rend aussi « graph » (graph.js) ; env lui donne more() — les autres
 // indicateurs tracés avec lui, [{ name, type, value }] —, view — où il range son zoom et ses courbes cachées, pour les
@@ -203,6 +207,7 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // arbre rangent dans view ce qu'on y voit. « follows » : il montre d'autres variables que la sienne (more), et se
 // redessine quand l'une d'elles change. « mark(id) », d'un tableur et d'un arbre : sur la feuille d'un éditeur, cerne la
 // colonne, la branche que règle sa fiche. « line(rang) », de ce qui a des lignes : fait défiler jusqu'à l'une d'elles.
+// « redress(réglages) », d'un cadre web : il prend ces réglages sans que son corps soit refait, et sa page y reste.
 // ------------------------------------------------------------------------------------------------------------------
 
 export function createElement(spec, env) {
@@ -220,7 +225,7 @@ export function createElement(spec, env) {
   if (isNumber(type) && isUpright(style, props)) root.classList.add('fe-upright', 'fe-tall');
   // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
   if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
-  const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree : style === 'files' ? createFiles
+  const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree : style === 'files' ? createFiles : style === 'web' ? createWebFrame
     : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement
       : style === 'picture' ? pictureElement : textElement;
   const made = make({ ...spec, style, props }, env, body, root);
@@ -235,6 +240,12 @@ export function createElement(spec, env) {
     follows: !!(made.graph || made.follows),
     mark: made.mark || null,
     line: made.line || null,
+    redress: made.redress ? (next) => {
+      label.textContent = next.label || spec.name;
+      if (next.hideLabel) label.remove();
+      else root.prepend(label);
+      made.redress(next);
+    } : null,
   };
 }
 
@@ -265,10 +276,11 @@ export function applyLook(box, props, { editing = false } = {}) {
     if (!body.inert) stilled.add(body);
     body.inert = true;
   } else if (body && stilled.delete(body)) body.inert = false;
-  // Un graphe lit ses couleurs et sa police une fois, sur lui-même : il les relit quand elles changent.
+  // Un graphe lit ses couleurs et sa police une fois, sur lui-même : il les relit quand elles changent. Le HTML d'un cadre web de
+  // même.
   const said = JSON.stringify(look.vars);
   if (looks.has(box) && looks.get(box) !== said) {
-    for (const graph of box.querySelectorAll('.fg')) graph.dispatchEvent(new Event('fl-theme'));
+    for (const node of box.querySelectorAll('.fg, .fe-web')) node.dispatchEvent(new Event('fl-theme'));
   }
   looks.set(box, said);
   return look;
