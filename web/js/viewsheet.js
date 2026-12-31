@@ -38,8 +38,9 @@ import { createElement, onPanel, stylesFor, styleOf, defaultSize, takesHeight, a
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
 import { pathOfVariable } from './files.js';
+import { isDrawn, drawnSize, decorBody } from './decor.js';
 import {
-  BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus,
+  BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus, gripsOf,
   isPopup, opensPopup, popupFrame, popupTitle, POPUP_CLOSE,
 } from './sheet.js';
 
@@ -52,10 +53,11 @@ export const FORMS = {
   picture: 'Afficheur d\'image', table: 'Tableur', tree: 'Arbre', files: 'Explorateur de fichiers',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; trois contiennent
-// d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu »).
+// d'autres éléments (« panel », « tabs », « popup », une fenêtre) ; un déroule des menus (« menu ») ; deux ne sont que des
+// dessins (« line », « shape » : decor.js).
 export const DECORS = {
   label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML', nav: 'Barre d\'écrans', goto: 'Bouton d\'écran', panel: 'Panneau', tabs: 'Onglets',
-  menu: 'Barre de menus', popup: 'Fenêtre',
+  menu: 'Barre de menus', line: 'Trait', shape: 'Forme', popup: 'Fenêtre',
 };
 export const isDecor = (kind) => kind in DECORS;
 export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
@@ -211,21 +213,30 @@ export function trailsOf(it, variables, fields, trailOf) {
   return [it.v, ...moreOf(it, variables, fields)].map((v, k) => trailSeries(trailOf(v.id) || null, k === 0 ? it.props.label || v.name : v.name, mode, historyOf(it)));
 }
 
-// La taille d'office d'un élément, en pixels : sa largeur, et sa hauteur quand elle se règle (0 : celle de son contenu).
+// La taille d'office d'un élément, en pixels : sa largeur, et sa hauteur quand elle se règle (0 : celle de son contenu). Un trait
+// couché impose la sienne, « fixed » le dit ; un trait debout, sa largeur (drawnSize, decor.js).
 export function sizeOf(it) {
   if (it.decor === 'frame' || it.decor === 'panel') return { w: 240, h: 160 };
   if (it.decor === 'html') return { w: 240, h: 120 };
   if (isPopup(it.decor)) return { w: 320, h: 240 };
   if (it.decor === 'tabs') return { w: 320, h: 200 };
+  if (it.decor === 'line' || it.decor === 'shape') return drawnSize(it.decor, it.item);
   // Une barre de menus : couchée, 320 sur son épaisseur ; debout, son épaisseur sur 240.
   if (it.decor === 'menu') return lyingDock(dockOf(it.item)) ? { w: 320, h: menuThickness(it.item) } : { w: menuThickness(it.item), h: 240 };
   if (it.decor || !it.type) return { w: it.decor ? 0 : 170, h: 0 };
   return defaultSize(it.type, it.control, it.style, it.props);
 }
 
+// Celle de sa boîte : ce que ses réglages en disent, sinon sa taille d'office — ou ce que son dessin impose.
+export function boxSize(it) {
+  const size = sizeOf(it);
+  return { w: it.item.w > 0 && size.fixed !== 'w' ? it.item.w : size.w, h: it.item.h > 0 && size.fixed !== 'h' ? it.item.h : size.h };
+}
+
 // Le corps d'un décor.
 function decorNode(it, o) {
   const item = it.item;
+  if (isDrawn(it.decor, item, it.over)) return decorBody(it.decor, item);
   if (it.decor === 'frame') return h('div', { class: 'fd fd-frame' }, item.text ? h('span', { class: 'fd-title' }, item.text) : null);
   // Un panneau, des onglets : dessinés comme sur une face-avant (sheet.js). D'onglets, un seul contenu se voit — celui que
   // dit o.page(nom des onglets), s'ils l'ont ; sinon le premier.
@@ -317,13 +328,10 @@ function bodyOf(it, o) {
 // Ce qu'un élément dessiné suit : un graphe, un arbre, sa variable et celles qu'il montre avec elle.
 const sourcesOf = (it, handle, o) => (handle?.follows && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
-// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office. Celle d'une fenêtre a
-// son bord et sa barre de titre en plus.
+// Donne à la boîte d'un élément sa place et sa taille. Celle d'une fenêtre a son bord et sa barre de titre en plus.
 function placeBox(box, it) {
-  const size = sizeOf(it);
   const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
-  const w = frame ? frame.wide : it.item.w > 0 ? it.item.w : size.w;
-  const tall = frame ? frame.tall : it.item.h > 0 ? it.item.h : size.h;
+  const { w, h: tall } = frame ? { w: frame.wide, h: frame.tall } : boxSize(it);
   box.style.width = w ? w + 'px' : '';
   box.style.height = tall ? tall + 'px' : '';
   box.classList.toggle('sized', !!tall);
@@ -365,9 +373,27 @@ export function redressView(e, it, o) {
   refocus(node, focused);
 }
 
-// Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
-// qui reste derrière ce qu'il entoure. Ce qui est dans un panneau ou dans des onglets est dessiné avec eux, à leur rang,
-// dans l'ordre du modèle entre ce qu'ils contiennent.
+// L'ordre où des éléments se dessinent, le dernier dessus : celui du modèle, à deux choses près. Un cadre reste derrière ce
+// qu'il entoure (.decor-frame, style.css) ; mais devant une forme posée avant lui — une plaque ne cache pas les cadres qu'on y
+// met. Celui-là vient donc juste après elle, au même rang que les autres : « over » le dit. La fenêtre de bureau suit la même
+// règle (settle, resources/desktop_transport.cpp).
+export function paintOrder(list) {
+  const inside = holdersOf(list.map((it) => it.item));
+  const spots = new Map();   // un conteneur, ou la feuille : ce après quoi un cadre y vient
+  const out = [];
+  for (const it of list) {
+    const level = inside.get(it.key) || '';
+    const spot = it.decor === 'frame' ? spots.get(level) : null;
+    it.over = !!spot;
+    if (spot) out.splice(out.indexOf(spot) + 1, 0, it);
+    else out.push(it);
+    if (spot || it.decor === 'shape') spots.set(level, it);
+  }
+  return out;
+}
+
+// Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre de paintOrder. Ce qui est dans un panneau ou dans des
+// onglets est dessiné avec eux, à leur rang, dans cet ordre entre ce qu'ils contiennent.
 // o : { fields, variables, editing (leurs poignées ; rien ne s'y règle), ids (chaque boîte porte le nom de son élément,
 // « #e3 », que la feuille de style et le script de l'utilisateur nomment), image(src) (l'adresse d'une image du dossier
 // de la vue), html(boîte, texte) (pose un bloc de HTML), value(it) (ce que l'élément montre à présent), onInput(it,
@@ -385,18 +411,16 @@ export function drawView(sheet, list, o) {
   const made = [];
   const inside = holdersOf(list.map((it) => it.item));
   sheet.replaceChildren();
-  for (const it of list) {
+  for (const it of paintOrder(list)) {
     const { node, handle } = bodyOf(it, o);
     const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose && !it.alone ? ' loose' : ''), dataset: { key: it.key } }, node);
     boxes.add(box);
     if (o.ids) box.id = it.key;
     if (it.item.screen && !inside.has(it.key)) box.dataset.ecran = String(it.item.screen);
     placeBox(box, it);
+    if (it.over) box.style.zIndex = 1;
     applyLook(box, it.item, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
-    if (o.editing) {
-      box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
-      if (it.decor || (it.type && takesHeight(it.style, it.props))) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
-    }
+    if (o.editing) box.append(...gripsOf(sizeOf(it).fixed, !!it.decor || (!!it.type && takesHeight(it.style, it.props))));
     made.push([it, box]);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
   }
@@ -421,6 +445,7 @@ export function dressView(pairs, o) {
   const els = new Map();
   for (const [box] of pairs) boxes.add(box);
   for (const [box, it] of pairs) {
+    it.over = it.decor === 'frame';   // une page n'en dit que les cadres que le module dessine (takenOver, designer.js)
     const { node, handle } = bodyOf(it, o);
     // Ce que la page a écrit dans un conteneur : ses balises, telles quelles — ce qu'elles contiennent les suit.
     const kept = holds(it.decor) ? [...box.children] : [];

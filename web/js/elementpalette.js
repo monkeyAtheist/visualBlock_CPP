@@ -2,10 +2,11 @@
 // la face-avant d'un VI (face.js).
 //
 // C'est la boîte à outils de ces deux pages (toolbox.js), la même des deux côtés : les variables qu'on peut montrer, puis,
-// par familles qui se replient, les commandes, les indicateurs, les décors, les conteneurs, et les fenêtres — dans une vue,
-// avec ce qui mène d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il arrive où on le lâche. Ce
-// module la dessine et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role, set }, une forme et ses
-// réglages ; { kind }, un décor ; { kind: 'goto', opens: true }, un bouton de fenêtre) ; chaque page le pose à sa façon.
+// par familles qui se replient, les commandes, les indicateurs, les décors, les traits et les formes, les conteneurs, et les
+// fenêtres — dans une vue, avec ce qui mène d'un écran à l'autre. Un clic pose l'élément à une place libre ; glissé, il
+// arrive où on le lâche. Ce module la dessine et dit ce qu'on y a pris (« spec » : { var }, une variable ; { kind, role,
+// set }, une forme et ses réglages ; { kind, set }, un décor ; { kind: 'goto', opens: true }, un bouton de fenêtre) ; chaque
+// page le pose à sa façon.
 //
 // Ce que les deux pages font aussi l'une comme l'autre est ici : trouver une place libre, demander une variable de plus,
 // et poser son accès sur le diagramme.
@@ -20,6 +21,7 @@ import { plain } from './toolbox.js';
 import { onPanel } from './elements.js';
 import { DECORS, nameOf, holds, isPopup, movesScreen } from './viewsheet.js';
 import { GRID } from './sheet.js';
+import { decorSign } from './decor.js';
 import { isConcrete, typeLabel, typeClass } from './types.js';
 
 export const DRAG = 'application/x-filaire-vue';
@@ -32,6 +34,11 @@ export const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', '
 export const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['seven', 'indicator'], ['bar', 'indicator', { dir: 'h', scale: true }],
   ['bar', 'indicator', { dir: 'v', scale: true }], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'], ['clock', 'indicator', { hideLabel: true }],
   ['text', 'indicator'], ['picture', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
+// Les traits, les formes, les plaques : [sorte, nom, les réglages qu'ils ont en arrivant]. Un clic les donne tout faits ; la
+// fiche change chacun en un autre.
+export const DRAWINGS = [['line', 'Trait horizontal', {}], ['line', 'Trait vertical', { way: 'v' }], ['line', 'Flèche', { ends: 'end' }],
+  ['shape', 'Rectangle', {}], ['shape', 'Rectangle arrondi', { radius: 12 }], ['shape', 'Ellipse', { figure: 'ellipse' }], ['shape', 'Triangle', { figure: 'triangle' }],
+  ['shape', 'Plaque en relief', { relief: 'raised' }], ['shape', 'Plaque en creux', { relief: 'sunken' }], ['frame', 'Cadre gravé', { relief: 'etched' }]];
 // Ce qu'est un décor, au survol de sa ligne.
 const DECOR_HINTS = {
   label: 'un titre, une légende', frame: 'réunit des éléments sous un titre', image: 'une image du dossier de la vue', html: 'écrit à la main, à sa place dans la fenêtre',
@@ -58,8 +65,8 @@ export const variableRow = (v, { role, does, used = false, count = 0 }) => ({
   sym: () => h('span', { class: 'pal-sym vd-var ' + typeClass(v.type) }, signOf(v)),
 });
 
-// Ce qui distingue une ligne de l'autre, quand une forme en a deux.
-const variantOf = (set) => (set?.dir === 'v' ? 'v' : set?.browse ? 'file' : '');
+// Ce qui distingue une ligne de l'autre, quand une forme en a plusieurs.
+const variantOf = (set) => (set?.dir === 'v' || set?.way === 'v' ? 'v' : set?.browse ? 'file' : set?.ends || set?.figure || set?.relief || (set?.radius ? 'round' : ''));
 const formRow = ([kind, role, set]) => {
   const name = set?.browse ? 'Champ de fichier' : nameOf(kind, role === 'control') + (set?.dir ? (set.dir === 'v' ? ' verticale' : ' horizontale') : '');
   return {
@@ -77,6 +84,12 @@ const opener = {
   sym: () => h('span', { class: 'pal-sym vd-sym vs-opens' }),
 };
 
+// Un trait, une forme : son signe est son dessin même, en petit.
+const drawingRow = ([kind, name, set]) => ({
+  spec: { kind, set }, name, title: `${name} : cliquez pour le poser, ou glissez-le`,
+  sym: () => h('span', { class: 'pal-sym vd-sym vd-art' }, decorSign(kind, { ...set, ...(set.radius ? { radius: 4 } : {}) }, 24, 14)),
+});
+
 // Les réglages qu'une forme prise dans la palette a en arrivant, tels qu'un modèle les garde : couchée, une barre l'est
 // d'office, et rien ne s'en écrit.
 export const comesWith = (spec) => Object.fromEntries(Object.entries(spec.set || {}).filter(([k, v]) => !(k === 'dir' && v === 'h')));
@@ -86,7 +99,8 @@ export function elementFamilies(decors = Object.keys(DECORS)) {
   return [
     { key: 'controls', title: 'Commandes', rows: CONTROLS.map(formRow) },
     { key: 'indicators', title: 'Indicateurs', rows: INDICATORS.map(formRow) },
-    { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind)).map(decorRow) },
+    { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind) && kind !== 'line' && kind !== 'shape').map(decorRow) },
+    { key: 'drawings', title: 'Traits et formes', rows: DRAWINGS.filter(([kind]) => decors.includes(kind)).map(drawingRow) },
     { key: 'holders', title: 'Conteneurs', rows: decors.filter((kind) => holds(kind) && !isPopup(kind)).map(decorRow) },
     {
       key: 'screens', title: decors.some(movesScreen) ? 'Écrans et fenêtres' : 'Fenêtres',

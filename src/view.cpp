@@ -20,16 +20,16 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 13 : un explorateur de fichiers (« files ») ; 12 : une vue qui a une fenêtre de plus (« popup »), ou un bouton, un article de
-// menu qui referme la sienne ; 11 : un afficheur 7 segments, une horloge, l'image d'une variable (« seven », « clock »,
-// « picture ») ; 10 : une vue dont un élément a un VI de rappel pour ce qu'on fait dans un tableur, dans un arbre (« onCell »,
-// « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
-// (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un
-// panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton
-// rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi
-// passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à
-// la main.
-const int kViewFormat = 13;
+// 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers (« files ») ; 12 : une vue qui a une
+// fenêtre de plus (« popup »), ou un bouton, un article de menu qui referme la sienne ; 11 : un afficheur 7 segments, une
+// horloge, l'image d'une variable (« seven », « clock », « picture ») ; 10 : une vue dont un élément a un VI de rappel pour
+// ce qu'on fait dans un tableur, dans un arbre (« onCell », « onOpen »…) ; 9 : une vue dont un élément en a un pour un geste
+// (« onClick », « onKey »…) ; 8 : un tableur, un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel
+// (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert
+// d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 :
+// une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
+// a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 14;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
@@ -89,6 +89,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/shapes.js", "web/js/shapes.js", "text/javascript; charset=utf-8"},
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
     {"filaire/js/files.js", "web/js/files.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/decor.js", "web/js/decor.js", "text/javascript; charset=utf-8"},
     {"filaire/js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
@@ -158,8 +159,8 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "files", "group", "chart", "graph", "xy", "label", "frame", "image", "nav",
-                                     "goto", "panel", "tabs", "menu", "popup"};
+                                     "seven", "clock", "picture", "select", "text", "list", "table", "tree", "files", "group", "chart", "graph", "xy", "label", "frame", "line", "shape",
+                                     "image", "nav", "goto", "panel", "tabs", "menu", "popup"};
 
 bool desktopDraws(const std::string& kind)
 {

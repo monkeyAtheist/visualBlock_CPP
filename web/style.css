@@ -64,6 +64,8 @@
   --veil: 24, 34, 46;                 /* un survol qui fonce (thème clair) ou éclaire (thème sombre) : rgba(var(--veil), α) */
   --backdrop: rgba(24, 34, 46, 0.35); /* le voile derrière une fenêtre */
   --outside: rgba(24, 34, 46, 0.05);  /* ce que la fenêtre d'une IHM ne montrera pas */
+  --bevel-light: 60%;                 /* un relief : ce qu'il prend de blanc du côté de la lumière, de noir du côté de l'ombre */
+  --bevel-dark: 36%;
   --plot-bg: #fff;                    /* le fond du tracé d'un graphe, sa grille, l'axe du zéro (graph.js les lit) */
   --plot-grid: #e6eaee;
   --plot-zero: #aab3bd;
@@ -208,6 +210,8 @@
   --veil: 230, 234, 239;
   --backdrop: rgba(0, 0, 0, 0.55);
   --outside: rgba(0, 0, 0, 0.3);
+  --bevel-light: 26%;
+  --bevel-dark: 52%;
   --plot-bg: #11151b;
   --plot-grid: #2b3138;
   --plot-zero: #5b646f;
@@ -2927,9 +2931,9 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 .face-item { position: absolute; box-sizing: border-box; z-index: 1; }
 .face-item.decor-frame { z-index: 0; }
-/* Sur une face-avant, un panneau et des onglets sont derrière ce qui est posé sur la feuille, comme un cadre : les
+/* Sur une face-avant, un panneau, des onglets, une forme sont derrière ce qui est posé sur la feuille, comme un cadre : les
    décors y sont dessinés après les éléments des variables. Dans une vue, l'ordre est celui du modèle. */
-.face-item.decor-panel:not(.vue-item), .face-item.decor-tabs:not(.vue-item) { z-index: 0; }
+.face-item.decor-panel:not(.vue-item), .face-item.decor-tabs:not(.vue-item), .face-item.decor-shape:not(.vue-item) { z-index: 0; }
 .face-item.sized > .fe, .face-item.sized > .fd { height: 100%; }
 .face-sheet:not(.editing) .face-item.decor { pointer-events: none; }
 .face-sheet.editing .face-item { cursor: move; outline: 1px dashed transparent; outline-offset: 4px; }
@@ -2947,7 +2951,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
 .face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: var(--surface); cursor: ew-resize; }
 .face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }
+.face-grip.foot { top: auto; right: auto; bottom: -9px; left: 50%; width: 16px; height: 7px; margin: 0 0 0 -8px; cursor: ns-resize; }
 .face-item.selected > .face-grip { display: block; }
+/* Un trait n'a que son épaisseur : on le prend aussi juste à côté. */
+.face-sheet.editing .face-item.decor-line::before { content: ''; position: absolute; inset: -5px; }
 .face-item.refused :is(.fe-box, .fe-table, .fe-tree) { border-color: var(--err); }
 .face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
 /* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
@@ -2976,7 +2983,8 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .insp-gallery > button:hover { border-color: var(--slate); }
 .insp-gallery > button.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .insp-gallery > button:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
-.insp-gallery svg { display: block; fill: none; stroke: currentColor; }
+.insp-gallery svg { display: block; }
+.insp-gallery svg:not(.fd-art) { fill: none; stroke: currentColor; }
 .insp-strip { display: block; width: 34px; height: 14px; border: 1px solid var(--slate); background: var(--strip, var(--surface)); }
 
 /* Un élément : son nom, puis son corps. */
@@ -3308,6 +3316,28 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fd-text { font-size: 14px; font-weight: 600; color: var(--ink); white-space: pre-wrap; }
 .fd-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--ink); }
 .fd-title { position: absolute; top: -9px; left: 10px; padding: 0 5px; background: var(--paper); font-size: 12px; font-weight: 600; }
+
+/* Un trait, une forme, le pourtour d'un cadre en relief, en tirets, en dégradé ou avec une ombre : un dessin à la taille de sa
+   boîte (decor.js). Son fond et son trait sont ceux qu'on règle, sinon ceux du thème ; un relief prend le ton de sa bordure,
+   sinon de son fond, sinon de ce qu'on voit derrière lui. La fenêtre de bureau a les mêmes couleurs et les mêmes mesures. */
+.fd-line, .fd-shape { position: relative; width: 100%; height: 100%; }
+.fd.fd-frame.fd-drawn { position: relative; border: 0; background: none; }
+/* Le titre d'un cadre interrompt le bord du haut, et ne cache rien de ce qui est derrière lui ; sur un fond réglé où son encre ne
+   se lirait pas, il garde le papier de sa fenêtre. */
+.fd-drawn > .fd-title { box-sizing: border-box; max-width: calc(100% - 20px); overflow: hidden; background: none; text-overflow: ellipsis; white-space: nowrap; }
+:is(.fl-on-dark, .fl-on-tint) > .fd-drawn > .fd-title { background: var(--paper); }
+:root[data-theme="dark"] .fl-on-dark > .fd-drawn > .fd-title { background: none; }
+:root[data-theme="dark"] .fl-on-light > .fd-drawn > .fd-title { background: var(--paper); }
+.fd-art { overflow: visible; --fd-face: var(--fl-fill, var(--panel)); --fd-line: var(--fl-edge, var(--ink)); --fd-tone: var(--fl-edge, var(--fd-face)); }
+.fd-art.fd-bare { --fd-tone: var(--fl-edge, var(--paper)); }
+.fd-line > .fd-art { --fd-line: var(--ink); --fd-tone: var(--paper); }
+.fd > .fd-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fd-rim, .fd-stroke { fill: none; stroke: var(--fd-line); stroke-miterlimit: 20; }
+.fd-rim.dots, .fd-stroke.dots { stroke-linecap: round; }
+.fd-head { fill: var(--fd-line); }
+.fd-bed { stroke: var(--fd-tone); }
+.fd-hair { stroke: rgba(var(--shade), 0.22); }
+.fd-cast { filter: drop-shadow(0 2px 2.5px rgba(var(--shade), 0.4)); }
 
 /* Un panneau, des onglets : les décors qui contiennent d'autres éléments (après la 0.62 ; viewsheet.js). Leur contenu
    (« fd-hold ») est le repère de ce qui y est posé : il le coupe à son bord, d'un rectangle, et ne défile jamais. Les

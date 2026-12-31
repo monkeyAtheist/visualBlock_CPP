@@ -61,6 +61,7 @@ VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "togg
             "table": "il", "tree": "cs", "seven": "in", "clock": "in", "picture": "ii", "files": "cs"}
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
+         "line": {"w": 200}, "shape": {"w": 140, "h": 90},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},
          "panel": {"text": "Panneau", "w": 200, "h": 120}, "tabs": {"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 120},
          "menu": {"menus": [{"id": "un", "title": "Un", "items": [{"id": "article", "title": "Article"}]}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 30},
@@ -93,7 +94,7 @@ PEINT = """async () => {
       if (bords.length || fond || e.tagName === 'IMG') l.push('coins', s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius);
       if (s.boxShadow !== 'none') l.push('ombre', s.boxShadow);
       if (s.outlineStyle !== 'none') l.push('contour', s.outlineColor, s.outlineWidth, s.outlineStyle);
-      if (e instanceof SVGGeometryElement || e.tagName === 'text') l.push('trait', s.fill, s.stroke, s.strokeWidth, e.tagName === 'text' ? [s.fontFamily, s.fontSize, s.fontWeight, s.fontStyle].join(',') : '');
+      if (e instanceof SVGGeometryElement || e.tagName === 'text') l.push('trait', s.fill, s.stroke, s.strokeWidth, e.tagName === 'text' ? [s.fontFamily, s.fontSize, s.fontWeight, s.fontStyle].join(',') : e.getAttribute('d'));
       if (e.tagName === 'CANVAS') l.push('image', e.toDataURL());
       if (l.length) lignes.push(ici + '|' + e.tagName + '|' + l.join(','));
       for (const enfant of e.children) va(enfant, ici);
@@ -643,7 +644,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     # Un texte : ses lettres, puis son état et le reste de son apparence.
     choisit_le_decor(page, "t1", "Texte")
     assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
-                          "fa-borderWidth", "fa-radius", "fa-place", "fa-x", "fa-y", "fa-w", "fa-del"]
+                          "fa-borderWidth", "fa-radius", "fa-place", "fa-x", "fa-y", "fa-w", "fa-front", "fa-back", "fa-del"]
     assert fiche_lue(page, "fa-size", "fa-bold", "fa-align", "fa-color") == ["", "", "", ""]
     assert [choix_de(page, "fa-" + c) for c in ("bold", "align", "color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"], ["D'office"] + NOMMEES]
     regle_la_face(page, "size", 22)
@@ -655,10 +656,12 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     expect(decor(page, "t1")).to_have_class(a_la_classe("fl-italic"))
     assert decor(page, "t1").locator(".fd-text").evaluate("(e) => { const s = getComputedStyle(e); return [e.style.fontSize, e.style.fontWeight, e.style.textAlign, e.style.color, s.fontFamily, s.fontStyle]; }") == [
         "22px", "400", "center", "var(--err)", SERIF, "italic"]
-    # Un cadre.
+    # Un cadre : comment son trait se dessine, son état, son apparence — un dégradé en plus, qui n'y est pas d'office.
     choisit_le_decor(page, "c1", "Cadre")
-    assert cles(page) == ["fa-id", "fa-text", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius",
-                          "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-del"]
+    assert cles(page) == ["fa-id", "fa-text", "fa-drawn", "fa-dash", *("fa-dash-" + c for c in ("solid", "dash", "dot", "dashdot", "double")), "fa-relief", *("fa-relief-" + c for c in ("flat", "raised", "sunken", "etched")),
+                          "fa-shadow", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-fade", "fa-border",
+                          "fa-borderWidth", "fa-radius", "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-front", "fa-back", "fa-del"]
+    assert choix_de(page, "fa-fade") == ["Aucun"] + NOMMEES
     assert fiche_lue(page, "fa-bold") == ["1"]
     regle_la_face(page, "fill", "#")
     regle_la_face(page, "fill-hex", "#fff3b0")

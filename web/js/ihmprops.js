@@ -55,7 +55,7 @@ export const IHM_SIGNS = {
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
 const DECOR_SIGNS = {
-  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens', popup: 'popup',
+  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens', popup: 'popup', clock: 'element',
 };
 
 // La table des éléments, lue une fois au démarrage (elementfields.js, loadElementTable). Sans elle, le nœud n'offre rien.
@@ -112,7 +112,7 @@ export function ihmTarget(node) {
 const isDecor = (it) => !it.var && !it.global && typeof it.id === 'string' && !!it.id;
 const decorOf = (doc, id) => doc.panel.find((it) => isDecor(it) && it.id === id) || null;
 // Sa sorte dans la table : un texte y est un « label » (faceDecorKind, src/view.cpp).
-const decorKind = (it) => (it && it.kind !== 'text' && table?.decors?.[it.kind] ? it.kind : 'label');
+const decorKind = (it) => (it && it.kind !== 'text' && (table?.decors?.[it.kind] || table?.forms?.[it.kind]) ? it.kind : 'label');
 const decorName = (it) => it.name || it.id;   // son ID, que le cœur donne à qui n'en a pas (nameDecors, src/model.cpp)
 
 // Ce que l'analyse dit des IHM du projet, pour ce VI : { vars, decors } (ce que montre sa face-avant, et la vue web s'il

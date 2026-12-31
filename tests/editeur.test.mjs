@@ -1346,6 +1346,104 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   await assert.rejects(choix({ ok: true, ticket: 5 }, { ok: false, error: 'cette boîte n\'est plus là' }), /plus là/);
 }
 
+// --- Les traits, les formes et les cadres d'une IHM --------------------------------------------------------
+// decor.js dit ce qu'un réglage vaut, où passent un trait, un contour, un relief, et ce qu'un cadre garde de son dessin d'avant.
+{
+  const { reliefOf, dashOf, thickOf, rimOf, figureOf, turnOf, turns, cornersOf, outlineOf, shrink, lightOn, facetsOf, piecesOf, lineOf, headOf, drawnSize, turnedLine, strokesOf, rimPieces,
+    halvesOf, drawnFrame, isDrawn } = await import('../web/js/decor.js');
+  const rond = (x) => (Array.isArray(x) ? x.map(rond) : typeof x === 'number' ? Math.round(x * 1000) / 1000 + 0 : x);
+  const egal = (vu, attendu, dit) => assert.deepEqual(rond(vu), attendu, dit);
+  // Un réglage qui n'est pas de la table ne compte pas ; ce qui est en relief est plein, une flèche est à plat.
+  assert.deepEqual([{}, { relief: 'raised' }, { relief: 'creux' }, { relief: 'raised', ends: 'end' }, { relief: 'etched', ends: 'none' }].map(reliefOf), ['flat', 'raised', 'flat', 'flat', 'etched']);
+  assert.deepEqual([{}, { dash: 'dot' }, { dash: 'zigzag' }, { dash: 'dot', relief: 'raised' }].map(dashOf), ['solid', 'dot', 'solid', 'solid']);
+  assert.deepEqual([{}, { figure: 'arrow' }, { figure: 'étoile' }].map(figureOf), ['rect', 'arrow', 'rect']);
+  assert.deepEqual([{}, { figure: 'arrow' }, { figure: 'arrow', turn: 'up' }, { figure: 'triangle', turn: 'nord' }].map(turnOf), ['up', 'right', 'up', 'up']);
+  assert.deepEqual(['rect', 'ellipse', 'triangle', 'diamond', 'hexagon', 'arrow'].filter(turns), ['triangle', 'arrow']);
+  // Une épaisseur : deux pixels d'office pour un trait, un pour une bordure ; un relief en veut deux, un trait double trois ;
+  // zéro ne borde rien, quoi qu'on demande d'autre.
+  assert.deepEqual([{}, { thick: 5 }, { thick: '7' }, { thick: 0 }, { thick: 61 }, { thick: 1, dash: 'double' }, { thick: 1, relief: 'etched' }].map(thickOf), [2, 5, 7, 2, 2, 3, 2]);
+  assert.deepEqual([{}, { borderWidth: 4 }, { borderWidth: 0 }, { borderWidth: 0, relief: 'raised' }, { relief: 'raised' }, { dash: 'double' }, { borderWidth: 99 }].map(rimOf), [1, 4, 0, 0, 2, 3, 1]);
+  // Les coins : dans le sens des aiguilles d'une montre, dans leur boîte ; un sens tourne la pointe, pas la boîte.
+  assert.deepEqual(cornersOf('triangle', 'up', 100, 60), [[50, 0], [100, 60], [0, 60]]);
+  assert.deepEqual(cornersOf('triangle', 'right', 100, 60), [[100, 30], [0, 60], [0, 0]]);
+  assert.deepEqual(cornersOf('triangle', 'down', 100, 60), [[50, 60], [0, 0], [100, 0]]);
+  assert.deepEqual(cornersOf('triangle', 'left', 100, 60), [[0, 30], [100, 0], [100, 60]]);
+  assert.deepEqual([cornersOf('diamond', 'up', 80, 40), cornersOf('hexagon', 'up', 80, 40)], [[[40, 0], [80, 20], [40, 40], [0, 20]], [[20, 0], [60, 0], [80, 20], [60, 40], [20, 40], [0, 20]]]);
+  egal(cornersOf('arrow', 'right', 100, 40), [[100, 20], [76, 40], [76, 29.6], [0, 29.6], [0, 10.4], [76, 10.4], [76, 0]]);
+  const aire = (points) => points.reduce((a, [x, y], k) => { const [u, v] = points[(k + 1) % points.length]; return a + (x * v - u * y) / 2; }, 0);
+  for (const figure of ['rect', 'ellipse', 'triangle', 'diamond', 'hexagon', 'arrow']) {
+    for (const turn of ['up', 'right', 'down', 'left']) {
+      const points = outlineOf(figure, turn, 90, 50, 8);
+      assert.ok(aire(points) > 0, `${figure} ${turn} : dans le sens des aiguilles d'une montre`);
+      assert.ok(points.every(([x, y]) => x > -1e-9 && y > -1e-9 && x < 90 + 1e-9 && y < 50 + 1e-9), `${figure} ${turn} : dans sa boîte`);
+    }
+  }
+  // Un contour rentré : chaque côté avance d'autant, les coins restent des coins ; un rayon ne dépasse pas la moitié du petit côté.
+  assert.deepEqual(outlineOf('rect', 'up', 40, 20, 0, 3), [[3, 3], [37, 3], [37, 17], [3, 17]]);
+  egal(shrink([[0, 0], [40, 0], [40, 20], [0, 20]], 3), [[3, 3], [37, 3], [37, 17], [3, 17]]);
+  egal(shrink([[0, 0], [30, 40], [0, 40]], 5), [[5, 15], [20, 35], [5, 35]], 'chaque côté à 5 px du sien');
+  assert.equal(outlineOf('rect', 'up', 40, 20, 6).length, 52);
+  egal([0, 12].map((k) => outlineOf('rect', 'up', 40, 20, 8, 3)[k]), [[3, 8], [8, 3]], 'rentré, un coin arrondi garde son centre');
+  const arrondi = outlineOf('rect', 'up', 40, 20, 100);
+  assert.ok(Math.min(...arrondi.map(([x]) => x)) >= -1e-9 && arrondi.some(([x, y]) => Math.abs(x) < 1e-9 && Math.abs(y - 10) < 1e-9), 'un rayon trop grand fait deux demi-cercles');
+  const ovale = outlineOf('ellipse', 'up', 40, 20);
+  assert.ok(ovale.length === 96 && ovale.every(([x, y]) => Math.abs(((x - 20) / 20) ** 2 + ((y - 10) / 10) ** 2 - 1) < 1e-9));
+  // La lumière vient d'en haut à gauche ; un creux la prend à l'envers. Un rectangle a deux facettes : le bord du haut et celui de
+  // gauche, puis les deux autres.
+  assert.deepEqual([[0, 0, 9, 0], [9, 0, 9, 9], [9, 9, 0, 9], [0, 9, 0, 0], [0, 0, 9, 9], [0, 9, 9, 0]].map(([a, b, c, d]) => lightOn([a, b], [c, d])), [1, -1, -1, 1, 0, 1]);
+  const [dehors, dedans] = [outlineOf('rect', 'up', 40, 20), outlineOf('rect', 'up', 40, 20, 0, 4)];
+  assert.deepEqual(facetsOf(dehors, dedans), [{ light: -1, points: [[40, 0], [40, 20], [0, 20], [4, 16], [36, 16], [36, 4]] }, { light: 1, points: [[0, 20], [0, 0], [40, 0], [36, 4], [4, 4], [4, 16]] }]);
+  assert.deepEqual(facetsOf(dehors, dedans, true).map((f) => f.light), [1, -1]);
+  const rondes = facetsOf(outlineOf('ellipse', 'up', 60, 60), outlineOf('ellipse', 'up', 60, 60, 0, 5));
+  assert.ok(rondes.length === 32 && new Set(rondes.map((f) => f.light)).size === 17 && Math.abs(rondes.reduce((a, f) => a + aire(f.points), 0) - aire(outlineOf('ellipse', 'up', 60, 60)) + aire(outlineOf('ellipse', 'up', 60, 60, 0, 5))) < 1e-6, `${rondes.length} facettes`);
+  // Des tirets, des points : un morceau entier à chaque bout, l'écart s'étire ; trop court, un seul morceau.
+  egal(piecesOf('dash', 4, 100), [[0, 12], [22, 34], [44, 56], [66, 78], [88, 100]]);
+  egal(piecesOf('dot', 4, 34), [[0, 0], [8.5, 8.5], [17, 17], [25.5, 25.5], [34, 34]]);
+  egal(piecesOf('dashdot', 4, 100), [[0, 12], [18.286, 22.286], [29.333, 41.333], [47.619, 51.619], [58.667, 70.667], [76.952, 80.952], [88, 100]]);
+  assert.deepEqual([piecesOf('solid', 4, 30), piecesOf('double', 4, 30), piecesOf('dash', 4, 9), piecesOf('dash', 1, 6)], [[[0, 30]], [[0, 30]], [[0, 9]], [[0, 6]]]);
+  // Le long d'un contour fermé, rien ne commence ni ne finit : les morceaux tournent aux coins.
+  const tour = rimPieces([[0, 0], [40, 0], [40, 40], [0, 40]], 'dash', 4);
+  assert.equal(tour.length, 8);
+  egal(tour.slice(0, 3), [[[0, 0], [12, 0]], [[20, 0], [32, 0]], [[40, 0], [40, 12]]]);
+  egal(rimPieces([[0, 0], [30, 0], [30, 30], [0, 30]], 'dash', 4)[1], [[20, 0], [30, 0], [30, 2]], 'un tiret à cheval sur un coin le suit');
+  assert.deepEqual(rimPieces([[0, 0], [16, 0], [16, 16], [0, 16]], 'dot', 4).map((p) => p.length), Array(8).fill(1));
+  assert.deepEqual(rimPieces([[5, 5], [5, 5]], 'dash', 4), []);
+  // Un trait dans sa boîte : au milieu, ou d'un coin à l'autre, en rentrant de la moitié de son épaisseur.
+  assert.deepEqual([lineOf({}, 200, 2).from, lineOf({}, 200, 2).to, lineOf({ way: 'v' }, 2, 80).to, lineOf({ way: 'down', thick: 4 }, 100, 60).from, lineOf({ way: 'up', thick: 4 }, 100, 60).from,
+    lineOf({ way: 'up', thick: 4 }, 100, 60).to], [[0, 1], [200, 1], [1, 80], [2, 2], [2, 58], [98, 2]]);
+  assert.deepEqual([headOf(1), headOf(2), headOf(10)], [{ long: 9, half: 4.05 }, { long: 9, half: 4.05 }, { long: 40, half: 18 }]);
+  // Sa taille d'office ; en travers, elle n'est pas à régler. Une flèche prend celle de ses pointes, et son trait y tombe au milieu.
+  assert.deepEqual([{}, { thick: 6 }, { way: 'v' }, { way: 'down' }, { ends: 'end' }, { ends: 'both', way: 'v', thick: 3 }].map((p) => drawnSize('line', p)),
+    [{ w: 200, h: 2, fixed: 'h' }, { w: 200, h: 6, fixed: 'h' }, { w: 2, h: 200, fixed: 'w' }, { w: 160, h: 100 }, { w: 200, h: 10, fixed: 'h' }, { w: 11, h: 200, fixed: 'w' }]);
+  for (let thick = 1; thick <= 60; thick++) assert.equal((drawnSize('line', { ends: 'end', thick }).h - thick) % 2, 0, `une flèche de ${thick}`);
+  assert.deepEqual(drawnSize('shape', { figure: 'arrow' }), { w: 140, h: 90 });
+  // Tourné, il garde sa longueur ; en diagonale, sa boîte prend de l'épaisseur.
+  assert.deepEqual([turnedLine({ w: 320 }, 'v'), turnedLine({ way: 'v', h: 320 }, 'h'), turnedLine({ w: 320 }, 'down'), turnedLine({ way: 'v', h: 100 }, 'up'), turnedLine({ way: 'down', w: 90, h: 50 }, 'up'),
+    turnedLine({ way: 'down', w: 90, h: 50 }, 'h'), turnedLine({ way: 'up', w: 90, h: 50 }, 'v'), turnedLine({}, 'v')],
+  [{ way: 'v', w: null, h: 320 }, { way: null, w: 320, h: null }, { way: 'down', w: 320, h: 190 }, { way: 'up', w: 60, h: 100 }, { way: 'up', w: 90, h: 50 }, { way: null, w: 90, h: null },
+    { way: 'v', w: null, h: 50 }, { way: 'v', w: null, h: 200 }]);
+  // Ce qui se trace : une pointe tient dans la longueur, le trait s'arrête un peu avant ; un trait double est deux filets.
+  const fleche = strokesOf({ ends: 'both', thick: 2 }, 100, 10);
+  egal([fleche.strokes, fleche.heads], [[[7.2, 5, 92.8, 5]], [[[0, 5], [9, 9.05], [9, 0.95]], [[100, 5], [91, 9.05], [91, 0.95]]]]);
+  egal(strokesOf({ ends: 'end' }, 8, 10).heads, [[[8, 5], [4, 6.8], [4, 3.2]]], 'un trait court a une pointe à sa taille');
+  assert.deepEqual([strokesOf({ dash: 'double', thick: 9 }, 50, 9).strokes, strokesOf({ dash: 'double', thick: 9 }, 50, 9).thick], [[[0, 1.5, 50, 1.5], [0, 7.5, 50, 7.5]], 3]);
+  assert.equal(strokesOf({ dash: 'dot', thick: 4 }, 34, 4).dots, true);
+  // Un relief : une moitié au jour, l'autre à l'ombre, en pixels entiers. Gravé, c'est l'inverse.
+  assert.deepEqual([halvesOf({ relief: 'raised', thick: 5 }, 100, 5), halvesOf({ relief: 'etched', thick: 2, way: 'v' }, 2, 100)],
+    [[{ off: -1, thick: 3, light: 1 }, { off: 1.5, thick: 2, light: -1 }], [{ off: 0.5, thick: 1, light: -1 }, { off: -0.5, thick: 1, light: 1 }]]);
+  // Un cadre d'avant garde son dessin ; un de ses réglages neufs, ou un titre devant une forme, et c'est ce module qui le dessine.
+  assert.deepEqual([{}, { text: 'Zone', fill: 'red', border: 'blue', borderWidth: 3, radius: 6 }, { relief: 'etched' }, { dash: 'dot' }, { shadow: true }, { fade: '#fff' }, { fade: 'rien' }].map((p) => drawnFrame(p)),
+    [false, false, true, true, true, true, false]);
+  assert.deepEqual([drawnFrame({ text: 'Zone' }, true), drawnFrame({}, true), isDrawn('line', {}), isDrawn('shape', {}), isDrawn('frame', {}), isDrawn('frame', { relief: 'raised' }), isDrawn('label', { relief: 'raised' })],
+    [true, false, true, true, false, true, false]);
+  // L'ordre du dessin : un cadre vient juste après la forme posée avant lui sur la même feuille, ou dans le même conteneur, et après
+  // les cadres qu'elle y porte déjà ; sans forme avant lui, il reste où il est. « + » : il est devant elle.
+  const { paintOrder, viewItems } = await import('../web/js/viewsheet.js');
+  const ordre = (...items) => paintOrder(viewItems(items.map(([id, kind, dans]) => ({ id, kind, ...(dans ? { in: dans } : {}) })), [], () => [])).map((it) => it.key + (it.over ? '+' : '')).join(' ');
+  assert.equal(ordre(['a', 'frame'], ['p', 'shape'], ['g', 'label'], ['b', 'frame'], ['c', 'frame'], ['q', 'panel'], ['s', 'shape', 'q'], ['h', 'label', 'q'], ['d', 'frame', 'q']), 'a p b+ c+ g q s d+ h');
+  assert.equal(ordre(['q', 'panel'], ['s', 'shape', 'q'], ['g', 'label'], ['d', 'frame']), 'q s g d', 'une plaque dans un panneau ne porte pas un cadre de la feuille');
+}
+
 // --- La valeur d'un fil, dans un programme que l'on débogue ------------------------------------------
 {
   const { valueLine, valueRows, valueSize, hasParts } = await import('../web/js/debugvalue.js');
@@ -1395,4 +1493,4 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   setNamedTypes(() => null);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, les fichiers, la valeur d'un fil, contrôles`);
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, les fichiers, les traits et les formes, la valeur d'un fil, contrôles`);

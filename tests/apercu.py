@@ -132,6 +132,9 @@ que se fasse la capture ; l'image d'une caméra simulée, une cible sur un fond 
 docs/fichiers.png : la fenêtre du programme d'un projet écrit pour la capture, « Carnet de mesures », pendant qu'il tourne :
 un explorateur de fichiers sur le dossier « Banc 2 », « essai 7.csv » choisi, sa courbe à droite ; dessous, un champ de texte
 et le petit dossier à son bout (les fichiers, après la 0.62).
+docs/decorations.png : la fenêtre du programme d'un projet écrit pour la capture, « Circuit de refroidissement », pendant qu'il
+tourne : une plaque en creux, ses tuyaux, une pompe, une vanne et un échangeur faits de formes, un cadre en tirets ; une plaque en
+relief, son cadre gravé, ses commandes et l'heure (les décorations, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -385,6 +388,56 @@ def dossier_de_mesures(projet_):
         f.write("Banc 2 : douze essais, du 8 au 30 décembre.\n")
     for nom in ("relevé.txt", "Archives"):
         os.utime(os.path.join(banc, nom), (jour, jour))
+
+
+def circuit_de_refroidissement():
+    """Le VI de la capture des décorations : à chaque tour, le niveau d'une cuve, une température, l'état de la pompe."""
+    interieur = ([
+        node("n", "const.f64", 40, 40, value=64), wr("wn", "v1", 200, 40), node("t", "const.f64", 40, 100, value=41.6), wr("wt", "v2", 200, 100),
+        rd("rp", "v3", 40, 160), wr("wp", "v4", 200, 160), rd("ra", "v6", 40, 220), node("c", "const.i32", 40, 280, value=50), node("at", "time.wait", 200, 280),
+    ], [
+        wire(1, ("n", "out"), ("wn", "in")), wire(2, ("t", "out"), ("wt", "in")), wire(3, ("rp", "out"), ("wp", "in")),
+        wire(4, ("ra", "out"), ("L", "stop")), wire(5, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 420, "h": 380, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "niveau", "f64", "out", 0), var("v2", "température", "f64", "out", 0), var("v3", "pompe", "bool", "in", True),
+                 var("v4", "en marche", "bool", "out", False), var("v5", "vitesse", "f64", "in", 60), var("v6", "arrêter", "bool", "in", False)]
+    return [boucle], [], variables
+
+
+def trait(nom, x, y, w, **plus):
+    """Un trait couché, de w pixels ; « thick » en fait un tuyau."""
+    return {"id": nom, "kind": "line", "x": x, "y": y, "w": w, **plus}
+
+
+def forme(nom, figure, x, y, w, h, **plus):
+    return {"id": nom, "kind": "shape", "figure": figure, "x": x, "y": y, "w": w, "h": h, **plus}
+
+
+# Deux plaques, l'une en creux, l'autre en relief ; des tuyaux et le sens de l'eau, froide puis chaude ; une pompe, une vanne et
+# un échangeur faits de formes ; un cadre en tirets, un cadre gravé.
+FROID, CHAUD, METAL = "#3f7fb5", "#c4543c", {"fill": "#d9dee4", "relief": "raised"}
+DECORATIONS = {"format": 14, "window": {"title": "Circuit de refroidissement", "w": 860, "h": 420, "stop": "arrêter", "end": "close"}, "items": [
+    forme("fond", "rect", 20, 20, 590, 380, relief="sunken", borderWidth=3, radius=10),
+    {"id": "titre", "kind": "label", "x": 40, "y": 36, "w": 340, "text": "Circuit de refroidissement", "size": 17},
+    trait("retour", 142, 122, 310, thick=10, color=CHAUD), trait("sens_retour", 250, 106, 90, ends="start", color=CHAUD),
+    trait("aspire", 142, 330, 80, thick=10, color=FROID), trait("pousse", 270, 330, 182, thick=10, color=FROID), trait("sens_aller", 288, 356, 50, ends="end", color=FROID),
+    forme("corps", "ellipse", 212, 301, 68, 68, borderWidth=3, shadow=True, **METAL), forme("roue", "triangle", 232, 317, 34, 36, turn="right", fill=FROID, border=FROID),
+    {"id": "tige", "kind": "line", "way": "v", "x": 369, "y": 300, "h": 36, "thick": 4, "color": "#7d8790"}, forme("volant", "hexagon", 356, 288, 30, 18, **METAL),
+    forme("vanne_1", "triangle", 345, 317, 26, 36, turn="right", **METAL), forme("vanne_2", "triangle", 371, 317, 26, 36, turn="left", **METAL),
+    {"id": "echangeur", "kind": "frame", "x": 430, "y": 78, "w": 160, "h": 302, "text": "Échangeur", "dash": "dash"},
+    forme("plaques", "rect", 452, 108, 116, 250, fill="#e07a5f", fade="#4d8fc4", radius=14, borderWidth=2, shadow=True),
+    *[trait(f"plaque_{k}", 466, 140 + 31 * k, 88, thick=4, relief="etched", color="#ffffff") for k in range(7)],
+    {"id": "cuve", "kind": "tank", "var": "niveau", "x": 40, "y": 78, "w": 104, "h": 290, "label": "Cuve", "unit": "%", "digits": 0, "color": "blue", "lid": "dome"},
+    {"id": "chaud", "kind": "seven", "var": "température", "x": 196, "y": 162, "w": 190, "h": 84, "label": "Température", "unit": "°C", "digits": 1, "places": 4, "color": "red", "fill": "#101418"},
+    forme("pupitre", "rect", 630, 20, 210, 380, relief="raised", borderWidth=3, radius=10, shadow=True),
+    {"id": "commandes", "kind": "frame", "x": 648, "y": 44, "w": 174, "h": 244, "text": "Pompe", "relief": "etched"},
+    {"id": "pompe", "kind": "toggle", "var": "pompe", "x": 668, "y": 62, "w": 134, "hideLabel": True, "onText": "Marche", "offText": "Arrêt"},
+    {"id": "tourne", "kind": "led", "var": "en marche", "x": 670, "y": 115, "w": 132, "hideLabel": True, "onText": "elle tourne", "offText": "à l'arrêt"},
+    {"id": "vitesse", "kind": "knob", "var": "vitesse", "x": 666, "y": 142, "w": 138, "h": 142, "label": "Vitesse", "unit": "%", "min": 0, "max": 100},
+    {"id": "heure", "kind": "clock", "x": 648, "y": 296, "w": 174, "h": 40, "dial": "digits", "hideLabel": True},
+    {"id": "arreter", "kind": "button", "var": "arrêter", "x": 648, "y": 346, "w": 174, "h": 40, "text": "Arrêter"},
+]}
 
 
 def sans_cartouche(page):
@@ -1943,6 +1996,35 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(carnet)
+    # Les décorations (après la 0.62) : la fenêtre du programme d'un projet écrit pour la capture, « Circuit de refroidissement »,
+    # pendant qu'il tourne. Le projet s'en va ensuite. Deux pixels par point.
+    circuit = vue(projet(srv.workspace, {"Main": circuit_de_refroidissement()}, nom="Circuit"), DECORATIONS, {})
+    code, res = srv.post("/api/build", {"project": "Circuit", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(circuit, "build", "bin", "Circuit" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 860, "height": 420}, device_scale_factor=2, timezone_id="Europe/Paris").new_page()
+        fenetre.clock.set_fixed_time("2026-12-31T09:08:36Z")
+        fenetre.goto(adresse)
+        fenetre.locator('#chaud svg[aria-label="41.6 °C"], #chaud svg[aria-label="41.6"]').wait_for()
+        fenetre.locator("#heure .fe-clock-time", has_text="10:08:36").wait_for()
+        fenetre.locator("#tourne", has_text="elle tourne").wait_for()
+        fenetre.mouse.move(620, 414)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "decorations.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+        shutil.rmtree(circuit)
+
     # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
     # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
     # et sa fiche : le cadre affiché, les événements qu'il traite, une case par commande, puis ceux de la fenêtre. Deux

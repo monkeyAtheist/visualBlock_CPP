@@ -164,11 +164,10 @@ def test_format_56_des_vi(tmp_path):
         assert enregistre(srv, racine, "Attend", [texte], [E])["format"] == 56
         assert enregistre(srv, racine, "Clic", [texte], [structure([cadre([geste("click", decor="d2")], [], [])])])["format"] == 51
         assert enregistre(srv, racine, "Sans", [texte])["format"] < 47
-        for format_ in (55, 57):
-            with open(os.path.join(racine, "P", "Demain.vi.json"), "w", encoding="utf-8") as f:
-                json.dump({"format": format_, "description": "", "diagram": {"nodes": [], "wires": []}}, f)
-            code, dit = cli("check", os.path.join(racine, "P"))
-            assert code == 1 and "avertissement : Demain.vi.json : format de VI plus récent que cette version de l'outil" in dit, dit
+        with open(os.path.join(racine, "P", "Demain.vi.json"), "w", encoding="utf-8") as f:
+            json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)
+        code, dit = cli("check", os.path.join(racine, "P"))
+        assert code == 1 and "avertissement : Demain.vi.json : format de VI plus récent que cette version de l'outil" in dit, dit
 
 
 # Ce que l'éditeur garde d'une face-avant, du même fichier que le cœur.
@@ -241,8 +240,8 @@ def test_format_12_des_vues(tmp_path):
         assert [format_([{**aller, "to": to}], **ecrans) for to in ("#Reglages", "!close", "deux", "+1")] == [12, 12, 3, 3]
         assert [format_([menu(to=to)], **ecrans) for to in ("#Reglages", "!close", "deux")] == [12, 12, 6]
         assert format_([{"id": "t", "kind": "label", "x": 0, "y": 0, "onClose": "Main"}]) == 12
-        assert srv.post("/api/view/save", {"project": "P", "model": {"format": 14, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-        vue(d, {"format": 14, "window": {}, "items": []}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {"format": 15, "items": []}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        vue(d, {"format": 15, "window": {}, "items": []}, {})
         assert verifie(d)[:2] == (1, [MODELE + " : format plus récent que cette version de l'outil."])
 
 

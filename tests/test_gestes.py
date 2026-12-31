@@ -171,8 +171,8 @@ def test_format_9_des_vues(tmp_path):
         for encore, format_ in (({}, 8), ({"onClick": "Noter"}, 9)):
             assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "items": [*sans["items"], {**arbre, **encore}]}, "digest": ""})[0] == 200
             assert json.loads(lit(d, *chemin))["format"] == format_
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 14}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-    vue(d, {**dessin([ARRET]), "format": 14}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 15}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+    vue(d, {**dessin([ARRET]), "format": 15}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

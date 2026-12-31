@@ -3,7 +3,8 @@
 // le contour d'un voyant ; les colonnes d'un tableur, et ce qu'on y fait des lignes ; les branches d'un arbre, ou la
 // variable qui les donne (treeedit.js) ; le petit dossier d'un champ, le dossier d'où part un explorateur, ce qu'on y choisit.
 // Et ceux que tous les éléments ont : leur état (grisé, invisible) et leur apparence — la police, la taille, la graisse et
-// la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields).
+// la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields) ; ce que
+// dessinent un trait, une forme, un cadre (drawnFields).
 //
 // Les deux fiches d'un élément s'en servent : celle d'un élément de face-avant (face.js) et celle d'un élément de vue
 // (designer.js). Ce qu'une forme règle, le nom d'un réglage, ce qu'il dit et ce qu'il vaut d'office viennent de la table
@@ -21,6 +22,7 @@ import { SEPARATOR } from './tree.js';
 import { branchFields } from './treeedit.js';
 import { splitType, isFloatBase } from './types.js';
 import { wishOf, kindsOf } from './files.js';
+import { decorSign, figureOf, turnOf, turns, reliefOf, turnedLine } from './decor.js';
 import { patternsText } from './paths.js';
 
 let table = null;
@@ -66,10 +68,11 @@ export const tabTools = (prefix, k, count, act) => listTools(
   })));
 
 // La place et la taille d'un élément, au pixel. item : ses réglages ; now : ce que mesure sa boîte, { x, y, w, h } ; where :
-// d'où se compte sa place ; tall : sa hauteur se règle ; low : la plus petite largeur, la plus petite hauteur ; what : ce que
-// mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours dite. Un élément que la
-// feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
-export function placeFields(item, now, { set, prefix, again, where, tall = true, low = [10, 10], what = '' }) {
+// d'où se compte sa place ; tall : sa hauteur se règle ; fixed : celle de ses deux dimensions que son dessin impose, « w »
+// ou « h » (un trait : drawnSize, decor.js), et l'autre est sa longueur ; low : la plus petite largeur, la plus petite
+// hauteur ; what : ce que mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours
+// dite. Un élément que la feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
+export function placeFields(item, now, { set, prefix, again, where, tall = true, fixed = '', low = [10, 10], what = '' }) {
   const placed = Number.isFinite(item?.x);
   const whole = (k, label, hint, shown, min, max, patchOf) => field(label, textInput(`${prefix}-${k}`, shown, (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -79,11 +82,13 @@ export function placeFields(item, now, { set, prefix, again, where, tall = true,
   }), hint);
   const edge = (k, label, hint) => whole(k, label, hint, String((placed ? item[k] : now[k]) ?? 0), 0, 100000, (n) => (placed ? { [k]: n } : { x: now.x, y: now.y, [k]: n }));
   const side = (k, label, hint, min) => whole(k, label, hint, item?.[k] > 0 ? String(item[k]) : what ? String(now[k]) : '', min, 10000, (n) => ({ [k]: n }));
+  const long = (k, min) => side(k, 'Longueur', `D'un bout à l'autre ; vide : sa longueur d'office (${now[k]} à présent).`, min);
   return [
     h('div', { class: 'insp-sub', 'data-key': `${prefix}-place` }, what || 'Position et taille'),
     what ? null : h('div', { class: 'insp-sides' }, edge('x', 'Gauche', `Son bord gauche, en pixels, compté ${where}.`), edge('y', 'Haut', 'Son bord haut.')),
-    h('div', { class: 'insp-sides' }, side('w', 'Largeur', `Vide : sa largeur d'office (${now.w} à présent).`, low[0]),
-      tall ? side('h', 'Hauteur', `Vide : ${what ? 'sa hauteur d\'office' : 'celle de son contenu'} (${now.h} à présent).`, low[1]) : null),
+    fixed ? (fixed === 'h' ? long('w', low[0]) : long('h', low[1]))
+      : h('div', { class: 'insp-sides' }, side('w', 'Largeur', `Vide : sa largeur d'office (${now.w} à présent).`, low[0]),
+        tall ? side('h', 'Hauteur', `Vide : ${what ? 'sa hauteur d\'office' : 'celle de son contenu'} (${now.h} à présent).`, low[1]) : null),
   ];
 }
 
@@ -440,14 +445,14 @@ export const stateFields = (it, { set, prefix, text }) => [
 
 // Ces réglages, dans l'ordre où une fiche les montre.
 const STATE = ['dimmed', 'invisible'];
-const LOOK = ['font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'border', 'borderWidth', 'radius'];
+const LOOK = ['font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'fade', 'hollow', 'border', 'borderWidth', 'radius'];
 
 // Sous « Apparence », un mot par réglage : son nom entier, celui que montre un nœud « Propriétés », ouvre son explication.
-const BRIEF = { size: 'Taille', ink: 'Lettres', labelInk: 'Libellé', fill: 'Fond', border: 'Bordure', borderWidth: 'Épaisseur' };
+const BRIEF = { size: 'Taille', ink: 'Lettres', labelInk: 'Libellé', fill: 'Fond', border: 'Bordure', borderWidth: 'Épaisseur', ends: 'Flèche', dash: 'Trait', thick: 'Épaisseur' };
 
 // La ligne de la table pour un élément : celle de sa forme, ou de son décor — le texte d'une face-avant (« text ») est le
-// décor « label » d'une vue.
-const lineOf = (it) => (it.decor ? table.decors?.[it.decor === 'text' ? 'label' : it.decor] : table.forms?.[it.style]) || null;
+// décor « label » d'une vue, et une horloge sans variable y est un décor.
+const lineOf = (it) => (it.decor === 'text' ? table.decors?.label : it.decor ? table.decors?.[it.decor] || table.forms?.[it.decor] : table.forms?.[it.style]) || null;
 
 // Ce qu'un réglage vaut d'office pour cette ligne : ce qu'elle dit, sinon ce que dit le réglage.
 const defaultIn = (line, key) => line.defaults?.[key] ?? table.keys[key]?.default;
@@ -471,19 +476,19 @@ function hasFont(name) {
 // Les noms qu'une police réglée cite, sans ses guillemets.
 const fontNames = (said) => String(said).split(',').map((x) => x.trim().replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
 
-// Les réglages d'état et d'apparence, pour la fiche d'un élément ou celle de plusieurs éléments choisis.
+// De quoi régler d'un geste un élément, ou plusieurs éléments choisis : le champ de chaque sorte de réglage, qui montre ce
+// qu'ils ont en commun.
 // list : les éléments — chacun { key, style ou decor, props } ; write(retouches) les règle tous d'un geste — retouches :
 // [[clé de l'élément, { réglage: valeur }]], une valeur à null retire le réglage ; prefix : le début du nom de chaque
-// champ ; again() redessine la fiche, quand une saisie est refusée ; skip : les réglages que la fiche montre déjà
-// ailleurs (la taille et la graisse d'un texte de décor).
-// Un réglage n'est montré que si toutes les formes choisies l'ont ; quand les éléments n'ont pas la même valeur, la fiche
-// dit « (différents) », et ne change rien tant qu'on n'en choisit pas une.
-export function lookFields(list, { write, prefix, again, skip = [] }) {
-  if (!table || !list.length) return [];
+// champ ; again() redessine la fiche, quand une saisie est refusée.
+// Un réglage n'est montré que si toutes les formes choisies l'ont (has) ; quand les éléments n'ont pas la même valeur, la
+// fiche dit « (différents) », et ne change rien tant qu'on n'en choisit pas une. Rien si la table ne dit pas tout d'eux.
+function sharedControls(list, { write, prefix, again }) {
+  if (!table || !list.length) return null;
   const lines = list.map(lineOf);
-  if (lines.some((line) => !line)) return [];
+  if (lines.some((line) => !line)) return null;
   // Un réglage commun à toutes les formes, moins celles qui s'en passent (« without ») ; ou propre à chacune de celles-ci.
-  const has = (k) => !skip.includes(k) && (table.common.includes(k) ? !lines.some((line) => (line.without || []).includes(k)) : lines.every((line) => (line.keys || []).includes(k)));
+  const has = (k) => (table.common.includes(k) ? !lines.some((line) => (line.without || []).includes(k)) : lines.every((line) => (line.keys || []).includes(k)));
   const all = (patchOf) => write(list.map((it, n) => [it.key, patchOf(lines[n], it)]));
   // Ce que les éléments ont en commun pour un réglage, ou MIXED.
   const shared = (read) => {
@@ -506,8 +511,70 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
   };
   const color = (k) => {
     const now = text(k);
-    return colorControl(`${prefix}-${k}`, now === MIXED ? '' : now, 'D\'office', (c) => all(() => ({ [k]: c || null })), again, '', now === MIXED);
+    return colorControl(`${prefix}-${k}`, now === MIXED ? '' : now, k === 'fade' ? 'Aucun' : 'D\'office', (c) => all(() => ({ [k]: c || null })), again, '', now === MIXED);
   };
+  // Un choix par images. nowOf(réglages) : ce qu'un élément en montre ; patchOf(valeur, élément) : ce que le choix écrit.
+  const pictured = (k, draw, { values = table.keys[k].values, nowOf = null, patchOf = null } = {}) => {
+    const first = values[0][0];
+    const now = shared(nowOf || ((props) => (values.some(([v]) => v === props[k]) ? props[k] : first)));
+    return gallery(`${prefix}-${k}`, now === MIXED ? '?' : now, values.map(([v, name]) => [v, name, draw(v)]),
+      (v) => all((line, it) => (patchOf ? patchOf(v, it) : { [k]: v === first ? null : v })));
+  };
+  // La ligne d'un réglage : son nom court, son champ ; « ? » dit le reste.
+  const row = (k, control) => field(BRIEF[k] || table.keys[k].name, control, (BRIEF[k] ? `${table.keys[k].name}. ` : '') + table.keys[k].hint);
+  return { has, all, shared, text, yesNo, number, color, pictured, row };
+}
+
+// Ce que dessinent un trait, une forme, un cadre (decor.js), pour la fiche d'un élément ou celle de plusieurs : ce qu'ils
+// sont se choisit d'après des images. Rien s'ils n'ont rien de cela en commun. Les réglages d'un trait y sont tous ; le fond
+// et la bordure d'une forme, d'un cadre sont sous « Apparence » (lookFields).
+const DRAWN = ['figure', 'turn', 'way', 'ends', 'dash', 'thick', 'color', 'relief', 'shadow'];
+export function drawnFields(list, { write, prefix, again }) {
+  const c = sharedControls(list, { write, prefix, again });
+  if (!c || !c.has('relief')) return [];
+  const every = (test) => list.every((it) => test(it.props || {}));
+  const flat = every((props) => reliefOf(props) === 'flat');
+  const line = c.has('thick');
+  const build = {
+    figure: () => c.pictured('figure', (v) => decorSign('shape', { figure: v }, 24, 18), { patchOf: (v) => ({ figure: v === 'rect' ? null : v, ...(turns(v) ? {} : { turn: null }) }) }),
+    // Où pointe un triangle, une flèche : les autres n'ont pas de sens.
+    turn: () => {
+      if (!every((props) => turns(figureOf(props)))) return null;
+      return c.pictured('turn', (v) => decorSign('shape', { figure: figureOf(list[0].props), turn: v }, 20, 18), {
+        values: table.keys.turn.values.filter(([v]) => v), nowOf: turnOf,
+        patchOf: (v, it) => ({ turn: v === turnOf({ figure: it.props.figure }) ? null : v }),
+      });
+    },
+    // Un trait qu'on tourne garde sa longueur.
+    way: () => c.pictured('way', (v) => decorSign('line', { way: v }, 20, 18), { patchOf: (v, it) => turnedLine(it.item || it.props, v) }),
+    ends: () => c.pictured('ends', (v) => decorSign('line', { ends: v }, 34, 14)),
+    // Ce qui est en relief est toujours plein ; une flèche reste à plat ; un trait en creux est un trait gravé.
+    dash: () => (flat ? c.pictured('dash', (v) => decorSign('line', { dash: v, thick: v === 'double' ? 5 : 2 }, 34, 14)) : null),
+    thick: () => c.number('thick'),
+    color: () => (line ? c.color('color') : null),
+    relief: () => {
+      if (line && every((props) => props.ends && props.ends !== 'none')) return null;
+      if (!line) return c.pictured('relief', (v) => decorSign('shape', { relief: v, borderWidth: v === 'flat' ? 1 : 4 }, 28, 18));
+      return c.pictured('relief', (v) => decorSign('line', { relief: v, thick: v === 'flat' ? 2 : 4 }, 34, 14), {
+        values: table.keys.relief.values.filter(([v]) => v !== 'sunken'), nowOf: (props) => (reliefOf(props) === 'sunken' ? 'etched' : reliefOf(props)),
+      });
+    },
+    shadow: () => c.yesNo('shadow'),
+  };
+  const rows = DRAWN.filter(c.has).map((k) => [k, build[k]()]).filter(([, control]) => control).map(([k, control]) => c.row(k, control));
+  return rows.length ? [h('div', { class: 'insp-sub', 'data-key': `${prefix}-drawn` }, 'Dessin'), ...rows] : [];
+}
+
+// Les réglages d'état et d'apparence, pour la fiche d'un élément ou celle de plusieurs éléments choisis (sharedControls).
+// skip : les réglages que la fiche montre déjà ailleurs (la taille et la graisse d'un texte de décor).
+export function lookFields(list, { write, prefix, again, skip = [] }) {
+  const c = sharedControls(list, { write, prefix, again });
+  if (!c) return [];
+  const { all, text, yesNo, number, color } = c;
+  // Ce qui n'a pas d'effet ne se montre pas : le fond d'une forme qui n'en a pas, l'arrondi de ce qui n'est pas un rectangle.
+  const hollow = c.shared((props) => props.hollow === true) === true;
+  const square = list.every((it) => it.decor !== 'shape' || figureOf(it.props || {}) === 'rect');
+  const has = (k) => !skip.includes(k) && c.has(k) && !(hollow && (k === 'fill' || k === 'fade')) && (k !== 'radius' || square);
   // La police : celle de la forme, l'une des trois qui ne nomment aucun fichier, ou « Autre… », qui ouvre un champ où
   // écrire le nom d'une police du PC.
   const font = () => {
@@ -543,12 +610,13 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
     ink: () => color('ink'),
     labelInk: () => color('labelInk'),
     fill: () => color('fill'),
+    fade: () => color('fade'),
+    hollow: () => yesNo('hollow'),
     border: () => color('border'),
     borderWidth: () => number('borderWidth'),
     radius: () => number('radius'),
   };
-  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font()
-    : [field(BRIEF[k] || table.keys[k].name, build[k](), (BRIEF[k] ? `${table.keys[k].name}. ` : '') + table.keys[k].hint)]));
+  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font() : [c.row(k, build[k]())]));
   const state = rows(STATE);
   const look = rows(LOOK);
   return [

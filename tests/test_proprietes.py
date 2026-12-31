@@ -338,7 +338,7 @@ def test_l_id_d_un_decor(tmp_path):
     editeur = json.loads(r.stdout)
     assert editeur["bons"] == IDS and editeur["pris"] == "Un autre élément a déjà l'ID « etat »."
     with open(os.path.join(ROOT, "src", "model.cpp"), encoding="utf-8") as f:
-        liste = re.search(r"std::map<std::string, std::string> stems = \{(.*?)\};", f.read()).group(1)
+        liste = re.search(r"std::map<std::string, std::string> stems = \{(.*?)\};", f.read(), re.S).group(1)
     assert editeur["stems"] == dict(re.findall(r'\{"(\w+)", "(\w+)"\}', liste)) and {"text", "frame"} <= set(editeur["stems"])
 
 

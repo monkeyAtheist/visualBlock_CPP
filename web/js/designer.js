@@ -48,7 +48,9 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, extentOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { WHENS, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor, actionHelp } from './elements.js';
-import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones } from './elementfields.js';
+import {
+  globalRemark, tabTools, placeFields, extraFields, formHas, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones,
+} from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
@@ -60,11 +62,12 @@ import {
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel, typeAbbr, defaultValue } from './types.js';
 import {
-  FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
-  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
+  FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, boxSize, tabRank, movesScreen, screensOf,
+  screenTo, holds, holdersOf, paintOrder, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
   innerRoom, unfoldIn, isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, windowsOf, popupTitle, popupFrame,
 } from './viewsheet.js';
 import { pathOfVariable } from './files.js';
+import { isDrawn } from './decor.js';
 import { pickPath } from './pathpick.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
@@ -89,7 +92,7 @@ const NAMES = {
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
   big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
-  files: 'explorateur', popup: 'fenetre',
+  files: 'explorateur', line: 'trait', shape: 'forme', popup: 'fenetre',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -335,6 +338,15 @@ function freePlace(page, size, home = null) {
     || { x: Math.min(2 + k, Math.max(0, Math.floor(room.w / GRID) - 4)) * GRID, y: Math.min(2 + k, Math.max(0, Math.floor(room.h / GRID) - 4)) * GRID };
 }
 
+// Où arrive une forme dans l'ordre du dessin : sous les éléments de son écran et de son conteneur, qu'elle ne cache pas, mais
+// devant ce qui sert de fond — une plaque posée sur une autre se voit.
+const GROUNDS = ['shape', 'frame', 'image', 'panel', 'tabs'];
+function underItems(items, item) {
+  const beside = (x) => (x.in || '') === (item.in || '') && (x.page || '') === (item.page || '') && (!x.screen || !item.screen || x.screen === item.screen);
+  const k = items.findIndex((x) => beside(x) && !GROUNDS.includes(x.kind));
+  return k < 0 ? items.length : k;
+}
+
 // Pose un élément : une forme de la palette ({ kind, role }), ou une variable ({ var }), qui arrive sous la forme qui lui
 // convient. at : où, sur la feuille ; à défaut, à une place libre de la fenêtre courante. into : le conteneur où il arrive
 // (innerOf), s'il est lâché sur un panneau, sur des onglets, dans une autre fenêtre. L'élément posé est choisi.
@@ -366,7 +378,7 @@ function addItem(page, spec, at = null, into = null) {
       const control = spec.role === 'control';
       item = { id: freeName(m, spec.kind, control), kind: spec.kind };
       if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
-      Object.assign(item, comesWith(spec));   // une barre debout, avec ses graduations
+      Object.assign(item, comesWith(spec));   // une barre debout, avec ses graduations ; une plaque en relief
       if (spec.kind === 'tree') item.nodes = firstBranches();
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
@@ -397,6 +409,7 @@ function addItem(page, spec, at = null, into = null) {
     item.y = place.y;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
     if (holds(item.kind)) m.items.unshift(item);
+    else if (item.kind === 'shape') m.items.splice(underItems(m.items, item), 0, item);
     else m.items.push(item);
     if (!holdsAll(m)) {
       m.items = m.items.filter((x) => x !== item);
@@ -663,7 +676,8 @@ function reorder(page, keys, front) {
 // Ce qu'on range est ce qui est choisi, hors ce qu'un conteneur choisi contient déjà : cela le suit. Les places se
 // comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la fenêtre —, et
 // s'écrivent comptées du coin de ce qui le contient.
-const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
+const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip:is(.corner, .foot)');
+const takesWidth = (e) => !e.box.querySelector(':scope > .face-grip.foot');   // tous, sauf un trait debout
 const chosenEls = (page) => outermost(page.model, [...page.sel]).map((k) => els.get(k)).filter(Boolean);
 const chosenRects = (page, only = () => true) => chosenEls(page).filter(only).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
 // Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et la fenêtre où en centrer un seul.
@@ -704,7 +718,7 @@ function distribute(page, way) {
 // Donne aux éléments choisis, deux au moins, la largeur du plus large, ou la hauteur du plus haut — à ceux dont la
 // hauteur se règle. Une fenêtre garde la taille de son contenu : sans son bord, ni sa barre de titre.
 function resize(page, dim) {
-  arrange(page, sized(chosenRects(page, dim === 'h' ? takesHeight : undefined), dim), (item, size) => {
+  arrange(page, sized(chosenRects(page, dim === 'h' ? takesHeight : takesWidth), dim), (item, size) => {
     const frame = isPopup(item.kind) ? popupFrame(item) : null;
     item[dim] = !frame ? size : dim === 'w' ? size - (frame.wide - frame.w) : size - (frame.tall - frame.h);
   });
@@ -2511,8 +2525,11 @@ function onDown(e) {
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
-  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change.
-  let tall = grip === 'se' && box.classList.contains('sized');
+  // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change. Au pied d'un
+  // trait debout, elle seule se règle.
+  const wide = grip !== 's';
+  const deep = grip === 'se' || grip === 's';
+  let tall = deep && box.classList.contains('sized');
   let aim = null;   // le conteneur visé, pendant qu'on déplace
   const aimAt = (inner2) => {
     if (aim?.key === inner2?.key) return;
@@ -2529,9 +2546,9 @@ function onDown(e) {
     edges.note(ev);
     if (grip) {
       changed = true;
-      tall = grip === 'se' && (tall || dy !== 0);
+      tall = deep && (tall || dy !== 0);
       const size = framed ? popupFrame({ ...framed, ...contentOf(framed, { w: own.w + dx, h: own.h + (tall ? dy : 0) }) }) : null;
-      box.style.width = (size ? size.wide : Math.max(2 * GRID, own.w + dx)) + 'px';
+      if (wide) box.style.width = (size ? size.wide : Math.max(2 * GRID, own.w + dx)) + 'px';
       if (tall) {
         box.style.height = (size ? size.tall : Math.max(2 * GRID, own.h + dy)) + 'px';
         box.classList.add('sized');
@@ -2576,7 +2593,7 @@ function onDown(e) {
       changeView(page, (m) => {
         const r = rectOf(box);
         const { w, h: height } = framed ? contentOf(framed, r) : { w: snap(r.w, GRID), h: snap(r.h, GRID) };
-        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w, ...(tall ? { h: height } : {}) });
+        Object.assign((m.items || []).find((x) => x.id === key) || {}, { ...(wide ? { w } : {}), ...(tall ? { h: height } : {}) });
       });
     } else {
       // Où l'on lâche : sur un panneau, sur des onglets, sur une fenêtre — ce qu'on tient y entre —, ou sur celle du
@@ -2980,7 +2997,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
       screenField(page, chosen.map((it) => it.item), 'vw-screen-of'),
       ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
       // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
-      lookFields(chosen, { write: (patches) => patchItems(page, patches), prefix: 'vw', again: () => emit('selection') }),
+      [drawnFields, lookFields].flatMap((of) => of(chosen, { write: (patches) => patchItems(page, patches), prefix: 'vw', again: () => emit('selection') })),
       h('div', { class: 'insp-actions insp-end' }, h('button', { type: 'button', class: 'danger', 'data-key': 'vw-remove', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')));
     return;
   }
@@ -3226,7 +3243,7 @@ function blockText(text) {
   return { html: box.innerHTML, scripts: scripts.length };
 }
 
-// Ce que la page reprise montre : les éléments du dessin, chacun à sa place et à sa taille, dans l'ordre du modèle ;
+// Ce que la page reprise montre : les éléments du dessin, chacun à sa place et à sa taille, dans l'ordre où ils se dessinent ;
 // et les variables locales et globales qu'ils montrent, avec leur rôle — une page écrite à la main ne lie celles-là que
 // si la vue les nomme (« vars »).
 function takenOver(page) {
@@ -3241,9 +3258,8 @@ function takenOver(page) {
   const screens = screensOf(page.model);
   const inside = insideOf(page.model);
   const byId = namedItems(page.model);
-  for (const it of viewItems(itemsOf(page), vars, fields)) {
-    const size = sizeOf(it);
-    const e = { id: it.key, item: it.item, x: Number(it.item.x) || 0, y: Number(it.item.y) || 0, w: it.item.w > 0 ? it.item.w : size.w, h: it.item.h > 0 ? it.item.h : size.h };
+  for (const it of paintOrder(viewItems(itemsOf(page), vars, fields))) {
+    const e = { id: it.key, item: it.item, x: Number(it.item.x) || 0, y: Number(it.item.y) || 0, ...boxSize(it), over: it.over };
     const holder = byId.get(inside.get(it.key));
     if (holder) {
       // Dans un conteneur : il le suit — ni écran à lui, ni « hors de la fenêtre ». Dans des onglets, il dit le sien.
@@ -3266,6 +3282,10 @@ function takenOver(page) {
       e.said = saidOf(it.item, { variable: v ? said(v) : told });
       if (holds(it.decor)) e.inside = [];
       if (v && !linked.includes(v)) linked.push(v);
+    } else if (isDrawn(it.decor, it.item, it.over)) {
+      // Un trait, une forme, un cadre qui se dessine : la page dit ce qu'ils sont, et le module les dessine à la taille de leur boîte.
+      e.decor = it.decor;
+      e.said = saidOf(it.item);
     } else if (it.decor) {
       e.decor = it.decor;
       if (it.decor === 'html') {
@@ -3386,7 +3406,7 @@ function whereFields(page, it, set) {
   const win = windowOf(page);
   const lost = !held && (now.x >= win.w || now.y >= win.h);
   return [
-    placeFields(it.item, now, { set, prefix: 'vi', again, where: held ? `du bord de l'intérieur de « ${held} »` : 'du bord de la fenêtre' }),
+    placeFields(it.item, now, { set, prefix: 'vi', again, fixed: sizeOf(it).fixed, where: held ? `du bord de l'intérieur de « ${held} »` : 'du bord de la fenêtre' }),
     lost ? remark('vi-outside', 'Hors de la fenêtre', 'Il est posé sur la planche, hors de toute fenêtre : le programme ne le montre pas. Ramenez-le dans celle du programme ou dans une autre, ou agrandissez-la.', { warn: true }) : null,
     takesKeyboard(it) ? field('Rang de Tab', textInput('vi-tab', tabRank(it.item) ? String(tabRank(it.item)) : '', (v) => {
       const n = Number(String(v).replace(',', '.'));
@@ -3421,7 +3441,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
-  const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(page, patches), prefix: 'vi', again, skip });
+  const how = { write: (patches) => patchItems(page, patches), prefix: 'vi', again };
+  const look = (skip = []) => lookFields([it], { ...how, skip });
   // Les VI que l'IHM appelle quand l'utilisateur règle cet élément, clique dessus, y frappe une touche… (callbacks.js).
   const callbacks = (more) => callbackFields({
     project: page.project, root: projectInfo(page.project)?.main, item: it.item, kind: it.decor || (it.loose ? it.item.kind : it.style), name: key, id: key, prefix: 'vi', again,
@@ -3443,7 +3464,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         text('text', 'Texte', 'Ce qui est écrit dans la fenêtre.', true),
         labelFields(it.props, { set, prefix: 'vi', again }));
     } else if (it.decor === 'frame') {
-      put(rootEl, text('text', 'Titre', 'Écrit sur le bord haut du cadre ; vide : un cadre sans titre.'));
+      put(rootEl, text('text', 'Titre', 'Écrit sur le bord haut du cadre ; vide : un cadre sans titre.'), drawnFields([it], how));
+    } else if (it.decor === 'line' || it.decor === 'shape') {
+      put(rootEl, drawnFields([it], how));
     } else if (it.decor === 'panel') {
       const held = withContents(page.model, [key]).size - 1;
       put(rootEl,
