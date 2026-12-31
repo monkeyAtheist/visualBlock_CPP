@@ -3,16 +3,17 @@
 // L'en-tête est celui du fournisseur, tel quel, ou quelques lignes écrites à la main. Un petit préprocesseur le lit
 // d'abord : #define (simples et à paramètres, # et ## compris), #undef, #if / #ifdef / #ifndef / #elif / #else /
 // #endif, #include "…" des en-têtes voisins, #pragma pack et ses équivalents de Windows (pshpack1.h, poppack.h).
-// Il se place comme le compilateur de Windows en 64 bits : _WIN32, _WIN64, WIN32 et _MSC_VER sont définis, et
-// les types et les macros courants de windows.h aussi (DWORD, HANDLE, LPCSTR, WINAPI, CALLBACK, CONST…), qu'un
+// Il se place comme le compilateur de Windows : _WIN32, WIN32 et _MSC_VER sont définis, _WIN64 aussi pour un projet en
+// 64 bits, et les types et les macros courants de windows.h (DWORD, HANDLE, LPCSTR, WINAPI, CALLBACK, CONST…), qu'un
 // en-tête de DLL emploie sans les définir. Puis les déclarations : typedef, struct, union, enum, prototypes de
 // fonctions, avec leurs conventions d'appel (__stdcall, __cdecl, WINAPI…), leurs attributs (__declspec,
 // __attribute__, alignas), qui sont sautés, et les annotations SAL de Windows (_In_, _Out_writes_(n)…), gardées
 // parce qu'elles disent le sens d'un pointeur et la taille d'un tampon. Le reste (variables, fonctions définies
 // dans l'en-tête, C++) est sauté, et le plus souvent signalé.
 //
-// Les tailles sont celles de Windows en 64 bits : long sur 32 bits, une adresse sur 64. Le code généré n'en garde
-// pas moins l'orthographe du C (« unsigned long », « size_t »), que le compilateur de chaque système sait lire.
+// Les tailles sont celles de Windows en 64 bits : long sur 32 bits, une adresse sur 64, même pour un projet en 32 bits,
+// où une broche « size_t » reste ainsi du même type. Le code généré n'en garde pas moins l'orthographe du C (« unsigned
+// long », « size_t »), que le compilateur de chaque système sait lire.
 #pragma once
 
 #include <functional>
@@ -129,8 +130,8 @@ struct Header {
 // Le texte d'un « #include "nom" » : vrai s'il est à portée (un en-tête voisin). Un include qui n'y est pas est ignoré.
 using IncludeReader = std::function<bool(const std::string& name, std::string& text)>;
 
-// Lit un en-tête. defines : des macros définies avant lui, « UNICODE » ou « NOM=valeur ».
-Header parseHeader(const std::string& text, const std::vector<std::string>& defines = {}, const IncludeReader& reader = nullptr);
+// Lit un en-tête. defines : des macros définies avant lui, « UNICODE » ou « NOM=valeur ». bits : l'architecture du programme.
+Header parseHeader(const std::string& text, const std::vector<std::string>& defines = {}, const IncludeReader& reader = nullptr, int bits = 64);
 
 // Le type tel qu'on l'écrit en C, pour l'affichage : « const char* », « DWORD* », « FT_DEVICE_LIST_INFO_NODE ». Avec
 // un nom, une déclaration : « char nom[32] ».

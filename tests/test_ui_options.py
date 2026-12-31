@@ -13,7 +13,8 @@ import pytest
 from playwright.sync_api import expect
 
 from harness import Server
-from test_programme_cible import hote  # noqa: F401
+from test_options_projet import faux_gxx, poste, regle  # noqa: F401
+from test_programme_cible import dll, hote, se_dit_en_32_bits  # noqa: F401
 from test_ui import FENETRE, activate, app, browser  # noqa: F401
 
 PAGE = "#page.options"
@@ -88,7 +89,8 @@ def sections(page, *titres):
 
 @pytest.fixture()
 def refus(browser):
-    """Comme « app », pour un essai où l'outil refuse des valeurs : le navigateur en écrit une ligne dans sa console, attendue."""
+    """Comme « app », pour un essai où l'outil refuse des valeurs, ou de compiler : le navigateur en écrit une ligne dans sa console,
+    attendue."""
     with Server() as srv:
         page = browser.new_page(viewport=dict(FENETRE))
         problemes = []
@@ -98,7 +100,7 @@ def refus(browser):
         page.wait_for_selector(".node")
         yield srv, page
         page.close()
-        autres = [p for p in problemes if "status of 400" not in p]
+        autres = [p for p in problemes if "status of 400" not in p and not p.startswith("ApiError: Ce projet est en 32 bits")]
         assert not autres, autres
 
 
@@ -859,6 +861,68 @@ def test_le_programme_cible_d_une_dll(app, hote):  # noqa: F811
     page.locator('.tree-row.project[data-project="DemoBibliotheque"]').click(button="right")
     expect(page.locator(".menu-item", has_text="Exécuter")).to_be_visible()
     page.keyboard.press("Escape")
+
+
+def test_l_architecture_d_une_dll(poste, refus, hote):  # noqa: F811
+    """Un programme cible en 32 bits ne chargera pas la DLL : un bouton, sous l'avertissement, met le projet en 32 bits. Ce poste n'en a
+    pas le compilateur : la page le dit, et mène au réglage ; installé, elle dit lequel servira. La barre d'état montre l'architecture
+    du projet actif, et son menu la change."""
+    srv, page = refus
+    d = dll(srv.workspace, hote, program="banc/hote32")
+    se_dit_en_32_bits(d, hote)
+    relit(page)
+    activate(page, "DemoBibliotheque")
+    barre = page.locator("#sb-toolchain")
+    expect(barre).to_have_text("g++ 13.2.0 · Optimisé")
+    options(page, "DemoBibliotheque", "Exécution")
+    note = reglage(page, "run.program").locator(".po-note")
+    expect(note).to_have_text("Le programme cible est en 32 bits, et « libDemoBibliotheque.so » en 64 bits : il ne pourra pas la charger. Mettre le projet en 32 bits")
+    note.get_by_role("button", name="Mettre le projet en 32 bits").click()
+    attend(page, srv, "DemoBibliotheque", lambda m: m.get("build") == {"bits": "32"} and m["format"] == 3)
+    expect(note).to_have_count(0)
+    expect(barre).to_have_text("32 bits · Optimisé")
+
+    rubrique_(page, "Vue d'ensemble")
+    carte = page.locator('[data-key="po-card-Compilateur"]')
+    expect(carte.locator(".po-card-name")).to_have_text("Aucun compilateur 32 bits")
+    expect(carte.locator(".po-badge")).to_have_text("Manque")
+    expect(page.locator('[data-key="po-card-Sortie"]')).to_contain_text("Bibliothèque (.dll), 32 bits")
+    expect(page.locator(".po-chosen", has_text="Architecture").locator(".po-chosen-value")).to_have_text("32 bits")
+    page.locator('[data-key="po-build"]').click()
+    expect(page.locator("#console-out")).to_contain_text("Ce projet est en 32 bits (« Architecture », dans ses options). Ce poste n'a pas de compilateur 32 bits.")
+    carte.click()
+    expect(page.locator(".po-title")).to_have_text("Sortie")
+    choix = page.locator('[data-key="po-build.bits"]')
+    expect(choix).to_be_focused()
+    assert choix.locator("option").all_inner_texts() == ["D'office : 64 bits", "32 bits", "64 bits"]
+    ligne = reglage(page, "build.bits")
+    expect(ligne.locator(".po-note")).to_have_text("Ce poste n'a pas de compilateur 32 bits. Installez g++-multilib.")
+    etroit = faux_gxx(poste + "/mingw32/bin")
+    relit(page)
+    expect(ligne.locator(".po-said")).to_have_text(f"g++ 12.1.0, 32 bits : {etroit}")
+
+    # Celle du compilateur du workspace : la barre d'état le nomme. D'office : rien d'écrit, rien à dire. Son menu fait de même.
+    choix.select_option("64")
+    attend(page, srv, "DemoBibliotheque", lambda m: m.get("build") == {"bits": "64"})
+    expect(barre).to_have_text("g++ 13.2.0 · Optimisé")
+    choix.select_option("")
+    attend(page, srv, "DemoBibliotheque", lambda m: "build" not in m)
+    expect(ligne.locator(".po-said")).to_have_count(0)
+    expect(barre).to_have_text("g++ 13.2.0 · Optimisé")
+    for coche, attendu in ((False, {"bits": "32"}), (True, None)):
+        barre.click()
+        entree = page.locator(".menu-item", has_text="DemoBibliotheque en 32 bits")
+        expect(entree.locator(".menu-mark.on")).to_have_count(1 if coche else 0)
+        entree.click()
+        attend(page, srv, "DemoBibliotheque", lambda m: m.get("build") == attendu)
+        expect(choix).to_have_value("32" if attendu else "")
+
+    # Un programme cible en 64 bits ramène le projet à ce qu'il était : rien n'est écrit non plus.
+    regle(d, format=3, build={"bits": "32"}, run={"program": "banc/hote"})
+    relit(page)
+    rubrique_(page, "Exécution")
+    note.get_by_role("button", name="Mettre le projet en 64 bits").click()
+    attend(page, srv, "DemoBibliotheque", lambda m: "build" not in m and m["run"] == {"program": "banc/hote"})
 
 
 def test_la_ligne_de_commande_de_la_console(app):

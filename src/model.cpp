@@ -2439,7 +2439,7 @@ std::shared_ptr<const BaseBlocks> baseBlocks(std::string& err)
 
 }  // namespace
 
-bool loadProject(const fs::path& dir, Project& out, std::string& err)
+bool loadProject(const fs::path& dir, Project& out, std::string& err, const std::string& bits)
 {
     out = Project();
     out.dir = dir;
@@ -2477,6 +2477,7 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
         out.standard = "c++17";
     }
     out.options = readOptions(manifest, out.warnings);
+    if (!bits.empty()) out.options.bits = bits;
     if (const std::string kind = manifest["kind"].asString(); kind == kProjectText) out.text = true;
     else if (!kind.empty() && kind != "diagram")
         out.warnings.push_back("project.json : la sorte de projet « " + kind + " » n'est pas connue (diagram ou text) : c'est un projet à diagrammes qui est retenu");
@@ -2584,7 +2585,7 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     {
         std::vector<std::string> taken;
         for (const TypeDef& t : out.types) taken.push_back(t.name);
-        for (const std::shared_ptr<DllLibrary>& lib : loadLibraries(dir, taken, out.warnings)) {
+        for (const std::shared_ptr<DllLibrary>& lib : loadLibraries(dir, taken, out.options.bits, out.warnings)) {
             for (const TypeDef& t : lib->types) out.types.push_back(t);
             out.blocks.addFromJson(libraryBlocks(*lib), std::string(kDllDir) + "/" + lib->def.name + ".json", out.warnings);
             out.libraries.push_back(lib);

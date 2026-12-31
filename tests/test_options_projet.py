@@ -1,7 +1,8 @@
 """Les options d'un projet (src/options.h) : ce que « standard », « cstandard » et « build » de project.json changent à sa
 compilation. Ce qu'ils disent se lit, s'écrit et se corrige sans rien perdre ; les choix des deux modes deviennent les bons
 drapeaux ; les dossiers et les bibliothèques d'ailleurs servent, et comptent dans ce qui est à refaire ; les étapes tournent
-avant et après ; ce qui est produit prend son nom, se copie, et « Nettoyer » ne retire que lui.
+avant et après ; ce qui est produit prend son nom, se copie, et « Nettoyer » ne retire que lui ; un projet en 32 bits trouve son
+compilateur.
 Ce que « Exécuter » lance, et le programme cible d'une DLL : tests/test_programme_cible.py. L'icône et la version, sous Windows :
 tests/test_windows.py.
 
@@ -408,6 +409,162 @@ def test_nettoyer(tmp_path):
         assert cli("run", d)[1].splitlines()[-1] == "bonjour"
 
 
+# --- 32 ou 64 bits ---------------------------------------------------------------------------------------------------------------
+
+def faux_gxx(dossier, cible="i686-linux-gnu", version="12.1.0", nom="g++", m32=""):
+    """Un g++ qui se dit de cette version et de cette cible. m32 : la bibliothèque du C++ qu'il a pour l'autre architecture (« -m32 »,
+    « -m64 ») : « » : aucune ; « même » : celle de toujours, par un autre chemin (ainsi répond le g++ de WinLibs, sous Windows) ;
+    « autre » : la sienne. Pour compiler, il passe la main au vrai, sans ce qui ne vaut que pour une architecture : le poste n'en a
+    peut-être pas les bibliothèques."""
+    os.makedirs(os.path.join(dossier, "32"), exist_ok=True)
+    for lib in ("libstdc++.a", "32/libstdc++.a"):
+        ecrit(os.path.join(dossier, lib), lib)
+    etroite = {"": "libstdc++.a", "même": dossier + "/32/../libstdc++.a", "autre": dossier + "/32/libstdc++.a"}[m32]
+    exe = os.path.join(dossier, nom)
+    ecrit(exe, f"""#!/bin/sh
+lib="{dossier}/libstdc++.a"
+n=$#
+while [ $n -gt 0 ]; do
+  case "$1" in -m32|-m64) lib="{etroite}";; -msse2|-mfpmath=sse) ;; *) set -- "$@" "$1";; esac
+  shift
+  n=$((n - 1))
+done
+case "$*" in
+  *-dumpfullversion*) echo {version};;
+  *-dumpmachine*) echo {cible};;
+  *-print-file-name=*) echo "$lib";;
+  *) PATH=/usr/bin:/bin exec /usr/bin/g++ "$@";;
+esac
+""")
+    os.chmod(exe, 0o755)
+    return exe
+
+
+@pytest.fixture()
+def poste(tmp_path, monkeypatch):
+    """Un poste dont le seul compilateur est un g++ 64 bits, dans outils/mingw64/bin : le dossier outils, où en ajouter."""
+    outils = str(tmp_path / "outils")
+    monkeypatch.setenv("FILAIRE_GXX", faux_gxx(outils + "/mingw64/bin", "x86_64-linux-gnu", "13.2.0", m32="même"))
+    monkeypatch.delenv("FILAIRE_GXX32", raising=False)
+    os.makedirs(outils + "/dans le PATH")
+    monkeypatch.setenv("PATH", outils + "/dans le PATH")
+    return outils
+
+
+def test_le_compilateur_32_bits(tmp_path, poste, monkeypatch):
+    """Celui d'un projet en 32 bits se cherche : le compilateur choisi, s'il en a les bibliothèques ; à défaut le plus récent de ceux
+    qui sont à côté de lui ou dans le PATH ; FILAIRE_GXX32 l'impose. De même pour le 64 bits, là où le compilateur est en 32."""
+    def trouve(bits=32):
+        fin_ = cli("toolchains")[1].splitlines()[-1]
+        assert fin_.startswith(f"Pour un projet en {bits} bits : "), fin_
+        return fin_.split(" : ")[1].replace(poste, "…")
+    assert trouve() == "aucun compilateur trouvé."
+    faux_gxx(poste + "/mingw32/bin")
+    assert trouve() == "g++ 12.1.0, 32 bits, …/mingw32/bin/g++"
+    faux_gxx(poste + "/mingw32 neuf/bin", "x86_64-linux-gnu", "16.1.0")                 # en 64 bits, malgré son dossier
+    faux_gxx(poste + "/dans le PATH", version="14.9.0", nom="i686-linux-gnu-g++")
+    assert trouve() == "g++ 14.9.0, 32 bits, …/dans le PATH/i686-linux-gnu-g++"
+    faux_gxx(poste + "/winlibs i686/mingw32/bin", version="14.10.0")                   # une archive dépliée dans son propre dossier
+    assert trouve() == "g++ 14.10.0, 32 bits, …/winlibs i686/mingw32/bin/g++"
+    monkeypatch.setenv("FILAIRE_GXX32", poste + "/mingw32/bin/g++")
+    assert trouve() == "g++ 12.1.0, 32 bits, …/mingw32/bin/g++"
+    monkeypatch.setenv("FILAIRE_GXX32", poste + "/mingw64/bin/g++")
+    assert trouve() == "aucun compilateur trouvé."
+    code_, out = cli("build", programme(tmp_path), "--bits", "32")
+    assert code_ == 1 and f"Erreur : La variable d'environnement FILAIRE_GXX32 nomme « {poste}/mingw64/bin/g++ », qui n'est pas un compilateur 32 bits." in out, out
+    monkeypatch.delenv("FILAIRE_GXX32")
+    faux_gxx(poste + "/mingw64/bin", "x86_64-linux-gnu", "13.2.0", m32="autre")
+    assert trouve() == "g++ 13.2.0, 32 bits, …/mingw64/bin/g++"
+    monkeypatch.setenv("FILAIRE_GXX", poste + "/mingw32/bin/g++")
+    assert trouve(64) == "g++ 16.1.0, …/mingw32 neuf/bin/g++"
+    faux_gxx(poste + "/mingw32/bin", m32="autre")
+    assert trouve(64) == "g++ 12.1.0, …/mingw32/bin/g++"
+
+
+def test_un_projet_en_32_bits(tmp_path, poste):
+    """« build.bits » : le compilateur est celui de cette architecture, et calcule comme en 64 bits (SSE2). Ses objets ont leur
+    dossier : passer d'une architecture à l'autre, et retour, ne recompile rien. Sans compilateur, ce qu'il faut installer."""
+    d = programme(tmp_path, "std::puts(\"bonjour\");  // il n'a pas besoin d'être vraiment en 32 bits")
+    regle(d, build={"bits": 32})                                                       # un nombre, écrit à la main
+    code_, out = cli("build", d)
+    assert code_ == 1 and "Erreur : Ce poste n'a pas de compilateur 32 bits. Installez g++-multilib." in out, out
+    faux_gxx(poste + "/mingw32/bin")
+    main, lien, out = lignes(d)
+    assert "Compilation avec g++ 12.1.0, 32 bits" in out and "avertissement" not in out, out
+    for ligne in (main, lien):
+        assert ligne[:3] == [poste + "/mingw32/bin/g++", "-msse2", "-mfpmath=sse"], ligne
+    assert main[-1] == "obj/release-32/vi_Main.o" and "obj/release-32/vi_Main.o" in lien
+    # Le compilateur choisi qui fait les deux est appelé avec -m32.
+    faux_gxx(poste + "/mingw64/bin", "x86_64-linux-gnu", "13.2.0", m32="autre")
+    main, lien, out = lignes(d)
+    assert "Compilation avec g++ 13.2.0, 32 bits" in out and main[1:4] == lien[1:4] == ["-m32", "-msse2", "-mfpmath=sse"], out
+    for bits, dossier in (("64", "release"), ("32", "release-32")):
+        regle(d, build={"bits": bits})
+        code_, out = cli("run", d)
+        assert code_ == 0 and out.splitlines()[-1] == "bonjour" and ("32 bits" in out) == (bits == "32"), out
+        assert ("seule l'édition de liens est refaite" in out) == (bits == "32"), out
+        assert os.path.exists(os.path.join(d, "build", "obj", dossier, "vi_Main.o"))
+    # La ligne de commande passe avant le projet, et une étape n'y change rien.
+    regle(d, build={"before": ["/bin/true"]})
+    assert "Compilation avec g++ 13.2.0, 32 bits" in cli("build", d, "--bits", "32")[1]
+    with open(os.path.join(d, "build", "gen", "CMakeLists.txt"), encoding="utf-8") as f:
+        assert "# Le projet est en 32 bits" in f.read()
+    assert "Compilation avec g++ 13.2.0\n" in cli("build", d)[1]
+    code_, out = cli("build", d, "--bits", "16")
+    assert code_ == 2 and "architecture inconnue « 16 » (32 ou 64)" in out, out
+    assert cli("clean", d)[0] == 0 and not os.path.exists(os.path.join(d, "build"))
+
+
+def test_ce_qui_ne_se_fait_qu_en_64_bits(tmp_path, poste):
+    """L'en-tête d'une DLL en 32 bits le dit à l'éditeur de liens de Visual Studio. La fenêtre de bureau d'une vue n'existe qu'en
+    64 bits : la compilation s'arrête, et le dit."""
+    faux_gxx(poste + "/mingw32/bin")
+    d = os.path.join(str(tmp_path), "DemoBibliotheque")
+    shutil.copytree(EXEMPLE, d)
+    for bits, machine in (("32", "x86"), ("64", "x64")):
+        regle(d, build={"bits": bits})
+        assert cli("build", d)[0] == 0
+        with open(os.path.join(d, "build", "bin", "DemoBibliotheque.h"), encoding="utf-8") as f:
+            assert "DemoBibliotheque.dll.lib /machine:" + machine + "\n" in f.read()
+    d = os.path.join(str(tmp_path), "DemoVueBureau")
+    shutil.copytree(os.path.join(os.path.dirname(EXEMPLE), "DemoVueBureau"), d)
+    code_, out = cli("build", d, "--bits", "32")
+    assert code_ == 1 and "La fenêtre de bureau d'une vue n'existe qu'en 64 bits." in out, out[-1500:]
+
+
+MULTILIB = "/32/" in subprocess.run(["g++", "-m32", "-print-file-name=libstdc++.a"], capture_output=True, text=True).stdout
+SEPARE = 'volatile double grand = 1e16, petit = 2.9999;\nstd::printf("%d %.17g\\n", int(8 * sizeof(void*)), grand + petit - grand);'
+
+
+@pytest.mark.skipif(not MULTILIB, reason="g++-multilib absent : ce poste ne compile pas en 32 bits")
+def test_un_vrai_programme_32_bits(tmp_path):
+    """Compilé en 32 bits pour de bon, il donne les mêmes nombres qu'en 64, au dernier chiffre près."""
+    d = programme(tmp_path, SEPARE)
+    dits = [cli("run", d, "--bits", bits)[1].splitlines()[-1] for bits in ("32", "64")]
+    assert dits == ["32 2", "64 2"]
+
+
+@pytest.mark.skipif(not shutil.which("cmake"), reason="cmake absent")
+def test_cmake_et_l_architecture(tmp_path, monkeypatch):
+    """L'architecture se choisit en lançant CMake : CMakeLists.txt refuse celle qui n'est pas la sienne, et dit laquelle demander."""
+    d = programme(tmp_path, SEPARE)
+
+    def configure(bits, options=""):
+        regle(d, build={"bits": bits})
+        assert cli("gen", d)[0] == 0
+        monkeypatch.setenv("CXXFLAGS", options)
+        fait = str(tmp_path / f"cmake{bits}{options}")
+        r = subprocess.run(["cmake", "-S", os.path.join(d, "build", "gen"), "-B", fait], capture_output=True, text=True, timeout=300)
+        return r.returncode, " ".join(r.stderr.split()), fait
+    rendu, erreurs, fait = configure("32")
+    assert rendu != 0 and "Ce projet est en 32 bits, et ce compilateur non : -A Win32 avec Visual Studio, CXXFLAGS=-m32 ailleurs" in erreurs, erreurs
+    for bits, options in [("64", "")] + ([("32", "-m32")] if MULTILIB else []):
+        rendu, erreurs, fait = configure(bits, options)
+        assert rendu == 0, erreurs
+        assert subprocess.run(["cmake", "--build", fait], capture_output=True, timeout=300).returncode == 0
+        assert subprocess.run([os.path.join(fait, "P")], capture_output=True, text=True).stdout == bits + " 2\n"
+
+
 # --- ce que la page des options en montre ----------------------------------------------------------------------------------------
 
 def rapport(srv, projet, **demande):
@@ -423,6 +580,8 @@ def test_ou_en_est_le_projet(tmp_path):
         d = programme(srv.workspace, nom="Page", codes={"aide.c": "int aide(void) { return 1; }\n"}, build={"name": "banc", "optimize": "3", "debug": {"defines": ["ESSAI"]}},
                       run={"args": "--gain 2 \"un deux\""})
         r = rapport(srv, "Page")
+        compilateur = r.pop("compiler")
+        assert compilateur["name"].startswith("g++ ") and compilateur["bits"] == 64 and os.path.isfile(compilateur["path"]), compilateur
         bin_ = os.path.join(d, "build", "bin")
         assert r == {"output": {"path": os.path.join(bin_, "banc"), "name": "banc", "usual": "Page", "folder": bin_, "exists": False},
                      "run": {"line": 'build/bin/banc --gain 2 "un deux"', "dir": d}, "notes": []}

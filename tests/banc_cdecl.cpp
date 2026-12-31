@@ -1,8 +1,9 @@
 // banc_cdecl.cpp — le lecteur d'en-têtes C de la 0.49 (src/cdecl.cpp), seul : il lit un en-tête et dit en JSON ce
 // qu'il y trouve. tests/test_dll_entete.py le compile avec src/cdecl.cpp et src/json.cpp.
 //
-//     banc_cdecl entete.h [DEFINE…]
+//     banc_cdecl entete.h [-m32] [DEFINE…]
 //
+// -m32 : pour un programme 32 bits.
 // Les en-têtes inclus par « #include "x.h" » se lisent dans le dossier du premier.
 #include <cstdio>
 #include <fstream>
@@ -85,7 +86,7 @@ static Json typeJson(const TypeRef& t, const Header& h)
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::fprintf(stderr, "usage : banc_cdecl entete.h [DEFINE…]\n");
+        std::fprintf(stderr, "usage : banc_cdecl entete.h [-m32] [DEFINE…]\n");
         return 2;
     }
     const std::string path = argv[1];
@@ -94,11 +95,12 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "lecture impossible : %s\n", path.c_str());
         return 2;
     }
+    const bool narrow = argc > 2 && std::string(argv[2]) == "-m32";
     std::vector<std::string> defines;
-    for (int i = 2; i < argc; ++i) defines.push_back(argv[i]);
+    for (int i = narrow ? 3 : 2; i < argc; ++i) defines.push_back(argv[i]);
     const std::size_t slash = path.find_last_of('/');
     const std::string dir = slash == std::string::npos ? std::string(".") : path.substr(0, slash);
-    const Header h = parseHeader(text, defines, [&](const std::string& name, std::string& out) { return slurp(dir + "/" + name, out); });
+    const Header h = parseHeader(text, defines, [&](const std::string& name, std::string& out) { return slurp(dir + "/" + name, out); }, narrow ? 32 : 64);
 
     Json root = Json::object();
     Json fns = Json::array();

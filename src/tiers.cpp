@@ -148,6 +148,10 @@ std::string desktopLibrary(const DesktopKit& kit, const Toolchain& toolchain, st
         const fs::path library = toPath(base) / "sdl3" / toPath(target) / kLibrary;
         if (fs::is_regular_file(library, ec)) return fromPath(library);
     }
+    if (targetBits(toolchain.target) == 32) {
+        why = "La fenêtre de bureau d'une vue n'existe qu'en 64 bits. Mettez le projet en 64 bits (« Architecture », dans ses options), ou choisissez la fenêtre du navigateur dans la fiche de la vue";
+        return std::string();
+    }
     why = "La fenêtre de bureau demande SDL3 compilée pour ce compilateur (" + toolchain.name + ", « " + target + " ») : Filaire la livre pour « mingw-x86_64 », et ne trouve " +
           "sdl3/" + target + "/" + kLibrary + " ni dans son dossier « tiers » (" + nativePath(toPath(kit.root)) + ")" +
           (kit.cache.empty() ? std::string() : " ni dans le cache du poste (" + nativePath(toPath(kit.cache)) + ")") +
