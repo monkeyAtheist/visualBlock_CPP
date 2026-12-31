@@ -2787,7 +2787,7 @@ Quatre défauts que rien n'avait montrés sous Linux, corrigés, chacun avec son
 - un long texte dans une petite boîte écrasait son libellé ;
 - à 150 %, un tableau dont les colonnes tenaient dans sa largeur montrait quand même une barre de défilement.
 **Et 221 fautes posées dans le code** de ce lot, une à une, pour voir si les essais les voient : celles qu'ils ne
-voyaient pas ont leur essai — quarante de plus en tout —, sauf quatre, sans effet qu'un essai puisse voir. Cinq autres
+voyaient pas ont leur essai — quarante de plus en tout —, sauf cinq, sans effet qu'un essai puisse voir. Cinq autres
 défauts trouvés là et en préparant l'essai, corrigés : avec deux écrans, une fenêtre se rouvrait sur celui du programme
 (décision 521) ; Tab quittait une fenêtre modale ; des champs redevenaient réglables quand le diagramme avait fini ; une
 fenêtre rouverte donnait le clavier au bouton qui l'avait fermée ; la barre de titre montrait un instant l'adresse du
