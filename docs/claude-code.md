@@ -51,8 +51,8 @@ Inutile de lancer `/init` : il proposerait seulement des retouches à un `CLAUDE
 un exemple, lire une erreur de votre g++ 16.1, et surtout le prochain lot — la fenêtre que le programme crée
 lui-même (WebView2), qui ne s'essaie pour de bon que là.
 
-**Ce qui ne s'y fait pas.** Les suites d'essais (`tests/`) sont écrites pour Linux et n'ont jamais été lancées sous
-Windows natif. Trois façons de les jouer :
+**Ce qui ne s'y fait pas.** Les suites d'essais (`tests/`) sont écrites pour Linux ; seules celles du débogage ont été jouées
+sous Windows natif (`tests/natif.py`, le 31 décembre). Trois façons de jouer les autres :
 - WSL (Ubuntu) sur ce PC : dans l'application de bureau, l'environnement « WSL » ; ou Claude Code installé dans WSL
   (`curl -fsSL https://claude.ai/install.sh | bash`). Une fois : `sudo tools/installer-dependances.sh`.
   C'est là que la chaîne complète (`tools/verifier.sh`, cinq heures) a sa place.
