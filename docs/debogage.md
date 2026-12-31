@@ -131,7 +131,7 @@ Windows ne comprend pas ; la vraie fenêtre, par `tests/natif_fenetre.py`.
 **Ce que Norton fait d'un programme neuf.** Celui que Filaire vient de compiler, il ne l'a jamais vu. D'après ce qu'on mesure, il
 le joue d'abord dans son bac à sable, d'où rien ne sort, puis le laisse partir pour de bon. Le lancement attend donc ce que dure
 le programme, jusqu'à vingt-six secondes. Plus encore quand on lui en donne beaucoup à la fois : deux programmes lancés parmi
-d'autres tout neufs n'étaient pas partis au bout de presque quatre minutes, et un `g++` appelé pendant ce temps attendait aussi.
+d'autres tout neufs n'étaient pas partis au bout de presque quatre minutes.
 
 | Le programme dure | Son premier lancement attend |
 | --- | --- |
@@ -169,7 +169,8 @@ cents fois de suite y repasse environ une fois sur deux, 0,1 à 0,3 s.
   dit l'erreur du système.
 - **Un programme recompilé aussitôt** a échoué une fois à l'édition de liens. L'ancien était sans doute encore tenu par
   l'antivirus ; ce n'est pas prouvé : l'échec n'est pas revenu, ni en quarante-deux tours avec l'outil d'avant, ni en trente avec
-  le nouveau. L'outil ôte maintenant l'ancien d'abord, en insistant de même, et dit qu'on le tient s'il ne le peut pas.
+  le nouveau. L'outil ôte maintenant l'ancien d'abord, en insistant de même, et dit qu'on le tient s'il ne le peut pas. Deux
+  secondes ne suffisent pas toujours : un exécutable, là, a refusé de s'effacer plus longtemps que cela.
 - **Rien ne disait que l'antivirus retenait le programme** (décision 24) ; et le champ de la console disait « La saisie est
   terminée » à un programme qui n'était pas encore parti.
 - **« Arrêter », pressé pendant que le système retenait le programme**, ne le tuait qu'une fois parti ; sur un poste chargé, il
