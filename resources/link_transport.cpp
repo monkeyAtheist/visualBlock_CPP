@@ -2246,6 +2246,17 @@ std::unique_ptr<Stream> openPipe(const std::string& name, int ms) { return openP
 std::unique_ptr<Stream> startProcess(const ProcessSettings& settings) { return startProcessNow(settings); }
 std::unique_ptr<Datagrams> openUdp(const UdpSettings& settings) { return std::make_unique<UdpSocket>(settings); }
 
+void finishOnceRead(Stream& stream, std::size_t sent)
+{
+    if (sent > 32768) {
+        const Until until(2000);
+        char rest[256];
+        bool closed = false;
+        while (!closed && until.left() > 0) stream.receive(rest, sizeof rest, until.left(), closed);
+    }
+    stream.finish();
+}
+
 bool waitAny(Listener* listener, const std::vector<Stream*>& streams, std::vector<bool>& ready, int ms)
 {
 #if defined(_WIN32)

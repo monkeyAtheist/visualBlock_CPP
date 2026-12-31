@@ -227,6 +227,12 @@ class Essai:
         self.poste.ferme_tout()
 
 
+def a_sa_taille(p, large, haut):
+    """Cette page a-t-elle cette taille ? Sur un écran à 125 ou 150 %, un ou deux pixels de plus : jamais de moins, il lui faudrait défiler."""
+    trop = 0 if p["densite"] == int(p["densite"]) else 2
+    return 0 <= p["w"] - large <= trop and 0 <= p["h"] - haut <= trop
+
+
 def joue_banc(e, vue):
     """Le banc : « Journal », ouverte au départ, est une vraie fenêtre ; « Outils » aussi, que le diagramme ouvre."""
     principale, journal = e.page(), e.page("Journal")
@@ -235,20 +241,20 @@ def joue_banc(e, vue):
     p, j = e.stable(principale), e.stable(journal)
     fp, fj = e.fenetre("Banc des fenêtres"), e.fenetre("Journal")
     e.verifie("deux fenêtres, chacune son titre", len(e.poste.siennes()) == 2, titres=[f["titre"] for f in e.poste.siennes()])
-    e.verifie("la fenêtre du programme a sa taille", (p["w"], p["h"]) == (LARGE, HAUT), page=p, systeme=fp)
-    e.verifie("« Journal », ouverte sans qu'on clique, a la sienne", (j["w"], j["h"]) == (360, 200), page=j, systeme=fj)
-    e.verifie("ni l'une ni l'autre n'a de barre d'adresse", j["bord"] == p["bord"] and not j["barre"], programme=p["bord"], journal=j["bord"])
+    e.verifie("la fenêtre du programme a sa taille", a_sa_taille(p, LARGE, HAUT), page=p, systeme=fp)
+    e.verifie("« Journal », ouverte sans qu'on clique, a la sienne", a_sa_taille(j, 360, 200), page=j, systeme=fj)
+    e.verifie("ni l'une ni l'autre n'a de barre d'adresse", all(q["bord"][1] < 60 and not q["barre"] for q in (p, j)), programme=p["bord"], journal=j["bord"])   # la barre de titre, seule
     milieu = j["ecran"][0] + j["ecran"][2] / 2, j["ecran"][1] + j["ecran"][3] / 2
     la = j["x"] + (j["w"] + j["bord"][0]) / 2, j["y"] + (j["h"] + j["bord"][1]) / 2
     e.verifie("sans place, elle est au centre de l'écran", abs(milieu[0] - la[0]) <= 3 and abs(milieu[1] - la[1]) <= 3, milieu=milieu, elle=la)
-    e.verifie("ses pixels sont ceux de l'écran", all(abs(a - b * j["densite"]) <= 1 for a, b in zip(fj["page"], (j["w"], j["h"]))), systeme=fj["page"], densite=j["densite"])
+    e.verifie("ses pixels sont ceux de l'écran", all(abs(a - b * j["densite"]) <= 2 for a, b in zip(fj["page"], (j["w"], j["h"]))), systeme=fj["page"], densite=j["densite"])
     e.devant("Journal", "ouverte au départ, elle est devant")
     e.photo("Banc des fenêtres", "programme")
     e.photo("Journal", "journal")
     e.ordonne("equipe")
     outils = e.page("Outils")
     o = e.stable(outils)
-    e.verifie("« Outils », que le diagramme ouvre, est à la place et à la taille de ses réglages", (o["x"], o["y"], o["w"], o["h"]) == (700, 80, 320, 220), page=o)
+    e.verifie("« Outils », que le diagramme ouvre, est à la place et à la taille de ses réglages", (o["x"], o["y"]) == (700, 80) and a_sa_taille(o, 320, 220), page=o)
     e.devant("Outils", "elle s'ouvre devant")
     e.ordonne("grossit")
     e.verifie("« Loupe », qui dépend d'elle, s'affiche dans elle", e.attend(lambda: outils.lis("[...document.querySelectorAll('.decor-popup:not(.fw-whole)')].filter((b) => !b.hidden).length") == 1))
@@ -323,7 +329,7 @@ def joue_agrandie(e, _):
     e.page()
     j = e.stable(e.page("Journal"))
     e.verifie("la fenêtre du programme est agrandie", bool(e.attend(lambda: e.fenetre("Banc des fenêtres")["agrandie"])), systeme=e.fenetre("Banc des fenêtres"))
-    e.verifie("« Journal » garde sa taille", (j["w"], j["h"]) == (360, 200) and not e.fenetre("Journal")["agrandie"], page=j)
+    e.verifie("« Journal » garde sa taille", a_sa_taille(j, 360, 200) and not e.fenetre("Journal")["agrandie"], page=j)
     e.photo("Banc des fenêtres", "agrandie")
     e.poste.ferme(e.fenetre("Banc des fenêtres")["h"])
     e.fini("sa croix ferme tout, et le programme finit")
@@ -463,6 +469,7 @@ def windows(racine):
 
     import natif_fenetre as n
     u32, P, Entree, Quoi, Souris, Clavier = n.u32, n.P, n.Entree, n.Quoi, n.Souris, n.Clavier
+    dwm = ctypes.WinDLL("dwmapi")
     u32.GetDpiForWindow.argtypes = [ctypes.c_void_p]
     u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
 
@@ -504,7 +511,9 @@ def windows(racine):
 
             @ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p)
             def une(h, _):
-                if u32.IsWindowVisible(P(h)) and (not classe or n.classe(h) == classe):
+                voilee = wintypes.DWORD()                               # Windows en garde au-dessus de tout, que personne ne voit
+                dwm.DwmGetWindowAttribute(P(h), 14, ctypes.byref(voilee), 4)
+                if u32.IsWindowVisible(P(h)) and not voilee.value and (not classe or n.classe(h) == classe):
                     trouve.append(h)
                 return True
             u32.EnumWindows(une, None)

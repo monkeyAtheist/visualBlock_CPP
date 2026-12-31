@@ -22,7 +22,7 @@ import time
 
 import pytest
 
-from harness import ROOT
+from harness import ROOT, verifie_la_fermeture
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.join(ROOT, "resources")
@@ -223,6 +223,15 @@ def verifie_fichiers(lance):
 
 def test_fichiers_de_la_page(lance):
     verifie_fichiers(lance)
+
+
+def verifie_long_fichier(lance):
+    verifie_la_fermeture(lance("--tours=2", bonjour=False).port, "/long.bin", "/js/un.js")
+
+
+def test_la_fin_d_un_long_fichier(lance):
+    """La page lit un long fichier en entier avant que le programme ferme la liaison."""
+    verifie_long_fichier(lance)
 
 
 def verifie_jeton_et_hote(lance):
@@ -1167,6 +1176,7 @@ def test_sous_asan(banc_asan, lance, verification):
 
 # Chaque faute : le texte de la source à changer (présent une seule fois), ce qui le remplace, la vérification qui doit la voir.
 FAUTES = [
+    ("la fermeture suit un long fichier de trop près", "link::finishOnceRead(stream, out.size());", "stream.finish();", verifie_long_fichier),
     ("pas de délai de grâce", "if (r.pages.empty() && (r.closing || now - r.emptySince >= r.graceMs)) return true;",
      "if (r.pages.empty()) return true;", verifie_rechargement),
     ("le délai de grâce ne part pas du départ de la page", "if (r.pages.erase(page) > 0 && r.pages.empty()) r.emptySince = nowMs();",

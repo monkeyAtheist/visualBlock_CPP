@@ -393,6 +393,22 @@ def attend_etat(srv, condition, delai=60):
     raise AssertionError(("l'état attendu n'est jamais venu", valeurs))
 
 
+def test_un_long_etat_n_attend_pas(tmp_path):
+    """Un état de plus de 32 Ko : le programme attend que l'outil l'ait lu pour fermer la liaison, et l'outil le lit jusqu'à la
+    longueur qu'il annonce, sans attendre cette fermeture."""
+    noeuds, fils, variables, _ = boucle()
+    projet(tmp_path, {"Main": ([], [], []), "Long": (noeuds, fils, [*variables, var("texte", "texte", "string", "in", "é" * 40000)])})
+    with Server(workspace=str(tmp_path)) as srv:
+        code, res = srv.post("/api/face/run", {"project": "P", "vi": "Long", "values": {}})
+        assert code == 200, res
+        attend_etat(srv, lambda s, v: v.get("tours", 0) >= 1)
+        debut = time.time()
+        code, st = srv.get("/api/face/state?since=0")
+        assert st["values"]["texte"] == "é" * 40000 and time.time() - debut < 1
+        assert srv.post("/api/face/set", {"id": "arreter", "value": True, "latch": True})[1] == OUI
+        assert srv.wait_job()[0]["ok"]
+
+
 def test_depuis_l_outil(tmp_path):
     """/api/face/run compile le VI s'il le faut et le lance avec les valeurs de ses commandes ; /api/face/state relaie ce
     qui change, et attend tant que le programme se compile ; /api/face/set règle une commande pendant qu'il tourne. Un VI

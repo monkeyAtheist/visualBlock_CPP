@@ -2760,6 +2760,11 @@ face-avant d'un VI, sauf ce qui dit le contraire.
      le ferait le diagramme.
 520. **Une page écrite à la main garde ses fenêtres**, dans la page : une balise, un script les ouvrent. Le diagramme
      n'en sait rien, comme de tout ce qu'elle contient d'autre que ses variables.
+521. **Une fenêtre laissée sur l'autre écran s'y rouvre.** Un navigateur ne laisse une page placer ses fenêtres que sur
+     l'écran où elle est, à moins que l'utilisateur ne l'y autorise. Le programme se donne cette permission lui-même, dans
+     le profil de navigateur qui n'est qu'à lui, pour sa seule adresse, et seulement s'il a de telles fenêtres : aucune
+     question à l'écran, et rien ne change dans le navigateur de l'utilisateur. S'il a déjà répondu, dans un sens ou dans
+     l'autre, sa réponse reste. (31 décembre : trouvé en préparant l'essai sur son PC, qui a deux écrans.)
 
 ## Le principe
 

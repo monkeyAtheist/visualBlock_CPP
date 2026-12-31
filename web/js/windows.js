@@ -101,7 +101,7 @@ function newArranger(o, ask, recall) {
   const veils = [];
   let rank = 0;
   let front = mine;            // celle qui est devant ; « mine » : la fenêtre que montre la page
-  let path = new Set();        // la modale, et celles où elle est
+  let path = new Set();        // la modale, puis celles où elle est
   let known = null;            // celles qu'on voyait à l'état d'avant ; null : le premier n'est pas venu
 
   const above = (id) => (parents.get(id) && parents.get(id) !== POPUP_MAIN ? parents.get(id) : '');
@@ -296,12 +296,13 @@ function newArranger(o, ask, recall) {
   host.addEventListener('pointerdown', (e) => {
     const node = e.target instanceof Element ? e.target : null;
     if (!node) return;
-    if (node.classList.contains('fw-veil')) {
+    const id = windowOf(node);
+    // À côté de la modale : un voile, ou la barre et le bord de celles où elle est, qui ne répondent plus.
+    if (node.classList.contains('fw-veil') || (path.has(id) && id !== [...path][0])) {
       e.preventDefault();
       recall();
       return;
     }
-    const id = windowOf(node);
     raise(id || mine);
     if (!id || id === mine || e.button !== 0) return;
     const { box, it } = entries.get(id);
@@ -353,6 +354,11 @@ function newArranger(o, ask, recall) {
     lifted, windowOf, enter, arrange,
     item: (id) => entries.get(id)?.it.item || {},
     shows: (id) => !!known?.includes(id),
+    // Le diagramme a fini : cet élément ne se règle plus, même rendu par une modale qui s'en va.
+    freeze(node) {
+      if (stilled.has(node)) stilled.set(node, true);
+      node.inert = true;
+    },
     // La boîte d'une fenêtre vient d'être dessinée : où elle va (popupIn, drawView et fillSheet). Rien : elle n'est pas de
     // cette page.
     popupIn(it, els) {
@@ -410,7 +416,7 @@ function newBook(o) {
   const open = new Set();      // les fenêtres ouvertes, de la plus ancienne à la dernière
   const asked = new Map();     // ce qu'on a demandé au programme pour l'une : { version (où il le sait), late (ce qu'il en a dit avant) }
   const real = new Map();      // les vraies fenêtres : nom -> { handle, page (ce que donne sa page en arrivant), calls (ce qu'elle a manqué) }
-  const seats = new Map();     // où l'utilisateur les a laissées : { x, y (à l'écran), w, h (leur contenu) }
+  const seats = new Map();     // où l'utilisateur les a laissées : { x, y (à l'écran), w, h (leur contenu), wide, tall (elles, avec leur barre et leurs bords) }
   const wipes = new Map();     // la dernière fois que le diagramme a effacé chaque graphe : une page qui arrive ne le sait pas
   let dialog = null;           // la boîte de dialogue que le programme attend qu'on referme
   let where = null;            // la page qui la montre ; null : il n'y en a pas
@@ -602,7 +608,10 @@ function newBook(o) {
     // Le diagramme déplace, retaille une fenêtre que l'utilisateur avait laissée ailleurs : c'est là qu'elle se rouvrira.
     wrote(id, key) {
       const seat = seats.get(id);
-      if (seat && key in seat && Number.isFinite(page.item(id)[key])) seat[key] = page.item(id)[key];
+      if (seat && key in seat && Number.isFinite(page.item(id)[key])) {
+        seat[key] = page.item(id)[key];
+        delete seat[{ w: 'wide', h: 'tall' }[key]];
+      }
       page.wrote(id, key);
     },
     // Un état du programme, que la page vient de s'appliquer : les autres le reçoivent.
@@ -686,7 +695,7 @@ function joinBook(o) {
   hasKeyboard(() => book?.active(o.mine));
   // Où elle est quand elle s'en va. Fermée par la page principale, elle ne le sait plus au dernier moment : elle s'est déjà défaite
   // de sa barre de titre.
-  const place = () => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight });
+  const place = () => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight, wide: window.outerWidth, tall: window.outerHeight });
   let last = null;
   window.addEventListener('beforeunload', () => {
     last = place();
@@ -758,15 +767,16 @@ export function goWindow(windows, to, node, quit) {
 let rim = null;
 let rimUntil = 0;
 // Met la vraie fenêtre de cette page à la taille (w, h : son contenu) et à la place (x, y) que dit item ; au centre de l'écran,
-// sans place.
+// sans place. wide, tall : la taille qu'elle avait elle-même quand on l'a laissée, à reprendre telle quelle. Sur un écran à 150 %, son
+// contenu se mesure à un pixel près : à partir de lui, elle grandirait un peu chaque fois qu'on la rouvre.
 export function standWindow(item, { size = true, place = true } = {}) {
   const frame = popupFrame(item);
   if (!(window.outerWidth > 0)) return;   // à peine née, elle ne le sait pas encore : sa page le redemandera
   try {
     const now = performance.now();
     if (now > rimUntil) rim = { w: window.outerWidth - window.innerWidth, h: window.outerHeight - window.innerHeight };
-    const wide = size ? frame.w + rim.w : window.outerWidth;
-    const tall = size ? frame.h + rim.h : window.outerHeight;
+    const wide = size ? item.wide || frame.w + rim.w : window.outerWidth;
+    const tall = size ? item.tall || frame.h + rim.h : window.outerHeight;
     if (wide !== window.outerWidth || tall !== window.outerHeight) {
       rimUntil = now + 1000;
       window.resizeTo(wide, tall);

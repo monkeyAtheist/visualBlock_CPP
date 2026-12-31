@@ -43,6 +43,7 @@ const unsigned char kScript[] = "export const un = 1;\n";
 const unsigned char kStyle[] = "body { margin: 0; }\n";
 const unsigned char kPanel[] = "{\"title\":\"Banc\",\"zone\":{\"x\":0,\"y\":0,\"w\":320,\"h\":200}}\n";
 const unsigned char kImage[] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff};
+const unsigned char kLong[250000] = {};   // le plus gros fichier d'une vraie page en fait autant
 
 const fl::panel::Asset kAssets[] = {
     {"index.html", "text/html; charset=utf-8", kIndex, sizeof kIndex - 1},
@@ -50,6 +51,7 @@ const fl::panel::Asset kAssets[] = {
     {"style.css", "text/css; charset=utf-8", kStyle, sizeof kStyle - 1},
     {"panel.json", "application/json; charset=utf-8", kPanel, sizeof kPanel - 1},
     {"image.png", "image/png", kImage, sizeof kImage},
+    {"long.bin", "application/octet-stream", kLong, sizeof kLong},
 };
 
 void say(const char* line)

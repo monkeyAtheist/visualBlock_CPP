@@ -787,7 +787,9 @@ async function start() {
     document.body.classList.add('ended');
     if (!mine) document.title = `${document.title} — terminé`;
     for (const e of all.values()) {
-      if (!e.it.decor && e.it.control) e.box.inert = true;
+      if (e.it.decor || !e.it.control) continue;
+      if (windows) windows.freeze(e.box);
+      else e.box.inert = true;
     }
     screens?.release();
     tabs?.release();

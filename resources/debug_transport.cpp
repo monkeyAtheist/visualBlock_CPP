@@ -1026,7 +1026,7 @@ struct Session {
         std::size_t sent = 0;
         while (sent < text.size() && Clock::now() < until) sent += stream.send(text.data() + sent, text.size() - sent, 200);
         stream.flush(1000);
-        stream.finish();
+        link::finishOnceRead(stream, text.size());
     }
 
     void serve(link::Stream& stream)

@@ -55,7 +55,7 @@ PLACES = [("niveau", "field", {"x": 20, "y": 44, "w": 120}), ("nom", "text", {"i
 ORDRES = {"montre": ("show", "Reglages"), "detaille": ("show", "Detail"), "demande": ("show", "Question"), "journalise": ("show", "Journal"), "equipe": ("show", "Outils"),
           "grossit": ("show", "Loupe"), "replie": ("close", "Reglages"), "repond": ("close", "Question"), "referme": ("close", "Journal"), "devant": ("front", "Journal"),
           "avance": ("front", "Reglages")}
-AUTRES = ["ecrit", "place", "lit", "avertit", "clavier", "ferme"]
+AUTRES = ["ecrit", "place", "lit", "avertit", "clavier", "efface", "ferme"]
 LUES = ["Reglages", "Detail", "Journal"]
 VARIABLES = [
     *[var(c, c, "bool", "in", False) for c in (*ORDRES, *AUTRES)], STOP, var("pas", "pas", "f64", "in", 0),
@@ -71,8 +71,8 @@ def banc(decor):
     """Le VI des essais à l'écran, une boucle autour d'une structure d'événements : chaque commande d'ORDRES donne son ordre ;
     « ecrit » écrit la propriété « Ouverte » du journal ; « place », la place, la taille et le titre des réglages ; « lit » lit si
     les réglages, leur détail et le journal sont ouverts, dans « oReglages », « oDetail » et « oJournal » ; « avertit » pose une question ;
-    « clavier » le donne à « nom », dans les réglages ; « pas » s'écrit dans « onde », le graphe ; « ferme » ferme la fenêtre du
-    programme. Chaque geste attendu (ATTENDUS) ajoute sa ligne à « texte » : son nom, sa source. decor : la clé sous laquelle ce VI
+    « clavier » le donne à « nom », dans les réglages ; « pas » s'écrit dans « onde », le graphe, qu'« efface » efface ; « ferme » ferme
+    la fenêtre du programme. Chaque geste attendu (ATTENDUS) ajoute sa ligne à « texte » : son nom, sa source. decor : la clé sous laquelle ce VI
     vise une fenêtre (« decor » sur une face-avant, « element » dans une vue)."""
     cadres = [cadre([change(commande)], [methode(f"M{k}", 200, 40, quoi, {decor: nom})], []) for k, (commande, (quoi, nom)) in enumerate(ORDRES.items())]
     neuves = {"x": 120, "y": 30, "w": 240, "h": 130, "text": "Réglages du banc"}
@@ -85,6 +85,7 @@ def banc(decor):
         cadre([change("avertit")], [const("q", "string", "Continuer ?", 40, 40), node("dlg", "dialog.message", 200, 40)], [wire(240, ("q", "out"), ("dlg", "text"))]),
         cadre([change("clavier")], [methode("Mc", 200, 40, "focus", {"var": "nom"})], []),
         cadre([change("pas")], [wr("wo", "onde", 200, 40)], [wire(250, ("E", "value"), ("wo", "in"))]),
+        cadre([change("efface")], [methode("Mx", 200, 40, "clear", {"var": "onde"})], []),
         cadre([change("ferme")], [methode("Mf", 200, 40, "close", FENETRE)], []),
         cadre([geste(sorte, **({decor: nom} if nom else {})) for sorte, nom in ATTENDUS],
               [rd("rx", "texte", 10, 20), node("x1", "str.concat", 100, 20), const("barre", "string", "|", 10, 160), node("x2", "str.concat", 180, 20), node("x3", "str.concat", 250, 20),
@@ -330,14 +331,15 @@ def test_une_fenetre_que_rien_n_ouvre(tmp_path):
 
 
 def test_fermer_une_fenetre_dans_un_cadre(tmp_path):
-    """« fenêtre fermée » ne vient que d'une fenêtre que l'utilisateur ferme : par sa croix, par un bouton ou un article posés dans
-    elle, même au fond d'un panneau. D'un autre élément, d'une fenêtre que seul le programme ferme, le cadre l'attendrait en vain,
+    """« fenêtre fermée » ne vient que d'une fenêtre que l'utilisateur ferme : par sa croix, par un bouton, un article ou un titre de
+    menu posés dans elle, même au fond d'un panneau. D'un autre élément, d'une fenêtre que seul le programme ferme, le cadre l'attendrait en vain,
     et l'analyse le dit."""
     base = {"kind": "popup", "x": 0, "y": 340, "w": 200, "h": 100, "shown": True}
-    elements = [{"id": "Un", **base}, {"id": "Deux", **base, "closable": False}, {"id": "Trois", **base, "closable": False}, {"id": "Quatre", **base, "closable": False},
+    elements = [{"id": "Un", **base}, {"id": "Deux", **base, "closable": False}, {"id": "Trois", **base, "closable": False}, {"id": "Quatre", **base, "closable": False}, {"id": "Cinq", **base, "closable": False},
                 {"id": "p", "kind": "panel", "in": "Trois", "x": 0, "y": 0, "w": 100, "h": 80}, {"id": "ferme", "kind": "goto", "in": "p", "x": 0, "y": 0, "to": "!close"},
-                {"id": "Barre", "kind": "menu", "in": "Quatre", "x": 0, "y": 0, "menus": [{"id": "f", "items": [{"id": "h", "to": "!close"}]}]}, {"id": "titre", "kind": "label", "x": 0, "y": 0, "text": "T"}]
-    cadres = [cadre([geste("shut", element=ident)], [], []) for ident in ("Un", "Deux", "Trois", "Quatre", "titre")]
+                {"id": "Barre", "kind": "menu", "in": "Quatre", "x": 0, "y": 0, "menus": [{"id": "f", "items": [{"id": "h", "to": "!close"}]}]},
+                {"id": "Titres", "kind": "menu", "in": "Cinq", "x": 0, "y": 0, "menus": [{"id": "f", "title": "Fermer", "to": "!close"}]}, {"id": "titre", "kind": "label", "x": 0, "y": 0, "text": "T"}]
+    cadres = [cadre([geste("shut", element=ident)], [], []) for ident in ("Un", "Deux", "Trois", "Quatre", "Cinq", "titre")]
     noeuds = [tourne([structure([*cadres, cadre([change("stop"), FERMEE], *fin(0))])], [])]
     code, dits = bilan(vue_de(str(tmp_path), elements, noeuds=noeuds))
     attend = "avertissement [Main / E] : Un cadre de la structure d'événements attend « fenêtre fermée » de « %s », qui ne viendra jamais : %s."

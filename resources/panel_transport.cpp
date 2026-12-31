@@ -499,7 +499,7 @@ void respond(link::Stream& stream, int status, const std::string& body, const ch
     try {
         while (sent < out.size() && Clock::now() < deadline && !registry().finished) sent += stream.send(out.data() + sent, out.size() - sent, 200);
         stream.flush(1000);
-        stream.finish();
+        link::finishOnceRead(stream, out.size());
     } catch (const link::Failure&) {
         // La page est partie avant la réponse : rien à faire.
     }

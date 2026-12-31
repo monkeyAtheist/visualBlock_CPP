@@ -2758,13 +2758,15 @@ une branche à part, sans changer le numéro de version ; les formats 56 des VI 
 
 **Vérifié les 30 et 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : quatre suites neuves
 (`tests/test_fenetres_ihm.py`, `test_ui_fenetres.py`, `test_vue_bureau_fenetres.py`, `test_ui_fenetres_editeur.py`, 87
-essais) ; puis, sur l'arbre réuni avec les pull requests 32 à 38, 65 suites, 1 303 essais — les vues, les faces-avant,
-la fenêtre de bureau, les événements, le débogage, les projets, l'éditeur —, dont un échec, corrigé : un essai de l'aide
-qui attendait encore la liste des formes d'avant l'horloge. `tools/controles.sh` : sans remarque. À la main, dans de
-vraies fenêtres d'application (`--app=`), avec un gestionnaire de fenêtres : cinq défauts que ces suites ne voyaient
-pas, corrigés, chacun avec son essai — une taille fausse quand le diagramme écrit plusieurs réglages de suite ; « Mettre
-au premier plan » sans effet ; la fenêtre du programme qui restait derrière celle d'où l'on y ouvrait quelque chose ;
-une fenêtre qui se rouvrait plus bas de la hauteur de sa barre ; toutes agrandies quand celle du programme l'était.
+essais) ; puis, sur l'arbre réuni avec les pull requests 32 à 38, les 243 suites, 3 646 essais, quatre ou cinq suites à
+la fois. Trois échecs, tous dans des essais, corrigés et rejoués : un essai de l'aide attendait encore la liste des
+formes d'avant l'horloge ; une faute posée dans `fl_panel.h` n'y trouvait plus son texte ; sous Wine, un essai neuf
+laissait son programme en marche, et la fenêtre du suivant ne s'ouvrait pas. `tools/controles.sh` : sans remarque. À la
+main, dans de vraies fenêtres d'application (`--app=`), avec un gestionnaire de fenêtres : cinq défauts que ces suites
+ne voyaient pas, corrigés, chacun avec son essai — une taille fausse quand le diagramme écrit plusieurs réglages de
+suite ; « Mettre au premier plan » sans effet ; la fenêtre du programme qui restait derrière celle d'où l'on y ouvrait
+quelque chose ; une fenêtre qui se rouvrait plus bas de la hauteur de sa barre ; toutes agrandies quand celle du
+programme l'était.
 **Sous Wine** : les fenêtres de bureau du banc, à la vraie souris ; la fenêtre d'un faux navigateur, mise devant par son
 titre, puis agrandie seule (`tests/test_windows.py`). **Au g++ 16.1 de Windows**, la version de son compilateur
 (WinLibs, sous Wine) : une vue, une vue de bureau, une face-avant et `DemoVueFenetres` compilées en « strict », et les

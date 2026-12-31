@@ -10,7 +10,7 @@ import urllib.request
 
 import pytest
 
-from harness import ROOT, Server, ecrit
+from harness import ROOT, Server, ecrit, verifie_la_fermeture
 
 
 @pytest.fixture()
@@ -273,6 +273,11 @@ def test_fichiers_statiques(srv):
     assert srv.request("POST", "/", {}, token=False)[0] == 405
     assert srv.get("/api/inconnu")[0] == 404
     assert srv.request("PUT", "/api/state", {})[0] == 405
+
+
+def test_la_fin_d_un_long_fichier(srv):
+    """L'éditeur lit un long fichier en entier avant que l'outil ferme la liaison."""
+    verifie_la_fermeture(srv.port, "/style.css", "/js/held.js")
 
 
 def test_requete_mal_formee(srv):

@@ -584,7 +584,7 @@ function rehome(page, moves) {
       if (!item) continue;
       item.x = Math.max(0, Math.round(move.x));
       item.y = Math.max(0, Math.round(move.y));
-      if (move.into === undefined || isPopup(item.kind)) continue;   // une fenêtre n'est dans rien : elle est sur la planche
+      if (move.into === undefined) continue;
       delete item.in;
       delete item.page;
       delete item.screen;
@@ -1264,7 +1264,6 @@ function renameItem(page, key, wanted) {
       if (other.in === key) other.in = name;
     }
     if (isPopup(item.kind)) renamePopup(m.items, key, name);
-    if (page.front === key) page.front = name;
     if (page.pages.has(key)) page.pages.set(name, page.pages.get(key));
     page.pages.delete(key);
     if (page.menus.has(key)) page.menus.set(name, page.menus.get(key));

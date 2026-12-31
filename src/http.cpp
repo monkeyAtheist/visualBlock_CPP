@@ -160,7 +160,14 @@ void sendResponse(NativeSocket s, const HttpResponse& res)
     head += "Cache-Control: no-store\r\n";
     head += "X-Content-Type-Options: nosniff\r\n\r\n";
     sendAll(s, head + res.body);
-    // Fermeture propre du sens émission : le client reçoit toute la réponse avant la fin de connexion.
+    // Fermeture propre du sens émission : le client reçoit toute la réponse avant la fin de connexion. Derrière une longue
+    // réponse, il faut encore qu'il l'ait lue : il ferme alors de lui-même (finishOnceRead, resources/link_transport.h).
+    if (res.body.size() > 32768) {
+        setReceiveTimeout(s, 2);
+        char rest[256];
+        for (int k = 0; k < 16 && receiveSome(s, rest, sizeof(rest)) > 0; ++k) {
+        }
+    }
 #if FL_WINDOWS
     shutdown(s, SD_SEND);
 #else
@@ -353,28 +360,32 @@ bool localRequest(int port, const std::string& method, const std::string& target
         closeSocket(s);
         return false;
     }
-    // La réponse entière : le serveur ferme la connexion après elle.
+    // La réponse entière, jusqu'à la longueur qu'elle annonce : le serveur attend peut-être qu'on l'ait lue pour fermer. Sans
+    // longueur, jusqu'à ce qu'il ferme.
     std::string data;
     char buf[8192];
-    for (;;) {
+    std::size_t headerEnd = std::string::npos;
+    std::size_t length = std::string::npos;
+    while (length == std::string::npos || data.size() - headerEnd - 4 < length) {
         const long n = receiveSome(s, buf, sizeof(buf));
         if (n <= 0) break;
         data.append(buf, static_cast<std::size_t>(n));
         if (data.size() > kMaxReplyBytes) break;
+        if (headerEnd != std::string::npos) continue;
+        headerEnd = data.find("\r\n\r\n");
+        if (headerEnd == std::string::npos) continue;
+        for (const std::string& line : split(data.substr(0, headerEnd), '\n')) {
+            const std::size_t colon = line.find(':');
+            if (colon != std::string::npos && toLowerAscii(trim(line.substr(0, colon))) == "content-length")
+                length = static_cast<std::size_t>(std::strtoull(trim(line.substr(colon + 1)).c_str(), nullptr, 10));
+        }
     }
     closeSocket(s);
-    const std::size_t headerEnd = data.find("\r\n\r\n");
     if (headerEnd == std::string::npos || data.compare(0, 5, "HTTP/") != 0) return false;
     const std::size_t space = data.find(' ');
     if (space == std::string::npos || space > headerEnd) return false;
     status = std::atoi(data.c_str() + space + 1);
-    // Sa longueur annoncée : une réponse coupée en route n'est pas une réponse.
-    std::size_t length = std::string::npos;
-    for (const std::string& line : split(data.substr(0, headerEnd), '\n')) {
-        const std::size_t colon = line.find(':');
-        if (colon != std::string::npos && toLowerAscii(trim(line.substr(0, colon))) == "content-length")
-            length = static_cast<std::size_t>(std::strtoull(trim(line.substr(colon + 1)).c_str(), nullptr, 10));
-    }
+    // Une réponse coupée en route n'est pas une réponse.
     response = data.substr(headerEnd + 4);
     if (length != std::string::npos && response.size() < length) return false;
     if (length != std::string::npos) response.resize(length);

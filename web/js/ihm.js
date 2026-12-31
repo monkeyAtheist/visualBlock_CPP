@@ -220,7 +220,9 @@ function end(st) {
   ended = true;
   document.body.classList.add('ended');
   for (const e of drawn.values()) {
-    if (e.it.control) e.box.inert = true;
+    if (!e.it.control) continue;
+    if (windows) windows.freeze(e.box);
+    else e.box.inert = true;
   }
   holdTabs(drawn, false);   // le diagramme ne tient plus les barres d'onglets : on passe de l'un à l'autre pour lire ses résultats
   if (mine) return;         // celle du programme le dit
