@@ -47,6 +47,7 @@ const DECOR_HINTS = {
   tabs: 'chacun a ses éléments, la fenêtre en montre un à la fois', menu: 'collée à un bord ; le nom de l\'article choisi va à une variable de texte',
   popup: 's\'ouvre et se ferme pendant que le programme tourne ; on y dépose des éléments. Lâchée sur une autre, elle en dépend',
 };
+const CODED_HINTS = { menu: 'collée à un bord ; choisir un article appelle sa fonction' };   // dans un projet textuel
 
 // --- Ce qu'est une variable ------------------------------------------------------------------------------------------
 
@@ -75,8 +76,8 @@ const formRow = ([kind, role, set]) => {
     sym: () => h('span', { class: `pal-sym vd-sym vs-${kind}${variantOf(set) ? ' vs-' + variantOf(set) : ''}${role === 'control' ? ' vd-control' : ''}` }),
   };
 };
-const decorRow = (kind) => ({
-  spec: { kind }, name: DECORS[kind], title: `${DECORS[kind]} : ${DECOR_HINTS[kind] || 'cliquez pour le poser, ou glissez-le'}`,
+const decorRow = (kind, coded) => ({
+  spec: { kind }, name: DECORS[kind], title: `${DECORS[kind]} : ${(coded && CODED_HINTS[kind]) || DECOR_HINTS[kind] || 'cliquez pour le poser, ou glissez-le'}`,
   sym: () => h('span', { class: 'pal-sym vd-sym vs-' + kind }),
 });
 // Un bouton d'écran, qui ouvre une fenêtre ou ferme la sienne : une ligne à lui.
@@ -95,17 +96,20 @@ const drawingRow = ([kind, name, set]) => ({
 // siens — couchée, une barre l'est d'office, et rien ne s'en écrit.
 export const comesWith = (spec) => ({ ...bornWith(spec.kind), ...Object.fromEntries(Object.entries(spec.set || {}).filter(([k, v]) => !(k === 'dir' && v === 'h'))) });
 
-// Les familles d'éléments qu'une page propose après ses variables. decors : les décors qu'elle sait poser.
-export function elementFamilies(decors = Object.keys(DECORS)) {
+// Les familles d'éléments qu'une page propose après ses variables. decors : les décors qu'elle sait poser ; coded : la page est l'IHM d'un
+// projet textuel — une liste déroulante s'y pose aussi, avec ses choix ; ailleurs, elle vient d'une énumération.
+export function elementFamilies(decors = Object.keys(DECORS), coded = false) {
+  const file = CONTROLS.findIndex(([kind]) => kind === 'files');
+  const controls = coded ? [...CONTROLS.slice(0, file), ['select', 'control'], ...CONTROLS.slice(file)] : CONTROLS;
   return [
-    { key: 'controls', title: 'Commandes', rows: CONTROLS.map(formRow) },
+    { key: 'controls', title: 'Commandes', rows: controls.map(formRow) },
     { key: 'indicators', title: 'Indicateurs', rows: INDICATORS.map(formRow) },
-    { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind) && kind !== 'line' && kind !== 'shape').map(decorRow) },
+    { key: 'decor', title: 'Décor', rows: decors.filter((kind) => !movesScreen(kind) && !holds(kind) && kind !== 'line' && kind !== 'shape').map((kind) => decorRow(kind, coded)) },
     { key: 'drawings', title: 'Traits et formes', rows: DRAWINGS.filter(([kind]) => decors.includes(kind)).map(drawingRow) },
-    { key: 'holders', title: 'Conteneurs', rows: decors.filter((kind) => holds(kind) && !isPopup(kind)).map(decorRow) },
+    { key: 'holders', title: 'Conteneurs', rows: decors.filter((kind) => holds(kind) && !isPopup(kind)).map((kind) => decorRow(kind, coded)) },
     {
       key: 'screens', title: decors.some(movesScreen) ? 'Écrans et fenêtres' : 'Fenêtres',
-      rows: [...decors.filter(movesScreen), ...decors.filter(isPopup)].map(decorRow).concat(decors.includes('goto') && decors.some(isPopup) ? [opener] : []),
+      rows: [...decors.filter(movesScreen), ...decors.filter(isPopup)].map((kind) => decorRow(kind, coded)).concat(decors.includes('goto') && decors.some(isPopup) ? [opener] : []),
     },
   ];
 }

@@ -10,7 +10,8 @@
 // d'un afficheur 7 segments, l'heure et les aiguilles d'une horloge (web/js/shapes.js) ; les lignes et les colonnes d'un
 // tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre (web/js/tree.js) ; ce qu'on fait
 // choisir sur le disque et ce qu'on voit d'un dossier (web/js/files.js) ; la valeur d'un fil, telle qu'un programme débogué
-// la donne (web/js/debugvalue.js).
+// la donne (web/js/debugvalue.js) ; l'IHM d'un projet textuel : ce que porte un élément, les fonctions que l'IHM appelle, une
+// constante de ui.h qui change de nom (web/js/codeui.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -1493,4 +1494,110 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   setNamedTypes(() => null);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, les fichiers, les traits et les formes, la valeur d'un fil, contrôles`);
+// --- L'IHM d'un projet textuel ----------------------------------------------------------------------
+{
+  const ui = await import('../web/js/codeui.js');
+  ui.setCodeTable(JSON.parse(readFileSync(new URL('../resources/ihm.elements.json', import.meta.url), 'utf8')).code);
+  // Ce qu'un élément porte, d'après sa forme ; un type que sa forme n'admet pas ne compte pas. S'il se règle : sa forme le dit, ou lui.
+  const porte = (kind, more = {}) => [ui.valueType({ kind, ...more }), ui.isControl({ kind, ...more }), ui.bothRoles({ kind, ...more })].join(' ');
+  assert.deepEqual([porte('slider'), porte('slider', { type: 'i32' }), porte('slider', { type: 'bool' }), porte('gauge'), porte('check'), porte('check', { role: 'control' }), porte('button'), porte('led')],
+    ['f64 true false', 'i32 true false', 'f64 true false', 'f64 false false', 'bool false true', 'bool true true', 'bool true false', 'bool false false']);
+  assert.deepEqual([porte('select'), porte('tabs'), porte('menu'), porte('clock'), porte('clock', { type: 'f64' }), porte('label'), porte('table'), porte('table', { type: 'string[][]', role: 'control' })],
+    ['enum true false', 'i32 true false', 'string true false', ' false false', 'f64 false false', ' false false', 'f64[][] false true', 'string[][] true true']);
+  // Les choix d'une liste, les courbes d'un graphe : un texte, son nom dans le code. Un texte seul est les deux : son id est vide.
+  const choix = [{ id: 'Slow', title: 'Lent' }, 'Fast', { id: 'Off' }, { title: 'Sans nom' }];
+  assert.deepEqual(ui.namedTexts(choix), [{ id: 'Slow', title: 'Lent' }, { id: '', title: 'Fast' }, { id: 'Off', title: 'Off' }, { id: '', title: 'Sans nom' }]);
+  assert.deepEqual(ui.keptTexts(ui.namedTexts(choix)), [{ id: 'Slow', title: 'Lent' }, 'Fast', 'Off', 'Sans nom']);
+  assert.deepEqual([ui.curvesOf({ kind: 'chart' }), ui.curvesOf({ kind: 'chart', curves: ['a', 'b'] }), ui.curvesOf({ kind: 'chart', curves: Array(20).fill('x') }), ui.curvesOf({ kind: 'graph' })], [1, 2, 16, 0]);
+  // La valeur de départ, ramenée à ce qu'il porte.
+  const depart = (kind, d, more = {}) => ui.startOf({ kind, default: d, ...more });
+  assert.deepEqual([depart('slider', 12.5), depart('slider', '12'), depart('slider', 2.6, { type: 'i32' }), depart('check', true), depart('check', 3), depart('check', 'oui'), depart('text', 'a'), depart('chart', 2)],
+    [12.5, undefined, 3, true, true, undefined, 'a', undefined]);
+  assert.deepEqual(['Slow', 'Lent', 1, 9, 'Vite'].map((d) => depart('select', d, { choices: choix })), [0, 0, 1, undefined, undefined]);
+  // Un nombre à régler part entre ses bornes ; un cadran montre ce que le programme lui donne.
+  const bornes = { min: 20, max: 250 };
+  assert.deepEqual([depart('slider', undefined, bornes), depart('slider', 300, bornes), depart('slider', 60, bornes), depart('slider', undefined, { ...bornes, type: 'i32', min: 19.6 }), depart('slider', undefined, { max: -5 }),
+    depart('field', undefined, { ...bornes, role: 'control' }), depart('field', undefined, bornes), depart('gauge', undefined, bornes), depart('gauge', 5, bornes), depart('slider', undefined, { min: -5, max: 5 })],
+  [20, 250, 60, 20, -5, 20, undefined, undefined, 5, undefined]);
+  assert.deepEqual([depart('list', ['a', 'b']), depart('list', ['a', 2]), depart('table', [[1, 2], [3]]), depart('table', [['a']])], [['a', 'b'], undefined, [[1, 2], [3]], undefined]);
+  // Le projet dérivé : une variable au nom de chaque élément qui porte quelque chose.
+  const derive = ui.codeProject({ screens: [{ id: 'Main' }], items: [
+    { id: 'Speed', kind: 'slider', default: 40, on: 'OnSpeed' }, { id: 'Mode', kind: 'select', choices: choix, default: 'Fast' }, { id: 'Trend', kind: 'chart', curves: ['a', 'b', 'c'] },
+    { id: 'Title', kind: 'label', text: 'Titre' }, { id: 'Files', kind: 'tree' }] });
+  assert.deepEqual(derive.variables.map((v) => `${v.id}:${v.type}:${v.role}:${v.default ?? ''}`),
+    ['Speed:f64:control:40', 'Mode:Choix Mode:control:v1', 'Trend:f64:indicator:', 'Trend~2:f64:indicator:', 'Trend~3:f64:indicator:', 'Files:string:indicator:', 'Files~branches:string[]:indicator:', 'filaire-screen:i32:control:']);
+  assert.deepEqual(derive.types, [{ id: 't-Mode', kind: 'enum', name: 'Choix Mode', values: [{ id: 'v0', name: 'Lent', value: 0 }, { id: 'v1', name: 'Fast', value: 1 }, { id: 'v2', name: 'Off', value: 2 }, { id: 'v3', name: 'Sans nom', value: 3 }] }]);
+  // Une autre forme garde ce qu'il porte, et son rôle tant que les deux se peuvent.
+  assert.deepEqual(ui.codeForm({ kind: 'slider', type: 'i32' }, 'field'), { kind: 'field', type: 'i32', role: 'control', w: null, h: null });
+  assert.deepEqual(ui.codeForm({ kind: 'gauge' }, 'bar'), { kind: 'bar', type: null, role: null, w: null, h: null });
+  // Des noms : d'un élément neuf, d'une fonction.
+  assert.deepEqual([ui.codeStem('slider'), ui.codeStem('lit'), ui.codeStem('xy'), ui.freeCode('Slider', ['Slider1', 'Slider3'])], ['Slider', 'LitButton', 'XYGraph', 'Slider2']);
+  const nom = (geste, pris) => ui.functionName(geste, pris);
+  assert.deepEqual([nom({ id: 'start-button' }), nom({ id: 'Trend', key: 'onDouble' }), nom({ id: 'Speed' }, ['OnSpeed', 'OnSpeed1']), nom({ key: 'onClose' }), nom({ key: 'onKey' }), nom({ id: 'MainMenu', article: 'Open' }), nom({ id: 'MainMenu', article: 'Open' }, ['OnOpen'])],
+    ['OnStartButton', 'OnTrendDoubleClick', 'OnSpeed2', 'OnClose', 'OnWindowKey', 'OnOpen', 'OnMainMenuOpen']);
+  assert.deepEqual(['OnStart', 'main', 'ui_start', 'UiEvent', 'while', 'à moi', '2x', ''].map((n) => !ui.functionProblem(n)), [true, false, false, false, false, false, false, false]);
+  // Les fonctions que l'IHM peut appeler, et la source où en écrire une de plus.
+  const code = '#include "ui.h"\nstatic void Local(const UiEvent *event) { (void)event; }\nvoid OnSpeed(const UiEvent *event);\nvoid OnSpeed(const UiEvent *event)\n{\n    (void)event;\n}\nvoid Autre(int n) { (void)n; }\n';
+  assert.deepEqual(ui.handlersIn(code), [{ name: 'OnSpeed', line: 4 }]);
+  const chez = (...sources) => ui.homeOfHandlers(sources.map(([name, text]) => ({ name, text })));
+  assert.deepEqual([chez(['a.c', ''], ['main.c', 'int main(void) { return 0; }'], ['ihm.c', '#include "ui.h"\n'], ['suite.c', code]), chez(['a.c', ''], ['main.c', 'int main(void) { return 0; }'], ['ihm.c', '#include "ui.h"\n']),
+    chez(['a.c', ''], ['main.c', 'int main(void) { return 0; }']), chez(['a.c', ''], ['b.c', '']), chez(['notes.h', code])], ['suite.c', 'ihm.c', 'main.c', 'a.c', '']);
+  // Son texte : en C, un commentaire du C ; ce que l'événement dit de plus.
+  assert.equal(ui.functionText('OnSpeed', { said: 'Vitesse', kind: 'slider', type: 'f64' }, true),
+    '/* L\'utilisateur a réglé « Vitesse ». */\nvoid OnSpeed(const UiEvent *event)\n{\n    (void)event;    /* event->value : sa nouvelle valeur */\n}\n');
+  assert.equal(ui.functionText('OnQuit', { said: 'Menu', kind: 'menu', type: 'string', article: 'Quitter */' }, false).split('\n')[0], '// L\'utilisateur a choisi « Quitter */ » dans « Menu ».');
+  assert.equal(ui.functionText('OnQuit', { article: 'Quitter */\nici' }, true).split('\n')[0], '/* L\'utilisateur a choisi « Quitter * / ici ». */');
+  assert.equal(ui.functionText('OnClose', { key: 'onClose' }, false).split('\n')[0], '// L\'utilisateur a fermé la fenêtre.');
+  const ajoutee = (text, file, more) => {
+    let lu = text;
+    let choisi = '';
+    for (const { from, to, text: neuf, a, b } of ui.withFunction(text, 'OnGo', { said: 'Go', kind: 'button', type: 'bool' }, { file, ...more })) {
+      lu = lu.slice(0, from) + neuf + lu.slice(to);
+      choisi = a === undefined ? choisi : lu.slice(a, b);
+    }
+    return [lu, choisi];
+  };
+  const [ecrit, corps] = ajoutee('#include <stdio.h>\n\nint main(void)\n{\n    return 0;\n}\n\n\n', 'main.c');
+  assert.ok(ecrit.includes('#include "ui.h"') && ecrit.endsWith('}\n\n/* L\'utilisateur a réglé « Go ». */\nvoid OnGo(const UiEvent *event)\n{\n    (void)event;    /* event->value : 1 ou 0 */\n}\n'), ecrit);
+  assert.equal(corps, '(void)event;');
+  assert.equal(ajoutee('#include "ui.h"\n', 'a.cpp')[0].match(/#include "ui\.h"/g).length, 1);
+  assert.ok(!ajoutee('#include "ihm.h"\n', 'a.cpp', { reached: ['ui.h'] })[0].includes('"ui.h"'), 'un en-tête du projet l\'inclut déjà');
+  assert.ok(ajoutee('', 'gestes/a.cpp', { header: '../ui.h' })[0].startsWith('#include "../ui.h"\n'));
+
+  // Un nom changé dans le dessin : quelle constante devient laquelle, d'une analyse à la suivante.
+  const analyse = (elements, screens = []) => ({
+    elements: Object.fromEntries(Object.entries(elements).map(([id, parts]) => [id, { constant: 'UI_' + id.toUpperCase(), ...(parts.length ? { parts: parts.map((name) => ({ name, constant: `UI_${id}_${name}`.toUpperCase() })) } : {}) }])),
+    screens: screens.map((name) => ({ name, constant: 'UI_SCREEN_' + name.toUpperCase() })),
+  });
+  const suivi = (avant, apres, noms) => {
+    const lu = ui.movedConstants(avant, apres, new Map(noms));
+    return lu && Object.fromEntries(lu);
+  };
+  const un = analyse({ Speed: [], Mode: ['Slow', 'Fast'], Trend: ['Target', 'Real'] }, ['Main', 'Setup']);
+  assert.deepEqual(suivi(un, un, []), {});
+  assert.deepEqual(suivi(un, analyse({ Velocity: [], Mode: ['Slow', 'Fast'], Trend: ['Target', 'Real'] }, ['Main', 'Setup']), [['Speed', 'Velocity']]), { UI_SPEED: 'UI_VELOCITY' });
+  // L'ID d'une liste déroulante change : ses choix en portent le nom.
+  assert.deepEqual(suivi(un, analyse({ Speed: [], Pace: ['Slow', 'Fast'], Trend: ['Target', 'Real'] }, ['Main', 'Setup']), [['Mode', 'Pace']]), { UI_MODE: 'UI_PACE', UI_MODE_SLOW: 'UI_PACE_SLOW', UI_MODE_FAST: 'UI_PACE_FAST' });
+  // Un choix, une courbe, un écran, à son nom ; sinon, à sa place, tant qu'il y en a autant.
+  assert.deepEqual(suivi(un, analyse({ Speed: [], Mode: ['Fast', 'Slow'], Trend: ['Setpoint', 'Real'] }, ['Main', 'Options']), []), { UI_TREND_TARGET: 'UI_TREND_SETPOINT', UI_SCREEN_SETUP: 'UI_SCREEN_OPTIONS' });
+  assert.deepEqual(suivi(un, analyse({ Speed: [], Mode: ['Idle', 'Fast', 'Slow'], Trend: ['Real'] }, ['Setup']), []), {});
+  // Celui qui prend la place d'un autre ne lui prend pas ses constantes : il a changé de nom, ou il est parti.
+  assert.deepEqual(suivi(un, analyse({ Mode: ['Slow', 'Fast'], Trend: ['Target', 'Real'], Other: [] }, ['Main', 'Setup']), []), {});
+  // Deux échangent leurs noms : chacun suit.
+  assert.deepEqual(suivi(analyse({ A: [], B: [] }), analyse({ A: [], B: [] }), [['A', 'B'], ['B', 'A']]), { UI_A: 'UI_B', UI_B: 'UI_A' });
+  // Deux noms pour une même constante : on attend, puis celle qui était à deux ne se suit pas.
+  const heurt = analyse({ motor: [], Motor: [] });
+  assert.equal(suivi(analyse({ Speed: [], Motor: [] }), heurt, [['Speed', 'motor']]), null);
+  assert.deepEqual(suivi(heurt, analyse({ Speed: [], Motor: [] }), [['motor', 'Speed']]), {});
+
+  // Dans une source : les mots entiers, d'un seul morceau, et le curseur reste où il était.
+  const paires = new Map([['UI_A', 'UI_LONGER'], ['UI_LONGER', 'UI_A']]);
+  const source = 'x = ui_get(UI_A); // UI_A, UI_AB, MY_UI_A\nui_set(UI_LONGER, x);';
+  const change = ui.withConstants(source, paires);
+  const apres = source.slice(0, change.from) + change.text + source.slice(change.to);
+  assert.equal(apres, 'x = ui_get(UI_LONGER); // UI_LONGER, UI_AB, MY_UI_A\nui_set(UI_A, x);');
+  assert.deepEqual([change.count, change.at(0), change.at(source.indexOf(');')), change.at(source.length)], [3, 0, apres.indexOf(');'), apres.length]);
+  assert.equal(ui.withConstants('rien d\'elle : UI_B', paires), null);
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, les chiffres à segments et l'horloge, le tableur, l'arbre, les fichiers, les traits et les formes, la valeur d'un fil, l'IHM d'un projet textuel, contrôles`);

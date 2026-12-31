@@ -82,6 +82,9 @@ function symbolsNamed(project, word) {
   return out;
 }
 
+// Où un projet définit un nom, d'après ce qu'on a lu de ses fichiers : [{ file, symbol }] ; une simple déclaration n'en est pas.
+export const definedIn = (project, word) => symbolsNamed(project, word).filter(({ symbol }) => !symbol.decl && !symbol.member);
+
 // Lit d'avance ce que définissent les en-têtes d'un projet, par petits bouts pour que la page reste vive ; puis appelle done.
 export function learnHeaders(project, done) {
   const names = [...(onDisk.get(project)?.keys() || [])].filter((n) => isHeaderName(n) && !onDisk.get(project).get(n).symbols);

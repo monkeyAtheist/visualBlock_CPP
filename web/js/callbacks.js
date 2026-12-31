@@ -44,11 +44,12 @@ export const callbackOf = (project, item) => (inProject(project, item?.on) ? ite
 export function callbackItems(project, item) {
   const there = callbacksOf(item).filter(({ vi }) => inProject(project, vi));
   return there.map(({ key, vi }) => ({
-    label: there.length > 1 ? `Ouvrir « ${vi} », ${lower(elementEvent(key).name)}` : `Ouvrir son VI de rappel, « ${vi} »`,
+    label: there.length > 1 ? `Ouvrir « ${vi} », ${saidEvent(key)}` : `Ouvrir son VI de rappel, « ${vi} »`,
     action: () => openVi(project, vi).catch(reportError),
   }));
 }
-const lower = (said) => said.replace(/^./, (c) => c.toLowerCase());
+// Un geste, au milieu d'une phrase : « au changement ».
+export const saidEvent = (key) => elementEvent(key).name.replace(/^./, (c) => c.toLowerCase());
 
 // Ce que demande un geste de plus que d'être montré : le clavier, que prend une commande, une liste, un graphe, un tableur,
 // un panneau, et qu'un texte ou un voyant ne prennent pas.
@@ -58,24 +59,43 @@ const FORM_OF = { table: 'un tableur', tree: 'un arbre', popup: 'une fenêtre' }
 // Ce que la liste d'un champ rend quand on y choisit « Nouveau VI… » : aucun VI ne porte ce nom-là.
 const NEW = '*';
 let unfolded = false;   // « Autres événements » : les champs que l'élément n'emploie pas se montrent, dans toutes les fiches
+// Ceux de la fenêtre du programme, que nomme l'IHM d'un projet textuel (codesheet.js).
+const OF_WINDOW = new Set(['onClose', 'onClick', 'onDouble', 'onKey']);
 
-// Les champs des VI de rappel d'un élément, dans sa fiche : « Au changement » s'il est une commande, « Au clic », ceux que
-// seul un tableur ou un arbre a, s'il en est un, et les autres sur demande, ou dès qu'il s'en sert. project, root : le
-// projet, et le VI d'où part le programme de cette IHM. item : ses réglages, qui nomment ses VI. kind : ce qu'il est dans la
-// table des éléments. name : le nom de sa commande ; id : son ID, s'il est autre. command : vrai s'il est une commande liée ;
-// why dit sinon pourquoi le VI de son changement n'est pas appelé. value : la variable qu'il montre, { type, base }, ou rien.
-// prefix : le début du nom de chaque champ (« vi », « fa »). set(clé, nom) écrit un VI, ou le retire (null). again :
-// redessine la fiche.
-export function callbackFields({ project, root, item, kind, name, id = name, command, why, value, prefix, set, again }) {
-  const now = Object.fromEntries(callbacksOf(item).map(({ key, vi }) => [key, vi]));
+// Les événements d'un élément, dans sa fiche, sous un titre : « Au changement » s'il est une commande, « Au clic », ceux que seul
+// un tableur ou un arbre a, s'il en est un, et les autres sur demande, ou dès qu'il s'en sert. kind : ce qu'il est dans la table des
+// éléments, ou « window », la fenêtre du programme. now : ce qui répond à chacun, par sa clé. row(clé, événement, offert) : la ligne
+// de l'un d'eux ; offert : faux s'il nomme de quoi répondre à un événement qu'il n'a pas. again : redessine la fiche.
+export function eventFields({ title, kind, command, now, prefix, again, row }) {
   const keyboard = command || takesKeyboard(kind);
   const offered = (key) => {
+    if (kind === 'window') return OF_WINDOW.has(key);
     if (gestureForm(key)) return gestureForm(key) === kind && (key !== 'onCell' || command);
     return key === 'on' ? command : keyboard || !KEYED.has(key);
   };
-  const first = (key) => key === 'on' || key === 'onClick' || !!gestureForm(key);
+  const first = (key) => key === 'on' || (key === 'onClick' && kind !== 'window') || !!gestureForm(key);
   const shown = (key) => now[key] || (offered(key) && (first(key) || unfolded));
   const more = CALLBACK_KEYS.some((key) => offered(key) && !now[key] && !first(key));
+  return [
+    h('div', { class: 'insp-sub' }, title),
+    CALLBACK_KEYS.filter(shown).map((key) => row(key, elementEvent(key), offered(key))),
+    more ? h('div', { class: 'insp-actions' }, h('button', {
+      type: 'button', class: 'btn', 'data-key': `${prefix}-events`, 'aria-expanded': String(unfolded),
+      title: kind === 'window' ? 'Clic, double clic, touche' : 'Double clic, touche, clavier reçu ou perdu', onclick: () => {
+        unfolded = !unfolded;
+        again();
+      },
+    }, unfolded ? 'Moins d\'événements' : 'Autres événements…')) : null,
+  ];
+}
+
+// Les champs des VI de rappel d'un élément, dans sa fiche. project, root : le projet, et le VI d'où part le programme de cette
+// IHM. item : ses réglages, qui nomment ses VI. kind : ce qu'il est dans la table des éléments. name : le nom de sa commande ;
+// id : son ID, s'il est autre. command : vrai s'il est une commande liée ; why dit sinon pourquoi le VI de son changement n'est
+// pas appelé. value : la variable qu'il montre, { type, base }, ou rien. prefix : le début du nom de chaque champ (« vi »,
+// « fa »). set(clé, nom) écrit un VI, ou le retire (null). again : redessine la fiche.
+export function callbackFields({ project, root, item, kind, name, id = name, command, why, value, prefix, set, again }) {
+  const now = Object.fromEntries(callbacksOf(item).map(({ key, vi }) => [key, vi]));
   // Pourquoi le VI d'un événement que cet élément n'a pas ne sera pas appelé.
   const never = (key) => {
     if (key === 'on') return why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.';
@@ -84,13 +104,12 @@ export function callbackFields({ project, root, item, kind, name, id = name, com
     return form ? `Cet élément n'est pas ${FORM_OF[form]} : ce VI n'est pas appelé.` : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.';
   };
   const vis = candidates(project, root);
-  const row = (key) => {
-    const event = elementEvent(key);
+  const row = (key, event, offered) => {
     const vi = now[key] || '';
     const there = inProject(project, vi);
-    const choices = [['', '(aucun)'], ...(offered(key) ? vis : []).map((v) => [v, v])];
-    if (vi && !choices.some(([v]) => v === vi)) choices.push([vi, !there ? `${vi} (absent du projet)` : offered(key) ? `${vi} (ne convient pas)` : vi]);
-    if (offered(key)) choices.push([NEW, 'Nouveau VI…']);
+    const choices = [['', '(aucun)'], ...(offered ? vis : []).map((v) => [v, v])];
+    if (vi && !choices.some(([v]) => v === vi)) choices.push([vi, !there ? `${vi} (absent du projet)` : offered ? `${vi} (ne convient pas)` : vi]);
+    if (offered) choices.push([NEW, 'Nouveau VI…']);
     const list = select(`${prefix}-${key}`, vi, choices, (v) => {
       if (v !== NEW) {
         set(key, v || null);
@@ -105,20 +124,10 @@ export function callbackFields({ project, root, item, kind, name, id = name, com
           type: 'button', class: 'mini', 'data-key': `${prefix}-${key}-open`, title: `Ouvrir « ${vi} »`, 'aria-label': `Ouvrir « ${vi} »`,
           onclick: () => openVi(project, vi).catch(reportError),
         }, icon('open', 13)) : null), event.hint),
-      offered(key) ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, never(key)),
+      offered ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, never(key)),
     ];
   };
-  return [
-    h('div', { class: 'insp-sub' }, 'VI de rappel'),
-    CALLBACK_KEYS.filter(shown).map(row),
-    more ? h('div', { class: 'insp-actions' }, h('button', {
-      type: 'button', class: 'btn', 'data-key': `${prefix}-events`, 'aria-expanded': String(unfolded),
-      title: 'Double clic, touche, clavier reçu ou perdu', onclick: () => {
-        unfolded = !unfolded;
-        again();
-      },
-    }, unfolded ? 'Moins d\'événements' : 'Autres événements…')) : null,
-  ];
+  return eventFields({ title: 'VI de rappel', kind, command, now, prefix, again, row });
 }
 
 // Ce que l'utilisateur règle dans des onglets, dans une barre de menus (kind), pour leurs VI de rappel : l'onglet qu'il

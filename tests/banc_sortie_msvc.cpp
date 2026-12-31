@@ -3,6 +3,8 @@
 //
 // Avec un dossier en argument : les mêmes pour un projet qui a des options (options.h), puis ce que Filaire demanderait à MinGW,
 // dont windres.exe est dans ce dossier. Une ligne par commande : « msvc|… », « source|… », « liaison|… », « note|… ».
+//
+// Avec « ihm » : les mêmes pour un projet textuel qui a une IHM, dont une partie des sources est de l'outil (BuildRequest::own).
 #include <cstdio>
 #include <string>
 
@@ -78,10 +80,48 @@ void options(const std::string& tools)
     }
 }
 
+void textualIhm()
+{
+    fl::Toolchain msvc;
+    msvc.id = "msvc";
+    msvc.exe = "C:\\VS\\vcvars64.bat";
+    fl::BuildRequest r;
+    r.buildDir = "P";
+    r.sources = {"gen/fl_console.cpp", "gen/ui_transport.cpp", "gen/fl_ui.cpp", "../code/main.c", "../code/outils/fl_ui.cpp"};
+    r.own = {"gen/ui_transport.cpp", "gen/fl_ui.cpp"};
+    r.common = {"gen/ui_transport.cpp"};
+    r.includeDirs = {"../code"};
+    r.exeName = "Banc";
+    r.standard = "c++14";
+    r.cstandard = "c89";
+    r.options.warnings = "strict";
+    r.options.defines = {"BANC=1", "_DEBUG"};
+    r.options.flags = {"/MTd", "/bigobj"};
+    std::printf("msvc|%s\n", fl::compilePlan(msvc, r).link.shellLine.c_str());
+    r.sources.pop_back();
+    r.options.defines.pop_back();
+    r.options.flags = {"-MD"};
+    std::printf("msvc|%s\n", fl::compilePlan(msvc, r).link.shellLine.c_str());
+
+    fl::Toolchain mingw;
+    mingw.id = "gcc";
+    mingw.exe = "C:/mingw/bin/g++.exe";
+    mingw.target = "x86_64-w64-mingw32";
+    r.commonCache = "C:/cache";
+    r.commonSaid = "Ce que l'outil garde";
+    r.options.flags = {"-m64", "-fno-common"};
+    r.options.cxxflags = {"-stdlib=libc++", "-fno-rtti"};
+    for (const fl::CompileStep& step : fl::compilePlan(mingw, r).objects) std::printf("source|%s|%s\n", line(step.command).c_str(), step.shared.c_str());
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "ihm") {
+        textualIhm();
+        return 0;
+    }
     if (argc > 1) {
         options(argv[1]);
         return 0;

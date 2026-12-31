@@ -1,0 +1,11 @@
+{
+  "format": 3,
+  "kind": "text",
+  "name": "DemoIHMTextuelle",
+  "type": "exe",
+  "ihm": {
+    "kind": "web",
+    "view": "principale"
+  },
+  "description": "Un projet en C, sans diagramme, avec une IHM : un four de laboratoire. L'IHM se dessine dans son onglet ; l'outil en tire code/ui.h, où chaque élément a sa constante (UI_SETPOINT) et chaque fonction appelée son prototype (OnSetpoint)."
+}

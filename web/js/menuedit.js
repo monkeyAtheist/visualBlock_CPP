@@ -15,7 +15,8 @@
 //   item(clé)     l'élément de la barre dans le modèle, tel qu'il est à présent ; rien, si ce n'en est pas une ;
 //   change(fn)    un geste, qui s'annule : fn() change le modèle en place ;
 //   room(élément) sa pièce (eachBarRoom, sheet.js), d'où elle se colle à son bord ; rien, là où elle n'en a pas ;
-//   again()       redessine ce qui est choisi, et la fiche.
+//   again()       redessine ce qui est choisi, et la fiche ;
+//   stems         le début du nom d'un menu neuf et d'un article neuf, { menu, article }, quand ce n'est pas celui d'ici (STEMS).
 
 import { h } from './util.js';
 import { toast } from './dialogs.js';
@@ -153,7 +154,8 @@ function freeEntry(list, stem) {
 }
 
 // Les menus d'une barre qu'on vient de poser : de quoi voir ce qu'elle fait.
-export const firstMenus = () => [{ id: 'menu1', title: 'Menu 1', items: [{ id: 'article1', title: 'Article 1' }] }];
+const STEMS = { menu: 'menu', article: 'article' };
+export const firstMenus = ({ menu, article } = STEMS) => [{ id: menu + '1', title: 'Menu 1', items: [{ id: article + '1', title: 'Article 1' }] }];
 
 // Une barre a-t-elle toutes les lignes que le cœur admet (kMaxMenuLines, src/view.cpp ; kMaxPanelMenus,
 // src/model.cpp) ? Et ce qu'on en dit.
@@ -192,9 +194,10 @@ export function addMenu(host, key) {
       toast(MENU_FULL, 'error');
       return undefined;
     }
-    const id = freeEntry(list, 'menu');
+    const { menu } = host.stems || STEMS;
+    const id = freeEntry(list, menu);
     const k = now ? now.menu + 1 : list.length;
-    list.splice(k, 0, { id, title: `Menu ${id.slice(4)}`, items: [] });
+    list.splice(k, 0, { id, title: `Menu ${id.slice(menu.length)}`, items: [] });
     return String(k);
   });
 }
@@ -209,15 +212,16 @@ export function addArticle(host, key, sep = false) {
     }
     const rows = list[now.menu].items;
     const j = now.line < 0 ? rows.length : now.line + 1;
-    const id = sep ? '' : freeEntry(list, 'article');
-    rows.splice(j, 0, sep ? { sep: true } : { id, title: `Article ${id.slice(7)}` });
+    const { article } = host.stems || STEMS;
+    const id = sep ? '' : freeEntry(list, article);
+    rows.splice(j, 0, sep ? { sep: true } : { id, title: `Article ${id.slice(article.length)}` });
     return `${now.menu}.${j}`;
   });
 }
 
-// Change l'entrée qu'on règle : son titre, son nom, son état, l'écran où elle mène ({ title, id, dimmed, to }). Un nom
-// qui ne convient pas est refusé, et dit pourquoi.
-function editEntry(host, key, patch) {
+// Change l'entrée qu'on règle : son titre, son nom, son état, l'écran où elle mène, la fonction qu'elle appelle dans un projet
+// textuel ({ title, id, dimmed, to, on }). Un nom qui ne convient pas est refusé, et dit pourquoi.
+export function editEntry(host, key, patch) {
   const item = host.item(key);
   const now = item ? shownEntryOf(host.picked, key, item) : null;
   if (!now || now.entry.sep) return;
@@ -244,9 +248,10 @@ function editEntry(host, key, patch) {
       if (patch.dimmed) entry.dimmed = true;
       else delete entry.dimmed;
     }
-    if ('to' in patch) {
-      if (patch.to) entry.to = patch.to;
-      else delete entry.to;
+    for (const k of ['to', 'on']) {
+      if (!(k in patch)) continue;
+      if (patch[k]) entry[k] = patch[k];
+      else delete entry[k];
     }
     return at.at;
   });
@@ -288,8 +293,8 @@ export const saysArticle = (v) => v.type === 'string';
 // L'entrée qu'on règle, dans la fiche d'une barre, et de quoi en ajouter, en déplacer et en retirer. said : ce qui
 // dépend de l'éditeur — { sheet : ce qui déroule le menu (« Le canevas », « La feuille ») ; named : ce qu'il y a à dire
 // du nom d'un article ; leads : là où il peut mener, [[écran ou fenêtre, ce qu'on en lit]], quand l'IHM le règle d'ici ;
-// led : l'on choisit où il mène }. Rend { fields, clicked } — clicked : le nom de l'article que cette entrée est (un
-// article, ou un menu qui n'en a pas), ou ''.
+// led : l'on choisit où il mène ; reacts(article) : ce qui y répond, dans un projet textuel }. Rend { fields, clicked } —
+// clicked : le nom de l'article que cette entrée est (un article, ou un menu qui n'en a pas), ou ''.
 export function entryFields(host, key, item, said) {
   const p = host.prefix;
   const all = entriesOf(item);
@@ -320,8 +325,9 @@ export function entryFields(host, key, item, said) {
     named ? field('Grisé', select(p + '-menu-dimmed', entry.dimmed === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => editEntry(host, key, { dimmed: v === '1' })),
       clicked ? 'Grisé, il se voit et ne se choisit pas.' : 'Grisé, ce menu ne se déroule pas.') : null,
     clicked && (said.led || to) ? field('Mène à', select(p + '-menu-to', to, leads, (v) => editEntry(host, key, { to: v })),
-      'Choisi, il mène en plus à cet écran, ouvre cette fenêtre ou ferme la sienne, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d\'écran, il est grisé '
+      `Choisi, il mène en plus à cet écran, ouvre cette fenêtre ou ferme la sienne${said.reacts ? '' : ', et la variable de la barre reçoit son nom comme pour tout article'}. Comme un bouton d'écran, il est grisé `
       + 'quand il ne mène nulle part : « L\'écran suivant », sur le dernier.') : null,
+    clicked && said.reacts ? said.reacts(entry) : null,
     now && entry.sep ? remark(p + '-menu-sep', 'Un trait entre deux articles') : null,
     listTools(
       barGroup('Ajouter',

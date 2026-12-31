@@ -32,7 +32,8 @@ struct Diagnostic {
     // Un fichier libre du projet, « outils.cpp » (dossier code/) : line et column y sont. Vide sinon.
     std::string file;
     // Un élément de la face-avant du VI, sous la clé que lui donne l'éditeur : « v:v2 » (une variable du VI), « g:g1 » (une
-    // variable globale). L'éditeur montre la face-avant, cet élément choisi. Vide sinon.
+    // variable globale). L'éditeur montre la face-avant, cet élément choisi. Sans VI, l'ID d'un élément de l'IHM du projet
+    // (un projet textuel, codeui.cpp) : c'est elle qu'il montre. Vide sinon.
     std::string element;
 
     Json toJson() const;

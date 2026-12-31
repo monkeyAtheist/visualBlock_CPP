@@ -361,7 +361,7 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
     if (!commands) return out;
 
     // Une ligne de chaque sorte : un source en C++, un en C, les ressources, l'édition de liens. Les autres sources ne diffèrent
-    // que par leur nom.
+    // que par leur nom ; celles de l'outil dans un projet textuel n'ont pas les options du projet.
     Json shown = Json::object();
     std::string err;
     if (!toolchain || !describeBuild(project, analyzeProject(project), debug, build, err)) {
@@ -380,7 +380,8 @@ Json optionsReport(const Project& project, bool debug, const Toolchain* toolchai
         for (const CompileStep& step : steps.objects) {
             const std::string extension = fromPath(toPath(step.source).extension());
             const std::string kind = extension == ".c" ? "c" : extension == ".rc" ? "rc" : "cpp";
-            if (step.shared.empty() && kinds.insert(kind).second) line(step.source, step.command);
+            const std::vector<std::string>& own = build.request.own;
+            if (step.shared.empty() && std::find(own.begin(), own.end(), step.source) == own.end() && kinds.insert(kind).second) line(step.source, step.command);
         }
         if (steps.error.empty()) line(steps.whole() ? "" : "link", steps.link);
         else shown.set("error", steps.error);

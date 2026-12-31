@@ -20,7 +20,7 @@ import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
 import { operatorOf, OPERATORS } from './blocks.js';
 import { drawCodeTree, dropOn, newFile, newFolder, addFiles, unfoldTo } from './codetree.js';
-import { OUTPUTS, IHMS, cleanUp } from './options.js';
+import { OUTPUTS, ihmsOf, cleanUp } from './options.js';
 import { addToolbox, renderToolbox, plain } from './toolbox.js';
 import { section } from './sections.js';
 import { ask } from './ask.js';
@@ -122,7 +122,10 @@ const IHM_HINTS = {
   none: 'Le programme parle dans la console.',
   panel: 'Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.',
   web: 'Le programme ouvre dans sa fenêtre une IHM à lui, liée aux variables de son VI principal. Elle se dessine dans l\'éditeur : « IHM », sous le projet.',
+  code: 'Le programme ouvre dans sa fenêtre une IHM à lui, qui se dessine dans l\'éditeur : « IHM », sous le projet. L\'outil en tire ui.h, que votre code inclut : un nom pour chaque élément, '
+    + 'les fonctions que l\'IHM appelle, et de quoi la lire et la régler.',
 };
+const ihmHint = (kind, text) => IHM_HINTS[text && kind === 'web' ? 'code' : kind];
 
 // Ce qu'un projet peut être : des diagrammes de blocs, ou des fichiers texte avec leur propre main.
 const KINDS = [
@@ -135,6 +138,8 @@ async function newProject() {
   const made = { kind: '', ihm: 'none', output: 'exe' };
   const input = h('input', { type: 'text', class: 'field', value: '', spellcheck: 'false', autocomplete: 'off', dataset: { key: 'np-name' } });
   const message = h('div', { class: 'field-error', role: 'alert' });
+  // Son IHM, parmi celles que sa sorte et ce qu'il produit admettent.
+  const wanted = () => (made.kind && (made.ihm === 'panel' || made.output !== 'exe') ? 'none' : made.ihm);
   const list = (key, options, value, onchange) => h('select', { class: 'field', dataset: { key }, onchange: (e) => onchange(e.target.value) },
     options.map(([v, label]) => h('option', { value: v, selected: v === value ? true : null }, label)));
   const done = await askForm({
@@ -150,12 +155,14 @@ async function newProject() {
           refresh();
         },
       }, h('b', {}, label), h('span', {}, what)))),
-      // L'IHM du programme : elle se change ensuite par le menu du projet, comme ce qu'il produit.
       made.kind ? dialogField('Ce qu\'il produit', list('np-output', OUTPUTS, made.output, (v) => {
         made.output = v;
-      })) : dialogField('IHM du programme', list('np-ihm', IHMS, made.ihm, (v) => {
+        refresh();
+      })) : null,
+      // L'IHM du programme : elle se change ensuite par le menu du projet, comme ce qu'il produit. Une bibliothèque n'en a pas.
+      made.kind && made.output !== 'exe' ? null : dialogField('IHM du programme', list('np-ihm', ihmsOf(made.kind), wanted(), (v) => {
         made.ihm = v;
-      }), ask(IHMS.map(([v, label]) => `${label} : l${IHM_HINTS[v].slice(1)}`).join(' '), { label: 'IHM du programme', quiet: true })),
+      }), ask(ihmsOf(made.kind).map(([v, label]) => `${label} : l${ihmHint(v, made.kind).slice(1)}`).join(' '), { label: 'IHM du programme', quiet: true })),
     ],
     submit: () => {
       const v = input.value.trim();
@@ -168,20 +175,23 @@ async function newProject() {
       return { name: v };
     },
   });
-  if (done) viewCreated(await run(createProject(done.name, made.kind ? { kind: made.kind, output: made.output } : { ihm: made.ihm })));
+  if (!done) return;
+  viewCreated(await run(createProject(done.name, made.kind ? { kind: made.kind, output: made.output, ihm: wanted() } : { ihm: made.ihm })));
+  if (made.kind && wanted() === 'web') toast('L\'IHM se dessine dans l\'onglet « IHM ». L\'outil en tire ui.h, que votre main inclut.', 'info', 9000);
 }
 
 // La vue web, choisie pour la première fois, est créée vide : on dit où elle se dessine.
-function viewCreated(res) {
+function viewCreated(res, text = false) {
   if (!res?.created) return;
-  toast(`L'IHM du projet est créée dans ${res.created}. Elle se dessine dans l'onglet « IHM », sous le projet : posez-y des éléments, liés aux variables du VI principal.`, 'info', 9000);
+  toast(`L'IHM du projet est créée dans ${res.created}. Elle se dessine dans l'onglet « IHM », sous le projet : `
+    + (text ? 'posez-y des éléments ; votre code la montre par ui_run, que donne ui.h.' : 'posez-y des éléments, liés aux variables du VI principal.'), 'info', 9000);
 }
 
 // Choisir la vue web ouvre son éditeur.
 async function chooseIhm(project, kind) {
   const res = await run(setProjectIhm(project, kind));
   if (!res) return;
-  viewCreated(res);
+  viewCreated(res, isTextProject(project));
   if (kind === 'web') openView(project);
 }
 
@@ -472,7 +482,7 @@ function projectMenu(p, x, y) {
 // celui du projet actif (own) — il n'a pas à proposer de le rendre actif, ni de le compiler : le menu « Exécution » le fait.
 export function projectItems(p, own = false) {
   const isActive = p.name === activeProject();
-  const text = isTextProject(p.name);   // ni VI, ni ce qui s'y déclare, ni IHM
+  const text = isTextProject(p.name);   // ni VI, ni ce qui s'y déclare
   const busy = !!S.job.running;
   const key = (hint) => (isActive ? hint : '');   // les touches sont pour le projet actif
   return [
@@ -514,11 +524,12 @@ export function projectItems(p, own = false) {
         label: ((p.type || 'exe') === v ? '✓ ' : '') + label, action: () => run(setOutput(p.name, v)),
       })),
     },
-    text ? null : {
+    // Une bibliothèque sans diagramme n'a que ses fonctions.
+    text && (p.type || 'exe') !== 'exe' && projectIhm(p.name) === 'none' ? null : {
       // Ce que le programme montre : rien (la console), la face-avant de son VI principal, ou la vue web du projet.
       label: 'IHM du programme',
       items: [
-        ...IHMS.map(([v, label]) => ({ label: (projectIhm(p.name) === v ? '✓ ' : '') + label, action: () => chooseIhm(p.name, v) })),
+        ...ihmsOf(text).map(([v, label]) => ({ label: (projectIhm(p.name) === v ? '✓ ' : '') + label, action: () => chooseIhm(p.name, v) })),
         '-',
         { label: 'Dessiner l\'IHM', disabled: projectIhm(p.name) !== 'web', action: () => openView(p.name) },
         { label: 'Ouvrir le dossier de l\'IHM', disabled: projectIhm(p.name) !== 'web', action: () => run(reveal('view', p.name)) },
@@ -750,6 +761,28 @@ export function showInTree(project, vi = null, pageKind = 'globals', file = null
 // Le nom d'une ligne : celui de la fonction, et pour une surcharge (0.45), en plus discret, les noms de ses entrées.
 const treeName = (shown) => h('span', { class: 'tree-name' }, shown.name, shown.sig ? h('span', { class: 'tree-sig' }, ' ' + shown.sig) : null);
 
+// La vue web d'un projet, s'il en a choisi une : elle se dessine dans un onglet à elle. page : l'onglet affiché.
+function viewRow(p, page) {
+  const viewMenu = (x, y) => showMenu(x, y, [
+    { label: 'Ouvrir', action: () => openView(p.name) },
+    { label: 'Ouvrir le dossier de l\'IHM', action: () => run(reveal('view', p.name)) },
+  ]);
+  return h('div', {
+    class: 'tree-row vi view' + (page?.kind === 'view' && page.project === p.name ? ' active' : ''),
+    dataset: { project: p.name, page: 'view' },
+    title: `L'IHM du projet, qui se dessine dans cet onglet — ses éléments, ${isTextProject(p.name) ? 'que le code lit et règle par ui.h' : 'liés aux variables du VI principal'}`,
+    onclick: () => openView(p.name),
+    oncontextmenu: (e) => {
+      e.preventDefault();
+      viewMenu(e.clientX, e.clientY);
+    },
+  },
+  h('span', { class: 'twisty' }),
+  h('span', { class: 'vi-icon view-icon' }, s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M0.5 1.5h10v8h-10zM0.5 4h10' }))),
+  h('span', { class: 'tree-name' }, 'IHM'),
+  moreTool('Actions sur l\'IHM', viewMenu));
+}
+
 export function renderTree() {
   const root = document.getElementById('tree');
   if (!S.info || heldIn(root, renderTree)) return;
@@ -826,7 +859,8 @@ export function renderTree() {
       moreButton(`Actions sur le projet « ${p.name} »`, (x, y) => projectMenu(p, x, y)))));
     if (!open) continue;
     if (p.error) root.append(h('div', { class: 'empty-note bad' }, p.error));
-    if (text) {   // rien que ses fichiers : ni VI, ni ce qui se déclare pour eux
+    if (text) {   // rien que son IHM et ses fichiers : ni VI, ni ce qui se déclare pour eux
+      if (p.ihm === 'web') root.append(viewRow(p, page));
       drawCodeTree(root, p, codeRows);
       continue;
     }
@@ -882,27 +916,7 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, 'Macros'),
     macroCount ? h('span', { class: 'tree-count' }, String(macroCount)) : null,
     moreTool('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
-    // Sa vue web, s'il en a choisi une : elle se dessine dans un onglet à elle.
-    if (p.ihm === 'web') {
-      const viewMenu = (x, y) => showMenu(x, y, [
-        { label: 'Ouvrir', action: () => openView(p.name) },
-        { label: 'Ouvrir le dossier de l\'IHM', action: () => run(reveal('view', p.name)) },
-      ]);
-      root.append(h('div', {
-        class: 'tree-row vi view' + (page?.kind === 'view' && page.project === p.name ? ' active' : ''),
-        dataset: { project: p.name, page: 'view' },
-        title: 'L\'IHM du projet, qui se dessine dans cet onglet — ses éléments, liés aux variables du VI principal',
-        onclick: () => openView(p.name),
-        oncontextmenu: (e) => {
-          e.preventDefault();
-          viewMenu(e.clientX, e.clientY);
-        },
-      },
-      h('span', { class: 'twisty' }),
-      h('span', { class: 'vi-icon view-icon' }, s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M0.5 1.5h10v8h-10zM0.5 4h10' }))),
-      h('span', { class: 'tree-name' }, 'IHM'),
-      moreTool('Actions sur l\'IHM', viewMenu)));
-    }
+    if (p.ihm === 'web') root.append(viewRow(p, page));
 
     // Ses bibliothèques (0.49) : une ligne chacune, ses fonctions dessous, qui se glissent sur un diagramme comme des blocs.
     for (const lib of projectLibraries(p.name)) {

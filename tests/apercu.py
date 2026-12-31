@@ -180,6 +180,10 @@ docs/projet-textuel.png : DemoTextuel, un projet sans diagramme, exécuté : ses
 liste de ses fonctions, son histogramme dans la console (après la 0.62).
 docs/explorateur.png : le même fichier, l'explorateur de bibliothèques ouvert sur les algorithmes du C++, la fiche de std::find
 remplie et l'appel tel qu'il s'écrira (après la 0.62).
+docs/ihm-textuelle.png : l'onglet « IHM » de DemoIHMTextuelle, un projet en C : la glissière « Consigne » choisie, et sa fiche, où
+sont sa constante, les lignes qui la lisent et la règlent, la fonction qu'elle appelle (après la 0.62).
+docs/ihm-textuelle-programme.png : la fenêtre de ce programme pendant qu'il tourne : le four a rejoint une première consigne, puis
+celle d'un programme ; son journal le dit (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
@@ -2487,4 +2491,45 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "explorateur.png")
     page.screenshot(path=out)
     print("capture écrite :", out)
+
+    # L'IHM d'un projet textuel (après la 0.62) : l'onglet « IHM » de DemoIHMTextuelle, la glissière « Consigne » choisie, sa fiche.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    editeur.locator("#sel-project").select_option("DemoIHMTextuelle")                # le projet actif se déplie de lui-même
+    editeur.locator('.tree-row.view[data-project="DemoIHMTextuelle"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="Trend"]').wait_for()
+    editeur.locator('.vd-sheet .vue-item[data-key="Setpoint"]').click(position={"x": 4, "y": 4})
+    editeur.locator('#inspector [data-key="vi-constant"]', has_text="UI_SETPOINT").wait_for()
+    editeur.locator('.tree-row.project[data-project="DemoIHMTextuelle"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")
+    editeur.mouse.move(1650, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "ihm-textuelle.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Le programme : le four rejoint 60 °C, sa consigne de départ, puis 120 °C, celle d'un programme choisi dans la liste.
+    code, res = srv.post("/api/build", {"project": "DemoIHMTextuelle", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoIHMTextuelle", "build", "bin", "DemoIHMTextuelle" + (".exe" if os.name == "nt" else ""))], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 940, "height": 560}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#Power").get_by_role("switch").click()
+        fenetre.locator("#Log", has_text="La consigne est atteinte.").wait_for(timeout=60000)
+        fenetre.locator("#Program select").select_option(index=2)
+        fenetre.wait_for_function("document.querySelector('#Log').textContent.split('La consigne est atteinte.').length === 3", timeout=60000)
+        fenetre.mouse.move(930, 555)
+        fenetre.wait_for_timeout(2500)
+        out = os.path.join(ROOT, "docs", "ihm-textuelle-programme.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.close(run_before_unload=True)                                        # la fenêtre fermée, le programme finit
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
     browser.close()

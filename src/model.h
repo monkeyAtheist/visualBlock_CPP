@@ -718,6 +718,7 @@ struct ViewScreen {
     std::string title;  // ce qu'une barre d'écrans en écrit ; vide : son nom
 };
 struct View {
+    bool code = false;                   // celle d'un projet textuel : ses éléments portent eux-mêmes leur valeur (codeui.h)
     std::string name;                    // le nom de la vue, celui de son dossier
     fs::path dir;                        // <projet>/ihm/<nom>
     int format = 1;
@@ -744,7 +745,7 @@ struct Project {
     std::string name;
     fs::path dir;
     // Un projet purement textuel (« kind » : « text » dans project.json, textproject.h) : du C et du C++ écrits à la main,
-    // dans code/, avec leur propre main. Il n'a ni VI, ni blocs, ni types ; rien n'en est généré.
+    // dans code/, avec leur propre main. Il n'a ni VI, ni blocs, ni types ; rien n'en est généré, sinon son IHM (codeui.h).
     bool text = false;
     std::string type = "exe";              // ce que le projet produit : « exe », « dll » ou « lib » (une bibliothèque statique)
     std::vector<std::string> exports;      // les VI qu'une bibliothèque exporte, par leur nom (« exports » de project.json)
@@ -766,6 +767,7 @@ struct Project {
     std::vector<fs::path> userSources;     // blocs/*.cpp et *.c, compilés avec le programme
     bool hasUserBlocksDir = false;
     std::vector<CodeFile> codeFiles;       // les fichiers C et C++ libres de code/, compilés avec le programme
+    std::map<std::string, std::string> drafts;   // leur texte tel que l'éditeur le montre, pas encore enregistré : par leur nom dans code/
     std::vector<std::string> codeFolders;  // les sous-dossiers de code/, même vides
     // Les sources d'un projet textuel que le programme laisse de côté (« exclude » de project.json) : un fichier, ou un dossier entier.
     std::vector<std::string> excluded;

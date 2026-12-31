@@ -485,6 +485,29 @@ void addWarnings(std::vector<std::string>& args, const BuildRequest& request, co
     if (request.options.werror.value_or(false)) args.push_back("-Werror");
 }
 
+// Des options du projet, celles que prend aussi une source de l'outil (BuildRequest::own) : la machine et la bibliothèque du C++
+// pour lesquelles il compile. Sans elles, son objet n'irait pas avec les autres.
+std::vector<std::string> targetOptions(const BuildRequest& request, bool msvc)
+{
+    std::vector<std::string> written, kept;
+    addLines(written, request.options.flags);
+    addLines(written, request.options.cxxflags);
+    if (msvc)   // la sorte de ses conteneurs, que l'édition de liens veut la même partout
+        for (const std::string& define : request.options.defines) written.push_back("/D" + define);
+    for (std::string option : written) {
+        if (msvc && startsWith(option, "-")) option[0] = '/';
+        const bool taken = msvc ? option == "/MD" || option == "/MDd" || option == "/MT" || option == "/MTd" || startsWith(option, "/D_DEBUG") || startsWith(option, "/D_ITERATOR_DEBUG_LEVEL")
+                                : startsWith(option, "-m") || startsWith(option, "-stdlib=") || startsWith(option, "--target=");
+        if (taken) kept.push_back(option);
+    }
+    return kept;
+}
+
+bool named(const std::vector<std::string>& sources, const std::string& source)
+{
+    return std::find(sources.begin(), sources.end(), source) != sources.end();
+}
+
 // La norme d'un fichier C, avec les extensions que ses auteurs attendent (M_PI, strdup…) : « c17 » donne « gnu17 ». Le C23
 // par son premier nom, que tous les compilateurs connaissent.
 std::string gnuStandard(const std::string& cstandard)
@@ -650,16 +673,29 @@ std::string msvcLine(const Toolchain& toolchain, const BuildRequest& request, co
     for (const std::string& src : request.sources) together = together && stems.insert(toLowerAscii(fromPath(toPath(src).stem()))).second;
     std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1" + before;
     std::string objects;
+    // Les sources de l'outil dans un projet textuel, d'abord : leurs options ne sont pas celles du projet.
+    std::vector<std::string> sources;
+    std::string mine;
+    for (const std::string& src : request.sources) {
+        if (!named(request.own, src)) {
+            sources.push_back(src);
+            continue;
+        }
+        mine += quoted(toBackslashes(src));
+        objects += quoted("obj\\" + objectName(src, names) + ".obj");
+    }
+    if (!mine.empty()) line += " && cl /nologo /MP /c /std:c++17 /EHsc /utf-8 /O2" + lines(targetOptions(request, true)) + " /Fo\"obj\\\\\"" + mine;
     if (together) {
         line += " && cl /nologo /MP" + common + " /Fo\"obj\\\\\" /Fd\"obj\\\\\"";
         if (!lib) line += " /Fe\"" + toBackslashes(exeRel) + "\"";
-        for (const std::string& src : request.sources) {
+        if (!lib) line += objects;
+        for (const std::string& src : sources) {
             line += quoted(toBackslashes(src));
             objects += " \"obj\\" + fromPath(toPath(src).stem()) + ".obj\"";
         }
         if (!lib) line += resources + link;
     } else {
-        for (const std::string& src : request.sources) {
+        for (const std::string& src : sources) {
             const std::string object = "obj\\" + objectName(src, names) + ".obj";
             line += " && cl /nologo" + common + (lib ? "" : " /c") + lines(isC(src) ? o.cflags : o.cxxflags) + " /Fo\"" + object + "\" /Fd\"obj\\\\\"" + quoted(toBackslashes(src));
             objects += quoted(object);
@@ -746,23 +782,31 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         return cache + "/" + toolchain.id + "-" + (target.empty() ? std::string("cible") : target) + "-" +
                thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(args, "\n"));
     };
-    // Le runtime du débogage, le même pour tous les projets du poste. -O1 : il se compile aussi vite que sans, et chaque bloc
-    // y passe.
+    // Les sources de l'outil : le runtime du débogage, le même pour tous les projets du poste ; l'IHM d'un projet textuel. -O1 :
+    // elles se compilent aussi vite que sans, et chaque bloc passe par celles du débogage.
     std::vector<std::string> own = toolchain.extraArgs;
     for (const char* option : {"-std=c++17", "-fwrapv", "-O1"}) own.push_back(option);
 #if !FL_WINDOWS
     own.push_back("-pthread");
 #endif
+    addAll(own, targetOptions(request, false));
     std::set<std::string> names;
     for (const std::string& src : request.sources) {
-        if (!request.commonCache.empty() && std::find(request.common.begin(), request.common.end(), src) != request.common.end()) {
+        const bool window = desktop.wanted && named(desktop.users, src);   // le runtime de la fenêtre de bureau
+        const bool shared = !request.commonCache.empty() && named(request.common, src);
+        if (shared || (named(request.own, src) && !(window && !desktop.cache.empty()))) {
             CompileStep step;
             step.source = src;
-            step.object = cached(request.commonCache, own) + "/" + fromPath(toPath(src).stem()) + ".o";
-            step.shared = "Le débogage : ce qu'il a de commun à tous les projets";
+            step.object = shared ? cached(request.commonCache, own) + "/" + fromPath(toPath(src).stem()) + ".o" : dir + "/" + objectName(src, names) + ".o";
+            if (shared) step.shared = request.commonSaid;
             step.command = base;
             step.command.args = own;
-            for (const std::string& arg : {std::string("-c"), src, std::string("-o"), step.object}) step.command.args.push_back(arg);
+            if (window) {
+                for (const std::string& define : desktop.defines) step.command.args.push_back("-D" + define);
+                for (const std::string& include : desktop.includeDirs) addAll(step.command.args, {"-I", include});
+                step.includeDirs = desktop.includeDirs;
+            }
+            addAll(step.command.args, {"-c", src, "-o", step.object});
             plan.objects.push_back(step);
             continue;
         }
@@ -787,7 +831,7 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         // Un source du programme qui se sert de Dear ImGui et de SDL3 — le runtime de la fenêtre de bureau : leurs en-têtes,
         // pour lui seul. Les autres ne les voient pas, et passer d'une fenêtre à l'autre ne les fait pas recompiler. Quand le
         // poste a un cache, il est compilé plus bas, avec Dear ImGui : son objet est le même pour tous les projets.
-        if (desktop.wanted && std::find(desktop.users.begin(), desktop.users.end(), src) != desktop.users.end()) {
+        if (window) {
             if (!desktop.cache.empty()) continue;
             for (const std::string& define : desktop.defines) step.command.args.push_back("-D" + define);
             for (const std::string& include : desktop.includeDirs) {

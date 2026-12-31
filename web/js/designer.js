@@ -34,7 +34,7 @@ import { h, put, snap, clamp, clone } from './util.js';
 import { heldIn } from './held.js';
 import {
   S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, closeTabs,
-  viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi,
+  viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, isTextProject, codeOf,
 } from './store.js';
 import { api } from './api.js';
 import { field, fieldGroup, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
@@ -52,9 +52,11 @@ import {
   globalRemark, tabTools, placeFields, extraFields, formHas, bornWith, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones,
 } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
+import { CODE_STEMS, codeItems, codeForm, codeStem, freeCode, bothRoles, valueTypes, valueType, typeName, firstChoices, rehomed } from './codeui.js';
+import { inCode, partLine, valueFields, partsFields, functionFields, functionItems, articleFunction, headerFields } from './codesheet.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
-import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
+import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, editEntry, entryFields, dockFields } from './menuedit.js';
 import {
   popupsOf, popupSaid, popupFields, popupLeads, leadToFirst, lostLead, popupCaptions, popupTabs, markFront, parentChoices, leavePopups, renamePopup, shiftPopups, eachLead, boardSpot, placePopup,
   saysHeld, contentOf, scrollAtEdges,
@@ -79,6 +81,7 @@ let shown = null;       // la page montrée
 let els = new Map();    // nom de l'élément -> { it, box, handle }
 let drawn = '';         // ce qui était dessiné : rien n'est refait si rien n'a changé
 let clip = [];          // ce que Ctrl+C a copié
+let clipCoded = false;  // … de l'IHM d'un projet textuel
 let barred = '';        // ce que la barre montrait
 let styled = '';        // ce que la feuille de style du canevas contenait
 const images = new Map();   // « projet, fichier, taille » -> la promesse de l'adresse de l'image, lue par l'API
@@ -94,6 +97,9 @@ const NAMES = {
   big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', web: 'page', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
   files: 'explorateur', line: 'trait', shape: 'forme', popup: 'fenetre',
 };
+// … et de ce qui s'ajoute à un élément, ou à la vue. Dans un projet textuel, tous ces noms servent au code : ils sont en anglais.
+const STEMS = { screen: 'ecran', tab: 'onglet', menu: 'menu', article: 'article', branch: 'branche' };
+const stemsOf = (page) => (coded(page) ? CODE_STEMS : STEMS);
 // Ce que montre un élément qui n'attend pas de variable, tant qu'il n'en a pas (viewItems, « alone ») : ce que sa fiche en dit, sous
 // son titre ; puis une remarque, et son « ? ».
 const ALONE_SAYS = {
@@ -118,6 +124,11 @@ const mine = () => (activePage()?.kind === 'view' && activePage().loaded ? activ
 const fieldsOf = (page) => (name) => projectType(page.project, name)?.fields || [];
 const zoomOf = (page) => (ZOOMS.some(([z]) => Number(z) === page.zoom) ? page.zoom : 1);
 const itemsOf = (page) => (Array.isArray(page.model.items) ? page.model.items : []);
+// L'IHM d'un projet textuel : ses éléments ne se lient à aucune variable, chacun porte sa valeur, que le code lit et écrit par son nom
+// (codeui.js) ; ses gestes appellent des fonctions (codesheet.js).
+const coded = (page) => isTextProject(page.project);
+// Des éléments du modèle, prêts à dessiner : liés à leur variable, ou à leur propre valeur. vars : celles que la vue peut montrer.
+const readied = (page, items, vars) => (coded(page) ? codeItems(items) : viewItems(items, vars, fieldsOf(page)));
 // La page de la vue est écrite à la main : le modèle la nomme, et le canevas n'a rien à dessiner.
 const handWritten = (page) => !!page.model.page;
 // Sa fenêtre est-elle une fenêtre de bureau — le programme la dessine lui-même, sans navigateur ? Sa feuille de style, son
@@ -237,6 +248,7 @@ const pathIn = (said) => (said?.path ? { path: said.path, files: said.files } : 
 // a résolu ; leur rôle, celui que la vue leur donne (roleIn). Une globale dont l'identifiant est aussi celui d'une variable
 // du VI principal n'y est pas : la fenêtre ne les distinguerait pas, et le cœur refuse de la lier.
 function variablesOf(page) {
+  if (coded(page)) return codeOf(page).variables;   // celles de ses éléments
   const main = projectInfo(page.project)?.main;
   const doc = docs().find((d) => d.project === page.project && !d.cls && d.name === main);
   const analysed = proj(page.project).analysis?.vis?.[main]?.vars || {};
@@ -309,8 +321,9 @@ function changeView(page, fn) {
   return changeModel(page, (m) => keepDocked((visit) => barRooms(m, visit), () => fn(m)));
 }
 
-function freeName(model, kind, control) {
+function freeName(page, model, kind, control) {
   const taken = new Set((model.items || []).map((it) => it.id));
+  if (coded(page)) return freeCode(codeStem(kind), taken);
   const stem = kind === 'field' && !control ? 'afficheur' : NAMES[kind] || 'element';
   for (let k = 1; ; k++) {
     if (!taken.has(stem + k)) return stem + k;
@@ -377,21 +390,23 @@ function addItem(page, spec, at = null, into = null) {
       const fresh = roleChosen(v) && !m.items.some((x) => !isDecor(x.kind) && variableOf([v], x.var)) && !(m.vars || []).some((x) => variableOf([v], x.var));
       const control = fresh && spec.role ? spec.role === 'control' : v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
-      item = { id: freeName(m, kind, control), kind, var: v.id, ...bornWith(kind) };
+      item = { id: freeName(page, m, kind, control), kind, var: v.id, ...bornWith(kind) };
       if (roleChosen(v) && control) item.role = 'control';
       probe = { type: v.type, control, style: kind, props: item };
     } else {
       if (!(spec.kind in FORMS) && !isDecor(spec.kind)) return;
       const control = spec.role === 'control';
-      item = { id: freeName(m, spec.kind, control), kind: spec.kind };
-      if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
+      const stems = stemsOf(page);
+      item = { id: freeName(page, m, spec.kind, control), kind: spec.kind };
+      if (coded(page) ? control && bothRoles(item) : !isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
       Object.assign(item, comesWith(spec));   // une barre debout, avec ses graduations ; une plaque en relief
-      if (spec.kind === 'tree') item.nodes = firstBranches();
+      if (spec.kind === 'tree') item.nodes = firstBranches(stems.branch);
+      if (spec.kind === 'select' && coded(page)) item.choices = firstChoices();
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
       if (spec.kind === 'panel') item.text = 'Panneau';
-      if (spec.kind === 'tabs') item.pages = [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }];
-      if (spec.kind === 'menu') item.menus = firstMenus();
+      if (spec.kind === 'tabs') item.pages = [1, 2].map((k) => ({ id: stems.tab + k, title: `Onglet ${k}` }));
+      if (spec.kind === 'menu') item.menus = firstMenus(stems);
       if (spec.kind === 'goto') {
         // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ». Un bouton de fenêtre en
         // ouvre une ; dans une fenêtre, il la ferme.
@@ -400,7 +415,7 @@ function addItem(page, spec, at = null, into = null) {
         if (spec.opens) item.to = (!within && leadToFirst(m.items)) || POPUP_CLOSE;
         else item.to = list.length > 1 && list[list.length - 1].id === screenOf(page) ? '-1' : '+1';
       }
-      probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
+      probe = readied(page, [{ ...item, x: 0, y: 0 }], [])[0];
     }
     // Dans le conteneur visé, sur l'onglet qu'on y voit ; dans la fenêtre courante ; sinon sur l'écran qu'on dessine — une
     // barre d'écrans et une barre de menus, elles, sont d'office sur tous.
@@ -496,14 +511,14 @@ function removeItems(page, keys) {
 // Recopie des éléments sous des noms libres. Une copie posée dans un conteneur recopié avec elle le suit, sous son
 // nouveau nom ; les autres (tops) disent encore ce que disait leur modèle. Rend { items, tops } : les copies, dans
 // l'ordre, et celles qui ne sont dans aucune autre.
-function copiesOf(m, sources, vars) {
+function copiesOf(page, m, sources, vars) {
   const names = new Map();
   const items = [];
   for (const src of sources) {
     const item = clone(src);
     // Son nom dit ce qu'il est : un champ qui se règle est un « champ », celui qui se lit un « afficheur ».
     const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
-    item.id = freeName({ items: [...(m.items || []), ...items] }, item.kind, v ? v.role === 'control' : item.role === 'control');
+    item.id = freeName(page, { items: [...(m.items || []), ...items] }, item.kind, v ? v.role === 'control' : item.role === 'control');
     names.set(src.id, item.id);
     items.push(item);
   }
@@ -535,7 +550,7 @@ function pasteItems(page, items, { shift = 2 * GRID, apart = false } = {}) {
     if (!Array.isArray(m.items)) m.items = [];
     const byId = namedItems(m);
     const board = boardRects(page);
-    const { items: made, tops } = copiesOf(m, items, vars);
+    const { items: made, tops } = copiesOf(page, m, items, vars);
     for (const item of made) {
       if (!tops.includes(item)) {
         delete item.screen;   // dans une autre copie : il la suit
@@ -594,6 +609,13 @@ function copied(page) {
   const all = withContents(page.model, [...page.sel]);
   return itemsOf(page).filter((it) => all.has(it.id));
 }
+function copyChosen(page) {
+  clip = clone(copied(page));
+  clipCoded = coded(page);
+}
+// Colle ce qu'on a copié. D'un projet à diagrammes à un projet textuel, et l'inverse, un élément garde son dessin : pas ce qui le liait
+// au programme de l'autre.
+const pasteClip = (page) => pasteItems(page, clipCoded === coded(page) ? clip : rehomed(clip, coded(page)), { apart: true });
 
 // Pose des éléments ailleurs, d'un seul geste. moves : [{ key, x, y, into, page }] — la place de chacun, comptée d'où il
 // est posé ; into : le conteneur où il va (page : son onglet), '' pour la fenêtre, rien s'il reste où il est. Un élément
@@ -748,10 +770,11 @@ const arranging = (page) => ({ align: (side) => align(page, side), spread: (way)
 const SCREENS_MAX = 100;
 
 // Le nom d'un écran neuf : « ecran3 » pour le troisième, ou le premier nom libre après lui.
-function freeScreen(model) {
+function freeScreen(page, model) {
+  const { screen } = stemsOf(page);
   const taken = new Set(screensOf(model).map((x) => x.id));
   for (let k = taken.size + 1; ; k++) {
-    if (!taken.has('ecran' + k)) return 'ecran' + k;
+    if (!taken.has(screen + k)) return screen + k;
   }
 }
 
@@ -775,19 +798,20 @@ function addScreen(page) {
     toast(`Une vue a ${SCREENS_MAX} écrans au plus.`, 'error');
     return;
   }
+  const { screen } = stemsOf(page);
   changeView(page, (m) => {
     let list = screensOf(m);
     if (!list.length) {
-      list = [{ id: 'ecran1', title: 'Écran 1' }];
+      list = [{ id: screen + 1, title: 'Écran 1' }];
       // Ce qui est posé dans un conteneur ne dit pas d'écran : il est sur celui de son conteneur.
       const inside = insideOf(m);
       for (const item of Array.isArray(m.items) ? m.items : []) {
-        if (item && typeof item === 'object' && !onEveryScreen(item.kind) && !inside.has(item.id)) item.screen = 'ecran1';
+        if (item && typeof item === 'object' && !onEveryScreen(item.kind) && !inside.has(item.id)) item.screen = screen + 1;
       }
     }
     m.screens = list;
-    const id = freeScreen(m);
-    list.push({ id, title: `Écran ${id.slice(5)}` });
+    const id = freeScreen(page, m);
+    list.push({ id, title: `Écran ${id.slice(screen.length)}` });
     page.screen = id;
     page.sel = new Set();
     page.tabbing = null;
@@ -854,7 +878,8 @@ async function askScreen(page, id) {
       })), 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
       field('Nom', entered(textInput('sc-id', state.id, (value) => {
         state.id = value.trim();
-      })), 'Sans accent ni espace. Un bouton d\'écran y mène par ce nom, la feuille de style et le script de la vue le nomment, et une variable de texte le dit au diagramme.'),
+      })), 'Sans accent ni espace. Un bouton d\'écran y mène par ce nom, la feuille de style et le script de la vue le nomment, et '
+        + (coded(page) ? 'sa constante, dans le code, en vient.' : 'une variable de texte le dit au diagramme.')),
       message,
     ],
     submit: () => {
@@ -895,11 +920,11 @@ function duplicateScreen(page, id) {
     const k = list.findIndex((x) => x.id === id);
     if (k < 0) return;
     m.screens = list;
-    const copy = { id: freeScreen(m), title: `${list[k].title || list[k].id} (copie)` };
+    const copy = { id: freeScreen(page, m), title: `${list[k].title || list[k].id} (copie)` };
     list.splice(k + 1, 0, copy);
     if (!Array.isArray(m.items)) m.items = [];
     const sources = withContents(m, m.items.filter((it) => it && it.screen === id).map((it) => it.id));
-    const made = copiesOf(m, m.items.filter((it) => it && sources.has(it.id)), vars);
+    const made = copiesOf(page, m, m.items.filter((it) => it && sources.has(it.id)), vars);
     for (const item of made.tops) item.screen = copy.id;
     m.items.push(...made.items);
     page.screen = copy.id;
@@ -1066,8 +1091,8 @@ function addPopup(page, at = null, over = null) {
   let item = null;
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
-    const id = freeName(m, 'popup');
-    item = { id, kind: 'popup', text: `Fenêtre ${id.slice(NAMES.popup.length)}`, ...bornWith('popup') };
+    const id = freeName(page, m, 'popup');
+    item = { id, kind: 'popup', text: `Fenêtre ${/\d+$/.exec(id)[0]}`, ...bornWith('popup') };
     placePopup(item, { drop: at && ((size) => dropSpot(at, size)), over, taken: boardRects(page), room: boardRoom(page) });
     m.items.push(item);
     page.goto = id;
@@ -1256,7 +1281,7 @@ function addAll(page) {
       if (v.scope === 'local' || isGlobal(v) || seen.has(v.id)) continue;
       const control = v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
-      const item = { id: freeName(m, kind, control), kind, var: v.id, ...bornWith(kind) };
+      const item = { id: freeName(page, m, kind, control), kind, var: v.id, ...bornWith(kind) };
       if (screen) item.screen = screen;
       const size = sizeOf({ type: v.type, control, style: kind, props: item });
       item.x = control ? 40 : Math.max(40, snap(win.w / 2 + 20, GRID));
@@ -1312,10 +1337,10 @@ function renameItem(page, key, wanted) {
 const PAGES_MAX = 100;
 
 // Le nom d'un onglet neuf : « onglet3 » pour le troisième, ou le premier nom libre après lui.
-function freeTab(item) {
+function freeTab(item, stem) {
   const taken = new Set(pagesOf(item).map((p) => p.id));
   for (let k = taken.size + 1; ; k++) {
-    if (!taken.has('onglet' + k)) return 'onglet' + k;
+    if (!taken.has(stem + k)) return stem + k;
   }
 }
 
@@ -1339,9 +1364,10 @@ function addTab(page, key) {
   changeView(page, (m) => {
     const item = m.items.find((x) => x.id === key);
     const list = pagesOf(item);
-    const id = freeTab(item);
+    const { tab } = stemsOf(page);
+    const id = freeTab(item, tab);
     if (list.length) stayFirst(m, key, id, list[0].id);
-    list.push({ id, title: `Onglet ${id.slice(6)}` });
+    list.push({ id, title: `Onglet ${id.slice(tab.length)}` });
     item.pages = list;
     page.pages.set(key, id);
   });
@@ -1442,6 +1468,7 @@ const menuHost = (page) => ({
   change: (fn) => changeView(page, fn),
   room: (item) => roomOf(page.model, item),
   again: showChosen,
+  stems: stemsOf(page),
 });
 
 // Lie une barre de menus à la variable qui recevra le nom de l'article choisi. Il la faut en commande : une variable
@@ -1528,7 +1555,7 @@ async function importImage(page, key = null, at = null, into = null) {
   }
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
-    const item = { id: freeName(m, 'image'), kind: 'image', src: name };
+    const item = { id: freeName(page, m, 'image'), kind: 'image', src: name };
     const home = into || (at ? null : homeOf(page));
     const base = into || { x: 0, y: 0 };
     const place = at ? { x: Math.max(0, snap(at.x - base.x, GRID)), y: Math.max(0, snap(at.y - base.y, GRID)) } : freePlace(page, { w: 120, h: 80 }, home);
@@ -1917,12 +1944,13 @@ function showPane(page, key) {
 function textContext(page) {
   const vars = variablesOf(page);
   const own = vars.filter((v) => !isGlobal(v));
-  const fields = fieldsOf(page);
-  const bound = vars.filter((v) => (v.scope !== 'local' && !isGlobal(v)) || namesGlobal(page.model, v, isGlobal(v) ? own : []));
+  // Dans un projet textuel, celles des éléments, chacune sous leur nom ; « ~ » et « filaire- » en marquent que l'outil ajoute.
+  const bound = vars.filter((v) => (coded(page) ? v.id === v.name && !/~|^filaire/.test(v.id)
+    : (v.scope !== 'local' && !isGlobal(v)) || namesGlobal(page.model, v, isGlobal(v) ? own : [])));
   return {
-    elements: handWritten(page) ? [] : viewItems(itemsOf(page), vars, fields).map((it) => ({
+    elements: handWritten(page) ? [] : readied(page, itemsOf(page), vars).map((it) => ({
       id: it.key,
-      what: it.decor ? DECORS[it.decor] : it.alone ? nameOf(it.style, it.control) : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
+      what: it.decor ? DECORS[it.decor] : it.alone || coded(page) ? nameOf(it.style, it.control) : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
     })),
     screens: screensOf(page.model).map((x) => ({ id: x.id, what: `écran « ${x.title || x.id} »` })),
     windows: handWritten(page) ? [] : popupsOf(itemsOf(page)).map((x) => ({ id: x.id, what: `fenêtre « ${popupTitle(x)} »` })),
@@ -1959,7 +1987,7 @@ function cssProperties() {
 function buildText(page, entry) {
   const language = webLanguage(entry.name);
   const hint = entry.name === OWN_STYLE ? '/* La feuille de style de la vue. Chaque élément y porte son nom :\n   #titre { color: var(--err); }                       Ctrl+Espace les propose */'
-    : entry.name === OWN_SCRIPT ? '// Le script de la vue. « filaire » y lit, règle et écoute les variables :\n// filaire.ecouter(\'nom\', (valeur) => { … });          Ctrl+Espace les propose' : '';
+    : entry.name === OWN_SCRIPT ? `// Le script de la vue. « filaire » y lit, règle et écoute ${coded(page) ? 'les éléments' : 'les variables'} :\n// filaire.ecouter('nom', (valeur) => { … });          Ctrl+Espace les propose` : '';
   const input = h('textarea', { class: 'field mono', dataset: { key: 'vd-text' }, wrap: 'off', 'aria-label': `Texte de ${entry.name}`, placeholder: hint || null });
   input.value = entry.text;
   const pre = h('pre', { class: 'field mono cf-hl', 'aria-hidden': 'true' });
@@ -2085,7 +2113,7 @@ function build() {
   });
   const code = h('div', { class: 'vd-code', hidden: true });
   // L'aperçu : ce qu'il lui faut savoir d'une vue lui est donné d'ici.
-  const preview = buildPreview({ variables: variablesOf, fields: fieldsOf, ranges: rangesOf });
+  const preview = buildPreview({ variables: variablesOf, fields: fieldsOf, ranges: rangesOf, coded });
   scroll.addEventListener('pointerdown', onDown);
   scroll.addEventListener('contextmenu', onContext);
   scroll.addEventListener('dragover', (e) => {
@@ -2105,7 +2133,7 @@ function build() {
 function rangesOf(page) {
   const ranges = new Map();
   if (handWritten(page)) return ranges;
-  for (const it of viewItems(itemsOf(page), variablesOf(page), fieldsOf(page))) {
+  for (const it of readied(page, itemsOf(page), variablesOf(page))) {
     if (it.decor || it.loose || ranges.has(it.v.id)) continue;
     if (it.style === 'clock') ranges.set(it.v.id, 'clock');
     const bounds = isPlot(it.style) ? [it.props.yMin, it.props.yMax] : [it.props.min, it.props.max];
@@ -2238,7 +2266,7 @@ function renderBar() {
     drawn ? barGroup('Affichage', zoomSelect(page)) : null,
     barGroup('La vue',
       barButton('vd-folder', 'Dossier de la vue', { icon: 'folder', title: `${page.dir} : ses images, sa feuille de style (perso.css), son script (perso.js)`, onclick: () => reveal('view', page.project).catch(reportError) }),
-      helpButton('vueweb', 'l\'IHM du projet et son éditeur')));
+      coded(page) ? helpButton('ihmtextuelle', 'l\'IHM d\'un projet textuel, et ui.h') : helpButton('vueweb', 'l\'IHM du projet et son éditeur')));
 }
 
 function zoomSelect(page) {
@@ -2256,6 +2284,16 @@ function alignMenu(page, anchor) {
   showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(page), arranging(page), 'vd'));
 }
 
+// Les formes qu'un élément peut prendre en gardant ce qu'il montre : [forme, nom]. Celles qui conviennent à sa variable ; dans un projet
+// textuel, à la valeur qu'il porte.
+function formsOf(page, it) {
+  if (it.decor || it.loose) return [];
+  const forms = formsFor(it.type, it.control, fieldsOf(page));
+  return coded(page) ? forms.filter(([id]) => id === it.style || valueTypes(id).includes(valueType(it.item))) : forms;
+}
+// Ce que règle le choix de l'une d'elles.
+const toForm = (page, it, kind) => ({ ...(coded(page) ? codeForm(it.item, kind) : { kind, w: null, h: null }), ...formStart(kind, it.item, stemsOf(page).branch) });
+
 // Ce que les menus proposent pour l'ordre de tabulation.
 const tabMenu = (page) => [
   { key: 'm-view-tab-click', label: 'Numéroter au clic', checked: !!page.tabbing, action: () => toggleTabbing(page) },
@@ -2270,6 +2308,7 @@ const variablesIn = (vars, it) => [...new Set((isDecor(it.kind) && !decorBinds(i
 
 // La boîte à outils de la vue : les variables qu'elle peut montrer, et combien d'éléments s'en servent, puis les éléments.
 function paletteFamilies(page) {
+  if (coded(page)) return elementFamilies(Object.keys(DECORS), true);
   const vars = variablesOf(page);
   const uses = new Map();
   for (const it of itemsOf(page)) for (const v of variablesIn(vars, it)) uses.set(v.id, (uses.get(v.id) || 0) + 1);
@@ -2305,7 +2344,8 @@ function renderCanvas(force) {
   const screens = screensOf(page.model);
   const screen = screenOf(page);
   const popups = popupsOf(itemsOf(page));
-  const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
+  const types = coded(page) ? codeOf(page).types : projectInfo(page.project)?.types;
+  const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, types,
     page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen, [...page.pages], desktop(page)]);
   const restyled = styleCanvas(page);
   if (!force && !restyled && signature === drawn) {
@@ -2341,7 +2381,7 @@ function renderCanvas(force) {
   // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
   if (screen) ui.top.dataset.ecranMontre = screen;
   else delete ui.top.dataset.ecranMontre;
-  const list = viewItems(shownItems(page), vars, fields);
+  const list = readied(page, shownItems(page), vars);
   // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
     fields, variables: vars, editing: true, ids: true, screens, screen, popups,
@@ -2370,10 +2410,10 @@ function renderCanvas(force) {
   // Ce que sa fenêtre contient : le reste est dans les autres.
   const apart = windowsOf(itemsOf(page), insideOf(page.model));
   if (!list.some((it) => !isPopup(it.decor) && !apart.has(it.key))) {
-    const some = vars.some((v) => v.scope !== 'local');
+    const some = !coded(page) && vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
       h('p', {}, screen ? 'Cet écran est vide.' : popups.length ? 'La fenêtre du programme est vide.' : 'La vue est vide.'),
-      h('p', {}, 'Cliquez une variable ou un élément de la palette, ou glissez-le ici.'),
+      h('p', {}, `Cliquez ${coded(page) ? '' : 'une variable ou '}un élément de la palette, ou glissez-le ici.`),
       some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal')) : null));
   }
   drawCaptions(page);
@@ -2790,10 +2830,10 @@ function onContext(e) {
       { label: 'Ajouter une fenêtre', action: () => addPopup(page, over ? null : at) },
       over ? { label: 'Ajouter une fenêtre dedans', action: () => addPopup(page, at, over) } : null,
       '-',
-      { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteItems(page, clip, { apart: true }) },
+      { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteClip(page) },
       { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !here.length, action: () => choose(page, here) },
-      room ? null : { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
-      { label: 'Créer une variable…', action: () => newVariable(page) },
+      room || coded(page) ? null : { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
+      coded(page) ? null : { label: 'Créer une variable…', action: () => newVariable(page) },
       '-',
       { label: 'Ordre de tabulation', items: tabMenu(page) },
       ...(room ? ['-', { label: 'Dupliquer la fenêtre', action: () => duplicatePopup(page, room.key) },
@@ -2806,7 +2846,7 @@ function onContext(e) {
   const it = el.it;
   if (!page.sel.has(it.key)) choose(page, [it.key]);
   const keys = [...page.sel];
-  const forms = it.decor || it.loose ? [] : formsFor(it.type, it.control, fieldsOf(page));
+  const forms = formsOf(page, it);
   // L'écran des éléments choisis, s'ils sont tous sur le même : '' pour « tous », rien s'ils diffèrent. Ce qui est posé
   // dans un conteneur est sur le sien, et ne se met pas ailleurs sans lui ; une fenêtre n'est sur aucun.
   const screens = screensOf(page.model);
@@ -2822,15 +2862,15 @@ function onContext(e) {
   const tabs = holder?.kind === 'tabs' ? pagesOf(holder) : [];
   showMenu(e.clientX, e.clientY, [
     ...(forms.length > 1 && keys.length === 1 ? [...forms.map(([id, name]) => ({
-      label: name, checked: it.style === id, action: () => patchItem(page, it.key, { kind: id, w: null, h: null, ...formStart(id, it.props) }),
+      label: name, checked: it.style === id, action: () => patchItem(page, it.key, toForm(page, it, id)),
     })), '-'] : []),
     { label: 'Dupliquer', hint: 'Ctrl+D', action: () => pasteItems(page, copied(page)) },
-    { label: 'Copier', hint: 'Ctrl+C', action: () => { clip = clone(copied(page)); } },
+    { label: 'Copier', hint: 'Ctrl+C', action: () => copyChosen(page) },
     { label: 'Mettre devant', action: () => reorder(page, keys, true) },
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
-    ...(keys.length === 1 ? callbackItems(page.project, it.item) : []),
-    !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
+    ...(keys.length !== 1 ? [] : coded(page) ? functionItems(page.project, it.item) : callbackItems(page.project, it.item)),
+    !it.decor && !it.loose && !coded(page) && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     isPopup(it.decor) && keys.length === 1 ? {
       key: 'vc-popup-parent', label: 'Dépend de',
       items: parentChoices(it.item, itemsOf(page)).map(([id, label]) => ({ label, checked: id === (parentsOf(itemsOf(page)).get(it.key) || ''), action: () => patchItem(page, it.key, { parent: id }) })),
@@ -2865,7 +2905,8 @@ function onContext(e) {
 // Ce que le menu « Édition » fait d'une vue dessinée, par les gestes du clavier (designerKey) et par les commandes de la
 // barre de l'onglet : rien si l'onglet affiché n'est pas le sien, ou si sa page est écrite à la main. « some » : des éléments
 // sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments ;
-// « desktop » : sa fenêtre est une fenêtre de bureau, qui n'a pas de page à reprendre à la main.
+// « desktop » : sa fenêtre est une fenêtre de bureau, qui n'a pas de page à reprendre à la main ; « coded » : c'est celle d'un
+// projet textuel.
 export function designerEdit() {
   const page = drawing();
   if (!page || handWritten(page)) return null;
@@ -2880,17 +2921,17 @@ export function designerEdit() {
     tabOrder: tabMenu(page),
     screens: screenMenu(page),
     windows: popupMenu(page),
+    // Un projet textuel n'a pas de variables à poser, et sa page est celle de l'outil.
+    coded: coded(page),
     addAll: () => addAll(page),
     newVariable: () => newVariable(page),
     takeOver: () => takeOver(page),
-    copy: () => {
-      clip = clone(copied(page));
-    },
+    copy: () => copyChosen(page),
     cut: () => {
-      clip = clone(copied(page));
+      copyChosen(page);
       if (page.sel.size) removeItems(page, [...page.sel]);
     },
-    paste: () => pasteItems(page, clip, { apart: true }),
+    paste: () => pasteClip(page),
     duplicate: () => pasteItems(page, copied(page)),
     selectAll: () => {
       const all = allKeys(page);
@@ -2985,8 +3026,8 @@ export function renderViewInspector(rootEl, page, titleLine) {
     return;
   }
   const vars = variablesOf(page);
-  const fields = fieldsOf(page);
-  const list = handWritten(page) ? [] : viewItems(itemsOf(page), vars, fields);
+  const list = handWritten(page) ? [] : readied(page, itemsOf(page), vars);
+  const code = coded(page);
   // Ce qui est choisi est sur le canevas : sur l'écran qu'on dessine, ou sur tous.
   const seen = new Set(shownItems(page).map((it) => it.id));
   const chosen = list.filter((it) => page.sel.has(it.key) && seen.has(it.key));
@@ -3029,9 +3070,9 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const deskField = (label, key, on, choices, hint) => field(label, select('vw-' + key, win[key] === on ? 'x' : '', [['', choices[0]], ['x', choices[1]]],
     (v) => setWindow(page, { [key]: v ? on : '' })), hint);
   put(rootEl,
-    hand ? null : remark('vw-count', `${list.length} élément${list.length > 1 ? 's' : ''}` + (list.length ? `, ${bound} lié${bound > 1 ? 's' : ''}` : '') + (loose ? `, ${loose} à lier` : ''),
-      loose ? 'Un élément sans variable est dessiné, et ne fait rien : liez-le dans sa fiche, ou lâchez une variable de la palette dessus.' : ''),
-    field('Page', select('vw-mode', hand ? 'hand' : '', [['', 'Dessinée ici'], ['hand', `Écrite à la main (${pageName})`]], (v) => setMode(page, v === 'hand')),
+    hand ? null : remark('vw-count', `${list.length} élément${list.length > 1 ? 's' : ''}` + (code ? '' : (list.length ? `, ${bound} lié${bound > 1 ? 's' : ''}` : '') + (loose ? `, ${loose} à lier` : '')),
+      !code && loose ? 'Un élément sans variable est dessiné, et ne fait rien : liez-le dans sa fiche, ou lâchez une variable de la palette dessus.' : ''),
+    code ? null : field('Page', select('vw-mode', hand ? 'hand' : '', [['', 'Dessinée ici'], ['hand', `Écrite à la main (${pageName})`]], (v) => setMode(page, v === 'hand')),
       'Dessinée ici : le programme dessine les éléments posés sur le canevas. Écrite à la main : il ouvre un fichier HTML du dossier de la vue, qui lit et règle les variables par filaire.js.'),
     h('div', { class: 'insp-sub' }, 'Fenêtre du programme'),
     field('Fenêtre', select('vw-kind', desk ? 'desktop' : '', [['', 'Du navigateur'], ['desktop', 'De bureau']], (v) => setWindow(page, { kind: v })),
@@ -3052,12 +3093,14 @@ export function renderViewInspector(rootEl, page, titleLine) {
       : 'L\'aspect de la fenêtre du programme, que le canevas montre. Comme le système : sombre quand la machine où il tourne l\'est.'
         + (desk ? '' : ' Ses couleurs s\'ajustent dans « Style », par les variables « --… » : sous « :root » pour le thème clair, sous « :root[data-theme="dark"] » pour le sombre.')),
     field('À la fin', select('vw-end', win.end === 'close' ? 'close' : '', [['', 'Reste ouverte'], ['close', 'Se ferme']],
-      (v) => setWindow(page, { end: v })), 'Quand le diagramme est fini : la fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
-    field('À la fermeture', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
+      (v) => setWindow(page, { end: v })), code ? 'Quand le programme se termine : la fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, et le programme l\'attend ; ou elle se ferme avec lui.'
+      : 'Quand le diagramme est fini : la fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
+    code ? null : field('À la fermeture', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
       'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus).'),
     desk && !hand ? [
       deskField('Croix', 'closable', false, ['Ferme la fenêtre', 'Inactive en marche'],
-        'Inactive : fermer la fenêtre ne fait rien tant que le diagramme tourne — prévoyez un bouton « Arrêter ». Une fois le diagramme fini, la croix ferme la fenêtre.'),
+        code ? 'Inactive : fermer la fenêtre ne fait rien tant que le programme tourne. Prévoyez un bouton dont la fonction appelle ui_quit.'
+          : 'Inactive : fermer la fenêtre ne fait rien tant que le diagramme tourne — prévoyez un bouton « Arrêter ». Une fois le diagramme fini, la croix ferme la fenêtre.'),
       deskField('Taille', 'resizable', false, ['Réglable', 'Fixe'],
         'Réglable : en tirant le bord de la fenêtre. Fixe : ni son bord ni sa case d\'agrandissement ne changent sa taille. « Au démarrage » vaut toujours : elle peut s\'ouvrir agrandie ou en plein écran.'),
       deskField('Position', 'movable', false, ['Libre', 'Fixe'],
@@ -3065,10 +3108,13 @@ export function renderViewInspector(rootEl, page, titleLine) {
       deskField('Premier plan', 'top', true, ['Comme les autres', 'Toujours devant'],
         'Toujours devant : la fenêtre reste visible quand on en clique une autre.'),
     ] : null,
+    code ? headerFields(page.project, 'vw') : null,
+    code ? functionFields({ project: page.project, item: page.model.window || {}, kind: 'window', prefix: 'vw', set: (patch) => setWindow(page, patch), again: () => emit('selection') }) : null,
     screenFields(page, vars),
     popupCount(page),
     h('div', { class: 'insp-sub' }, 'Dossier de la vue', hand || desk ? null : ask(
-      'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables. '
+      'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle '
+      + `${code ? 'leur valeur' : 'les variables'}. `
       + 'Ils s\'écrivent dans les sous-onglets « Style » et « Script ».', { label: 'Dossier de la vue' })),
     h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
     page.files.some((f) => f.path === ICON) ? remark('vw-icon', `Icône de la fenêtre : ${ICON}`)
@@ -3078,7 +3124,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
     h('div', { class: 'insp-actions' },
       h('button', { type: 'button', 'data-key': 'vw-folder', onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier'),
       hand ? null : h('button', { type: 'button', 'data-key': 'vw-image', onclick: () => importImage(page) }, 'Importer une image…'),
-      hand || desk ? null : h('button', {
+      hand || desk || code ? null : h('button', {
         type: 'button', 'data-key': 'vw-take', onclick: () => takeOver(page),
         title: `Écrit ${TAKEN_PAGE} d'après ce dessin, une fois pour toutes : la page est ensuite à vous, à écrire dans le sous-onglet « Page ». Le dessin est gardé.`,
       }, 'Reprendre la page à la main…')));
@@ -3143,7 +3189,7 @@ function screenFields(page, vars) {
     return [head,
       remark('vw-one-screen', 'Un seul écran', 'Avec plusieurs, la fenêtre en montre un à la fois : '
         + (hand ? 'dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l\'écran montré.'
-          : 'on passe de l\'un à l\'autre par une barre d\'écrans ou des boutons posés sur la vue, ou par une variable du diagramme.')),
+          : `on passe de l'un à l'autre par une barre d'écrans ou des boutons posés sur la vue, ou par ${coded(page) ? 'le programme (ui_show_screen)' : 'une variable du diagramme'}.`)),
       listTools(barGroup('Ajouter', barButton('vw-screen-add', 'Ajouter un écran', { icon: 'add', text: true, onclick: () => addScreen(page) })))];
   }
   const current = screenOf(page);
@@ -3177,7 +3223,8 @@ function screenFields(page, vars) {
       hand ? 'Ce que « filaire.ecrans » en dit au script de la page ; vide : son nom. Les onglets écrits dans la page gardent leur texte.' : 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
     field('Nom', textInput('vw-screen-id', current, (v) => editScreen(page, current, { id: v })),
       hand ? `La page le nomme : data-ecran="${current}" sur ses balises, data-vers="${current}" sur ce qui y mène. Le changer ici ne change pas la page : changez-le aussi dans le sous-onglet « Page ».`
-        : `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre="${current}"] », et le script aussi, « filaire.afficher('${current}') ».`),
+        : (coded(page) ? 'Sa constante, dans le code, en vient. ' : '') + `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre="${current}"] », et le script aussi, « filaire.afficher('${current}') ».`),
+    coded(page) ? partLine(page.project, '', current, 'vw-screen-constant') : null,
     listTools(
       barGroup('Ajouter',
         barButton('vw-screen-add', 'Ajouter un écran', { icon: 'add', onclick: () => addScreen(page) }),
@@ -3190,8 +3237,8 @@ function screenFields(page, vars) {
         title: hand ? 'cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-ecran) ne serait plus montré : retirez-le aussi de la page.'
           : 'cet écran, et ses éléments avec lui',
       }))),
-    field('Variable', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
-    bound && roleChosen(bound) ? roleField('vw-screen-role', page, bound) : null,
+    coded(page) ? null : field('Variable', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
+    !coded(page) && bound && roleChosen(bound) ? roleField('vw-screen-role', page, bound) : null,
   ];
 }
 
@@ -3203,8 +3250,8 @@ function popupCount(page) {
   return [
     h('div', { class: 'insp-sub', 'data-key': 'vw-popups' }, 'Autres fenêtres'),
     remark('vw-popup-count', count ? `${count} fenêtre${count > 1 ? 's' : ''} en plus de celle-ci` : 'Aucune',
-      'Le programme en ouvre et en ferme d\'autres pendant qu\'il tourne : par un bouton, un article de menu, ou le diagramme. Chacune a ses éléments ; elle dépend d\'une autre, '
-      + 'où elle s\'affiche, ou c\'est une vraie fenêtre à part. Leurs onglets sont au-dessus du canevas.', { topic: 'fenetres' }),
+      `Le programme en ouvre et en ferme d'autres pendant qu'il tourne : par un bouton, un article de menu, ou ${coded(page) ? 'le code (ui_show, ui_hide)' : 'le diagramme'}. `
+      + 'Chacune a ses éléments ; elle dépend d\'une autre, où elle s\'affiche, ou c\'est une vraie fenêtre à part. Leurs onglets sont au-dessus du canevas.', { topic: 'fenetres' }),
     listTools(barGroup('Ajouter', barButton('vw-popup-add', 'Ajouter une fenêtre', { icon: 'add', text: true, onclick: () => addPopup(page) }))),
   ];
 }
@@ -3385,13 +3432,13 @@ function graphSheet(rootEl, page, it, vars, { set, text, number }) {
       (v) => set({ plot: v === defaultPlot(it.type, it.style) ? null : v })), 'Des points reliés par une ligne, ou chacun sa marque.'),
     chart ? number('history', 'Historique', 'Le nombre de points que le graphe garde : 1 024 d\'office, 65 536 au plus.') : null,
     chart ? field('Axe X', select('vi-xMode', it.props.xMode === 'time' ? 'time' : 'index', [['index', 'Numéro du point'], ['time', 'Temps écoulé (s)']],
-      (v) => set({ xMode: v === 'time' ? 'time' : null })), 'Le rang de chaque écriture, ou l\'instant où le diagramme l\'a faite.') : null,
+      (v) => set({ xMode: v === 'time' ? 'time' : null })), `Le rang de chaque écriture, ou l'instant où le ${coded(page) ? 'programme' : 'diagramme'} l'a faite.`) : null,
     it.style === 'xy' ? field('Repère', select('vi-square', it.props.square ? '1' : '', [['', 'Libre'], ['1', 'Orthonormé']], (v) => set({ square: v === '1' ? true : null })),
       'Orthonormé : une unité a la même longueur sur les deux axes ; un cercle reste un cercle.') : null,
-    field('Noms des courbes', textInput('vi-names', it.props.names ?? '', (v) => set({ names: v.replace(/\s+$/, '') }), true),
+    coded(page) ? null : field('Noms des courbes', textInput('vi-names', it.props.names ?? '', (v) => set({ names: v.replace(/\s+$/, '') }), true),
       'Un par ligne, dans l\'ordre des courbes ; une ligne vide garde le nom d\'office.'));
   // Les autres indicateurs du VI principal que ce graphe peut tracer avec le sien.
-  const choices = moreChoices(it, vars, fields);
+  const choices = coded(page) ? [] : moreChoices(it, vars, fields);
   if (!choices.length) return;
   const now = moreOf(it, vars, fields).map((v) => v.id);
   put(rootEl, fieldGroup('vi-more', 'Tracer aussi', 'Les indicateurs du VI principal qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.',
@@ -3432,6 +3479,7 @@ function whereFields(page, it, set) {
 
 function itemSheet(rootEl, page, it, vars, titleLine) {
   const key = it.key;
+  const code = coded(page);   // il porte sa valeur, et ses gestes appellent des fonctions (codesheet.js)
   const fields = fieldsOf(page);
   const set = (patch) => patchItem(page, key, withZones(it.props, patch));
   const text = (k, label, hint, multi = false) => field(label, textInput('vi-' + k, it.props[k] ?? '', (v) => set({ [k]: multi ? v.replace(/\s+$/, '') : v.trim() }), multi), hint);
@@ -3441,8 +3489,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     else if (Number.isFinite(n)) set({ [k]: n });
     else emit('selection');   // pas un nombre : le champ reprend ce qu'il montrait
   }), hint);
-  const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)),
-    `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
+  const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)), code
+    ? `Ce qui le désigne dans le code : sa constante en vient. La feuille de style et le script de l'IHM le nomment « #${key} ».`
+    : `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
   const actions = h('div', { class: 'insp-actions insp-end' },
     barButton('vi-dup', 'Dupliquer', { icon: 'copy', hint: 'Ctrl+D', onclick: () => pasteItems(page, copied(page)) }),
     barButton('vi-front', 'Devant', { icon: 'front', title: 'le mettre devant les autres', onclick: () => reorder(page, [key], true) }),
@@ -3455,11 +3504,21 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   // fiche montre déjà plus haut.
   const how = { write: (patches) => patchItems(page, patches), prefix: 'vi', again };
   const look = (skip = []) => lookFields([it], { ...how, skip });
-  // Les VI que l'IHM appelle quand l'utilisateur règle cet élément, clique dessus, y frappe une touche… (callbacks.js).
-  const callbacks = (more) => callbackFields({
+  // Les VI que l'IHM appelle quand l'utilisateur règle cet élément, clique dessus, y frappe une touche… (callbacks.js) ; dans un
+  // projet textuel, les fonctions, après ce qui le nomme dans le code.
+  const callbacks = (more) => (code ? [
+    inCode(page.project, it.item, 'vi'),
+    functionFields({
+      project: page.project, item: it.item, kind: it.item.kind, id: key, command: more.command, prefix: 'vi', set, again,
+      who: () => {
+        const now = itemsOf(page).find((x) => x?.id === key) || {};   // la fiche a pu ne pas suivre encore
+        return [now.label, it.decor === 'label' ? '' : now.text].find((said) => typeof said === 'string' && said.trim()) || key;
+      },
+    }),
+  ] : callbackFields({
     project: page.project, root: projectInfo(page.project)?.main, item: it.item, kind: it.decor || (it.loose ? it.item.kind : it.style), name: key, id: key, prefix: 'vi', again,
     set: (event, vi) => set({ [event]: vi }), ...more,
-  });
+  }));
   if (it.decor) {
     // Ce que règlent des onglets, une barre de menus : la variable qui dit l'onglet montré, qui reçoit l'article choisi.
     const chooses = it.decor === 'tabs' || it.decor === 'menu';
@@ -3523,39 +3582,39 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     } else {
       put(rootEl,
         field('HTML', textInput('vi-html', it.props.html ?? '', (v) => set({ html: v.replace(/\s+$/, '') }), true),
-          `Posé tel quel dans la page, dans une boîte nommée « #${key} ». Un script ne s'y exécute pas : écrivez-le dans perso.js, où « filaire » lit et règle les variables.`),
+          `Posé tel quel dans la page, dans une boîte nommée « #${key} ». Un script ne s'y exécute pas : écrivez-le dans perso.js, où « filaire » lit et règle les ${code ? 'éléments' : 'variables'}.`),
         desktop(page) ? remark('vi-desktop', 'Un cadre vide dans la fenêtre de bureau', 'Elle n\'a pas de navigateur : ce bloc n\'y est pas dessiné.', { warn: true })
           : remark('vi-inert', 'Inerte sur le canevas', 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais sans script, sans lien, sans rien charger d\'ailleurs. '
             + 'La fenêtre du programme le montre entier.'));
     }
-    put(rootEl, callbacks(chooses ? choiceBound(it.decor, told && { name: told.name, type: told.type, base: told.base, control: told.role === 'control' })
+    put(rootEl, callbacks(code ? { command: chooses } : chooses ? choiceBound(it.decor, told && { name: told.name, type: told.type, base: told.base, control: told.role === 'control' })
       : { why: 'Un décor ne se règle pas : son VI n\'est pas appelé.' }));
     put(rootEl, look(it.decor === 'label' ? ['size', 'bold'] : []), whereFields(page, it, set), actions);
     return;
   }
   const control = it.control;
-  const title = it.loose ? nameOf(it.item.kind, control) : it.v.name;
+  const title = it.loose || code ? nameOf(it.item.kind, control) : it.v.name;
   const varChoices = [['', '(aucune)'], ...vars.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${scopeWord(v)}`])];
   const withGlobals = hasGlobals(page);
   if (it.missing) varChoices.push([it.item.var, `${it.item.var} (absente du VI principal${withGlobals ? ' et des variables globales' : ''})`]);
   const global = !it.loose && isGlobal(it.v);
   put(rootEl,
     titleLine(title, 'vueweb', 'l\'IHM du projet et son éditeur'),
-    h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? ALONE_SAYS[it.item.kind][0] : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
-    it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
+    h('p', { class: 'insp-kind' }, code ? `${control ? 'Commande' : 'Indicateur'} — ${typeName(it.item.kind, valueType(it.item)).replace(/^./, (c) => c.toLowerCase())}` : it.loose ? `${control ? 'Commande' : 'Indicateur'} — ${it.alone ? ALONE_SAYS[it.item.kind][0] : 'sans variable'}` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
+    code ? null : it.missing ? remark('vi-missing', `Variable « ${it.item.var} » introuvable`,
       `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'en ont' : 'Le VI principal n\'en a pas'} de ce nom : choisissez-en une autre, ou retirez l'élément.`, { warn: true })
       : it.alone ? remark('vi-alone', ...ALONE_SAYS[it.item.kind].slice(1))
       : it.loose ? remark('vi-loose', 'À lier à une variable',
         `Il est dessiné, et ne fait rien : liez-le à une variable du VI principal${withGlobals ? ', ou à une variable globale du projet' : ''}.`) : null,
     global ? globalRemark('vi-global', it.v, control) : null,
     name, where,
-    field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
+    code ? null : field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
       'La variable qu\'il montre, du VI principal ou parmi les globales du projet : une entrée se règle, une sortie se lit ; une variable locale et une globale ont le rôle choisi plus bas.'));
-  // Sa forme : celles qui conviennent à sa variable ; sans variable, celles de la palette.
-  const forms = it.loose ? (control ? CONTROLS : INDICATORS).filter(([, , set]) => set?.dir !== 'v').map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
+  // Sa forme : celles qui conviennent à sa variable, ou à la valeur qu'il porte ; sans variable, celles de la palette.
+  const forms = code ? formsOf(page, it) : it.loose ? (control ? CONTROLS : INDICATORS).filter(([, , set]) => set?.dir !== 'v').map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
   const formNow = it.loose ? it.item.kind : it.style;
   if (forms.length > 1 || it.unfit) {
-    put(rootEl, field('Forme', select('vi-kind', formNow, forms.some(([id]) => id === formNow) ? forms : [...forms, [formNow, FORMS[formNow]]], (v) => set({ kind: v, w: null, h: null, ...formStart(v, it.props) })),
+    put(rootEl, field('Forme', select('vi-kind', formNow, forms.some(([id]) => id === formNow) ? forms : [...forms, [formNow, FORMS[formNow]]], (v) => set(toForm(page, it, v))),
       'Ce que l\'élément est dans la fenêtre.'));
   }
   // La forme du modèle ne convient pas à sa variable : il est dessiné sous la forme d'office, que la liste montre. La garder
@@ -3573,13 +3632,16 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   if (desktop(page) && DESKTOP_LATER[formNow]) {
     put(rootEl, remark('vi-desktop', 'Un champ de texte dans la fenêtre de bureau', `Elle ne dessine pas encore un ${DESKTOP_LATER[formNow]}.`, { warn: true }));
   }
-  if (it.loose ? ['field', 'text', 'check', 'tree', 'table'].includes(it.item.kind) : roleChosen(it.v)) {
-    put(rootEl, field('Rôle', select('vi-role', control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']], (v) => setRole(page, it, v)),
-      global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent. Elle a le même rôle dans toute la vue.'
+  if (code ? bothRoles(it.item) : it.loose ? ['field', 'text', 'check', 'tree', 'table'].includes(it.item.kind) : roleChosen(it.v)) {
+    put(rootEl, field('Rôle', select('vi-role', control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],
+      (v) => (code ? set({ role: v === 'control' ? v : null }) : setRole(page, it, v))),
+      code ? 'Un indicateur montre ce que le programme y écrit ; une commande, l\'utilisateur la règle aussi.'
+      : global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent. Elle a le même rôle dans toute la vue.'
         : 'Un indicateur montre ce que le diagramme écrit ; une commande se règle, et le diagramme la lit. Une variable locale a le même rôle dans toute la vue.'));
   }
+  if (code) put(rootEl, valueFields(it.item, { set, prefix: 'vi', again }));
   put(rootEl,
-    text('label', 'Libellé', 'Le nom montré au-dessus de l\'élément ; vide : celui de la variable.'),
+    text('label', 'Libellé', `Le nom montré au-dessus de l'élément ; vide : ${code ? 'son ID' : 'celui de la variable'}.`),
     isKey(it.style) ? null : field('Libellé montré', select('vi-hideLabel', it.props.hideLabel ? '1' : '', [['', 'Oui'], ['1', 'Non']], (v) => set({ hideLabel: v === '1' ? true : null })),
       'Sans son libellé, l\'élément ne montre que sa valeur : un texte posé à côté peut le nommer.'));
   const type = it.type;
@@ -3590,8 +3652,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     const action = actionOf(it.props, it.style, global);
     put(rootEl,
       field('Action mécanique', select('vi-action', action, actionsFor(global).map(([id, label]) => [id, label]), (v) => set({ action: v })),
-        actionHelp(action, { global, called: !!callbackOf(page.project, it.item) })));
-    if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
+        actionHelp(action, { global, coded: code, called: !!callbackOf(page.project, it.item) })));
+    if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', `Ce qui est écrit sur le bouton ; vide : ${code ? 'son ID' : 'le nom de la variable'}.`));
   }
   if (type === 'bool' && !isKey(it.style)) put(rootEl, stateFields(it, { set, prefix: 'vi', text }));
   if (number0) {
@@ -3610,7 +3672,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     put(rootEl, extraFields(it, {
       set, prefix: 'vi', again: showChosen, fields, value: it.v.default, sheet: 'Le canevas', path: pathOfVariable(it.v), folder: (value) => pickPath(page.project, { kind: 'folder' }, value),
       page: (value) => pickPage(page.project, value, page.dir),
-      lists: it.style === 'tree' ? moreChoices(it, vars, fields).map((v) => [v.id, v.name]) : [], from: it.style === 'tree' ? moreOf(it, vars, fields)[0]?.id ?? '' : '',
+      told: (id) => partLine(page.project, key, id, 'vi-node-constant'),
+      lists: it.style === 'tree' && !code ? moreChoices(it, vars, fields).map((v) => [v.id, v.name]) : [], from: it.style === 'tree' && !code ? moreOf(it, vars, fields)[0]?.id ?? '' : '',
     }));
   }
   if (plot && !it.loose) graphSheet(rootEl, page, it, vars, { set, text, number });
@@ -3622,7 +3685,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     put(rootEl, field('Prise en compte', select('vi-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
-  put(rootEl, callbacks(it.loose ? { why: 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' }
+  if (code) put(rootEl, partsFields(page.project, it.item, { set, prefix: 'vi', again }));
+  put(rootEl, callbacks(code ? { command: control } : it.loose ? { why: 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' }
     : { command: control, value: { type, base: it.v.base }, name: it.v.name }));
   put(rootEl, look(), whereFields(page, it, set), actions);
 }
@@ -3647,10 +3711,11 @@ function windowFields(page, it, { set, text, again }) {
     remark('vi-held', held ? `Contient ${held} élément${held > 1 ? 's' : ''}` : 'Vide',
       'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dans une autre fenêtre. Sur la planche, elle se déplace par son titre ou son bord ; dans son intérieur, on trace un cadre de sélection.'),
     remark('vi-openers', openers.length ? `Ouverte par ${openers.slice(0, 3).join(', ')}${openers.length > 3 ? `, et ${openers.length - 3} de plus` : ''}` : 'Aucun bouton ne l\'ouvre',
-      'Un « Bouton de fenêtre » de la palette l\'ouvre, ou un article de menu, par « Mène à ». Le diagramme aussi : le nœud « Méthode » (« Ouvrir la fenêtre », « Fermer la fenêtre »), ou « Propriétés » (« Ouverte »).', { topic: 'fenetres' }),
+      'Un « Bouton de fenêtre » de la palette l\'ouvre, ou un article de menu, par « Mène à ». ' + (coded(page) ? 'Le programme aussi, par ui_show et ui_hide.'
+        : 'Le diagramme aussi : le nœud « Méthode » (« Ouvrir la fenêtre », « Fermer la fenêtre »), ou « Propriétés » (« Ouverte »).'), { topic: 'fenetres' }),
     text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : son ID.'),
     popupFields(it.item, {
-      items, set, prefix: 'vi', again, desk: desktop(page), opens: 'un bouton, un menu ou le diagramme',
+      items, set, prefix: 'vi', again, desk: desktop(page), opens: `un bouton, un menu ou le ${coded(page) ? 'programme' : 'diagramme'}`,
       room: (id) => (id === POPUP_MAIN ? mainRect(page) : innerRoom(popupOf(page, id))),
     }),
   ];
@@ -3707,12 +3772,13 @@ function tabsFields(page, it, vars, set) {
       'Celui dont le canevas montre le contenu. Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
     k < 0 ? null : field('Titre', textInput('vi-pages-title', pages[k].title ?? '', (v) => editTab(page, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
     k < 0 ? null : field('Nom', textInput('vi-pages-id', current, (v) => editTab(page, key, current, { id: v })),
-      'Une variable de texte le dit au diagramme par ce nom ; le script de la vue le reçoit à chaque changement (l\'événement « filaire-onglet »).'),
+      `${coded(page) ? 'Sa constante, dans le code, en vient' : 'Une variable de texte le dit au diagramme par ce nom'} ; le script de la vue le reçoit à chaque changement (l'événement « filaire-onglet »).`),
+    coded(page) && k >= 0 ? partLine(page.project, key, current, 'vi-pages-constant') : null,
     tabTools('vi', k, pages.length, { add: () => addTab(page, key), move: (by) => moveTab(page, key, current, by), remove: () => removeTab(page, key, current) }),
     field('Barre', select('vi-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
-      (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
-    field('Variable', select('vi-pages-var', bound ? bound.id : said, choices, (v) => set({ var: v })), told),
-    bound && roleChosen(bound) ? roleField('vi-pages-role', page, bound) : null,
+      (v) => set({ side: v === 'top' ? null : v })), `Où sont les onglets. Cachée : ${coded(page) ? 'seul le programme' : 'seule la variable liée'} change alors l'onglet montré.`),
+    coded(page) ? null : field('Variable', select('vi-pages-var', bound ? bound.id : said, choices, (v) => set({ var: v })), told),
+    !coded(page) && bound && roleChosen(bound) ? roleField('vi-pages-role', page, bound) : null,
   ];
 }
 
@@ -3724,9 +3790,13 @@ function menuFields(page, it, vars) {
   const host = menuHost(page);
   const { fields, clicked } = entryFields(host, key, it.item, {
     sheet: 'Le canevas',
-    named: 'La variable de la barre le reçoit quand on le choisit, et le script de la vue aussi (l\'événement « filaire-menu »). Chaque nom ne sert qu\'une fois dans la barre.',
+    named: `${coded(page) ? 'Sa constante, dans le code, en vient' : 'La variable de la barre le reçoit quand on le choisit'}, et le script de la vue ${coded(page) ? 'le reçoit quand on le choisit' : 'aussi'} (l'événement « filaire-menu »). Chaque nom ne sert qu'une fois dans la barre.`,
     leads: leadsOf(page, screensOf(page.model).length > 0),
     led: true,
+    reacts: coded(page) ? (article) => [
+      partLine(page.project, key, article.id, 'vi-menu-constant'),
+      articleFunction({ project: page.project, article, id: key, who: () => key, key: 'vi-menu-on', call: (name) => editEntry(host, key, { on: name }) }),
+    ] : null,
   });
   // Sa variable : un texte, en commande — ou qui peut l'être, quand la vue choisit son rôle.
   const fit = vars.filter((v) => saysArticle(v) && (v.role === 'control' || roleChosen(v)));
@@ -3748,7 +3818,7 @@ function menuFields(page, it, vars) {
       'Le bord où la barre se colle : celui de la fenêtre, ou de l\'intérieur du conteneur où elle est posée. Couchée en haut ou en bas, debout sur un côté ; ses menus se déroulent vers l\'intérieur. '
       + 'Collée, elle suit la taille de ce qui la tient. Plusieurs barres collées se partagent les bords dans l\'ordre du dessin : celle de derrière prend tout son bord, '
       + 'les suivantes ce qui reste (« Derrière », « Devant »).'),
-    field('Variable', select('vi-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(page, key, v)), told),
+    coded(page) ? null : field('Variable', select('vi-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(page, key, v)), told),
     idle ? remark('vi-menu-idle', `« ${bound.name} » est un indicateur`, 'La barre ne peut pas la régler, et le projet ne se construit pas : faites-en une commande.', { warn: true }) : null,
     idle ? roleField('vi-menu-role', page, bound) : null,
   ];

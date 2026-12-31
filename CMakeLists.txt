@@ -24,6 +24,7 @@ add_library(filaire_objets OBJECT
   src/blocks.cpp
   src/cdecl.cpp
   src/codefiles.cpp
+  src/codeui.cpp
   src/codegen.cpp
   src/compile.cpp
   src/debugrun.cpp

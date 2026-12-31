@@ -13,6 +13,7 @@
 
 import { h, s, clamp } from './util.js';
 import { api } from './api.js';
+import { isTextProject, shownProject } from './store.js';
 import { field, fieldGroup, gallery, select, textInput, remark, listTools } from './fields.js';
 import { barGroup, barButton } from './bar.js';
 import { toast } from './dialogs.js';
@@ -21,6 +22,7 @@ import { scaleShown, isUpright } from './elements.js';
 import { tableKind, columnsOf, columnSettings, gridWidth } from './table.js';
 import { SEPARATOR } from './tree.js';
 import { branchFields } from './treeedit.js';
+import { setCodeTable, codeStem } from './codeui.js';
 import { splitType, isFloatBase, typeClass } from './types.js';
 import { wishOf, kindsOf } from './files.js';
 import { decorSign, figureOf, turnOf, turns, reliefOf, turnedLine } from './decor.js';
@@ -32,14 +34,23 @@ let table = null;
 export async function loadElementTable() {
   try {
     table = await api.elements();
+    setCodeTable(table.code);
   } catch (e) {
     console.warn('La table des éléments ne se lit pas : ' + (e?.message || e));
   }
   return table;
 }
 
-// Ce qu'un élément annonce, et le VI de rappel qui y répond (callbacks.js) : le nom de l'événement, ce qu'il dit.
-export const elementEvent = (key) => table?.events?.[key] || { name: 'Au changement', hint: '' };
+// Ce qu'on lit d'un réglage, d'un événement : dans un projet textuel, sans diagramme ni variable, ce que la table en dit pour le code.
+const textual = () => isTextProject(shownProject());
+const hintOf = (key) => (textual() && table.code?.hints?.[key]) || table.keys[key]?.hint || '';
+
+// Ce qu'un élément annonce, et ce qui y répond — un VI de rappel (callbacks.js), une fonction d'un projet textuel (codesheet.js) : le nom
+// de l'événement, ce qu'il dit.
+export const elementEvent = (key) => {
+  const event = table?.events?.[key];
+  return event ? { ...event, hint: (textual() && table.code?.hints?.[key]) || event.hint } : { name: 'Au changement', hint: '' };
+};
 // Un élément de cette sorte prend-il le clavier sans être une commande — une liste, un graphe, un tableur, un panneau ?
 export const takesKeyboard = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.focus === true;
 
@@ -331,7 +342,7 @@ function columnFields(it, { set, prefix, again, fields, value, sheet }) {
 // Les branches d'un arbre : dessinées dans sa fiche, ou données en marche par un tableau de textes (« more », le premier),
 // et alors ce qui sépare les morceaux d'un chemin. lists : les tableaux de textes que l'arbre peut prendre, [nom interne,
 // nom montré] chacun ; from : celui qu'il prend, ou rien.
-function treeFields(it, { set, prefix, again, lists, from, sheet }) {
+function treeFields(it, { set, prefix, again, lists, from, sheet, told }) {
   const cut = typeof it.props?.sep === 'string' && it.props.sep ? it.props.sep : SEPARATOR;
   return [
     h('div', { class: 'insp-sub', 'data-key': `${prefix}-nodes` }, table.keys.nodes.name),
@@ -340,7 +351,10 @@ function treeFields(it, { set, prefix, again, lists, from, sheet }) {
     from ? field(table.keys.sep.name, textInput(`${prefix}-sep`, it.props?.sep ?? '', (v) => set({ sep: v.trim() && v.trim() !== SEPARATOR ? v.trim() : null })), table.keys.sep.hint) : null,
     from ? remark(`${prefix}-nodes-hint`, `Un chemin par branche : « Moteur${cut}Vitesse »`,
       `Ce texte donne la branche « Vitesse » de la branche « Moteur ». ${it.control ? 'Le diagramme le reçoit quand on la choisit.' : 'Le diagramme l\'écrit pour la montrer.'}`) : null,
-    from ? null : branchFields(it, { set, prefix, again, sheet, shown: partShown(prefix, it.key), pick: (id) => showPart(prefix, it.key, id) }),
+    from ? null : branchFields(it, {
+      set, prefix, again, sheet, shown: partShown(prefix, it.key), pick: (id) => showPart(prefix, it.key, id),
+      ...(textual() ? { stem: codeStem('branch'), named: 'Son nom dans le code. Chaque nom ne sert qu\'une fois dans l\'arbre.', told } : {}),
+    }),
     h('div', { class: 'insp-sub' }, 'Arbre'),
   ];
 }
@@ -350,8 +364,10 @@ function treeFields(it, { set, prefix, again, lists, from, sheet }) {
 // quand une saisie est refusée ; fields et value : pour les colonnes d'un tableur (columnFields) ; lists et from : pour les
 // branches d'un arbre (treeFields) ; path : ce que le diagramme attend d'un texte dont il fait un chemin (pathOfVariable,
 // files.js) ; folder(chemin) : fait choisir un dossier du disque, et rend son chemin ou null ; page(texte), de même, la page d'un
-// cadre web.
-export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '', path = null, folder = async () => null, page = async () => null }) {
+// cadre web ; told(nom) : dans un projet textuel, comment le code nomme une branche d'un arbre.
+export function extraFields(it, {
+  set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '', path = null, folder = async () => null, page = async () => null, told = () => null,
+}) {
   if (!table?.forms?.[it.style]) return [];
   const keys = table.forms[it.style].keys || [];
   const props = it.props || {};
@@ -405,7 +421,8 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
     unfolded: () => yesNo('unfolded', props.unfolded === true),
     // Un champ de texte d'une ligne, et son petit dossier : « Selon le diagramme » dit ce qu'il en est.
     browse: () => (!it.control || props.lines > 1 ? null : select(`${prefix}-browse`, props.browse || '',
-      table.keys.browse.values.map(([v, name]) => [v, v ? name : `${name} (${path ? 'oui' : 'non'})`]), (v) => set({ browse: v || null }))),
+      textual() ? [['', 'Non'], ...table.keys.browse.values.filter(([v]) => v && v !== 'none')]
+        : table.keys.browse.values.map(([v, name]) => [v, v ? name : `${name} (${path ? 'oui' : 'non'})`]), (v) => set({ browse: v || null }))),
     root: () => h('span', { class: 'insp-color' }, textInput(`${prefix}-root`, props.root ?? '', (v) => set({ root: v.trim() || null })),
       barButton(`${prefix}-root-pick`, 'Parcourir…', {
         icon: 'folder', title: 'choisir ce dossier sur le disque', onclick: () => folder(props.root || '').then((picked) => typeof picked === 'string' && set({ root: picked })),
@@ -438,9 +455,9 @@ export function extraFields(it, { set, prefix, again, fields = () => [], value =
     if (k === 'zones') return [zonesField(it, prefix, set, again)];
     // Sans variable, un tableur n'a pas encore de colonnes à régler.
     if (k === 'cols') return it.loose ? [h('div', { class: 'insp-sub' }, 'Tableur')] : columnFields(it, { set, prefix, again, fields, value, sheet });
-    if (k === 'nodes') return treeFields(it, { set, prefix, again, lists, from, sheet });
+    if (k === 'nodes') return treeFields(it, { set, prefix, again, lists, from, sheet, told });
     const control = build[k]();
-    return [control ? field(table.keys[k].name, control, table.keys[k].hint) : null];
+    return [control ? field(table.keys[k].name, control, hintOf(k)) : null];
   });
 }
 
@@ -548,7 +565,7 @@ function sharedControls(list, { write, prefix, again }) {
       (v) => write(list.filter((it, n) => able[n]).map((it) => [it.key, { design: v }])));
   };
   // La ligne d'un réglage : son nom court, son champ ; « ? » dit le reste.
-  const row = (k, control) => field(BRIEF[k] || table.keys[k].name, control, (BRIEF[k] ? `${table.keys[k].name}. ` : '') + table.keys[k].hint);
+  const row = (k, control) => field(BRIEF[k] || table.keys[k].name, control, (BRIEF[k] ? `${table.keys[k].name}. ` : '') + hintOf(k));
   return { has, all, shared, text, yesNo, number, color, pictured, design, row };
 }
 

@@ -10,6 +10,7 @@
 #include <system_error>
 #include <thread>
 
+#include "codeui.h"
 #include "debugrun.h"
 #include "dll.h"
 #include "library.h"
@@ -400,7 +401,7 @@ bool Workspace::saveCode(const std::string& project, const std::string& name, co
 {
     conflict = false;
     fs::path path;
-    if (!codePath(project, name, false, path, err)) return false;
+    if (!codePath(project, name, false, path, err) || isUiFile(project, name, err)) return false;
     if (text.size() > kMaxCodeFile) {
         err = "Ce texte dépasse 2 Mo.";
         return false;
@@ -438,6 +439,19 @@ bool Workspace::isText(const std::string& project) const
     return parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored) && manifest["kind"].asString() == kProjectText;
 }
 
+bool Workspace::isUiFile(const std::string& project, const std::string& name, std::string& err) const
+{
+    if (toLowerAscii(name) != kUiHeader) return false;
+    Json manifest;
+    std::string ignored, text;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored) || manifest["kind"].asString() != kProjectText || manifest["ihm"]["kind"].asString() != "web")
+        return false;
+    // Celui que l'utilisateur a écrit sous ce nom reste à lui : l'analyse lui demande de le renommer.
+    if (readFile(projectDir(project) / kCodeDir / toPath(name), text) && !isUiHeader(text)) return false;
+    err = "« " + name + " » est l'en-tête que Filaire écrit d'après l'IHM du projet : il change avec elle, et ne se modifie pas autrement.";
+    return true;
+}
+
 // Le nom d'un fichier ou d'un dossier de code/ est-il libre ? Sous Windows, « Sonde.cpp » et « sonde.cpp » sont le même, à
 // chaque étage du chemin : un dossier qui existe se nomme comme il s'écrit. except : ce qu'on renomme, qui ne se gêne pas lui-même.
 bool Workspace::freeCodeEntry(const std::string& project, const std::string& name, const std::string& except, std::string& err) const
@@ -472,7 +486,7 @@ bool Workspace::freeCodeName(const std::string& project, const std::string& name
 
 bool Workspace::createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err)
 {
-    if (!checkProject(project, err) || !freeCodeName(project, name, std::string(), err)) return false;
+    if (!checkProject(project, err) || isUiFile(project, name, err) || !freeCodeName(project, name, std::string(), err)) return false;
     if (text && (text->size() > kMaxCodeFile || !isUtf8Text(*text))) {
         err = "« " + name + " » dépasse 2 Mo, ou n'est pas un texte en UTF-8. Copiez-le vous-même dans le dossier " + kCodeDir + "/ du projet.";
         return false;
@@ -498,7 +512,7 @@ bool Workspace::createCode(const std::string& project, const std::string& name, 
 bool Workspace::renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err)
 {
     fs::path path;
-    if (!codePath(project, name, true, path, err) || !freeCodeName(project, newName, name, err)) return false;
+    if (!codePath(project, name, true, path, err) || isUiFile(project, name, err) || isUiFile(project, newName, err) || !freeCodeName(project, newName, name, err)) return false;
     const fs::path target = projectDir(project) / kCodeDir / toPath(newName);
     std::error_code ec;
     fs::create_directories(target.parent_path(), ec);
@@ -511,7 +525,7 @@ bool Workspace::renameCode(const std::string& project, const std::string& name, 
 bool Workspace::deleteCode(const std::string& project, const std::string& name, std::string& err)
 {
     fs::path path;
-    if (!codePath(project, name, true, path, err)) return false;
+    if (!codePath(project, name, true, path, err) || isUiFile(project, name, err)) return false;
     return moveToTrash(path, project + " - " + fromPath(path.stem()), fromPath(path.extension()), err) && followExcluded(project, name, std::string(), err);
 }
 
@@ -608,6 +622,7 @@ bool Workspace::setExcluded(const std::string& project, const std::string& name,
         err = "Seul un projet textuel laisse une source hors du programme.";
         return false;
     }
+    if (excluded && isUiFile(project, name, err)) return false;
     std::vector<std::string> list;
     for (const Json& e : manifest["exclude"].items()) {
         const std::string one = e.asString();
@@ -773,7 +788,7 @@ bool Workspace::setActiveProject(const std::string& project, std::string& err)
     return saveSettings(s, err);
 }
 
-bool Workspace::createProject(const std::string& name, std::string& err, const std::string& kind, const std::string& output)
+bool Workspace::createProject(const std::string& name, std::string& err, const std::string& kind, const std::string& output, bool ihm)
 {
     const bool text = kind == "c" || kind == "cpp";
     if (!text && !kind.empty() && kind != "diagram") {
@@ -782,6 +797,10 @@ bool Workspace::createProject(const std::string& name, std::string& err, const s
     }
     if (output != "exe" && output != "dll" && output != "lib") {
         err = "Sortie inconnue : « " + output + " » (exe, dll ou lib).";
+        return false;
+    }
+    if (ihm && (!text || output != "exe")) {
+        err = "Seul un programme textuel naît avec son IHM.";
         return false;
     }
     if (!checkName(name, "projet", err) || !checkFreeName(name, err)) return false;
@@ -801,12 +820,12 @@ bool Workspace::createProject(const std::string& name, std::string& err, const s
         build.set("warnings", "extra");   // du code écrit à la main : ce que le compilateur y trouve de louche se dit
         manifest.set("build", build);
         if (!writeManifest(name, manifest, err)) return false;
-        for (const auto& file : starterTextProject(name, kind, output)) {
+        for (const auto& file : ihm ? std::vector<std::pair<std::string, std::string>>{starterUiSource(name, kind)} : starterTextProject(name, kind, output)) {
             const fs::path path = projectDir(name) / kCodeDir / toPath(file.first);
             fs::create_directories(path.parent_path(), ec);
             if (!writeFile(path, file.second, &err)) return false;
         }
-        return true;
+        return !ihm || setIhm(name, "web", err);
     }
     manifest.set("type", "exe");
     manifest.set("main", "Main");
@@ -878,6 +897,11 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
     Json manifest;
     if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
     std::error_code ec;
+    const bool text = manifest["kind"].asString() == kProjectText;
+    if (text && kind == "panel") {
+        err = "Un projet textuel n'a pas de VI, dont la face-avant serait l'IHM : choisissez « web », l'IHM du projet.";
+        return false;
+    }
     if (kind == "web") {
         // La vue que le projet nomme déjà ; sinon la seule que son dossier ihm/ contient ; sinon « principale ».
         std::string view = manifest["ihm"]["view"].asString();
@@ -900,10 +924,17 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
                 err = "Impossible de créer le dossier de l'IHM du projet, " + std::string(kIhmDir) + "/" + view + ".";
                 return false;
             }
-            if (fs::is_regular_file(dir / "index.html", ec)) {
+            if (fs::is_regular_file(dir / "index.html", ec) && !text) {
                 Json model = Json::object();
                 model.set("page", "index.html");
                 files = {{kViewFile, viewText(loadView(projectDir(project), view, &model))}};
+            } else if (text) {
+                // Un programme écrit à la main qui se termine ferme sa fenêtre : elle ne garde pas ses dernières valeurs.
+                Json model = Json::parse(files.front().second);
+                Json window = model["window"];
+                window.set("end", "close");
+                model.set("window", window);
+                files = {{kViewFile, viewText(loadView(projectDir(project), view, &model, true))}};
             }
             for (const auto& file : files) {
                 const fs::path target = dir / toPath(file.first);
@@ -917,6 +948,16 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
         ihm.set("kind", "web");
         ihm.set("view", view);
         manifest.set("ihm", ihm);
+        if (!writeManifest(project, manifest, err)) return false;
+        Project chosen;
+        std::string ignored;   // ce qui empêche d'écrire ui.h, l'analyse le dit
+        if (text && load(project, chosen, ignored)) refreshUiHeader(chosen, ignored);
+        return true;
+    }
+    if (text) {
+        removeUiHeader(projectDir(project));
+        if (!manifest.has("ihm")) return true;
+        manifest.remove("ihm");
         return writeManifest(project, manifest, err);
     }
     // La face-avant du VI principal, ou rien : c'est ce VI qui le dit (« panel.ihm.on »).
@@ -1038,9 +1079,12 @@ bool Workspace::saveView(const std::string& project, const Json& model, std::str
               (present ? ", a changé sur le disque depuis son ouverture : un autre programme l'a modifié." : ".");
         return false;
     }
-    const std::string text = viewText(loadView(projectDir(project), p.ihmView, &model));
+    p.view = loadView(projectDir(project), p.ihmView, &model, p.text);
+    const std::string text = viewText(p.view);
     if (!writeFile(path, text, &err)) return false;
     digest = contentDigest(text);
+    std::string ignored;   // ce qui empêche d'écrire ui.h, l'analyse le dit
+    refreshUiHeader(p, ignored);
     return true;
 }
 
@@ -1049,6 +1093,10 @@ bool Workspace::viewPage(const std::string& project, bool& created, std::string&
     created = false;
     Project p;
     if (!viewOf(*this, project, p, err)) return false;
+    if (p.text) {
+        err = "Un projet textuel dessine son IHM : une page écrite à la main n'aurait pas d'éléments à donner à son code.";
+        return false;
+    }
     const fs::path page = p.view.dir / "index.html";
     std::error_code ec;
     if (fs::exists(page, ec)) return true;
@@ -2942,8 +2990,13 @@ bool describeBuild(const Project& project, const ProjectAnalysis& analysis, bool
     const CompileOptions& own = out.request.options;
     if (out.generated.debug && out.generated.output == "exe" && own.defines.empty() && own.flags.empty() && own.cxxflags.empty()) {
         out.request.common = {"gen/debug_transport.cpp", "gen/link_transport.cpp"};
-        if (const fs::path cache = thirdPartyCache(); !cache.empty()) out.request.commonCache = fromPath(cache);
+        out.request.commonSaid = "Le débogage : ce qu'il a de commun à tous les projets";
     }
+    // L'IHM d'un projet textuel : ses sources sont de l'outil, et ce qui la fait vivre est le même pour tous.
+    for (const std::string& src : out.generated.own) out.request.own.push_back("gen/" + src);
+    for (const std::string& src : out.generated.common) out.request.common.push_back("gen/" + src);
+    if (!out.generated.common.empty()) out.request.commonSaid = "L'IHM : ce qu'elle a de commun à tous les projets";
+    if (const fs::path cache = thirdPartyCache(); !cache.empty() && !out.request.common.empty()) out.request.commonCache = fromPath(cache);
     return true;
 }
 
@@ -2963,6 +3016,7 @@ void describeOptions(const Project& project, bool debug, PreparedBuild& out, boo
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     if (!describeBuild(project, analysis, debug, out, err, face, ihm)) return false;
+    if (!out.generated.uiHeader.empty() && !writeUiHeader(project.dir, out.generated.uiHeader, err)) return false;
     const fs::path& buildDir = out.request.buildDir;
     const fs::path genDir = buildDir / "gen";
     std::error_code ec;

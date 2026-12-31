@@ -2227,6 +2227,22 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Une ligne de code d'une fiche, qu'un clic copie. */
+.insp-copy {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 11px/1.5 var(--mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: copy;
+}
+.insp-copy:hover { border-color: var(--slate); }
+.insp-codes > .insp-field { grid-template-columns: 62px minmax(0, 1fr); }
 .insp-diag { margin: 8px 0; padding: 6px 8px; border-left: 3px solid var(--err); background: var(--surface); font-size: 12.5px; }
 .insp-diag.warning { border-left-color: var(--warn); }
 /* Une remarque sur ce que fait la variable, avec le geste qui y répond. */

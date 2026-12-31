@@ -19,6 +19,8 @@
 // développe pas les macros, et lit les deux branches d'un #if, sauf « #if 0 ».
 #pragma once
 
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -69,6 +71,18 @@ int entryLine(const std::string& text, bool* sure = nullptr);
 // La ligne d'un texte où une fonction est appelée (definition : où elle est définie) ; à défaut la première qui la nomme ; 0 si
 // aucune ne le fait. symbol : comme l'éditeur de liens la nomme, « geo::aire(double) ».
 int symbolLine(const std::string& text, const std::string& symbol, bool definition = false);
+
+// Ce qu'une source fait d'une fonction que l'IHM d'un projet textuel appelle (codeui.h) : des lignes, à partir de 1 ; 0, nulle part.
+struct FunctionSeen {
+    int defined = 0;   // elle la définit, à la portée du fichier ou dans un « extern "C" { … } »
+    int hidden = 0;    // elle la définit hors d'atteinte des autres : « static », dans un espace de noms, dans une classe
+    int named = 0;     // elle la nomme sans l'appeler : l'argument d'une macro, qui la définit peut-être, ou d'une fonction
+};
+// Ces fonctions dans une source, par leur nom ; celles dont elle ne dit rien n'y sont pas.
+std::map<std::string, FunctionSeen> functionsSeen(const std::string& text, const std::set<std::string>& names);
+
+// Les fichiers qu'un texte inclut, tels qu'il les nomme, hors des commentaires : « ui.h », « capteurs/sonde.h ».
+std::vector<std::string> includedFiles(const std::string& text);
 
 // Les fichiers du dossier code/ d'un projet et de ses sous-dossiers, dans l'ordre de leurs chemins ; folders reçoit ces
 // sous-dossiers, même vides. textual : le projet est purement textuel. Un nom qui commence par un point est laissé de côté.

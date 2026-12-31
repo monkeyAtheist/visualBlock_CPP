@@ -71,7 +71,7 @@ export const api = {
   renameVi: (project, vi, newName) => request('POST', '/api/vi/rename', { project, vi, newName }),
   duplicateVi: (project, vi, newName) => request('POST', '/api/vi/duplicate', { project, vi, newName }),
   // kind : « cpp » ou « c » pour un projet textuel, qui produit ce que dit output ; rien pour un projet à diagrammes.
-  createProject: (name, kind = '', output = 'exe') => request('POST', '/api/project/create', kind ? { name, kind, output } : { name }),
+  createProject: (name, kind = '', output = 'exe', ihm = false) => request('POST', '/api/project/create', kind ? { name, kind, output, ihm } : { name }),
   renameProject: (project, newName) => request('POST', '/api/project/rename', { project, newName }),
   duplicateProject: (project, newName) => request('POST', '/api/project/duplicate', { project, newName }),
   deleteProject: (project) => request('POST', '/api/project/delete', { project }),
@@ -116,7 +116,7 @@ export const api = {
   excludeCode: (project, name, excluded) => request('POST', '/api/code/exclude', { project, name, excluded }),   // hors du programme (projet textuel)
   codeTexts: (project) => request('GET', '/api/code/texts?' + q({ project })),   // tous les textes d'un projet, pour y chercher
   // view : le modèle de la vue web, ouvert et pas encore enregistré.
-  check: (project, overrides, view) => request('POST', '/api/check', view ? { project, overrides, view } : { project, overrides }),
+  check: (project, overrides, view, texts) => request('POST', '/api/check', { project, overrides, ...(view ? { view } : {}), ...(texts ? { texts } : {}) }),
   // La vue web d'un projet, pour son éditeur : son modèle et l'empreinte de son fichier, à rendre pour l'enregistrer ; la
   // page écrite à la main, créée si elle manque ; une image ajoutée à son dossier (ses octets, tels quels) ; un texte de son
   // dossier — sa feuille de style, son script, sa page — et son empreinte (force : l'écrire même s'il a changé depuis).

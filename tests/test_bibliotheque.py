@@ -354,7 +354,7 @@ def banc_msvc(tmp_path):
     exe = str(tmp_path / "banc")
     src = os.path.join(ROOT, "src")
     r = subprocess.run(["g++", "-std=c++17", "-DFL_FAKE_WINDOWS", "-I", os.path.join(ROOT, "tests", "winstub"), "-I", src, os.path.join(ROOT, "tests", "banc_sortie_msvc.cpp"),
-                        *[os.path.join(src, source) for source in ("toolchain.cpp", "options.cpp", "json.cpp", "util.cpp")],
+                        *[os.path.join(src, source) for source in ("toolchain.cpp", "options.cpp", "json.cpp", "util.cpp", "tiers.cpp")],
                         "-Wl,--unresolved-symbols=ignore-all", "-o", exe], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     return exe

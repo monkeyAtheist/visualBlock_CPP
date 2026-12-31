@@ -58,9 +58,11 @@ export function actionOf(props, style, global = false) {
 }
 
 // Ce que dit le « ? » de ce réglage : ce que fait l'action choisie, puis la règle. called : l'élément a son VI de rappel, qui
-// lit la valeur d'un bouton armé à la place du diagramme.
-export const actionHelp = (action, { global = false, called = false } = {}) => ACTIONS.find(([id]) => id === action)[2]
-  + (!isLatch(action) ? '' : called ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')
+// lit la valeur d'un bouton armé à la place du diagramme. coded : c'est celui d'un projet textuel, que lit le programme, et ses
+// gestes appellent des fonctions.
+export const actionHelp = (action, { global = false, called = false, coded = false } = {}) => ACTIONS.find(([id]) => id === action)[2].replace('le diagramme', coded ? 'le programme' : 'le diagramme')
+  + (!isLatch(action) ? '' : coded ? ' La fonction de « Au changement » la voit vraie ; à la fin de cette fonction, elle revient à faux.'
+    : called ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')
   + (global ? '\nSur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
     : '\nComme dans LabVIEW : l\'action dit quand la valeur change, et si elle revient d\'elle-même.');
 

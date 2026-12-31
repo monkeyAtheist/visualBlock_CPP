@@ -37,6 +37,10 @@
 // pour toutes est dans Common : lesquelles sont ouvertes, laquelle a le clavier, la modale. Ouvrir et fermer se disent
 // comme les valeurs, dans la case « #<fenêtre>.shown » ; les règles sont celles de la page (web/js/windows.js).
 //
+// Dans un projet textuel (ui_transport.cpp), la fenêtre a son fil, et se montre encore quand main a fini et que le programme
+// détruit ses objets. Ce qu'une fonction garde ici d'une image à l'autre (« static ») n'est donc jamais détruit : ce qui a un
+// destructeur se crée par new, derrière une référence. tests/test_vue_bureau_textuel.py le refuse autrement.
+//
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images et de flous), FILAIRE_BUREAU_VUE (un fichier vue.json lu à
@@ -2146,7 +2150,7 @@ void addUndrawn(const Face& into)
 // prend ses lettres à mesure qu'on les écrit.
 ImFont* addFont(const std::string& path, int index, ImFontConfig config)
 {
-    static std::map<std::string, std::vector<unsigned char>> files;
+    static auto& files = *new std::map<std::string, std::vector<unsigned char>>;
     const auto found = files.try_emplace(path);
     std::vector<unsigned char>& own = found.first->second;
     if (found.second) {
@@ -2257,7 +2261,7 @@ ImFontConfig shaped(const Face& of, float line, float rise)
 // programme quand cette taille manque.
 ImFontConfig completing(const std::string& path, const Face& into)
 {
-    static std::map<std::string, Face> measured;   // les mêmes fichiers complètent toutes les polices
+    static auto& measured = *new std::map<std::string, Face>;   // les mêmes fichiers complètent toutes les polices
     const auto found = measured.try_emplace(path);
     const Face& other = found.first->second;
     if (found.second) faceMetrics(path, 0, found.first->second);
@@ -4459,7 +4463,7 @@ std::string valueText(const Types& types, const std::string& type, const JsonVal
         return jsNumber(std::isfinite(n) ? n : 0);
     };
     if (s.rank == 0) return scalar(value);
-    static const std::vector<JsonValue> kNone;
+    static const auto& kNone = *new std::vector<JsonValue>;
     const std::vector<JsonValue>& items = value && value->kind == JsonKind::Array ? value->items : kNone;
     std::string out;
     if (s.rank > 1) {
@@ -9716,7 +9720,7 @@ void bodyList(const Ctx& g, State& st, const Spec& s, const JsonValue* value, fl
 {
     const Types& types = st.vue.types;
     const ImU32 tc = typeColor(*g.c, types, s.type);
-    static const std::vector<JsonValue> kNone;
+    static const auto& kNone = *new std::vector<JsonValue>;
     const std::vector<JsonValue>& items = value && value->kind == JsonKind::Array ? value->items : kNone;
     const std::size_t shown = (std::min)(items.size(), std::size_t{500});
     const std::string item = makeType(splitType(s.type).base, 0);
@@ -10337,7 +10341,7 @@ std::vector<Curve> seriesOf(const Types& types, const std::string& style, const 
         c.dx = stepOr(dx);
         return c;
     };
-    static const std::vector<JsonValue> kNone;
+    static const auto& kNone = *new std::vector<JsonValue>;
     const std::vector<JsonValue>& rows = value && value->kind == JsonKind::Array ? value->items : kNone;
     const auto part = [](const JsonValue& z, std::size_t k) { return z.kind == JsonKind::Array && k < z.items.size() ? numberOr(&z.items[k], std::nan("")) : std::nan(""); };
     const auto field = [](const JsonValue* c, const std::string& id) -> const JsonValue* { return c && c->kind == JsonKind::Object ? member(*c, id) : nullptr; };
@@ -11468,7 +11472,7 @@ std::vector<TableColumn> columnsOf(const Types& types, const std::string& type, 
     out.reserve(own.size());
     for (const std::size_t k : order) {
         TableColumn col = std::move(own[k]);
-        static const JsonValue kNothing;
+        static const auto& kNothing = *new JsonValue;
         const JsonValue& set = said[k] ? *said[k] : kNothing;
         col.title = orElse(trimmed(textOf(set, "title")), col.name);
         col.w = wholeIn(member(set, "w"), 20, 2000);
@@ -13441,7 +13445,7 @@ std::vector<Branch> branchesFrom(const JsonValue* texts, const std::string& sep)
     };
     std::vector<Said> all(1);
     std::map<std::pair<std::size_t, std::string>, std::size_t> known;
-    static const std::vector<JsonValue> kNone;
+    static const auto& kNone = *new std::vector<JsonValue>;
     for (const JsonValue& said : texts && texts->kind == JsonKind::Array ? texts->items : kNone) {
         if (said.kind != JsonKind::String) continue;
         std::vector<std::string> parts;
@@ -18835,7 +18839,7 @@ bool frameAt(HWND hwnd, UINT dpi, SIZE& frame)
 // Celles du programme : la procédure d'une fenêtre de Windows n'a pas d'autre accès à ce qui la concerne.
 std::vector<Site*>& sites()
 {
-    static std::vector<Site*> all;
+    static auto& all = *new std::vector<Site*>;
     return all;
 }
 
@@ -18971,7 +18975,7 @@ void playScale(Site& at, float scale)
 // Celles que l'utilisateur ne déplace pas.
 std::set<HWND>& pinned()
 {
-    static std::set<HWND> all;
+    static auto& all = *new std::set<HWND>;
     return all;
 }
 
@@ -19900,10 +19904,10 @@ void followMouse(const Windows& windows, const Window& by)
 // La forme du pointeur : celle que veut la fenêtre où il est, une fois toutes dessinées.
 void showCursor(const Windows& windows)
 {
-    static const std::map<ImGuiMouseCursor, SDL_SystemCursor> kShapes = {{ImGuiMouseCursor_Arrow, SDL_SYSTEM_CURSOR_DEFAULT},       {ImGuiMouseCursor_TextInput, SDL_SYSTEM_CURSOR_TEXT},
-                                                                         {ImGuiMouseCursor_ResizeNS, SDL_SYSTEM_CURSOR_NS_RESIZE},  {ImGuiMouseCursor_ResizeEW, SDL_SYSTEM_CURSOR_EW_RESIZE},
-                                                                         {ImGuiMouseCursor_ResizeNWSE, SDL_SYSTEM_CURSOR_NWSE_RESIZE}, {ImGuiMouseCursor_Hand, SDL_SYSTEM_CURSOR_POINTER}};
-    static std::map<SDL_SystemCursor, SDL_Cursor*> made;
+    static const auto& kShapes = *new std::map<ImGuiMouseCursor, SDL_SystemCursor>{
+        {ImGuiMouseCursor_Arrow, SDL_SYSTEM_CURSOR_DEFAULT},       {ImGuiMouseCursor_TextInput, SDL_SYSTEM_CURSOR_TEXT},     {ImGuiMouseCursor_ResizeNS, SDL_SYSTEM_CURSOR_NS_RESIZE},
+        {ImGuiMouseCursor_ResizeEW, SDL_SYSTEM_CURSOR_EW_RESIZE}, {ImGuiMouseCursor_ResizeNWSE, SDL_SYSTEM_CURSOR_NWSE_RESIZE}, {ImGuiMouseCursor_Hand, SDL_SYSTEM_CURSOR_POINTER}};
+    static auto& made = *new std::map<SDL_SystemCursor, SDL_Cursor*>;
     static SDL_SystemCursor given = SDL_SYSTEM_CURSOR_DEFAULT;
     SDL_Window* const under = SDL_GetMouseFocus();
     const auto found = std::find_if(windows.begin(), windows.end(), [&](const auto& w) { return under && w->window == under; });

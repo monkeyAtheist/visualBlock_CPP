@@ -170,7 +170,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 15 (un cadre web)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 16 (l'IHM d'un projet textuel)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -179,13 +179,15 @@ bool isViewName(const std::string& name);
 
 // Lit la vue « name » du projet de ce dossier : son modèle, et la liste de ses fichiers. Ce qui empêche de s'en servir
 // est dans View::problems ; ce que la lecture a écarté, dans View::remarks. model : le modèle à lire à la place de celui
-// du dossier — celui que l'éditeur visuel n'a pas encore enregistré.
-View loadView(const fs::path& projectDir, const std::string& name, const Json* model = nullptr);
+// du dossier — celui que l'éditeur visuel n'a pas encore enregistré. code : c'est celle d'un projet textuel (codeui.h).
+View loadView(const fs::path& projectDir, const std::string& name, const Json* model = nullptr, bool code = false);
+// Les clés sous lesquelles la fenêtre d'un projet textuel nomme ses fonctions : « onClose », puis les gestes qu'elle reçoit.
+const std::vector<std::string>& windowCallbacks();
 
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (12 s'il a une fenêtre de plus, 11 s'il a un afficheur 7 segments, une horloge ou l'image d'une variable, 10 si l'un
+// décrit (16 si ses éléments portent eux-mêmes leur valeur, dans un projet textuel, 12 s'il a une fenêtre de plus, 11 s'il a un afficheur 7 segments, une horloge ou l'image d'une variable, 10 si l'un
 // de ses éléments a un VI de rappel pour une case ou une branche, 9 si l'un d'eux en a un pour un geste, 8 s'il a un tableur
 // ou un arbre, 7 si l'un de ses éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau
 // ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des
@@ -208,6 +210,9 @@ std::string viewKindName(const std::string& kind);
 std::vector<std::string> viewForms(Type type, bool control, const ProjectAnalysis& analysis);
 // Le texte de la table des éléments, tel qu'il est écrit : l'éditeur le demande (/api/elements). Vide s'il manque.
 std::string elementTableText();
+// Cette table, lue ; et la ligne d'une sorte d'élément, sa forme ou son décor, ou rien.
+const Json& ihmTable();
+const Json& ihmKindLine(const std::string& kind);
 
 // Les liaisons de la vue du projet avec son VI principal, et avec les variables globales du projet.
 struct ViewLinks {
@@ -318,6 +323,9 @@ bool ihmPicksFiles(const Project& project, const ProjectAnalysis& analysis, cons
 // Cette IHM a-t-elle un cadre web (après la 0.62) ? Le programme emporte alors de quoi donner la page qu'il montre
 // (resources/frame_transport.h). view : c'est la vue du projet.
 bool ihmShowsPages(const Project& project, const IhmShown& shown, bool view);
+// Les fenêtres de plus d'une vue (« popup ») que rien n'y ouvre : elles ne le sont pas au départ, et ni un bouton, ni un article de
+// menu, ni un bloc de HTML n'y mène. Aucune si son script en ouvre une : on ne sait pas laquelle.
+std::vector<std::string> viewShutPopups(const View& view);
 // Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
 // elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
 // place sur la planche de l'éditeur, dont le programme n'a que faire. Tout autre élément est rendu tel quel.
@@ -447,6 +455,10 @@ struct IhmCallbacks {
     std::vector<IhmRemark> errors;      // ce qui empêche de construire le programme
     std::vector<IhmRemark> warnings;
 };
+// Pourquoi cet élément n'aura jamais ce geste (le mot d'un IhmGesture) ; vide s'il le peut. Et : la page d'un cadre web le garde-t-elle
+// pour elle ? Le programme n'en voit alors rien.
+std::string ihmNever(const std::string& event, const IhmElement& element);
+bool ihmKeptByPage(const std::string& event, const IhmElement& element);
 // Les VI de rappel de l'IHM du programme qui part du VI « root » : ceux de la vue web du projet (links : ses liaisons,
 // viewLinks ; root est alors le VI principal), sinon ceux de la face-avant de ce VI — l'IHM du programme, ou celle du
 // VI exécuté seul.

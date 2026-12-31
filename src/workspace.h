@@ -35,7 +35,8 @@ public:
 
     // kind : vide, un projet à diagrammes, avec un VI « Main » ; « cpp » ou « c », un projet purement textuel (textproject.h), avec
     // son main ; output, pour lui : « exe », « dll » ou « lib ».
-    bool createProject(const std::string& name, std::string& err, const std::string& kind = std::string(), const std::string& output = "exe");
+    // ihm : un programme textuel qui naît avec son IHM (setIhm) et une source qui l'ouvre.
+    bool createProject(const std::string& name, std::string& err, const std::string& kind = std::string(), const std::string& output = "exe", bool ihm = false);
     // Renomme le dossier du projet ; le projet actif suit s'il s'agit de lui.
     bool renameProject(const std::string& oldName, const std::string& newName, std::string& err);
     // Copie un projet sous un autre nom, sans son dossier build (tout s'y régénère).
@@ -95,6 +96,8 @@ public:
     // modèle d'une vue dessinée encore vide, sans rien y écraser : created reçoit alors son chemin dans le projet
     // (« ihm/principale »). « panel » et « none » retirent la clé et règlent « panel.ihm.on » dans le VI principal :
     // rewritten dit s'il a été réécrit. Les fichiers de la vue et les réglages de la fenêtre restent sur le disque.
+    // Un projet textuel n'a que « web » et « none » ; l'en-tête que son code y gagne, code/ui.h (codeui.h), vient et s'en va avec
+    // elle, et se réécrit quand saveView l'enregistre.
     bool setIhm(const std::string& project, const std::string& kind, std::string& err, bool* rewritten = nullptr, std::string* created = nullptr);
     // La vue web du projet, pour l'éditeur visuel. readView rend son nom, son dossier (« ihm/principale »), son modèle tel
     // que l'outil le lit (viewModel), les fichiers du dossier et l'empreinte de vue.ihm.json. saveView écrit le modèle,
@@ -170,6 +173,8 @@ private:
     bool freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
     bool freeCodeEntry(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
     bool isText(const std::string& project) const;   // un projet purement textuel
+    // Ce nom est-il celui de l'en-tête que l'outil écrit d'après l'IHM d'un projet textuel ? Il n'est pas à modifier. err le dit alors.
+    bool isUiFile(const std::string& project, const std::string& name, std::string& err) const;
     // Un fichier ou un dossier de code/ a changé de nom (to vide : il a disparu) : « exclude » le suit.
     bool followExcluded(const std::string& project, const std::string& from, const std::string& to, std::string& err);
     // Un nouveau projet ne prend pas le nom d'un dossier déjà présent, à la casse près.

@@ -9,6 +9,7 @@ import { Doc, GivenIds, aimedAt, writtenAt, setGlobalsProvider, setViewCallbacks
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import { callbacksOf } from './structures.js';
+import { codeProject, movedConstants, UI_HEADER } from './codeui.js';
 import {
   defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
 } from './types.js';
@@ -17,7 +18,7 @@ export { on, emit, Doc };
 
 export const S = {
   info: null,             // réponse de /api/state : workspace, projets, compilateurs, réglages
-  projects: new Map(),    // nom -> { blocks, analysis, seq, timer }
+  projects: new Map(),    // nom -> { blocks, analysis, seq, timer } ; d'un projet textuel qui a une IHM, named, moved et following (followConstants)
   tabs: [],               // onglets ouverts : des VI (Doc) et des pages de projet (GlobalsPage)
   active: -1,
   clipboard: null,
@@ -434,6 +435,8 @@ export const projectFiles = (project) => projectInfo(project)?.files || [];
 export const projectFolders = (project) => projectInfo(project)?.folders || [];
 // Un projet purement textuel : ni VI ni bloc, ses sources avec leur propre main.
 export const isTextProject = (project) => projectInfo(project)?.kind === 'text';
+// L'outil l'écrit, et lui seul : ui.h, d'après l'IHM d'un projet textuel.
+export const isGenerated = (project, file) => projectFiles(project).some((f) => f.name === file && f.generated);
 
 // Un en-tête dont les fonctions deviennent des blocs.
 const isHeader = (project, name) => !isTextProject(project) && /\.(h|hpp|hxx)$/i.test(name);
@@ -638,18 +641,25 @@ function renamedItems(before, after) {
   return map;
 }
 
+// Ce que deux changements de suite font d'un ID : map s'ajoute à done, l'ancien → le nouveau.
+function renamedThen(done, map) {
+  for (const [from, to] of map) {
+    const first = [...done].find(([, now]) => now === from)?.[0] ?? from;
+    if (first === to) done.delete(first);
+    else done.set(first, to);
+  }
+  return done;
+}
+
 // Des éléments de la vue ont changé d'ID (map : l'ancien → le nouveau) : ce qui les vise suit — un nœud « Propriétés », un
 // geste attendu (aimedAt, doc.js), une constante qui est l'ID d'un élément (writtenAt) —, dans tous les VI du projet. Ceux
 // qui sont ouverts, tout de suite ; les autres — l'analyse les nomme, leur fichier le confirme — s'ouvrent derrière l'onglet
 // affiché, modifiés : rien ne s'écrit sur le disque avant qu'on enregistre. Deux changements de suite se suivent dans leur
 // ordre. back : la vue s'est fermée sans être enregistrée, ils reviennent.
 function followNames(page, map, back = false) {
+  if (isTextProject(page.project)) proj(page.project).moved = renamedThen(proj(page.project).moved || new Map(), map);
   if (!map.size) return;
-  for (const [from, to] of map) {
-    const first = [...page.renamed].find(([, now]) => now === from)?.[0] ?? from;
-    if (first === to) page.renamed.delete(first);
-    else page.renamed.set(first, to);
-  }
+  renamedThen(page.renamed, map);
   const ofProject = () => docs().filter((d) => d.project === page.project);
   const follow = () => {
     const followed = ofProject().filter((d) => d.renameElements(map, idConstants(page.project, d.name))).map((d) => d.name);
@@ -688,8 +698,32 @@ function followNames(page, map, back = false) {
 // Un onglet qui vient de se fermer. Une vue fermée sans l'enregistrer rend à ses éléments l'ID qu'ils ont dans son fichier :
 // ce qui avait suivi, dans les VI qui restent, revient avec eux.
 function namesBack(tab) {
-  if (tab.kind !== 'view' || !tab.renamed.size || !projectInfo(tab.project)) return;
-  followNames(tab, new Map([...tab.renamed].map(([was, now]) => [now, was])), true);
+  if (tab.kind !== 'view' || !projectInfo(tab.project)) return;
+  if (tab.renamed.size || (tab.unsaved && isTextProject(tab.project))) followNames(tab, new Map([...tab.renamed].map(([was, now]) => [now, was])), true);
+}
+
+// Dans un projet textuel, ce sont les sources qui nomment les éléments, par les constantes de ui.h ; l'analyse les donne. Quand un geste du
+// designer vient d'en changer (moved : les éléments qui ont changé d'ID depuis l'analyse named), les sources suivent, comme les VI d'un projet
+// à diagrammes : filepage.js, qui sait y écrire, donne de quoi (setSourceFollower).
+let followSources = null;
+export const setSourceFollower = (fn) => {
+  followSources = fn;
+};
+function followConstants(project, ui) {
+  const p = proj(project);
+  if (!ui) return;
+  const pairs = p.moved ? movedConstants(p.named, ui, p.moved) : new Map();
+  if (!pairs) return;   // deux noms donnent la même constante : l'analyse le dit, on attend que l'un des deux change
+  p.named = ui;
+  p.moved = null;
+  if (pairs.size && followSources) p.following = Promise.resolve(p.following).then(() => followSources(project, pairs)).catch(reportError);
+}
+
+// Avant d'enregistrer et de compiler : ce que le dessin vient de changer aux noms est arrivé dans les sources.
+async function namesSettled(project) {
+  const p = proj(project);
+  if (p.moved) await runCheck(project);
+  await p.following;
 }
 
 // L'écran où se voit ce qui sépare deux modèles d'une vue qui en a plusieurs : un écran que le premier n'avait pas ; à
@@ -740,6 +774,7 @@ export async function saveView(page) {
     const info = projectInfo(page.project);
     if (info) info.viewCallbacks = rungBy(JSON.parse(text));   // l'onglet fermé, c'est de là qu'on les tient
     page.renamed = renamedItems(JSON.parse(text), page.model);
+    if (isTextProject(page.project)) headerWritten(page.project).catch(reportError);
   }
   let wrote = false;
   try {
@@ -757,6 +792,26 @@ export async function saveView(page) {
     if (wrote) reloadView(page, true);
   }
   return true;
+}
+
+// ui.h, que l'outil vient de récrire d'après l'IHM d'un projet textuel : son onglet le relit ; l'arbre du projet le montre, s'il est
+// neuf ; ce que l'éditeur de code sait des noms du projet en tient compte (« code-texts », filepage.js).
+async function headerWritten(project) {
+  const tab = S.tabs.find((t) => t.kind === 'file' && t.project === project && t.file === UI_HEADER);
+  if (tab?.loaded) await reloadFile(tab, true);
+  else if (!projectFiles(project).some((f) => f.name === UI_HEADER)) await loadState();
+  emit('code-texts', project);
+}
+
+// Ce que déclare l'IHM d'un projet textuel, d'après le modèle qu'on a sous les yeux (codeProject, codeui.js) : { variables, types }. Le
+// même objet, tant que rien n'y change.
+export function codeOf(page) {
+  if (page.coded?.model !== page.model || page.coded.version !== page.version) {
+    // Ce calcul demande des types, que le module des types vient lire ici (setNamedTypes) : pendant qu'il se fait, ceux d'avant.
+    page.coded = { model: page.model, version: page.version, variables: [], types: page.coded?.types || NO_TYPES };
+    page.coded = { ...page.coded, ...codeProject(page.model) };
+  }
+  return page.coded;
 }
 
 // La vue du projet, ouverte et modifiée sans être enregistrée : la vérification se fait avec elle.
@@ -1097,6 +1152,13 @@ export function overridesFor(project) {
   return overrides;
 }
 
+// Les sources d'un projet textuel, ouvertes et modifiées sans être enregistrées : { nom : texte }. Son IHM y cherche ses fonctions. Rien
+// à en dire : null.
+function draftsOf(project) {
+  const open = isTextProject(project) && projectInfo(project).ihm === 'web' ? S.tabs.filter((t) => t.kind === 'file' && t.project === project && t.loaded && t.dirty) : [];
+  return open.length ? Object.fromEntries(open.map((t) => [t.file, t.text])) : null;
+}
+
 // Rend l'analyse reçue, même quand une vérification plus récente est partie entre-temps et qu'elle seule sera gardée :
 // qui l'attend (le sous-VI tiré d'une sélection) veut celle de l'état où il l'a demandée (0.57 : sur un outil lent, la
 // vérification qu'une modification programme 150 ms plus tard partait avant le retour de celle-ci).
@@ -1104,11 +1166,12 @@ export async function runCheck(project) {
   const p = proj(project);
   const seq = ++p.seq;
   try {
-    const result = await api.check(project, overridesFor(project), viewOverride(project));
+    const result = await api.check(project, overridesFor(project), viewOverride(project), draftsOf(project));
     if (seq !== p.seq) return result;   // une vérification plus récente est déjà partie
     // Un diagnostic sur le texte d'un nœud de code dit sa ligne.
     p.checked = (result.diagnostics || []).map((d) => (d.line > 0 ? { ...d, message: `Ligne ${d.line} : ${d.message}` } : d));
     p.analysis = result;
+    followConstants(project, result.ui);
     mergeDiagnostics(project);
     emit('analysis', project);
     return result;
@@ -1170,6 +1233,7 @@ const underWrite = (project) => [optionsQueue, globalsQueue, typesQueue, macrosQ
 // Tout ce que le serveur doit savoir d'un projet avant que son programme parte : ses fichiers ; ce qui s'écrit encore ; et ce
 // que d'autres modules envoient (les points d'arrêt que l'on vient de poser, debug.js).
 async function readyToRun(project) {
+  await namesSettled(project);
   await saveProject(project);
   const waits = underWrite(project);
   emit('before-run', { project, waits });
@@ -1372,13 +1436,15 @@ async function openMain(project) {
 
 // Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou copié) devient
 // le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal. kind : « cpp » ou « c » pour un projet
-// textuel, output ce qu'il produit ; ihm, l'IHM d'un projet à diagrammes.
+// textuel, output ce qu'il produit ; ihm, l'IHM du programme (projectIhm).
 export async function createProject(name, { ihm = 'none', kind = '', output = 'exe' } = {}) {
-  await api.createProject(name, kind, output);
-  // L'IHM du programme, choisie dans la boîte « Nouveau projet » ; rend ce que l'outil en dit (« created » : sa vue web).
-  const res = ihm !== 'none' ? await api.setIhm(name, ihm) : null;
+  const drawn = !!kind && ihm === 'web';
+  await api.createProject(name, kind, output, drawn);   // un programme textuel naît avec son IHM : son main l'ouvre
+  // Celle d'un projet à diagrammes ; rend ce que l'outil en dit (« created » : sa vue web).
+  const res = ihm !== 'none' && !kind ? await api.setIhm(name, ihm) : null;
   await loadState();
   await openMain(name);
+  if (drawn) openView(name, false);   // à côté de son main : c'est là qu'elle se dessine
   return res;
 }
 
@@ -1939,8 +2005,15 @@ export function viCalls(project, self) {
   }
   return out;
 }
-// Ce que le module des types sait des énumérations, il le lit ici : les types du projet que l'on regarde.
-setNamedTypes(() => projectTypes(shownProject()));
+// Ce que le module des types sait des énumérations, il le lit ici : les types du projet que l'on regarde. Un projet textuel n'en a
+// pas ; chaque liste déroulante de son IHM en est une.
+const NO_TYPES = [];
+setNamedTypes(() => {
+  const project = shownProject();
+  if (!isTextProject(project)) return projectTypes(project);
+  const page = S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded);
+  return page ? codeOf(page).types : NO_TYPES;
+});
 
 // Ce que la liste « Type » d'une variable propose en plus des types de base : les types du projet. now : le
 // type de la variable, dont le nom reste proposé même si le projet ne l'a plus. kind : « cluster » ou « enum »,

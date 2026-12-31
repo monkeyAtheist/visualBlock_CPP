@@ -5,6 +5,7 @@
 #include <cctype>
 
 #include "codefiles.h"
+#include "codeui.h"
 #include "util.h"
 
 namespace fl {
@@ -72,10 +73,12 @@ void checkTextProject(const Project& project, ProjectAnalysis& result)
         report("error", "Le projet n'a aucune source à compiler : ajoutez-lui un fichier .cpp ou .c.");
         return;
     }
-    if (project.isLibrary()) return;
-    if (!maybe) report("warning", "Aucune source du projet ne définit main : c'est par elle qu'un programme commence.");
-    for (std::size_t k = 1; k < mains.size(); ++k)
-        report("warning", "main est déjà définie dans " + mains[0]->name + " : un programme n'en a qu'une. Excluez du programme la source en trop.", mains[k]);
+    if (!project.isLibrary()) {
+        if (!maybe) report("warning", "Aucune source du projet ne définit main : c'est par elle qu'un programme commence.");
+        for (std::size_t k = 1; k < mains.size(); ++k)
+            report("warning", "main est déjà définie dans " + mains[0]->name + " : un programme n'en a qu'une. Excluez du programme la source en trop.", mains[k]);
+    }
+    checkCodeUi(project, result);
 }
 
 bool generateTextProject(const Project& project, GeneratedProject& out, std::string& err)
@@ -92,6 +95,7 @@ bool generateTextProject(const Project& project, GeneratedProject& out, std::str
     if (out.output == "exe") {
         out.files.push_back({"fl_console.cpp", kConsoleSource});
         out.sources.push_back("fl_console.cpp");
+        if (project.hasView()) return generateCodeUi(project, out, err);
     }
     return true;
 }

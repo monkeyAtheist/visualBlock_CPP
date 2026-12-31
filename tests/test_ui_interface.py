@@ -1195,6 +1195,15 @@ def une_vue_a_fenetres(srv, page):
     return '#inspector [data-key="vi-text"]'
 
 
+def une_vue_en_code(srv, page):
+    """L'IHM d'un projet textuel : la fiche d'une liste déroulante y dit sa constante, ses choix, la fonction qu'elle appelle."""
+    unfold(page, "DemoIHMTextuelle")
+    page.locator('.tree-row.view[data-project="DemoIHMTextuelle"]').click()
+    page.locator('.vd-sheet .vue-item[data-key="Program"]').click(position={"x": 4, "y": 4})
+    expect(page.locator('#inspector [data-key="vi-constant"]')).to_have_text("UI_PROGRAM")
+    return '#inspector [data-key="vi-label"]'
+
+
 def des_globales(srv, page):
     prepared(srv, page, "Essai", {"Main": ([node("n1", "add", 80, 60)], [])})   # rien n'y est câblé : deux erreurs dans la liste
     count_requests(page)
@@ -1283,7 +1292,7 @@ APRES_LA_FRAPPE = {
 }
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, une_face_a_fenetres, une_vue_a_fenetres, des_globales, des_types, des_macros, une_bibliotheque, un_debogage, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, une_vue_en_code, une_face_a_fenetres, une_vue_a_fenetres, des_globales, des_types, des_macros, une_bibliotheque, un_debogage, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne

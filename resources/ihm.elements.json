@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une IHM dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string, image (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. « place », le type d'un réglage : [gauche, haut], en pixels. « without », sur un décor : ceux des réglages communs qu'il n'a pas. Le décor « popup » est une autre fenêtre du programme, à la façon d'un panel de LabWindows/CVI : « x », « y », sa place sur la planche de l'éditeur, « w », « h », la taille de son contenu. « events » : ce que l'utilisateur fait d'un élément, et la clé de l'élément qui nomme le VI du projet appelé alors, son VI de rappel (« on » : il a réglé la commande que l'élément montre ; les autres, sur n'importe quel élément, un geste qui n'y règle rien : « event », son mot dans un cadre d'une structure d'événements, et « said », comme on le dit). « focus » : true sur une forme, sur un décor : il prend le clavier même sans commande — une liste qui défile, ce qui contient des éléments ; une commande le prend toujours. « alone » : true sur une forme qui vit sans variable — une horloge montre alors l'heure du poste. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre (le nœud « Méthode ») ; « of » dit à qui : « keyboard », ce qui prend le clavier ; « value », ce qui montre une variable, et ce qui contient des commandes ; « window », la fenêtre ; ou la liste de ses formes. « inputs » : ses entrées. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une IHM dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string, image (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. « place », le type d'un réglage : [gauche, haut], en pixels. « without », sur un décor : ceux des réglages communs qu'il n'a pas. Le décor « popup » est une autre fenêtre du programme, à la façon d'un panel de LabWindows/CVI : « x », « y », sa place sur la planche de l'éditeur, « w », « h », la taille de son contenu. « events » : ce que l'utilisateur fait d'un élément, et la clé de l'élément qui nomme le VI du projet appelé alors, son VI de rappel (« on » : il a réglé la commande que l'élément montre ; les autres, sur n'importe quel élément, un geste qui n'y règle rien : « event », son mot dans un cadre d'une structure d'événements, et « said », comme on le dit). « focus » : true sur une forme, sur un décor : il prend le clavier même sans commande — une liste qui défile, ce qui contient des éléments ; une commande le prend toujours. « alone » : true sur une forme qui vit sans variable — une horloge montre alors l'heure du poste. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre (le nœud « Méthode ») ; « of » dit à qui : « keyboard », ce qui prend le clavier ; « value », ce qui montre une variable, et ce qui contient des commandes ; « window », la fenêtre ; ou la liste de ses formes. « inputs » : ses entrées. « code » : ce qu'un projet textuel, qui n'a pas de variables, en prend (src/codeui.h) ; « values » : ce qu'une forme y porte, un type de Filaire, celui d'office en premier (vide : rien, l'heure du poste) ; « ids » : le nom d'un élément neuf, en anglais comme tout ce qui s'écrit dans du code, quand ce n'est pas la forme elle-même (« slider » : Slider1) ; « events », « names » : la fin des constantes que l'en-tête ui.h donne aux événements (UI_EVENT_…) et aux réglages (UI_PROP_…), quand ce n'est pas la clé elle-même (« borderWidth » : BORDER_WIDTH). docs/architecture.md, § 4, « La table des éléments », dit le reste.",
 
   "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
 
@@ -226,5 +226,55 @@
     "image":   { "control": [["text", "Saisie"]], "indicator": [["picture", "Afficheur d'image"], ["text", "Texte"]], "plots": false },
     "list":    { "indicator": [["list", "Liste"], ["text", "Texte"]], "tables": true, "plots": true },
     "other":   { "control": [["text", "Saisie"]], "indicator": [["text", "Texte"]], "tables": true, "plots": true }
+  },
+
+  "code": {
+    "values": {
+      "button": ["bool"], "switch": ["bool"], "check": ["bool"], "led": ["bool"], "rocker": ["bool"], "toggle": ["bool"], "lit": ["bool"],
+      "field": ["f64", "i32"], "slider": ["f64", "i32"], "knob": ["f64", "i32"], "bar": ["f64", "i32"], "gauge": ["f64", "i32"], "tank": ["f64", "i32"],
+      "thermo": ["f64", "i32"], "big": ["f64", "i32"], "seven": ["f64", "i32"], "clock": ["", "f64"], "select": ["enum"],
+      "text": ["string"], "tree": ["string"], "files": ["string"], "web": ["string"], "list": ["string[]", "f64[]"], "table": ["f64[][]", "string[][]"],
+      "chart": ["f64"], "graph": ["f64[][]"], "xy": ["c64[][]"], "picture": ["image"]
+    },
+    "ids": { "lit": "LitButton", "xy": "XYGraph", "thermo": "Thermometer", "big": "Display", "seven": "Segments", "web": "WebFrame", "files": "FileList",
+             "html": "HtmlBlock", "nav": "ScreenBar", "goto": "ScreenButton" },
+    "hints": {
+      "label": "Le nom montré au-dessus de l'élément ; vide : son ID.",
+      "action": "Quand la valeur d'un bouton change, et si elle revient d'elle-même.",
+      "color": "La couleur principale de l'élément : un voyant allumé, le remplissage d'une barre, l'arc d'un cadran, les lettres d'un texte. Un des noms de « colors », ou « #c00000 » ; absente : celle du type de sa valeur (vert pour un voyant).",
+      "base": "Comment un entier s'écrit ; absente : en base 10.",
+      "browse": "Un petit dossier au bout du champ : il ouvre la boîte de Windows où choisir un fichier ou un dossier, et le champ en reçoit le chemin.",
+      "files": "Celles qu'on propose : « *.csv;*.txt », ou avec leur nom, « Mesures|*.csv;*.txt|Images|*.png ». Absentes : tous les fichiers.",
+      "url": "Ce que le cadre montre : l'adresse d'un site (« https://… ») ; une page du dossier de l'IHM ou du disque (« aide/index.html ») ; du HTML. Le texte que le programme y écrit (ui_set_text), s'il n'est pas vide, passe devant.",
+      "pick": "Ce dont le programme reçoit le chemin quand on clique : un fichier, ou un dossier. Un double clic ouvre un dossier.",
+      "border": "Le trait qui entoure le corps de l'élément ; absente : la couleur du type de sa valeur, celle de l'encre pour un cadre, aucune pour un texte ou une image.",
+      "xMode": "Le rang de chaque écriture, ou l'instant où le programme l'a faite.",
+      "side": "Le côté où sont les onglets ; cachée, seul le programme choisit celui qu'on voit (ui_set).",
+      "menus": "Les menus de la barre, dans l'ordre, et leurs articles. Un menu sans article en est un lui-même : on le clique. Choisir un article appelle sa fonction, puis celle de la barre.",
+      "rowNums": "Le rang de chaque ligne devant elle, à partir de 0, comme dans le code.",
+      "follow": "Quand le programme ajoute des lignes, la dernière reste en vue ; faire défiler vers le haut l'arrête, revenir en bas la reprend.",
+      "nodes": "Les branches d'un arbre, dans l'ordre, chacune avec les siennes, sur huit étages au plus. Sans une seule, c'est le programme qui les donne (ui_set_items).",
+      "on": "La fonction appelée à chaque fois que l'utilisateur règle cet élément, ou choisit ici un onglet, un article : event->value, event->text et event->item disent sa nouvelle valeur.",
+      "onClick": "La fonction appelée à chaque clic sur cet élément, ou sur ce qu'il contient. event->x et event->y : l'endroit du clic, en pixels, depuis le coin haut gauche de l'élément.",
+      "onDouble": "La fonction appelée à chaque double clic sur cet élément, après les deux clics qui le font.",
+      "onKey": "La fonction appelée à chaque touche frappée pendant que cet élément, ou ce qu'il contient, a le clavier. event->key la dit : \"A\", \"Enter\", \"Ctrl+S\".",
+      "onFocus": "La fonction appelée quand le clavier vient à cet élément, ou à ce qu'il contient.",
+      "onBlur": "La fonction appelée quand le clavier quitte cet élément et ce qu'il contient.",
+      "onCell": "La fonction appelée pour chaque case de ce tableur dont l'utilisateur change la valeur : un collage en change plusieurs. event->row et event->col en disent les rangs, à partir de 0, et event->text ce qu'elle contient.",
+      "onPick": "La fonction appelée quand l'utilisateur va sur une autre case de ce tableur, à la souris ou au clavier. event->row et event->col en disent les rangs, à partir de 0 ; −1 : il a choisi toute la colonne, ou toute la ligne.",
+      "onOpen": "La fonction appelée quand l'utilisateur ouvre une branche de cet arbre. event->name en dit le nom : de quoi ne la remplir qu'à ce moment-là.",
+      "onFold": "La fonction appelée quand l'utilisateur referme une branche de cet arbre. event->name en dit le nom.",
+      "onClose": "La fonction appelée quand l'utilisateur ferme cette fenêtre, par sa croix ou par un bouton qui la ferme."
+    },
+    "events": { "on": "CHANGE", "onClose": "CLOSE", "onClick": "CLICK", "onDouble": "DOUBLE_CLICK", "onKey": "KEY", "onFocus": "FOCUS", "onBlur": "BLUR",
+                "onCell": "CELL", "onPick": "PICK", "onOpen": "OPEN", "onFold": "FOLD" },
+    "names": {
+      "w": "WIDTH", "h": "HEIGHT", "tab": "TAB_ORDER", "labelInk": "LABEL_COLOR", "digits": "DECIMALS", "when": "UPDATE_ON", "files": "FILE_TYPES",
+      "above": "LEAVE_ROOT", "dir": "DIRECTION", "places": "DIGIT_COUNT", "zeros": "LEADING_ZEROS", "ghost": "UNLIT_SEGMENTS", "turn": "POINTS_TO",
+      "way": "LINE_DIRECTION", "ends": "LINE_ENDS", "thick": "LINE_WIDTH", "dash": "LINE_STYLE", "fade": "GRADIENT_COLOR", "size": "FONT_SIZE",
+      "ink": "TEXT_COLOR", "fill": "FILL_COLOR", "border": "BORDER_COLOR", "x0": "X_START", "dx": "X_STEP", "names": "CURVE_NAMES", "src": "IMAGE_FILE",
+      "alt": "ALT_TEXT", "to": "LEADS_TO", "in": "CONTAINER", "side": "TAB_BAR", "head": "HEADER", "rowNums": "ROW_NUMBERS", "sep": "SEPARATOR",
+      "shown": "OPEN", "top": "ALWAYS_ON_TOP"
+    }
   }
 }

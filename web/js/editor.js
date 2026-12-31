@@ -499,7 +499,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (mod && (e.key === ' ' || e.code === 'Space')) {
       e.preventDefault();
       e.stopPropagation();
-      showComplete(true);
+      if (!input.readOnly) showComplete(true);
       return;
     }
     if (complete) {

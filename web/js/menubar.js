@@ -82,11 +82,13 @@ function editMenu() {
     { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
     { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
     { key: 'm-view-popups', label: 'Fenêtres', items: drawn.windows },
-    '-',
-    { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
-    { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
-    '-',
-    { key: 'm-view-take', label: 'Reprendre la page à la main…', disabled: drawn.desktop, action: () => drawn.takeOver() },
+    ...(drawn.coded ? [] : [
+      '-',
+      { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
+      { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
+      '-',
+      { key: 'm-view-take', label: 'Reprendre la page à la main…', disabled: drawn.desktop, action: () => drawn.takeOver() },
+    ]),
   ];
   // La face-avant d'un VI qu'on dispose (« Modifier ») : tout choisir, retirer ce qui est choisi, comme le font ses touches,
   // et ranger ses éléments choisis, comme ceux d'une vue.

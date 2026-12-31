@@ -13,8 +13,10 @@
 import { h, debounce } from './util.js';
 import { heldIn } from './held.js';
 import {
-  S, on, emit, proj, activePage, reportError, viCalls, projectFiles, isTextProject, openFile, fileText, fileEdited, reloadFile, reveal,
+  S, on, emit, proj, activePage, reportError, viCalls, projectFiles, isTextProject, isGenerated, openFile, openView, fileText, fileEdited, reloadFile, reveal,
+  scheduleCheck, setSourceFollower,
 } from './store.js';
+import { withConstants } from './codeui.js';
 import { codeView } from './codeview.js';
 import { findBar } from './findbar.js';
 import { closeEditorPopups } from './editor.js';
@@ -46,11 +48,18 @@ export function initFilePage() {
     if (page === activePage()) render();
   });
   on('file-goto', (page) => page === activePage() && goto(page));
+  // L'IHM d'un projet textuel appelle ses fonctions : son onglet lit aussi les fichiers.
+  on('active', () => drawnFor() && learn(drawnFor(), true));
+  // L'outil a récrit un fichier du projet, ui.h : les noms qu'il donne sont ceux de la complétion.
+  on('code-texts', (project) => (S.tabs.some((t) => t.kind === 'file' && t.project === project && t.view) ? learn(project) : learnt.delete(project)));
   window.addEventListener('focus', () => {
     for (const page of S.tabs) if (page.kind === 'file' && page.loaded && !page.dirty) reloadFile(page, true);
-    if (shownFile()) learn(shownFile().project);
+    if (shownFile() || drawnFor()) learn(shownFile()?.project || drawnFor());
   });
 }
+
+// Le projet textuel dont l'onglet affiché est l'IHM, s'il en est un.
+const drawnFor = () => (activePage()?.kind === 'view' && isTextProject(activePage().project) ? activePage().project : '');
 
 // Le fichier de l'onglet affiché, s'il est lu.
 export const shownFile = () => (activePage()?.kind === 'file' && activePage().view ? activePage() : null);
@@ -99,7 +108,9 @@ async function learn(project, once = false) {
     learnt.delete(project);
     return;
   }
-  if (knownStamp() !== before) learnHeaders(project, () => shownFile()?.project === project && symbolsRead(shownFile()));
+  if (knownStamp() === before) return;
+  learnHeaders(project, () => shownFile()?.project === project && symbolsRead(shownFile()));
+  emit('code-read', project);
 }
 
 // Ce que le fichier définit a été relu : la fiche de droite, l'endroit où l'on est, la complétion.
@@ -188,13 +199,16 @@ function buildBar(page) {
     }))) return;
     reloadFile(page);
   };
+  const write = barGroup('Écrire',
+    barButton('fp-insert', 'Insérer', { icon: 'add', text: true, menu: true, title: 'un extrait de code, un commentaire, une valeur convertie', onclick: (e) => showMenu(...under(e), insertItems(page)) }),
+    barButton('fp-comment', 'Commenter, décommenter', { icon: 'comment', hint: 'Ctrl+:', title: 'les lignes choisies', onclick: run('comment') }));
+  const draw = barGroup('Son origine', barButton('fp-draw', 'Dessiner l\'IHM', { icon: 'window', text: true, title: 'dont ce fichier est l\'en-tête', onclick: () => openView(page.project) }));
   const bar = viewBar('Fichier de code',
     h('h1', { title: `code/${page.file}` }, h('span', {}, `code/${folder ? folder + '/' : ''}`), h('b', {}, lastPart(page.file))), kind,
     source ? where : null,
     source ? barGroup('Aller', barButton('fp-definition', 'Aller à la définition', { icon: 'definition', hint: 'F12', title: 'du nom où est le curseur', onclick: run('definition') }), pair) : null,
-    source ? barGroup('Écrire',
-      barButton('fp-insert', 'Insérer', { icon: 'add', text: true, menu: true, title: 'un extrait de code, un commentaire, une valeur convertie', onclick: (e) => showMenu(...under(e), insertItems(page)) }),
-      barButton('fp-comment', 'Commenter, décommenter', { icon: 'comment', hint: 'Ctrl+:', title: 'les lignes choisies', onclick: run('comment') })) : null,
+    source ? write : null,
+    source ? draw : null,
     barGroup('Chercher', find),
     barGap(),
     barGroup('Le fichier',
@@ -202,7 +216,7 @@ function buildBar(page) {
       barButton('fp-folder', 'Ouvrir le dossier code', { icon: 'folder', title: 'dans l\'explorateur de fichiers', onclick: () => reveal('code', page.project).catch(reportError) }),
       helpButton('editeurcode', 'l\'éditeur de code')));
   bar.classList.add('fp-bar');
-  return { bar, kind, where, pair, find };
+  return { bar, kind, where, pair, find, write, draw };
 }
 
 // Ce que le fichier définit, en liste : un clic y mène. Les membres et les valeurs restent dans leur type, comme dans la fiche.
@@ -233,6 +247,7 @@ function build(page) {
     },
     onCaret: () => caret(page),
     onDrop: (text, at) => droppedIn(page, text, at),
+    onLocked: () => sayLocked(page),
     onKey: (e) => isSource(page.file) && commentKey(page, e),
   });
   const find = findBar(code, (shown) => {
@@ -261,9 +276,18 @@ function build(page) {
   return view;
 }
 
+// Pourquoi le texte ne change pas sous les touches : une fois, pas à chacune.
+let saidLocked = 0;
+function sayLocked(page) {
+  if (Date.now() - saidLocked < 3000) return;
+  saidLocked = Date.now();
+  toast(`« ${page.file} » ne se modifie pas ici : l'outil l'écrit d'après l'IHM du projet.`, 'info', 4000);
+}
+
 // Ce que le fichier est pour le programme : un mot, et ce qu'il veut dire.
 function kindOf(page, info) {
   const text = isTextProject(page.project);
+  if (info?.generated) return ['généré', 'Écrit par l\'outil d\'après l\'IHM du projet, à chaque enregistrement et avant chaque compilation : il ne se modifie pas ici'];
   if (info?.excluded) return ['exclu', 'Hors du programme : ni compilé, ni inclus'];
   if (isSourceName(page.file)) return [/\.c$/i.test(page.file) ? 'C' : 'C++', 'Compilé avec le projet'];
   if (isHeaderName(page.file)) return ['en-tête', text ? 'Compilé dans les fichiers qui l\'incluent' : 'Chaque fonction qu\'il déclare devient un bloc'];
@@ -293,6 +317,10 @@ function refresh(page) {
   const [kind, why] = kindOf(page, info);
   if (view.bar.kind.textContent !== kind) view.bar.kind.textContent = kind;
   view.bar.kind.title = why;
+  const locked = !!info?.generated;
+  if (view.code.locked !== locked) view.code.lock(locked);
+  view.bar.write.hidden = locked;
+  view.bar.draw.hidden = !locked;
   page.pair = otherHalf(page.file, files.map((f) => f.name));
   view.bar.pair.disabled = !page.pair;
   view.bar.pair.title = `${isHeaderName(page.file) ? 'Sa source' : 'Son en-tête'} (Alt+O)${page.pair ? ` : ${page.pair}` : ' : ce projet n\'en a pas de ce nom'}`;
@@ -363,6 +391,46 @@ async function gotoDefinition(page) {
 export function jump(project, { file, line, column = 0, length = 0 }) {
   openFile(project, file, column ? { line, column, length } : line);
 }
+
+// Ouvre un fichier du projet et y écrit : changes(page) rend les changements à y faire, l'un après l'autre (codeview.js, edits), qui
+// s'annulent d'un coup. Le fichier reste à enregistrer.
+export async function writeIn(project, file, changes) {
+  openFile(project, file);
+  const page = activePage();
+  if (page?.kind !== 'file' || page.file !== file) return;
+  if (!page.loaded) await fileText(page);
+  if (!page.loaded) throw new Error(page.error || `« ${file} » ne se lit pas.`);
+  if (page !== activePage()) return;   // on est allé ailleurs pendant qu'il se lisait
+  render();                            // sa feuille est bâtie
+  page.view.input.focus({ preventScroll: true });
+  page.view.code.edits(changes(page));
+  scheduleCheck(project, 0);           // l'IHM y trouve ce qu'on vient d'écrire
+}
+
+// Des constantes de ui.h ont changé de nom dans le dessin (pairs : l'ancienne → la nouvelle) : les sources du projet suivent. Une source ouverte
+// change dans son onglet, où cela se défait ; une autre s'ouvre derrière l'onglet affiché, modifiée. Rien ne s'écrit sur le disque avant qu'on
+// enregistre.
+setSourceFollower(async (project, pairs) => {
+  const done = [];
+  for (const [file, known] of await readTexts(project)) {
+    if (!isSource(file) || isGenerated(project, file) || !withConstants(known, pairs)) continue;
+    openFile(project, file, 0, false);
+    const page = S.tabs.find((t) => t.kind === 'file' && t.project === project && t.file === file);
+    if (!page.loaded) await fileText(page);
+    const change = page.loaded && withConstants(page.text, pairs);
+    if (!change) continue;
+    const { from, to, text, at } = change;
+    if (page.view) {
+      const { selectionStart: a, selectionEnd: b } = page.view.input;
+      page.view.code.edit({ from, to, text, a: at(a), b: at(b) }, { keep: true });
+    } else fileEdited(page, page.text.slice(0, from) + text + page.text.slice(to));
+    done.push(file);
+  }
+  if (!done.length) return;
+  emit('tabs');
+  const [[was, now]] = pairs;
+  toast(`${pairs.size > 1 ? `${pairs.size} constantes changent de nom` : `${was} devient ${now}`} : ${done.map((f) => `« ${f} »`).join(', ')} ${done.length > 1 ? 'suivent' : 'suit'}, à enregistrer avec l'IHM.`, 'info', 6000);
+});
 
 // --- Le clavier, le menu « Édition » -----------------------------------------------------------------
 
@@ -449,7 +517,11 @@ export function fileKey(e) {
   return true;
 }
 
-const item = (name, label, hint, disabled = false) => ({ key: 'm-file-' + name, label, hint, disabled, action: () => fileCommand(name) });
+// Ce qui change le texte : rien de cela pour un fichier que l'outil écrit.
+const WRITES = new Set(['undo', 'redo', 'cut', 'paste', 'replace', 'comment', 'duplicate', 'delete', 'moveUp', 'moveDown', 'indent', 'outdent']);
+const item = (name, label, hint, disabled = false) => ({
+  key: 'm-file-' + name, label, hint, disabled: disabled || (WRITES.has(name) && !!shownFile()?.view.code.locked), action: () => fileCommand(name),
+});
 
 // Le clic droit dans le texte : ce que le curseur désigne, le presse-papiers, ce qu'on peut insérer.
 function contextMenu(page) {
@@ -458,12 +530,12 @@ function contextMenu(page) {
   const source = isSource(page.file);
   const named = !chosen && !!nameAt(code.text(), input.selectionStart).word;
   return [
-    ...(source ? hereItems(page) : []),
+    ...(source && !code.locked ? hereItems(page) : []),
     ...(source && named ? [item('definition', 'Aller à la définition', 'F12'), item('library', 'Sa fiche de bibliothèque', 'Maj+F1'), item('uses', 'Chercher ses usages', 'Maj+F12')] : []),
     '-',
     item('cut', 'Couper', 'Ctrl+X', !chosen), item('copy', 'Copier', 'Ctrl+C', !chosen), item('paste', 'Coller', 'Ctrl+V'),
     '-',
-    source ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
+    source && !code.locked ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
     item('comment', 'Commenter, décommenter', 'Ctrl+:', code.plain),
     chosen ? item('findAll', 'Rechercher dans le projet…', 'Ctrl+Maj+F') : null,
   ].filter((it, k) => it && !(it === '-' && !k));
@@ -495,7 +567,7 @@ export function fileEditMenu() {
     item('pair', isHeaderName(page.file) ? 'Aller à sa source' : 'Aller à son en-tête', 'Alt+O', !page.pair),
     item('library', 'Sa fiche de bibliothèque', 'Maj+F1', !isSource(page.file)),
     '-',
-    isSource(page.file) ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
+    isSource(page.file) && !code.locked ? { key: 'm-file-insert', label: 'Insérer', items: insertItems(page) } : null,
     {
       key: 'm-file-lines', label: 'Lignes',
       items: [

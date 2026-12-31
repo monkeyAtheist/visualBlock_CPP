@@ -405,7 +405,8 @@ def test_les_champs_qui_ont_un_petit_dossier(ouvre, tmp_path):
     assert fin(saisie) == [True, True]
     element(page, "va_dedans").click()
     autre = element(page, "lire_Dedans").locator("input")
-    expect(autre).to_have_value(f"{d}/Zone.txt")
+    expect(autre).to_have_value(f"{d}/Zone.txt")                                                    # il l'avait déjà, sous son onglet
+    page.wait_for_function("(e) => e.scrollLeft > 0", arg=autre.element_handle())                  # sa place, il l'a à l'image suivante
     assert fin(autre) == [True, True]
     saisie.fill(f"{d}/archives/relevé 12.txt")
     saisie.press("Enter")

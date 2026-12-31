@@ -10,12 +10,15 @@ import { barGroup, barButton } from './bar.js';
 import { isItemName } from './doc.js';
 import { TREE_LINES, TREE_DEPTH, branchesOf, branchTitle } from './tree.js';
 
+// Le début du nom d'une branche neuve ; l'IHM d'un projet textuel en donne un autre (stem) : ce nom y sert dans le code.
+const STEM = 'branche';
+
 // Les branches d'un arbre qu'on vient de poser : de quoi voir ce qu'il fait.
-export const firstBranches = () => [{ id: 'branche1', title: 'Branche 1', open: true, items: [{ id: 'branche2', title: 'Branche 2' }] }];
+export const firstBranches = (stem = STEM) => [{ id: stem + '1', title: 'Branche 1', open: true, items: [{ id: stem + '2', title: 'Branche 2' }] }];
 
 // Ce que règle de plus un élément qui prend la forme « kind » : celui qui devient un arbre a ses premières branches, sauf
 // s'il en a déjà, ou une variable qui les donne.
-export const formStart = (kind, props) => (kind === 'tree' && !branchesOf(props).length && !props?.more?.length ? { nodes: firstBranches() } : {});
+export const formStart = (kind, props, stem = STEM) => (kind === 'tree' && !branchesOf(props).length && !props?.more?.length ? { nodes: firstBranches(stem) } : {});
 
 // Les branches, à plat, dans l'ordre de l'arbre. Chacune : { b, level (son étage, à partir de 1), list (elle et ses
 // voisines), k (son rang parmi elles), up (celle qui la contient, telle qu'elle est ici ; rien : elle est en haut) }.
@@ -41,17 +44,18 @@ const written = (list) => list.map(({ items, ...b }) => {
   return items.length ? { ...out, items: written(items) } : out;
 });
 
-function freeName(all) {
+function freeName(all, stem) {
   const taken = new Set(all.map((x) => x.b.id));
   for (let k = 1; ; k++) {
-    if (!taken.has('branche' + k)) return 'branche' + k;
+    if (!taken.has(stem + k)) return stem + k;
   }
 }
 
 // Les champs des branches, pour la fiche d'un arbre. it : l'élément ; set(retouche) le règle ; prefix : le début du nom de
 // chaque champ ; again() redessine la fiche ; shown : le nom de la branche qu'elle règle, et pick(nom), pour en régler une
-// autre ; sheet : ce que l'éditeur appelle sa feuille.
-export function branchFields(it, { set, prefix, again, shown, pick, sheet }) {
+// autre ; sheet : ce que l'éditeur appelle sa feuille ; stem : le début du nom d'une branche neuve ; named : ce qu'il y a à dire de ce
+// nom, quand ce n'est pas le diagramme qui le lit ; told(nom) : une ligne de plus, sous ce nom.
+export function branchFields(it, { set, prefix, again, shown, pick, sheet, stem = STEM, named = '', told = () => null }) {
   const p = `${prefix}-node`;
   const now = allBranches(branchesOf(it.props));
   const at = now.find((x) => x.b.id === shown) || now[0] || null;
@@ -74,8 +78,8 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet }) {
   };
   const tooDeep = () => toast(`Un arbre a ${TREE_DEPTH} étages au plus.`, 'error');
   const fresh = (all) => {
-    const id = freeName(all);
-    return { id, title: `Branche ${id.slice(7)}`, items: [] };
+    const id = freeName(all, stem);
+    return { id, title: `Branche ${id.slice(stem.length)}`, items: [] };
   };
   const add = (inside) => edit((all, x, list) => {
     if (full(all)) return undefined;
@@ -139,8 +143,9 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet }) {
     }), 'La branche que règlent les champs qui suivent.') : null,
     at ? field('Titre', textInput(`${p}-title`, b.title ?? '', (v) => change({ title: v.trim() })), 'Écrit dans l\'arbre ; vide : son nom.') : null,
     at ? field('Nom', textInput(`${p}-id`, b.id, rename),
-      it.control ? 'Ce que le diagramme reçoit quand on choisit cette branche. Chaque nom ne sert qu\'une fois dans l\'arbre.'
-        : 'Ce que le diagramme écrit pour montrer cette branche. Chaque nom ne sert qu\'une fois dans l\'arbre.') : null,
+      named || (it.control ? 'Ce que le diagramme reçoit quand on choisit cette branche. Chaque nom ne sert qu\'une fois dans l\'arbre.'
+        : 'Ce que le diagramme écrit pour montrer cette branche. Chaque nom ne sert qu\'une fois dans l\'arbre.')) : null,
+    at ? told(b.id) : null,
     at && it.control ? field('Grisée', select(`${p}-dimmed`, b.dimmed === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => change({ dimmed: v === '1' })),
       'Grisée, elle se voit et ne se choisit pas ; celles qu\'elle contient, si.') : null,
     at && b.items.length && it.props?.unfolded !== true ? field('Ouverte au départ', select(`${p}-open`, b.open === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => change({ open: v === '1' })),

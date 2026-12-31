@@ -547,7 +547,9 @@ std::string numberText(double v)
         std::snprintf(buf, sizeof buf, "%.*g", digits, v);
         if (std::strtod(buf, nullptr) == v) break;
     }
-    return buf;
+    std::string text = buf;
+    std::replace(text.begin(), text.end(), ',', '.');   // la virgule du poste, si le programme l'a demandée (setlocale)
+    return text;
 }
 
 // Des écritures tracées, pour l'état : "id":{"at":N,"p":[instant, valeur, instant, valeur…]}. N est le nombre d'écritures

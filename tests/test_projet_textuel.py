@@ -376,11 +376,11 @@ def test_dans_un_projet_a_diagrammes(srv):
 
 def test_le_manifeste(srv):
     """Copié, renommé, changé de sortie, un projet textuel le reste ; une sorte inconnue est dite ; ce qu'un projet textuel aurait
-    d'un diagramme est laissé de côté."""
+    d'un diagramme est laissé de côté, pas son IHM (tests/test_ihm_textuelle.py)."""
     pose(os.path.join(srv.workspace, "P"), {"main.cpp": "int main() {}\n"}, main="Main", exports=["A"], ihm={"kind": "web"})
     ecrit(os.path.join(srv.workspace, "P", "Main.vi.json"), {"format": 1, "diagram": {"nodes": [], "wires": []}})
     e = etat(srv, "P")
-    assert (e["vis"], e["main"], e["exports"], e["ihm"]) == ([], "", [], "none")
+    assert (e["vis"], e["main"], e["exports"], e["ihm"]) == ([], "", [], "web")
     assert srv.post("/api/project/duplicate", {"project": "P", "newName": "Q"})[0] == 200
     assert srv.post("/api/project/rename", {"project": "Q", "newName": "R"})[0] == 200
     assert srv.post("/api/project/output", {"project": "R", "type": "dll"})[0] == 200
