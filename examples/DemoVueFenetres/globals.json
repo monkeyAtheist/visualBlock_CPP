@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "journal", "type": "Relevé[]", "description": "ce qui s'est passé, une ligne à chaque fois : le sous-VI Noter l'écrit, la fenêtre « Journal » le montre"}
+  ]
+}

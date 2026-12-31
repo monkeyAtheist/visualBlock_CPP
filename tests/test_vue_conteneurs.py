@@ -207,10 +207,10 @@ def test_ce_qu_une_vue_a_conteneurs_ecarte(tmp_path):
         VUE + " : les onglets « t » : « filaire-onglet »" + NOM_D_ONGLET,
         VUE + " : les onglets « t » : deux onglets portent le nom « un ». Le second est ignoré.",
         VUE + " : les onglets « vide » n'ont aucun onglet (« pages ») : ce qu'ils contiennent est montré sans barre d'onglets.",
-        VUE + " : l'élément « perdu » se dit dans « ailleurs » (« in »), qui n'est ni un panneau ni des onglets de la vue. Il est posé dans la fenêtre.",
-        VUE + " : l'élément « dans-un-champ » se dit dans « perdu » (« in »), qui n'est ni un panneau ni des onglets de la vue. Il est posé dans la fenêtre.",
-        VUE + " : l'élément « b » se dit dans « a », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre.",
-        VUE + " : l'élément « seul » se dit dans « seul », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre.",
+        VUE + " : l'élément « perdu » se dit dans « ailleurs » (« in »), qui n'est ni un panneau, ni des onglets, ni une fenêtre de la vue. Il est posé dans la fenêtre principale.",
+        VUE + " : l'élément « dans-un-champ » se dit dans « perdu » (« in »), qui n'est ni un panneau, ni des onglets, ni une fenêtre de la vue. Il est posé dans la fenêtre principale.",
+        VUE + " : l'élément « b » se dit dans « a », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre principale.",
+        VUE + " : l'élément « seul » se dit dans « seul », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre principale.",
         VUE + " : l'élément « ailleurs » est sur l'onglet « trois », que les onglets « t » n'ont pas. Il est montré sur le premier.",
         VUE + " : l'élément « dans-b » dit un onglet (« page ») dans « b », qui est un panneau. Ce réglage est ignoré.",
         VUE + " : l'élément « dehors » dit un onglet (« page ») sans être dans des onglets. Ce réglage est ignoré.",
@@ -239,7 +239,7 @@ def test_huit_conteneurs_l_un_dans_l_autre(tmp_path):
     trop = conteneurs(tmp_path / "trop", modele(elements=longue))
     code, erreurs, avertissements = verifie(trop)
     assert (code, erreurs) == (0, []) and avertissements == [
-        VUE + f" : l'élément « p{k} » aurait plus de 8 conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre, avec ce qu'il contient." for k in (9, 18)]
+        VUE + f" : l'élément « p{k} » aurait plus de 8 conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre principale, avec ce qu'il contient." for k in (9, 18)]
     assert cli("gen", trop)[0] == 0
     attendu = {f"p{k}": f"p{k - 1}" for k in range(1, 20) if k not in (9, 18)}
     assert {k: x["in"] for k, x in elements_de(trop).items() if "in" in x} == attendu and tenus(longue) == attendu

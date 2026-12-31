@@ -310,10 +310,16 @@ assert.deepEqual(dit(js, 'filaire.lir("tension"); filaire.ecrire(\'Inconnue\', 1
   'warning 8-11 filaire.lir n\'existe pas : vouliez-vous dire filaire.lire ?', 'warning 39-49 la vue ne lie pas de variable « Inconnue »']);
 assert.deepEqual(dit(js, 'filaire.ecrire(\'Inconnue\', 1); filaire.zzz();'), ['warning 39-42 filaire.zzz n\'existe pas']);
 assert.deepEqual(dit(html, '<script>filaire.lire("x")</script>', vue), ['warning 21-24 la vue ne lie pas de variable « x »']);
+// Un écran, une autre fenêtre qu'elle n'a pas : ce que nomment « afficher », « ouvrir » et « fermer », et pas une variable.
+const lieux = { ...vue, screens: [{ id: 'mesures' }], windows: [{ id: 'Reglages' }] };
+assert.deepEqual(dit(js, 'filaire.afficher("mesures"); filaire.ouvrir("Reglages"); filaire.fermer(); filaire.fermer("Reglages");', lieux), []);
+assert.deepEqual(dit(js, 'filaire.afficher("tension"); filaire.ouvrir("mesures");', lieux), [
+  'warning 17-26 la vue n\'a pas d\'écran « tension »', 'warning 44-53 la vue n\'a pas de fenêtre « mesures »']);
+assert.deepEqual(dit(js, 'filaire.afficher("mesures"); filaire.ouvrir("Reglages");', vue), []);
 
 // Ce que la liste propose, selon l'endroit : [le mot sous le curseur, ce qu'il est, les premières propositions].
 const ici = { elements: [{ id: 'titre', what: 'texte' }, { id: 'tension', what: 'champ' }], variables: [{ name: 'dans la tolérance', id: 'v6', what: 'indicateur' }],
-  properties: ['color', 'column-gap', 'top'], theme: [{ name: '--paper', what: 'le fond' }] };
+  properties: ['color', 'column-gap', 'top'], theme: [{ name: '--paper', what: 'le fond' }], screens: [{ id: 'mesures', what: 'écran' }], windows: [{ id: 'Reglages', what: 'fenêtre' }] };
 const propose = (lang, texte) => {
   const k = texte.indexOf('|');
   const t = texte.replace('|', '');
@@ -332,6 +338,8 @@ assert.deepEqual(propose(js, 'filaire.lire(\'da|\')'), ['da', 'variable', ['dans
 // Une chaîne pas encore fermée : ce qu'on choisit remplace ce qui précède le curseur, pas la suite de la ligne, et la ferme.
 assert.deepEqual(propose(js, 'filaire.ecouter(\'|'), ['', 'variable', ['dans la tolérance → dans la tolérance\'']]);
 assert.deepEqual(propose(js, 'filaire.ecouter("da|)'), ['da', 'variable', ['dans la tolérance → dans la tolérance"']]);
+assert.deepEqual(propose(js, 'filaire.afficher(\'|\')'), ['', 'screen', ['mesures → mesures']]);
+assert.deepEqual(propose(js, 'filaire.ouvrir(\'R|\')'), ['R', 'window', ['Reglages → Reglages']]);
 assert.deepEqual(propose(js, 'document.getElementById(\'ti|).hidden = true;'), ['ti', 'id', ['titre → titre\'', 'tension → tension\'']]);
 assert.deepEqual(propose(js, 'document.getElementById(\'|\')'), ['', 'id', ['titre → titre', 'tension → tension']]);
 assert.deepEqual(propose(js, 'fil|'), ['fil', 'word', ['filaire → filaire', 'async → async', 'await → await']]);
@@ -348,7 +356,7 @@ assert.equal(css.call('a { b: var(', 11), null);
 const source = lu('web/js/filaire.js');
 const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get |async )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
 assert.deepEqual(FILAIRE.map(([nom]) => nom), donne);
-assert.equal(donne.length, 16);
+assert.equal(donne.length, 19);
 for (const [nom, params] of FILAIRE) {
   if (params) assert.ok(new RegExp(`^ {4}(?:async )?${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
   else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
@@ -494,6 +502,28 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal((await answer(p, 'hello', '', '{}')).status, 200);
   assert.equal((await answer(p, 'rien', '', '')).status, 404);
   assert.ok(events.some((e) => e.cause === 'page' && e.id === 'v1') && events.some((e) => e.cause === 'refused') && events.some((e) => e.cause === 'done'));
+  // Ses fenêtres : ouvertes ou fermées, par la page comme par l'éditeur ; en fermer une ferme celles qui en dépendent. Elles
+  // ne sont pas des variables, et la page n'en sait rien tant qu'elles n'ont pas bougé.
+  const w = newProgram({ variables: vue.variables.slice(0, 1), items: [
+    { id: 'Un', kind: 'popup', text: 'La première', parent: '!main' }, { id: 'Deux', kind: 'popup', parent: 'Un' }, { id: 'Trois', kind: 'popup', parent: 'Deux' },
+    { id: 'Seule', kind: 'popup', shown: true }, { id: 'v1', kind: 'field', var: 'v1' },
+  ] }, { now: () => t });
+  assert.deepEqual((await w.state(0)).values, { v1: 0, '#Seule.shown': true });
+  assert.deepEqual(w.variables().map((v) => v.id), ['v1']);
+  assert.deepEqual(w.windows().slice(0, 2), [{ id: '#Un.shown', name: 'Un', title: 'La première', shown: false }, { id: '#Deux.shown', name: 'Deux', title: 'Deux', shown: false }]);
+  const ouvertes = () => w.windows().filter((f) => f.shown).map((f) => f.name);
+  w.write('#Un.shown', true);
+  assert.equal(w.set('{"id":"#Deux.shown","value":true}').ok, true);
+  assert.equal(w.set('{"id":"#Trois.shown","value":true}').ok, true);
+  assert.deepEqual(ouvertes(), ['Un', 'Deux', 'Trois', 'Seule']);
+  assert.equal(w.set('{"id":"#Un.shown","value":1}').error, 'un booléen est attendu');
+  assert.equal(w.set('{"id":"#Deux.shown","value":false}').ok, true);
+  assert.deepEqual(ouvertes(), ['Un', 'Seule']);
+  w.set('{"id":"#Deux.shown","value":true}');
+  w.write('#Un.shown', false);
+  assert.deepEqual(ouvertes(), ['Seule']);
+  t += 40;
+  assert.deepEqual((await w.state(1)).values, { '#Seule.shown': true, '#Un.shown': false, '#Deux.shown': false, '#Trois.shown': false });
   // Une fois l'aperçu arrêté, plus rien n'est rendu.
   p.dispose();
   assert.equal(await p.state(0), null);
@@ -537,6 +567,10 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(saidOf({ id: 'c', kind: 'chart', var: 'v9', more: ['v5'], x: 0, y: 0, history: 300 }, { variable: 'évolution', more: ['tension'] }),
     { kind: 'chart', var: 'évolution', history: 300, more: ['tension'] });
   assert.deepEqual(saidOf({ id: 'b', kind: 'button', role: 'control', x: 0, y: 0, text: 'Go' }, { role: 'control' }), { kind: 'button', role: 'control', text: 'Go' });
+  // Une fenêtre dit aussi sa taille et la place où elle s'ouvre ; sa place sur la planche de l'éditeur, non.
+  assert.deepEqual(saidOf({ id: 'Un', kind: 'popup', x: 700, y: 20, w: 300, h: 180, at: [40, 60], text: 'La première', parent: '!main' }),
+    { kind: 'popup', text: 'La première', parent: '!main', x: 40, y: 60, w: 300, h: 180 });
+  assert.deepEqual(saidOf({ id: 'Un', kind: 'popup', x: 700, y: 20, w: 300, h: 180, modal: true }), { kind: 'popup', modal: true, w: 300, h: 180 });
   const html = pageOf([
     { id: 'titre', decor: 'label', item: { text: 'A < B & "C"', size: 20, bold: false, align: 'center', color: '#c00' }, x: 20, y: 14, w: 0, h: 0 },
     { id: 'cadre', decor: 'frame', item: { text: 'Mesures' }, x: 10, y: 40, w: 250, h: 360 },
@@ -669,6 +703,33 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   for (const texte of ['Un panneau, des onglets sont une boîte qui dit ce qu\'elle est', 'data-onglet', '« filaire-onglet »']) assert.ok(aConteneurs.includes(texte), texte);
   assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aConteneurs), false, 'un commentaire ne contient pas « -- »');
   assert.equal(aEcrans.includes('Un panneau, des onglets'), false);
+  // Une fenêtre en plus : une boîte cachée, qui dit sa place et sa taille — la page ne lui en donne pas —, et ce qu'elle contient
+  // écrit dans la sienne. Ce qui y mène, ce qui la ferme le dit d'un mot (data-vers), et porte son titre s'il n'a pas de texte.
+  const fenetre = { id: 'Reglages', kind: 'popup', text: 'Réglages <1>', parent: '!main', x: 700, y: 20, w: 300, h: 180, at: [40, 60], modal: true };
+  const aFenetres = pageOf([
+    pose('ouvre', 'goto', { to: '#Reglages' }),
+    pose('autre', 'goto', { to: '#Journal' }),
+    pose('nulle', 'goto', { to: '#' }),
+    {
+      id: 'Reglages', decor: 'popup', item: fenetre, x: 700, y: 20, w: 300, h: 180, outside: true, said: saidOf(fenetre), inside: [
+        { id: 'nom', item: {}, x: 10, y: 10, w: 160, h: 0, said: { kind: 'text', var: 'nom' } }, pose('finit', 'goto', { to: '!close' }),
+      ],
+    },
+    { id: 'Journal', decor: 'popup', item: { id: 'Journal', kind: 'popup' }, x: 0, y: 0, w: 0, h: 0, said: { kind: 'popup' }, inside: [] },
+  ]);
+  const vues = aFenetres.split('\n').filter((l) => l.includes('<div id='));
+  assert.deepEqual(vues.slice(1).map((l) => l.replace(/ class="[^"]*" style="[^"]*"/, '')), [
+    '  <div id="ouvre"><button type="button" class="fd fd-goto" data-vers="#Reglages">Réglages &lt;1&gt;</button></div>',
+    '  <div id="autre"><button type="button" class="fd fd-goto" data-vers="#Journal">Journal</button></div>',
+    '  <div id="nulle"><button type="button" class="fd fd-goto" data-vers="#">Fenêtre</button></div>',
+    '  <div id="Reglages" hidden data-filaire=\'{"kind":"popup","text":"Réglages &lt;1&gt;","parent":"!main","modal":true,"x":40,"y":60,"w":300,"h":180}\'>',
+    '    <div id="nom" data-filaire=\'{"kind":"text","var":"nom"}\'></div>',
+    '    <div id="finit"><button type="button" class="fd fd-goto" data-vers="!close">Fermer</button></div>',
+    '  <div id="Journal" hidden data-filaire=\'{"kind":"popup"}\'></div>',
+  ]);
+  for (const texte of ['Une autre fenêtre est une boîte', 'filaire.ouvrir(nom)', '« filaire-fenetre »']) assert.ok(aFenetres.includes(texte), texte);
+  assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aFenetres), false, 'un commentaire ne contient pas « -- »');
+  assert.equal(aEcrans.includes('Une autre fenêtre'), false);
 }
 
 // --- La géométrie d'un dessin : une vue web, une face-avant ----------------------------------------------

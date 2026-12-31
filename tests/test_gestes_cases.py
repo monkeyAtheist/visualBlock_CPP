@@ -74,7 +74,7 @@ def test_format_53_et_modele(tmp_path):
     assert {vi: json.loads(t)["format"] for vi, t in texte.items()} == {"Main": 53, "Rappel": 53, "Clic": 51, "Methode": 52}
     assert '"values": [{"event": "cell", "var": "voies"}, {"event": "open", "element": "Arbre1"}, {"event": "fold", "decor": "d1"}],\n' in texte["Main"], texte["Main"]
     with open(d + "/Clic.vi.json", "w", encoding="utf-8") as f:
-        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
+        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
     code, out = cli("check", d)
     assert "Clic.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 

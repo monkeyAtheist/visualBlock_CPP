@@ -92,6 +92,23 @@
 // branche choisie : ses branches sont dessinées (« nodes », chacune avec les siennes), ou données en marche par un tableau
 // de textes, un chemin par branche (« more » : ["branches"] ; « sep » : ce qui les sépare, « / » d'office).
 //
+// Une fenêtre de plus (« popup ») fait passer le modèle au format 12. Elle contient des éléments comme un panneau (« in »),
+// et le programme l'ouvre et la ferme, comme un panel de LabWindows/CVI :
+//
+//   {"id": "Reglages", "kind": "popup", "parent": "!main", "x": 0, "y": 560, "w": 320, "h": 200, "text": "Réglages", "modal": true},
+//   {"id": "gain", "kind": "field", "var": "v1", "in": "Reglages", "x": 12, "y": 12},
+//   {"id": "Valider", "kind": "goto", "in": "Reglages", "x": 12, "y": 150, "to": "!close", "text": "Fermer"},
+//   {"id": "Regler", "kind": "goto", "x": 20, "y": 20, "to": "#Reglages", "text": "Régler…"},
+//   {"id": "Journal", "kind": "popup", "x": 360, "y": 560, "w": 480, "h": 300, "text": "Journal", "shown": true, "at": [900, 80]}
+//
+// « parent » dit celle dont elle dépend : une autre fenêtre, par son nom, ou « !main », la principale. Elle s'affiche alors
+// dans elle, s'y déplace par son titre, et se ferme avec elle ; sans parent, c'est une vraie fenêtre, à part. « w » et « h »
+// sont la taille de son intérieur ; « at », sa place à l'ouverture, dans son parent ou à l'écran (absente : au centre) ;
+// « x » et « y », sa place sur la planche de l'éditeur, que le programme ne reçoit pas (programItem). « shown » : ouverte au
+// départ ; « modal » : les autres ne répondent plus tant qu'elle est ouverte ; « closable », « movable », « resizable » :
+// false, sans croix, fixe, à taille fixe ; « top » : toujours devant. Un bouton d'écran, un article de menu l'ouvre
+// (« to » : « # » et son nom) ou referme celle où il est (« !close ») ; le diagramme, par le nœud « Méthode ».
+//
 // Les mesures de l'intérieur d'un conteneur, d'une barre de menus, d'un tableur et d'un arbre sont dans
 // docs/architecture.md (§ 4). La page d'un navigateur et une fenêtre de bureau les suivent.
 //
@@ -153,7 +170,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 11 (un afficheur 7 segments, une horloge, l'image d'une variable)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 12 (une fenêtre de plus)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -168,9 +185,11 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (9 si l'un de ses éléments a un VI de rappel pour un geste, 8 s'il a un tableur ou un arbre, 7 si l'un de ses
-// éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se
-// sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (12 s'il a une fenêtre de plus, 11 s'il a un afficheur 7 segments, une horloge ou l'image d'une variable, 10 si l'un
+// de ses éléments a un VI de rappel pour une case ou une branche, 9 si l'un d'eux en a un pour un geste, 8 s'il a un tableur
+// ou un arbre, 7 si l'un de ses éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau
+// ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des
+// éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -259,6 +278,8 @@ struct IhmElement {
     Type type = Type::Unknown;
     std::vector<std::string> shown;
     std::vector<std::string> holds;
+    // Une fenêtre (format 56) que l'utilisateur ferme : par sa croix, ou par un bouton, un article de menu posés dans elle.
+    bool closes = false;
 };
 // Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
 std::vector<std::string> ihmKeys(const std::string& kind);
@@ -288,6 +309,10 @@ std::string faceDecorSaid(const Vi& vi, const std::string& id);
 IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
 // Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
 IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+// Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
+// elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
+// place sur la planche de l'éditeur, dont le programme n'a que faire. Tout autre élément est rendu tel quel.
+Json programItem(const Json& data);
 
 // Ce qu'un ID reçu sur un fil désigne dans une IHM (format 54 des VI) : un élément de la vue par son ID, un décor de la
 // face-avant par le sien ; puis, par son nom, une variable que l'IHM montre — tous ses éléments à la fois. C'est ce que
@@ -332,10 +357,9 @@ struct IhmMethod {
 bool ihmMethod(const std::string& id, IhmMethod& out);
 // Toutes, dans l'ordre de la table.
 std::vector<std::string> ihmMethods();
-// Cette méthode s'adresse-t-elle à la fenêtre ; à des éléments ; à celui-ci ? « Remettre à la valeur initiale » s'adresse à
+// Cette méthode s'adresse-t-elle à la fenêtre du programme ; à cet élément ? « Remettre à la valeur initiale » s'adresse à
 // l'une et aux autres.
 bool ihmForWindow(const IhmMethod& method);
-bool ihmForElements(const IhmMethod& method);
 bool ihmDoes(const IhmElement& element, const IhmMethod& method);
 // Les éléments que vise un nœud « Propriétés » ou « Méthode », parmi ceux que montre l'IHM du programme. root : son VI est
 // celui d'où part le programme, le seul dont les variables et les décors s'y voient. Aucun si l'élément arrive sur un fil

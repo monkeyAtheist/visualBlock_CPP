@@ -1,0 +1,10 @@
+{
+  "format": 2,
+  "name": "DemoVueFenetres",
+  "type": "exe",
+  "main": "Main",
+  "ihm": {
+    "kind": "web",
+    "view": "principale"
+  }
+}

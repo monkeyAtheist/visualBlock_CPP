@@ -488,7 +488,8 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["bar", "indicator", "Barre horizontale"], ["bar-v", "indicator", "Barre verticale"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["clock", "indicator", "Horloge"], ["text", "indicator", "Afficheur de texte"], ["picture", "indicator", "Afficheur d'image"],
            ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
-           ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
+           ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"],
+           ["popup", "", "Fenêtre"], ["goto-popup", "", "Bouton de fenêtre"]]
 
 
 def ouvre_la_vue(page, nom):
@@ -601,13 +602,14 @@ def enregistre(page):
 def test_l_onglet_de_la_vue_web(atelier):
     """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
     — leur portée, leur rôle, et combien d'éléments s'en servent —, les variables globales du projet s'il en a
-    (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les conteneurs et de quoi changer d'écran
-    (tests/test_ui_vue_ecrans.py). Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la
+    (tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor, les conteneurs, de quoi changer d'écran
+    (tests/test_ui_vue_ecrans.py) et ouvrir d'autres fenêtres (tests/test_ui_fenetres_editeur.py). Au milieu, la fenêtre du
+    programme à sa taille, ses éléments à leur place. À droite, la fiche de la
     vue et de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans et fenêtres"]
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "2"], ["tours", "tours", "2"],
                          ["seuil", "seuil", "1"], ["memo", "mémo", "1"]]
@@ -848,7 +850,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
         "Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter une barre de menus", "Ajouter une image…", "Ajouter un bloc de HTML",
-        "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
+        "Ajouter une fenêtre", "Ajouter une fenêtre dedans", "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
     page.locator(".menu > .menu-item", has_text="Ajouter un cadre").click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
     assert canevas(page)["places"]["cadre1"] == [380, 400, 240, 160]                        # sous le pointeur, au milieu de sa largeur
@@ -1354,7 +1356,7 @@ def test_repartir_les_elements(atelier):
     page.keyboard.press("Escape")
     page.locator('.menu-top[data-menu="edition"]').click()
     assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
-        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-size", False], ["m-view-tab", False], ["m-view-screens", False], ["m-view-all", False], ["m-view-new-var", False],
+        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-size", False], ["m-view-tab", False], ["m-view-screens", False], ["m-view-popups", False], ["m-view-all", False], ["m-view-new-var", False],
         ["m-view-take", False]]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)

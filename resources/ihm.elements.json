@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string, image (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. « events » : ce que l'utilisateur fait d'un élément, et la clé de l'élément qui nomme le VI du projet appelé alors, son VI de rappel (« on » : il a réglé la commande que l'élément montre ; les autres, sur n'importe quel élément, un geste qui n'y règle rien : « event », son mot dans un cadre d'une structure d'événements, et « said », comme on le dit). « focus » : true sur une forme, sur un décor : il prend le clavier même sans commande — une liste qui défile, ce qui contient des éléments ; une commande le prend toujours. « alone » : true sur une forme qui vit sans variable — une horloge montre alors l'heure du poste. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre (le nœud « Méthode ») ; « of » dit à qui : « keyboard », ce qui prend le clavier ; « value », ce qui montre une variable, et ce qui contient des commandes ; « window », la fenêtre ; ou la liste de ses formes. « inputs » : ses entrées. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string, image (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. « place », le type d'un réglage : [gauche, haut], en pixels. « without », sur un décor : ceux des réglages communs qu'il n'a pas. Le décor « popup » est une autre fenêtre du programme, à la façon d'un panel de LabWindows/CVI : « x », « y », sa place sur la planche de l'éditeur, « w », « h », la taille de son contenu. « events » : ce que l'utilisateur fait d'un élément, et la clé de l'élément qui nomme le VI du projet appelé alors, son VI de rappel (« on » : il a réglé la commande que l'élément montre ; les autres, sur n'importe quel élément, un geste qui n'y règle rien : « event », son mot dans un cadre d'une structure d'événements, et « said », comme on le dit). « focus » : true sur une forme, sur un décor : il prend le clavier même sans commande — une liste qui défile, ce qui contient des éléments ; une commande le prend toujours. « alone » : true sur une forme qui vit sans variable — une horloge montre alors l'heure du poste. « methods » : ce qu'un diagramme fait faire à un élément, ou à la fenêtre (le nœud « Méthode ») ; « of » dit à qui : « keyboard », ce qui prend le clavier ; « value », ce qui montre une variable, et ce qui contient des commandes ; « window », la fenêtre ; ou la liste de ses formes. « inputs » : ses entrées. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
 
   "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
 
@@ -16,7 +16,7 @@
     "label":     { "name": "Libellé", "type": "string", "hint": "Le nom montré au-dessus de l'élément ; vide : celui de la variable." },
     "hideLabel": { "name": "Libellé caché", "type": "bool", "default": false, "hint": "Sans son libellé, l'élément ne montre que sa valeur." },
     "labelInk":  { "name": "Couleur du libellé", "type": "color", "hint": "La couleur du nom montré au-dessus de l'élément ; absente : celle de la fenêtre. Pour qu'il se lise sur un cadre dont on a réglé le fond." },
-    "text":      { "name": "Texte", "type": "string", "hint": "Ce qui est écrit sur un bouton, dans un texte, sur le bord d'un cadre." },
+    "text":      { "name": "Texte", "type": "string", "hint": "Ce qui est écrit sur un bouton, dans un texte, sur le bord d'un cadre ; le titre d'un panneau, d'une fenêtre." },
     "onText":    { "name": "Texte à vrai", "type": "string", "default": "vrai", "hint": "Écrit à côté de l'élément quand la valeur est vraie." },
     "offText":   { "name": "Texte à faux", "type": "string", "default": "faux", "hint": "Écrit quand elle est fausse." },
     "hideText":  { "name": "Texte d'état caché", "type": "bool", "default": false, "hint": "Sans son texte d'état (« vrai », « faux », ou les vôtres), l'élément n'est plus que son dessin." },
@@ -82,9 +82,9 @@
     "src":       { "name": "Fichier", "type": "string", "hint": "Une image du dossier de la vue." },
     "alt":       { "name": "Texte de remplacement", "type": "string", "hint": "Ce que lit un lecteur d'écran ; vide pour une image de décor." },
     "html":      { "name": "HTML", "type": "text", "hint": "Posé tel quel dans la page d'une vue web." },
-    "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent." },
+    "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent ; « # » et le nom d'une fenêtre : l'ouvrir ; « !close » : fermer celle où est l'élément." },
 
-    "in":        { "name": "Dans", "type": "string", "live": false, "hint": "Le panneau ou les onglets qui contiennent l'élément, par leur nom ; sa place se compte alors depuis le coin de leur intérieur." },
+    "in":        { "name": "Dans", "type": "string", "live": false, "hint": "Le panneau, les onglets ou la fenêtre qui contient l'élément, par son nom ; sa place se compte alors depuis le coin de son intérieur." },
     "page":      { "name": "Onglet", "type": "string", "live": false, "hint": "L'onglet où est l'élément, par son nom, quand des onglets le contiennent ; absent : le premier." },
     "pages":     { "name": "Onglets", "type": "list", "hint": "Les onglets, dans l'ordre : le premier est celui qu'on voit au départ.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" } } },
@@ -107,7 +107,16 @@
     "nodes":     { "name": "Branches", "type": "list", "hint": "Les branches d'un arbre, dans l'ordre, chacune avec les siennes (« items », de même, sur huit étages au plus). Le nom d'une branche est ce que reçoit le diagramme quand on la choisit, ou ce qu'il écrit pour la montrer ; chacun ne sert qu'une fois dans l'arbre.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisée", "type": "bool" }, "open": { "name": "Ouverte au départ", "type": "bool" }, "items": { "name": "Branches", "type": "list" } } },
     "sep":       { "name": "Séparateur", "type": "string", "default": "/", "hint": "Ce qui sépare une branche de celle qui la contient, dans les textes d'un tableau." },
-    "unfolded":  { "name": "Tout ouvert", "type": "bool", "default": false, "hint": "Toutes les branches se voient dès l'ouverture de la fenêtre ; sinon, celles qu'on ouvre." }
+    "unfolded":  { "name": "Tout ouvert", "type": "bool", "default": false, "hint": "Toutes les branches se voient dès l'ouverture de la fenêtre ; sinon, celles qu'on ouvre." },
+
+    "parent":    { "name": "Dépend de", "type": "string", "live": false, "hint": "La fenêtre dont celle-ci dépend, par son nom ; « !main » : la fenêtre principale. Elle s'affiche alors dans elle, et se ferme avec elle. Absent : une vraie fenêtre, à part." },
+    "at":        { "name": "Place à l'ouverture", "type": "place", "live": false, "hint": "Où la fenêtre s'ouvre, [gauche, haut] en pixels : dans celle dont elle dépend, ou à l'écran. Absente : au centre." },
+    "shown":     { "name": "Ouverte", "type": "bool", "default": false, "hint": "La fenêtre est ouverte dès le départ. Pendant que le programme tourne : l'écrire l'ouvre ou la ferme, le lire dit si elle est ouverte." },
+    "modal":     { "name": "Modale", "type": "bool", "default": false, "live": false, "hint": "Tant qu'elle est ouverte, les autres fenêtres du programme ne répondent plus." },
+    "closable":  { "name": "Croix", "type": "bool", "default": true, "live": false, "hint": "L'utilisateur la ferme par sa croix ; sans elle, seul le programme la ferme." },
+    "movable":   { "name": "Se déplace", "type": "bool", "default": true, "live": false, "hint": "L'utilisateur la déplace par son titre." },
+    "resizable": { "name": "Se redimensionne", "type": "bool", "default": true, "live": false, "hint": "L'utilisateur change sa taille par ses bords." },
+    "top":       { "name": "Toujours devant", "type": "bool", "default": false, "live": false, "hint": "Elle reste devant les autres fenêtres du bureau. Une fenêtre de navigateur ne sait pas le faire." }
   },
 
   "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible", "in", "page"],
@@ -122,7 +131,8 @@
     "onCell":    { "name": "À une case changée", "event": "cell", "said": "case changée", "of": ["table"], "hint": "Le VI du projet appelé pour chaque case de ce tableur dont l'utilisateur change la valeur : un collage en change plusieurs. Ses entrées « ligne » et « colonne » en reçoivent les rangs, à partir de 0, et « nom de la colonne » le nom du champ." },
     "onPick":    { "name": "À une case choisie", "event": "pick", "said": "case choisie", "of": ["table"], "hint": "Le VI du projet appelé quand l'utilisateur va sur une autre case de ce tableur, à la souris ou au clavier. Ses entrées « ligne » et « colonne » en reçoivent les rangs, à partir de 0 ; −1 : il a choisi toute la colonne, ou toute la ligne." },
     "onOpen":    { "name": "À une branche ouverte", "event": "open", "said": "branche ouverte", "of": ["tree"], "hint": "Le VI du projet appelé quand l'utilisateur ouvre une branche de cet arbre. Son entrée « branche » en reçoit le nom : de quoi ne la remplir qu'à ce moment-là." },
-    "onFold":    { "name": "À une branche refermée", "event": "fold", "said": "branche refermée", "of": ["tree"], "hint": "Le VI du projet appelé quand l'utilisateur referme une branche de cet arbre. Son entrée « branche » en reçoit le nom." }
+    "onFold":    { "name": "À une branche refermée", "event": "fold", "said": "branche refermée", "of": ["tree"], "hint": "Le VI du projet appelé quand l'utilisateur referme une branche de cet arbre. Son entrée « branche » en reçoit le nom." },
+    "onClose":   { "name": "À la fermeture", "event": "shut", "said": "fenêtre fermée", "of": ["popup"], "hint": "Le VI du projet appelé quand l'utilisateur ferme cette fenêtre, par sa croix ou par un bouton qui la ferme." }
   },
 
   "methods": {
@@ -131,8 +141,9 @@
     "clear":  { "name": "Effacer le graphe", "of": ["chart"], "hint": "Les courbes d'un graphe déroulant s'effacent, et repartent de zéro, leurs numéros et leur temps aussi." },
     "scroll": { "name": "Montrer une ligne", "of": ["text", "list", "table"], "hint": "L'élément défile jusqu'à cette ligne : la fin d'un journal, la ligne en défaut d'un tableur.",
                 "inputs": { "line": { "name": "ligne", "type": "int", "default": -1, "hint": "La première est 0 ; −1, ou un nombre trop grand : la dernière." } } },
-    "front":  { "name": "Mettre au premier plan", "of": ["window"], "hint": "La fenêtre passe devant les autres, même réduite, et prend le clavier. Windows peut le laisser à la fenêtre où l'utilisateur travaille : le bouton du programme clignote alors dans la barre des tâches. Sans effet dans l'éditeur." },
-    "close":  { "name": "Fermer la fenêtre", "of": ["window"], "hint": "Comme l'utilisateur par la croix : la commande d'arrêt passe à vrai, les structures d'événements reçoivent « fenêtre fermée », et le programme finit ; sans l'une ni l'autre, il s'arrête aussitôt." }
+    "show":   { "name": "Ouvrir la fenêtre", "of": ["popup"], "hint": "La fenêtre s'affiche, devant les autres. Déjà ouverte, elle passe devant. Celle qui dépend d'une autre se voit quand cette autre est ouverte." },
+    "front":  { "name": "Mettre au premier plan", "of": ["window", "popup"], "hint": "La fenêtre passe devant les autres, même réduite, et prend le clavier. Windows peut le laisser à la fenêtre où l'utilisateur travaille : le bouton du programme clignote alors dans la barre des tâches. Sans effet dans l'éditeur." },
+    "close":  { "name": "Fermer la fenêtre", "of": ["window", "popup"], "hint": "La fenêtre du programme, comme l'utilisateur par la croix : la commande d'arrêt passe à vrai, les structures d'événements reçoivent « fenêtre fermée », et le programme finit ; sans l'une ni l'autre, il s'arrête aussitôt. Une autre fenêtre : elle se ferme, avec celles qui dépendent d'elle, et le programme continue." }
   },
 
   "forms": {
@@ -177,7 +188,8 @@
     "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "focus": true, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "focus": true, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "focus": true, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "focus": true, "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
+    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "focus": true, "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
+    "popup":  { "name": "Fenêtre", "a": "une fenêtre", "since": 12, "focus": true, "size": [320, 240], "keys": ["text", "parent", "at", "shown", "modal", "closable", "movable", "resizable", "top", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true }, "without": ["tab", "invisible", "in", "page"] }
   },
 
   "fits": {

@@ -722,7 +722,7 @@ bool placesOf(const std::string& text, const Gesture& done, std::vector<Gesture>
 }
 
 // Ce que l'utilisateur a fait d'un élément (panel_events.h) : un clic, une touche, le clavier qui y vient ou s'en va, une case
-// changée ou choisie, une branche ouverte ou refermée. id : la cible, telle que « hears » l'a dite ; « shown » : la variable
+// changée ou choisie, une branche ouverte ou refermée, une fenêtre fermée. id : la cible, telle que « hears » l'a dite ; « shown » : la variable
 // que montre cet élément, s'il en montre une.
 std::string gesture(const std::vector<Member>& members, const std::string& id, const std::string& wordText)
 {
@@ -739,7 +739,7 @@ std::string gesture(const std::vector<Member>& members, const std::string& id, c
     done.y = number("y");
     if (const std::string* key = memberOf(members, "key"); key && (!stringOf(*key, done.key) || done.key.size() > 64)) return failure("la demande ne dit pas quelle touche");
     std::vector<Gesture> gestures;
-    if (done.kind < kEventCell) gestures.push_back(done);
+    if (done.kind < kEventCell || done.kind == kEventShut) gestures.push_back(done);
     else if (const std::string* at = memberOf(members, "at"); !at || !placesOf(*at, done, gestures)) return failure("la demande ne dit ni quelle case, ni quelle branche");
     std::string shown = id;
     if (const std::string* other = memberOf(members, "shown"); other && !stringOf(*other, shown)) return failure("la demande ne dit pas quelle variable montre l'élément");
@@ -911,6 +911,7 @@ std::string hello(const std::string& body)
     const std::string page = pageOf(members);
     if (page.empty()) return failure("la page ne dit pas qui elle est");
     Registry& r = registry();
+    if (r.ihm) fl::ihm::noteWindow();
     const std::lock_guard<std::mutex> lock(r.mu);
     heard(r, page, rankOf(members));
     if (const std::string* d = memberOf(members, "dialogs"); d && *d == "true") r.dialogs = true;
@@ -972,6 +973,16 @@ std::string answerTo(const std::string& body)
     if (const std::string* text = memberOf(members, "text")) stringOf(*text, r.answer.text);
     r.answered = true;
     return "{\"ok\":true}";
+}
+
+// La page demande qu'une des vraies fenêtres qu'elle a ouvertes passe devant : un navigateur ne le lui accorde qu'après un clic.
+std::string front(const std::string& body)
+{
+    std::vector<Member> members;
+    const std::string* const raw = splitObject(body, members) ? memberOf(members, "title") : nullptr;
+    std::string title;
+    if (!raw || !stringOf(*raw, title)) return failure("la demande ne dit pas quelle fenêtre mettre devant");
+    return fl::ihm::raiseWindow(title) ? "{\"ok\":true}" : failure("le programme ne peut pas la mettre devant");
 }
 
 // Une boîte de dialogue telle que la page la lit.
@@ -1100,7 +1111,7 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
-        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer";
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/picture" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer" || req.path == "/front";
         if (r.ihm && !api) {
             if (req.method == "GET") serveAsset(*stream, req.path);
             else respond(*stream, 405, failure("méthode non permise"));
@@ -1111,12 +1122,12 @@ void serve(std::unique_ptr<link::Stream> stream)
             return;
         }
         // La réponse à une boîte de dialogue : de la fenêtre d'une IHM, ou de l'éditeur pour un VI exécuté depuis sa face-avant.
-        if ((r.ihm && (req.path == "/hello" || req.path == "/bye")) || ((r.ihm || r.dialogs) && req.path == "/answer")) {
+        if ((r.ihm && (req.path == "/hello" || req.path == "/bye" || req.path == "/front")) || ((r.ihm || r.dialogs) && req.path == "/answer")) {
             if (req.method != "POST") {
                 respond(*stream, 405, failure("méthode non permise"));
                 return;
             }
-            respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : answerTo(req.body));
+            respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : req.path == "/front" ? front(req.body) : answerTo(req.body));
             if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
             return;
         }
@@ -1453,6 +1464,7 @@ bool openIhm(const Ihm& ihm)
         window.width = ihm.width > 0 && ihm.height > 0 ? ihm.width + kFrameWidth : 0;
         window.height = ihm.width > 0 && ihm.height > 0 ? ihm.height + kFrameHeight : 0;
         window.start = ihm.start == 2 ? fl::ihm::Start::Fullscreen : ihm.start == 1 ? fl::ihm::Start::Maximized : fl::ihm::Start::Sized;
+        window.others = ihm.others;
         std::string why;
         if (!fl::ihm::openWindow(fl::ihm::findBrowser(), window, browserExited, why) && !fl::ihm::openDefault(url)) {
             fl::ihm::alert(app, "La fenêtre du programme ne s'ouvre pas : " + why + ". Installez Microsoft Edge ou Google Chrome, puis relancez le programme.");

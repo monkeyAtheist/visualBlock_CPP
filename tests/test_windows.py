@@ -59,7 +59,8 @@ from test_projet_textuel import pose, sortie as sortie_du_programme
 from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
-from test_vue_bureau import (OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+from test_fenetres_ihm import programme_du_banc
+from test_vue_bureau import (MACROS, OBJETS, REGULIERES, Image, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
@@ -675,7 +676,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     # La branche Windows du runtime de la fenêtre, relue par MinGW avec tous les avertissements : aucun.
     tiers = [x for sous in (("imgui",), ("imgui", "backends"), ("sdl3", "include")) for x in ("-isystem", os.path.join(ROOT, "tiers", *sous))]
     for source in ("desktop_transport.cpp", "main.cpp"):
-        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-DIMGUI_USE_WCHAR32", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
+        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", *MACROS.split(), "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
                            capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, (source, r.stderr[:3000])
 
@@ -1061,6 +1062,110 @@ def test_une_fenetre_de_bureau_prend_un_signe_ailleurs(tmp_path, tableurs, ecran
     papier = image.pixel(2, 2)
     encre = {nom: frozenset((i, j) for i in range(60) for j in range(60) if image.pixel(20 + 100 * k + i, 10 + j) != papier) for k, nom in enumerate(signes)}
     assert etat["faces"]["mono"] == "CascadiaMono.ttf" and all(len(x) > 40 for x in encre.values()) and len(set(encre.values())) == 3, (etat["faces"], {n: len(x) for n, x in encre.items()})
+
+
+@a_l_ecran
+def test_plusieurs_fenetres_de_bureau(tmp_path, outil, ecran):
+    """Le banc de tests/test_vue_bureau_fenetres.py sous Windows, à la vraie souris, dans un bureau virtuel de Wine. Une fenêtre
+    qui ne dépend d'aucune est une vraie fenêtre de Windows : ouverte au départ, elle est devant celle du programme, qui garde le
+    clavier. Le premier clic y agit, sans qu'il faille d'abord l'activer ; sa barre de titre la déplace ; sa croix la ferme, et
+    rend le clavier. Rouverte, elle est où on l'avait menée ; recliquer au même endroit, sans avoir bougé la souris, compte. Une
+    modale retient les deux : un clic dans l'autre ramène à elle. Celle qui s'ouvre plus tard a le coin de son cadre à la place
+    que disent ses réglages.
+
+    Ses réglages, lus dans ce que Windows en dit : sans croix, clouée, de taille fixe, au premier plan ; la croix est rendue
+    quand le diagramme finit."""
+    _, env = outil
+    d = programme_du_banc(str(tmp_path), "Banc", kind="desktop")
+    code, out = filaire(outil, "build", "Banc", cwd=tmp_path, delai=1200)
+    assert code == 0, out[-3000:]
+    exe, decrite = os.path.join(d, "build", "bin", "Banc.exe"), vue_json(d)
+
+    def avec(*commandes, **cles):
+        items = [dict(e, **cles) if e["id"] == "Journal" else e for e in decrite["items"]]
+        return dict(decrite, items=[*items, *[{"id": "c_" + c, "kind": "switch", "var": c, "x": 20 + 100 * k, "y": 170} for k, c in enumerate(commandes)]])
+
+    def pose(nom, scenario, modele):
+        dossier = tmp_path / nom
+        dossier.mkdir()
+        (dossier / "scenario.txt").write_text(scenario, encoding="utf-8")
+        (dossier / "vue.json").write_text(json.dumps(modele, ensure_ascii=False), encoding="utf-8")
+        return dossier, {**ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_VUE": "vue.json"}
+
+    dossier, plus = pose("reglee", "voir:#ouvertes=Journal\nattendre:300\netat:a.json\nfermer:Journal\nattendre:200\nclic:c_stop\nvoir:#fin=1\nattendre:200\netat:b.json\n"
+                                   "fermer:Journal\nvoir:#ouvertes=\nfermer", avec("stop", closable=False, movable=False, resizable=False, top=True))
+    code, _, erreurs = wine(env, exe, cwd=dossier, delai=120, **plus)
+    assert code == 0 and "scénario" not in erreurs, erreurs
+    for nom, grisee in (("a", True), ("b", False)):
+        f = releve(dossier, nom)["apart"]["Journal"]["window"]
+        assert (f["win32"]["closeGreyed"], f["win32"]["moveInMenu"], f["resizable"], f["top"]) == (grisee, False, False, True), (nom, f)
+        assert not f["win32"]["style"] & WS_THICKFRAME and f["win32"]["exstyle"] & WS_EX_TOPMOST
+
+    etapes = ["voir:#ouvertes=Journal", "attendre:700", "etat:e0.json", "voir:e_mode=vrai", "attendre:100", "etat:e1.json", "attendre:1500", "etat:e2.json"]
+    for k in range(3, 7):
+        etapes += ["voir:#ouvertes=" + ("" if k % 2 else "Journal"), "attendre:300", f"etat:e{k}.json", *(["fermer:Journal"] if k == 4 else [])]
+    etapes += ["voir:#ouvertes=Journal,Question", "attendre:300", "etat:e7.json", "voir:e_reponse=oui", "attendre:200", "etat:e8.json", "voir:#ouvertes=Journal,Outils", "attendre:300", "etat:e9.json"]
+    dossier, plus = pose("souris", "\n".join(etapes) + "\nattendre:60000", avec("journalise"))
+    p = subprocess.Popen([WINE, "explorer", "/desktop=essai,1200x760", windows(exe)], cwd=dossier, env={**env, **plus}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def x(*args):
+        r = subprocess.run(["xdotool", *args], env=dict(os.environ, **ecran), capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, (args, r.stderr)
+        return r.stdout.strip()
+
+    def clic(e, fenetre, zone, fx=0.5, fy=0.5):
+        dans = e["apart"][fenetre] if fenetre else e
+        x0, y0, x1, y1 = dans["zones"][zone]
+        x("mousemove", "--window", grand, str(int(dans["window"]["x"] + x0 + (x1 - x0) * fx)), str(int(dans["window"]["y"] + y0 + (y1 - y0) * fy)), "click", "1")
+
+    def place(e):
+        return tuple(e["apart"]["Journal"]["window"][k] for k in "xywh")
+
+    try:
+        e = releve(dossier, "e0", p)
+        grand = x("search", "--onlyvisible", "--name", "^essai").split()[-1]
+        assert e["active"] == "" and e["apart"]["Journal"]["title"] == "Journal"
+        clic(e, "Journal", "e_mode")
+        e = releve(dossier, "e1", p)
+        assert (e["active"], e["apart"]["Journal"]["focus"]) == ("Journal", "e_mode")
+        a = place(e)
+        x("mousemove", "--window", grand, str(a[0] + 100), str(a[1] - 12), "mousedown", "1")
+        for k in range(1, 9):
+            x("mousemove", "--window", grand, str(a[0] + 100 - 15 * k), str(a[1] - 12 + 10 * k))
+            time.sleep(0.05)
+        x("mouseup", "1")
+        e = releve(dossier, "e2", p)
+        b = place(e)
+        assert b[:2] == pytest.approx((a[0] - 120, a[1] + 80), abs=12) and b[2:] == a[2:] == (360, 200)
+        x("mousemove", "--window", grand, str(b[0] + b[2] - 10), str(b[1] - 12), "click", "1")
+        e = releve(dossier, "e3", p)
+        assert e["active"] == "" and e["apart"] == {}
+        clic(e, "", "c_journalise")
+        e = releve(dossier, "e4", p)
+        assert e["active"] == "Journal" and place(e) == b
+        assert releve(dossier, "e5", p)["active"] == ""
+        x("click", "1")
+        e = releve(dossier, "e6", p)
+        assert e["active"] == "Journal" and place(e) == b
+        clic(e, "Journal", "Interroge")
+        e = releve(dossier, "e7", p)
+        assert (e["active"], e["modal"], e["focus"], e["apart"]["Journal"]["still"]) == ("", "Question", "e_reponse", True)
+        clic(e, "Journal", "Journal", 0.5, 0.95)
+        time.sleep(0.3)
+        x("type", "oui")
+        x("key", "Return")
+        e = releve(dossier, "e8", p)
+        assert (e["active"], e["said"]["e_reponse"]) == ("", "oui")
+        clic(e, "", "Question/#croix")
+        time.sleep(0.3)
+        clic(e, "", "Barre/fenetres")
+        time.sleep(0.3)
+        x("mousemove_relative", "0", "28", "click", "1")
+        f = releve(dossier, "e9", p)["apart"]["Outils"]["window"]
+        assert (f["w"], f["h"]) == (320, 220) and 0 < f["x"] - 700 <= 10 and 20 <= f["y"] - 80 <= 40, f
+    finally:
+        if p.poll() is None:
+            p.kill()
 
 
 def test_bibliotheque_windows(tmp_path, outil):
@@ -2110,7 +2215,7 @@ def test_fenetre(tmp_path, prefixe, lance, navigateur):
     p = lance(exe, cwd=d, FAUX_NAV_MS="2500", **commun)
     ligne = ligne_du_navigateur(journal)
     m = re.fullmatch(r'"?(.+?nav\.exe)"? --app=(http://127\.0\.0\.1:\d+/\?t=[0-9a-f]{32}) --user-data-dir=(\S+) --no-first-run --no-default-browser-check --disable-sync '
-                     r"--hide-crash-restore-bubble --window-size=516,419", ligne)
+                     r"--hide-crash-restore-bubble --disable-popup-blocking --window-size=516,419", ligne)
     assert m, ligne
     assert m.group(1) == windows(navigateur) and ligne.startswith('"')                 # son chemin a une espace : entre guillemets
     assert re.fullmatch(r"C:\\users\\[^\\]+\\AppData\\Local\\Filaire\\IHM\\Compteur", m.group(3)), m.group(3)
@@ -2148,7 +2253,8 @@ FAUX_NAVIGATEUR_A_FENETRES = r"""
 // Un faux navigateur qui a des fenêtres, comme un vrai : une cachée, celle de la page, et une bulle qui appartient à
 // celle-ci. Il lance un autre programme (lui-même, avec --autre=<son processus>), dont la fenêtre couvre la sienne. Il ajoute
 // au fichier que dit FAUX_NAV_JOURNAL sa ligne de commande, puis ce que devient sa fenêtre, une ligne à la fois : « couverte »
-// par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre : il finit.
+// par l'autre ; « devant » ; il la réduit alors, « réduite » ; « rouverte » devant l'autre. Il ouvre enfin « Journal », comme le
+// fait une page, et la met derrière la sienne : « derrière » ; « Journal devant » : il finit.
 //
 // Avec --temoin, il n'est que l'autre programme, et c'est lui qui écrit : « couvre » quand sa fenêtre est devant, « couvert »
 // quand une autre passe devant ; il finit.
@@ -2242,12 +2348,19 @@ int main()
     while (devant(page) || !la_sienne()) vit(10);
     dit(L"couverte");
     while (!devant(page)) vit(10);
-    dit(L"devant");
+    dit(IsZoomed(page) ? L"devant, agrandie" : L"devant");
     ShowWindow(page, SW_MINIMIZE);
     while (!IsIconic(page)) vit(10);
     dit(L"réduite");
     while (!devant(page)) vit(10);
     dit(L"rouverte");
+    const HWND journal = ouvre(L"Journal", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    SetWindowPos(journal, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetForegroundWindow(page);
+    while (!devant(page)) vit(10);
+    dit(L"derrière");
+    while (!devant(journal)) vit(10);
+    dit(L"Journal devant");
     return 0;
 }
 """
@@ -2278,9 +2391,9 @@ def faux_navigateur_a_fenetres(tmp_path):
 def test_la_fenetre_passe_devant(tmp_path, prefixe, lance, ecran):  # noqa: F811
     """« Mettre au premier plan » (le nœud « Méthode »), pour un programme dont la fenêtre est celle d'un navigateur : elle passe
     devant celle d'un autre programme qui la couvrait, prend le clavier et reste une fenêtre ordinaire ; réduite, elle se
-    rouvre. Les autres fenêtres du navigateur — une cachée, une bulle — n'y sont pour rien. Le navigateur est un faux qui a de
-    vraies fenêtres, dans un bureau virtuel de Wine ; Windows, le vrai, peut garder le clavier à la fenêtre où l'on travaille
-    (tests/test_fenetre.py joue ce refus)."""
+    rouvre. Les autres fenêtres du navigateur — une cachée, une bulle — n'y sont pour rien. Celle que la page a ouverte à part passe
+    devant par son titre, quand la page le demande. Le navigateur est un faux qui a de vraies fenêtres, dans un bureau virtuel de
+    Wine ; Windows, le vrai, peut garder le clavier à la fenêtre où l'on travaille (tests/test_fenetre.py joue ce refus)."""
     nav = faux_navigateur_a_fenetres(tmp_path)
     d = avec_ihm(projet(tmp_path, {"Main": banc_des_methodes({"devant": ("front", FENETRE)})}), IHM)
     genere(d)
@@ -2293,10 +2406,28 @@ def test_la_fenetre_passe_devant(tmp_path, prefixe, lance, ecran):  # noqa: F811
     p.attend(lambda q: "devant" in q.valeurs)
     for k, dit in enumerate(("réduite", "rouverte")):
         assert p.demande("POST", "/set", {"id": "devant", "value": k == 0})[1]["ok"] is True
-        assert lit_le_journal(journal, dit, p)[1:] == ["couverte", "devant", "réduite", "rouverte"][:3 + k]
+        assert [x for x in lit_le_journal(journal, dit if k == 0 else "derrière", p)[1:] if x != "derrière"] == ["couverte", "devant", "réduite", "rouverte"][:3 + k]
         assert "calls" not in p.etat()                              # cet ordre-là n'est pas pour la page
+    assert p.demande("POST", "/front", {"title": "Journaux"})[1]["ok"] is False
+    assert p.demande("POST", "/front", {"title": "Journal"}) == (200, OUI)
+    assert lit_le_journal(journal, "Journal devant", p)[-2:] == ["derrière", "Journal devant"]
     assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)  # le navigateur a fini : la fenêtre est fermée
     assert p.sortie() == 0
+
+
+@a_l_ecran
+def test_la_fenetre_du_programme_s_agrandit_seule(tmp_path, prefixe, lance, ecran):  # noqa: F811
+    """La fenêtre du programme s'ouvre agrandie, et il en a une autre à part. Dit au navigateur, cela les agrandirait toutes : il
+    lance donc la sienne à sa taille, et l'agrandit lui-même quand sa page se présente."""
+    nav, journal = faux_navigateur_a_fenetres(tmp_path), str(tmp_path / "journal.txt")
+    d = programme_du_banc(str(tmp_path), "Face", start="maximized")
+    genere(d)
+    p = lance("explorer", "/desktop=essai,1000x700", windows(croise(d)), cwd=d, **ecran, FILAIRE_IHM_BROWSER=windows(nav), FAUX_NAV_JOURNAL=windows(journal))
+    lancee = lit_le_journal(journal, "couverte", p)[0]
+    assert "--start-maximized" not in lancee and re.search(r" --window-size=\d+,\d+$", lancee), lancee
+    p.adresse(re.search(r" --app=(\S+)", lancee).group(1))
+    assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+    assert lit_le_journal(journal, "réduite", p)[1:] == ["couverte", "devant, agrandie", "réduite"]
 
 
 @a_l_ecran

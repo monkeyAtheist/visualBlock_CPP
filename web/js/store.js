@@ -155,6 +155,8 @@ export class ViewPage {
     this.screen = '';      // l'écran que le canevas montre, pour une vue qui en a plusieurs ; '' : le premier
     this.pages = new Map();   // pour des onglets (leur nom), celui dont le canevas montre le contenu ; rien : le premier
     this.menus = new Map();   // pour une barre de menus (son nom), l'entrée que sa fiche règle (« 1 », « 1.0 ») ; rien : la première
+    this.front = '';       // la fenêtre courante du canevas, le nom d'une des siennes ; '' : celle du programme
+    this.seen = [0, 0];    // jusqu'où le canevas est défilé, en pixels
     this.unsaved = false;
     this.pane = 'draw';
     this.texts = new Map();

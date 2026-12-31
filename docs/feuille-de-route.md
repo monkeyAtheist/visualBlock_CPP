@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée ; plusieurs fenêtres dans une IHM) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | presque (0.10, 0.31, fichiers libres, puis projets sans diagramme, éditeur de code et bibliothèques) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -447,6 +447,14 @@ avec ce qui lui a été annoncé à 18 h 06.
    seulement. `docs/face-avant.md`, décisions 99 à 114. Depuis le 29 décembre, dans la même pull request : les cadrans,
    les barres et les interrupteurs du lot 5.1 y sont dessinés comme dans la page, et un défaut du premier jet est
    corrigé — tirer la fenêtre pendant que le diagramme écrivait pouvait figer le programme (décisions 200 à 210).
+6. **Plusieurs fenêtres, à la façon des panels de LabWindows/CVI : fait le 30 décembre, sans numéro de version encore**
+   (`src/model.cpp`, `src/view.cpp`, `web/js/windows.js`, `web/js/popupedit.js`, `resources/desktop_transport.cpp`,
+   l'exemple `DemoVueFenetres`). C'est sa demande du jour : « pouvoir poser plusieurs ecran distinct à la façon d'un CVI
+   (en plus des ecran/onglets) ». Une vue, ou la face-avant d'un VI, a d'autres fenêtres que celle du programme
+   (`popup` ; les formats 12 des vues et 56 des VI), chacune avec ses éléments, qu'un bouton, un menu ou le diagramme
+   ouvre et ferme. Celle qui dépend d'une autre s'affiche à l'intérieur d'elle, d'après sa carte (« Dans son parent,
+   comme CVI ») ; celle qui ne dépend d'aucune est une vraie fenêtre. Dans l'éditeur, une planche qui défile les montre
+   toutes. `docs/face-avant.md`, décisions 500 à 520.
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -462,10 +470,9 @@ demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une
 
 **Ce que les trois étapes laissent.** Un programme lancé que l'on verrait changer sans le recompiler (la vue est compilée
 dedans ; « Aperçu » la joue sans compiler, mais devant un programme simulé) ; un aperçu qui jouerait aussi le diagramme et
-ses boîtes de dialogue ; plusieurs fenêtres à la fois et des vues au choix — les deux autres sens de « plusieurs vues »,
-qu'il jugera « à l'usage », les écrans d'une même fenêtre étant faits — ; un élément sur quelques écrans d'une vue, et non
-sur un seul ou sur tous ; une vue pour un VI exécuté
-seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
+ses boîtes de dialogue ; des vues au choix — le dernier sens de « plusieurs vues », qu'il jugera « à l'usage », les écrans
+et les fenêtres étant faits — ; un élément sur quelques écrans d'une vue, et non sur un seul ou sur tous ; une vue pour un
+VI exécuté seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
 variable »
 pour une entrée, une sortie ou une variable globale (elle crée une variable locale) ; « Importer une image… », qui passe
 par la boîte du navigateur web et non par le navigateur de fichiers de Filaire, arrivé dans `main` pendant la deuxième
@@ -499,7 +506,7 @@ sert à une autre adresse de la boucle locale ce que le programme servirait (`vi
 page qui en montre un à la fois (`web/js/vue.js`), et la variable de l'écran montré est une variable liée comme une autre.
 
 **À lui demander.** Pour les écrans d'une vue, faits le 27 décembre : ce qu'il en dit « à l'usage », et s'il veut
-ensuite plusieurs fenêtres à la fois, ou des vues au choix ; si les règles prises sans lui lui conviennent
+ensuite des vues au choix ; si les règles prises sans lui lui conviennent
 (`docs/face-avant.md`, « Ouvert »). Pour les variables globales, faites
 le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
 qui écrit une globale que la fenêtre règle est averti et non refusé. Pour la fenêtre de bureau, faite le 28 décembre :

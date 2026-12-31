@@ -294,7 +294,7 @@ def test_la_boite_a_outils_suit_la_page(app):
     face(page)
     expect(titre).to_have_text("Éléments")
     expect(cherche).to_have_value("")
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Fenêtres"]
     cherche.fill("GLISSIERE")
     expect(page.locator(".vd-pal .pal-name")).to_have_text(["Glissière horizontale", "Glissière verticale"])
     cherche.fill("conteneurs")                                                  # une famille se cherche aussi par son nom
@@ -318,9 +318,9 @@ def test_la_boite_a_outils_suit_la_page(app):
     expect(page.locator(".vd-sheet .vue-item").first).to_be_visible()
     expect(titre).to_have_text("Éléments")
     expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_hidden()
-    # Les mêmes éléments sous les mêmes noms ; la vue web a en plus une image, un bloc HTML, et de quoi changer d'écran.
+    # Les mêmes éléments sous les mêmes noms ; la vue web a en plus une image, un bloc HTML, et de quoi changer d'écran ou de fenêtre.
     la = page.locator(".vd-pal[data-kind]").evaluate_all("(l) => l.map((e) => [e.dataset.kind, e.dataset.role, e.textContent])")
-    assert [e for e in la if e in ici] == ici and {e[0] for e in la} - {e[0] for e in ici} == {"menu", "label", "frame", "image", "html", "nav", "goto"}
+    assert [e for e in la if e in ici] == ici and {e[0] for e in la} - {e[0] for e in ici} == {"menu", "label", "frame", "image", "html", "nav", "goto", "goto-popup"}
     page.reload()
     expect(page.locator(".vd-side")).to_be_visible()
     expect(page.locator('.vd-pal[data-kind="knob"]')).to_be_hidden()
@@ -370,7 +370,7 @@ def test_poser_une_forme_cree_sa_variable(app):
     retire le tout. Glissée, la forme arrive où on la lâche, et dans le panneau qu'elle vise."""
     srv, page = app
     simple(srv, page)
-    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs"]
+    assert familles(page) == ["Variables du VI", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Fenêtres"]
     expect(feuille(page)).not_to_have_class(re.compile(r"\bediting\b"))
     pal(page, "slider", "control").click()
     expect(feuille(page)).to_have_class(re.compile(r"\bediting\b"))

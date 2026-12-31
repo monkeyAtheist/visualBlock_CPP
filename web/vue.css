@@ -47,6 +47,8 @@ body.filaire-vue { display: flex; overflow: auto; background: var(--paper); }
 html.filaire-fit { overflow: hidden; }
 body.filaire-vue.fit { display: block; position: fixed; inset: 0; overflow: clip; }
 body.filaire-vue.fit #filaire-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
+/* La page d'une autre fenêtre de la vue (filaire/js/windows.js) : ce qu'elle montre la remplit, depuis son coin. */
+html.filaire-fenetre:not(.filaire-fit) #filaire-zone { margin: 0; min-width: 100%; min-height: 100vh; }
 #filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 /* Sans la grille de l'éditeur, que seul son canevas montre (la même feuille, « editing »). */
 #filaire-feuille:not(.editing) { background-image: none; }
@@ -58,7 +60,10 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
    ------------------------------------------------------------------------------------------------------------------ */
 
 #page.view { padding: 0; overflow: hidden; }
-.vd { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
+.vd { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
+.vd > .vd-bar { grid-row: 1; }
+.vd > .vd-strip { grid-row: 2; }
+.vd > .vd-scroll, .vd > .vd-code, .vd > .vd-preview { grid-row: 3; }
 /* Les sous-onglets : le dessin, puis les textes de la vue ; un point dit ce qui n'est pas enregistré. */
 .vd-bar .dot-dirty { display: inline-block; margin-left: 6px; vertical-align: 1px; }
 .vd-bar .tb.on .dot-dirty { background: var(--on-ink); }
@@ -163,6 +168,9 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-panel::before { inset: 2px; border-style: solid; border-color: var(--ink); border-width: 4px 1px 1px; }
 .vs-tabs::before { left: 2px; right: 2px; top: 6px; bottom: 2px; border: 1px solid var(--ink); }
 .vs-tabs::after { left: 2px; top: 2px; width: 5px; height: 4px; background: var(--ink); box-shadow: 6px 0 0 var(--slate-2); }
+/* Une fenêtre : sa barre de titre, devant une autre. */
+.vs-popup::before { left: 2px; right: 6px; top: 5px; bottom: 1px; z-index: 1; border-style: solid; border-color: var(--ink); border-width: 3px 1px 1px; background: var(--surface); }
+.vs-popup::after { left: 7px; right: 2px; top: 1px; bottom: 5px; border-style: solid; border-color: var(--slate); border-width: 3px 1px 1px; }
 /* Une barre de menus : la barre, et un menu déroulé dessous. */
 .vs-menu::before { left: 2px; right: 2px; top: 2px; height: 3px; background: var(--ink); }
 .vs-menu::after { left: 2px; top: 6px; width: 9px; height: 7px; border: 1px solid var(--ink); box-sizing: border-box; }
@@ -170,9 +178,17 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-nav::before { left: 3px; top: 5px; width: 4px; height: 6px; background: var(--ink); box-shadow: 5px 0 0 var(--slate-2), 10px 0 0 var(--slate-2); }
 .vs-goto { box-shadow: 0 2px 0 var(--ink); }
 .vs-goto::before { left: 6px; top: 4px; width: 6px; height: 6px; border: solid var(--ink); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+/* Le même bouton, quand il ouvre une fenêtre. */
+.vs-opens { box-shadow: 0 2px 0 var(--ink); }
+.vs-opens::before { left: 6px; right: 6px; top: 2px; bottom: 2px; border-style: solid; border-color: var(--ink); border-width: 3px 1px 1px; }
 
-/* Le canevas : la fenêtre du programme, à sa taille, sur un fond qui n'en est pas. */
-.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); contain: paint; }   /* rien du canevas n'en sort, même « fixe » */
+/* Les écrans de la vue, puis ses fenêtres : leurs onglets, au-dessus du canevas, où ils restent quand il défile. */
+.vd-strip { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 5px 30px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+.vd-strip[hidden] { display: none; }
+/* Le canevas : une planche — la fenêtre du programme, à sa taille, les autres à côté ou dessous —, sur un fond qui n'en est
+   pas. Il défile jusqu'où elle va (designer.js, fitBoard) ; rien du canevas n'en sort, même « fixe ». */
+.vd-scroll { position: relative; overflow: auto; padding: 18px 30px 0; background: var(--panel-2); contain: paint; }
+.vd-board { position: relative; }
 .vd-stage { position: relative; flex: none; }
 .vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
 /* L'hôte de l'arbre où la fenêtre est dessinée (designer.js) : rien de l'éditeur n'y descend — ni police, ni couleur ; il
@@ -182,13 +198,22 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visible; }
 #filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
 .vd-sheet { position: absolute; inset: 0; min-width: 0; min-height: 0; }
-.vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
-/* Les écrans de la vue : leurs onglets, au-dessus de la fenêtre, dans la marge du canevas — rien ne s'en déplace. */
-.vd-screens { position: absolute; left: 0; bottom: 100%; display: flex; gap: 2px; margin-bottom: 3px; white-space: nowrap; }
+/* Ce qu'est chaque fenêtre, écrit dessous ; celle qu'on pose dessus le cache. */
+.vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; pointer-events: none; }
+.vd-captions { position: absolute; left: 0; top: 0; pointer-events: none; }
+.vd-caption { position: absolute; margin-top: 7px; color: var(--slate); font-size: 11.5px; line-height: 15px; white-space: nowrap; }
+.vd-caption > div { overflow: hidden; text-overflow: ellipsis; }
+.vd-caption.on { color: var(--ink); }
+/* Une fenêtre est devant ce qui est posé dans celle du programme ; ce qu'on tire, devant tout. */
+.vd-sheet > .decor-popup { z-index: 2; scroll-margin: 40px 30px 60px; }
+.vd-sheet > .vue-item.vd-moved { z-index: 5; }
+.vd-screens { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
+.vd-strip-name { margin-right: 5px; color: var(--slate); font-size: 11.5px; }
 .vd-screen { box-sizing: border-box; height: 20px; padding: 0 9px; border: 1px solid var(--line); border-radius: 3px 3px 0 0; background: var(--surface); color: var(--slate);
   font: inherit; font-size: 11.5px; line-height: 18px; cursor: pointer; }
 .vd-screen:hover { border-color: var(--slate); color: var(--ink); }
 .vd-screen.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; }
+.vd-screen.shut:not(.on) { border-style: dashed; }   /* une fenêtre fermée, pendant qu'un VI tourne dans le labo */
 .vd-screen:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
 .vd-screen-add { border-style: dashed; border-radius: 3px; }
 .vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }

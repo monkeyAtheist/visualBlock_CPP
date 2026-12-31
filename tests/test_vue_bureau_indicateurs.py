@@ -96,7 +96,7 @@ D_OFFICE = [{"id": "chiffres", "kind": "seven", "var": "lu_nombre", "x": 20, "y"
 def programme_des_indicateurs(racine, nom, genre, elements=()):
     """Le projet du programme de ces essais ; genre : « web », la page d'une fenêtre d'Edge, ou « desktop »."""
     return vue(projet(str(racine), {"Main": diagramme()}, nom=nom),
-               {"format": 11, "window": {"title": nom, "w": 900, "h": 660, "stop": "arrêter", "kind": genre}, "items": [*(elements or D_OFFICE), *REGLAGES]}, {})
+               {"format": 12, "window": {"title": nom, "w": 900, "h": 660, "stop": "arrêter", "kind": genre}, "items": [*(elements or D_OFFICE), *REGLAGES]}, {})
 
 
 @pytest.fixture(scope="module")
@@ -554,3 +554,55 @@ def test_une_image_qui_change_a_chaque_tour(jeu):
     x, y = 300 + 1.5 + 60, 15 + 1.5 + 45
     vue_ = p.image("c")
     assert all(vue_.pixel(int(x + i), int(y + j)) == c for i in (2, 57) for j in (2, 42)) and vue_.pixel(int(x - 3), int(y + 20)) == (255, 255, 255) == vue_.pixel(int(x + 63), int(y + 20))
+
+
+# --- dans une autre fenêtre ---------------------------------------------------------------------------------------------------
+
+@a_l_ecran
+def test_dans_d_autres_fenetres(jeu):
+    """Une horloge et une image vivent de même dans une autre fenêtre de la vue, qu'elle s'affiche dans celle du programme ou à
+    part : l'heure y avance, l'image s'y suit, chacune dans la sienne ; le diagramme fini, la dernière reste, et une fenêtre
+    qu'on rouvre la montre encore."""
+    film = lambda nom, **ou: {"id": "film_" + nom, "kind": "picture", "var": "film", "w": 122, "h": 92, "hideLabel": True, "x": 10, "y": 10, **ou}  # noqa: E731
+    heure = lambda nom, **ou: {"id": "heure_" + nom, "kind": "clock", "w": 120, "dial": "digits", "hideLabel": True, "x": 10, "y": 110, **ou}  # noqa: E731
+    e = [film("ici"), heure("ici"), {"id": "tours", "kind": "field", "var": "tours", "x": 10, "y": 170}, {"id": "stop", "kind": "button", "var": "arreter", "x": 10, "y": 230, "w": 100},
+         {"id": "ouvre", "kind": "goto", "x": 120, "y": 290, "w": 100, "text": "Dedans", "to": "#dedans"}, {"id": "rouvre", "kind": "goto", "x": 10, "y": 290, "w": 100, "text": "À part", "to": "#apart"},
+         {"id": "dedans", "kind": "popup", "parent": "!main", "x": 200, "y": 40, "w": 142, "h": 160}, film("dedans", **{"in": "dedans"}), heure("dedans", **{"in": "dedans"}),
+         {"id": "apart", "kind": "popup", "x": 600, "y": 300, "w": 142, "h": 160}, film("apart", **{"in": "apart"}), heure("apart", **{"in": "apart"})]
+    p = jeu("""
+        clic:ouvre
+        clic:rouvre
+        voir:#ouvertes=dedans,apart
+        attendre:300
+        etat:a
+        capture:a
+        capture:apart>a_part.bmp
+        attendre:1400
+        etat:b
+        capture:b
+        capture:apart>b_part.bmp
+        clic:stop
+        attendre:400
+        etat:c
+        capture:c
+        capture:apart>c_part.bmp
+        fermer:apart
+        voir:#ouvertes=dedans
+        clic:rouvre
+        voir:#ouvertes=dedans,apart
+        attendre:300
+        etat:d
+        capture:apart>d_part.bmp
+        fermer
+    """, e, vue_={"w": 480, "h": 380}, env={"TZ": "UTC"})
+    ici, dedans, a_part = (70, 55), (200 + 1 + 70, 40 + 1 + 28 + 55), (70, 55)               # le milieu de chaque film : une barre de 28 px, un bord de 1 px
+    couleurs = {n: [*(p.image(n).pixel(*ou) for ou in (ici, dedans)), p.image(n + "_part").pixel(*a_part)] for n in "abc"}
+    assert all(c[1:] == (0x40, 0x60) for vus in couleurs.values() for c in vus), couleurs
+    assert all(a[0] != b[0] for a, b in zip(couleurs["a"], couleurs["b"])), couleurs
+    fin = (int(p.etat("c")["said"]["tours"]) * 7 % 200, 0x40, 0x60)
+    assert couleurs["c"] == [fin] * 3 and p.image("d_part").pixel(*a_part) == fin, (couleurs, fin)
+    dites = {n: [p.etat(n)["said"]["heure_ici"], p.etat(n)["said"]["heure_dedans"], p.etat(n)["apart"]["apart"]["said"]["heure_apart"]] for n in "abd"}
+    assert all(len(set(vues)) == 1 for vues in dites.values()) and len({vues[0] for vues in dites.values()}) == 3, dites
+    # Chacune a sa texture, refaite avec l'image : une par rendu, la carte graphique ne les prête pas d'une fenêtre à l'autre.
+    refaites = [p.etat("b")["shapes"]["film_ici"], p.etat("b")["shapes"]["film_dedans"], p.etat("b")["apart"]["apart"]["shapes"]["film_apart"]]
+    assert all(r["made"] > 20 for r in refaites), refaites

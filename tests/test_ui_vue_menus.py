@@ -983,17 +983,18 @@ def test_la_variable_de_l_article_choisi(atelier):
     assert sur_le_disque(d)["items"][0]["var"] == "g1" and sur_le_disque(d)["vars"] == [{"var": "g1", "role": "control"}] and verifie_le_projet(srv, "Globales") == []
 
 
-MENE = ["(nulle part)", "L'écran suivant", "L'écran précédent", "« Accueil »", "« Mesures »", "« reglages »"]
-MENE_A = ("Choisi, il mène en plus à cet écran, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d'écran, il est grisé quand il ne mène nulle part : "
-          "« L'écran suivant », sur le dernier.")
+MENE = ["(nulle part)", "L'écran suivant", "L'écran précédent", "« Accueil »", "« Mesures »", "« reglages »", "Fermer sa fenêtre"]
+MENE_A = ("Choisi, il mène en plus à cet écran, ouvre cette fenêtre ou ferme la sienne, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d'écran, il est "
+          "grisé quand il ne mène nulle part : « L'écran suivant », sur le dernier.")
 
 
 def test_dire_ou_mene_un_article(atelier):
     """Dans une vue qui a des écrans, la fiche d'un article — ou d'un menu sans article — dit où il mène (« Mène à ») :
-    nulle part, à l'écran suivant, au précédent, ou à un écran de la vue. Un menu qui se déroule ne mène nulle part : sa
-    fiche n'a pas ce champ. Renommer un écran renomme ce qui y mène ; le supprimer laisse l'article mener à un écran que
-    la vue n'a plus : la fiche le dit, la vérification du projet aussi. Une barre neuve est sur tous les écrans, et la
-    fiche peut la mettre sur un seul. Dans une vue sans écrans, un article n'a pas ce champ."""
+    nulle part, à l'écran suivant, au précédent, à un écran de la vue, ou à la fermeture de sa fenêtre. Un menu qui se
+    déroule ne mène nulle part : sa fiche n'a pas ce champ. Renommer un écran renomme ce qui y mène ; le supprimer laisse
+    l'article mener à un écran que la vue n'a plus : la fiche le dit, la vérification du projet aussi. Une barre neuve est
+    sur tous les écrans, et la fiche peut la mettre sur un seul. Dans une vue sans écrans ni autre fenêtre, un article ne
+    peut que fermer la sienne : un « Quitter » (les fenêtres : tests/test_ui_fenetres_editeur.py)."""
     srv, page, _ = atelier
     d = ouvre(srv, page, modele("écran", elements=A_ECRANS, screens=ECRANS), nom="Ecrans")
     choisit(page, "menus")
@@ -1053,16 +1054,20 @@ def test_dire_ou_mene_un_article(atelier):
     choisit(page, "menus")
     regle(page, "vi-menu-at", "1")
     expect(fiche(page, "vi-menu-id")).to_have_value("fin")
-    assert fiche_lue(page, "vi-menu-to") == ["releves"] and choix_de(page, "vi-menu-to") == MENE[:4] + ["« reglages »", "« releves » (pas un écran de la vue)"]
+    assert fiche_lue(page, "vi-menu-to") == ["releves"] and choix_de(page, "vi-menu-to") == MENE[:4] + ["« reglages »", "Fermer sa fenêtre", "« releves » (pas un écran de la vue)"]
     enregistre(page)
     assert verifie_le_projet(srv, "Ecrans") == [["warning", LA_VUE + f" : l'article « {nom} » de la barre de menus « menus » mène à « releves », un écran que la vue n'a pas : "
                                                  "il est grisé, et ne se choisit pas."] for nom in ("interdit", "fin")]
-    # Une vue sans écrans : un article n'a pas à dire où il mène.
-    ouvre(srv, page, modele("écran"), nom="Sans")
+    # Une vue sans écrans : il ne lui reste que sa fenêtre à fermer.
+    d = ouvre(srv, page, modele("écran"), nom="Sans")
     choisit(page, "menus")
     regle(page, "vi-menu-at", "0.0")
     expect(fiche(page, "vi-menu-id")).to_have_value("ouvrir")
-    assert fiche(page, "vi-menu-to").count() == 0
+    assert fiche_lue(page, "vi-menu-to") == [""] and choix_de(page, "vi-menu-to") == ["(nulle part)", "Fermer sa fenêtre"]
+    fiche_refaite(page, lambda: regle(page, "vi-menu-to", "!close"))
+    enregistre(page)
+    lu = sur_le_disque(d)
+    assert lu["format"] == 12 and lu["items"][0]["menus"][0]["items"][0]["to"] == "!close" and verifie_le_projet(srv, "Sans") == []
 
 
 # Une commande de plus, et la barre dessinée en dernier : sans rang, la touche Tab y arrive après les autres.

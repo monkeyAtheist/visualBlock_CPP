@@ -32,7 +32,7 @@ from test_ui_face_avant import ecrit, execute, face, item, modifier, utiliser
 from test_ui_structures import save
 from test_ui_vue_apercu import apercu, journal, ligne
 from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, pose, regle, sur_le_disque
-from test_ui_vue_web import atelier, etat_de, fenetre, sans_fenetre  # noqa: F401
+from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_vue_bureau_indicateurs import BLEU, ORANGE, QUARTIERS, ROUGE, VERT, bien, diagramme, programme_des_indicateurs, quartiers
 
 Photo = pytest.importorskip("PIL.Image")
@@ -54,7 +54,13 @@ ELEMENTS = [
     {**CADRE, "id": "entiere", "x": 10, "y": 260}, {**CADRE, "id": "remplie", "x": 220, "y": 260, "fit": "cover"},
     {**CADRE, "id": "etiree", "x": 430, "y": 260, "fit": "stretch", "sharp": True}, {**CADRE, "id": "taille", "x": 640, "y": 260, "fit": "real", "fill": "#ffffff"},
     {"id": "film", "kind": "picture", "var": "film", "x": 10, "y": 470, "w": 122, "h": 92, "hideLabel": True},
-    {"id": "dite", "kind": "text", "var": "photo", "x": 150, "y": 470, "w": 200}, {"id": "tours", "kind": "field", "var": "tours", "x": 370, "y": 470}]
+    {"id": "dite", "kind": "text", "var": "photo", "x": 150, "y": 470, "w": 200}, {"id": "tours", "kind": "field", "var": "tours", "x": 370, "y": 470},
+    # Deux autres fenêtres, fermées tant qu'on ne les ouvre pas : l'une s'affiche dans celle du programme, l'autre a sa page.
+    {"id": "va_dedans", "kind": "goto", "to": "#Dedans", "text": "Dedans", "x": 540, "y": 485, "w": 90}, {"id": "va_apart", "kind": "goto", "to": "#Apart", "text": "À part", "x": 640, "y": 485, "w": 90},
+    *[e for nom, parent in (("Dedans", {"parent": "!main"}), ("Apart", {})) for e in (
+        {"id": nom, "kind": "popup", **parent, "x": 0, "y": 700 if parent else 900, "w": 142, "h": 160},
+        {"id": "film_" + nom, "kind": "picture", "var": "film", "in": nom, "x": 10, "y": 10, "w": 122, "h": 92, "hideLabel": True},
+        {"id": "heure_" + nom, "kind": "clock", "in": nom, "x": 10, "y": 110, "w": 120, "dial": "digits", "hideLabel": True})]]
 
 
 @pytest.fixture(scope="module")
@@ -363,6 +369,45 @@ def test_une_image_qui_change_ou_qu_on_ne_voit_pas(ouvre):
     page.evaluate("document.getElementById('film').style.width = '400px'")
     page.wait_for_timeout(200)
     assert film.is_visible() and film.evaluate(couleur) == [tour * 7 % 200, 0x40, 0x60, 255]
+
+
+def test_dans_d_autres_fenetres(ouvre):
+    """Une horloge et une image vivent de même dans une autre fenêtre, qu'elle s'affiche dans la page ou qu'elle ait la sienne :
+    fermée, elle ne demande rien ; ouverte, l'heure y avance et l'image s'y suit. Le programme fini, la dernière image reste, et
+    une fenêtre qu'on rouvre la montre."""
+    _, page, _ = ouvre()
+    lue = "(c) => Array.from(c.getContext('2d').getImageData(20, 15, 1, 1).data).join()"
+    film = lambda ou, nom: element(ou, "film_" + nom).locator("canvas")  # noqa: E731
+    change = "([id, avant]) => { const c = document.querySelector('#' + id + ' canvas'); return c.width === 40 && (" + lue + ")(c) !== avant; }"
+    reste = "([id, voulue]) => { const c = document.querySelector('#' + id + ' canvas'); return c.width === 40 && (" + lue + ")(c) === voulue; }"
+    vues = demandes(page)
+    page.evaluate("document.getElementById('film').style.display = 'none'")
+    page.wait_for_timeout(200)
+    vues.clear()
+    page.wait_for_timeout(300)
+    assert vues == []
+    element(page, "va_dedans").click()
+    with page.expect_popup() as ouverte:
+        element(page, "va_apart").click()
+    a_part = ouverte.value
+    for ou, nom in ((page, "Dedans"), (a_part, "Apart")):
+        expect(film(ou, nom)).to_be_visible()
+        avant = film(ou, nom).evaluate(lue)
+        ou.wait_for_function(change, arg=["film_" + nom, avant], timeout=3000)
+        heure = element(ou, "heure_" + nom).locator(".fe-clock-time")
+        expect(heure).not_to_have_text(heure.text_content(), timeout=3000)
+    page.evaluate("filaire.appuyer('arrêter')")
+    expect(etat_de(page)).to_contain_text("terminé")
+    derniere = lambda: f"{int(element(page, 'tours').locator('output').inner_text()) * 7 % 200},64,96,255"  # noqa: E731
+    page.wait_for_function("(n) => document.querySelector('#tours output').innerText !== n", arg="0")
+    for ou, nom in ((page, "Dedans"), (a_part, "Apart")):
+        ou.wait_for_function(reste, arg=["film_" + nom, derniere()], timeout=3000)
+    ferme(a_part)
+    page.wait_for_timeout(300)
+    with page.expect_popup() as rouverte:
+        element(page, "va_apart").click()
+    expect(film(rouverte.value, "Apart")).to_be_visible()
+    rouverte.value.wait_for_function(reste, arg=["film_Apart", derniere()], timeout=3000)
 
 
 def test_le_script_de_la_page_prend_une_image(ouvre):

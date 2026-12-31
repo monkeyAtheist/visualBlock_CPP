@@ -64,6 +64,9 @@ const char* const kIhmCallMethod = "method";
 const char* const kPanelOn = "on";
 const char* const kPanelPageVar = "pageVar";
 const char* const kPanelMenuVar = "menuVar";
+const char* const kPopupKind = "popup";
+const char* const kPopupMain = "!main";
+const char* const kPopupClose = "!close";
 const char* const kNodeParent = "parent";
 const char* const kNodeCallSite = "callsite";
 const char* const kNodeArgText = "argtext";
@@ -134,6 +137,7 @@ const std::vector<IhmGesture>& ihmGestures()
         {"pick", "onPick", "case choisie", "kEventPick", false, "table"},
         {"open", "onOpen", "branche ouverte", "kEventOpen", false, "tree"},
         {"fold", "onFold", "branche refermée", "kEventFold", false, "tree"},
+        {"shut", "onClose", "fenêtre fermée", "kEventShut", false, "popup"},
     };
     return gestures;
 }
@@ -186,7 +190,7 @@ const char* const kPinEventRow = "row";
 const char* const kPinEventCol = "col";
 const char* const kPinEventName = "name";
 
-const int kViFormat = 54;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 56;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -260,14 +264,21 @@ namespace {
 //        refermée (« event » : « cell », « pick », « open », « fold »), et leurs VI de rappel (« onCell », « onPick »,
 //        « onOpen », « onFold » d'un élément de « panel ») ;
 //   54 : nœud « Propriétés » ou « Méthode » dont l'élément arrive sur un fil, par son ID (« wired », et la sorte qu'on y
-//        attend, « kind »).
+//        attend, « kind ») ;
+//   55 : réservé à un autre lot, que cette version n'a pas (kViReserved) ;
+//   56 : sur la face-avant, une fenêtre de plus (« kind » : « popup » ; « parent », « at », « shown », « modal »…), et ce
+//        qu'elle contient ; l'utilisateur la ferme (« event » : « shut », et son VI de rappel, « onClose ») ; un nœud
+//        « Méthode » ou « Propriétés » qui l'ouvre, la ferme, dit si elle est ouverte.
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
+const int kViReserved = 55;
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
 // (view.cpp).
 const std::size_t kMaxPanelPages = 100;   // les onglets d'un décor « tabs »
 const std::size_t kMaxPanelMenus = 200;   // les menus d'une barre de menus (format 49), leurs articles et leurs séparateurs
 const int kMaxPanelDepth = 8;             // les conteneurs autour d'un élément, l'un dans l'autre
+const int kMaxPopupDepth = 8;             // les fenêtres dont une fenêtre dépend, l'une de l'autre (format 56)
+const int kMaxPopupPlace = 100000;        // la place d'une fenêtre à l'ouverture, en pixels
 // L'IHM du programme (0.61) : les bornes de ce qu'un VI en enregistre.
 const std::size_t kMaxIhmTitle = 200;   // les octets du titre de la fenêtre
 const int kMaxIhmEdge = 100000;         // le coin de la zone, en pixels de la feuille
@@ -455,7 +466,7 @@ void normalizeIhmProp(Json& props)
 // Par quoi commence l'ID d'office d'un décor : sa sorte, telle que l'éditeur la nomme (DECOR_STEMS, web/js/doc.js).
 std::string decorStem(const std::string& kind)
 {
-    static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"}};
+    static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"}, {"popup", "Fenetre"}};
     const auto it = stems.find(kind);
     return it == stems.end() ? "Decor" : it->second;
 }
@@ -791,12 +802,15 @@ void writeDiagram(std::string& s, const Diagram& d, int indent)
     s += d.wires.empty() ? "]\n" : "\n" + pad + "]\n";
 }
 
-// Un décor qui contient d'autres éléments : un panneau, des onglets.
+// Une fenêtre de plus (format 56).
+bool isPanelPopup(const PanelItem& item) { return !item.id.empty() && item.data["kind"].asString() == kPopupKind; }
+
+// Un décor qui contient d'autres éléments : un panneau, des onglets, une fenêtre.
 bool holdsPanelItems(const PanelItem& item)
 {
     if (item.id.empty()) return false;
     const std::string kind = item.data["kind"].asString();
-    return kind == "panel" || kind == "tabs";
+    return kind == "panel" || kind == "tabs" || kind == kPopupKind;
 }
 
 // Une barre de menus (format 49).
@@ -842,6 +856,9 @@ Json panelMenus(const Json& said)
     return menus;
 }
 
+// Les réglages qu'une fenêtre est seule à avoir (format 56), dans l'ordre de la table des éléments.
+const char* const kPopupKeys[] = {"parent", "at", "shown", "modal", "closable", "movable", "resizable", "top"};
+
 // Un panneau, des onglets sur la face-avant (format 48), tels que l'éditeur les lit aussi (settleHolders, web/js/doc.js).
 // Des onglets disent leurs « pages » ([{ id, title }] : un nom qui convient, une fois chacun, cent au plus), le côté de
 // leur barre (« side » : « bottom », « left », « right », « none » ; en haut, d'office, ne s'écrit pas) et la variable de
@@ -862,6 +879,11 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
         const std::string id = item.data[key].asString();
         if (!item.data[key].isString() || (!variables.count(id) && !globals.count(id))) item.data.remove(key);
     };
+    // Les fenêtres (format 56) : aucune n'est dans rien, et chacune dit celle dont elle dépend.
+    std::vector<std::pair<std::string, Json*>> popups;
+    for (PanelItem& item : panel)
+        if (isPanelPopup(item)) popups.emplace_back(item.id, &item.data);
+    settlePopups(popups);
     std::map<std::string, std::size_t> holders;   // la clé d'un décor qui contient -> son rang dans la liste
     for (std::size_t k = 0; k < panel.size(); ++k) {
         PanelItem& item = panel[k];
@@ -945,6 +967,62 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
 
 }  // namespace
 
+std::vector<PopupFault> settlePopups(const std::vector<std::pair<std::string, Json*>>& popups)
+{
+    std::vector<PopupFault> faults;
+    std::map<std::string, std::string> above;   // une fenêtre -> l'autre dont elle dépend
+    std::set<std::string> known;
+    for (const auto& popup : popups) known.insert(popup.first);
+    const auto release = [&](const std::pair<std::string, Json*>& popup, PopupFault::Why why) {
+        faults.push_back({popup.first, (*popup.second)["parent"].asString(), why});
+        popup.second->remove("parent");
+        above.erase(popup.first);
+    };
+    for (const auto& popup : popups) {
+        Json& data = *popup.second;
+        // Elle n'est dans rien, se voit quel que soit l'écran, et son rang de tabulation n'aurait pas de sens.
+        for (const char* key : {"in", "page", "screen", "tab", "invisible"}) data.remove(key);
+        // Un réglage à sa valeur d'office ne s'écrit pas.
+        for (const char* on : {"shown", "modal", "top"})
+            if (data.has(on) && !data[on].asBool(false)) data.remove(on);
+        for (const char* off : {"closable", "movable", "resizable"})
+            if (data.has(off) && data[off].asBool(true)) data.remove(off);
+        if (data.has("at")) {
+            const std::vector<Json>& said = data["at"].items();
+            Json at = Json::array();
+            for (const Json& v : said)
+                if (v.isNumber() && std::isfinite(v.asNumber())) at.push(Json(static_cast<int>(std::lround((std::min)((std::max)(v.asNumber(), 0.0), double(kMaxPopupPlace))))));
+            if (said.size() == 2 && at.size() == 2) data.set("at", at);
+            else data.remove("at");
+        }
+        const std::string parent = data["parent"].asString();
+        if (parent.empty()) {
+            data.remove("parent");
+            continue;
+        }
+        if (parent == kPopupMain) continue;
+        if (!known.count(parent)) {
+            release(popup, PopupFault::Why::Unknown);
+            continue;
+        }
+        bool loop = false;
+        for (std::string k = parent; !loop;) {
+            loop = k == popup.first;
+            const auto up = above.find(k);
+            if (up == above.end()) break;
+            k = up->second;
+        }
+        if (loop) release(popup, PopupFault::Why::Loop);
+        else above[popup.first] = parent;
+    }
+    for (const auto& popup : popups) {
+        int depth = 0;
+        for (auto up = above.find(popup.first); up != above.end(); up = above.find(up->second)) ++depth;
+        if (depth >= kMaxPopupDepth) release(popup, PopupFault::Why::Deep);
+    }
+    return faults;
+}
+
 bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
 {
     if (!j.isObject()) {
@@ -952,7 +1030,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         return false;
     }
     const int format = j["format"].asInt(1);
-    if (format > kViFormat) {
+    if (format > kViFormat || format == kViReserved) {
         err = "format de VI plus récent que cette version de l'outil";
         return false;
     }
@@ -1651,8 +1729,35 @@ bool Vi::hasWiredTargets() const
     return found;
 }
 
+// Ce que le format 56 apporte aux VI : une fenêtre de plus sur la face-avant, et ce qui ne s'adresse qu'à une fenêtre — un cadre
+// d'une structure d'événements ou un VI de rappel qui attend qu'on la ferme, un nœud qui l'ouvre, la ferme, ou dit si elle est
+// ouverte. Une version antérieure poserait sur la feuille ce que la fenêtre contient, et ne connaîtrait pas ces mots.
+bool Vi::hasPopups() const
+{
+    const IhmGesture& shut = *ihmGesture("shut");
+    bool found = std::any_of(panel.begin(), panel.end(), [&](const PanelItem& item) { return isPanelPopup(item) || item.data.has(shut.key); });
+    forEachNode(diagram, [&](const Node& n) {
+        if (n.type == kNodeEvent) {
+            for (const Diagram& frame : n.frames)
+                for (const Json& e : frame.values.items()) found = found || e["event"].asString() == shut.event;
+        } else if (n.type == kNodeIhmCall) {
+            const std::string method = n.props[kIhmCallMethod].asString();
+            const bool window = n.props[kIhmCallWindow].asBool(false);
+            found = found || method == "show" || (!window && (method == "front" || method == "close"));
+        } else if (n.type == kNodeIhmProp) {
+            for (const Json& item : n.props["items"].items()) {
+                const std::string s = item.asString();
+                const std::string key = !s.empty() && s[0] == '=' ? s.substr(1) : s;
+                for (const char* own : kPopupKeys) found = found || key == own;
+            }
+        }
+    });
+    return found;
+}
+
 int Vi::format() const
 {
+    if (hasPopups()) return 56;
     if (hasWiredTargets()) return 54;
     if (hasGestures(true)) return 53;
     if (hasIhmMethods()) return 52;

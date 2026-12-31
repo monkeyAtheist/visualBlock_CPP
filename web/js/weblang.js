@@ -10,8 +10,8 @@
 //   candidates(ctx, w)       ce que la complétion propose pour ce nom ;
 //   call(texte, place)       la fonction de « filaire » dont le curseur est entre les parenthèses : { name, params, what, arg }.
 // ctx, ce que le texte peut nommer : { elements: [{ id, what }], variables: [{ name, id, what, role }], properties: [nom],
-// theme: [{ name, what }] } — les éléments de la vue, les variables qu'elle lie, les propriétés que le navigateur connaît,
-// les couleurs du thème.
+// theme: [{ name, what }], screens: [{ id, what }], windows: [{ id, what }] } — les éléments de la vue, les variables qu'elle
+// lie, les propriétés que le navigateur connaît, les couleurs du thème, ses écrans, ses autres fenêtres.
 //
 // Ce n'est pas un analyseur : il colore, il propose et il prévient ; le navigateur reste seul juge de ce qu'il lit. Une
 // feuille de style ou une page que le navigateur redresse de lui-même ne reçoit donc que des avertissements ; un script
@@ -23,16 +23,20 @@ import { significant, bracketPairs } from './cpp.js';
 import { closest } from './macrocheck.js';
 
 // Ce que « filaire » offre à la page d'une vue (filaire.js, qui fait foi : tests/editeur.test.mjs les compare) :
-// [nom, ses paramètres (rien : ce n'est pas une fonction), ce que c'est].
+// [nom, ses paramètres (rien : ce n'est pas une fonction), ce que c'est, ce que nomme son premier paramètre (« screen », un
+// écran ; « window », une autre fenêtre ; sinon une variable)].
 export const FILAIRE = [
   ['pret', null, 'Une promesse, tenue quand le programme a donné ses premières valeurs.'],
   ['fini', null, 'Une promesse, tenue quand le diagramme a fini : { code, erreur }.'],
   ['variables', null, 'Les variables que la vue lie : [{ nom, id, role, type }].'],
   ['projet', null, 'Le nom du projet.'],
-  ['fenetre', null, 'La fenêtre du programme : { titre, largeur, hauteur }.'],
+  ['fenetre', null, 'La fenêtre où est la page : { titre, largeur, hauteur, nom } ; « nom » est vide dans celle du programme.'],
   ['ecrans', null, 'Les écrans de la vue, dans l\'ordre : [{ nom, titre }] ; vide si elle n\'en a qu\'un.'],
   ['ecran', null, 'Le nom de l\'écran montré ; « filaire-ecran », sur document, dit chaque changement.'],
-  ['afficher', ['nom'], 'Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu\'elle n\'a pas, ou quand c\'est le diagramme qui choisit l\'écran.'],
+  ['afficher', ['nom'], 'Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu\'elle n\'a pas, ou quand c\'est le diagramme qui choisit l\'écran.', 'screen'],
+  ['fenetres', null, 'Les autres fenêtres de la vue : [{ nom, titre, ouverte }] ; « filaire-fenetre », sur document, dit chaque changement.'],
+  ['ouvrir', ['nom'], 'Ouvre une fenêtre de la vue, ou l\'amène au premier plan ; refuse un nom qu\'elle n\'a pas.', 'window'],
+  ['fermer', ['nom'], 'Ferme une fenêtre de la vue, et celles qui en dépendent ; sans nom, celle où est le script.', 'window'],
   ['lire', ['nom'], 'La dernière valeur connue de la variable ; undefined avant « pret ».'],
   ['ecouter', ['nom', 'f'], 'Appelle f(valeur, nom) à chaque changement, et d\'abord avec la valeur connue ; rend de quoi arrêter l\'écoute.'],
   ['ecrire', ['nom', 'valeur'], 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.'],
@@ -43,6 +47,13 @@ export const FILAIRE = [
   ['image', ['nom', 'k'], 'Les pixels d\'une image, k fois plus petite : une promesse d\'un ImageData, pour un <canvas> ; de null si elle est vide.'],
 ];
 const FILAIRE_NAMES = new Map(FILAIRE.map((f) => [f[0], f]));
+// Ce qu'un tel paramètre peut nommer, dans la vue que dit ctx : { list, bad (ce qu'on dit d'un autre nom) } ; list : rien, on ne
+// sait pas.
+const namesOf = (ctx, what) => {
+  if (what === 'screen') return { list: ctx.screens, bad: 'la vue n\'a pas d\'écran' };
+  if (what === 'window') return { list: ctx.windows, bad: 'la vue n\'a pas de fenêtre' };
+  return { list: ctx.variables, bad: 'la vue ne lie pas de variable' };
+};
 
 const isSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === '\v';
 const isDigit = (c) => c >= '0' && c <= '9';
@@ -532,9 +543,8 @@ function jsProblems(toks, ctx = {}) {
     }
   }
   unbalanced(toks, 'error', out);
-  // Ce que « filaire » n'a pas ; une variable que la vue ne lie pas.
+  // Ce que « filaire » n'a pas ; une variable que la vue ne lie pas, un écran, une fenêtre qu'elle n'a pas.
   const sig = significant(toks);
-  const known = Array.isArray(ctx.variables) ? ctx.variables : null;
   sig.forEach((t, k) => {
     if (t.type !== 'ident' || t.text !== 'filaire' || sig[k + 1]?.text !== '.' || sig[k + 2]?.type !== 'ident') return;
     if (sig[k - 1]?.type === 'punct' && (sig[k - 1].text === '.' || sig[k - 1].text === '?.')) return;
@@ -545,10 +555,11 @@ function jsProblems(toks, ctx = {}) {
       out.push({ from: member.start, to: member.end, severity: 'warning', message: `filaire.${member.text} n'existe pas` + (near ? ` : vouliez-vous dire filaire.${near} ?` : '') });
       return;
     }
-    if (!api[1] || !known || sig[k + 3]?.text !== '(') return;
+    const { list, bad } = namesOf(ctx, api[3]);
+    if (!api[1] || !Array.isArray(list) || sig[k + 3]?.text !== '(') return;
     const name = plainString(sig[k + 4]);
-    if (name === null || known.some((v) => v.name === name || v.id === name)) return;
-    out.push({ from: sig[k + 4].start, to: sig[k + 4].end, severity: 'warning', message: `la vue ne lie pas de variable « ${name} »` });
+    if (name === null || list.some((v) => v.name === name || v.id === name)) return;
+    out.push({ from: sig[k + 4].start, to: sig[k + 4].end, severity: 'warning', message: `${bad} « ${name} »` });
   });
   return out;
 }
@@ -736,8 +747,9 @@ function filaireCall(sig, open) {
   return api && api[1] ? api : null;
 }
 
-// En JavaScript : ce qui suit « filaire. » ; entre les guillemets du premier argument d'une de ses fonctions, une variable
-// de la vue, et entre ceux de getElementById, un de ses éléments ; ailleurs, un mot du langage.
+// En JavaScript : ce qui suit « filaire. » ; entre les guillemets du premier argument d'une de ses fonctions, ce qu'elle nomme
+// — une variable de la vue, un écran, une fenêtre —, et entre ceux de getElementById, un de ses éléments ; ailleurs, un mot
+// du langage.
 function jsWord(text, at, toks) {
   const t = tokenAt(toks, at);
   if (t?.type === 'comment' || t?.type === 'regex') return { word: '', from: at, to: at, scoped: false, what: '' };
@@ -745,7 +757,8 @@ function jsWord(text, at, toks) {
     const sig = significant(toks);
     const k = sig.indexOf(t);
     let what = '';
-    if (filaireCall(sig, k - 1)) what = 'variable';
+    const api = filaireCall(sig, k - 1);
+    if (api) what = api[3] || 'variable';
     else if (sig[k - 1]?.text === '(' && sig[k - 2]?.text === 'getElementById') what = 'id';
     // Une chaîne pas encore fermée court jusqu'au bout de sa ligne : ce qu'on choisit remplace ce qui est écrit avant le
     // curseur, pas la suite, et la ferme.
@@ -768,6 +781,7 @@ function jsCandidates(ctx, w) {
   const quote = w.quote || '\'';
   const esc = (s) => String(s).replace(/\\/g, '\\\\').split(quote).join('\\' + quote) + (w.open ? quote : '');
   if (w.what === 'variable') return (ctx.variables || []).map((v) => item(v.name, esc(v.name), '', 'var', v.name, v.what));
+  if (w.what === 'screen' || w.what === 'window') return (ctx[w.what + 's'] || []).map((e) => item(e.id, esc(e.id), '', 'el', e.id, e.what));
   if (w.what === 'id') return (ctx.elements || []).map((e) => item(e.id, esc(e.id), '', 'el', e.id, e.what));
   if (w.what !== 'word') return [];
   const out = [item('filaire', 'filaire', '', 'api', 'filaire', 'Ce par quoi la page lit, règle et écoute les variables du programme.')];

@@ -410,7 +410,7 @@ function renderProjectErrors(root, project, titled) {
         }
         if (page === 'macros') openMacros(project);
         else if (page === 'types') openTypes(project);
-        else if (page === 'view') openView(project, true, /(?:l'élément|l'image|le bloc de HTML) « ([^ »]+) »/.exec(d.message)?.[1] || null);
+        else if (page === 'view') openView(project, true, /(?:l'élément|l'image|le bloc de HTML|la fenêtre) « ([^ »]+) »/.exec(d.message)?.[1] || null);
         else if (page) openGlobals(project);
         if (!d.vi) return;
         try {

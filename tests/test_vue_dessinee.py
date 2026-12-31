@@ -50,7 +50,7 @@ FICHIERS = {"logo.png": POINT_PNG, "perso.css": "#titre { color: #18222e; }\n", 
 # La page d'une vue dessinée : ce que le programme sert, et la ressource de l'outil dont c'est la copie.
 PAGE_DESSINEE = [("index.html", "web/vue.html", "text/html; charset=utf-8"), ("filaire/style.css", "web/style.css", "text/css; charset=utf-8"),
                  ("filaire/vue.css", "web/vue.css", "text/css; charset=utf-8")] + [
-    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "gestures", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "util")]
+    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "util")]
 FORMES = ["button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
           "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture"]
 NOMS = {"button": "un bouton", "switch": "un interrupteur", "check": "une case à cocher", "led": "un voyant", "field": "un champ", "slider": "une glissière", "bar": "une barre",
@@ -581,7 +581,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
         assert srv.post("/api/view/save", {"project": "Compteur", "model": modele, "digest": ""})[0] == 200 and os.path.exists(chemin)
         # Ce qui ne s'écrit pas.
         ecrit = lit(d, "ihm", "principale", "vue.ihm.json")
-        for mauvais in ([1, 2], "texte", None, {"format": 12, "items": []}):   # 11 : un afficheur 7 segments, une horloge, une image
+        for mauvais in ([1, 2], "texte", None, {"format": 13, "items": []}):   # 12 : une fenêtre de plus
             code, refus = srv.post("/api/view/save", {"project": "Compteur", "model": mauvais, "digest": ""})
             assert code == 400 and refus["error"] == "Le modèle de la vue ne se lit pas.", mauvais
         assert lit(d, "ihm", "principale", "vue.ihm.json") == ecrit
@@ -773,7 +773,7 @@ def test_la_verification_d_une_vue_non_enregistree(tmp_path):
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": modele})[1]) == [
             ("error", VUE + " : l'élément « v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
             ("warning", VUE + " : l'élément « libre » (un interrupteur) n'est lié à aucune variable : il est dessiné, et ne fait rien.")]
-        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 12}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
+        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 13}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
         for rien in ([1], "texte", None):                                       # pas un modèle : c'est le fichier qui est vérifié
             assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": rien})[1]) == []
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}})[1]) == []          # le disque n'a pas changé

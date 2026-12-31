@@ -81,6 +81,7 @@ function editMenu() {
     ...arrangeMenus(drawn, 'm-view'),
     { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
     { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
+    { key: 'm-view-popups', label: 'Fenêtres', items: drawn.windows },
     '-',
     { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
     { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
@@ -102,7 +103,7 @@ function editMenu() {
     { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: face ? !face.any : off(drawn?.any), action: () => (drawn || face ? (drawn || face).selectAll() : view.selectAll()) },
     { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: face ? !face.some : off(drawn?.some), action: () => (drawn || face ? (drawn || face).remove() : view.deleteSelection()) },
     ...arrange,
-    ...(face ? ['-', ...arrangeMenus(face, 'm-face')] : []),
+    ...(face ? ['-', ...arrangeMenus(face, 'm-face'), { key: 'm-face-popups', label: 'Fenêtres', items: face.windows }] : []),
   ];
 }
 

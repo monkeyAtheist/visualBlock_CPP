@@ -64,9 +64,10 @@ export const tabTools = (prefix, k, count, act) => listTools(
   })));
 
 // La place et la taille d'un élément, au pixel. item : ses réglages ; now : ce que mesure sa boîte, { x, y, w, h } ; where :
-// d'où se compte sa place ; tall : sa hauteur se règle ; low : la plus petite largeur, la plus petite hauteur. Un élément
-// que la feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
-export function placeFields(item, now, { set, prefix, again, where, tall = true, low = [10, 10] }) {
+// d'où se compte sa place ; tall : sa hauteur se règle ; low : la plus petite largeur, la plus petite hauteur ; what : ce que
+// mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours dite. Un élément que la
+// feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
+export function placeFields(item, now, { set, prefix, again, where, tall = true, low = [10, 10], what = '' }) {
   const placed = Number.isFinite(item?.x);
   const whole = (k, label, hint, shown, min, max, patchOf) => field(label, textInput(`${prefix}-${k}`, shown, (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -75,12 +76,12 @@ export function placeFields(item, now, { set, prefix, again, where, tall = true,
     else again();   // pas un nombre : le champ reprend ce qu'il montrait
   }), hint);
   const edge = (k, label, hint) => whole(k, label, hint, String((placed ? item[k] : now[k]) ?? 0), 0, 100000, (n) => (placed ? { [k]: n } : { x: now.x, y: now.y, [k]: n }));
-  const side = (k, label, hint, min) => whole(k, label, hint, item?.[k] > 0 ? String(item[k]) : '', min, 10000, (n) => ({ [k]: n }));
+  const side = (k, label, hint, min) => whole(k, label, hint, item?.[k] > 0 ? String(item[k]) : what ? String(now[k]) : '', min, 10000, (n) => ({ [k]: n }));
   return [
-    h('div', { class: 'insp-sub', 'data-key': `${prefix}-place` }, 'Position et taille'),
-    h('div', { class: 'insp-sides' }, edge('x', 'Gauche', `Son bord gauche, en pixels, compté ${where}.`), edge('y', 'Haut', 'Son bord haut.')),
+    h('div', { class: 'insp-sub', 'data-key': `${prefix}-place` }, what || 'Position et taille'),
+    what ? null : h('div', { class: 'insp-sides' }, edge('x', 'Gauche', `Son bord gauche, en pixels, compté ${where}.`), edge('y', 'Haut', 'Son bord haut.')),
     h('div', { class: 'insp-sides' }, side('w', 'Largeur', `Vide : sa largeur d'office (${now.w} à présent).`, low[0]),
-      tall ? side('h', 'Hauteur', `Vide : celle de son contenu (${now.h} à présent).`, low[1]) : null),
+      tall ? side('h', 'Hauteur', `Vide : ${what ? 'sa hauteur d\'office' : 'celle de son contenu'} (${now.h} à présent).`, low[1]) : null),
   ];
 }
 
@@ -456,7 +457,8 @@ export function lookFields(list, { write, prefix, again, skip = [] }) {
   if (!table || !list.length) return [];
   const lines = list.map(lineOf);
   if (lines.some((line) => !line)) return [];
-  const has = (k) => !skip.includes(k) && (table.common.includes(k) || lines.every((line) => (line.keys || []).includes(k)));
+  // Un réglage commun à toutes les formes, moins celles qui s'en passent (« without ») ; ou propre à chacune de celles-ci.
+  const has = (k) => !skip.includes(k) && (table.common.includes(k) ? !lines.some((line) => (line.without || []).includes(k)) : lines.every((line) => (line.keys || []).includes(k)));
   const all = (patchOf) => write(list.map((it, n) => [it.key, patchOf(lines[n], it)]));
   // Ce que les éléments ont en commun pour un réglage, ou MIXED.
   const shared = (read) => {

@@ -114,12 +114,23 @@ function vary(now, id, yes) {
   if (row?.box) row.box.checked = varying;
 }
 
+// La ligne d'une fenêtre de la vue, en plus de la sienne : le diagramme l'ouvre ou la ferme ; ici, un interrupteur.
+function windowRow(now, w) {
+  const handle = createElement({ type: 'bool', control: true, style: 'switch', props: {}, name: w.title }, {
+    fields: () => [], compact: true,
+    onInput: (message) => 'value' in message && live === now && now.program.write(w.id, message.value === true),
+  });
+  handle.set(w.shown, false);
+  return { w, handle, root: h('div', { class: 'vp-row', dataset: { window: w.name } }, handle.root) };
+}
+
 function renderSide(now) {
   const rows = [...now.rows.values()];
   const section = (title, list, empty) => [h('div', { class: 'pal-sub' }, title), h('div', { class: 'vp-rows' }, list.length ? list.map((r) => r.root) : h('p', { class: 'vd-note' }, empty))];
   fill(ui.rows,
     section('Indicateurs : le programme les écrit', rows.filter((r) => !r.v.control), 'La vue ne lie aucun indicateur.'),
-    section('Commandes : la page les règle', rows.filter((r) => r.v.control), 'La vue ne lie aucune commande.'));
+    section('Commandes : la page les règle', rows.filter((r) => r.v.control), 'La vue ne lie aucune commande.'),
+    now.windows.size ? section('Fenêtres : ouvertes ou fermées', [...now.windows.values()], '') : null);
   ui.finish.disabled = false;
   ui.varying.checked = animating;
 }
@@ -249,7 +260,7 @@ async function start(page) {
   const frame = h('iframe', { class: 'vp-frame', title: 'Aperçu de la vue', dataset: { key: 'vp-frame' } });
   frame.setAttribute('sandbox', SANDBOX);
   const now = {
-    page, key: String(res.key), origin: String(res.origin), frame, program, timer: 0, rows: new Map(), made,
+    page, key: String(res.key), origin: String(res.origin), frame, program, timer: 0, rows: new Map(), windows: new Map(), made,
     size: { w: res.vue.w > 0 ? res.vue.w : 640, h: res.vue.h > 0 ? res.vue.h : 480 }, shown: null,
     // Ce qu'on sait de la page : son pont a parlé, et elle n'est pas partie ; depuis combien de tours d'horloge il se
     // tait ; si le journal a dit qu'elle ne répond plus.
@@ -257,6 +268,7 @@ async function start(page) {
   };
   live = now;
   for (const v of program.variables()) now.rows.set(v.id, rowOf(now, v, known.get(v.id), fields));
+  for (const w of program.windows()) now.windows.set(w.id, windowRow(now, w));
   // Ce qui varie tout seul, d'office : les indicateurs, sauf ceux qui disent l'écran ou l'onglet montré — la fenêtre en
   // changerait sans cesse ; leur case « varie » reste là pour le voir faire.
   now.steady = new Set([typeof res.vue.screen === 'string' ? res.vue.screen : '', ...paged.keys()]);
@@ -264,7 +276,11 @@ async function start(page) {
   program.listen((e) => {
     const row = e.id ? now.rows.get(e.id) : null;
     if (row?.handle) row.handle.set(fromWire(row.type, program.read(e.id), fields), false);
-    if (e.cause === 'page' && row) {
+    const popup = e.id ? now.windows.get(e.id) : null;
+    if (popup) popup.handle.set(program.read(e.id) === true, false);
+    if (e.cause === 'page' && popup) {
+      log('info', `Fenêtre « ${popup.w.title} » : ${program.read(e.id) === true ? 'ouverte' : 'fermée'}`);
+    } else if (e.cause === 'page' && row) {
       if (e.release) log('info', `« ${row.v.name} » : relâché`);
       else if (e.held) log('info', `« ${row.v.name} » : tenu`);
       else if (e.latch) log('info', `« ${row.v.name} » : appuyé`);

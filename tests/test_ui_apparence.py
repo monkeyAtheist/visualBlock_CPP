@@ -109,12 +109,13 @@ def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
     """La table dit, pour chaque forme et chaque décor, ce qu'il prend de l'état et de l'apparence ; la feuille de style
     le dessine. Ici, chaque forme est posée sur le canevas d'une vue une fois nue, puis une fois par réglage : ce qu'elle
     peint change avec un réglage qu'elle prend, et ne change pas avec un réglage qu'elle ne prend pas — une forme qui
-    gagne un réglage dans la table sans que la feuille le dessine, ou l'inverse, fait échouer cet essai. Un arrondi se
-    compare sur un fond et une bordure, une épaisseur sur une bordure : seuls, ils ne se voient pas."""
+    gagne un réglage dans la table sans que la feuille le dessine, ou l'inverse, fait échouer cet essai. Ce que toutes ont,
+    sauf une, la table le dit à cette ligne (« without ») : une fenêtre est ouverte ou fermée, jamais invisible. Un arrondi
+    se compare sur un fond et une bordure, une épaisseur sur une bordure : seuls, ils ne se voient pas."""
     srv, page, _ = atelier
     items, cas = [], []
     for rang, (forme, ligne) in enumerate({**TABLE["forms"], **TABLE["decors"]}.items()):
-        prend = set(ligne["keys"]) | set(TABLE["common"])
+        prend = (set(ligne["keys"]) | set(TABLE["common"])) - set(ligne.get("without", []))
         colonne = [0]
 
         def pose_(nom, reglages):

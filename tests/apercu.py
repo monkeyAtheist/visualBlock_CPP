@@ -89,6 +89,11 @@ docs/vue-menus.png : l'onglet « Vue web » de DemoVueMenus : dans la fenêtre d
 son menu « Compteur » déroulé, et la barre de gauche, debout ; la fiche de la barre — l'entrée qu'on règle, son titre, son nom,
 le bord, la variable de l'article choisi — et, dans la palette, « Barre de menus » sous « Décor » (une barre de menus, après la
 0.62).
+docs/vue-fenetres.png : l'onglet « Vue web » de DemoVueFenetres : sur la planche, la fenêtre du programme et, à côté et dessous, les
+cinq autres, chacune sous son onglet et avec ce qu'on lit dessous ; « Réglages » choisie, sa fiche — dont elle dépend, comment
+elle s'ouvre — et, dans la palette, « Écrans et fenêtres » (plusieurs fenêtres, après la 0.62).
+docs/fenetres.png : la fenêtre du programme du même exemple pendant qu'il tourne : « Réglages » ouverte dans elle, « Seuil d'alarme »
+dans « Réglages », et « Alarme », que le diagramme a ouverte (plusieurs fenêtres, après la 0.62).
 docs/tableur.png : la fenêtre du programme DemoVueTableur pendant qu'il tourne : le catalogue, un arbre, l'article qu'on vient
 d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quantité en cours de saisie ; le total (un tableur, un
 arbre, après la 0.62).
@@ -1355,6 +1360,52 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-menus.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # Plusieurs fenêtres (après la 0.62) : l'onglet « Vue web » de DemoVueFenetres. La planche montre la fenêtre du programme et ses
+    # cinq autres ; un clic sur l'onglet « Réglages » la choisit, et la fiche descend jusqu'à son comportement. La palette est
+    # amenée sur « Écrans et fenêtres ». La fenêtre de la capture est plus haute : toutes y tiennent. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 1100), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueFenetres")
+    editeur.locator('.tree-row.view[data-project="DemoVueFenetres"]').click()
+    editeur.locator('.vd-strip .vd-popup[data-popup="reglages"]').click()
+    editeur.locator('#inspector [data-key="vi-parent"]').wait_for()
+    for dedans in ('.vd-side [data-key="sec-pal-screens"]', '#inspector [data-key="vi-top"]'):
+        editeur.locator(dedans).evaluate("(n) => n.scrollIntoView({ block: 'end' })")
+    editeur.mouse.move(900, 1090)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-fenetres.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # La fenêtre de son programme : « Réglages » ouverte d'un bouton, « Seuil d'alarme » d'un bouton de « Réglages » ; la consigne au
+    # plus haut, le diagramme ouvre « Alarme » dès que la température passe le seuil, et « Journal », une vraie fenêtre, qu'on
+    # ne voit pas ici. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoVueFenetres", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoVueFenetres", "build", "bin", "DemoVueFenetres" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 620, "height": 330}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#ouvre").get_by_role("button").click()
+        fenetre.locator("#alarmer").get_by_role("button").click()
+        fenetre.locator("#consigne input").focus()
+        fenetre.keyboard.press("End")
+        fenetre.locator("#alarme").wait_for(state="visible")
+        fenetre.mouse.move(610, 320)
+        fenetre.wait_for_timeout(600)
+        out = os.path.join(ROOT, "docs", "fenetres.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#finit").get_by_role("button").click()
+        fenetre.locator("#oui").get_by_role("button").click()                         # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
     # Un tableur et un arbre (après la 0.62) : la fenêtre du programme DemoVueTableur pendant qu'il tourne. Un article choisi
     # dans le catalogue, « Ajouter au devis » en fait une ligne ; sa quantité, tapée dans sa case, est validée, et le montant
     # suit ; puis celle de la ligne d'avant est rouverte, pour qu'on voie une saisie. Deux pixels par point.

@@ -43,8 +43,8 @@ paths:
   nouveau venu pour le disparu. `GivenIds` (`doc.js`) les retient ; `Doc.ownId` en donne aux variables et aux décors
   d'un VI, `typeIds` (`store.js`) aux types, à leurs champs, à leurs valeurs. Pas de « premier libre » dans une liste
   que d'autres fichiers nomment.
-- `sheet.js`, `elements.js`, `table.js`, `tree.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`,
-  `util.js` sont aussi **la page d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent
+- `sheet.js`, `elements.js`, `table.js`, `tree.js`, `graph.js`, `plot.js`, `scale.js`, `windows.js`, `dialogbox.js`,
+  `types.js`, `util.js` sont aussi **la page d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent
   rien importer du reste de l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur
   (`kIhmPage`, `src/codegen.cpp` ; `kDrawnPage`, `src/view.cpp`) et dans les suites qui les énumèrent
   (`tests/test_ihm.py`, `tests/test_vue_dessinee.py`, `tests/test_vue_apercu.py`, `tests/test_ui_interface.py`).
@@ -205,6 +205,19 @@ paths:
   texte, montrée ou non (`articleTeller`, `sheet.js`). Une pièce peut n'être rien : la feuille d'un VI qui n'est pas
   l'IHM du programme n'a pas de bord. Deux lectures disent la même règle et changent ensemble : `panelMenus`
   (`src/model.cpp`), `settledMenus` (`doc.js`). Les essais : `tests/test_ui_face_menus.py`, `tests/test_face_menus.py`.
+- **Une autre fenêtre de l'IHM** (`popup` ; `parent`, `at`, `shown`, `modal` ; `docs/architecture.md` § 4, § 6 et § 9,
+  « Plusieurs fenêtres ») : un conteneur que rien ne contient. `x` et `y` sont sa place sur la planche de l'éditeur,
+  `at` celle où elle s'ouvre ; `w` et `h`, la taille de son contenu, dont `popupFrame` (`sheet.js`) tire toutes ses
+  mesures : on ne lit pas l'une pour l'autre. Deux lectures disent de quoi elle dépend et changent ensemble :
+  `settlePopups` (`src/model.cpp`) et `parentsOf` (`sheet.js`), dont se sert aussi `settlePopups` (`doc.js`). Ce que les
+  deux éditeurs en font est dans `popupedit.js`, qui n'importe ni l'un ni l'autre ; ce qu'on pose va dans la fenêtre
+  courante (`page.front`, `doc.faceFront`). Dans un programme, `windows.js` seul ouvre, ferme et met devant ; la page
+  principale seule parle au programme, et les autres passent par elle (`BOOK`). **Un Chromium piloté ne montre pas ce
+  que fait une vraie fenêtre** : ce qui touche à sa taille, à sa place ou au premier plan s'essaie aussi à la main,
+  lancé en `--app=`, sous un gestionnaire de fenêtres (`docs/etat.md`, « Ce que le travail a appris »). La fenêtre de
+  bureau suit les mêmes règles (§ 8, « Les autres fenêtres ») : qui en change une change l'autre. Les essais :
+  `tests/test_ui_fenetres.py`, `tests/test_ui_fenetres_editeur.py`, `tests/test_vue_bureau_fenetres.py`,
+  `tests/test_fenetres_ihm.py`.
 - **Un tableur, un arbre** (`table`, `tree` ; `docs/architecture.md` § 4, « Tableur et arbre », § 6, « Le tableur et
   l'arbre », et § 9) : deux modules de la page d'un programme, chacun en deux moitiés. La première ne touche pas à la
   page — les colonnes, les lignes, la même valeur une case changée, ce qui se copie et ce qui se colle ; les branches,

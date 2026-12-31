@@ -1,0 +1,32 @@
+{
+  "format": 25,
+  "description": "Ajoute une ligne au journal, une variable globale que la fenêtre « Journal » montre : l'heure, ce qui s'est passé, et une température.",
+  "variables": [
+    {"id": "v1", "name": "quoi", "type": "string", "scope": "in", "default": ""},
+    {"id": "v2", "name": "température", "type": "f64", "scope": "in", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Une ligne de plus au journal : la fenêtre qui le montre la reçoit, qu'elle soit ouverte ou non."}},
+      {"id": "n1", "type": "time.now", "x": 40, "y": 60},
+      {"id": "n2", "type": "const.string", "x": 60, "y": 130, "props": {"value": "%T"}},
+      {"id": "n3", "type": "time.format", "x": 230, "y": 60},
+      {"id": "n4", "type": "var", "x": 260, "y": 160, "props": {"var": "v1", "access": "read"}},
+      {"id": "n5", "type": "var", "x": 250, "y": 200, "props": {"var": "v2", "access": "read"}},
+      {"id": "n6", "type": "bundle", "x": 420, "y": 100, "props": {"type": "Relevé", "items": ["f1", "f2", "f3"]}},
+      {"id": "n7", "type": "var", "x": 420, "y": 50, "props": {"var": "g1", "access": "read"}},
+      {"id": "n8", "type": "arr.append", "x": 580, "y": 60},
+      {"id": "n9", "type": "var", "x": 760, "y": 70, "props": {"var": "g1", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "t"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "f"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n6", "f1"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n6", "f2"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n6", "f3"]},
+      {"id": "w6", "from": ["n7", "out"], "to": ["n8", "a"]},
+      {"id": "w7", "from": ["n6", "out"], "to": ["n8", "x"]},
+      {"id": "w8", "from": ["n8", "out"], "to": ["n9", "in"]}
+    ]
+  }
+}

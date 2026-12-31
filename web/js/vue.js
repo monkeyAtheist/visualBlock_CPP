@@ -20,13 +20,18 @@
 //
 // Une vue peut avoir plusieurs écrans : la fenêtre en montre un à la fois (« Les écrans », plus bas). Elle peut avoir des
 // onglets, posés comme un élément, qui montrent un de leurs contenus à la fois (« Les onglets »), et des barres de
-// menus, dont chaque article choisi se dit au diagramme (« Les barres de menus »).
+// menus, dont chaque article choisi se dit au diagramme (« Les barres de menus »). Elle peut avoir d'autres fenêtres que la
+// sienne, qui s'ouvrent et se ferment (windows.js) : une vraie fenêtre a cette même page, qui ne dessine qu'elle.
 
 import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail, wipeTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle, wiped, obey } from './sheet.js';
-import { viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu } from './viewsheet.js';
+import {
+  viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu,
+  holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle,
+} from './viewsheet.js';
 import { listenGestures } from './gestures.js';
+import { startWindows, goWindow, standWindow } from './windows.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -54,14 +59,17 @@ function placeZone() {
 }
 
 function showZone(vue) {
-  size = { w: vue.w > 0 ? vue.w : window.innerWidth, h: vue.h > 0 ? vue.h : window.innerHeight };
   scaled = vue.fit === 'scale';
   document.body.classList.toggle('fit', scaled);
   document.documentElement.classList.toggle('filaire-fit', scaled);
-  zone.style.width = size.w + 'px';
-  zone.style.height = size.h + 'px';
-  placeZone();
+  sizeZone(vue.w > 0 ? vue.w : window.innerWidth, vue.h > 0 ? vue.h : window.innerHeight);
   window.addEventListener('resize', placeZone);
+}
+function sizeZone(w, h) {
+  size = { w, h };
+  zone.style.width = w + 'px';
+  zone.style.height = h + 'px';
+  placeZone();
 }
 
 // Un élément est-il, au moins en partie, dans la zone ? Celui d'un écran qu'on ne voit pas se mesure comme s'il se voyait.
@@ -149,11 +157,44 @@ function sayer(ids, textual) {
 //
 // Un écran qui s'en va rend ce qu'il tenait, et le clavier (keepKeyboard).
 //
-// ended() : le diagramme a-t-il fini ? leave() : de quoi quitter ce qui va être caché (keepKeyboard). Rend de quoi dire
-// aux écrans que le diagramme a fini (release), ou rien si la vue n'en a pas.
+// ended() : le diagramme a-t-il fini ? leave() : de quoi quitter ce qui va être caché (keepKeyboard) ; changed({ current, free }) :
+// l'écran montré vient de changer, ou la façon d'en changer. Rend de quoi dire aux écrans que le diagramme a fini (release), et
+// d'en changer (go), ou rien si la vue n'en a pas.
 const screensOf = (vue) => (Array.isArray(vue.screens) ? vue.screens : []).filter((x) => x && typeof x.id === 'string' && x.id);
 
-function startScreens(vue, variables, ended, leave) {
+// Montre ce qui est sur l'écran current, cache le reste (leave : de quoi quitter ce qu'on cache ; but : ce que la page cache
+// d'elle-même), et marque ce qui mène à un écran : ce qui mène à celui-là, et ce qui ne mène nulle part, ou que le diagramme
+// tient. Ce qui ouvre ou ferme une fenêtre n'en est pas.
+function paintScreen(screens, { current, free }, leave, but = new WeakSet()) {
+  for (const node of document.querySelectorAll('[data-ecran]')) {
+    if (but.has(node)) continue;
+    const on = node.dataset.ecran === current;
+    if (node.hidden !== on) continue;   // déjà comme il faut
+    if (!on) leave(node);
+    node.hidden = !on;
+    // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
+    if (on) for (const g of node.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
+  }
+  document.documentElement.dataset.ecranMontre = current;
+  for (const node of document.querySelectorAll('[data-vers]')) {
+    const to = node.dataset.vers;
+    if (movesPopup(to)) continue;
+    const target = screenTo(screens, current, to);
+    const here = target === current;
+    node.classList.toggle('on', here);
+    if (here) node.setAttribute('aria-current', 'page');
+    else node.removeAttribute('aria-current');
+    if ('disabled' in node) node.disabled = !target || (!free && !here);
+  }
+}
+
+// La balise cliquée qui mène quelque part, si elle est à portée.
+function linkOf(e) {
+  const node = e.target instanceof Element ? e.target.closest('[data-vers]') : null;
+  return node && !node.disabled ? node : null;
+}
+
+function startScreens(vue, variables, ended, leave, changed) {
   const screens = screensOf(vue);
   if (!screens.length) return null;
   const bound = variables.find((v) => v.id === vue.screen) || null;
@@ -173,25 +214,8 @@ function startScreens(vue, variables, ended, leave) {
   const kept = new WeakSet(document.querySelectorAll('[data-ecran][hidden]'));
   // Montre ce qui est sur l'écran courant, cache le reste, et marque ce qui y mène.
   const paint = () => {
-    for (const node of document.querySelectorAll('[data-ecran]')) {
-      if (kept.has(node)) continue;
-      const on = node.dataset.ecran === current;
-      if (node.hidden !== on) continue;   // déjà comme il faut
-      if (!on) leave(node);
-      node.hidden = !on;
-      // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
-      if (on) for (const g of node.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
-    }
-    document.documentElement.dataset.ecranMontre = current;
-    for (const node of document.querySelectorAll('[data-vers]')) {
-      const to = node.dataset.vers;
-      const target = screenTo(screens, current, to);
-      const here = target === current;
-      node.classList.toggle('on', here);
-      if (here) node.setAttribute('aria-current', 'page');
-      else node.removeAttribute('aria-current');
-      if ('disabled' in node) node.disabled = !target || (!free && !here);
-    }
+    paintScreen(screens, { current, free }, leave, kept);
+    changed({ current, free });
   };
   // tell : la fenêtre le dit au diagramme, par la commande que la vue lie à l'écran montré.
   const show = (id, tell) => {
@@ -205,12 +229,16 @@ function startScreens(vue, variables, ended, leave) {
     if (tell && control && !ended()) gate.regler(bound.id, wireOf(id)).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
   };
 
-  document.addEventListener('click', (e) => {
-    const node = e.target instanceof Element ? e.target.closest('[data-vers]') : null;
-    if (!node || node.disabled) return;
-    e.preventDefault();
-    const target = screenTo(screens, current, node.dataset.vers);
+  // to : ce que dit une balise, un nom d'écran, « +1 », « -1 ».
+  const go = (to) => {
+    const target = screenTo(screens, current, to);
     if (target && free) show(target, true);
+  };
+  document.addEventListener('click', (e) => {
+    const node = linkOf(e);
+    if (!node || movesPopup(node.dataset.vers)) return;
+    e.preventDefault();
+    go(node.dataset.vers);
   });
   if (bound) {
     gate.ecouter(bound.id, (wire) => {
@@ -242,6 +270,28 @@ function startScreens(vue, variables, ended, leave) {
     },
     // Un élément vient d'être refait, ou remis dans la page : ce qui dit son écran, ce qui mène à un écran s'y accordent.
     paint,
+    go,
+  };
+}
+
+// Les écrans sont ceux de la fenêtre du programme. La page d'une autre fenêtre en suit l'écran montré (windows.js) : ce qui y dit
+// un écran se cache et se montre avec lui, et un bouton d'écran posé là change celui de la fenêtre du programme (go). leave :
+// comme plus haut. Rend de quoi suivre, une fonction de { current, free }.
+function followScreens(vue, go, leave) {
+  const screens = screensOf(vue);
+  let shown = '';
+  gate.ecrans(screens.map((x) => ({ nom: x.id, titre: x.title || x.id })), go);
+  document.addEventListener('click', (e) => {
+    const node = linkOf(e);
+    if (!node || movesPopup(node.dataset.vers)) return;
+    e.preventDefault();
+    go(node.dataset.vers);
+  });
+  return (at) => {
+    paintScreen(screens, at, leave);
+    gate.ecranMontre(at.current);
+    if (shown && shown !== at.current) document.dispatchEvent(new CustomEvent('filaire-ecran', { detail: { ecran: at.current } }));
+    shown = at.current;
   };
 }
 
@@ -402,6 +452,13 @@ function placeholders() {
   return pairs;
 }
 
+// Ce que montre une vraie fenêtre, parmi les éléments d'une vue : elle, celles qui s'affichent dans elle, et ce qu'elles
+// contiennent. parents : ce que rend parentsOf.
+function itemsOf(items, parents, mine) {
+  const at = windowsOf(items, holdersOf(items));
+  return items.filter((item) => rootOf(parents, isPopup(item?.kind) ? item.id : at.get(item?.id) || '') === mine);
+}
+
 async function start() {
   const vue = await gate.vue;
   const types = Array.isArray(vue.types) ? vue.types : [];
@@ -411,8 +468,14 @@ async function start() {
   // La vue est dessinée d'après son modèle ; sinon, c'est la page qui dit ses éléments.
   const drawn = vue.drawn === true;
   if (drawn && !(zone && sheet)) throw new Error('la page du programme n\'a plus sa feuille (#filaire-zone, #filaire-feuille)');
+  document.documentElement.classList.toggle('filaire-fenetre', !!gate.fenetre);
   const boxes = drawn ? [] : placeholders();
-  const list = viewItems(drawn ? vue.items : boxes.map(([, said]) => said), variables, fields);
+  // La fenêtre que montre cette page, quand ce n'est pas celle du programme ; et celle dont dépend chacune.
+  const mine = gate.fenetre;
+  const every = drawn ? (Array.isArray(vue.items) ? vue.items : []) : boxes.map(([, said]) => said);
+  const parents = parentsOf(every);
+  const popups = every.filter((item) => parents.has(item?.id) && isPopup(item.kind));
+  const list = viewItems(mine ? itemsOf(every, parents, mine) : every, variables, fields);
   if (!drawn) {
     for (const [box, said] of boxes) {
       const it = list.find((x) => x.key === said.id);
@@ -431,6 +494,7 @@ async function start() {
   let all = new Map();        // tous ceux de la vue, dans l'ordre du dessin : ceux-là, et ceux qui sont hors de sa zone
   let screens = null;         // les écrans de la vue, si elle en a
   let tabs = null;            // les onglets de la vue, si elle en a
+  let windows = null;         // ses autres fenêtres, si elle en a
 
   // Les éléments qui montrent une variable, ou la tracent : chacun la suit.
   const showing = (id) => [...els.values()].filter((e) => e.handle && !e.it.loose && (e.sources ? e.sources.includes(id) : e.it.v.id === id));
@@ -451,8 +515,9 @@ async function start() {
   };
 
   const draw = {
-    fields, variables, editing: false, ids: true,
+    fields, variables, editing: false, ids: true, popups,
     screens: Array.isArray(vue.screens) ? vue.screens : [],
+    popupIn: (it, drawnOnes) => windows.popupIn(it, drawnOnes),
     value: valueOf,
     trailOf: (id) => trails.get(id),
     viewOf: (key) => {
@@ -483,6 +548,40 @@ async function start() {
       });
     },
   };
+  // Ses autres fenêtres (windows.js). Le programme n'en sait rien quand la page est écrite à la main : elle les montre dans la
+  // sienne, et sait seule lesquelles sont ouvertes.
+  let seated = false;         // cette fenêtre, une vraie, a pris sa place à l'écran
+  let follower = null;        // et suit l'écran que montre celle du programme
+  if (popups.length) {
+    windows = startWindows({
+      mine, parents, zone, sheet,
+      leave: (node) => leave(node),
+      away: (on) => gestures?.away(on),
+      changed: (id, on) => document.dispatchEvent(new CustomEvent('filaire-fenetre', { detail: { fenetre: id, ouverte: on } })),
+      // Dans la page principale.
+      apart: drawn && vue.start !== 'fullscreen' && window.parent === window,   // dans l'aperçu de l'éditeur, la page est dans un cadre
+      full: drawn && vue.start === 'maximized',
+      address: gate.adresse,
+      send: drawn ? gate.annoncer : async () => ({ ok: true, version: 0 }),
+      shut: (id) => gestures?.shut(id),
+      lead: gate.devancer,
+      dialog: gate.montrerBoite,
+      lifted: (box) => wake(box),
+      goTo: (to) => screens?.go(to),
+      trace: (lengths) => {
+        for (const [id, length] of Object.entries(lengths)) gate.tracer(id, length, unread);
+      },
+      // Dans celle d'une autre.
+      own: (key, item) => {
+        if (key === 'text') document.title = popupTitle(item);
+        if (key === 'w' || key === 'h') sizeZone(item.w > 0 ? item.w : size.w, item.h > 0 ? item.h : size.h);
+        if (seated && 'xywh'.includes(key)) standWindow(item, { size: 'wh'.includes(key), place: 'xy'.includes(key) });
+      },
+      stand: (seat) => standWindow(seat || windows?.item(mine) || popups.find((item) => item.id === mine)),
+      take: gate.prendre,
+      screen: (at) => follower?.(at),
+    });
+  }
   els = drawn ? drawView(sheet, list, draw) : dressView(boxes.flatMap(([box, said]) => {
     const it = list.find((x) => x.key === said.id);
     return it ? [[box, it]] : [];
@@ -498,19 +597,8 @@ async function start() {
   const takeMenu = startMenus(variables, () => ended);
   const heard = new Set();    // les variables que la page écoute
   const traced = new Map();   // variable -> sa trace : { trail, length (sa longueur), feed (ce qui la nourrit) }
-  const follow = (e) => {
-    tabs?.take(e);
-    takeMenu(e);
-    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) {
-      const v = byId.get(id);
-      if (!v || heard.has(id)) continue;
-      heard.add(id);
-      gate.ecouter(id, (wire) => {
-        const value = fromWire(v.type, wire, fields);
-        values.set(id, value);
-        refresh(id);
-      });
-    }
+  const unread = () => {};    // qui trace une variable pour une autre page
+  const trace = (e) => {
     if (e.it.decor || e.it.loose || e.it.style !== 'chart') return;
     for (const v of [e.it.v, ...moreOf(e.it, variables, fields)]) {
       const id = v.id;
@@ -530,18 +618,44 @@ async function start() {
       gate.tracer(id, t.length, t.feed);
     }
   };
+  const follow = (e) => {
+    tabs?.take(e);
+    takeMenu(e);
+    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) {
+      const v = byId.get(id);
+      if (!v || heard.has(id)) continue;
+      heard.add(id);
+      gate.ecouter(id, (wire) => {
+        const value = fromWire(v.type, wire, fields);
+        values.set(id, value);
+        refresh(id);
+      });
+    }
+    trace(e);
+  };
+  const present = () => new Map([...all].filter(([, e]) => e.box.isConnected));
+  // Cette boîte entre dans la page : elle suit désormais ce que montrent l'élément et ce qu'il contient.
+  const wake = (box) => {
+    for (const x of all.values()) {
+      if (!box.contains(x.box)) continue;
+      follow(x);
+      if (x.handle) x.handle.set(valueOf(x.it), false);
+    }
+    els = present();
+  };
 
   // Ce qui est tout entier hors de la zone n'est pas montré, et la touche Tab n'y va pas (une vue dessinée ; une page
   // écrite à la main garde ses boîtes). Un élément que le diagramme déplace ou retaille (le nœud « Propriétés ») peut y
   // entrer, ou en sortir : il est alors remis dans la page, à son rang, ou retiré. Ce qui est posé dans un panneau, dans
-  // des onglets, est dans la fenêtre s'ils y sont : il s'en va avec eux, et revient avec eux. keys : les éléments à revoir.
+  // des onglets, est dans la fenêtre s'ils y sont : il s'en va avec eux, et revient avec eux. Une autre fenêtre n'en est pas
+  // (windows.js). keys : les éléments à revoir.
   const cull = (keys) => {
     if (!drawn || !zone || !size) return;
     const order = [...all.keys()];
     let moved = false;
     for (const key of keys) {
       const e = all.get(key);
-      if (!e || e.box.parentElement?.closest('.vue-item')) continue;
+      if (!e || isPopup(e.it.decor) || e.box.parentElement?.closest('.vue-item')) continue;
       const was = e.box.isConnected;
       if (!was) {
         // Remis à son rang, le temps au moins de le mesurer : devant le premier de ceux qui le suivent et qu'on montre.
@@ -549,27 +663,43 @@ async function start() {
         sheet.insertBefore(e.box, next ? next.box : null);
       }
       const inside = inZone(e.box);
-      if (inside && !was) {
-        for (const x of all.values()) {
-          if (!e.box.contains(x.box)) continue;
-          follow(x);   // la page suit désormais ce qu'il montre, et ce que montre ce qu'il contient
-          if (x.handle) x.handle.set(valueOf(x.it), false);
-        }
-      } else if (!inside) {
+      if (inside && !was) wake(e.box);
+      else if (!inside) {
         if (was) (draw.leave || settle)(e.box);
         e.box.remove();
       }
       moved = moved || inside !== was;
     }
-    if (moved) els = new Map([...all].filter(([, e]) => e.box.isConnected));
+    if (moved) els = present();
   };
   cull([...all.keys()]);
+  if (windows) {
+    windows.begin();
+    // Une vraie fenêtre a sa page, qui suit ce qu'elle montre. Mais c'est ici qu'on dit au programme ce que tracent ses graphes : il en
+    // garde les écritures dès le départ.
+    els = present();
+    for (const e of all.values()) if (!e.box.isConnected && e.box.closest('.decor-popup')) trace(e);
+  }
   // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché. Puis les onglets, les menus (follow).
   // Un écran, un onglet qu'on quitte, un élément que le diagramme grise rend le clavier (leave).
   const paged = [...all.values()].some((e) => e.it.decor === 'tabs');
-  const leave = drawn || screensOf(vue).length || paged ? keepKeyboard() : null;
+  const leave = drawn || screensOf(vue).length || paged || windows ? keepKeyboard() : null;
   draw.leave = leave;
-  screens = startScreens(vue, variables, () => ended, leave);
+  if (!mine) screens = startScreens(vue, variables, () => ended, leave, (at) => windows?.screen(at));
+  else if (screensOf(vue).length) follower = followScreens(vue, windows.goTo, leave);
+  // Ce qui ouvre ou ferme une fenêtre ; vers une que la vue n'a pas, cela ne se clique pas.
+  const dimLost = () => {
+    for (const node of document.querySelectorAll('[data-vers^="#"]')) {
+      if ('disabled' in node && !parents.has(node.dataset.vers.slice(1))) node.disabled = true;
+    }
+  };
+  dimLost();
+  document.addEventListener('click', (e) => {
+    const node = linkOf(e);
+    if (!node || !movesPopup(node.dataset.vers)) return;
+    e.preventDefault();
+    goWindow(windows, node.dataset.vers, node, gate.quitter);
+  });
   if (paged) tabs = startTabs(variables, () => ended, leave);
   for (const e of els.values()) follow(e);
 
@@ -580,19 +710,25 @@ async function start() {
   // c'est d'après sa place et sa taille qu'on voit s'il y entre.
   const origin = new Map([...all].map(([key, e]) => [key, e.it]));   // élément -> tel que le modèle le dit
   const written = new Map();                                         // élément -> { réglage : valeur, ou null }
-  gate.reglages((id, wire) => {
+  gate.reglages((id, wire, version) => {
     const name = propName(id);
     if (!name || !drawn) return;
+    // Une fenêtre ouverte, ou fermée : la page principale le sait, et le dit aux autres.
+    if (name.key === 'shown' && parents.has(name.element)) {
+      if (!mine) windows.say(name.element, wire === true, version);
+      return;
+    }
     const value = propValue(wire);
     const aimed = [];
     for (const [key, it] of origin) {
       if (name.element ? key !== name.element : it.decor || it.loose || it.v.id !== name.variable) continue;
       if (!written.has(key)) written.set(key, {});
-      const mine = written.get(key);
-      if (name.key in mine && mine[name.key] === value) continue;
-      mine[name.key] = value;
-      const props = withProps(it.item, mine);
-      redressView(all.get(key), { ...it, item: props, props, written: mine }, draw);
+      const said = written.get(key);
+      if (name.key in said && said[name.key] === value) continue;
+      said[name.key] = value;
+      const props = withProps(it.item, said);
+      redressView(all.get(key), { ...it, item: props, props, written: said }, draw);
+      if (isPopup(it.decor)) windows.wrote(key, name.key);
       aimed.push(key);
     }
     if (!aimed.length) return;
@@ -600,6 +736,7 @@ async function start() {
     // Une barre d'écrans, un bouton d'écran refaits : ce qui mène à l'écran montré le dit. Un élément remis dans la page :
     // il se voit, ou non, selon son écran.
     screens?.paint();
+    dimLost();
   });
 
   // Ce que l'utilisateur fait d'un élément sans rien y régler, un clic, une touche : ce que le programme en attend lui est
@@ -617,6 +754,7 @@ async function start() {
     keyOf: (id) => id,
     settled: gate.regles,
     send: gate.annoncer,
+    root: mine,
   }) : null;
   gate.attendus((said) => gestures?.hear(said));
 
@@ -630,7 +768,14 @@ async function start() {
         wipeTrail(trails.get(id), at, t);
         refresh(id);
       }
-    }, (calls, dialog) => obey(calls, aimed, dialog));
+    }, (calls, dialog) => {
+      // Les fenêtres d'abord : un élément de celle qu'on ouvre peut prendre le clavier.
+      if (windows && !mine) {
+        windows.settle();
+        for (const c of calls) if (c.do === 'front') windows.front(c.id.slice(1));
+      }
+      return obey(calls, aimed, dialog);
+    });
   }
 
   // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme une
@@ -638,17 +783,33 @@ async function start() {
   window.filaire.fini.then(({ code, erreur }) => {
     ended = true;
     gestures?.hear({});
+    windows?.over?.();
     document.body.classList.add('ended');
-    document.title = `${document.title} — terminé`;
+    if (!mine) document.title = `${document.title} — terminé`;
     for (const e of all.values()) {
       if (!e.it.decor && e.it.control) e.box.inert = true;
     }
     screens?.release();
     tabs?.release();
-    if (!erreur && !gate.ferme()) gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
+    if (!mine && !erreur && !gate.ferme()) gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
   });
 
+  if (windows) {
+    gate.fenetres({
+      liste: () => popups.map((item) => ({ nom: item.id, titre: popupTitle({ ...item, ...windows.item(item.id) }), ouverte: windows.shows(item.id) })),
+      mener: (name, on) => windows.ask(name, on, !on),
+    });
+    if (!mine) gate.partager({ boite: windows.hosts, etat: windows.state, fermer: windows.quit });
+    if (!drawn) {
+      for (const item of popups) windows.say(item.id, item.shown === true, 0);
+      windows.settle();
+    }
+  }
   await loadOwn(vue.own);
+  if (!mine) return;
+  gate.relayer({ envoyer: windows.send, tracer: windows.trace });
+  await windows.start(gate.etat);
+  seated = true;
 }
 
 if (!gate) {

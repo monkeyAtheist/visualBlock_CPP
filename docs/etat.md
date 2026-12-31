@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 54 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 56 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire ; le 55 est à un autre lot, et se refuse d'ici là) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 58 (`examples/`) |
-| Sujets de l'aide | 59 (`web/js/help.js`) |
+| Exemples | 59 (`examples/`) |
+| Sujets de l'aide | 60 (`web/js/help.js`) |
 | Cœur C++ | 61 fichiers, 45 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 64 fichiers, 58 000 lignes (`resources/`) |
+| Runtime des programmes | 64 fichiers, 60 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 110 fichiers, 55 000 lignes (`web/js/` : 108 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 239 suites pytest, 3 549 essais, 150 000 lignes ; six essais node (`tests/`) |
+| Éditeur | 112 fichiers, 58 000 lignes (`web/js/` : 110 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 243 suites pytest, 3 646 essais, 155 000 lignes ; six essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -144,6 +144,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **Un élément reçu sur un fil** (après la 0.62.0, pas encore dans une version livrée) : « Propriétés » et « Méthode »
   prennent l'ID de l'élément à une entrée ; une boucle, un sous-VI, un VI de rappel servent alors à plusieurs éléments
   (`DemoVoies`). Essayé sous Linux, et sous Wine pour le programme de l'exemple ; ni dans Edge, ni sous un vrai Windows,
+  ni avec MSVC.
+- **Plusieurs fenêtres dans une IHM** (après la 0.62.0, pas encore dans une version livrée) : à la façon des panels de
+  LabWindows/CVI, des fenêtres de plus, chacune avec ses éléments, qu'un bouton, un menu ou le diagramme ouvre et
+  ferme ; l'une dépend d'une autre, et s'affiche à l'intérieur d'elle, ou d'aucune, et c'est une vraie fenêtre
+  (`DemoVueFenetres`). Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; et le fond des deux
+  éditeurs défile. Essayé sous Linux, et sous Wine pour les fenêtres de bureau ; ni dans Edge, ni sous un vrai Windows,
   ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
@@ -471,9 +477,9 @@ changer le numéro de version, et dans `main` depuis le 27 décembre vers 22 h 0
   un écran, ou sur tous — un titre, une barre d'écrans, un bouton « Arrêter ». Ce qui est caché vit encore : un indicateur
   garde la valeur du moment, une commande son réglage, un graphe déroulant ses points. Un écran qui s'en va relâche le
   bouton qu'on y tenait, valide la saisie en cours et rend le clavier ;
-- **une barre d'écrans et un bouton d'écran**, deux éléments de plus, sous « Écrans » dans la palette : la barre a un
-  onglet par écran, en ligne ou en colonne ; le bouton mène à un écran nommé, au suivant ou au précédent. Rien n'est posé
-  d'office : c'est son choix ;
+- **une barre d'écrans et un bouton d'écran**, deux éléments de plus, sous « Écrans » dans la palette (« Écrans et
+  fenêtres » depuis le 30 décembre) : la barre a un onglet par écran, en ligne ou en colonne ; le bouton mène à un écran
+  nommé, au suivant ou au précédent. Rien n'est posé d'office : c'est son choix ;
 - **la variable de l'écran montré** (`window.screen`) : un nombre — le rang de l'écran, à partir de 0 — ou un texte — son
   nom. En commande, la fenêtre la règle à chaque changement et suit ce que le diagramme y écrit ; en indicateur, seul le
   diagramme choisit l'écran, et la barre et les boutons ne se cliquent pas tant qu'il tourne. Une valeur qui ne désigne
@@ -543,7 +549,8 @@ chacune vient de son bloc de `tests/apercu.py`, joué seul.
 `tests/test_windows.py`, dont les vues n'ont pas d'écrans. L'essai qui provoque le défaut du runtime s'appuie sur l'ordre
 dans lequel Linux passe un verrou d'un fil à l'autre, et ne se joue que là : sous Windows, la correction est compilée et
 tourne, mais le cas n'y est pas provoqué. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
-**Limites.** Une seule fenêtre, une seule vue : plusieurs fenêtres à la fois et des vues au choix ne sont pas faites.
+**Limites.** Une seule vue : des vues au choix ne sont pas faites ; plusieurs fenêtres à la fois le sont depuis le 30
+décembre (« Plusieurs fenêtres dans une IHM », plus bas).
 Un élément est sur un écran ou sur tous, jamais sur deux parmi trois : il se copie. Pas d'écran dans un écran, pas de
 transition. Une barre d'écrans montre tous les écrans, dans leur ordre. Cent écrans au plus. Une page écrite à la main
 nomme ses écrans elle-même : renommer un écran dans la fiche ne récrit pas la page. L'outil d'avant ce lot refuse une
@@ -2729,6 +2736,53 @@ programme cible qui a sa propre fenêtre, ou qui vient du Microsoft Store (son a
 **Limites.** Deux modes, sans 32 bits ni compilateur par projet. Pas de projets à compiler d'abord, ni de programme cible pris
 dans un autre projet. La console d'un programme cible est celle de Filaire. Les options ne s'exportent pas.
 
+## Après la 0.62, pas encore dans une version : plusieurs fenêtres dans une IHM
+
+Demandé le 30 décembre 2026 à 17 h 04 (temps universel), dans le message que six chantiers se partagent : « pouvoir
+poser plusieurs ecran distinct à la façon d'un CVI (en plus des ecran/onglets) », « un panel peut en dépendre d'un autre
+ou non (panel parent) », « naviguer vers le bas sur les vue web et ui designer ». Sa réponse à une carte, à 17 h 26 :
+« Dans son parent, comme CVI ». Ses mots, la carte et les décisions 500 à 520 sont dans `docs/face-avant.md`. Fait sur
+une branche à part, sans changer le numéro de version ; les formats 56 des VI et 12 des vues :
+- **une fenêtre de plus**, « Fenêtre » dans la palette : un titre, une taille, ses éléments. Avec une fenêtre parente,
+  elle s'affiche à l'intérieur d'elle, se déplace par son titre et se ferme avec elle ; sans, c'est une vraie fenêtre.
+  Ouverte ou fermée au départ, au centre ou à une place ; modale ; sans croix, fixe, toujours devant ;
+- **l'ouvrir, la fermer** : un bouton ou un article de menu d'une vue, le nœud « Méthode » (« Ouvrir la fenêtre »,
+  « Mettre au premier plan », « Fermer la fenêtre »), la propriété « Ouverte », `filaire.ouvrir(nom)` dans un script.
+  « Fenêtre fermée » dit au diagramme ce que l'utilisateur a fermé, par une structure d'événements ou un VI de rappel ;
+- **partout** : une vue dans un navigateur, sa fenêtre de bureau, son aperçu, une page reprise à la main ; la face-avant
+  d'un VI, IHM du programme ou exécutée dans l'éditeur, où les fenêtres restent sur la feuille ;
+- **une planche dans les deux éditeurs** : la fenêtre du programme et les autres côte à côte, un onglet chacune, et un
+  fond qui défile vers le bas et vers la droite, même quand il n'y en a pas d'autre ;
+- un exemple, `DemoVueFenetres`, une étuve simulée à six fenêtres ; un sujet d'aide ; deux captures
+  (`docs/vue-fenetres.png`, `docs/fenetres.png`).
+
+**Vérifié les 30 et 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) : quatre suites neuves
+(`tests/test_fenetres_ihm.py`, `test_ui_fenetres.py`, `test_vue_bureau_fenetres.py`, `test_ui_fenetres_editeur.py`, 87
+essais) ; puis, sur l'arbre réuni avec les pull requests 32 à 38, 65 suites, 1 303 essais — les vues, les faces-avant,
+la fenêtre de bureau, les événements, le débogage, les projets, l'éditeur —, dont un échec, corrigé : un essai de l'aide
+qui attendait encore la liste des formes d'avant l'horloge. `tools/controles.sh` : sans remarque. À la main, dans de
+vraies fenêtres d'application (`--app=`), avec un gestionnaire de fenêtres : cinq défauts que ces suites ne voyaient
+pas, corrigés, chacun avec son essai — une taille fausse quand le diagramme écrit plusieurs réglages de suite ; « Mettre
+au premier plan » sans effet ; la fenêtre du programme qui restait derrière celle d'où l'on y ouvrait quelque chose ;
+une fenêtre qui se rouvrait plus bas de la hauteur de sa barre ; toutes agrandies quand celle du programme l'était.
+**Sous Wine** : les fenêtres de bureau du banc, à la vraie souris ; la fenêtre d'un faux navigateur, mise devant par son
+titre, puis agrandie seule (`tests/test_windows.py`). **Au g++ 16.1 de Windows**, la version de son compilateur
+(WinLibs, sous Wine) : une vue, une vue de bureau, une face-avant et `DemoVueFenetres` compilées en « strict », et les
+cinq fichiers du runtime qu'elles prennent, sans un avertissement ; les fenêtres de bureau, jouées.
+Corrigé en passant : « Dupliquer », dans la fiche d'un panneau ou d'onglets, ne recopiait pas ce qu'ils contiennent.
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; deux écrans réglés à des échelles différentes. L'option qui laisse la
+page ouvrir une fenêtre sans clic n'a été vue agir que dans Chromium.
+**Limites.** Chaque fenêtre existe du début à la fin du programme, en un seul exemplaire : rien ne se charge ni ne se
+libère. Une fenêtre dépendante ne sort pas de sa parente. Une modale ne fait pas attendre le diagramme, et il ne peut
+pas refuser une fermeture. La face-avant d'un sous-VI ne s'ouvre pas quand on l'appelle. Sur une face-avant, un bouton
+n'ouvre rien de lui-même : c'est au diagramme. Dans un navigateur, la croix, les bords et le premier plan d'une fenêtre
+à part sont l'affaire du système ; sous Linux, elle ne passe devant qu'à la suite d'un clic ou d'une touche. L'outil
+d'avant ce lot refuse une vue ou un VI à plusieurs fenêtres, en disant que son format est plus récent.
+**Choisi sans lui, et modifiable** : les décisions 501 à 520 de `docs/face-avant.md`. Ce qui pèse le plus : une fenêtre
+qui ne dépend d'aucune a sa place dans la barre des tâches ; « Fenêtre fermée » vient après coup ; fermée, une fenêtre
+garde ses valeurs et sa place ; la taille qu'on lui donne est celle de son contenu ; « Exécuter ce VI » laisse toutes
+les fenêtres sur la feuille.
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -2824,6 +2878,13 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   choisi sans lui, à lui dire : `docs/options-projet.md` ; ce qui pèse le plus : un réglage s'enregistre dès qu'on le quitte,
   sans bouton ; la ligne de commande d'un programme est dans le projet, et non plus dans son navigateur ; « Exécuter » sur une
   DLL lance son programme cible ; « Norme du C++ » a quitté le menu du projet pour la page.
+- **Plusieurs fenêtres dans une IHM** (30 décembre), annoncées le jour même à 17 h 12, avec une carte à laquelle il a
+  répondu, et faites sans autre message de lui. À essayer chez lui, dans Edge, avec `DemoVueFenetres` : ouvrir
+  « Réglages », puis « Seuil d'alarme » dans elle ; « Journal », à part, à déplacer, fermer et rouvrir ; « Quitter »,
+  qui retient les autres ; puis, dans l'onglet « Vue web », poser une fenêtre, la lâcher sur une autre, défiler vers le
+  bas. Ce qui a été choisi sans lui, à lui dire : `docs/face-avant.md`, décisions 501 à 520. À lui demander : si une
+  fenêtre doit pouvoir exister en plusieurs exemplaires, et si la face-avant d'un sous-VI doit pouvoir s'ouvrir quand on
+  l'appelle, comme sous LabVIEW.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **Déboguer sur le diagramme** (30 décembre), annoncé le jour même et fait sans autre message de lui. À essayer chez lui,
   dans Edge, avec `DemoBoucles` : un point d'arrêt au clic droit dans la boucle, F5, F10, la souris sur les fils, une sonde ;
@@ -2836,7 +2897,8 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **La vue web** (26 décembre) : il a demandé d'étudier, avant de décider, plusieurs vues dans un programme et les variables
   globales liées à une IHM ; les deux études lui ont été remises dans le document de conception. Il a tranché pour les
   globales le 27 décembre au matin, et pour plusieurs vues le soir : plusieurs écrans dans une même fenêtre pour commencer
-  — plusieurs fenêtres à la fois, des vues au choix attendent ce qu'il en dira « à l'usage ». Il a dit dans le même message
+  — des vues au choix attendent ce qu'il en dira « à l'usage » ; plusieurs fenêtres à la fois, qu'il a demandées le 30
+  décembre, sont faites. Il a dit dans le même message
   ce qu'il attend de SDL, et qu'il y accepte les bibliothèques tierces (`docs/face-avant.md`). Reste une règle changée en
   faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
   et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. La question née de la
@@ -3063,18 +3125,18 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Dix-neuf suites écrivent un VI « au format à venir » (55 aujourd'hui) :
+  pas reste lisible par la version d'avant. Dix-neuf suites écrivent un VI « au format à venir » (57 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 102
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 104
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
   (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté
-  (700 px) ; `DemoCases`, le 56e, aussi (800 px).
+  (700 px) ; `DemoCases`, le 56e, aussi (800 px) ; `DemoTextuel` et `DemoVueFenetres`, les 58e et 59e, aucune.
   Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
   sont à avancer avec elle.
 - **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
@@ -3087,7 +3149,7 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
   essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (57
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (60
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Six essais écrivent une vue « au
@@ -3121,9 +3183,16 @@ décembre, sur le PC de l'utilisateur, où la fenêtre tenue continue de se dess
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le
   programme emporte pour une face-avant (`kIhmPage`, `src/codegen.cpp`) et pour une vue dessinée (`kDrawnPage`,
   `src/view.cpp`), et à quatre suites qui les énumèrent : `tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
-  `tests/test_vue_apercu.py` et `tests/test_ui_interface.py`. Celle de l'aperçu n'est pas une suite du lot : c'est la
-  passe sur la copie figée qui l'a montrée. Chercher le nom d'un module voisin (`plot.js`) dans `src/` et dans `tests/`
-  les donne toutes.
+  `tests/test_vue_apercu.py` et `tests/test_ui_interface.py` ; `windows.js` de même. Celle de l'aperçu n'est pas une
+  suite du lot : c'est la passe sur la copie figée qui l'a montrée. Chercher le nom d'un module voisin (`plot.js`) dans
+  `src/` et dans `tests/` les donne toutes.
+- **Un navigateur piloté ne montre pas ce que fait une vraie fenêtre.** Les suites de l'éditeur ouvrent les pages dans
+  un Chromium sans écran : une fenêtre n'y a ni barre de titre, ni voisine qui la couvre, et prend la taille qu'on lui
+  dit à l'instant. Cinq défauts de « Plusieurs fenêtres » n'ont paru qu'à la main, dans des fenêtres `--app=`, sous Xvfb
+  et openbox, menées par le port de débogage (`--remote-debugging-port`, `connect_over_cdp`). Ce qu'elles ont appris est
+  rejoué par un script qui imite le navigateur (`tests/test_ui_fenetres.py`, `COMME_UNE_VRAIE`, `QUI_AGIT`). Deux
+  pièges : `page.evaluate` compte pour un geste de l'utilisateur, `Runtime.evaluate` avec `userGesture: false` non ; et
+  une fenêtre naît sur `about:blank`, où le script d'essai passe déjà.
 - **Une faute posée dans un en-tête se compile avec ses voisins.** `#include "…"` cherche d'abord à côté du fichier qui
   le porte. Un `panel_transport.h` fautif, copié seul dans un dossier à part, y côtoyait l'original, que
   `panel_events.h` prenait à côté de lui : deux fois les mêmes types, et un programme qui ne se compile plus. L'essai

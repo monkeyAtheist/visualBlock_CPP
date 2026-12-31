@@ -31,7 +31,7 @@ import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
 import { DIRECTIVES } from './macrolist.js';
-import { holdersOf, dockOf, MENU_LINES } from './sheet.js';
+import { holdersOf, parentsOf, dockOf, MENU_LINES } from './sheet.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
@@ -86,10 +86,10 @@ function normalizeVariable(v) {
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
 // Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
 // du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame » ; « panel », « tabs », format
-// 48 ; « menu », format 49 ; « name », l'ID que l'utilisateur voit et règle). Sa place, sa taille et ses réglages
-// s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le cœur
-// (model.cpp).
-const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs', 'menu'];
+// 48 ; « menu », format 49 ; « popup », une autre fenêtre, format 56 ; « name », l'ID que l'utilisateur voit et règle). Sa
+// place, sa taille et ses réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur
+// « global », comme dans le cœur (model.cpp).
+const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs', 'menu', 'popup'];
 const PAGES_MAX = 100;                                  // des onglets en ont cent au plus
 const BAR_SIDES = ['bottom', 'left', 'right', 'none'];  // la barre d'onglets ; en haut, d'office, ne s'écrit pas
 
@@ -126,6 +126,24 @@ function settledMenus(said) {
   return menus;
 }
 
+// Les fenêtres d'une IHM en plus de la sienne (format 56 des VI, format 12 des vues), comme le cœur les lit (settlePopups,
+// model.cpp) : l'une n'est dans rien, et se voit quel que soit l'écran ; un réglage à sa valeur d'office ne s'écrit pas ; sa
+// place à l'ouverture (« at ») est faite de deux nombres ; celle dont elle dépend (« parent ») en est une autre de la liste, ou
+// celle du programme.
+const POPUP_PLACE = 100000;
+export function settlePopups(popups) {
+  const parents = parentsOf(popups);
+  for (const item of popups) {
+    for (const k of ['in', 'page', 'screen', 'tab', 'invisible']) delete item[k];
+    for (const k of ['shown', 'modal', 'top']) if (item[k] !== true) delete item[k];
+    for (const k of ['closable', 'movable', 'resizable']) if (item[k] !== false) delete item[k];
+    if (Array.isArray(item.at) && item.at.length === 2 && item.at.every(Number.isFinite)) item.at = item.at.map((v) => Math.round(clamp(v, 0, POPUP_PLACE)));
+    else delete item.at;
+    if (parents.get(item.id)) item.parent = parents.get(item.id);
+    else delete item.parent;
+  }
+}
+
 // Un panneau, des onglets sur une face-avant (format 48), comme le cœur les lit (model.cpp). Des onglets : leurs
 // « pages » — chacune un nom qui convient, une fois, cent au plus —, le côté de leur barre (« side »), la variable de
 // l'onglet montré (« pageVar »). Un élément : ce qui le contient (« in », l'identifiant d'un panneau ou d'onglets de
@@ -134,6 +152,7 @@ function settledMenus(said) {
 // Et une barre de menus (format 49) : ses « menus », le bord où elle se colle (« dock » ; en haut, d'office, ne s'écrit
 // pas), la variable qui reçoit le nom de l'article choisi (« menuVar »).
 function settleHolders(items) {
+  settlePopups(items.filter((it) => !it.var && !it.global && it.kind === 'popup'));
   for (const item of items) {
     if (!item.var && !item.global && item.kind === 'menu') {
       const menus = settledMenus(item.menus);
@@ -223,7 +242,7 @@ export function writtenAt(nodes, constants, ids) {
 
 // Par quoi commence l'ID d'office d'un décor de face-avant, par sa sorte : « Texte1 », « Cadre2 ». Les mêmes que le cœur, qui
 // en donne un aux décors d'un fichier d'avant (decorStem, src/model.cpp).
-export const DECOR_STEMS = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Menu' };
+export const DECOR_STEMS = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Menu', popup: 'Fenetre' };
 
 // Ce qui nomme un élément de l'IHM, un écran, un onglet, une entrée de menu : la règle du cœur (isItemName, src/view.cpp).
 export const isItemName = (name) => /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(name) && !/^filaire/i.test(name);
@@ -548,6 +567,8 @@ export class Doc {
     this.face = false;
     this.faceMode = 'use';
     this.faceSel = new Set();
+    this.faceFront = '';          // la fenêtre courante de la feuille : le nom de son décor (face.js, « Les fenêtres »)
+    this.faceScroll = null;       // jusqu'où la feuille a défilé : [gauche, haut]
     this.faceNow = new Map();
     this.faceSeen = new Map();
     this.faceFresh = new Set();
@@ -1466,7 +1487,7 @@ export class Doc {
     const stem = DECOR_STEMS[kind] || 'Decor';
     let k = 1;
     while (this.panel.some((it) => it.name === stem + k)) k++;
-    const item = { id: this.ownId('d', stem + k), kind, name: stem + k, ...patch };
+    const item = { id: this.ownId('d', stem + k), kind, name: stem + k, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null && v !== undefined)) };
     this.fresh = 'd:' + item.id;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
     if (kind === 'panel' || kind === 'tabs') this.panel.unshift(item);

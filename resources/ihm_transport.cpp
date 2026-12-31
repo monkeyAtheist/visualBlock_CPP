@@ -12,6 +12,7 @@
 
 #include "ihm_transport.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -68,6 +69,8 @@ struct Launched {
     bool running = false;
 #if defined(_WIN32)
     HANDLE process = nullptr;
+    HWND window = nullptr;          // celle du programme, une fois vue (noteWindow)
+    bool maximize = false;          // … et à agrandir alors
 #else
     pid_t pid = 0;
 #endif
@@ -363,10 +366,11 @@ std::vector<std::string> windowArguments(const WindowSettings& settings, const s
     }
     if (!profile.empty()) args.push_back("--user-data-dir=" + profile);
     // Un profil à lui : ni premier lancement, ni question du navigateur par défaut, ni synchronisation, ni proposition
-    // de restaurer les pages quand la fenêtre a été fermée de force.
-    for (const char* a : {"--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble"}) args.push_back(a);
-    if (settings.start == Start::Maximized) args.push_back("--start-maximized");
-    else if (settings.start == Start::Sized && settings.width > 0 && settings.height > 0)
+    // de restaurer les pages quand la fenêtre a été fermée de force. Et le programme ouvre ses autres fenêtres quand il le
+    // veut : sans la dernière, le navigateur ne le permettrait qu'à la suite d'un clic.
+    for (const char* a : {"--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble", "--disable-popup-blocking"}) args.push_back(a);
+    if (settings.start == Start::Maximized && !settings.others) args.push_back("--start-maximized");
+    else if (settings.start != Start::Fullscreen && settings.width > 0 && settings.height > 0)
         args.push_back("--window-size=" + std::to_string(settings.width) + "," + std::to_string(settings.height));
     for (const std::string& extra : words(env("FILAIRE_IHM_FLAGS"))) args.push_back(extra);
     return args;
@@ -431,6 +435,8 @@ bool openWindow(const Browser& browser, const WindowSettings& settings, std::fun
     {
         const std::lock_guard<std::mutex> lock(l.mu);
         l.process = process;
+        l.window = nullptr;
+        l.maximize = settings.start == Start::Maximized && settings.others;
         l.running = true;
     }
     launchDetached([process, started, onExit] {
@@ -508,49 +514,107 @@ void closeWindow()
 namespace {
 
 // La fenêtre d'un processus : la première qui se voit et n'appartient à aucune autre, de la plus proche de l'utilisateur à la
-// plus lointaine. Un navigateur a aussi des fenêtres cachées.
+// plus lointaine. Un navigateur a aussi des fenêtres cachées. title : celle qui porte ce titre, si ce n'est pas except.
 struct Sought {
     DWORD process = 0;
+    HWND except = nullptr;
+    std::wstring title;
     HWND found = nullptr;
 };
+// Porte-t-elle ce titre ? 2 : lui seul ; 1 : suivi de ce qu'un navigateur ajoute parfois, « Journal - Chrome » ; 0 : non.
+int titled(HWND h, const std::wstring& title)
+{
+    std::wstring text(title.size() + 4, L'\0');
+    text.resize(static_cast<std::size_t>((std::max)(0, GetWindowTextW(h, &text[0], static_cast<int>(text.size())))));
+    return text == title ? 2 : text == title + L" - " ? 1 : 0;
+}
 BOOL CALLBACK seek(HWND h, LPARAM p)
 {
     Sought& s = *reinterpret_cast<Sought*>(p);
     DWORD owner = 0;
     GetWindowThreadProcessId(h, &owner);
-    if (owner != s.process || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) != nullptr) return TRUE;
-    s.found = h;
-    return FALSE;
+    if (owner != s.process || h == s.except || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) != nullptr) return TRUE;
+    const int match = s.title.empty() ? 2 : titled(h, s.title);
+    if (match == 2 || (match == 1 && s.found == nullptr)) s.found = h;
+    return match == 2 ? FALSE : TRUE;
+}
+HWND windowOf(DWORD process, HWND except = nullptr, const std::wstring& title = std::wstring())
+{
+    Sought s;
+    s.process = process;
+    s.except = except;
+    s.title = title;
+    EnumWindows(seek, reinterpret_cast<LPARAM>(&s));
+    return s.found;
+}
+// Est-elle encore là ? Windows redonne à d'autres le numéro d'une fenêtre disparue.
+bool stillOf(HWND window, DWORD process)
+{
+    DWORD owner = 0;
+    return window != nullptr && IsWindow(window) && GetWindowThreadProcessId(window, &owner) != 0 && owner == process;
+}
+// Elle passe devant les autres, rouverte si elle était réduite.
+bool bringForward(HWND window)
+{
+    if (window == nullptr) return false;
+    if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
+    // Un programme peut ranger les fenêtres : celle-ci passe un instant au-dessus de toutes, puis redevient une fenêtre
+    // ordinaire, la première. Une fenêtre qu'on garde au-dessus des autres y est déjà, et y reste.
+    if ((GetWindowLongW(window, GWL_EXSTYLE) & static_cast<LONG>(WS_EX_TOPMOST)) == 0) {
+        const UINT how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, how);
+        SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, how);
+    }
+    // Le clavier, lui, est à Windows, qui ne le prend pas à la fenêtre où l'on travaille : refusé, il fait clignoter le bouton de
+    // celle-ci dans la barre des tâches.
+    SetForegroundWindow(window);
+    return true;
 }
 
 }  // namespace
 #endif
 
+void noteWindow()
+{
+#if defined(_WIN32)
+    Launched& l = launched();
+    const std::lock_guard<std::mutex> lock(l.mu);
+    if (!l.running || l.window != nullptr) return;
+    l.window = windowOf(GetProcessId(l.process));
+    if (l.window != nullptr && l.maximize) ShowWindowAsync(l.window, SW_MAXIMIZE);
+#endif
+}
+
 bool raiseWindow()
 {
 #if defined(_WIN32)
-    Sought s;
+    HWND window = nullptr;
     {
         Launched& l = launched();
         const std::lock_guard<std::mutex> lock(l.mu);
         if (!l.running) return false;
-        s.process = GetProcessId(l.process);
+        const DWORD process = GetProcessId(l.process);
+        window = stillOf(l.window, process) ? l.window : windowOf(process);
     }
-    EnumWindows(seek, reinterpret_cast<LPARAM>(&s));
-    if (!s.found) return false;
-    if (IsIconic(s.found)) ShowWindowAsync(s.found, SW_RESTORE);
-    // Un programme peut ranger les fenêtres : celle-ci passe un instant au-dessus de toutes, puis redevient une fenêtre
-    // ordinaire, la première. Une fenêtre qu'on garde au-dessus des autres y est déjà, et y reste.
-    if ((GetWindowLongW(s.found, GWL_EXSTYLE) & static_cast<LONG>(WS_EX_TOPMOST)) == 0) {
-        const UINT how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-        SetWindowPos(s.found, HWND_TOPMOST, 0, 0, 0, 0, how);
-        SetWindowPos(s.found, HWND_NOTOPMOST, 0, 0, 0, 0, how);
-    }
-    // Le clavier, lui, est à Windows, qui ne le prend pas à la fenêtre où l'on travaille : refusé, il fait clignoter le bouton de
-    // celle-ci dans la barre des tâches.
-    SetForegroundWindow(s.found);
-    return true;
+    return bringForward(window);
 #else
+    return false;
+#endif
+}
+
+bool raiseWindow(const std::string& title)
+{
+#if defined(_WIN32)
+    HWND window = nullptr;
+    {
+        Launched& l = launched();
+        const std::lock_guard<std::mutex> lock(l.mu);
+        if (!l.running || title.empty()) return false;
+        window = windowOf(GetProcessId(l.process), l.window, widen(title));
+    }
+    return bringForward(window);
+#else
+    (void)title;
     return false;
 #endif
 }

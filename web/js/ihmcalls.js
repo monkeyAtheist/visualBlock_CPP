@@ -36,7 +36,7 @@ function kindDoes(kind, method) {
   const form = !!elementTable()?.forms?.[kind];
   return method.of.some((of) => of === kind
     || (of === 'keyboard' && (form || !!elementTable()?.decors?.[kind]?.focus))
-    || (of === 'value' && (form || kind === 'panel' || kind === 'tabs')));
+    || (of === 'value' && (form || ['panel', 'tabs', 'popup'].includes(kind))));
 }
 
 // Les méthodes qu'offre la cible d'un nœud, dans l'ordre de la table.

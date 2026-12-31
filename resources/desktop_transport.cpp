@@ -30,6 +30,13 @@
 // saisie en cours d'un champ, d'une case de tableur est prise, ce qu'on tenait est relâché, une liste dépliée se replie
 // sans rien choisir.
 //
+// Une vue peut avoir plusieurs fenêtres, à la façon des panels de LabWindows/CVI (le décor « popup », format 12 des
+// vues). Celle qui dépend de la fenêtre du programme, ou d'une autre, s'affiche dedans : c'est une fenêtre fille de Dear
+// ImGui (drawPopups). Celle qui ne dépend d'aucune est une fenêtre du système : elle a sa Window — son dessinateur, son
+// contexte de Dear ImGui, son State —, et drawWindow, handle et l'échelle y passent chacune à son tour (use). Ce qui vaut
+// pour toutes est dans Common : lesquelles sont ouvertes, laquelle a le clavier, la modale. Ouvrir et fermer se disent
+// comme les valeurs, dans la case « #<fenêtre>.shown » ; les règles sont celles de la page (web/js/windows.js).
+//
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
@@ -39,8 +46,9 @@
 // n'a aucune des polices cherchées), FILAIRE_BUREAU_POLICES (un dossier de polices de plus, lu avant ceux du poste quand
 // un élément nomme la sienne), FILAIRE_BUREAU_MESURES (« windows » : la hauteur des polices telle que Windows la lit dans
 // leurs fichiers ; « hhea » : comme ailleurs), FILAIRE_BUREAU_VIRGULE (« 1 » : l'ordinateur écrit ses nombres avec une
-// virgule, pour ce qu'un tableur copie ; « 0 » : avec un point), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour
-// finir quand on ferme la fenêtre), comme la fenêtre web.
+// virgule, pour ce qu'un tableur copie ; « 0 » : avec un point), FILAIRE_BUREAU_SEULE (« 1 » : un système qui n'ouvre pas
+// d'autre fenêtre que celle du programme ; les autres s'affichent alors dedans), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au
+// diagramme pour finir quand on ferme la fenêtre), comme la fenêtre web.
 
 #include "desktop_transport.h"
 
@@ -60,6 +68,7 @@
 #include <iterator>
 #include <locale>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -759,7 +768,7 @@ struct Item {
     float y = 0;
     float w = 0;
     float h = 0;              // 0 : la hauteur de son contenu
-    int in = -1;              // le rang, dans la vue, du panneau ou des onglets où il est posé ; -1 : la fenêtre
+    int in = -1;              // le rang, dans la vue, de ce qui le contient — un panneau, des onglets, une fenêtre de plus — ; -1 : la fenêtre principale
     std::size_t page = 0;     // … et le rang de l'onglet où il est
     // Pour un panneau, des onglets : ce qu'ils tiennent (leurs rangs dans la vue), dans l'ordre du dessin.
     std::vector<std::size_t> held;
@@ -770,7 +779,13 @@ struct Item {
     // le nom de l'article choisi.
     std::vector<MenuLine> menus;
     const Var* pickVar = nullptr;
+    // Une fenêtre de plus (« popup ») : le rang de celle dont elle dépend, sinon kMain ou kAlone.
+    int parent = -2;
+    int popup = -1;           // celle où il est — pour une fenêtre, elle-même — ; -1 : la fenêtre principale
 };
+// Une fenêtre de plus dépend de la fenêtre principale, ou d'aucune : c'est alors une vraie fenêtre, à part.
+constexpr int kMain = -1;
+constexpr int kAlone = -2;
 
 struct Vue {
     std::string title;
@@ -790,6 +805,7 @@ struct Vue {
     std::vector<Var> vars;
     std::vector<Item> items;
     std::vector<std::size_t> roots;   // les éléments posés sur la fenêtre même, dans l'ordre du dessin
+    std::vector<int> popups;          // ses autres fenêtres, dans l'ordre du modèle
     std::vector<Screen> screens;
     Types types;
 };
@@ -815,11 +831,15 @@ const Var* variableOf(const std::vector<Var>& vars, const std::string& said)
 // tests/test_vue_bureau.py tient les trois listes d'accord.
 bool isDecorKind(const std::string& kind)
 {
-    return kind == "label" || kind == "frame" || kind == "image" || kind == "html" || kind == "nav" || kind == "goto" || kind == "panel" || kind == "tabs" || kind == "menu";
+    return kind == "label" || kind == "frame" || kind == "image" || kind == "html" || kind == "nav" || kind == "goto" || kind == "panel" || kind == "tabs" || kind == "menu" ||
+           kind == "popup";
 }
 
-// Un décor qui contient d'autres éléments (viewsheet.js, holds) : un panneau, des onglets.
-bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs"; }
+// Une fenêtre de plus (format 12 des vues) : elle s'ouvre et se ferme pendant que le programme tourne.
+bool isPopup(const Item& it) { return it.kind == "popup"; }
+
+// Un décor qui contient d'autres éléments (viewsheet.js, holds) : un panneau, des onglets, une fenêtre de plus.
+bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs" || kind == "popup"; }
 
 // Un décor qui prend le pointeur partout où il est, et pas seulement sur ses boutons : ce qu'il couvre ne s'atteint pas à
 // travers lui.
@@ -901,6 +921,9 @@ void defaultSize(const Types& types, Item& it)
     } else if (it.kind == "tabs") {
         w = 320;
         h = 200;
+    } else if (isPopup(it)) {
+        w = 320;
+        h = 240;
     } else if (it.kind == "html") {
         w = 240;
         h = 120;
@@ -966,11 +989,11 @@ void defaultSize(const Types& types, Item& it)
 // Une variable dit-elle un onglet (vue.js, saysRank) ? Il lui faut un nombre — son rang, à partir de 0 — ou un texte, son nom.
 bool saysRank(const Var& v) { return v.type == "string" || isNumberType(v.type); }
 
-// Ce qui contient chaque élément (viewsheet.js, holdersOf ; src/view.cpp) : celui qui ne nomme pas un panneau ou des
-// onglets de la vue (« in ») est sur la fenêtre. Deux règles gardent un arbre, quoi que dise le modèle : dans l'ordre de
-// la liste, l'élément qui fermerait une boucle reste sur la fenêtre ; puis, de la fenêtre vers le fond, celui qui aurait
-// plus de huit conteneurs autour de lui y revient, avec ce qu'il contient. Un élément contenu est sur l'écran de son
-// conteneur, et sur l'onglet qu'il dit (« page »), sinon sur le premier.
+// Ce qui contient chaque élément (viewsheet.js, holdersOf ; src/view.cpp) : celui qui ne nomme pas un panneau, des onglets
+// ou une fenêtre de la vue (« in ») est sur la fenêtre principale. Deux règles gardent un arbre, quoi que dise le modèle : dans
+// l'ordre de la liste, l'élément qui fermerait une boucle reste sur la fenêtre ; puis, de la fenêtre vers le fond, celui qui
+// aurait plus de huit conteneurs autour de lui y revient, avec ce qu'il contient. Un élément contenu est sur l'écran de son
+// conteneur, et sur l'onglet qu'il dit (« page »), sinon sur le premier. Une fenêtre n'est dans rien.
 void readHolders(Vue& vue)
 {
     constexpr int kHoldDepth = 8;   // viewsheet.js, HOLD_DEPTH
@@ -980,7 +1003,7 @@ void readHolders(Vue& vue)
     const auto at = [&](int k) -> Item& { return items[static_cast<std::size_t>(k)]; };
     for (int k = 0; k < static_cast<int>(items.size()); ++k) {
         const auto found = ranks.find(textOf(at(k).props, "in"));
-        if (found == ranks.end() || !holdsItems(at(found->second).kind)) continue;
+        if (isPopup(at(k)) || found == ranks.end() || !holdsItems(at(found->second).kind)) continue;
         int up = found->second;
         while (up >= 0 && up != k) up = at(up).in;
         if (up < 0) at(k).in = found->second;
@@ -1008,18 +1031,62 @@ void readHolders(Vue& vue)
             int root = it.in;
             while (at(root).in >= 0) root = at(root).in;
             it.screen = at(root).screen;
+            if (isPopup(at(root))) it.popup = root;
             const std::vector<Page>& pages = at(it.in).pages;
             const std::string said = textOf(it.props, "page");
             for (std::size_t n = 0; n < pages.size(); ++n)
                 if (pages[n].id == said) it.page = n;
         }
-        (it.in >= 0 ? at(it.in).held : vue.roots).push_back(k);
+        if (isPopup(it)) {
+            it.popup = static_cast<int>(k);
+            vue.popups.push_back(it.popup);
+        } else (it.in >= 0 ? at(it.in).held : vue.roots).push_back(k);
     }
     // À chaque niveau, dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure.
     const auto framesFirst = [&](std::vector<std::size_t>& list) { std::stable_partition(list.begin(), list.end(), [&](std::size_t k) { return items[k].kind == "frame"; }); };
     framesFirst(vue.roots);
     for (Item& it : items) framesFirst(it.held);
 }
+
+// Celle dont dépend chaque fenêtre de plus (« parent » : sheet.js, parentsOf ; src/model.cpp, settlePopups) : la principale
+// (« !main »), une autre, ou aucune. Un parent qu'on n'a pas, qui fermerait une boucle, ou au bout d'une chaîne de plus de huit
+// ne compte pas.
+void readParents(Vue& vue)
+{
+    constexpr int kPopupDepth = 8;
+    const auto up = [&](int k) { return vue.items[static_cast<std::size_t>(k)].parent; };
+    for (const int k : vue.popups) {
+        Item& it = vue.items[static_cast<std::size_t>(k)];
+        const std::string said = textOf(it.props, "parent");
+        const auto found = std::find_if(vue.popups.begin(), vue.popups.end(), [&](int other) { return vue.items[static_cast<std::size_t>(other)].id == said; });
+        it.parent = said == "!main" ? kMain : kAlone;
+        if (found == vue.popups.end()) continue;
+        int other = *found;
+        while (other >= 0 && other != k) other = up(other);
+        if (other < 0) it.parent = *found;
+    }
+    for (const int k : vue.popups) {
+        int depth = 0;
+        for (int other = up(k); other >= 0; other = up(other)) ++depth;
+        if (depth >= kPopupDepth) vue.items[static_cast<std::size_t>(k)].parent = kAlone;
+    }
+}
+
+// Celle de ce nom, ou -1.
+int popupNamed(const Vue& vue, const std::string& id)
+{
+    for (const int k : vue.popups)
+        if (vue.items[static_cast<std::size_t>(k)].id == id) return k;
+    return -1;
+}
+
+// Ce que dit « to », d'un bouton, d'un article de menu : ouvrir une fenêtre (« #Reglages »), fermer celle où il est ; sinon un écran.
+const char* const kClose = "!close";
+bool opensPopup(const std::string& to) { return to.size() > 1 && to[0] == '#'; }
+bool movesPopup(const std::string& to) { return to == kClose || opensPopup(to); }
+
+// Ce qu'on lit sur sa barre : son titre, à défaut son nom.
+std::string popupTitle(const Item& it) { return orElse(textOf(it.props, "text"), it.id); }
 
 // Les onglets d'un élément « tabs » (viewsheet.js, pagesOf) : ceux qui ont un nom, une fois chacun ; où est leur barre, et
 // la variable qui dit celui qu'on voit.
@@ -1098,7 +1165,7 @@ bool itemOf(const Vue& vue, const JsonValue& ij, Item& it)
     it.y = static_cast<float>(numberOf(ij, "y", 0));
     it.w = static_cast<float>((std::max)(0.0, numberOf(ij, "w", 0)));
     it.h = static_cast<float>((std::max)(0.0, numberOf(ij, "h", 0)));
-    it.screen = textOf(ij, "screen");
+    if (!isPopup(it)) it.screen = textOf(ij, "screen");   // une fenêtre se voit quel que soit l'écran de la principale
     it.tab = tabRank(ij);
     if (it.kind == "tabs") readPages(vue.vars, it);
     if (it.kind == "menu") readMenus(vue.vars, it);
@@ -1232,6 +1299,7 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
     // L'adresse d'un élément ne change plus, la liste est faite.
     for (Item& it : vue.items) settle(vue.types, it);
     readHolders(vue);
+    readParents(vue);
     return true;
 }
 
@@ -1270,7 +1338,8 @@ bool sameSetting(const JsonValue& a, const JsonValue& b)
 
 // Refait un élément d'après ce que le modèle en dit, sous ce que le diagramme lui a écrit. Son nom ne change pas : c'est
 // par lui qu'on le retrouve, et ce qu'on y tient ou y saisit (les parties, par clé) reste le sien. Ce qui le contient, son
-// onglet et ce qu'il contient non plus : le diagramme n'écrit ni « in », ni « page ».
+// onglet et ce qu'il contient non plus, ni la fenêtre dont en dépend une autre : le diagramme n'écrit ni « in », ni « page »,
+// ni « parent ».
 void redress(const Vue& vue, Item& it)
 {
     JsonValue props = it.model;
@@ -1290,6 +1359,8 @@ void redress(const Vue& vue, Item& it)
     fresh.in = it.in;
     fresh.page = it.page;
     fresh.held = std::move(it.held);
+    fresh.parent = it.parent;
+    fresh.popup = it.popup;
     if (it.in >= 0) fresh.screen = it.screen;   // celui de son conteneur
     it = std::move(fresh);
     settle(vue.types, it);
@@ -2083,7 +2154,8 @@ constexpr float kThick = 0.045f;   // une police épaissie faute de gras : l'éc
 
 // Les polices que la fenêtre a chargées et celles qu'elle connaît : une face par famille, graisse et pente demandées.
 // Deux familles sont celles de la fenêtre — 0, sa police ; 1, sa police à chasse fixe — ; les suivantes sont celles que des
-// éléments se règlent (familySaid). Le fil de la fenêtre seul s'en sert.
+// éléments se règlent (familySaid). Chaque vraie fenêtre a les siennes : ses lettres sont chez sa carte graphique, et le rang
+// d'une famille n'y vaut que pour elle. Le fil de la fenêtre seul s'en sert.
 struct FontBook {
     std::vector<FontFile> files;                      // les polices du poste, lues la première fois qu'il en faut une
     std::set<std::string> asked;                      // les familles demandées à Windows, faute d'être dans ses dossiers (suppliedFonts)
@@ -2100,14 +2172,14 @@ struct FontBook {
 
     const std::vector<std::string>& others(int family) const { return family == 1 ? fixedMore : more; }
 };
-FontBook fontBook;
+FontBook* fontBook = nullptr;   // celles de la fenêtre qu'on dessine (use)
 
 long faceKey(int family, int weight, bool italic) { return family * 100000L + weight * 2L + (italic ? 1L : 0L); }
 
 // Au départ : les quatre polices de la fenêtre, telles qu'elle les a chargées, et ce qui complète les autres.
 void startFonts(const Face& regular, const Face& bold, const Face& heavy, const Face& mono, const std::vector<std::string>& more, const std::vector<std::string>& fixedMore)
 {
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     book = FontBook();
     book.families.assign(2, {});
     book.faces[faceKey(0, 400, false)] = regular;
@@ -2121,7 +2193,7 @@ void startFonts(const Face& regular, const Face& bold, const Face& heavy, const 
 // Les noms des deux familles de la fenêtre, lus dans leurs fichiers ; et les polices du poste.
 void listFonts()
 {
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     if (!book.listed) {
         book.listed = true;
         for (const std::string& dir : fontFolders()) fontsIn(dir, 0, book.files);
@@ -2142,7 +2214,7 @@ void listFonts()
 // et épaissie s'il le faut.
 Face standIn(int family, int weight, bool italic)
 {
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     const int base = family == 1 ? 1 : 0;
     const int nearest = base == 1 ? 400 : weight >= 700 ? 700 : weight >= 600 ? 600 : 400;
     Face face = book.faces[faceKey(base, nearest, false)];
@@ -2159,7 +2231,7 @@ Face standIn(int family, int weight, bool italic)
 // une page. Il n'a pas la famille : la suivante de celles que l'élément a nommées, et pour finir la police de la fenêtre.
 Face faceOf(int family, int weight, bool italic)
 {
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     if (family < 0 || family >= static_cast<int>(book.families.size())) family = 0;
     const long key = faceKey(family, weight, italic);
     if (const auto found = book.faces.find(key); found != book.faces.end()) return found->second;
@@ -2225,7 +2297,7 @@ Face tallFace(const Face& of, float line);
 // celle d'une page (line-height: 1.35), ou celle que veut une case de tableur.
 Face tallOf(const Face& of, float line = 1.35f)
 {
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     const std::pair<const ImFont*, int> key{of.font, static_cast<int>(line * 1000 + 0.5f)};
     const auto found = book.talls.find(key);
     Face face = found != book.talls.end() ? found->second : tallFace(of, line);
@@ -2286,7 +2358,7 @@ int familySaid(const std::string& said)
     }
     std::string key;
     for (const std::string& name : names) key += (key.empty() ? "" : ",") + name;
-    FontBook& book = fontBook;
+    FontBook& book = *fontBook;
     if (book.families.size() < 2) book.families.resize(2);
     const auto found = book.ranks.find(key);
     if (found != book.ranks.end()) return found->second;
@@ -2311,7 +2383,7 @@ Face tallFace(const Face& of, float line)
     face.shift = config.GlyphOffset.y;
     face.ratio = line;
     face.rise = rise;
-    complete(face, fontBook.others(of.family));
+    complete(face, fontBook->others(of.family));
     return face;
 }
 
@@ -4076,7 +4148,29 @@ struct TreeView {
     std::string told;                       // pour les essais : ses lignes, en JSON
 };
 
-struct State {
+// Une fenêtre de plus : ouverte ou non, où elle est, qui est devant (web/js/windows.js). Une par élément de la vue, au même
+// rang ; vide de sens pour ceux qui n'en sont pas.
+struct Pane {
+    bool open = false;          // ouverte ; on ne la voit que si celles dont elle dépend le sont aussi (popupSeen)
+    bool seen = false;          // on la voit
+    bool leaving = false;       // … pour la dernière image : ce qu'on y tenait est relâché, ce qu'on y saisissait est pris
+    bool placed = false;        // elle a pris sa place, dans celle où elle s'affiche : elle y revient quand on la rouvre
+    float x = 0;                // cette place : le coin de son cadre, en pixels du modèle
+    float y = 0;
+    float w = 0;                // la taille de son contenu, que l'utilisateur lui a donnée par ses bords ; 0 : celle de ses réglages
+    float h = 0;
+    unsigned turn = 0;          // la dernière passée devant a le plus grand
+    std::string last;           // ce qui avait le clavier dans elle
+    std::string back;           // ce qui l'avait quand elle s'est ouverte
+    bool resized = false;       // le diagramme vient de lui écrire sa taille, sa place : une vraie fenêtre les prend
+    bool moved = false;
+};
+
+struct State;
+
+// Ce que toutes les fenêtres du programme ont en commun : la vue, ce qu'on lit et ce qu'on règle, les écrans, la boîte de
+// dialogue, lesquelles sont ouvertes.
+struct Common {
     Vue vue;
     std::map<std::string, Shown> shown;     // la dernière valeur lue de chaque variable, par identifiant
     std::uint64_t seen = 0;                 // la version du registre déjà lue
@@ -4088,18 +4182,115 @@ struct State {
     std::map<std::string, PlotView> plots;
     std::map<std::string, TableView> tables;
     std::map<std::string, TreeView> trees;
-    std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier
-    std::map<std::string, Canvas> canvases; // celles que des variables portent, par élément
-    const Desktop* desktop = nullptr;       // d'où elles viennent, et à qui les donner : pour en refaire une sans couleur
-    SDL_Renderer* renderer = nullptr;
+    const Desktop* desktop = nullptr;       // d'où viennent les images de la vue
     std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
+    std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
+    std::string faces;                      // les fichiers des quatre polices, en JSON, pour les essais
+    long long drawn = 0;                    // les images dessinées
+    bool watched = false;                   // un essai joue la fenêtre : elle dit aussi où est chaque case d'un tableur, et tout ce qu'il montre
+    Clock::time_point redrawAt{};           // quand redessiner, si rien n'arrive d'ici là (redrawIn)
+    // Ce que le diagramme fait faire à un élément (les méthodes, format 52 des VI) : lu avec les valeurs, fait à l'image suivante.
+    std::vector<Order> orders;
+    std::map<std::string, int> scrollTo;    // la ligne à montrer, par élément ; -1 : la dernière. Elle attend qu'il se montre
+    std::set<std::pair<std::string, int>> hears;   // ce que le programme attend des gestes : une cible, une sorte (panel_events.h)
+    // Les écrans : ceux de la fenêtre principale.
+    std::size_t screen = 0;                 // celui qu'on voit
+    std::size_t screenNext = 0;             // celui qu'on verra à l'image suivante
+    bool leaving = false;                   // … : cette image est la dernière de celui qu'on voit
+    const Var* screenVar = nullptr;         // la variable qui le dit
+    bool screenFree = true;                 // la fenêtre en change d'elle-même ; faux : seul le diagramme le fait
+    bool screenTold = false;                // la variable a dit une première fois ce qu'elle vaut
+    std::string screenValue;                // ce qu'elle valait à la dernière lecture
+    std::vector<Paged> paged;               // les onglets : un par élément de la vue, au même rang (vide de sens pour les autres)
+    // Les fenêtres de plus.
+    std::vector<Pane> panes;                // une par élément de la vue, au même rang
+    std::vector<int> opened;                // celles qui sont ouvertes, de la plus ancienne à la dernière
+    bool floats = false;                    // la principale est en plein écran : celles qui ne dépendent d'aucune s'affichent dans elle
+    std::set<int> lifted;                   // … ou le système n'a pas voulu de celles-ci
+    unsigned turns = 0;                     // le dernier rang donné à une fenêtre passée devant
+    bool quit = false;                      // un bouton de la fenêtre principale la ferme (« !close »)
+    std::vector<State*> windows;            // les vraies fenêtres, la principale d'abord
+    int active = kMain;                     // celle qui a le clavier, ou qui l'a eu la dernière
+    bool here = false;                      // l'une d'elles l'a : c'est dans ce programme que l'utilisateur travaille
+    int raising = kAlone;                   // celle à mettre devant les autres du bureau ; kAlone : aucune
+    // La boîte de dialogue montrée : dans la fenêtre qui avait le clavier, c'est là qu'on regarde.
+    std::uint64_t dialogId = 0;
+    bool dialogShown = false;
+    int dialogHost = kMain;
+    Dialog dialog;
+    std::string dialogText;
+    std::string dialogRefusal;
+    bool dialogFocus = false;
+    int dialogButton = 0;                   // le bouton que le clavier désigne ; -1 : la saisie
+    bool dialogKeys = false;                // … et il l'a désigné : son cerne se dessine
+    bool dialogTyping = false;              // sa saisie a le clavier : ce qu'on frappe y va
+};
+
+// Ce que la souris est en train de tirer d'une fenêtre de plus : elle, par sa barre ; son bord droit, son bord bas, son coin.
+enum class Grip { None, Inside, Bar, Cross, East, South, Corner, Edge };
+struct Dragged {
+    int rank = -1;              // aucune
+    Grip by = Grip::None;
+    ImVec2 from{0, 0};          // où l'on a appuyé, en pixels de la fenêtre
+    ImVec2 had{0, 0};           // sa place, ou sa taille, à ce moment-là
+};
+
+// Une vraie fenêtre du programme : la principale, ou une autre qui ne dépend d'aucune.
+struct State {
+    Common& all;
+    const int mine;                         // celle des fenêtres de la vue qu'elle montre ; kMain : la principale
+    explicit State(Common& common, int shows = kMain) : all(common), mine(shows) {}
+    State(const State&) = delete;
+    State& operator=(const State&) = delete;
+    // Ce qu'elle a en commun avec les autres (Common), sous les mêmes noms.
+    Vue& vue = all.vue;
+    std::map<std::string, Shown>& shown = all.shown;
+    std::uint64_t& seen = all.seen;
+    bool& ended = all.ended;
+    int& code = all.code;
+    std::string& error = all.error;
+    int& frames = all.frames;
+    std::map<std::string, Part>& parts = all.parts;
+    std::map<std::string, PlotView>& plots = all.plots;
+    std::map<std::string, TableView>& tables = all.tables;
+    std::map<std::string, TreeView>& trees = all.trees;
+    const Desktop*& desktop = all.desktop;
+    std::map<std::string, JsonValue>& defaults = all.defaults;
+    std::string& dots = all.dots;
+    std::string& faces = all.faces;
+    long long& drawn = all.drawn;
+    bool& watched = all.watched;
+    Clock::time_point& redrawAt = all.redrawAt;
+    std::vector<Order>& orders = all.orders;
+    std::map<std::string, int>& scrollTo = all.scrollTo;
+    std::set<std::pair<std::string, int>>& hears = all.hears;
+    std::size_t& screen = all.screen;
+    std::size_t& screenNext = all.screenNext;
+    bool& leaving = all.leaving;
+    const Var*& screenVar = all.screenVar;
+    bool& screenFree = all.screenFree;
+    bool& screenTold = all.screenTold;
+    std::string& screenValue = all.screenValue;
+    std::vector<Paged>& paged = all.paged;
+    std::vector<Pane>& panes = all.panes;
+    std::uint64_t& dialogId = all.dialogId;
+    bool& dialogShown = all.dialogShown;
+    Dialog& dialog = all.dialog;
+    std::string& dialogText = all.dialogText;
+    std::string& dialogRefusal = all.dialogRefusal;
+    bool& dialogFocus = all.dialogFocus;
+    int& dialogButton = all.dialogButton;
+    bool& dialogKeys = all.dialogKeys;
+    bool& dialogTyping = all.dialogTyping;
+    // Ce qui est à elle.
+    std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier, données à sa carte graphique
+    std::map<std::string, Canvas> canvases; // celles que des variables portent, par élément
+    SDL_Renderer* renderer = nullptr;
     std::map<std::string, std::string> said;   // ce que chaque élément montre, pour les essais
     std::map<std::string, std::string> scales; // ce que chaque élément gradué montre de son échelle, en JSON, pour eux aussi
     std::map<std::string, std::string> shapes; // … ce que dessinent un afficheur 7 segments, une horloge, une image : ses cases, ses aiguilles, sa texture
     std::map<std::string, std::string> looks;  // l'état et l'apparence que chaque élément se règle, en JSON, pour eux encore
     std::map<std::string, float> scrolled;     // de combien un texte de plusieurs lignes et une liste ont défilé, pour eux de même
-    std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
-    std::string faces;                      // les fichiers des quatre polices, en JSON, pour eux encore
     std::map<std::string, ImVec4> zones;    // où se trouve chaque partie qui se règle : là où les essais cliquent
     std::map<std::string, ImVec4> rects;    // la boîte de chaque élément dessiné, en pixels du modèle : x, y, largeur, hauteur
     std::map<std::string, ImVec4> holds;    // … et l'intérieur de chaque conteneur : où se pose ce qu'il contient
@@ -4109,9 +4300,6 @@ struct State {
     bool barY = false;
     int iconW = 0;                          // l'icône donnée à la fenêtre
     int iconH = 0;
-    long long drawn = 0;                    // les images dessinées
-    bool watched = false;                   // un essai joue la fenêtre : elle dit aussi où est chaque case d'un tableur, et tout ce qu'il montre
-    Clock::time_point redrawAt{};           // quand redessiner, si rien n'arrive d'ici là (redrawIn)
     // Le clavier.
     std::string focus;                      // l'arrêt qui l'a
     bool focusVisible = false;              // c'est le clavier qui l'y a mené : son cerne se dessine
@@ -4132,14 +4320,29 @@ struct State {
     bool popup = false;                     // une liste déroulante était dépliée à l'image d'avant : le clavier est à elle
     bool popupNow = false;                  // … et l'est à cette image
     bool clickTaken = false;                // le clic de cette image est allé à un arrêt de la touche Tab
-    // Ce que le diagramme fait faire à un élément (les méthodes, format 52 des VI) : lu avec les valeurs, fait à l'image suivante.
-    std::vector<Order> orders;
-    std::vector<int> focusTo;               // ceux à qui donner le clavier : au premier d'entre eux qui le prend
+    std::vector<int> focusTo;               // les éléments à qui le diagramme donne le clavier : au premier d'entre eux qui le prend
     int focusTries = 0;                     // … et les images qui restent pour l'y trouver
-    std::map<std::string, int> scrollTo;    // la ligne à montrer, par élément ; -1 : la dernière. Elle attend qu'il se montre
+    // Les fenêtres qui s'affichent dans celle-ci (arrange). « Elle », ci-dessous, se dit par « mine ».
+    int front = mine;                       // celle qui est devant ; elle, quand aucune ne l'est
+    unsigned turn = 0;                      // la dernière passée devant a le plus grand (Pane::turn) : le sien
+    std::string last;                       // ce qui avait le clavier dans elle, à côté des autres
+    std::string had;                        // ce qui l'avait à l'image d'avant
+    std::string kept;                       // ce qui l'avait quand une autre fenêtre du programme l'a pris : on le lui rend au retour (awayKeys)
+    bool arranged = false;                  // ce qui était ouvert au départ l'est
+    std::vector<int> bringing;              // celles à faire passer devant, dans cet ordre
+    int entering = kAlone;                  // celle à qui donner le clavier, une fois dessinée ; kAlone : aucune
+    int enterIn = 0;                        // … dans tant d'images : ses arrêts sont ceux de l'image d'avant
+    std::string giveBack;                   // … ou plutôt l'arrêt à qui le rendre, s'il y est encore
+    std::vector<int> path;                  // la modale qui retient les autres, après celles où elle est ; vide : il n'y en a pas ici
+    bool still = false;                     // elle attend qu'on referme une modale, une boîte de dialogue montrée dans une autre
+    std::vector<int> over;                  // celles qui sont sous le pointeur : la plus grande d'abord, celle où il est pour finir
+    Grip part = Grip::None;                 // … et ce qu'il y a d'elle sous lui
+    bool veiled = false;                    // il est sur ce qu'une modale retient
+    ImGuiWindow* pointed = nullptr;         // la fenêtre de Dear ImGui qui est sous lui ; ce qui est couvert n'en voit rien
+    Dragged drag;
+    const Palette* colors = nullptr;        // les couleurs de la vue : celles d'une fenêtre, quel que soit ce qui la porte
     // Ce qu'on fait d'un élément sans rien y régler (tellGestures). Un élément est ici son rang dans la vue ; une liste va
     // de l'intérieur vers le dehors : lui, puis ses conteneurs.
-    std::set<std::pair<std::string, int>> hears;   // ce que le programme en attend : une cible, une sorte (panel_events.h)
     bool onView = false;                    // le pointeur est, à cette image, sur la vue ou sur la liste d'un menu,
     int under = -1;                         // … et sur cet élément ; -1 : sur aucun
     bool pressedIn = false;                 // l'appui en cours a commencé sur la vue,
@@ -4148,15 +4351,6 @@ struct State {
     std::vector<int> keyed;                 // ceux qui avaient le clavier à l'image d'avant
     std::deque<Typed> typed;                // les touches frappées, pas encore dites
     std::vector<Doing> doings;              // ce qu'on a fait à cette image dans un tableur, dans un arbre
-    // Les écrans.
-    std::size_t screen = 0;                 // celui qu'on voit
-    std::size_t screenNext = 0;             // celui qu'on verra à l'image suivante
-    bool leaving = false;                   // … : cette image est la dernière de celui qu'on voit
-    const Var* screenVar = nullptr;         // la variable qui le dit
-    bool screenFree = true;                 // la fenêtre en change d'elle-même ; faux : seul le diagramme le fait
-    bool screenTold = false;                // la variable a dit une première fois ce qu'elle vaut
-    std::string screenValue;                // ce qu'elle valait à la dernière lecture
-    std::vector<Paged> paged;               // les onglets : un par élément de la vue, au même rang (vide de sens pour les autres)
     // Le menu déroulé d'une barre de menus : un seul à la fois, dans toute la fenêtre.
     std::ptrdiff_t menuBar = -1;            // le rang de sa barre dans la vue ; -1 : aucun n'est déroulé
     std::size_t menuAt = 0;                 // … et le sien dans sa barre
@@ -4168,21 +4362,58 @@ struct State {
     std::string menuOver;                   // le titre où était le pointeur à l'image d'avant
     std::string menuOverNow;                // … et à cette image
     std::string menuLeft;                   // la barre dont un article avait le clavier quand son menu s'est refermé : Tab en repart
-    // La boîte de dialogue montrée.
-    std::uint64_t dialogId = 0;
-    bool dialogShown = false;
-    Dialog dialog;
-    std::string dialogText;
-    std::string dialogRefusal;
-    bool dialogFocus = false;
-    int dialogButton = 0;                   // le bouton que le clavier désigne ; -1 : la saisie
-    bool dialogKeys = false;                // … et il l'a désigné : son cerne se dessine
-    bool dialogTyping = false;              // sa saisie a le clavier : ce qu'on frappe y va
-    // La ligne d'état, en bas à droite.
+    // La ligne d'état, en bas à droite : la principale en a une.
     std::string status;
     bool statusError = false;
     bool statusSaid = false;                // la fin du diagramme y a été dite
 };
+
+const Item& itemAt(const State& st, int rank) { return st.vue.items[static_cast<std::size_t>(rank)]; }
+Pane& paneAt(const State& st, int rank) { return st.panes[static_cast<std::size_t>(rank)]; }
+bool among(const std::vector<int>& list, int rank) { return std::find(list.begin(), list.end(), rank) != list.end(); }
+
+// Celle dont dépend une fenêtre de plus : son rang ; kMain ou kAlone, la chaîne finit là.
+int parentOf(const Common& all, int popup) { return all.vue.items[static_cast<std::size_t>(popup)].parent; }
+
+// On voit une fenêtre quand elle est ouverte, et toutes celles dont elle dépend.
+bool popupSeen(const Common& all, int popup)
+{
+    for (int k = popup; k >= 0; k = parentOf(all, k))
+        if (!all.panes[static_cast<std::size_t>(k)].open) return false;
+    return true;
+}
+
+// La vraie fenêtre où s'affiche celle-ci : la principale (kMain), ou celle, à part, du bout de sa chaîne.
+int hostOf(const Common& all, int popup)
+{
+    int k = popup;
+    while (k >= 0 && parentOf(all, k) >= 0) k = parentOf(all, k);
+    return k >= 0 && parentOf(all, k) == kAlone && !all.floats && !all.lifted.count(k) ? k : kMain;
+}
+
+// L'élément à qui est cet arrêt, cette zone (« reglages/f2 », « menu1/fichier ») : son rang dans la vue ; -1 : aucun.
+int ownerOf(const State& st, const std::string& key)
+{
+    const std::size_t cut = (std::min)(key.find('/'), key.size());
+    for (std::size_t k = 0; k < st.vue.items.size(); ++k)
+        if (st.vue.items[k].id.size() == cut && key.compare(0, cut, st.vue.items[k].id) == 0) return static_cast<int>(k);
+    return -1;
+}
+
+// La fenêtre où est cet arrêt.
+int windowOf(const State& st, const std::string& key)
+{
+    const int owner = ownerOf(st, key);
+    return owner < 0 ? st.mine : itemAt(st, owner).popup;
+}
+
+// Est-il dans celle-ci, ou dans une de celles qui s'affichent dans elle ?
+bool isInside(const State& st, const std::string& key, int popup)
+{
+    for (int k = key.empty() ? kMain : windowOf(st, key); k >= 0; k = parentOf(st.all, k))
+        if (k == popup) return true;
+    return false;
+}
 
 // Demande une image dans tant de secondes, si rien n'en fait dessiner une d'ici là.
 void redrawIn(State& st, double seconds)
@@ -4272,8 +4503,12 @@ bool takeLine(State& st, const std::string& key, int& line)
 }
 const float kLowest = 1e9f;   // tout en bas : Dear ImGui borne le défilement à ce qu'il y a
 
-// Un ordre du diagramme pour un élément : lui donner le clavier, montrer une de ses lignes. Il se fait à l'image suivante, quand
-// l'élément est là, avec les valeurs et les réglages écrits avant lui.
+bool putPopup(Common& all, int popup, bool open);
+void bringPopup(Common& all, int popup, int from);
+void popupWrote(State& st, int popup, const std::string& key);
+
+// Un ordre du diagramme pour un élément : lui donner le clavier, montrer une de ses lignes ; pour une fenêtre, la mettre devant les
+// autres. Il se fait à l'image suivante, quand l'élément est là, avec les valeurs et les réglages écrits avant lui.
 void obey(State& st, const Order& order)
 {
     std::vector<int> aimed;   // celui de cet ID (« #Texte1 »), ou ceux qui montrent cette variable
@@ -4284,8 +4519,16 @@ void obey(State& st, const Order& order)
     if (aimed.empty()) return;
     st.frames = (std::max)(st.frames, 3);
     if (order.method == "focus") {
-        st.focusTo = aimed;
-        st.focusTries = 4;
+        for (State* const window : st.all.windows) {
+            std::vector<int> theirs;
+            for (const int rank : aimed)
+                if (hostOf(st.all, itemAt(st, rank).popup) == window->mine) theirs.push_back(rank);
+            if (theirs.empty()) continue;
+            window->focusTo = theirs;
+            window->focusTries = 4;
+        }
+    } else if (order.method == "front") {
+        for (const int rank : aimed) bringPopup(st.all, rank, kAlone);
     } else if (order.method == "scroll") {
         const int line = static_cast<int>(numberIn(argsOf(order), "line", -1));
         for (const int rank : aimed) st.scrollTo[st.vue.items[static_cast<std::size_t>(rank)].id] = line;
@@ -4342,6 +4585,7 @@ bool pull(State& st)
             st.dialogText = r.dialog.value;
             st.dialogRefusal.clear();
             st.dialogShown = true;
+            st.all.dialogHost = st.all.active;
             st.dialogFocus = true;
             st.dialogButton = r.dialog.kind == "input" ? -1 : 0;   // Entrée vaut le premier bouton : lui a le clavier, ou la saisie
             st.dialogKeys = false;
@@ -4366,7 +4610,16 @@ bool pull(State& st)
             std::string target;
             std::string key;
             if (!variable && propName(entry.first, element, target, key)) {
-                if (noteProp(st.vue, entry.first, value)) st.frames = (std::max)(st.frames, 3);   // une taille d'office se prend en deux images
+                // Une fenêtre ouverte, ou fermée ; un autre de ses réglages : sa place, sa taille suivent.
+                const int popup = element ? popupNamed(st.vue, target) : -1;
+                if (popup >= 0 && key == "shown") {
+                    putPopup(st.all, popup, value.kind == JsonKind::Bool && value.boolean);
+                    continue;
+                }
+                if (noteProp(st.vue, entry.first, value)) {
+                    st.frames = (std::max)(st.frames, 3);   // une taille d'office se prend en deux images
+                    if (popup >= 0) popupWrote(st, popup, key);
+                }
                 continue;
             }
             Shown& s = st.shown[entry.first];
@@ -4473,11 +4726,10 @@ bool keyWaits()
 std::vector<int> outward(const State& st, int rank);
 void closeMenu(State& st);
 
-// La touche Tab, avant de dessiner : ce qui a un rang d'abord, du plus petit au plus grand, puis le reste dans l'ordre
-// du dessin ; après le dernier, le premier. Sans rien qui ait le clavier, Tab prend le premier arrêt, Maj+Tab le dernier.
-void tabbing(State& st)
+// Les arrêts de l'image d'avant, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au plus grand, puis le
+// reste dans l'ordre du dessin.
+void gather(State& st)
 {
-    // Les arrêts de l'image d'avant, dans l'ordre de la touche.
     st.order.clear();
     for (const Stop& stop : st.stops)
         if (stop.rank > 0) st.order.push_back(stop);
@@ -4485,6 +4737,13 @@ void tabbing(State& st)
     for (const Stop& stop : st.stops)
         if (stop.rank <= 0) st.order.push_back(stop);
     st.stops.clear();
+}
+
+// La touche Tab, avant de dessiner : d'un arrêt au suivant ; après le dernier, le premier. Sans rien qui ait le clavier, Tab
+// prend le premier arrêt, Maj+Tab le dernier. Quand d'autres fenêtres s'affichent dans celle-ci, elle reste dans celle où est le
+// clavier.
+void tabbing(State& st)
+{
     if (!st.focus.empty()) st.menuLeft.clear();
     if (!st.focus.empty() && !st.dialogShown && keyed()) st.focusVisible = true;
     if (!st.entry.empty() && st.focus == st.entry) return;   // elle valide la saisie, et passe à la case d'à côté
@@ -4493,10 +4752,8 @@ void tabbing(State& st)
     // dialogue le garde jusqu'à sa réponse ; un élément qui ne le prend pas, grisé ou caché, n'a rien au bout de quelques images.
     if (!st.focusTo.empty() && !st.dialogShown) {
         const auto theirs = [&](const Stop& stop) {
-            const std::string owner = stop.key.substr(0, stop.key.find('/'));
-            const auto at = std::find_if(st.vue.items.begin(), st.vue.items.end(), [&](const Item& it) { return it.id == owner; });
-            const std::vector<int> all = outward(st, at == st.vue.items.end() ? -1 : static_cast<int>(at - st.vue.items.begin()));
-            return std::any_of(all.begin(), all.end(), [&](int rank) { return std::find(st.focusTo.begin(), st.focusTo.end(), rank) != st.focusTo.end(); });
+            const std::vector<int> all = outward(st, ownerOf(st, stop.key));
+            return std::any_of(all.begin(), all.end(), [&](int rank) { return among(st.focusTo, rank); });
         };
         const auto stop = std::find_if(st.order.begin(), st.order.end(), theirs);
         if (stop != st.order.end()) {
@@ -4509,18 +4766,24 @@ void tabbing(State& st)
     }
     if (st.dialogShown || st.order.empty()) return;   // une liste dépliée se replie sur Tab, et le clavier passe au suivant
     if (!ImGui::IsKeyPressed(ImGuiKey_Tab, true) || io.KeyCtrl || io.KeyAlt || io.KeySuper) return;
+    std::vector<Stop> order = st.order;
+    if (std::any_of(st.vue.popups.begin(), st.vue.popups.end(), [&](int k) { return k != st.mine && paneAt(st, k).seen && hostOf(st.all, k) == st.mine; })) {
+        const int in = windowOf(st, st.focus);
+        order.erase(std::remove_if(order.begin(), order.end(), [&](const Stop& stop) { return windowOf(st, stop.key) != in; }), order.end());
+        if (order.empty()) return;
+    }
     std::ptrdiff_t at = -1;
-    for (std::size_t k = 0; k < st.order.size(); ++k)
-        if (st.order[k].key == st.focus) at = static_cast<std::ptrdiff_t>(k);
-    const auto count = static_cast<std::ptrdiff_t>(st.order.size());
+    for (std::size_t k = 0; k < order.size(); ++k)
+        if (order[k].key == st.focus) at = static_cast<std::ptrdiff_t>(k);
+    const auto count = static_cast<std::ptrdiff_t>(order.size());
     // Un menu déroulé se referme. Ses articles ne sont pas des arrêts : du clavier qui est à l'un d'eux — ou qui y était quand
     // le menu s'est refermé de lui-même —, les titres de la barre sont avant, et ce qui la suit après.
     const std::string bar = st.menuBar < 0 ? st.menuLeft : st.vue.items[static_cast<std::size_t>(st.menuBar)].id + "/";
     st.menuBar = -1;
-    for (std::size_t k = 0; at < 0 && !bar.empty() && k < st.order.size(); ++k)
-        if (st.order[st.order.size() - 1 - k].key.compare(0, bar.size(), bar) == 0) at = count - 1 - static_cast<std::ptrdiff_t>(k) + (io.KeyShift ? 1 : 0);
+    for (std::size_t k = 0; at < 0 && !bar.empty() && k < order.size(); ++k)
+        if (order[order.size() - 1 - k].key.compare(0, bar.size(), bar) == 0) at = count - 1 - static_cast<std::ptrdiff_t>(k) + (io.KeyShift ? 1 : 0);
     const std::ptrdiff_t next = io.KeyShift ? (at <= 0 ? count - 1 : at - 1) : (at < 0 || at == count - 1 ? 0 : at + 1);
-    focusTo(st, st.order[static_cast<std::size_t>(next)]);
+    focusTo(st, order[static_cast<std::size_t>(next)]);
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -4625,6 +4888,12 @@ void tellAll(const State& st, int rank, const std::vector<Gesture>& gestures)
     }
 }
 void tell(const State& st, int rank, const Gesture& gesture) { tellAll(st, rank, {gesture}); }
+// … à la fenêtre où l'on est, une fois dit à ces éléments-là, de l'intérieur vers le dehors. Une fenêtre de plus est la dernière à
+// entendre ce qu'on fait dans elle : celle où elle s'affiche n'en sait rien.
+void tellWindow(const State& st, const std::vector<int>& heard, const Gesture& gesture)
+{
+    if (heard.empty() || !isPopup(itemAt(st, heard.back()))) tell(st, st.mine, gesture);
+}
 
 // À la fin d'une image, quand chaque élément a servi : ce qu'un geste y a réglé est parti avant lui. one : les pixels de la
 // fenêtre pour un pixel d'une page, à l'échelle 1. boxed : une boîte de dialogue était là à cette image ; la frappe ou le
@@ -4634,20 +4903,18 @@ void tellGestures(State& st, float one, bool boxed)
 {
     if (st.hears.empty()) return;
     const ImGuiContext& ui = *ImGui::GetCurrentContext();
-    const auto among = [](const std::vector<int>& list, int rank) { return std::find(list.begin(), list.end(), rank) != list.end(); };
     // Les frappes servies à cette image étaient à qui avait le clavier avant elle. Une boîte de dialogue garde les siennes.
     while (!st.typed.empty() && (ui.InputEventsQueue.empty() || st.typed.front().next <= ui.InputEventsQueue.front().EventId)) {
         const Gesture stroke{kEventKey, 0, 0, st.typed.front().key};
         st.typed.pop_front();
         if (boxed) continue;
         for (const int rank : st.keyed) tell(st, rank, stroke);
-        tell(st, -1, stroke);
+        tellWindow(st, st.keyed, stroke);
     }
-    // Le clavier a changé de place. Une boîte de dialogue le prend le temps d'une réponse : rien ne se dit tant qu'elle est là.
+    // Le clavier a changé de place, ou il est à une autre fenêtre du programme. Une boîte de dialogue le prend le temps d'une
+    // réponse : rien ne se dit tant qu'elle est là.
     if (!boxed) {
-        const std::string owner = st.focus.substr(0, st.focus.find('/'));
-        const auto at = std::find_if(st.vue.items.begin(), st.vue.items.end(), [&](const Item& it) { return it.id == owner; });
-        const std::vector<int> now = outward(st, at == st.vue.items.end() ? -1 : static_cast<int>(at - st.vue.items.begin()));
+        const std::vector<int> now = outward(st, st.all.active == st.mine ? ownerOf(st, st.focus) : -1);
         const std::vector<int> before = std::exchange(st.keyed, now);
         for (const int rank : before)
             if (!among(now, rank)) tell(st, rank, {kEventBlur, 0, 0, std::string()});
@@ -4669,7 +4936,6 @@ void tellGestures(State& st, float one, bool boxed)
 void tellClick(State& st, float one, bool boxed)
 {
     const ImGuiContext& ui = *ImGui::GetCurrentContext();
-    const auto among = [](const std::vector<int>& list, int rank) { return std::find(list.begin(), list.end(), rank) != list.end(); };
     const ImVec2 mouse = ui.IO.MousePos;
     const std::vector<int> under = outward(st, st.under);
     if (st.under >= 0 && takesClick(st, st.vue.items[static_cast<std::size_t>(st.under)])) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -4686,10 +4952,11 @@ void tellClick(State& st, float one, bool boxed)
     for (const int kind : {kEventClick, kEventDouble}) {
         if (kind == kEventDouble && ui.IO.MouseClickedLastCount[0] % 2 != 0) break;
         for (const int rank : under) {
-            const ImVec4& box = st.rects[st.vue.items[static_cast<std::size_t>(rank)].id];
+            const Item& it = itemAt(st, rank);
+            const ImVec4& box = isPopup(it) ? st.holds[it.id] : st.rects[it.id];   // dans une fenêtre, l'endroit se compte de son contenu
             if (among(st.pressed, rank)) tell(st, rank, put(kind, x - box.x, y - box.y));
         }
-        tell(st, -1, put(kind, x, y));
+        tellWindow(st, under, put(kind, x, y));
     }
 }
 
@@ -5006,6 +5273,7 @@ const struct {
     {"panel", "font size bold italic ink fill border borderWidth radius"},
     {"tabs", "font size bold italic ink fill border borderWidth radius"},
     {"menu", "font size bold italic ink fill border borderWidth radius"},
+    {"popup", "font size bold italic ink fill border borderWidth radius"},
 };
 
 const char* lookKeys(const std::string& kind)
@@ -11262,6 +11530,262 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
+// Les fenêtres de plus (web/js/windows.js) : lesquelles sont ouvertes, laquelle est devant, à laquelle va le clavier
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Ouvre une fenêtre, ou la ferme avec toutes celles qui dépendent d'elle. Rend vrai si cela change quelque chose.
+bool putPopup(Common& all, int popup, bool open)
+{
+    const auto at = [&](int k) -> Pane& { return all.panes[static_cast<std::size_t>(k)]; };
+    if (at(popup).open == open) return false;
+    if (open) {
+        at(popup).open = true;
+        all.opened.push_back(popup);
+    } else {
+        const auto goes = [&](int k) {
+            while (k >= 0 && k != popup) k = parentOf(all, k);
+            return k == popup;
+        };
+        for (const int k : all.opened)
+            if (goes(k)) at(k).open = false;
+        all.opened.erase(std::remove_if(all.opened.begin(), all.opened.end(), goes), all.opened.end());
+    }
+    all.frames = (std::max)(all.frames, 3);
+    return true;
+}
+
+// Elle passe devant à l'image suivante, et prend le clavier (arrange). from : la vraie fenêtre d'où l'utilisateur le demande ; celle
+// où elle s'affiche passe alors devant les autres du bureau, si c'en est une autre. kAlone : le diagramme le demande — il ne met pas
+// la principale devant pour autant, elle a sa méthode.
+void bringPopup(Common& all, int popup, int from)
+{
+    const int host = hostOf(all, popup);
+    for (State* const window : all.windows)
+        if (window->mine == host) window->bringing.push_back(popup);
+    if (host != from && (host >= 0 || from != kAlone)) all.raising = host;
+    all.frames = (std::max)(all.frames, 3);
+}
+
+// Ses réglages disent-ils où elle s'ouvre, dans sa largeur (« x »), dans sa hauteur (« y ») ?
+bool placeSaid(const Item& it, const std::string& key)
+{
+    const JsonValue* const said = member(it.props, key);
+    return said && said->kind == JsonKind::Number;
+}
+
+// Le diagramme vient de lui écrire ce réglage. Sa largeur, sa hauteur remplacent celle que l'utilisateur lui avait donnée par ses
+// bords ; sa place, celle où il l'avait laissée.
+void popupWrote(State& st, int popup, const std::string& key)
+{
+    const Item& it = itemAt(st, popup);
+    Pane& pane = paneAt(st, popup);
+    pane.resized = pane.resized || key == "w" || key == "h";
+    pane.moved = pane.moved || key == "x" || key == "y";
+    if (key == "w") pane.w = 0;
+    else if (key == "h") pane.h = 0;
+    else if (pane.placed && placeSaid(it, key) && key == "x") pane.x = it.x;
+    else if (pane.placed && placeSaid(it, key) && key == "y") pane.y = it.y;
+}
+
+// L'utilisateur l'ouvre par un bouton, un article de menu ; il la ferme de même, ou par sa croix : le diagramme l'apprend par sa
+// propriété « Ouverte », et, quand elle se ferme, par « fenêtre fermée ». Déjà ouverte, elle passe devant.
+void askPopup(State& st, int popup, bool open)
+{
+    const bool changed = putPopup(st.all, popup, open);
+    if (open && popupSeen(st.all, popup)) bringPopup(st.all, popup, st.mine);
+    if (!changed) return;
+    std::string refusal;
+    if (!st.ended) assign("#" + itemAt(st, popup).id + ".shown", open ? "true" : "false", false, false, refusal);
+    if (!open) tell(st, popup, {kEventShut, 0, 0, std::string()});
+}
+
+// Un bouton, un article mène à une fenêtre (« #Reglages ») ; ou ferme celle où il est (from) : dans la principale, c'est elle, et le
+// programme avec.
+void goPopup(State& st, const std::string& to, int from)
+{
+    if (to != kClose) {
+        if (const int popup = popupNamed(st.vue, to.substr(1)); popup >= 0) askPopup(st, popup, true);
+    } else if (from >= 0) askPopup(st, from, false);
+    else {
+        st.all.quit = true;
+        st.frames = 3;
+    }
+}
+
+// La modale qui retient tout le reste : de celles qu'on voit, la dernière ouverte ; kAlone : aucune, et plus aucune quand le
+// diagramme a fini.
+int modalNow(const Common& all)
+{
+    const auto holds = [&](int k) { return popupSeen(all, k) && flagOf(all.vue.items[static_cast<std::size_t>(k)].props, "modal", false); };
+    const auto found = std::find_if(all.opened.rbegin(), all.opened.rend(), holds);
+    return all.ended || found == all.opened.rend() ? kAlone : *found;
+}
+
+// Une modale retient-elle celle-ci ? Tout, sauf elle et celles qui s'affichent dans elle.
+bool isFrozen(const State& st, int popup)
+{
+    if (st.still || st.path.empty()) return st.still;
+    while (popup >= 0 && popup != st.path.front()) popup = parentOf(st.all, popup);
+    return popup != st.path.front();
+}
+
+// Est-elle grisée, elle ou une de celles où elle est ? Rien ne l'atteint.
+bool isDimmed(const State& st, int popup)
+{
+    while (popup >= 0 && !flagOf(itemAt(st, popup).props, "dimmed", false)) popup = parentOf(st.all, popup);
+    return popup >= 0;
+}
+
+// Celles qui s'affichent dans celle-ci, du fond vers l'avant : la dernière passée devant est dessus ; celles qui restent devant
+// passent devant les autres, et une modale devant tout.
+std::vector<int> popupsIn(const State& st, int in)
+{
+    std::vector<int> all;
+    for (const int k : st.vue.popups)
+        if (k != st.mine && paneAt(st, k).seen && hostOf(st.all, k) == st.mine && (std::max)(parentOf(st.all, k), kMain) == in) all.push_back(k);
+    const auto level = [&](int k) { return among(st.path, k) ? 2 : flagOf(itemAt(st, k).props, "top", false) ? 1 : 0; };
+    std::sort(all.begin(), all.end(), [&](int a, int b) { return level(a) != level(b) ? level(a) < level(b) : paneAt(st, a).turn < paneAt(st, b).turn; });
+    return all;
+}
+
+// Une fenêtre passe devant avec toutes celles où elle est. st.mine : celle que montre celle-ci ; les autres restent dessus, sans
+// être devant.
+void raise(State& st, int popup)
+{
+    std::vector<int> chain;
+    for (int k = popup; k >= 0 && k != st.mine; k = parentOf(st.all, k)) chain.push_back(k);
+    std::for_each(chain.rbegin(), chain.rend(), [&](int k) { paneAt(st, k).turn = ++st.all.turns; });
+    if (chain.empty()) st.turn = ++st.all.turns;
+    st.front = chain.empty() ? st.mine : popup;
+}
+
+// Donne le clavier à une fenêtre : à ce qui l'avait dans elle, sinon au premier de ses arrêts, sinon à elle. La principale le rend
+// à ce qui l'avait, s'il y est encore. Comme dans une page, le cerne ne se montre que si le clavier servait déjà, ou dans un
+// champ de texte ; et rien ne défile.
+void enter(State& st, int popup)
+{
+    if (popup >= 0 && isInside(st, st.focus, popup)) return;
+    const std::string& last = popup >= 0 ? paneAt(st, popup).last : st.last;
+    std::vector<Stop> stops;
+    for (const Stop& stop : st.order)
+        if (popup >= 0 ? isInside(st, stop.key, popup) : windowOf(st, stop.key) < 0) stops.push_back(stop);
+    auto to = std::find_if(stops.begin(), stops.end(), [&](const Stop& stop) { return stop.key == last; });
+    if (to == stops.end() && popup < 0) return;
+    const bool visible = st.focusVisible;
+    if (to == stops.end()) to = stops.begin();
+    if (to != stops.end()) focusTo(st, *to);
+    else {
+        blur(st);
+        st.focus = itemAt(st, popup).id;
+    }
+    st.focusVisible = visible || (to != stops.end() && to->text);
+    st.reveal = false;
+}
+
+// Une autre fenêtre du programme a pris le clavier : ce qui l'avait dans celle-ci ne l'a plus — sa saisie est prise, comme dans une
+// page —, et le retrouve quand on y revient, sauf si c'est par un clic : il va alors à ce qu'on vise. Avant de dessiner.
+void awayKeys(State& st)
+{
+    if (st.all.active != st.mine) {
+        if (st.focus.empty()) return;
+        st.kept = st.focus;
+        blur(st);
+        st.had.clear();
+        return;
+    }
+    if (st.kept.empty() || st.dialogShown) return;
+    const std::string kept = std::exchange(st.kept, {});
+    if (!st.focus.empty() || ImGui::IsAnyMouseDown()) return;
+    const auto stop = std::find_if(st.order.begin(), st.order.end(), [&](const Stop& one) { return one.key == kept; });
+    if (stop == st.order.end()) return;
+    const bool visible = st.focusVisible;
+    focusTo(st, *stop);
+    st.focusVisible = visible;
+    st.reveal = false;
+}
+
+// Avant de dessiner : ce qui a changé des fenêtres qui s'affichent dans celle-ci. Celles qu'on ouvre passent devant, et la dernière
+// prend le clavier ; celles qu'on ferme le rendent à ce qui l'avait quand elles se sont ouvertes, à défaut à celle qui est devant ;
+// une modale retient tout le reste. Celle qui se ferme est dessinée une dernière fois : ce qu'on y tenait est relâché, ce qu'on y
+// saisissait est pris.
+void arrange(State& st)
+{
+    if (st.vue.popups.empty()) return;
+    awayKeys(st);
+    const auto give = [&](int popup) {
+        st.entering = popup;
+        st.enterIn = 1;
+        st.giveBack.clear();
+        st.frames = (std::max)(st.frames, 3);
+    };
+    // Le clavier a changé de place : la fenêtre où il est arrivé s'en souvient, et passe devant.
+    if (!st.focus.empty() && st.focus != st.had) {
+        const int in = windowOf(st, st.focus);
+        for (int k = in; k >= 0; k = parentOf(st.all, k)) paneAt(st, k).last = st.focus;
+        if (in < 0) st.last = st.focus;
+        if (in != st.front) raise(st, in);
+    }
+    st.had = st.focus;
+    // Celle à qui il doit aller a été dessinée. Une boîte de dialogue le garde jusqu'à sa réponse.
+    if (st.entering != kAlone && !st.dialogShown && --st.enterIn < 0) {
+        const int to = std::exchange(st.entering, kAlone);
+        const auto back = std::find_if(st.order.begin(), st.order.end(), [&](const Stop& stop) { return stop.key == st.giveBack; });
+        if (back != st.order.end()) {
+            const bool visible = st.focusVisible;
+            focusTo(st, *back);
+            st.focusVisible = visible || back->text;
+            st.reveal = false;
+        } else if (to < 0 || to == st.mine || paneAt(st, to).seen) enter(st, to);
+    }
+    const auto here = [&](int k) { return k != st.mine && hostOf(st.all, k) == st.mine; };
+    std::vector<int> gone;
+    std::vector<int> came;
+    for (const int k : st.vue.popups)
+        if (here(k) && paneAt(st, k).seen && !popupSeen(st.all, k)) gone.push_back(k);
+    for (const int k : st.all.opened)
+        if (here(k) && !paneAt(st, k).seen && popupSeen(st.all, k)) came.push_back(k);
+    const std::string held = st.focus.empty() ? st.kept : st.focus;
+    std::string next = st.focus;
+    for (const int k : gone) {
+        if (isInside(st, next, k)) next = paneAt(st, k).back;
+        paneAt(st, k).leaving = true;
+    }
+    for (const int k : came) {
+        paneAt(st, k).seen = true;
+        paneAt(st, k).back = k == came.front() ? held : std::string();
+    }
+    const int modal = modalNow(st.all);
+    st.still = (modal >= 0 && hostOf(st.all, modal) != st.mine) || (st.dialogShown && st.all.dialogHost != st.mine);
+    st.path.clear();
+    for (int k = st.still ? kAlone : modal; k >= 0 && k != st.mine; k = parentOf(st.all, k)) st.path.push_back(k);
+    if (among(gone, st.front)) {
+        st.front = st.mine;
+        for (const int k : st.vue.popups) {
+            const Pane& pane = paneAt(st, k);
+            if (here(k) && pane.seen && !pane.leaving && pane.turn > (st.front == st.mine ? st.turn : paneAt(st, st.front).turn)) st.front = k;
+        }
+    }
+    for (const int k : came) raise(st, k);
+    // Une modale que le diagramme ouvre ici, pendant que l'utilisateur est dans une autre fenêtre du programme : elle la retient,
+    // celle-ci passe donc devant, où il voit pourquoi.
+    if (modal >= 0 && among(came, modal) && st.arranged && st.all.here && st.all.active != st.mine) st.all.raising = st.mine;
+    const bool lost = next != st.focus;
+    if (lost) blur(st);
+    // Au départ, le clavier reste à la principale.
+    if (!came.empty() && (st.arranged || modal == came.back())) give(came.back());
+    else if (lost) {
+        give(st.front);
+        st.giveBack = next;
+    }
+    st.arranged = true;
+    for (const int k : std::exchange(st.bringing, {})) {
+        if (!popupSeen(st.all, k)) continue;
+        raise(st, k);
+        give(k);
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
 // Les écrans (web/js/vue.js, startScreens) : la fenêtre en montre un à la fois, le premier au départ
 // ----------------------------------------------------------------------------------------------------------------------
 
@@ -11288,12 +11812,17 @@ std::ptrdiff_t screenTo(const Vue& vue, std::size_t current, const std::string& 
     return screenRank(vue, to);
 }
 
-// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran où il mène.
+// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran, de la fenêtre où il mène.
 std::string gotoText(const Vue& vue, const JsonValue& item)
 {
     const std::string said = textOf(item, "text");
     if (!said.empty()) return said;
     const std::string to = textOf(item, "to");
+    if (to == kClose) return "Fermer";
+    if (opensPopup(to)) {
+        const int popup = popupNamed(vue, to.substr(1));
+        return popup >= 0 ? popupTitle(vue.items[static_cast<std::size_t>(popup)]) : to.substr(1);
+    }
     if (to == "+1") return "Suivant";
     if (to == "-1") return "Précédent";
     const std::ptrdiff_t target = screenRank(vue, to);
@@ -11434,7 +11963,8 @@ void followPages(State& st)
     }
 }
 
-// Cet élément s'en va-t-il à cette image ? Son écran fait place à un autre, ou l'onglet d'un de ses conteneurs.
+// Cet élément s'en va-t-il à cette image ? Son écran fait place à un autre, ou l'onglet d'un de ses conteneurs ; ou sa fenêtre se
+// ferme.
 bool goesAway(const State& st, const Item& it)
 {
     if (st.leaving && !it.screen.empty() && it.screen != screenId(st, st.screenNext)) return true;
@@ -11443,6 +11973,8 @@ bool goesAway(const State& st, const Item& it)
         if (st.paged[holder].leaving && at->page != st.paged[holder].next) return true;
         at = &st.vue.items[holder];
     }
+    for (int k = it.popup; k >= 0; k = parentOf(st.all, k))
+        if (paneAt(st, k).leaving) return true;
     return false;
 }
 
@@ -11451,13 +11983,14 @@ bool goesAway(const State& st, const Item& it)
 // et l'article qu'on y choisit
 // ----------------------------------------------------------------------------------------------------------------------
 
-// Un article ne se choisit pas s'il est grisé ; ni, quand il mène à un écran, s'il ne mène nulle part — le suivant, sur le
-// dernier écran — ou tant que le diagramme choisit seul l'écran : la règle d'un bouton d'écran. Un menu sans article en est
-// un ; celui qui se déroule ne mène à rien.
+// Un article ne se choisit pas s'il est grisé ; ni, quand il mène à un écran, à une fenêtre, s'il ne mène nulle part — le
+// suivant, sur le dernier écran — ou tant que le diagramme choisit seul l'écran : la règle d'un bouton d'écran. Un menu sans
+// article en est un ; celui qui se déroule ne mène à rien.
 bool menuOff(const State& st, const MenuLine& line)
 {
     if (line.dimmed) return true;
-    if (line.to.empty() || st.vue.screens.empty() || line.unfolds()) return false;
+    if (opensPopup(line.to) && !line.unfolds()) return popupNamed(st.vue, line.to.substr(1)) < 0;
+    if (line.to.empty() || movesPopup(line.to) || st.vue.screens.empty() || line.unfolds()) return false;
     const std::size_t current = screenNow(st);
     const std::ptrdiff_t target = screenTo(st.vue, current, line.to);
     return target < 0 || (!st.screenFree && target != static_cast<std::ptrdiff_t>(current));
@@ -11466,7 +11999,7 @@ bool menuOff(const State& st, const MenuLine& line)
 // Mène-t-il à l'écran qu'on voit ?
 bool menuHere(const State& st, const MenuLine& line)
 {
-    if (line.dimmed || line.to.empty() || st.vue.screens.empty() || line.unfolds()) return false;
+    if (line.dimmed || line.to.empty() || movesPopup(line.to) || st.vue.screens.empty() || line.unfolds()) return false;
     const std::size_t current = screenNow(st);
     return screenTo(st.vue, current, line.to) == static_cast<std::ptrdiff_t>(current);
 }
@@ -11537,7 +12070,8 @@ void unroll(State& st, std::size_t bar, std::size_t at, int end)
 
 // Un article vient d'être choisi. Son menu se referme, et le titre de ce menu reprend le clavier ; son nom va à la variable
 // de la barre — chaque choix est un réglage, même celui du même article deux fois de suite : un diagramme qui attend ses
-// événements les reçoit tous — ; et s'il mène à un écran, il y mène de plus. Le diagramme fini, plus rien n'est réglé.
+// événements les reçoit tous — ; et s'il mène à un écran, à une fenêtre, il y mène de plus. Le diagramme fini, plus rien n'est
+// réglé.
 void pickLine(State& st, std::size_t bar, const MenuLine& line)
 {
     const Item& it = st.vue.items[bar];
@@ -11550,7 +12084,8 @@ void pickLine(State& st, std::size_t bar, const MenuLine& line)
         std::string refusal;
         assign(it.pickVar->id, flrt::json_quoted(line.id), false, false, refusal);
     }
-    if (line.to.empty() || !st.screenFree) return;
+    if (movesPopup(line.to)) goPopup(st, line.to, it.popup);
+    if (line.to.empty() || movesPopup(line.to) || !st.screenFree) return;
     const std::ptrdiff_t target = screenTo(st.vue, screenNow(st), line.to);
     if (target >= 0) showScreen(st, static_cast<std::size_t>(target), true);
 }
@@ -11739,8 +12274,8 @@ std::vector<NavTab> navTabs(const Ctx& g, const Vue& vue, const Item& it, float&
 }
 
 // Où est, dans la boîte d'un conteneur, ce qu'il contient (.fd-hold) : son coin et sa taille ; b, l'épaisseur de sa
-// bordure ; bar, celle de sa barre — le titre d'un panneau, les boutons d'onglets. docs/architecture.md § 4, « Panneau,
-// onglets ».
+// bordure ; bar, celle de sa barre — le titre d'un panneau, celui d'une fenêtre, qui en a toujours une, les boutons d'onglets.
+// docs/architecture.md § 4, « Panneau, onglets ».
 struct Hold {
     float x = 0;
     float y = 0;
@@ -11756,8 +12291,8 @@ Hold holdOf(const Ctx& g, const Item& it, float w, float h)
     Hold hold;
     hold.b = edgeWidth(g, 1);
     const bool aside = it.kind == "tabs" && (it.side == 2 || it.side == 3);         // sa barre est sur un côté
-    const bool before = it.kind == "panel" || it.side == 0 || it.side == 2;         // … et avant ce qu'il contient
-    if (it.kind == "panel") hold.bar = textOf(it.props, "text").empty() ? 0.0f : (std::max)(28.0f, sizedOr(g, 13) + 14);
+    const bool before = it.kind != "tabs" || it.side == 0 || it.side == 2;          // … et avant ce qu'il contient
+    if (it.kind != "tabs") hold.bar = it.kind == "panel" && textOf(it.props, "text").empty() ? 0.0f : (std::max)(28.0f, sizedOr(g, 13) + 14);
     else if (it.side != 4) hold.bar = aside ? 120.0f : (std::max)(30.0f, sizedOr(g, 13) + 16);
     hold.x = hold.b + (aside && before ? hold.bar : 0.0f);
     hold.y = hold.b + (!aside && before ? hold.bar : 0.0f);
@@ -11847,6 +12382,11 @@ ImVec4 itemRect(const Ctx& g, const State& st, const Item& it)
         const bool lying = it.side < 2;
         if (w <= 0) w = lying ? 320.0f : 160.0f;
         if (h <= 0) h = lying ? (std::max)(30.0f, sizedOr(g, 13) + 16) : 240.0f;
+    } else if (isPopup(it)) {
+        // Où elle est, dans ce qui la porte ; sa taille est celle de son contenu, son cadre s'y ajoute.
+        const Pane& pane = paneAt(st, it.popup);
+        const Hold hold = holdOf(g, it, 0, 0);
+        return ImVec4(pane.x, pane.y, (pane.w > 0 ? pane.w : w) + 2 * hold.b, (pane.h > 0 ? pane.h : h) + 2 * hold.b + hold.bar);
     } else if (!isDecorKind(it.kind)) {
         // Un élément que cette fenêtre ne connaît pas : de quoi voir sa place.
         w = (std::max)(120.0f, w);
@@ -12253,6 +12793,79 @@ void drawMenu(const Ctx& g, State& st, const Item& it, const ImVec4& r)
     if (chosen) pickLine(st, bar, *chosen);
 }
 
+// Ce que le pointeur touche d'une fenêtre de plus : ses bords, qui la retaillent, un peu au-delà de sa boîte (.fw-grip) ; sa
+// croix ; sa barre ; son contenu. r : sa boîte ; x, y : le pointeur, compté comme elle. Grisée, elle couvre ce qui est dessous,
+// et rien ne l'atteint.
+constexpr float kCross = 34;   // la largeur de sa croix
+Grip gripAt(const Item& it, const ImVec4& r, const Hold& hold, float x, float y)
+{
+    x -= r.x;
+    y -= r.y;
+    const bool dimmed = flagOf(it.props, "dimmed", false);
+    if (!dimmed && flagOf(it.props, "resizable", true)) {
+        if (x >= r.z - 9 && x < r.z + 5 && y >= r.w - 9 && y < r.w + 5) return Grip::Corner;
+        if (x >= 0 && x < r.z && y >= r.w - 4 && y < r.w + 4) return Grip::South;
+        if (x >= r.z - 4 && x < r.z + 4 && y >= 0 && y < r.w) return Grip::East;
+    }
+    if (x < 0 || y < 0 || x >= r.z || y >= r.w) return Grip::None;
+    if (dimmed || x < hold.b || x >= r.z - hold.b || y < hold.b || y >= r.w - hold.b) return Grip::Edge;
+    if (y >= hold.y) return Grip::Inside;
+    return flagOf(it.props, "closable", true) && x >= r.z - hold.b - kCross ? Grip::Cross : Grip::Bar;
+}
+
+// Le cadre d'une fenêtre (.fd-popup) : son ombre, son fond, sa barre — son titre, plus pâle quand elle n'est pas devant —, sa
+// croix, son trait.
+void drawFrame(const Ctx& g, State& st, const Item& it, const ImVec4& r)
+{
+    const float x = r.x;
+    const float y = r.y;
+    const float w = r.z;
+    const float h = r.w;
+    const Hold hold = holdOf(g, it, w, h);
+    const float round = roundOf(g);
+    const ImU32 edge = edgeOf(g, g.c->ink);
+    const ImU32 ink = g.look.inked ? g.look.ink : inkOn(g, st.front == it.popup ? g.c->ink : g.c->slate);
+    // Son ombre (box-shadow: 4px 4px 0) : ce qui en dépasse, à droite et en dessous.
+    const ImVec2 a{g.X(x), g.Y(y)};
+    const ImVec2 b{g.X(x + w), g.Y(y + h)};
+    const float d = g.T(4);
+    for (const bool aside : {true, false}) {
+        g.dl->PushClipRect(aside ? ImVec2(b.x, a.y) : ImVec2(a.x, b.y), aside ? ImVec2(b.x + d, b.y + d) : ImVec2(b.x, b.y + d), true);
+        g.dl->AddRectFilled({a.x + d, a.y + d}, {b.x + d, b.y + d}, col(g.c->dark ? IM_COL32(0, 0, 0, 46) : IM_COL32(24, 34, 46, 46)), round * g.k);
+        g.dl->PopClipRect();
+    }
+    box(g, x, y, w, h, fillOf(g, g.c->paper), 0, 0, round);
+    const float tall = hold.b + hold.bar;
+    const float foot = g.Y(y + tall);
+    slab(g, x, y, w, tall, g.look.filled ? mix(g.c->ink, g.look.fill, 0.10f) : g.c->panel2, round, ImDrawFlags_RoundTop);
+    const bool closable = flagOf(it.props, "closable", true);
+    if (closable) {
+        const float cx = x + w - hold.b - kCross;
+        const bool here = !st.veiled && !st.over.empty() && st.over.back() == it.popup && st.part == Grip::Cross && (st.drag.rank < 0 || st.drag.by == Grip::Cross);
+        if (here) slab(g, cx, y + hold.b, kCross, hold.bar - 1, g.c->err, 0, 0);
+        Ctx plain = g;   // sa croix ne prend ni la graisse, ni la pente, ni le corps des lettres du titre
+        plain.look.weight = 0;
+        plain.look.italic = false;
+        text(g, lettered(plain, g.regular), 18, hold.bar - 1, cx, y + hold.b, here ? g.c->onColor : ink, "×", 1, kCross);
+        st.zones[it.id + "/#croix"] = ImVec4(g.X(cx), g.Y(y + hold.b), g.X(cx + kCross), foot);
+    }
+    g.dl->AddRectFilled({a.x, foot - g.T(1)}, {b.x, foot}, col(edge));
+    const Face face = lettered(g, g.bold);
+    const float css = sizedOr(g, 13);
+    const float room = (std::max)(0.0f, hold.w - 20 - (closable ? kCross : 0.0f));
+    text(g, face, css, hold.bar - 1, x + hold.b + 10, y + hold.b, ink, fitted(g, face, css, popupTitle(it), room));
+    box(g, x, y, w, h, 0, edge, hold.b, round);
+    st.said[it.id] = popupTitle(it);
+    // Où les essais la prennent : par sa barre, par ses bords ; et son contenu.
+    const auto zone = [&](const char* name, float x0, float y0, float x1, float y1) { st.zones[it.id + name] = ImVec4(g.X(x0), g.Y(y0), g.X(x1), g.Y(y1)); };
+    zone("", x + hold.x, y + hold.y, x + hold.x + hold.w, y + hold.y + hold.h);
+    zone("/#titre", x + hold.b, y + hold.b, x + w - hold.b - (closable ? kCross : 0.0f), y + tall);
+    if (!flagOf(it.props, "resizable", true)) return;
+    zone("/#droite", x + w - 4, y, x + w + 4, y + h);
+    zone("/#bas", x, y + h - 4, x + w, y + h + 4);
+    zone("/#coin", x + w - 9, y + h - 9, x + w + 5, y + h + 5);
+}
+
 SDL_Texture* greyImage(State& st, const std::string& src);
 
 void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const Look& look)
@@ -12300,6 +12913,8 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
         }
         box(g, x, y, w, h, 0, edge, hold.b, roundOf(g));
         st.said[it.id] = title;
+    } else if (isPopup(it)) {
+        drawFrame(g, st, it, r);
     } else if (it.kind == "tabs") {
         drawTabs(g, st, it, r, holdOf(g, it, w, h));
     } else if (it.kind == "menu") {
@@ -12373,9 +12988,12 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
             const Screen& screen = vue.screens[tab.rank];
             if (screenButton(g, st, it.id + "/" + screen.id, it.tab, x + tab.x, y + tab.y, tab.w, tab.h, orElse(screen.title, screen.id), here, !st.screenFree && !here) && st.screenFree) showScreen(st, tab.rank, true);
         }
+    } else if (const std::string to = textOf(it.props, "to"); it.kind == "goto" && movesPopup(to)) {
+        const bool lost = opensPopup(to) && popupNamed(vue, to.substr(1)) < 0;   // une fenêtre que la vue n'a pas
+        if (screenButton(g, st, it.id, it.tab, x, y, w, h, gotoText(vue, it.props), false, lost)) goPopup(st, to, it.popup);
     } else if (it.kind == "goto") {
         const std::size_t current = screenNow(st);
-        const std::ptrdiff_t target = screenTo(vue, current, textOf(it.props, "to"));
+        const std::ptrdiff_t target = screenTo(vue, current, to);
         const bool here = target == static_cast<std::ptrdiff_t>(current);
         if (screenButton(g, st, it.id, it.tab, x, y, w, h, gotoText(vue, it.props), false, target < 0 || (!st.screenFree && !here)) && target >= 0 && st.screenFree) showScreen(st, static_cast<std::size_t>(target), true);
     }
@@ -12474,17 +13092,18 @@ void takeDrawing(ImDrawList& to, ImGuiWindow& part)
 }
 
 void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, const Item* holder, ImVec2 at, bool covered);
+void drawPopups(const Ctx& g, State& st, int in, ImVec2 at);
 
-// Ce que montre un conteneur, coupé à son bord : le contenu d'un panneau, celui de l'onglet qu'on voit. Rien de son
-// apparence n'y passe, mais ce qui s'y dessine est posé sur sa surface : c'est elle, là, le fond de la fenêtre (« --paper »).
-// g, r, look : comme pour lui ; at : le coin de ce qui le porte, dans la vue.
+// Ce que montre un conteneur, coupé à son bord : le contenu d'un panneau, celui de l'onglet qu'on voit ; celui d'une fenêtre de
+// plus, puis celles qui s'affichent dans elle. Rien de son apparence n'y passe, mais ce qui s'y dessine est posé sur sa surface :
+// c'est elle, là, le fond de la fenêtre (« --paper »). g, r, look : comme pour lui ; at : le coin de ce qui le porte, dans la vue.
 void drawHeld(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Look& look, ImVec2 at, bool covered)
 {
     Ctx sized = g;
     sized.look = look;
     const Hold hold = holdOf(sized, it, r.z, r.w);
     Palette surface = *g.c;
-    surface.paper = look.filled ? look.fill : g.c->panel;
+    surface.paper = look.filled ? look.fill : isPopup(it) ? g.c->paper : g.c->panel;
     Ctx in = g;
     in.c = &surface;
     in.o = {g.o.x + (r.x + hold.x) * g.k, g.o.y + (r.y + hold.y) * g.k};
@@ -12497,6 +13116,7 @@ void drawHeld(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Lo
     st.holds[it.id] = ImVec4(at.x + r.x + hold.x, at.y + r.y + hold.y, hold.w, hold.h);
     ImGui::PushClipRect(a, {(std::max)(a.x, b.x), (std::max)(a.y, b.y)}, true);
     drawLevel(in, st, it.held, &it, {at.x + r.x + hold.x, at.y + r.y + hold.y}, covered);
+    if (isPopup(it)) drawPopups(in, st, it.popup, {at.x + r.x + hold.x, at.y + r.y + hold.y});
     ImGui::PopClipRect();
 }
 
@@ -12534,7 +13154,8 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
     }
     // Le pointeur est dans ce que ce niveau montre : l'élément où il est, le dernier dessiné, reçoit le clic qu'on y fait.
     const bool within = seen && window->ClipRect.Contains(mouse);
-    if (within && !holder) st.onView = true;
+    if (within && (!holder || isPopup(*holder))) st.onView = true;
+    if (within && holder && isPopup(*holder)) st.under = holder->popup;
     std::vector<Painted> painted;
     for (std::size_t n = 0; n < list.size(); ++n) {
         const Item& it = vue.items[list[n]];
@@ -12599,6 +13220,190 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
     }
 }
 
+// Le voile d'une modale sur ce qu'elle retient (.fw-veil) : tout ce qu'on voit de ce qui la porte.
+void drawVeil(const Ctx& g)
+{
+    const ImRect seen = ImGui::GetCurrentWindow()->ClipRect;
+    g.dl->AddRectFilled(seen.Min, seen.Max, col(g.c->dark ? IM_COL32(0, 0, 0, 41) : IM_COL32(24, 34, 46, 41)));
+}
+
+// Celles qui s'affichent dans celle-ci (in), devant ce qu'elle contient ; at : le coin de ce contenu, dans la vue. Ses couleurs
+// sont celles de la vue, quel que soit le fond de ce qui la porte ; grisée, elle l'est avec tout ce qu'elle tient ; et ce qu'une
+// modale retient ne s'atteint pas.
+void drawPopups(const Ctx& g, State& st, int in, ImVec2 at)
+{
+    ImGuiContext& ui = *ImGui::GetCurrentContext();
+    ImGuiWindow* const pointed = ui.HoveredWindow;
+    for (const int k : popupsIn(st, in)) {
+        if (among(st.path, k)) drawVeil(g);
+        const Item& it = itemAt(st, k);
+        const Look look = lookOf(*st.colors, it.props, it.kind);
+        Ctx own = g;
+        own.c = st.colors;
+        own.leaving = g.leaving || paneAt(st, k).leaving;
+        own.ghost = isFrozen(st, k) || isDimmed(st, k);
+        Ctx sized = own;
+        sized.look = look;
+        const ImVec4 r = itemRect(sized, st, it);
+        st.rects[it.id] = ImVec4(at.x + r.x, at.y + r.y, r.z, r.w);
+        const Tone before = drawTone;
+        const bool fades = look.dimmed && !before.mute && !before.grey;
+        if (fades) {
+            drawTone.grey = true;
+            drawTone.flat = false;
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * kDimmed);
+        }
+        const bool below = st.veiled || st.drag.rank >= 0 || st.part != Grip::Inside || st.over.empty() || st.over.back() != k;
+        ui.HoveredWindow = below ? nullptr : st.pointed;
+        drawDecor(own, st, it, r, look);
+        drawHeld(own, st, it, r, look, at, below);
+        if (fades) ImGui::PopStyleVar();
+        drawTone = before;
+        if (look.dimmed || look.family >= 0 || look.weight != 0 || look.italic) st.looks[it.id] = lookSeen(sized, look, false);
+    }
+    ui.HoveredWindow = pointed;
+}
+
+// Ce qu'il en reste dans ce qui la porte, en pixels du modèle : de quoi la reprendre par sa barre. Et son contenu, au plus petit.
+constexpr float kGrasp = 48;
+constexpr float kLeastW = 80;
+constexpr float kLeastH = 40;
+
+// Où sont celles qui s'affichent dans celle-ci : celle qu'on voit pour la première fois prend la place que disent ses réglages,
+// sinon le milieu, tout entière dans ce qui la porte si elle y tient ; les autres gardent la leur, leur barre à portée. room : la
+// taille de ce qui les porte ; middle : le milieu de ce qu'on en voit.
+void placePopups(const Ctx& g, State& st, int in, ImVec2 room, ImVec2 middle)
+{
+    const auto within = [](float v, float lo, float hi) { return (std::max)(lo, (std::min)(hi, v)); };
+    for (const int k : popupsIn(st, in)) {
+        const Item& it = itemAt(st, k);
+        Pane& pane = paneAt(st, k);
+        Ctx sized = g;
+        sized.look = lookOf(*g.c, it.props, it.kind);
+        const ImVec4 r = itemRect(sized, st, it);
+        const Hold hold = holdOf(sized, it, r.z, r.w);
+        if (!pane.placed) {
+            pane.placed = true;
+            pane.x = within(placeSaid(it, "x") ? it.x : middle.x - r.z / 2, 0, (std::max)(0.0f, room.x - r.z));
+            pane.y = within(placeSaid(it, "y") ? it.y : middle.y - r.w / 2, 0, (std::max)(0.0f, room.y - r.w));
+        }
+        pane.x = std::floor(within(pane.x, kGrasp - r.z, (std::max)(0.0f, room.x - kGrasp)) + 0.5f);
+        pane.y = std::floor(within(pane.y, 0, (std::max)(0.0f, room.y - hold.bar)) + 0.5f);
+        placePopups(g, st, k, {hold.w, hold.h}, {hold.w / 2, hold.h / 2});
+    }
+}
+
+// Où est le pointeur parmi elles : celles où il est, de la plus grande à la plus petite, ce qu'il touche de la dernière, et s'il
+// est sur ce qu'une modale retient. Rend faux s'il n'est pas sur la vue : un menu déroulé, une boîte de dialogue passent devant.
+bool lookUnder(const Ctx& g, State& st)
+{
+    const ImGuiContext& ui = *ImGui::GetCurrentContext();
+    const ImGuiWindow* const window = ImGui::GetCurrentWindow();
+    const ImVec2 mouse = ui.IO.MousePos;
+    st.pointed = ui.HoveredWindow;
+    st.over.clear();
+    st.part = Grip::None;
+    st.veiled = false;
+    if (!st.pointed || st.pointed->RootWindow != window->RootWindow || !window->ClipRect.Contains(mouse)) return false;
+    st.veiled = st.still;
+    ImVec2 at{(mouse.x - g.o.x) / g.k, (mouse.y - g.o.y) / g.k};
+    for (int in = st.mine; !st.veiled;) {
+        const std::vector<int> all = popupsIn(st, in);
+        const auto kept = std::find_if(all.begin(), all.end(), [&](int k) { return among(st.path, k); });
+        int found = kAlone;
+        for (auto k = all.rbegin(); k != all.rend() && found == kAlone; ++k) {
+            const Item& it = itemAt(st, *k);
+            if (paneAt(st, *k).leaving) continue;
+            Ctx sized = g;
+            sized.look = lookOf(*g.c, it.props, it.kind);
+            const ImVec4 r = itemRect(sized, st, it);
+            const Hold hold = holdOf(sized, it, r.z, r.w);
+            const Grip part = gripAt(it, r, hold, at.x, at.y);
+            if (part == Grip::None) continue;
+            found = *k;
+            st.part = part;
+            at = {at.x - r.x - hold.x, at.y - r.y - hold.y};
+        }
+        // À côté de la modale, ou de celle où elle est ; sur la barre, sur les bords de celle-ci.
+        st.veiled = kept != all.end() && (found != *kept || (st.part != Grip::Inside && found != st.path.front()));
+        if (found == kAlone) break;
+        st.over.push_back(found);
+        if (st.part != Grip::Inside) break;
+        in = found;
+    }
+    return true;
+}
+
+// Cet appui est servi : aucun élément n'en verra rien, et un champ où l'on écrit garde le clavier.
+void swallowPress()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    for (int button = 0; button < 3; ++button) {
+        if (!io.MouseClicked[button]) continue;
+        io.MouseClicked[button] = false;
+        io.MouseDownDuration[button] = FLT_MIN;   // c'est elle que lit IsMouseClicked
+    }
+}
+
+// Ce que la souris fait d'elles : leur barre les déplace, leurs bords les retaillent, leur croix les ferme ; un appui les met
+// devant, ou amène à la modale qui les retient. Avant de dessiner.
+void movePopup(const Ctx& g, State& st)
+{
+    if (st.drag.rank < 0) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const Dragged& drag = st.drag;
+    Pane& pane = paneAt(st, drag.rank);
+    const float x = drag.had.x + (io.MousePos.x - drag.from.x) / g.k;
+    const float y = drag.had.y + (io.MousePos.y - drag.from.y) / g.k;
+    if (drag.by == Grip::Bar) {
+        pane.x = x;
+        pane.y = y;
+    }
+    if (drag.by == Grip::East || drag.by == Grip::Corner) pane.w = (std::max)(kLeastW, std::floor(x + 0.5f));
+    if (drag.by == Grip::South || drag.by == Grip::Corner) pane.h = (std::max)(kLeastH, std::floor(y + 0.5f));
+    io.MouseDelta = {0, 0};   // un champ où l'on écrit ne choisit pas son texte pour autant
+}
+void pressPopups(State& st, bool onView)
+{
+    if (st.vue.popups.empty()) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    if (st.drag.rank >= 0 && (!io.MouseDown[0] || !paneAt(st, st.drag.rank).seen || paneAt(st, st.drag.rank).leaving)) {
+        const Dragged drag = std::exchange(st.drag, Dragged());
+        if (drag.by == Grip::Cross && st.part == Grip::Cross && !st.veiled && st.over.back() == drag.rank) askPopup(st, drag.rank, false);
+    }
+    const bool boxed = st.dialogShown && st.all.dialogHost == st.mine;   // la boîte de dialogue est ici, devant tout
+    if (st.drag.rank < 0 && onView && !st.popup && !boxed && (ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2))) {
+        const int on = st.over.empty() ? st.mine : st.over.back();
+        if (st.veiled) {
+            swallowPress();
+            if (st.dialogShown) st.all.raising = st.all.dialogHost;
+            else if (const int modal = modalNow(st.all); modal >= 0) bringPopup(st.all, modal, st.mine);
+        } else {
+            raise(st, on);
+            if (ImGui::IsMouseClicked(0) && !st.over.empty() && st.part != Grip::Inside && st.part != Grip::Edge) {
+                const Pane& pane = paneAt(st, on);
+                const Item& it = itemAt(st, on);
+                swallowPress();
+                closeMenu(st);
+                if (st.part == Grip::Cross) {
+                    blur(st);
+                    st.focus = it.id;
+                } else {
+                    enter(st, on);
+                    if (const int in = windowOf(st, st.focus); in != on) raise(st, in);   // il est resté dans une qu'elle contient
+                }
+                if (st.part != Grip::Bar) st.drag = {on, st.part, io.MousePos, {pane.w > 0 ? pane.w : it.w, pane.h > 0 ? pane.h : it.h}};
+                else if (flagOf(it.props, "movable", true)) st.drag = {on, st.part, io.MousePos, {pane.x, pane.y}};
+            }
+        }
+        st.frames = 3;
+    }
+    const Grip shape = st.drag.rank >= 0 ? st.drag.by : st.veiled ? Grip::None : st.part;
+    if (shape == Grip::East) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    if (shape == Grip::South) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    if (shape == Grip::Corner) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
+}
+
 // Le clavier est-il à un élément qui s'en va ? Il n'est plus à rien, et sa saisie est prise. Un menu déroulé dont la barre
 // s'en va se referme.
 void leaveBehind(State& st)
@@ -12610,8 +13415,57 @@ void leaveBehind(State& st)
     if (st.menuBar >= 0 && goesAway(st, st.vue.items[static_cast<std::size_t>(st.menuBar)])) closeMenu(st);
 }
 
-// Toute la vue, de la fenêtre vers le fond de ses conteneurs.
-void drawView(const Ctx& g, State& st)
+// Ce que montre une vraie fenêtre qui n'est pas la principale (.fw-whole) : son contenu la remplit, sans barre ni bord, sur le fond
+// qu'elle se règle, et celles qui s'affichent dans elle par-dessus. Grisée, tout ce qu'elle tient l'est. room : la place qu'elle offre.
+void drawWhole(const Ctx& g, State& st, ImVec2 room, bool covered)
+{
+    const Item& it = itemAt(st, st.mine);
+    const Look look = lookOf(*g.c, it.props, it.kind);
+    Palette surface = *g.c;
+    if (look.filled) surface.paper = look.fill;
+    Ctx own = g;
+    own.c = &surface;
+    own.leaving = paneAt(st, st.mine).leaving;
+    own.ghost = isFrozen(st, st.mine) || look.dimmed;
+    const Tone before = drawTone;
+    if (look.dimmed) {
+        drawTone.grey = true;
+        drawTone.flat = false;
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * kDimmed);
+        st.looks[it.id] = lookSeen(own, look, false);
+    }
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    if (look.filled) g.dl->AddRectFilled({0, 0}, size, col(look.fill));
+    st.rects[it.id] = st.holds[it.id] = ImVec4(0, 0, room.x, room.y);
+    st.zones[it.id] = ImVec4(0, 0, size.x, size.y);
+    st.said[it.id] = popupTitle(it);
+    drawLevel(own, st, it.held, &it, {0, 0}, covered);
+    drawPopups(own, st, st.mine, {0, 0});
+    if (look.dimmed) ImGui::PopStyleVar();
+    drawTone = before;
+}
+
+// Un changement d'onglet, une fermeture demandés à l'image qui vient de se dessiner, dans cette vraie fenêtre : c'est fait.
+void settlePanes(Common& all, int window)
+{
+    for (std::size_t k = 0; k < all.paged.size(); ++k) {
+        Paged& p = all.paged[k];
+        if (!p.leaving || hostOf(all, all.vue.items[k].popup) != window) continue;
+        p.page = p.next;
+        p.leaving = false;
+        all.frames = 3;
+    }
+    for (const int k : all.vue.popups) {
+        Pane& pane = all.panes[static_cast<std::size_t>(k)];
+        if (!pane.leaving || k == window || hostOf(all, k) != window) continue;
+        pane.leaving = false;
+        pane.seen = false;
+        all.frames = 3;
+    }
+}
+
+// Tout ce que montre une fenêtre, d'elle vers le fond de ses conteneurs. room : la place qu'elle offre, en pixels du modèle.
+void drawView(const Ctx& g, State& st, ImVec2 room)
 {
     leaveBehind(st);
     if (st.menuBar >= 0) {
@@ -12628,7 +13482,21 @@ void drawView(const Ctx& g, State& st)
     st.menuOverNow.clear();
     st.onView = false;
     st.under = -1;
-    drawLevel(g, st, st.vue.roots, nullptr, {0, 0}, false);
+    // Les autres fenêtres, d'abord : où elles sont, et ce que la souris en fait. Puis ce qui est posé sur celle-ci, et elles devant.
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const auto middle = [&](float from, float length, float all) { return (((std::max)(from, 0.0f) + (std::min)(from + length * g.k, all)) / 2 - from) / g.k; };
+    movePopup(g, st);
+    placePopups(g, st, st.mine, room, {middle(g.o.x, room.x, size.x), middle(g.o.y, room.y, size.y)});
+    pressPopups(st, lookUnder(g, st));
+    const bool covered = !st.over.empty() || st.veiled || st.drag.rank >= 0;
+    if (st.mine >= 0) drawWhole(g, st, room, covered);
+    else {
+        Ctx base = g;
+        base.ghost = isFrozen(st, st.mine);
+        drawLevel(base, st, st.vue.roots, nullptr, {0, 0}, covered);
+        drawPopups(g, st, st.mine, {0, 0});
+    }
+    if (st.still) drawVeil(g);
     if (st.menuBar >= 0 && (ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2))) {
         // Un appui ailleurs que sur la barre du menu déroulé et sur sa liste le referme ; il va aussi à ce qu'il vise. Sur
         // elles, mais ni sur un titre ni sur un article qui se choisit — un séparateur, un article grisé, le reste de la
@@ -12647,17 +13515,12 @@ void drawView(const Ctx& g, State& st)
     }
     // Un geste de cette image a pu changer d'écran, d'onglet : le bouton, l'article qui y menait s'en va peut-être avec.
     leaveBehind(st);
-    if (st.leaving) {
+    if (st.leaving && st.mine < 0) {
         st.screen = st.screenNext;
         st.leaving = false;
         st.frames = 3;
     }
-    for (Paged& p : st.paged) {
-        if (!p.leaving) continue;
-        p.page = p.next;
-        p.leaving = false;
-        st.frames = 3;
-    }
+    settlePanes(st.all, st.mine);
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -12931,12 +13794,12 @@ const Asset* assetNamed(const Desktop& desktop, const std::string& path)
     return nullptr;
 }
 
-// Les images que les éléments de la vue nomment : chacune est décodée une fois, et donnée à la carte graphique. Celle qui
+// Les images que nomment les éléments d'une fenêtre : chacune est décodée une fois, et donnée à sa carte graphique. Celle qui
 // ne se lit pas, ou que la carte refuse (trop grande), garde sa place : un cadre en tirets, et son nom.
 void loadImages(const Desktop& desktop, SDL_Renderer* renderer, State& st)
 {
     for (const Item& it : st.vue.items) {
-        if (it.kind != "image") continue;
+        if (it.kind != "image" || hostOf(st.all, it.popup) != st.mine) continue;
         const std::string src = textOf(it.props, "src");
         if (src.empty() || st.images.count(src)) continue;
         Texture& slot = st.images[src];
@@ -13098,17 +13961,11 @@ struct Site {
     float made = 1;             // … l'échelle pour laquelle elle l'a, …
     Uint64 back = 0;            // … et depuis quand elle l'a retrouvée ; 0 : elle ne l'a pas en ce moment
 #if defined(_WIN32)
+    HWND hwnd = nullptr;
     WNDPROC sdl = nullptr;      // la procédure que SDL a donnée à la fenêtre
     bool sizing = false;
 #endif
 };
-
-// Une seule fenêtre par programme : la procédure d'une fenêtre de Windows n'a pas d'autre accès à ce qui la concerne.
-Site& site()
-{
-    static Site one;
-    return one;
-}
 
 // Agrandie ou en plein écran, une fenêtre a la taille de son écran ; réduite, elle n'en a pas.
 bool ownSize(SDL_Window* window)
@@ -13157,13 +14014,22 @@ bool frameAt(HWND hwnd, UINT dpi, SIZE& frame)
     return true;
 }
 
-// La procédure de la fenêtre, avant celle de SDL. Windows demande sa taille à l'échelle de l'écran où elle arrive, puis lui
+// Celles du programme : la procédure d'une fenêtre de Windows n'a pas d'autre accès à ce qui la concerne.
+std::vector<Site*>& sites()
+{
+    static std::vector<Site*> all;
+    return all;
+}
+
+// La procédure d'une fenêtre, avant celle de SDL. Windows demande sa taille à l'échelle de l'écran où elle arrive, puis lui
 // donne sa place, le pointeur au même endroit de sa barre de titre. SDL répond pour garder le même nombre de pixels : ce qui
 // tient sur un écran à 150 % paraîtrait moitié plus grand sur un autre à 100 %. On répond donc avant elle : ce qu'on dessine
 // suit l'échelle, et le cadre est celui de l'autre écran. Agrandie ou en plein écran, c'est à SDL de répondre.
 LRESULT CALLBACK siteProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    Site& at = site();
+    const auto found = std::find_if(sites().begin(), sites().end(), [&](const Site* one) { return one->hwnd == hwnd; });
+    if (found == sites().end()) return DefWindowProcW(hwnd, message, wParam, lParam);
+    Site& at = **found;
     if (message == kSizeAtScale && lParam != 0 && at.window && ownSize(at.window)) {
         const UINT to = LOWORD(wParam);
         SIZE& size = *reinterpret_cast<SIZE*>(lParam);
@@ -13193,9 +14059,8 @@ LRESULT CALLBACK siteProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     return CallWindowProcW(at.sdl, hwnd, message, wParam, lParam);
 }
 #else
-void rescale(float scale)
+void rescale(Site& at, float scale)
 {
-    Site& at = site();
     if (!(scale > 0) || scale == at.scale) return;
     const float ratio = scale / at.scale;
     if (ownSize(at.window)) at.made = scale;
@@ -13205,28 +14070,28 @@ void rescale(float scale)
 #endif
 
 // La fenêtre vient de naître : sa taille, son échelle, et, sous Windows, ce qui la fait suivre.
-void startSite(SDL_Window* window, int w, int h, float scale, bool forced)
+void startSite(Site& at, SDL_Window* window, int w, int h, float scale, bool forced)
 {
-    Site& at = site();
     at.window = window;
     at.w = w;
     at.h = h;
     at.scale = at.made = scale;
     at.forced = forced;
 #if defined(_WIN32)
-    if (const HWND hwnd = nativeWindow(window)) {
-        at.sdl = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
-        if (at.sdl) SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&siteProc));
+    at.hwnd = nativeWindow(window);
+    if (at.hwnd) at.sdl = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(at.hwnd, GWLP_WNDPROC));
+    if (at.sdl) {
+        sites().push_back(&at);
+        SetWindowLongPtrW(at.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&siteProc));
     }
 #endif
 }
 
-void endSite()
+void endSite(Site& at)
 {
-    Site& at = site();
 #if defined(_WIN32)
-    const HWND hwnd = nativeWindow(at.window);
-    if (hwnd && at.sdl && GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&siteProc)) SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(at.sdl));
+    if (at.hwnd && at.sdl && GetWindowLongPtrW(at.hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&siteProc)) SetWindowLongPtrW(at.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(at.sdl));
+    sites().erase(std::remove(sites().begin(), sites().end(), &at), sites().end());
 #endif
     at.window = nullptr;
 }
@@ -13235,11 +14100,10 @@ void endSite()
 // et la densité peuvent ne pas aller ensemble. Partout, une fenêtre agrandie, en plein écran ou réduite quand l'échelle a changé
 // peut reprendre ensuite la taille qu'elle avait pour l'autre : elle suit alors l'échelle à son tour. Le système la lui rend
 // parfois en deux fois ; passé une demi-seconde, la taille qu'elle a est celle qu'il a choisie, ou celle qu'on lui a donnée.
-void followScale()
+void followScale(Site& at)
 {
-    Site& at = site();
 #if !defined(_WIN32)
-    if (!at.forced) rescale(systemScale(at.window));
+    if (!at.forced) rescale(at, systemScale(at.window));
 #endif
     int w = 0;
     int h = 0;
@@ -13259,9 +14123,8 @@ void followScale()
 }
 
 // Pour les essais : la fenêtre passe sur un écran de cette échelle. Sous Windows, par les messages que Windows lui enverrait.
-void playScale(float scale)
+void playScale(Site& at, float scale)
 {
-    Site& at = site();
 #if defined(_WIN32)
     if (const HWND hwnd = nativeWindow(at.window)) {
         const UINT dpi = static_cast<UINT>(std::lround(scale * kPlainDpi));
@@ -13278,7 +14141,7 @@ void playScale(float scale)
     }
 #else
     at.forced = true;
-    rescale(scale);
+    rescale(at, scale);
 #endif
 }
 
@@ -13287,11 +14150,18 @@ void playScale(float scale)
 // ----------------------------------------------------------------------------------------------------------------------
 
 #if defined(_WIN32)
-// SDL montre ici chaque message de la file avant de le traiter : ceux qui commencent un déplacement de la fenêtre — un
-// appui sur sa barre de titre, « Déplacer » dans son menu — n'en sortent pas.
-bool SDLCALL keepStill(void* userdata, MSG* message)
+// Celles que l'utilisateur ne déplace pas.
+std::set<HWND>& pinned()
 {
-    if (message->hwnd != static_cast<HWND>(userdata)) return true;
+    static std::set<HWND> all;
+    return all;
+}
+
+// SDL montre ici chaque message de la file avant de le traiter : ceux qui commencent un déplacement d'une de ces fenêtres — un
+// appui sur sa barre de titre, « Déplacer » dans son menu — n'en sortent pas.
+bool SDLCALL keepStill(void*, MSG* message)
+{
+    if (!pinned().count(message->hwnd)) return true;
     if (message->message == WM_NCLBUTTONDOWN && message->wParam == HTCAPTION) return false;
     if (message->message == WM_SYSCOMMAND && (message->wParam & 0xFFF0) == SC_MOVE) return false;
     return true;
@@ -13316,7 +14186,8 @@ void pinWindow(SDL_Window* window)
     const HWND hwnd = nativeWindow(window);
     if (!hwnd) return;
     DeleteMenu(GetSystemMenu(hwnd, FALSE), SC_MOVE, MF_BYCOMMAND);
-    SDL_SetWindowsMessageHook(&keepStill, hwnd);
+    pinned().insert(hwnd);
+    SDL_SetWindowsMessageHook(&keepStill, nullptr);
 #else
     (void)window;
 #endif
@@ -13354,6 +14225,45 @@ void alert(const std::string& title, const std::string& message)
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
+// Les vraies fenêtres : la principale, et celles qui ne dépendent d'aucune
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Une fenêtre du système : ce qu'elle montre, et de quoi le dessiner. Dear ImGui tient la souris, le clavier et les lettres d'une
+// seule : chacune a le sien.
+struct Window {
+    State st;
+    SDL_Window* window = nullptr;   // nulle tant qu'elle ne s'est pas ouverte
+    ImGuiContext* ui = nullptr;
+    FontBook fonts;
+    Ctx g;
+    Site site;
+    std::string title;
+    bool shown = false;             // sa première image est dessinée : on la voit
+    int from = kMain;               // celle qui avait le clavier quand elle s'est ouverte : elle le reprend
+    Window(Common& all, int shows) : st(all, shows) { all.windows.push_back(&st); }
+};
+using Windows = std::vector<std::unique_ptr<Window>>;
+
+// Ce qui suit s'adresse à cette fenêtre.
+void use(Window& w)
+{
+    ImGui::SetCurrentContext(w.ui);
+    fontBook = &w.fonts;
+}
+
+// Celle de ce rang, ou de cet ID ; nulle, elle n'est pas une vraie fenêtre.
+Window* windowAt(const Windows& windows, int mine)
+{
+    const auto found = std::find_if(windows.begin(), windows.end(), [&](const auto& w) { return w->st.mine == mine; });
+    return found == windows.end() ? nullptr : found->get();
+}
+Window* windowAt(const Windows& windows, const std::string& id)
+{
+    const int rank = popupNamed(windows.front()->st.vue, id);
+    return rank < 0 ? nullptr : windowAt(windows, rank);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
 // Le pilote des essais : FILAIRE_BUREAU_SCRIPT joue des gestes sans souris ni clavier, et écrit ce que la fenêtre montre
 // ----------------------------------------------------------------------------------------------------------------------
 //
@@ -13378,9 +14288,13 @@ void alert(const std::string& title, const std::string& message)
 //   fermer                   comme la croix de la fenêtre
 // <cible> : la clé d'une zone (« e3 », « e3/plus », « nav1/accueil », « boite/0 », « etat »), ou « #fenetre », toute la
 // fenêtre — pour pointer là où rien ne se règle —, puis, si l'on veut, « @fx,fy » : où y pointer, en parts de sa largeur
-// et de sa hauteur (son milieu d'office).
+// et de sa hauteur (son milieu d'office). D'une fenêtre de plus : « Journal », son contenu ; « Journal/#titre », sa barre ;
+// « /#croix », « /#droite », « /#bas », « /#coin ».
 // <quoi> : la clé de ce qu'un élément montre, ou « #fin » (0, 1), « #ecran », « #boite » (son texte), « #etat » (la ligne
-// d'état), « #clavier » (l'arrêt qui l'a), « #titre », « #taille » (« 820x500 »).
+// d'état), « #clavier » (l'arrêt qui l'a), « #titre », « #taille » (« 820x500 ») ; « #devant », la fenêtre qui l'est, et
+// « #ouvertes », celles qu'on voit.
+// Une vraie fenêtre à part se dit devant : « taille:Journal>300x200 », « capture:Journal>image.bmp », « fermer:Journal »,
+// « clic:Journal>#fenetre », « voir:Journal>#titre=… » ; sans rien, c'est la principale — d'une cible, d'une clé, celle qui l'a.
 // Les gestes passent par l'entrée de Dear ImGui : ils éprouvent la vue, non le clavier ni la souris du système. Dès le
 // premier, ceux du poste ne sont plus écoutés : le pointeur est celui du scénario.
 
@@ -13391,8 +14305,11 @@ struct Script {
     Clock::time_point since = Clock::now();   // depuis quand l'étape attend ce qu'elle doit voir
     bool waiting = false;
     int phase = 0;
-    std::string capture;                      // l'image à prendre une fois celle-ci dessinée
+    std::string capture;                      // l'image à prendre une fois celle-ci dessinée,
+    int shot = kMain;                         // … de cette fenêtre
     bool close = false;
+    std::vector<int> closes;                  // celles dont il clique la croix
+    int on = kMain;                           // la fenêtre où est son pointeur
     bool drives = false;                      // il a fait un geste : la souris et le clavier du poste ne sont plus écoutés
     bool pointed = false;
     ImVec2 pointer{0, 0};
@@ -13435,9 +14352,25 @@ Script readScript()
     return s;
 }
 
-// Ce qu'une étape « voir » regarde.
-std::string seenOf(const State& st, SDL_Window* window, const std::string& what)
+// Ce que dit une étape d'une vraie fenêtre : « Journal>… » ; sans rien devant, celle-ci. Nulle : elle n'est pas ouverte.
+Window* windowSaid(const Windows& windows, std::string& arg, Window* otherwise)
 {
+    const std::size_t cut = arg.find('>');
+    if (cut == std::string::npos) return otherwise;
+    Window* const said = windowAt(windows, arg.substr(0, cut));
+    arg.erase(0, cut + 1);
+    return said && said->shown ? said : nullptr;
+}
+
+// Ce qu'une étape « voir » regarde.
+std::string seenOf(const Windows& windows, std::string what)
+{
+    const bool aimed = what.find('>') != std::string::npos;
+    const int active = windows.front()->st.all.active;
+    const Window* const said = windowSaid(windows, what, nullptr);
+    if (aimed && !said) return std::string();
+    const Window& w = said ? *said : *windows.front();
+    const State& st = w.st;
     if (what == "#fin") return st.ended ? "1" : "0";
     if (what == "#ecran") return screenId(st, st.screen);
     if (what == "#boite") return st.dialogShown ? st.dialog.text : std::string();
@@ -13445,21 +14378,51 @@ std::string seenOf(const State& st, SDL_Window* window, const std::string& what)
     if (what == "#clavier") {
         // Dans une boîte de dialogue : sa saisie, quand elle a le clavier ; sinon le bouton que la touche Entrée actionne.
         if (st.dialogShown) return st.dialogTyping ? "boite/saisie" : st.dialogButton >= 0 ? "boite/" + std::to_string(st.dialogButton) : "boite";
-        return st.focus;
+        const Window* const has = said ? said : windowAt(windows, active);
+        return has ? has->st.focus : std::string();
     }
-    if (what == "#titre") return SDL_GetWindowTitle(window);
+    if (what == "#devant") {
+        const Window* const has = said ? said : windowAt(windows, active);
+        return has && has->st.front >= 0 ? itemAt(st, has->st.front).id : std::string();
+    }
+    if (what == "#ouvertes") {
+        std::string ids;
+        for (const int k : st.all.opened)
+            if (popupSeen(st.all, k)) ids += (ids.empty() ? "" : ",") + itemAt(st, k).id;
+        return ids;
+    }
+    if (what == "#titre") return SDL_GetWindowTitle(w.window);
     if (what == "#taille") {
-        int w = 0;
-        int h = 0;
-        SDL_GetWindowSize(window, &w, &h);
-        return std::to_string(w) + "x" + std::to_string(h);
+        int wide = 0;
+        int tall = 0;
+        SDL_GetWindowSize(w.window, &wide, &tall);
+        return std::to_string(wide) + "x" + std::to_string(tall);
     }
-    const auto found = st.said.find(what);
-    return found == st.said.end() ? std::string() : found->second;
+    for (const auto& one : windows)
+        if (const auto found = one->st.said.find(what); one->shown && found != one->st.said.end()) return found->second;
+    return std::string();
 }
 
-void writeState(const State& st, SDL_Window* window, const Script& script, const std::string& path)
+std::string stateOf(const Windows& windows, const Window& w, const Script& script);
+
+void writeState(const Windows& windows, const Script& script, const std::string& path)
 {
+    const std::string out = stateOf(windows, *windows.front(), script) + "\n";
+    // D'abord sous un autre nom : qui guette le fichier ne le lit jamais à moitié écrit.
+    const std::string partial = path + ".partiel";
+    if (std::FILE* f = std::fopen(partial.c_str(), "wb")) {
+        std::fwrite(out.data(), 1, out.size(), f);
+        std::fclose(f);
+        std::remove(path.c_str());
+        std::rename(partial.c_str(), path.c_str());
+    }
+}
+
+// Ce que montre une fenêtre, en JSON ; celui de la principale tient ceux des autres (« apart »).
+std::string stateOf(const Windows& windows, const Window& of, const Script& script)
+{
+    const State& st = of.st;
+    SDL_Window* const window = of.window;
     const auto number = [](double v) { return flrt::shortest_text(std::round(v * 100) / 100); };
     const auto rect = [&](const ImVec4& r) { return "[" + number(r.x) + "," + number(r.y) + "," + number(r.z) + "," + number(r.w) + "]"; };
     const auto flag = [](bool b) { return std::string(b ? "true" : "false"); };
@@ -13471,7 +14434,7 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     out += ",\"focus\":" + quoted(st.focus) + ",\"focusVisible\":" + flag(st.focusVisible && !st.focus.empty());
     out += ",\"status\":" + quoted(st.status) + ",\"statusError\":" + flag(st.statusError && !st.status.empty());
     out += ",\"dialog\":";
-    if (st.dialogShown) {
+    if (st.dialogShown && st.all.dialogHost == st.mine) {
         out += "{\"kind\":" + quoted(st.dialog.kind) + ",\"title\":" + quoted(st.dialog.title) + ",\"text\":" + quoted(st.dialog.text) + ",\"buttons\":[";
         const std::vector<std::string> buttons = st.dialog.buttons.empty() ? std::vector<std::string>{"OK"} : st.dialog.buttons;
         for (std::size_t k = 0; k < buttons.size(); ++k) out += (k ? "," : "") + quoted(buttons[k]);
@@ -13505,15 +14468,36 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     }
 #endif
     // L'échelle de la vue, celle de l'écran.
-    out += "},\"scale\":" + number(st.zoneK) + ",\"screenScale\":" + number(site().scale) + ",\"origin\":[" + number(st.zoneOrigin.x) + "," + number(st.zoneOrigin.y) + "],\"bars\":[" + flag(st.barX) + "," + flag(st.barY) + "]";
+    out += "},\"scale\":" + number(st.zoneK) + ",\"screenScale\":" + number(of.site.scale) + ",\"origin\":[" + number(st.zoneOrigin.x) + "," + number(st.zoneOrigin.y) + "],\"bars\":[" + flag(st.barX) + "," + flag(st.barY) + "]";
     // Le menu déroulé d'une barre de menus : son titre, et la boîte de sa liste.
     out += ",\"menu\":";
     if (st.menuBar >= 0) {
         const Item& bar = st.vue.items[static_cast<std::size_t>(st.menuBar)];
         out += "{\"title\":" + quoted(bar.id + "/" + bar.menus[st.menuAt].id) + ",\"list\":" + rect(st.menuList) + "}";
     } else out += "null";
-    out += ",\"items\":{";
+    // Les fenêtres de plus : ouvertes ou non, leur place, la taille de leur contenu, celle qui est devant, la modale.
+    const auto named = [&](int k) { return quoted(k >= 0 ? itemAt(st, k).id : std::string()); };
     bool first = true;
+    out += ",\"windows\":{";
+    for (const int k : st.vue.popups) {
+        const Pane& pane = paneAt(st, k);
+        const Item& it = itemAt(st, k);
+        out += (first ? "" : ",") + quoted(it.id) + ":{\"open\":" + flag(pane.open) + ",\"seen\":" + flag(popupSeen(st.all, k)) + ",\"x\":" + number(pane.x) + ",\"y\":" + number(pane.y) +
+               ",\"w\":" + number(pane.w > 0 ? pane.w : it.w) + ",\"h\":" + number(pane.h > 0 ? pane.h : it.h) + ",\"title\":" + quoted(popupTitle(it)) + "}";
+        first = false;
+    }
+    out += "},\"front\":" + named(st.front) + ",\"modal\":" + named(modalNow(st.all)) + ",\"active\":" + named(st.all.active) + ",\"still\":" + flag(st.still);
+    // Les vraies fenêtres à part, celles qu'on voit.
+    first = true;
+    out += ",\"apart\":{";
+    for (std::size_t n = 1; st.mine < 0 && n < windows.size(); ++n) {
+        if (!windows[n]->shown) continue;
+        out += (first ? "" : ",") + named(windows[n]->st.mine) + ":" + stateOf(windows, *windows[n], script);
+        first = false;
+    }
+    out += "}";
+    first = true;
+    out += ",\"items\":{";
     for (const auto& entry : st.rects) {
         // Sa place, et la forme sous laquelle il est dessiné : la sienne, celle qui la remplace, ou celle d'office de sa
         // variable ; pour un décor, sa sorte. Puis ce qui le contient, et le rang de son onglet ; d'un conteneur, l'intérieur.
@@ -13611,20 +14595,15 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     for (std::size_t k = 0; k < st.order.size(); ++k) out += (k ? "," : "") + quoted(st.order[k].key);
     out += "],\"script\":[";
     for (std::size_t k = 0; k < script.missed.size(); ++k) out += (k ? "," : "") + quoted(script.missed[k]);
-    out += "]}\n";
-    // D'abord sous un autre nom : qui guette le fichier ne le lit jamais à moitié écrit.
-    const std::string partial = path + ".partiel";
-    if (std::FILE* f = std::fopen(partial.c_str(), "wb")) {
-        std::fwrite(out.data(), 1, out.size(), f);
-        std::fclose(f);
-        std::remove(path.c_str());
-        std::rename(partial.c_str(), path.c_str());
-    }
+    return out + "]}";
 }
 
-// Où pointer dans une zone : sa clé, puis « @fx,fy ». Faux tant qu'elle n'est pas dessinée.
-bool pointAt(const State& st, const std::string& target, ImVec2& out)
+// Où pointer dans une zone : sa clé, puis « @fx,fy ». Rend la fenêtre où elle est ; nulle tant qu'elle n'est pas dessinée.
+Window* pointAt(const Windows& windows, std::string target, ImVec2& out)
 {
+    const bool aimed = target.find('>') != std::string::npos;
+    Window* const said = windowSaid(windows, target, nullptr);
+    if (aimed && !said) return nullptr;
     std::string key = target;
     float fx = 0.5f;
     float fy = 0.5f;
@@ -13635,14 +14614,13 @@ bool pointAt(const State& st, const std::string& target, ImVec2& out)
         fx = static_cast<float>(std::atof(where.c_str()));
         if (comma != std::string::npos) fy = static_cast<float>(std::atof(where.c_str() + comma + 1));
     }
-    ImVec4 z(0, 0, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
-    if (key != "#fenetre") {
-        const auto found = st.zones.find(key);
-        if (found == st.zones.end()) return false;
-        z = found->second;
-    }
+    const auto has = [&](const Window& w) { return w.shown && (key == "#fenetre" || w.st.zones.count(key)); };
+    const auto found = std::find_if(windows.begin(), windows.end(), [&](const auto& w) { return said ? w.get() == said && has(*w) : has(*w); });
+    if (found == windows.end()) return nullptr;
+    Window& w = **found;
+    const ImVec4 z = key == "#fenetre" ? ImVec4(0, 0, w.ui->IO.DisplaySize.x, w.ui->IO.DisplaySize.y) : w.st.zones.at(key);
     out = {std::floor(z.x + (z.z - z.x) * fx), std::floor(z.y + (z.w - z.y) * fy)};
-    return true;
+    return &w;
 }
 
 // Une touche d'un scénario : pour Dear ImGui, et pour SDL.
@@ -13670,14 +14648,20 @@ ScriptKey keyNamed(const std::string& name)
 }
 
 // Joue ce qui est dû du scénario, avant l'image. Rend vrai s'il a fait un geste : il faut des images pour le montrer.
-bool playScript(Script& s, State& st, SDL_Window* window)
+bool playScript(Script& s, const Windows& windows)
 {
     if (!s.active()) return false;
-    ImGuiIO& io = ImGui::GetIO();
     const Clock::time_point now = Clock::now();
     if (now < s.due) return false;
+    Common& all = windows.front()->st.all;
     const std::string verb = s.steps[s.at].first;
-    const std::string arg = s.steps[s.at].second;
+    std::string arg = s.steps[s.at].second;
+    // La souris va à la fenêtre où est le pointeur, le clavier à celle qui l'a.
+    const bool keys = verb == "taper" || verb == "touche";
+    Window* const aimed = windowAt(windows, keys ? all.active : s.on);
+    Window& w = aimed && aimed->shown ? *aimed : *windows.front();
+    use(w);
+    ImGuiIO& io = ImGui::GetIO();
     const auto pause = [&](int ms) { s.due = Clock::now() + std::chrono::milliseconds(ms); };
     const auto next = [&](int ms) {
         ++s.at;
@@ -13702,6 +14686,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
     };
     const auto button = [&](bool down) {
         s.drives = true;
+        if (down) all.active = w.st.mine;   // un appui met une fenêtre devant les autres du bureau, et lui donne le clavier
         io.AddMouseButtonEvent(0, down);
     };
     if (verb == "attendre") {
@@ -13711,7 +14696,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
     if (verb == "voir") {
         const std::size_t sign = arg.find_first_of("=~");
         const std::string wanted = sign == std::string::npos ? std::string() : arg.substr(sign + 1);
-        const std::string seen = seenOf(st, window, arg.substr(0, sign));
+        const std::string seen = seenOf(windows, arg.substr(0, sign));
         if (sign != std::string::npos && arg[sign] == '~' ? seen.find(wanted) != std::string::npos : seen == wanted) next(0);
         else if (!patient()) missed("vu : " + seen);
         return false;
@@ -13732,21 +14717,26 @@ bool playScript(Script& s, State& st, SDL_Window* window)
     }
     if (verb == "clic" || verb == "double" || verb == "appuyer" || verb == "survol" || verb == "toucher" || verb == "poser") {
         const bool shift = arg.rfind("Maj+", 0) == 0;
-        io.AddMouseSourceEvent(verb == "toucher" || verb == "poser" ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
+        const ImGuiMouseSource source = verb == "toucher" || verb == "poser" ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse;
+        io.AddMouseSourceEvent(source);
         if (s.phase == 0) {
             ImVec2 p;
-            if (!pointAt(st, shift ? arg.substr(4) : arg, p)) {
+            Window* const to = pointAt(windows, shift ? arg.substr(4) : arg, p);
+            if (!to) {
                 if (!patient()) missed("la zone n'est pas dessinée");
                 return false;
             }
+            s.on = to->st.mine;
+            ImGuiIO& there = to->ui->IO;
+            there.AddMouseSourceEvent(source);
             if (shift) {
-                io.AddKeyEvent(ImGuiMod_Shift, true);
-                io.AddKeyEvent(ImGuiKey_LeftShift, true);
+                there.AddKeyEvent(ImGuiMod_Shift, true);
+                there.AddKeyEvent(ImGuiKey_LeftShift, true);
             }
             s.drives = true;
             s.pointed = true;
             s.pointer = p;
-            io.AddMousePosEvent(p.x, p.y);
+            there.AddMousePosEvent(p.x, p.y);
             if (verb == "survol") {
                 next(60);
             } else {
@@ -13825,7 +14815,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
             if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
             if (alt) io.AddKeyEvent(ImGuiMod_Alt, true);
             io.AddKeyEvent(key, true);
-            noteKey(st, keyName(code, static_cast<SDL_Keymod>((shift ? SDL_KMOD_LSHIFT : 0u) | (ctrl ? SDL_KMOD_LCTRL : 0u) | (alt ? SDL_KMOD_LALT : 0u))));
+            noteKey(w.st, keyName(code, static_cast<SDL_Keymod>((shift ? SDL_KMOD_LSHIFT : 0u) | (ctrl ? SDL_KMOD_LCTRL : 0u) | (alt ? SDL_KMOD_LALT : 0u))));
             s.phase = 1;
             pause(50);
         } else {
@@ -13837,14 +14827,20 @@ bool playScript(Script& s, State& st, SDL_Window* window)
         }
         return true;
     }
+    Window* const other = windowSaid(windows, arg, windows.front().get());
+    if (!other) {
+        missed("cette fenêtre n'est pas ouverte");
+        return false;
+    }
+    SDL_Window* const window = other->window;
     if (verb == "taille") {
-        int w = 0;
-        int h = 0;
-        if (std::sscanf(arg.c_str(), "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0) {
+        int wide = 0;
+        int tall = 0;
+        if (std::sscanf(arg.c_str(), "%dx%d", &wide, &tall) != 2 || wide <= 0 || tall <= 0) {
             missed("une taille s'écrit 640x480");
             return false;
         }
-        SDL_SetWindowSize(window, w, h);
+        SDL_SetWindowSize(window, wide, tall);
         next(120);
         return true;
     }
@@ -13854,7 +14850,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
             missed("une échelle s'écrit 1.5");
             return false;
         }
-        playScale(scale);
+        playScale(other->site, scale);
         next(120);
         return true;
     }
@@ -13886,16 +14882,23 @@ bool playScript(Script& s, State& st, SDL_Window* window)
     }
     if (verb == "capture") {
         s.capture = arg;
+        s.shot = other->st.mine;
         next(30);
         return true;
     }
     if (verb == "etat") {
-        writeState(st, window, s, arg);
+        writeState(windows, s, arg);
         next(0);
         return false;
     }
     if (verb == "fermer") {
-        s.close = true;
+        const Window* const said = arg.empty() ? nullptr : windowAt(windows, arg);
+        if (arg.empty()) s.close = true;
+        else if (said && said->shown) s.closes.push_back(said->st.mine);
+        else {
+            missed("cette fenêtre n'est pas ouverte");
+            return false;
+        }
         next(0);
         return false;
     }
@@ -13924,16 +14927,279 @@ bool SDLCALL onExpose(void* userdata, SDL_Event* event)
     return true;
 }
 
-}  // namespace
-
 // ----------------------------------------------------------------------------------------------------------------------
 // 3. La fenêtre
 // ----------------------------------------------------------------------------------------------------------------------
 
+// Les polices d'une fenêtre, dans son Dear ImGui.
+void loadFonts(Window& w)
+{
+    Ctx& g = w.g;
+    const std::vector<std::string> signs = fontPaths({"seguisym.ttf"}, {});
+    g.regular = loadFace("FILAIRE_BUREAU_POLICE",
+                         fontPaths({"segoeui.ttf", "tahoma.ttf", "arial.ttf"},
+                                   {"/usr/share/fonts/opentype/inter/Inter-Regular.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"}),
+                         signs);
+    g.bold = loadFace("FILAIRE_BUREAU_POLICE_GRAS",
+                      fontPaths({"seguisb.ttf", "segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
+                                {"/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
+                      signs);
+    // La grasse de la page (font-weight 700) : la première que le poste a ; à défaut, ou quand la demi-grasse est imposée,
+    // la demi-grasse en tient lieu.
+    g.heavy = g.bold;
+    if (const char* said = std::getenv("FILAIRE_BUREAU_POLICE_GRAS"); !(said && *said))
+        faceFrom(fontPaths({"segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
+                           {"/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
+                 signs, g.heavy);
+    // Un signe que la police des nombres n'a pas — Cascadia Mono n'a ni « ⁻ », ni l'espace fine insécable — se prend dans une
+    // autre à chasse fixe, puis dans celle de la fenêtre : ce que fait une page.
+    std::vector<std::string> more{g.regular.path};
+    more.insert(more.end(), signs.begin(), signs.end());
+    std::vector<std::string> fixedMore = fontPaths({"consola.ttf"}, {});
+    fixedMore.insert(fixedMore.end(), more.begin(), more.end());
+    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE", fixedPaths(), fixedMore);
+    // Ce que chacune vaut pour qui en demandera une autre graisse, une autre pente (faceOf) : sa famille, sa graisse.
+    g.regular.weight = 400;
+    g.bold.weight = 600;
+    g.heavy.weight = 700;
+    g.mono.family = 1;
+    startFonts(g.regular, g.bold, g.heavy, g.mono, more, fixedMore);
+    g.tall = tallOf(g.mono);   // .fe-area : line-height 1,35
+}
+
+// Crée une fenêtre du système, cachée jusqu'à sa première image, et de quoi y dessiner. scale : l'échelle de l'écran, qu'un essai
+// donne (forced) ; sinon, c'est le système qui la dit. Faux, et pourquoi, s'il n'en veut pas.
+bool makeWindow(Window& w, const std::string& title, int wide, int tall, SDL_WindowFlags flags, float scale, bool forced, std::string& why)
+{
+    w.window = SDL_CreateWindow(title.c_str(), wide, tall, flags | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Renderer* const renderer = w.window ? SDL_CreateRenderer(w.window, nullptr) : nullptr;
+    if (!renderer) {
+        why = SDL_GetError();
+        if (w.window) SDL_DestroyWindow(w.window);
+        w.window = nullptr;
+        return false;
+    }
+    w.st.renderer = renderer;
+    w.title = title;
+    startSite(w.site, w.window, wide, tall, forced ? scale : systemScale(w.window), forced);
+
+    IMGUI_CHECKVERSION();
+    w.ui = ImGui::CreateContext();
+    use(w);
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;   // aucun fichier à côté du programme
+    io.LogFilename = nullptr;
+    io.ConfigInputTextEnterKeepActive = true;   // Entrée prend la saisie, et le champ garde le clavier
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;   // la forme du pointeur se donne une fois, pour toutes les fenêtres (showCursor)
+    // Un double clic : le temps que l'utilisateur a réglé dans Windows, une demi-seconde ailleurs, comme dans une page.
+#if defined(_WIN32)
+    io.MouseDoubleClickTime = (std::max)(0.1f, static_cast<float>(GetDoubleClickTime()) / 1000.0f);
+#else
+    io.MouseDoubleClickTime = 0.5f;
+#endif
+    io.MouseSingleClickDelay = io.MouseDoubleClickTime + 0.05f;
+    ImGui::StyleColorsLight();
+    ImGui::GetStyle().DisabledAlpha = 1.0f;                              // ce qui ne se règle plus est estompé ici, avec tout son dessin
+    ImGui::GetStyle().Colors[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);   // le cerne du clavier est dessiné ici, avec l'élément
+    ImGui_ImplSDL3_InitForSDLRenderer(w.window, renderer);
+    ImGui_ImplSDLRenderer3_Init(renderer);
+    loadFonts(w);
+    return true;
+}
+
+void dropWindow(Window& w)
+{
+    if (!w.window) return;
+    use(w);
+    endSite(w.site);
+    for (auto& canvas : w.st.canvases)
+        if (canvas.second.texture) SDL_DestroyTexture(canvas.second.texture);
+    for (auto& image : w.st.images) {
+        if (image.second.texture) SDL_DestroyTexture(image.second.texture);
+        if (image.second.grey) SDL_DestroyTexture(image.second.grey);
+    }
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext(w.ui);
+    SDL_DestroyRenderer(w.st.renderer);
+    SDL_DestroyWindow(w.window);
+    w.window = nullptr;
+}
+
+// La souris tenue dans une fenêtre est suivie au-delà de son bord. Dear ImGui le demande au système à chaque image de chaque
+// fenêtre, et celles où rien n'est tenu lâcheraient la souris : une seule le demande, celle où l'on a appuyé (by).
+void followMouse(const Windows& windows, const Window& by)
+{
+    const char* const driver = SDL_GetCurrentVideoDriver();
+    const std::string name = driver ? driver : "";
+    const auto mode = name == "windows" ? ImGui_ImplSDL3_MouseCaptureMode_Enabled : name == "x11" ? ImGui_ImplSDL3_MouseCaptureMode_EnabledAfterDrag : ImGui_ImplSDL3_MouseCaptureMode_Disabled;
+    for (const auto& w : windows) {
+        if (!w->ui) continue;
+        use(*w);
+        ImGui_ImplSDL3_SetMouseCaptureMode(w.get() == &by ? mode : ImGui_ImplSDL3_MouseCaptureMode_Disabled);
+    }
+}
+
+// La forme du pointeur : celle que veut la fenêtre où il est, une fois toutes dessinées.
+void showCursor(const Windows& windows)
+{
+    static const std::map<ImGuiMouseCursor, SDL_SystemCursor> kShapes = {{ImGuiMouseCursor_Arrow, SDL_SYSTEM_CURSOR_DEFAULT},       {ImGuiMouseCursor_TextInput, SDL_SYSTEM_CURSOR_TEXT},
+                                                                         {ImGuiMouseCursor_ResizeNS, SDL_SYSTEM_CURSOR_NS_RESIZE},  {ImGuiMouseCursor_ResizeEW, SDL_SYSTEM_CURSOR_EW_RESIZE},
+                                                                         {ImGuiMouseCursor_ResizeNWSE, SDL_SYSTEM_CURSOR_NWSE_RESIZE}, {ImGuiMouseCursor_Hand, SDL_SYSTEM_CURSOR_POINTER}};
+    static std::map<SDL_SystemCursor, SDL_Cursor*> made;
+    static SDL_SystemCursor given = SDL_SYSTEM_CURSOR_DEFAULT;
+    SDL_Window* const under = SDL_GetMouseFocus();
+    const auto found = std::find_if(windows.begin(), windows.end(), [&](const auto& w) { return under && w->window == under; });
+    if (found == windows.end()) return;
+    const auto shape = kShapes.find((*found)->ui->MouseCursor);
+    const SDL_SystemCursor wanted = shape == kShapes.end() ? SDL_SYSTEM_CURSOR_DEFAULT : shape->second;
+    if (wanted == given) return;
+    given = wanted;
+    SDL_Cursor*& cursor = made[wanted];
+    if (!cursor) cursor = SDL_CreateSystemCursor(wanted);
+    SDL_SetCursor(cursor);
+}
+
+// Dessine une fenêtre : ce qu'elle montre, à l'échelle de la fenêtre ou à sa taille, et par-dessus la boîte de dialogue, la ligne
+// d'état. c : les couleurs de la vue ; script : le pointeur d'un scénario y est peut-être.
+void drawWindow(Window& w, const Palette& c, const Script& script)
+{
+    use(w);
+    State& st = w.st;
+    Ctx& g = w.g;
+    const Vue& vue = st.vue;
+    const Item* const popup = st.mine >= 0 ? &itemAt(st, st.mine) : nullptr;
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui_ImplSDLRenderer3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    // Le pointeur d'un scénario, redit après ce que SDL sait de celui du poste : c'est lui qui compte.
+    if (script.active() && script.drives && script.pointed) {
+        const bool here = script.on == st.mine;
+        io.AddMousePosEvent(here ? script.pointer.x : -FLT_MAX, here ? script.pointer.y : -FLT_MAX);
+    }
+    const float one = w.site.scale;
+    io.MouseDoubleClickMaxDist = (touched() ? 24.0f : 6.0f) * (std::max)(1.0f, one);   // un doigt ne retombe pas au même point
+    ImGui::NewFrame();
+    st.popup = st.popupNow;
+    st.popupNow = false;
+    st.clickTaken = false;
+    st.said.clear();
+    st.scales.clear();
+    st.shapes.clear();
+    st.zones.clear();
+    gather(st);
+    arrange(st);
+    tabbing(st);
+    st.entry.clear();
+    menuKeys(st);
+    g.c = &c;
+    st.colors = &c;
+    // La zone : à l'échelle de la fenêtre, ses proportions gardées, et centrée ; ou à sa taille — au centre d'une
+    // fenêtre plus grande, et dans une fenêtre plus petite, qui défile alors. Celle d'une fenêtre à part est à sa taille : elle
+    // la remplit depuis le coin, quand la fenêtre est plus grande.
+    const bool scaled = vue.scale && !popup;
+    g.k = scaled ? (std::max)(0.05f * one, (std::min)((std::min)(io.DisplaySize.x / vue.w, io.DisplaySize.y / vue.h), 40.0f * one)) : one;
+    ImVec2 room{vue.w, vue.h};
+    if (popup) {
+        // … moins ce que prend une barre de défilement, s'il en faut une dans l'autre sens.
+        ImVec2 free = io.DisplaySize;
+        const float bar = std::floor(11 * g.k);
+        if (popup->h * g.k > free.y + 2) free.x -= bar;
+        if (popup->w * g.k > free.x + 2) free.y -= bar;
+        if (free.x == io.DisplaySize.x && popup->h * g.k > free.y + 2) free.x -= bar;
+        room = {(std::max)(popup->w, std::floor(free.x / g.k)), (std::max)(popup->h, std::floor(free.y / g.k))};
+    }
+    g.wide = room.x;
+    g.inert = false;
+    g.leaving = false;
+    const ImVec2 zone{std::ceil(room.x * g.k), std::ceil(room.y * g.k)};
+    ImGuiWindowFlags frame = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
+    frame |= scaled ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_HorizontalScrollbar;
+    ImGui::SetNextWindowPos({0, 0});
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    // Ouverte à la taille de la vue, ou venue d'un écran d'une autre échelle, la fenêtre a cette taille à un pixel ou deux près :
+    // elle ne défile pas pour si peu.
+    const auto held = [](float wanted, float given) { return wanted > given && wanted <= given + 2 ? given : wanted; };
+    ImGui::SetNextWindowContentSize(scaled ? io.DisplaySize : ImVec2(held(zone.x, io.DisplaySize.x), held(zone.y, io.DisplaySize.y)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    pushScrollStyle(g);
+    ImGui::Begin("vue", nullptr, frame);
+    popScrollStyle();
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici (tabbing)
+    g.dl = ImGui::GetWindowDrawList();
+    if (scaled) {
+        g.o = {std::floor((std::max)(0.0f, (io.DisplaySize.x - vue.w * g.k) / 2)), std::floor((std::max)(0.0f, (io.DisplaySize.y - vue.h * g.k) / 2))};
+    } else {
+        const ImVec2 inner = ImGui::GetCurrentWindow()->InnerRect.GetSize();
+        const ImVec2 start = ImGui::GetCursorScreenPos();   // suit le défilement
+        g.o = {start.x + std::floor((std::max)(0.0f, (inner.x - zone.x) / 2)), start.y + std::floor((std::max)(0.0f, (inner.y - zone.y) / 2))};
+    }
+    st.zoneK = g.k;
+    st.zoneOrigin = g.o;
+    st.barX = ImGui::GetCurrentWindow()->ScrollbarX;
+    st.barY = ImGui::GetCurrentWindow()->ScrollbarY;
+    // Ce qui dépasse de la zone ne se voit pas, et ne se clique pas.
+    ImGui::PushClipRect(g.o, {g.o.x + zone.x, g.o.y + zone.y}, true);
+    drawView(g, st, room);
+    ImGui::PopClipRect();
+    // Le clavier vient de passer à un arrêt qu'une vue à sa taille, dans une fenêtre plus petite, ne montre pas : elle
+    // défile jusqu'à lui, comme une page.
+    if (st.reveal && !scaled) {
+        if (const auto found = st.zones.find(st.focus); found != st.zones.end()) {
+            const ImVec4& z = found->second;
+            const float around = 8 * g.k;
+            ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect({z.x - around, z.y - around}, {z.z + around, z.w + around}),
+                                ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
+            st.frames = (std::max)(st.frames, 3);
+        }
+    }
+    st.reveal = false;
+    ImGui::PopItemFlag();
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    // Une boîte de dialogue et la ligne d'état gardent leur taille quand la zone change d'échelle.
+    Ctx flat = g;
+    flat.k = one;
+    flat.o = {0, 0};
+    const bool boxed = st.dialogShown;
+    if (boxed && st.all.dialogHost == st.mine) drawDialog(flat, st);
+    drawStatus(flat, st);
+    // Ce qu'on a cliqué se tait jusqu'à ce que le pointeur en parte.
+    if (!ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0) && st.hintNow != st.hintQuiet) st.hintQuiet.clear();
+    st.hint = st.hintNow;
+    st.hintNow.clear();
+    // Un clic à côté de tout : le clavier n'est plus à rien ; dans une fenêtre de plus, il est à elle.
+    if (ImGui::IsMouseClicked(0) && !st.clickTaken && !st.dialogShown && !st.popup && !st.popupNow) {
+        st.focus.clear();
+        st.focusAsk.clear();
+        st.focusAsked.clear();
+        st.menuLeft.clear();
+        if (const int on = st.over.empty() ? st.mine : st.over.back(); on >= 0 && !isDimmed(st, on)) st.focus = itemAt(st, on).id;
+    }
+    tellGestures(st, one, boxed);
+
+    ImGui::Render();
+    const ImVec4 paper = ImGui::ColorConvertU32ToFloat4(c.paper);
+    SDL_SetRenderDrawColorFloat(st.renderer, paper.x, paper.y, paper.z, 1.0f);
+    SDL_RenderClear(st.renderer);
+    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), st.renderer);
+    if (!script.capture.empty() && script.shot == st.mine) saveCapture(st.renderer, script.capture);
+    SDL_RenderPresent(st.renderer);
+}
+
+}  // namespace
+
 int runDesktop(const Desktop& desktop, const std::function<int(std::string& error)>& diagram)
 {
     Registry& r = registry();
-    State st;
+    Common all;
+    Windows windows;
+    windows.push_back(std::make_unique<Window>(all, kMain));
+    Window& chief = *windows.front();   // la principale : la fermer finit le programme
+    State& st = chief.st;
     const std::string app = desktop.app.empty() ? std::string("Programme") : desktop.app;
     const std::string refused = "La fenêtre du programme ne s'ouvre pas : ";
     const Asset* described = assetNamed(desktop, "vue.json");
@@ -13975,6 +15241,13 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     }
     startScreens(st);
     startPages(st);
+    st.desktop = &desktop;
+    st.panes.assign(vue.items.size(), Pane());
+    // Celles qui ne dépendent d'aucune sont de vraies fenêtres. En plein écran, elles passeraient dessous : elles s'affichent alors
+    // dans la principale.
+    all.floats = vue.start == 2;
+    for (const int k : vue.popups)
+        if (hostOf(all, k) == k) windows.push_back(std::make_unique<Window>(all, k));
 
     const Clock::time_point launched = Clock::now();
     const bool timed = std::getenv("FILAIRE_BUREAU_CHRONO") != nullptr;
@@ -13982,6 +15255,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     SDL_SetAppMetadata(app.c_str(), nullptr, nullptr);
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");   // la croix demande, sans plus : c'est la vue qui dit si elle ferme
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");     // une fenêtre ouverte n'empêche pas l'écran de se mettre en veille
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");    // le clic qui passe à une autre fenêtre y agit aussi, comme dans une page
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         alert(app, refused + SDL_GetError());
         return 3;
@@ -13995,106 +15269,48 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     if (scaleForced) display = (std::max)(0.25f, static_cast<float>(std::atof(scaleSaid)));
     float wantedW = vue.w * display;
     float wantedH = vue.h * display;
+    // Une fenêtre plus grande que l'écran y tient, sa barre de titre comprise.
+    const auto largest = [](const SDL_Rect& room, float scale) { return ImVec2((std::max)(160.0f, static_cast<float>(room.w) - 16 * scale), (std::max)(120.0f, static_cast<float>(room.h) - 48 * scale)); };
     SDL_Rect room;
     if (vue.start == 0 && SDL_GetDisplayUsableBounds(screen, &room) && room.w > 0 && room.h > 0) {
-        // Une vue plus grande que l'écran : la fenêtre y tient, sa barre de titre comprise ; sa zone se met à l'échelle, ou
-        // défile.
-        const float maxW = (std::max)(160.0f, static_cast<float>(room.w) - 16 * display);
-        const float maxH = (std::max)(120.0f, static_cast<float>(room.h) - 48 * display);
+        // Sa zone se met alors à l'échelle, ou défile.
+        const ImVec2 most = largest(room, display);
         if (vue.scale) {
-            const float fit = (std::min)(1.0f, (std::min)(maxW / wantedW, maxH / wantedH));
+            const float fit = (std::min)(1.0f, (std::min)(most.x / wantedW, most.y / wantedH));
             wantedW *= fit;
             wantedH *= fit;
         } else {
-            wantedW = (std::min)(wantedW, maxW);
-            wantedH = (std::min)(wantedH, maxH);
+            wantedW = (std::min)(wantedW, most.x);
+            wantedH = (std::min)(wantedH, most.y);
         }
     }
-    SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_WindowFlags flags = 0;
     // Une fenêtre de taille fixe qui s'ouvre agrandie : elle doit d'abord pouvoir l'être ; sa taille est figée ensuite.
     if (vue.resizable || vue.start == 1) flags |= SDL_WINDOW_RESIZABLE;
     if (vue.start == 1) flags |= SDL_WINDOW_MAXIMIZED;
     if (vue.start == 2) flags |= SDL_WINDOW_FULLSCREEN;
     if (vue.top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
-    const int openW = static_cast<int>(wantedW + 0.5f);
-    const int openH = static_cast<int>(wantedH + 0.5f);
-    SDL_Window* window = SDL_CreateWindow(title.c_str(), openW, openH, flags);
-    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
-    if (!renderer) {
-        const std::string reason = SDL_GetError();
-        if (window) SDL_DestroyWindow(window);
+    if (!makeWindow(chief, title, static_cast<int>(wantedW + 0.5f), static_cast<int>(wantedH + 0.5f), flags, display, scaleForced, why)) {
         SDL_Quit();
-        alert(app, refused + reason);
+        alert(app, refused + why);
         return 3;
     }
-    SDL_SetRenderVSync(renderer, 1);
-    startSite(window, openW, openH, scaleForced ? display : systemScale(window), scaleForced);
-    if (vue.resizable) SDL_SetWindowMinimumSize(window, 160, 120);
-    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    if (Decoded icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
-    st.desktop = &desktop;
-    st.renderer = renderer;
-    loadImages(desktop, renderer, st);
-    if (!vue.movable) pinWindow(window);
-    if (!vue.closable) greyClose(window, true);
-
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;   // aucun fichier à côté du programme
-    io.LogFilename = nullptr;
-    io.ConfigInputTextEnterKeepActive = true;   // Entrée prend la saisie, et le champ garde le clavier
-    // Un double clic : le temps que l'utilisateur a réglé dans Windows, une demi-seconde ailleurs, comme dans une page.
-#if defined(_WIN32)
-    io.MouseDoubleClickTime = (std::max)(0.1f, static_cast<float>(GetDoubleClickTime()) / 1000.0f);
-#else
-    io.MouseDoubleClickTime = 0.5f;
-#endif
-    io.MouseSingleClickDelay = io.MouseDoubleClickTime + 0.05f;
-    ImGui::StyleColorsLight();
-    ImGui::GetStyle().DisabledAlpha = 1.0f;                              // ce qui ne se règle plus est estompé ici, avec tout son dessin
-    ImGui::GetStyle().Colors[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);   // le cerne du clavier est dessiné ici, avec l'élément
-    ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-    ImGui_ImplSDLRenderer3_Init(renderer);
-
-    Ctx g;
-    const std::vector<std::string> signs = fontPaths({"seguisym.ttf"}, {});
-    g.regular = loadFace("FILAIRE_BUREAU_POLICE",
-                         fontPaths({"segoeui.ttf", "tahoma.ttf", "arial.ttf"},
-                                   {"/usr/share/fonts/opentype/inter/Inter-Regular.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"}),
-                         signs);
-    g.bold = loadFace("FILAIRE_BUREAU_POLICE_GRAS",
-                      fontPaths({"seguisb.ttf", "segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
-                                {"/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
-                      signs);
-    // La grasse de la page (font-weight 700) : la première que le poste a ; à défaut, ou quand la demi-grasse est imposée,
-    // la demi-grasse en tient lieu.
-    g.heavy = g.bold;
-    if (const char* said = std::getenv("FILAIRE_BUREAU_POLICE_GRAS"); !(said && *said))
-        faceFrom(fontPaths({"segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
-                           {"/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
-                 signs, g.heavy);
-    // Un signe que la police des nombres n'a pas — Cascadia Mono n'a ni « ⁻ », ni l'espace fine insécable — se prend dans une
-    // autre à chasse fixe, puis dans celle de la fenêtre : ce que fait une page.
-    std::vector<std::string> more{g.regular.path};
-    more.insert(more.end(), signs.begin(), signs.end());
-    std::vector<std::string> fixedMore = fontPaths({"consola.ttf"}, {});
-    fixedMore.insert(fixedMore.end(), more.begin(), more.end());
-    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE", fixedPaths(), fixedMore);
-    // Ce que chacune vaut pour qui en demandera une autre graisse, une autre pente (faceOf) : sa famille, sa graisse.
-    g.regular.weight = 400;
-    g.bold.weight = 600;
-    g.heavy.weight = 700;
-    g.mono.family = 1;
-    startFonts(g.regular, g.bold, g.heavy, g.mono, more, fixedMore);
-    g.tall = tallOf(g.mono);   // .fe-area : line-height 1,35
-    st.dots = dotsOf(g.regular);
+    SDL_SetRenderVSync(st.renderer, 1);   // les autres suivent son rythme : attendre l'écran pour chacune les ralentirait toutes
+    if (vue.resizable) SDL_SetWindowMinimumSize(chief.window, 160, 120);
+    SDL_SetWindowPosition(chief.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    Decoded icon;
+    const bool iconed = iconPicture(desktop, vue.icon, icon);
+    if (iconed) setIcon(chief.window, st, icon);
+    loadImages(desktop, st.renderer, st);
+    if (!vue.movable) pinWindow(chief.window);
+    if (!vue.closable) greyClose(chief.window, true);
+    st.dots = dotsOf(chief.g.regular);
     // Le fichier de chaque police, sans son dossier ; rien pour celle d'ImGui.
     const auto fileOf = [](const Face& face) {
         const std::size_t cut = face.path.find_last_of("/\\");
         return flrt::json_quoted(cut == std::string::npos ? face.path : face.path.substr(cut + 1));
     };
-    st.faces = "{\"regular\":" + fileOf(g.regular) + ",\"bold\":" + fileOf(g.bold) + ",\"heavy\":" + fileOf(g.heavy) + ",\"mono\":" + fileOf(g.mono) + "}";
+    st.faces = "{\"regular\":" + fileOf(chief.g.regular) + ",\"bold\":" + fileOf(chief.g.bold) + ",\"heavy\":" + fileOf(chief.g.heavy) + ",\"mono\":" + fileOf(chief.g.mono) + "}";
 
     const char* themeSaid = std::getenv("FILAIRE_BUREAU_THEME");
     const std::string theme = themeSaid && *themeSaid ? themeSaid : vue.theme;
@@ -14107,6 +15323,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     if (const char* ms = std::getenv("FILAIRE_IHM_STOP_MS"); ms && *ms) stopMs = (std::max)(0LL, std::atoll(ms));
     Script script = readScript();
     st.watched = script.active();
+    const auto scripted = [&]() { return script.drives && script.active(); };   // un scénario fait les gestes
     const std::uint32_t wakeType = SDL_RegisterEvents(1);
     r.wakeEvent = wakeType;
     r.listening = wakeType != 0;
@@ -14131,9 +15348,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
 
     constexpr long long kFrameMs = 15;        // entre deux images, au moins : soixante par seconde au plus
     const auto msSince = [](Clock::time_point t) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count()); };
-    bool shown = false;
-    bool closing = false;                     // la fenêtre se ferme
+    bool closing = false;                     // la principale se ferme, et le programme avec elle
     bool closeAsked = false;                  // sa croix vient d'être cliquée
+    std::vector<int> crossed;                 // … et celles-ci, à part
     bool endSeen = false;                     // la fin du diagramme a été dite
     bool busy = true;                         // une image se prépare ou se dessine : pas d'autre par-dessus
     Clock::time_point deadline{};             // ce qu'on laisse au diagramme pour finir quand elle se ferme
@@ -14153,10 +15370,15 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         // fenêtre d'un navigateur, celle-ci le dit — sauf si elle se ferme, ou si elle montre l'erreur qui l'a arrêté.
         endSeen = true;
         st.hears.clear();   // plus personne n'attend rien
-        blur(st);
+        for (const auto& w : windows) {
+            if (!w->window) continue;
+            use(*w);
+            blur(w->st);
+            greyClose(w->window, false);   // la croix la referme, quoi que la vue ait réglé pour la durée du diagramme
+        }
         st.screenFree = true;   // plus rien ne la retient sur un écran, sur un onglet
         for (Paged& p : st.paged) p.open = true;
-        SDL_SetWindowTitle(window, (title + " — terminé").c_str());
+        SDL_SetWindowTitle(chief.window, (title + " — terminé").c_str());
         if (!st.error.empty()) {
             st.status = "Le programme s'est arrêté sur une erreur.\n" + st.error;
             st.statusError = true;
@@ -14164,137 +15386,205 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             st.status = st.code == 0 ? std::string("Programme terminé") : "Programme terminé (code " + std::to_string(st.code) + ")";
             st.statusError = st.code != 0;
         }
-        greyClose(window, false);   // la croix la referme, quoi que la vue ait réglé pour la durée du diagramme
         st.frames = 3;
     };
 
-    const auto draw = [&]() {
-        lastFrame = Clock::now();
-        ++st.drawn;
-        ImGui_ImplSDLRenderer3_NewFrame();
-        ImGui_ImplSDL3_NewFrame();
-        // Le pointeur d'un scénario, redit après ce que SDL sait de celui du poste : c'est lui qui compte.
-        if (script.active() && script.drives && script.pointed) io.AddMousePosEvent(script.pointer.x, script.pointer.y);
-        const float one = site().scale;
-        io.MouseDoubleClickMaxDist = (touched() ? 24.0f : 6.0f) * (std::max)(1.0f, one);   // un doigt ne retombe pas au même point
-        ImGui::NewFrame();
-        st.popup = st.popupNow;
-        st.popupNow = false;
-        st.clickTaken = false;
-        st.said.clear();
-        st.scales.clear();
-        st.shapes.clear();
-        st.zones.clear();
-        st.redrawAt = Clock::time_point{};
-        tabbing(st);
-        st.entry.clear();
-        menuKeys(st);
-        const Palette& c = palette();
-        g.c = &c;
-        // La zone : à l'échelle de la fenêtre, ses proportions gardées, et centrée ; ou à sa taille — au centre d'une
-        // fenêtre plus grande, et dans une fenêtre plus petite, qui défile alors.
-        g.k = vue.scale ? (std::max)(0.05f * one, (std::min)((std::min)(io.DisplaySize.x / vue.w, io.DisplaySize.y / vue.h), 40.0f * one)) : one;
-        g.wide = vue.w;
-        g.inert = false;
-        g.leaving = false;
-        const ImVec2 zone{std::ceil(vue.w * g.k), std::ceil(vue.h * g.k)};
-        ImGuiWindowFlags frame = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                 ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
-        frame |= vue.scale ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_HorizontalScrollbar;
-        ImGui::SetNextWindowPos({0, 0});
-        ImGui::SetNextWindowSize(io.DisplaySize);
-        // Ouverte à la taille de la vue, ou venue d'un écran d'une autre échelle, la fenêtre a cette taille à un pixel ou deux près :
-        // elle ne défile pas pour si peu.
-        const auto held = [](float wanted, float given) { return wanted > given && wanted <= given + 2 ? given : wanted; };
-        ImGui::SetNextWindowContentSize(vue.scale ? io.DisplaySize : ImVec2(held(zone.x, io.DisplaySize.x), held(zone.y, io.DisplaySize.y)));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        pushScrollStyle(g);
-        ImGui::Begin("vue", nullptr, frame);
-        popScrollStyle();
-        ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici (tabbing)
-        g.dl = ImGui::GetWindowDrawList();
-        if (vue.scale) {
-            g.o = {std::floor((std::max)(0.0f, (io.DisplaySize.x - vue.w * g.k) / 2)), std::floor((std::max)(0.0f, (io.DisplaySize.y - vue.h * g.k) / 2))};
-        } else {
-            const ImVec2 inner = ImGui::GetCurrentWindow()->InnerRect.GetSize();
-            const ImVec2 start = ImGui::GetCursorScreenPos();   // suit le défilement
-            g.o = {start.x + std::floor((std::max)(0.0f, (inner.x - zone.x) / 2)), start.y + std::floor((std::max)(0.0f, (inner.y - zone.y) / 2))};
-        }
-        st.zoneK = g.k;
-        st.zoneOrigin = g.o;
-        st.barX = ImGui::GetCurrentWindow()->ScrollbarX;
-        st.barY = ImGui::GetCurrentWindow()->ScrollbarY;
-        // Ce qui dépasse de la zone ne se voit pas, et ne se clique pas.
-        ImGui::PushClipRect(g.o, {g.o.x + zone.x, g.o.y + zone.y}, true);
-        drawView(g, st);
-        ImGui::PopClipRect();
-        // Le clavier vient de passer à un arrêt qu'une vue à sa taille, dans une fenêtre plus petite, ne montre pas : elle
-        // défile jusqu'à lui, comme une page.
-        if (st.reveal && !vue.scale) {
-            if (const auto found = st.zones.find(st.focus); found != st.zones.end()) {
-                const ImVec4& z = found->second;
-                const float around = 8 * g.k;
-                ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect({z.x - around, z.y - around}, {z.z + around, z.w + around}),
-                                    ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
-                st.frames = (std::max)(st.frames, 3);
-            }
-        }
-        st.reveal = false;
-        ImGui::PopItemFlag();
-        ImGui::End();
-        ImGui::PopStyleVar(3);
-        // Une boîte de dialogue et la ligne d'état gardent leur taille quand la zone change d'échelle.
-        Ctx flat = g;
-        flat.k = one;
-        flat.o = {0, 0};
-        const bool boxed = st.dialogShown;
-        if (boxed) drawDialog(flat, st);
-        drawStatus(flat, st);
-        // Ce qu'on a cliqué se tait jusqu'à ce que le pointeur en parte.
-        if (!ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0) && st.hintNow != st.hintQuiet) st.hintQuiet.clear();
-        st.hint = st.hintNow;
-        st.hintNow.clear();
-        // Un clic à côté de tout : le clavier n'est plus à rien.
-        if (ImGui::IsMouseClicked(0) && !st.clickTaken && !st.dialogShown && !st.popup && !st.popupNow) {
-            st.focus.clear();
-            st.focusAsk.clear();
-            st.focusAsked.clear();
-            st.menuLeft.clear();
-        }
-        tellGestures(st, one, boxed);
+    // --- Les fenêtres à part ---
 
-        ImGui::Render();
-        const ImVec4 paper = ImGui::ColorConvertU32ToFloat4(c.paper);
-        SDL_SetRenderDrawColorFloat(renderer, paper.x, paper.y, paper.z, 1.0f);
-        SDL_RenderClear(renderer);
-        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!script.capture.empty()) {
-            saveCapture(renderer, script.capture);
-            script.capture.clear();
+    // Où elle s'ouvre : à la place que disent ses réglages, comptée du coin de son cadre ; sinon au centre de l'écran où est la
+    // principale. Tout entière à l'écran, si elle y tient.
+    const auto stand = [&](const Window& w) {
+        const Item& it = itemAt(w.st, w.st.mine);
+        const float k = w.site.scale;
+        SDL_Rect seen;
+        const SDL_Point said{static_cast<int>(it.x * k), static_cast<int>(it.y * k)};
+        const bool across = placeSaid(it, "x");
+        const bool down = placeSaid(it, "y");
+        SDL_DisplayID on = across && down ? SDL_GetDisplayForPoint(&said) : 0;
+        if (on == 0) on = SDL_GetDisplayForWindow(chief.window);
+        int wide = 0;
+        int tall = 0;
+        if (!SDL_GetDisplayUsableBounds(on, &seen) || !SDL_GetWindowSize(w.window, &wide, &tall)) return;
+        // Menée sur un écran d'une autre échelle, elle en prend la taille : c'est celle-là qu'on centre.
+        const float here = SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(w.window));
+        const float there = SDL_GetDisplayContentScale(on);
+        if (!w.site.forced && here > 0 && there > 0) {
+            wide = static_cast<int>(static_cast<float>(wide) * there / here);
+            tall = static_cast<int>(static_cast<float>(tall) * there / here);
         }
-        SDL_RenderPresent(renderer);
-        if (!shown) {
-            // La première image est prête : la fenêtre se montre avec elle.
-            shown = true;
-            SDL_ShowWindow(window);
+        int top = 0;
+        int left = 0;
+        int bottom = 0;
+        int right = 0;
+        SDL_GetWindowBordersSize(w.window, &top, &left, &bottom, &right);
+        const auto spot = [](bool given, int at, int from, int length, int size) { return (std::max)(from, (std::min)(from + length - size, given ? at : from + (length - size) / 2)); };
+        SDL_SetWindowPosition(w.window, spot(across, said.x, seen.x, seen.w, wide + left + right) + left, spot(down, said.y, seen.y, seen.h, tall + top + bottom) + top);
+    };
+    // Sa taille : celle de son contenu, à l'échelle de l'écran.
+    const auto sized = [&](const Window& w, float scale) {
+        const Item& it = itemAt(w.st, w.st.mine);
+        SDL_Rect seen;
+        ImVec2 most{FLT_MAX, FLT_MAX};
+        if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(w.window ? w.window : chief.window), &seen) && seen.w > 0 && seen.h > 0) most = largest(seen, scale);
+        return SDL_Point{static_cast<int>((std::min)(it.w * scale, most.x) + 0.5f), static_cast<int>((std::min)(it.h * scale, most.y) + 0.5f)};
+    };
+    // La première fois qu'elle s'ouvre : la fenêtre du système. Faux s'il n'en veut pas.
+    const auto build = [&](Window& w) {
+        const Item& it = itemAt(w.st, w.st.mine);
+        const auto on = [&](const char* key, bool otherwise) { return flagOf(it.props, key, otherwise); };
+        const float scale = chief.site.scale;
+        const SDL_Point size = sized(w, scale);
+        SDL_WindowFlags its = 0;
+        if (on("resizable", true)) its |= SDL_WINDOW_RESIZABLE;
+        if (on("top", false)) its |= SDL_WINDOW_ALWAYS_ON_TOP;
+        std::string refusal;
+        if (std::getenv("FILAIRE_BUREAU_SEULE") || !makeWindow(w, popupTitle(it), size.x, size.y, its, scale, chief.site.forced, refusal)) return false;
+        followMouse(windows, chief);
+        if (w.site.scale != scale) {
+            // Née sur un écran d'une autre échelle que celui de la principale : elle en a la taille, et suivra, menée ailleurs.
+            const SDL_Point own = sized(w, w.site.scale);
+            SDL_SetWindowSize(w.window, own.x, own.y);
+        }
+        if (on("resizable", true)) SDL_SetWindowMinimumSize(w.window, static_cast<int>(kLeastW * w.site.scale), static_cast<int>(kLeastH * w.site.scale));
+        if (!on("movable", true)) pinWindow(w.window);
+        if (!on("closable", true) && !st.ended) greyClose(w.window, true);
+        if (iconed) setIcon(w.window, w.st, icon);
+        loadImages(desktop, w.st.renderer, w.st);
+        stand(w);
+        return true;
+    };
+    // Avant une image : elles suivent ce qui est ouvert. Celle qu'on ferme est dessinée une dernière fois (drawView, leaving). Au
+    // départ, elles attendent la principale, pour s'ouvrir devant elle.
+    std::vector<int> early;                   // celles qui sont ouvertes au départ : la principale garde le clavier
+    const auto settle = [&]() {
+        if (!chief.shown) {
+            early = all.opened;
+            return;
+        }
+        for (std::size_t n = 1; n < windows.size(); ++n) {
+            Window& w = *windows[n];
+            const int k = w.st.mine;
+            if (hostOf(all, k) != k) continue;
+            Pane& pane = paneAt(st, k);
+            if (!pane.open) {
+                pane.leaving = pane.seen;
+                continue;
+            }
+            if (!w.window && !build(w)) {
+                all.lifted.insert(k);   // le système n'en veut pas : elle s'affiche dans la principale
+                if (const auto first = std::find(early.begin(), early.end(), k); first != early.end()) {
+                    early.erase(first);
+                    st.arranged = false;   // … sans lui prendre le clavier, au départ
+                }
+                loadImages(desktop, st.renderer, st);
+                st.frames = 3;
+                continue;
+            }
+            if (std::exchange(pane.resized, false)) {
+                const SDL_Point size = sized(w, w.site.scale);
+                SDL_SetWindowSize(w.window, size.x, size.y);
+            }
+            if (std::exchange(pane.moved, false)) stand(w);
+            if (const std::string said = popupTitle(itemAt(st, k)); said != w.title) {
+                w.title = said;
+                SDL_SetWindowTitle(w.window, said.c_str());
+            }
+            if (std::exchange(pane.seen, true)) continue;
+            w.from = all.active;
+            w.st.entering = k;
+            w.st.enterIn = 1;
+            w.st.giveBack.clear();
+            st.frames = 3;
+        }
+    };
+    // Une fenêtre passe devant les autres du bureau, et prend le clavier. Un scénario n'écoute pas le système : il le tient pour fait.
+    const auto lead = [&](int k) {
+        Window* const w = windowAt(windows, k);
+        if (!w || !w->shown) return;
+        raiseWindow(w->window, k < 0 ? vue.top : flagOf(itemAt(st, k).props, "top", false));
+        if (scripted()) all.active = k;
+        st.frames = 3;
+    };
+    // Sa première image est prête : la fenêtre se montre avec elle.
+    const auto reveal = [&](Window& w) {
+        w.shown = true;
+        const int k = w.st.mine;
+        if (k < 0) {
+            SDL_ShowWindow(w.window);
             if (vue.start == 1 && !vue.resizable) {
-                SDL_SyncWindow(window);
-                SDL_SetWindowResizable(window, false);
+                SDL_SyncWindow(w.window);
+                SDL_SetWindowResizable(w.window, false);
             }
             script.due = Clock::now();   // le scénario des essais part d'ici : ses attentes ne comptent pas le démarrage
             if (timed) {
-                std::fprintf(stderr, "IHM : première image après %lld ms (rendu : %s)\n", msSince(launched), SDL_GetRendererName(renderer));
+                std::fprintf(stderr, "IHM : première image après %lld ms (rendu : %s)\n", msSince(launched), SDL_GetRendererName(st.renderer));
                 std::fflush(stderr);
             }
+            return;
         }
+        const auto first = std::find(early.begin(), early.end(), k);
+        const bool quiet = first != early.end();
+        if (quiet) {
+            // Elle ne prend pas le clavier pour s'être montrée : le temps de le faire, elle n'en veut pas.
+            early.erase(first);
+            SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED, "0");
+            SDL_SetWindowFocusable(w.window, false);
+        }
+        SDL_ShowWindow(w.window);
+        if (quiet) {
+            SDL_RaiseWindow(w.window);
+            SDL_SetWindowFocusable(w.window, true);
+            SDL_ResetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED);
+        } else if (scripted()) all.active = k;
+    };
+    // Elle vient de se fermer : la fenêtre du système se cache, et garde sa place et sa taille. Le clavier revient à celle qui l'avait
+    // quand elle s'est ouverte.
+    const auto conceal = [&](Window& w) {
+        const int k = w.st.mine;
+        const bool keyboard = SDL_GetKeyboardFocus() == w.window;
+        SDL_HideWindow(w.window);
+        w.shown = false;
+        w.st.arranged = false;
+        w.st.front = k;
+        for (const int in : vue.popups)
+            if (hostOf(all, in) == k) paneAt(st, in).seen = paneAt(st, in).leaving = false;
+        if (all.dialogHost == k) all.dialogHost = kMain;
+        if (all.active != k) return;
+        const Window* const back = windowAt(windows, w.from);
+        all.active = back && back->shown ? w.from : kMain;
+        if (keyboard && !(SDL_GetWindowFlags(windowAt(windows, all.active)->window) & SDL_WINDOW_MINIMIZED)) lead(all.active);
+    };
+
+    const auto concealed = [&]() {
+        for (const auto& w : windows)
+            if (w->st.mine >= 0 && w->window && paneAt(st, w->st.mine).leaving) conceal(*w);
+    };
+
+    const auto visible = [&](const Window& w) { return w.window && (w.st.mine < 0 || paneAt(st, w.st.mine).seen) && !(SDL_GetWindowFlags(w.window) & SDL_WINDOW_MINIMIZED); };
+    // Une image de chacune. Celle qui a le clavier en dernier : ce qu'une autre finit de prendre en le perdant part avant ce que
+    // celle-ci reçoit.
+    const auto draw = [&]() {
+        lastFrame = Clock::now();
+        ++st.drawn;
+        st.redrawAt = Clock::time_point{};
+        std::vector<Window*> due;
+        for (const auto& w : windows)
+            if (visible(*w)) due.push_back(w.get());
+        std::stable_partition(due.begin(), due.end(), [&](const Window* w) { return w->st.mine != all.active; });
+        for (Window* const w : due) {
+            const bool leaving = w->st.mine >= 0 && paneAt(st, w->st.mine).leaving;
+            drawWindow(*w, palette(), script);
+            if (!w->shown && !leaving) reveal(*w);
+        }
+        concealed();
+        script.capture.clear();
+        showCursor(windows);
         if (st.frames > 0) --st.frames;
     };
 
     Live live;
     live.redraw = [&]() {
-        if (busy || closing || !shown) return;
+        if (busy || closing || !chief.shown) return;
         busy = true;
         update();
         draw();
@@ -14306,7 +15596,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         SDL_Event event;
         SDL_zero(event);
         event.type = SDL_EVENT_WINDOW_EXPOSED;
-        event.window.windowID = SDL_GetWindowID(window);
+        event.window.windowID = SDL_GetWindowID(chief.window);
         event.window.data1 = 1;
         const bool was = busy;
         busy = false;
@@ -14330,36 +15620,60 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            if (script.drives && script.active()) return;   // un scénario fait les gestes : ceux du poste ne s'en mêlent pas
+            if (scripted()) return;   // un scénario fait les gestes : ceux du poste ne s'en mêlent pas
             break;
         default:
             break;
         }
+        // La fenêtre où il arrive.
+        SDL_Window* const of = SDL_GetWindowFromEvent(&event);
+        const auto found = std::find_if(windows.begin(), windows.end(), [&](const auto& w) { return of && w->window == of; });
+        Window& w = found == windows.end() ? chief : **found;
+        use(w);
         if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
             // Une touche se lit avec Ctrl, Maj et Alt tels qu'on les tenait en l'enfonçant. Dear ImGui les lit tels qu'ils sont à la fin
             // de l'image : un Ctrl+C tapé d'un trait, dont on lâche Ctrl aussitôt, s'y perdrait. L'image se fait donc avant.
             const auto now = static_cast<SDL_Keymod>(event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI));
-            for (int n = 0; n < 8 && now != held && keyWaits(); ++n) live.redraw();
+            for (int n = 0; n < 8 && now != held && keyWaits(); ++n) {
+                live.redraw();
+                use(w);
+            }
             held = now;
         }
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && windows.size() > 1) {
+            followMouse(windows, w);
+            use(w);
+        }
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            // Une fenêtre qui n'a plus le clavier oublie où est le pointeur (Dear ImGui), et ne le réapprend que s'il bouge : un
+            // clic qui revient au même endroit, une fois fermée la fenêtre que le premier a ouverte, dit donc où il se fait.
+            ImGui::GetIO().AddMouseSourceEvent(event.button.which == SDL_TOUCH_MOUSEID ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
+            ImGui::GetIO().AddMousePosEvent(event.button.x, event.button.y);
+        }
         ImGui_ImplSDL3_ProcessEvent(&event);
-        if (event.type == SDL_EVENT_KEY_DOWN) noteKey(st, strokeName(event.key.scancode, event.key.mod));
-        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) closeMenu(st);
+        if (event.type == SDL_EVENT_KEY_DOWN) noteKey(w.st, strokeName(event.key.scancode, event.key.mod));
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) all.active = w.st.mine;
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) closeMenu(w.st);
         if (event.type == SDL_EVENT_QUIT) closing = true;   // le système arrête le programme : la croix n'y est pour rien
-        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) closeAsked = true;
+        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && found != windows.end()) {
+            if (w.st.mine < 0) closeAsked = true;
+            else crossed.push_back(w.st.mine);
+        }
         st.frames = 3;
     };
 
     for (;;) {
         ++turns;
         // Attendre : un événement, une valeur du diagramme (son réveil), le tour de l'image suivante, la suite du scénario.
+        const Window* const typing = windowAt(windows, all.active);
+        const bool types = typing && typing->ui && typing->ui->IO.WantTextInput;   // une saisie a le clavier
         long long wait = r.listening ? 500 : kFrameMs;
         if (closing) {
             wait = 10;
         } else if (st.frames > 0) {
             wait = (std::max)(0LL, kFrameMs - msSince(lastFrame));   // le scénario, s'il est dû, se joue avec cette image
         } else {
-            if (io.WantTextInput) wait = (std::min)(wait, 100LL);   // le curseur de saisie clignote
+            if (types) wait = (std::min)(wait, 100LL);   // le curseur de saisie clignote
             // … arrondi par excès : une attente de zéro avant l'heure ferait tourner la boucle à vide.
             const auto until = [](Clock::time_point t) { return (std::max)(0LL, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t - Clock::now() + std::chrono::microseconds(999)).count())); };
             if (script.active()) wait = (std::min)(wait, until(script.due));
@@ -14376,14 +15690,23 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             got = SDL_PollEvent(&event);
         }
         busy = true;
-        followScale();
+        for (const auto& w : windows)
+            if (w->shown) followScale(w->site);
+        all.here = scripted() || SDL_GetKeyboardFocus() != nullptr;
         if (script.close) {
             script.close = false;
             closeAsked = true;
         }
+        // La croix d'une fenêtre à part la ferme, si ses réglages le permettent.
+        crossed.insert(crossed.end(), script.closes.begin(), script.closes.end());
+        script.closes.clear();
+        for (const int k : std::exchange(crossed, {}))
+            if (flagOf(itemAt(st, k).props, "closable", true) || r.done) askPopup(windowAt(windows, k)->st, k, false);
         // Ce que le diagramme fait faire à la fenêtre (les méthodes, format 52 des VI). Il la ferme même quand la croix est inactive.
-        if (r.raising.exchange(false)) raiseWindow(window, vue.top);
+        if (r.raising.exchange(false)) lead(kMain);
+        if (const int k = std::exchange(all.raising, kAlone); k != kAlone) lead(k);
         if (r.closing.exchange(false)) closing = true;
+        if (std::exchange(all.quit, false)) closing = true;   // un bouton « fermer » de la fenêtre principale
         if (closeAsked) {
             // La croix : sans effet tant que le diagramme tourne, si la vue le veut ainsi.
             closeAsked = false;
@@ -14395,7 +15718,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
                 // La commande d'arrêt, s'il y en a une, passe à vrai — comme si l'utilisateur l'avait pressée : son
                 // événement part aussi —, et les structures d'événements qui attendent « fenêtre fermée » la reçoivent :
                 // le diagramme a dix secondes pour finir de lui-même. Sans l'une ni l'autre, le programme finit là.
-                SDL_HideWindow(window);
+                for (const auto& w : windows)
+                    if (w->window) SDL_HideWindow(w->window);
                 r.windowGone = true;   // une boîte de dialogue en attente rend la main, sans réponse
                 bump(r);
                 std::string refusal;
@@ -14414,14 +15738,16 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         if (st.frames > 0 && msSince(lastFrame) < kFrameMs) continue;
         update();
         if (st.ended && vue.closeAtEnd && st.error.empty() && !script.active()) break;   // la fenêtre se ferme quand le diagramme a fini
-        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
-            // Réduite : rien à dessiner. Ses valeurs sont lues quand même, sans hâte.
+        settle();
+        if (std::none_of(windows.begin(), windows.end(), [&](const auto& w) { return visible(*w); })) {
+            // Toutes sont réduites : rien à dessiner. Leurs valeurs sont lues quand même, sans hâte.
+            concealed();
             st.frames = 0;
             st.redrawAt = Clock::time_point{};
             SDL_Delay(static_cast<Uint32>(kFrameMs));
             continue;
         }
-        if (shown && playScript(script, st, window)) st.frames = (std::max)(st.frames, 3);
+        if (chief.shown && playScript(script, windows)) st.frames = (std::max)(st.frames, 3);
         if (st.redrawAt != Clock::time_point{} && Clock::now() >= st.redrawAt) {
             st.redrawAt = Clock::time_point{};
             st.frames = (std::max)(st.frames, 1);
@@ -14437,7 +15763,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         if (st.frames > 0) {
             active = Clock::now();
             caret = 0;
-        } else if (io.WantTextInput && caretStep() != caret) {
+        } else if (types && caretStep() != caret) {
             caret = caretStep();
         } else {
             continue;
@@ -14457,18 +15783,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
 #if defined(_WIN32)
     SDL_SetWindowsMessageHook(nullptr, nullptr);
 #endif
-    endSite();
-    for (auto& canvas : st.canvases)
-        if (canvas.second.texture) SDL_DestroyTexture(canvas.second.texture);
-    for (auto& image : st.images) {
-        if (image.second.texture) SDL_DestroyTexture(image.second.texture);
-        if (image.second.grey) SDL_DestroyTexture(image.second.grey);
-    }
-    ImGui_ImplSDLRenderer3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
-    ImGui::DestroyContext();
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
+    for (const auto& w : windows) dropWindow(*w);
     SDL_Quit();
     return r.code.load();
 }

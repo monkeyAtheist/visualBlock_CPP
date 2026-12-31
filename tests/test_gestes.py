@@ -29,10 +29,11 @@ from test_vue_web import lit, verifie, vue
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoGestes")
 VUE = "La vue web « principale »"
-# Chaque geste : son mot dans un cadre et entre le programme et sa fenêtre, la clé de son VI de rappel, comme on le dit. Les
-# quatre derniers ne se font que dans un tableur, que dans un arbre (format 53) : tests/test_gestes_cases.py.
+# Chaque geste : son mot dans un cadre et entre le programme et sa fenêtre, la clé de son VI de rappel, comme on le dit. Quatre
+# ne se font que dans un tableur, que dans un arbre (format 53) : tests/test_gestes_cases.py ; le dernier, que d'une fenêtre de
+# plus de l'IHM (format 56) : tests/test_fenetres_ihm.py.
 GESTES = [("click", "onClick", "clic"), ("double", "onDouble", "double clic"), ("key", "onKey", "touche"), ("focus", "onFocus", "focus reçu"), ("blur", "onBlur", "focus perdu"),
-          ("cell", "onCell", "case changée"), ("pick", "onPick", "case choisie"), ("open", "onOpen", "branche ouverte"), ("fold", "onFold", "branche refermée")]
+          ("cell", "onCell", "case changée"), ("pick", "onPick", "case choisie"), ("open", "onOpen", "branche ouverte"), ("fold", "onFold", "branche refermée"), ("shut", "onClose", "fenêtre fermée")]
 PRIS = {"ok": True}
 FERMEE = {"event": "closed"}
 BOUTON = {k: v for k, v in ARRET.items() if k != "on"}       # le bouton « Quitter » d'une vue, sans VI de rappel
@@ -86,17 +87,17 @@ def annonce(e, cible, sorte, **quoi):
 # --- ce qui s'en enregistre --------------------------------------------------------------------------------------------------
 
 def test_les_listes_des_gestes_sont_d_accord():
-    """Les neuf gestes sont écrits en quatre endroits, dans le même ordre et sous les mêmes mots : le cœur (ihmGestures), la
+    """Les dix gestes sont écrits en quatre endroits, dans le même ordre et sous les mêmes mots : le cœur (ihmGestures), la
     bibliothèque d'exécution (panel_events.h, fl_events.h), la table des éléments (« events »), l'éditeur (GESTURES). De même
-    la seule forme d'élément où l'un se fait, un tableur ou un arbre."""
+    la seule forme d'élément où l'un se fait, un tableur, un arbre ou une fenêtre."""
     source = lit(ROOT, "src", "model.cpp")
     coeur = re.findall(r'^        \{"(\w+)", "(on\w+)", "([^"]+)", "(kEvent\w+)", (true|false), "(\w*)"\},$', source, re.M)
     assert [t[:3] for t in coeur] == GESTES, coeur
-    assert [t[4] for t in coeur] == ["true"] * 3 + ["false"] * 6      # la fenêtre a un clic, une touche ; ni le clavier, ni une case, ni une branche
-    assert [t[5] for t in coeur] == [""] * 5 + ["table"] * 2 + ["tree"] * 2
+    assert [t[4] for t in coeur] == ["true"] * 3 + ["false"] * 7      # la fenêtre a un clic, une touche ; ni le clavier, ni une case, ni une branche
+    assert [t[5] for t in coeur] == [""] * 5 + ["table"] * 2 + ["tree"] * 2 + ["popup"]
     runtime = lit(ROOT, "resources", "panel_events.h")
     sortes = {nom: int(rang) for nom, rang in re.findall(r"^constexpr int (kEvent\w+) = (-?\d+);", runtime, re.M)}
-    assert [sortes[t[3]] for t in coeur] == [3, 4, 5, 6, 7, 8, 9, 10, 11], sortes
+    assert [sortes[t[3]] for t in coeur] == [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], sortes
     assert re.findall(r'case (kEvent\w+): return "(\w+)";', runtime) == [(t[3], t[0]) for t in coeur]
     dits = dict(re.findall(r'case fl::panel::(kEvent\w+): return "([^"]+)";', lit(ROOT, "resources", "fl_events.h")))
     assert [dits[t[3]] for t in coeur] == [t[2] for t in coeur], dits
@@ -140,7 +141,7 @@ def test_format_51_et_modele(tmp_path):
     assert '    {"var": "stop", "x": 40, "y": 40, "onKey": "Noter", "on": "Noter"},\n' in texte["Rappel"], texte["Rappel"]
     assert '    {"id": "d1", "kind": "text", "name": "Titre", "x": 40, "y": 100, "text": "Banc", "onClick": "Noter"}\n' in texte["Rappel"], texte["Rappel"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 55, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 54 : un élément visé par l'ID reçu sur un fil
+        json.dump({"format": 57, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 56 : une fenêtre de plus dans l'IHM
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 
@@ -170,8 +171,8 @@ def test_format_9_des_vues(tmp_path):
         for encore, format_ in (({}, 8), ({"onClick": "Noter"}, 9)):
             assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "items": [*sans["items"], {**arbre, **encore}]}, "digest": ""})[0] == 200
             assert json.loads(lit(d, *chemin))["format"] == format_
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 12}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
-    vue(d, {**dessin([ARRET]), "format": 12}, {})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 13}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+    vue(d, {**dessin([ARRET]), "format": 13}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

@@ -3731,8 +3731,6 @@ private:
             else if (window || ihmAims(n)) error(vi.name, n.id, "Ce nœud n'appelle aucune méthode : choisissez-en une dans sa fiche.");
         } else if (window && !ihmForWindow(method)) {
             error(vi.name, n.id, "« " + method.name + " » est une méthode d'un élément de l'IHM, et ce nœud vise la fenêtre." + choose);
-        } else if (!window && ihmAims(n) && !ihmForElements(method)) {
-            error(vi.name, n.id, "« " + method.name + " » est une méthode de la fenêtre, et ce nœud vise un élément de l'IHM." + choose);
         }
         ihmWired(vi, n, *b);
         for (const IhmMethod::Input& input : method.inputs) {

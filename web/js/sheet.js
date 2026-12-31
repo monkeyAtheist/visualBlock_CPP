@@ -109,16 +109,18 @@ export function currentOf(live, it, fields) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-// Un panneau, des onglets : les décors qui contiennent d'autres éléments
+// Un panneau, des onglets, une fenêtre : les décors qui contiennent d'autres éléments
 // ------------------------------------------------------------------------------------------------------------------
 //
 // Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). Le panneau (« panel »)
 // est un rectangle avec son titre ; les onglets (« tabs », « pages » : [{ id, title }]) montrent un de leurs contenus à
 // la fois. Un élément dit ce qui le contient (« in ») et, dans des onglets, l'onglet où il est (« page » ; sans rien
 // dire, le premier). Sa place (« x », « y ») se compte alors du coin de l'intérieur de ce qui le contient ; sa boîte est
-// dans celle de son conteneur, qui la coupe à son bord, et il se grise et se cache avec lui.
+// dans celle de son conteneur, qui la coupe à son bord, et il se grise et se cache avec lui. Une fenêtre de plus (« popup »)
+// contient de même ce qu'on y pose ; elle, n'est dans aucun élément (« Les fenêtres », plus bas).
 
-export const holds = (kind) => kind === 'panel' || kind === 'tabs';
+export const isPopup = (kind) => kind === 'popup';
+export const holds = (kind) => kind === 'panel' || kind === 'tabs' || isPopup(kind);
 
 // Les onglets d'un élément « tabs » : ceux qui ont un nom, une fois chacun, dans l'ordre — le premier est celui qu'on
 // voit au départ.
@@ -144,7 +146,7 @@ export const sideOf = (item) => (SIDES.includes(item?.side) ? item.side : 'top')
 export const HOLD_DEPTH = 8;
 
 // Ce qui contient chaque élément : nom de l'élément -> nom de son conteneur. Un élément qui ne dit rien (« in »), qui
-// nomme un élément qu'on n'a pas, ou qui n'est ni un panneau ni des onglets, est dans la fenêtre. Deux règles gardent
+// nomme un élément qu'on n'a pas, ou qui n'en contient pas d'autres, est dans la fenêtre principale. Deux règles gardent
 // un arbre, quoi que dise le modèle, et le cœur a les mêmes (src/view.cpp) : dans l'ordre de la liste, l'élément qui
 // fermerait une boucle (a dans b, b dans a) reste dans la fenêtre ; puis, de la fenêtre vers le fond, celui qui aurait
 // plus de huit conteneurs autour de lui y revient, avec ce qu'il contient.
@@ -156,7 +158,7 @@ export function holdersOf(items) {
   const inside = new Map();
   for (const [id, item] of byId) {
     const to = item.in;
-    if (typeof to !== 'string' || !holds(byId.get(to)?.kind)) continue;
+    if (typeof to !== 'string' || isPopup(item.kind) || !holds(byId.get(to)?.kind)) continue;
     let k = to;
     while (k !== undefined && k !== id) k = inside.get(k);
     if (k === undefined) inside.set(id, to);
@@ -202,15 +204,94 @@ export function outermostOf(inside, keys) {
   return [...all].filter((id) => !holdChain(inside, id).some((k) => all.has(k)));
 }
 
+// --- Les fenêtres : celles d'une IHM en plus de la sienne (format 56 des VI, format 12 des vues) ---
+//
+// Comme un panel de LabWindows/CVI, une fenêtre (« popup ») s'ouvre et se ferme pendant que le programme tourne. Elle dit
+// celle dont elle dépend (« parent ») : la fenêtre principale (POPUP_MAIN), ou une autre, par son nom. Elle s'affiche alors
+// dans elle, et se ferme avec elle ; sans parent, c'est une vraie fenêtre, à part. « w » et « h » sont la taille de son
+// contenu ; son bord et sa barre de titre s'y ajoutent. « x » et « y » sont sa place sur la planche de l'éditeur ; dans le
+// programme, celle où elle s'ouvre — au centre, si elles n'y sont pas. Qui l'ouvre et la ferme : windows.js.
+
+export const POPUP_MAIN = '!main';
+// Ce que fait un bouton, un article de menu (« to ») : « # » et le nom d'une fenêtre l'ouvre ; ceci ferme celle où il est.
+export const POPUP_CLOSE = '!close';
+export const opensPopup = (to) => typeof to === 'string' && to.length > 1 && to[0] === '#';
+export const movesPopup = (to) => to === POPUP_CLOSE || opensPopup(to);
+// Une fenêtre dépend de huit autres au plus, l'une de l'autre.
+const POPUP_DEPTH = 8;
+
+// Celle dont chaque fenêtre dépend : son nom -> celui d'une autre, POPUP_MAIN, ou '' (aucune). Un parent qu'on n'a pas, qui
+// fermerait une boucle, ou au bout d'une chaîne trop longue ne compte pas : les règles du cœur (settlePopups, src/model.cpp).
+export function parentsOf(items) {
+  const up = new Map();
+  const popups = (Array.isArray(items) ? items : []).filter((item) => {
+    if (!isPopup(item?.kind) || typeof item.id !== 'string' || !item.id || up.has(item.id)) return false;
+    up.set(item.id, '');
+    return true;
+  });
+  const another = (id) => (up.get(id) && up.get(id) !== POPUP_MAIN ? up.get(id) : '');
+  for (const { id, parent } of popups) {
+    if (parent === POPUP_MAIN) up.set(id, parent);
+    if (typeof parent !== 'string' || !up.has(parent)) continue;
+    let k = parent;
+    while (k && k !== id) k = another(k);
+    if (!k) up.set(id, parent);
+  }
+  for (const { id } of popups) {
+    let depth = 0;
+    for (let k = another(id); k; k = another(k)) depth++;
+    if (depth >= POPUP_DEPTH) up.set(id, '');
+  }
+  return up;
+}
+// La vraie fenêtre où celle-ci s'affiche : le nom de celle qui ne dépend d'aucune, elle-même peut-être ; '' : la principale.
+// parents : ce que rend parentsOf.
+export function rootOf(parents, id) {
+  let k = id;
+  while (parents.get(k) && parents.get(k) !== POPUP_MAIN) k = parents.get(k);
+  return parents.get(k) === POPUP_MAIN ? '' : k;
+}
+// La fenêtre où est chaque élément : son nom -> celui d'une fenêtre de plus. Celui de la fenêtre principale n'y est pas.
+// inside : ce que rend holdersOf.
+export function windowsOf(items, inside) {
+  const popups = new Set((Array.isArray(items) ? items : []).filter((item) => isPopup(item?.kind)).map((item) => item.id));
+  const at = new Map();
+  for (const id of inside.keys()) {
+    const popup = holdChain(inside, id).find((k) => popups.has(k));
+    if (popup) at.set(id, popup);
+  }
+  return at;
+}
+
+// Ce qu'on lit sur la barre d'une fenêtre : son titre, à défaut son nom.
+export const popupTitle = (item) => String(item?.text || item?.name || item?.id || 'Fenêtre');
+// Ses mesures : son bord ; sa barre de titre ; son contenu, { w, h } ; sa boîte, bord et barre compris, { wide, tall }.
+// Celles de la feuille de style (« Une fenêtre », style.css), que la fenêtre de bureau suit aussi : un bord de 1 px, ou celui
+// qu'on règle ; la barre, 28 px, ou la taille de ses lettres plus 14.
+export function popupFrame(item) {
+  const look = lookOf(item).vars;
+  const edge = '--fl-edge-w' in look ? parseInt(look['--fl-edge-w'], 10) : 1;
+  const letters = '--fl-size' in look ? parseInt(look['--fl-size'], 10) : 0;
+  const title = Math.max(28, letters ? letters + 14 : 0);
+  const w = item?.w > 0 ? item.w : 320;
+  const tall = item?.h > 0 ? item.h : 240;
+  return { edge, title, w, h: tall, wide: w + 2 * edge, tall: tall + title + 2 * edge };
+}
+// Sa barre : son titre, et la croix qui la ferme, si l'utilisateur le peut.
+const popupBar = (item) => h('div', { class: 'fd-panel-title fd-popup-bar' }, h('span', { class: 'fd-popup-text' }, popupTitle(item)),
+  item.closable === false ? null : h('button', { type: 'button', class: 'fd-popup-close', tabindex: '-1', 'aria-label': 'Fermer' }, '×'));
+
 // Le titre d'un panneau, quand il en a un : une barre, en haut.
 const panelTitle = (item) => (item.text ? h('div', { class: 'fd-panel-title' }, String(item.text)) : null);
 // Ce que porte le bouton d'un onglet : son titre, à défaut son nom.
 const pageTitle = (p) => (typeof p.title === 'string' && p.title ? p.title : p.id);
 
-// Le corps d'un panneau ou d'onglets (kind), d'après leur élément du modèle. Un panneau : son titre, puis ce qu'il contient
-// (« fd-hold » : c'est là que se posent les boîtes de ses éléments). Des onglets : la barre, un bouton par onglet
-// (data-onglet), et un contenu par onglet (data-page), dont un seul se voit — wanted, s'ils l'ont ; sinon le premier.
+// Le corps d'un panneau, d'onglets ou d'une fenêtre (kind), d'après leur élément du modèle. Un panneau : son titre, puis ce
+// qu'il contient (« fd-hold » : c'est là que se posent les boîtes de ses éléments) ; une fenêtre, de même, sous sa barre. Des
+// onglets : la barre, un bouton par onglet (data-onglet), et un contenu par onglet (data-page), dont un seul se voit — wanted,
+// s'ils l'ont ; sinon le premier.
 export function holderNode(kind, item, wanted = '') {
+  if (isPopup(kind)) return h('div', { class: 'fd fd-panel fd-popup' }, popupBar(item), h('div', { class: 'fd-hold' }));
   if (kind === 'panel') return h('div', { class: 'fd fd-panel' }, panelTitle(item), h('div', { class: 'fd-hold' }));
   const pages = pagesOf(item);
   const shown = (pages.find((p) => p.id === wanted) || pages[0])?.id || '';
@@ -252,12 +333,15 @@ export function showPage(box, id) {
   return { left, came };
 }
 
-// Refait ce qu'un conteneur dessine de lui-même — le titre d'un panneau, la barre d'onglets, son état et son apparence —
-// sans toucher à ce qu'il contient. box : sa boîte ; item : l'élément du modèle, tel qu'il est à présent ; o : comme pour
-// drawView (editing).
+// Refait ce qu'un conteneur dessine de lui-même — le titre d'un panneau, d'une fenêtre, la barre d'onglets, son état et son
+// apparence — sans toucher à ce qu'il contient. box : sa boîte ; item : l'élément du modèle, tel qu'il est à présent ; o :
+// comme pour drawView (editing).
 export function dressHolder(box, item, o = {}) {
   const body = box.querySelector(':scope > .fd-panel, :scope > .fd-tabs');
-  if (body?.classList.contains('fd-panel')) {
+  if (body?.classList.contains('fd-popup')) {
+    // La barre reste : on la tient peut-être, pour déplacer la fenêtre.
+    body.querySelector(':scope > .fd-popup-bar > .fd-popup-text').textContent = popupTitle(item);
+  } else if (body?.classList.contains('fd-panel')) {
     const had = body.querySelector(':scope > .fd-panel-title');
     const title = panelTitle(item);
     if (had && title) had.replaceWith(title);
@@ -274,12 +358,16 @@ export function dressHolder(box, item, o = {}) {
   applyLook(box, item, { editing: !!o.editing });
 }
 
-// L'intérieur d'un panneau ou d'onglets, d'après leur élément du modèle : { x, y, w, h } — son coin, compté du coin de
-// leur boîte, et sa taille. Ce sont les mesures de la feuille de style (« Un panneau, des onglets », style.css), que le
+// L'intérieur d'un panneau, d'onglets, d'une fenêtre, d'après leur élément du modèle : { x, y, w, h } — son coin, compté du coin
+// de leur boîte, et sa taille. Ce sont les mesures de la feuille de style (« Un panneau, des onglets », style.css), que le
 // modèle fixe : une bordure de 1 px, ou celle qu'on règle ; la barre de titre d'un panneau, 28 px, ou la taille de ses
 // lettres plus 14 ; la barre d'onglets, 30 px en haut ou en bas — ou la taille des lettres plus 16 —, 120 px sur un côté.
 // Pour qui range sans attendre le dessin (une barre de menus collée à un bord : innerRoom).
 export function innerBox(item) {
+  if (isPopup(item?.kind)) {
+    const frame = popupFrame(item);
+    return { x: frame.edge, y: frame.edge + frame.title, w: frame.w, h: frame.h };
+  }
   const tabs = item?.kind === 'tabs';
   const w = item?.w > 0 ? item.w : tabs ? 320 : 240;
   const tall = item?.h > 0 ? item.h : tabs ? 200 : 160;
@@ -920,7 +1008,7 @@ export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
 }
 
 // La taille d'office d'un décor ; un texte prend celle de ses lettres.
-const DECOR_SIZES = { frame: { w: 240, h: 160 }, panel: { w: 240, h: 160 }, tabs: { w: 320, h: 200 }, menu: { w: 320, h: 30 } };
+const DECOR_SIZES = { frame: { w: 240, h: 160 }, panel: { w: 240, h: 160 }, tabs: { w: 320, h: 200 }, menu: { w: 320, h: 30 }, popup: { w: 320, h: 240 } };
 const decorSize = (kind) => DECOR_SIZES[kind] || { w: 0, h: 0 };
 
 // Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
@@ -932,7 +1020,7 @@ function letGo(node) {
 
 // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au plus
 // grand, puis le reste dans l'ordre de la page.
-function tabStops() {
+export function tabStops() {
   const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
     .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
   return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
@@ -1104,11 +1192,13 @@ function bodyOf(it, list, o, els) {
 // Un graphe suit sa variable et celles qu'il trace avec elle.
 const sourcesOf = (it, handle, list, o) => (handle?.follows ? [it.v.id, ...moreOf(it, list, o.fields).map((x) => x.v.id)] : null);
 
-// Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend.
+// Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend. Celle d'une fenêtre
+// a son bord et sa barre de titre en plus.
 function sizeBox(box, it) {
   const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
-  const w = it.item?.w > 0 ? it.item.w : size.w;
-  const tall = it.item?.h > 0 ? it.item.h : size.h;
+  const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
+  const w = frame ? frame.wide : it.item?.w > 0 ? it.item.w : size.w;
+  const tall = frame ? frame.tall : it.item?.h > 0 ? it.item.h : size.h;
   box.style.width = w ? w + 'px' : '';
   box.style.height = tall ? tall + 'px' : '';
   box.classList.toggle('sized', !!tall);
@@ -1125,7 +1215,7 @@ function placeBox(box, it) {
 // est refait par le chemin de sa naissance, et sa boîte, qui reste, reprend sa taille, et sa place si elle est réglée.
 // Un panneau, des onglets gardent leur corps, où est posé ce qu'ils contiennent : leur titre, leur barre, leur apparence
 // sont refaits autour (dressHolder), et ce qu'ils contiennent n'en sait rien ; une barre de menus garde le sien, qui vit
-// (wireMenu). Un élément que le diagramme grise ou cache pendant qu'on s'en sert finit le geste comme s'il perdait le
+// (wireMenu) ; une fenêtre, le sien, sa place et sa taille, que l'utilisateur a peut-être changées (windows.js). Un élément que le diagramme grise ou cache pendant qu'on s'en sert finit le geste comme s'il perdait le
 // clavier, et ne le retrouve pas ; un menu déroulé se referme, sans rien choisir.
 // Ce qui tient à la boîte — ses poignées, le choix qu'on en a fait, sa place d'office — n'en sait rien non plus.
 function redress(e, it, list, o, els) {
@@ -1137,8 +1227,10 @@ function redress(e, it, list, o, els) {
     (o.leave || letGo)(e.box);
   }
   e.it = it;
-  sizeBox(e.box, it);
-  placeBox(e.box, it);
+  if (!isPopup(it.decor)) {
+    sizeBox(e.box, it);
+    placeBox(e.box, it);
+  }
   if (holds(it.decor) || it.decor === 'menu') {
     dressHolder(e.box, it.item, { editing: !!o.editing });
     return;
@@ -1179,6 +1271,8 @@ function wireBar(e, els, items, o) {
 // sinon le premier. Sur une feuille qu'on dispose : celui qu'ils montraient, sinon le premier.
 // Une barre de menus vit sur une feuille qui sert ; sur une feuille qu'on dispose, c'est l'éditeur qui en déroule un
 // menu (unfoldIn).
+// Une fenêtre est posée sur la feuille, dans l'éditeur ; dans un programme, où le dit popupIn(it, table) (windows.js ; rien :
+// nulle part).
 // Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs), menu
 // (pour une barre de menus qui vit : wireMenu), redress(élément) (le rhabille) }.
 export function fillSheet(sheet, items, o) {
@@ -1209,6 +1303,10 @@ export function fillSheet(sheet, items, o) {
   for (const [it, box] of made) {
     const holder = els.get(inside.get(it.key));
     const hold = holder ? holdFor(holder.box, holder.it.item, it.item) : null;
+    if (isPopup(it.decor) && o.popupIn) {
+      o.popupIn(it, els)?.append(box);
+      continue;
+    }
     (hold || sheet).append(box);
     const placed = it.item && Number.isFinite(it.item.x) && Number.isFinite(it.item.y);
     if (hold) Object.assign(box.style, { left: '0px', top: '0px' });   // sans place, au coin de l'intérieur
@@ -1248,14 +1346,15 @@ export function fillSheet(sheet, items, o) {
 }
 
 // Ce que les éléments dessinés occupent de la feuille : { left, top, right, bottom } ; des zéros s'il n'y en a pas. Ce qui
-// est posé dans un conteneur ne compte pas : il est dans sa boîte, et sa place se compte d'elle.
+// est posé dans un conteneur ne compte pas : il est dans sa boîte, et sa place se compte d'elle. Ni une fenêtre qui n'est pas
+// sur la feuille (windows.js).
 export function extentOf(els) {
   let left = Infinity;
   let top = Infinity;
   let right = 0;
   let bottom = 0;
   for (const e of els.values()) {
-    if (e.box.parentElement?.closest('.face-item')) continue;
+    if (!e.box.parentElement || e.box.parentElement.closest('.face-item, .fw-layer')) continue;
     const r = rectOf(e.box);
     left = Math.min(left, r.x);
     top = Math.min(top, r.y);
@@ -1273,8 +1372,8 @@ export function extentOf(els) {
 // promesse de sa réponse : { ok, version, error, idle }), els() (la table des éléments si cette feuille est montrée, sinon
 // null), items() (les éléments du VI) } ; et, pour les réglages que le diagramme écrit, editing() (on dispose la feuille :
 // elle garde les réglages de la fiche), dressed(clés) (le diagramme vient d'écrire un réglage à ces éléments : ceux qui
-// sont montrés sont rhabillés) et drawn() (tous les éléments de la feuille, ceux qu'elle ne montre pas aussi), si qui la
-// montre en a.
+// sont montrés sont rhabillés), wrote(élément, réglage) (de même, un réglage à la fois) et drawn() (tous les éléments de la
+// feuille, ceux qu'elle ne montre pas aussi), si qui la montre en a.
 
 // Une commande vient d'être réglée sur la feuille. Tant que le programme n'a pas dit avoir pris ce réglage, ce qu'il rend
 // de cette commande est plus ancien que lui : la feuille garde le sien (applyState). Un arbre dont elle donne les branches
@@ -1394,6 +1493,8 @@ function noteProp(live, id, wire, items, ctx) {
   if (name.key in written && written[name.key] === value) return '';
   written[name.key] = value;
   if (ctx.editing?.()) return '';
-  ctx.els()?.get(it.key)?.redress(liveItem(live, it));
+  // Une fenêtre que cette page ne montre pas est rhabillée aussi : c'est d'après elle que la vraie s'ouvrira (windows.js).
+  (ctx.els()?.get(it.key) || (isPopup(it.decor) ? ctx.drawn?.().get(it.key) : null))?.redress(liveItem(live, it));
+  ctx.wrote?.(it, name.key);
   return it.key;
 }

@@ -116,9 +116,9 @@ export function fieldGroup(key, label, hint, ...controls) {
 
 // Une ligne de la fiche qui n'est pas un réglage : un compte, un état, ce qui manque. Quelques mots ; ce qui les explique
 // tient derrière un « ? » (ask.js), à côté du texte et non dedans. key : sa clé (data-key) ; warn : quelque chose ne va pas.
-export function remark(key, text, why = '', { warn = false } = {}) {
+export function remark(key, text, why = '', { warn = false, topic = '' } = {}) {
   const said = h('p', { class: 'insp-hint' + (warn ? ' warn' : ''), 'data-key': key || null, title: why || null }, text);
-  return why ? h('div', { class: 'insp-said' }, said, ask(why, { label: text })) : said;
+  return why ? h('div', { class: 'insp-said' }, said, ask(why, { label: text, topic })) : said;
 }
 
 // Les boutons d'une liste qui se règle ligne à ligne — des écrans, des onglets, des colonnes, des branches, des menus — : une

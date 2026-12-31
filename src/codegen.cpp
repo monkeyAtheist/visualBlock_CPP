@@ -3040,6 +3040,7 @@ private:
     //   flrt::method_scroll("#Journal", -1);
     //   flrt::method_clear("v5", {"v5", "v6"});   // un graphe, et ce qu'il trace
     //   flrt::method_reset({"v1", "g2"});         // une commande ; celles d'un panneau, d'onglets, de la fenêtre
+    //   flrt::method_show("#Reglages");           // une autre fenêtre de l'IHM (format 56) ; « front », « close » de même
     //   flrt::aimed_focus(flrt::aimed(voie, "VI « Montrer », bloc n3"));   // l'élément dont l'ID arrive sur un fil (format 54)
     void emitIhmCall(const NodeInfo& info)
     {
@@ -5591,7 +5592,34 @@ struct FaceMain {
     std::string view;                    // une vue web (view.h) : son nom ; la fenêtre montre sa page, pas la face-avant
     bool desktop = false;                // cette vue demande une fenêtre de bureau : le programme la dessine lui-même
     bool images = false;                 // et elle a des images, ou une icône : le programme emporte de quoi les décoder
+    // Les fenêtres de l'IHM en plus de celle du programme (format 56), une ligne de flrt::panel_popups (fl_panel.h) chacune.
+    std::vector<std::string> popups;
+    bool apart = false;                  // l'une d'elles ne dépend d'aucune : c'est une vraie fenêtre de plus
 };
+
+// Ces lignes : la fenêtre, telle que le runtime la nomme, le nom de sa propriété « Ouverte », celle dont elle dépend, et si
+// elle est ouverte au départ. apart : l'une d'elles ne dépend d'aucune.
+static std::vector<std::string> popupLines(const Project& project, const std::string& root, bool view, bool& apart)
+{
+    std::vector<std::string> lines;
+    IhmKey shown;
+    ihmKey("shown", shown);
+    const auto add = [&](const std::string& id, const std::string& of, const Json& data) {
+        if (data["kind"].asString() != kPopupKind) return;
+        const std::string parent = data["parent"].asString();
+        apart = apart || parent.empty();
+        lines.push_back("{" + cppStringLiteral(gestureTarget(id)) + ", " + cppStringLiteral(shown.name + " " + of) + ", " +
+                        cppStringLiteral(parent.empty() || parent == kPopupMain ? std::string() : gestureTarget(parent)) + ", " + (data["shown"].asBool(false) ? "true" : "false") + "}");
+    };
+    if (view) {
+        for (const ViewItem& item : project.view.items)
+            if (project.view.drawn()) add(item.id, "de l'élément « " + item.id + " »", item.data);
+        return lines;
+    }
+    for (const PanelItem& item : project.vis.at(root).panel)
+        if (!item.id.empty() && !item.data["hidden"].asBool(false)) add(item.id, "du décor « " + item.name + " »", item.data);
+    return lines;
+}
 
 // Les octets d'un texte en décimal, trente-deux par ligne, chacun suivi d'une virgule : un tableau d'octets est accepté
 // par tous les compilateurs, quelle que soit sa taille (une chaîne littérale ne l'est pas, passé 64 Ko, par MSVC).
@@ -5813,6 +5841,14 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         }
         return text;
     };
+    if (face && !face->popups.empty()) {
+        // Un appel, et aucune variable : elle porterait peut-être le nom d'une variable du VI. Exécuté depuis sa face-avant, le VI a les
+        // siennes sur la feuille : elles s'y ouvrent et s'y ferment de même.
+        s += "\n    // Les fenêtres de l'IHM en plus de celle du programme : chacune, celle dont elle dépend, et si elle est ouverte au départ.\n";
+        s += "    flrt::panel_popups({\n";
+        for (std::size_t k = 0; k < face->popups.size(); ++k) s += "        " + face->popups[k] + (k + 1 < face->popups.size() ? ",\n" : "\n");
+        s += "    });\n";
+    }
     if (desktop) {
         // Une fenêtre de bureau : SDL veut sa fenêtre sur le premier fil, le diagramme s'exécute donc dans un autre, et tout
         // tient en un appel. Aucune variable de plus ici : elle porterait peut-être le nom d'une variable du VI.
@@ -5838,6 +5874,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "    " + ihm + ".height = " + std::to_string(face->height) + ";\n";
         if (face->closeAtEnd) s += "    " + ihm + ".closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
         if (face->start == 1) s += "    " + ihm + ".start = 1;   // la fenêtre s'ouvre agrandie\n";
+        if (face->start == 1 && face->apart) s += "    " + ihm + ".others = true;   // et elle seule : celles qu'elle ouvrira gardent leur taille\n";
         if (face->start == 2) s += "    " + ihm + ".start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
         if (!face->stop.empty()) s += "    " + ihm + ".stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
         s += "    " + ihm + ".assets = " + assets + ".data();\n";
@@ -5894,6 +5931,7 @@ static const char* const kIhmPage[][3] = {
     {"js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
     {"js/dialogbox.js", "web/js/dialogbox.js", "text/javascript; charset=utf-8"},
     {"js/gestures.js", "web/js/gestures.js", "text/javascript; charset=utf-8"},
+    {"js/windows.js", "web/js/windows.js", "text/javascript; charset=utf-8"},
     {"js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
     {"js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
@@ -5969,7 +6007,7 @@ static std::string ihmPanel(const Project& project, const ProjectAnalysis& analy
     if (shown.size() > 0) j.set("globals", shown);
     Json items = Json::array();
     for (const PanelItem& item : vi.panel)
-        if (item.global.empty() || globals.count(item.global)) items.push(item.data);
+        if (item.global.empty() || globals.count(item.global)) items.push(programItem(item.data));
     j.set("items", items);
     Json types = Json::array();
     for (const TypeDef& t : project.types) types.push(t.toJson());
@@ -6587,6 +6625,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         else if (found == faceMain.bound.end() && global != shown.bound.end() && global->second && analysis.globals.at(stop).type == Type::Bool) faceMain.stop = stop;
         faceMain.panelJson = ihmPanel(project, analysis, root, shown.bound);
     }
+    if (faced) faceMain.popups = popupLines(project, root, view, faceMain.apart);
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
     if (library && out.ssh) {
         err = "Une bibliothèque ne peut pas se servir de SSH : pour donner un mot de passe à ssh, Filaire relance le programme lui-même, "

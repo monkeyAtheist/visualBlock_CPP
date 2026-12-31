@@ -228,7 +228,8 @@ def test_ce_qu_une_vue_a_ecrans_ecarte(tmp_path):
         JSON_DU_MODELE + " : « " + "x" * 41 + " »" + NOM_D_ECRAN,
         JSON_DU_MODELE + " : deux écrans portent le nom « accueil ». Le second est ignoré.",
         JSON_DU_MODELE + " : l'élément « perdu » est sur l'écran « ailleurs », que la vue n'a pas. Il est montré sur tous les écrans.",
-        VUE + " : le bouton d'écran « nulle » ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent.",
+        VUE + " : le bouton d'écran « nulle » ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent, « # » et le nom d'une "
+        "fenêtre pour l'ouvrir, « !close » pour fermer celle où il est.",
         VUE + " : le bouton d'écran « absent » mène à « reglages », un écran que la vue n'a pas : il ne fait rien.",
         VUE + " : le bouton d'écran « loin » mène à « +2 », un écran que la vue n'a pas : il ne fait rien.",
     ]
@@ -347,7 +348,7 @@ def test_l_outil_verifie_les_ecrans_d_une_vue_non_enregistree(tmp_path):
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}, "view": dessine})[1]) == [
             ("error", ECRAN_MONTRE + "« drapeau ») : « drapeau » (booléen) ne dit pas un écran. Il faut un nombre, le rang de l'écran à partir de 0, ou un texte, son nom."),
             ("warning", VUE + " : le bouton d'écran « ailleurs » mène à « absent », un écran que la vue n'a pas : il ne fait rien.")]
-        futur = {**modele("écran"), "format": 12}   # 11 : un afficheur 7 segments, une horloge, une image
+        futur = {**modele("écran"), "format": 13}   # 12 : une fenêtre de plus
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}, "view": futur})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
         assert srv.post("/api/view/save", {"project": "Ecrans", "model": futur, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}})[1]) == []

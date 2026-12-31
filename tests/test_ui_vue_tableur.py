@@ -1044,7 +1044,7 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
     assert corps.locator("dd code", has_text="filaire.lire('devis')").count() == 1 and "`" not in corps.inner_text()
     aide.locator(".help-nav [data-topic='faceavant']").click()
     expect(aide.locator(".help-title")).to_have_text("Face-avant")
-    for texte in ("un afficheur, un grand afficheur, une barre, un cadran, un réservoir, un thermomètre ; un tableur, un arbre",
+    for texte in ("un afficheur, un grand afficheur, un afficheur 7 segments, une barre, un cadran, un réservoir, un thermomètre, une horloge ; un tableur, un arbre ; un afficheur d'image",
                   "Un tableau de clusters : une ligne par élément, une colonne par champ", "un tableau à deux dimensions, une matrice : une case par valeur", "un dictionnaire : ses clés, puis leur valeur",
                   "Un tableau de clusters commence vide : on le remplit à la main, ou le diagramme écrit ses premières lignes dans une variable locale",
                   "Régler une case d'un tableur", "double-clic, Entrée ou F2, ou se mettre à taper", "Entrée valide et descend, Tab valide et va à droite, Échap rend ce qu'il y avait",

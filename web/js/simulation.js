@@ -11,6 +11,10 @@
 // à intervalles réguliers, et c'est là que le diagramme simulé lit ses commandes, écrit ce qui varie, et rend leur état
 // aux pages qui l'attendent.
 //
+// Les fenêtres de la vue, en plus de celle du programme, ont chacune leur emplacement, « #Reglages.shown », comme dans le
+// programme (Popup, resources/fl_panel.h) : la page l'écrit en ouvrant ou en fermant, l'éditeur aussi (write), et refermer
+// l'une referme celles qui en dépendent.
+//
 // Sans DOM ni réseau, et sans rien importer : tests/editeur.test.mjs l'essaie sous Node.
 
 const TRAIL = 1024;        // les écritures gardées d'office pour une variable tracée (kTrail)
@@ -112,6 +116,8 @@ export function wave(shape, type, t, k = 0, [lo, hi] = [0, 10]) {
 export const varies = (shape, type = '') => wave(shape, type, 0) !== undefined;
 
 const failure = (why) => ({ ok: false, error: why });
+// L'emplacement qui dit si une fenêtre est ouverte.
+const shownOf = (name) => `#${name}.shown`;
 
 function parsed(body) {
   try {
@@ -151,6 +157,17 @@ export function newProgram(vue, o = {}) {
       id: v.id, name: String(v.name ?? v.id), control: v.role === 'control', everyone: v.scope === 'global', type: String(v.type ?? ''), shape: v.shape,
       wire: initial === undefined ? zeroOf(v.shape) : initial, changed: ++version, latch: false, held: false, read: false,
       trail: null, capacity: 0, total: 0, animated: false, rank: slots.size, range: o.range ? o.range(v) : undefined,
+    });
+  }
+
+  // Ses fenêtres. Le programme n'en dit rien à la page tant qu'elles n'ont pas été ouvertes, ou fermées, une fois.
+  const popups = (Array.isArray(vue?.items) ? vue.items : []).filter((it) => it?.kind === 'popup' && typeof it.id === 'string' && !slots.has(shownOf(it.id)));
+  for (const it of popups) {
+    slots.set(shownOf(it.id), {
+      id: shownOf(it.id), name: `Ouverte de la fenêtre « ${it.id} »`, window: it.id, title: String(it.text || it.id), control: true, everyone: false,
+      type: 'bool', shape: 'b', wire: it.shown === true, changed: it.shown === true ? ++version : 0, latch: false, held: false, read: false,
+      trail: null, capacity: 0, total: 0, animated: false, rank: slots.size,
+      with: popups.filter((other) => other.parent === it.id).map((other) => shownOf(other.id)),
     });
   }
 
@@ -212,7 +229,12 @@ export function newProgram(vue, o = {}) {
     slot.held = false;
     slot.read = false;
     told({ id, cause: 'program' });
+    if (slot.window && wire === false) closeWith(slot);
     return true;
+  }
+  // Une fenêtre fermée ferme celles qui en dépendent.
+  function closeWith(slot) {
+    for (const id of slot.with) if (slots.get(id)?.wire) write(id, false);
   }
 
   return {
@@ -285,6 +307,7 @@ export function newProgram(vue, o = {}) {
       }
       slot.changed = ++version;
       told({ id: slot.id, cause: 'page', latch: slot.latch, held: slot.held });
+      if (slot.window && m.value === false) closeWith(slot);
       return { ok: true, version: slot.changed };
     },
 
@@ -350,9 +373,11 @@ export function newProgram(vue, o = {}) {
 
     read: (id) => slots.get(id)?.wire,
     // Les variables liées : { id, name, control, global, type, shape, animated, varies (elle sait varier), traced }.
-    variables: () => [...slots.values()].map((s) => ({
+    variables: () => [...slots.values()].filter((s) => !s.window).map((s) => ({
       id: s.id, name: s.name, control: s.control, global: s.everyone, type: s.type, shape: s.shape, animated: s.animated, varies: varies(s.shape, s.type), traced: !!s.trail,
     })),
+    // Les fenêtres de la vue : { id (celui de leur emplacement, pour write), name, title, shown (ouverte) }.
+    windows: () => [...slots.values()].filter((s) => s.window).map((s) => ({ id: s.id, name: s.window, title: s.title, shown: s.wire === true })),
     // Fait varier une variable toute seule, ou cesse : elle garde alors sa dernière valeur.
     animate(id, on) {
       const slot = slots.get(id);

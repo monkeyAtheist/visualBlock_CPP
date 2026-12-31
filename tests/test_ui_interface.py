@@ -28,6 +28,7 @@ from playwright.sync_api import expect
 from harness import ROOT, Server
 from test_core import node
 from test_debogage import banc
+from test_fenetres_ihm import programme_du_banc
 from test_ui import app, browser, new_project, open_vi, place, run, unfold, wire  # noqa: F401
 from test_ui_extraction import prepared
 from test_ui_fichiers_code import ZONE, new_file
@@ -217,7 +218,7 @@ def test_la_fenetre_d_un_programme_reste_claire():
         ihm = f.read()
     assert "/style.css" in ihm and "data-theme" not in ihm and "theme.js" not in ihm
     # Les modules que la fenêtre du programme partage avec l'éditeur ne tirent pas le thème de l'éditeur avec eux.
-    for module in ("sheet.js", "gestures.js", "elements.js", "table.js", "tree.js", "graph.js", "plot.js", "scale.js", "shapes.js", "dialogbox.js", "types.js", "util.js", "ihm.js"):
+    for module in ("sheet.js", "gestures.js", "windows.js", "elements.js", "table.js", "tree.js", "graph.js", "plot.js", "scale.js", "shapes.js", "dialogbox.js", "types.js", "util.js", "ihm.js"):
         with open(os.path.join(ROOT, "web", "js", module), encoding="utf-8") as f:
             imports = re.findall(r"from '\./([\w-]+\.js)'", f.read())
         assert not {"theme.js", "store.js", "settings.js", "panels.js"} & set(imports), module
@@ -1128,6 +1129,24 @@ def une_vue(srv, page):
     return '#inspector [data-key="vi-text"]'
 
 
+def une_face_a_fenetres(srv, page):
+    programme_du_banc(srv.workspace, "FaceBanc")
+    page.reload()
+    count_requests(page)
+    open_vi(page, "Main", project="FaceBanc")
+    page.locator("#btn-face").click()
+    page.locator("#face-edit").click()
+    page.locator('.face-strip .vd-popup[data-popup="Reglages"]').click()
+    return '#inspector [data-key="fa-text"]'
+
+
+def une_vue_a_fenetres(srv, page):
+    unfold(page, "DemoVueFenetres")
+    page.locator('.tree-row.view[data-project="DemoVueFenetres"]').click()
+    page.locator('.vd-strip .vd-popup[data-popup="reglages"]').click()
+    return '#inspector [data-key="vi-text"]'
+
+
 def des_globales(srv, page):
     prepared(srv, page, "Essai", {"Main": ([node("n1", "add", 80, 60)], [])})   # rien n'y est câblé : deux erreurs dans la liste
     count_requests(page)
@@ -1216,7 +1235,7 @@ APRES_LA_FRAPPE = {
 }
 
 
-@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, des_globales, des_types, des_macros, une_bibliotheque, un_debogage, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("ecran", [un_vi, une_face, une_vue, une_face_a_fenetres, une_vue_a_fenetres, des_globales, des_types, des_macros, une_bibliotheque, un_debogage, des_options, *APRES_LA_FRAPPE], ids=lambda f: f.__name__)
 def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     """Sur chaque écran, un texte tapé, puis l'appui sur une chose de chaque sorte qui se clique : elle est encore là quand
     l'éditeur a tout redessiné. Un panneau neuf qui se redessine en remplaçant ce qu'il montre se retrouve ici s'il ne
@@ -1237,6 +1256,7 @@ def test_rien_n_est_remplace_sous_la_souris(app, ecran):  # noqa: F811
     choses = page.evaluate(CLIQUABLES)
     parties = {partie for _, _, partie, _ in choses}
     assert {"toolbar", "tree-panel", "tabs", "dock", "statusbar"} <= parties and (ecran is not des_globales or {"page", "inspector"} <= parties), parties
+    assert ecran not in (une_face_a_fenetres, une_vue_a_fenetres) or "vd-screens vd-popups" in parties, parties
     remplacees = []
     for n, (x, y, partie, nom) in enumerate(choses):
         tape(page, case, texte(n + 1 if pause else n))

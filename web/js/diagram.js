@@ -3274,12 +3274,13 @@ export class DiagramView {
   }
 
   // Les gestes que peut attendre le cadre (formats 51 et 53), un sous-menu chacun : la fenêtre, s'il s'y dit, puis les éléments
-  // de l'IHM, sorte par sorte ; les tableurs seulement, ou les arbres, pour ce qui ne se fait que là.
+  // de l'IHM, sorte par sorte ; les tableurs seulement, les arbres ou les fenêtres, pour ce qui ne se fait que là.
   gestureItems(node, k) {
     const none = {
       '': 'Aucun élément : posez une variable ou un décor sur l\'IHM',
       table: 'Aucun tableur sur l\'IHM : c\'est une forme des tableaux, dans leur fiche',
       tree: 'Aucun arbre sur l\'IHM : c\'est une forme des textes, dans leur fiche',
+      popup: 'Aucune fenêtre sur l\'IHM, en plus de celle du programme',
     };
     return GESTURES.flatMap(([kind, , said, window, form, tip], at) => {
       const sorts = eventTargets(this.doc, form);
@@ -3296,7 +3297,8 @@ export class DiagramView {
   }
 
   // Les événements que peut traiter le cadre, en entrées de menu à cocher : la valeur changée de chaque commande que le VI
-  // peut écouter ; les gestes que le cadre attend, puis ceux qu'il pourrait attendre ; la fenêtre fermée et le délai écoulé.
+  // peut écouter ; les gestes que le cadre attend, puis ceux qu'il pourrait attendre ; la fenêtre du programme fermée et le
+  // délai écoulé.
   eventItems(node, k) {
     const doc = this.doc;
     const values = node.frames[k]?.values || [];
@@ -3317,7 +3319,7 @@ export class DiagramView {
       ...values.filter(isGesture).map((e) => entry(e, eventsText({ values: [e] }, this.nameOf))),
       ...this.gestureItems(node, k),
       '-',
-      { head: 'Fenêtre' },
+      { head: 'Programme' },
       ...WINDOW_EVENTS.map(([kind, label, title]) => entry({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), title)),
     ];
   }

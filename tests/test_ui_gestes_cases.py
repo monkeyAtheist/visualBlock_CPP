@@ -179,7 +179,8 @@ OFFERTES = ("cell", "pick", "open", "fold")
 
 
 def test_une_case_et_une_branche_au_menu(app):  # noqa: F811
-    """Le menu d'un cadre a quatre gestes de plus, à part des autres : une case changée, une case choisie, qui n'offrent que
+    """Le menu d'un cadre a quatre gestes de plus, à part des autres — « Fenêtre fermée », qui les suit, est dans
+    tests/test_ui_fenetres_editeur.py — : une case changée, une case choisie, qui n'offrent que
     ce que l'IHM montre en tableur ; une branche ouverte, une branche refermée, que ses arbres. Sans tableur ni arbre, ils
     disent comment en avoir un. La fenêtre entière n'en a aucun. Le cadre prend les bornes du geste : la ligne, la colonne et
     son nom ; de la branche, le nom seul. Le VI prend le format 53, et le quitte avec le dernier."""
@@ -188,10 +189,10 @@ def test_une_case_et_une_branche_au_menu(app):  # noqa: F811
     titre_du_cadre(page).dblclick()
     menu = page.locator(".menu.event-menu")
     dites = lignes(menu)
-    assert [x[0] for x in dites[dites.index("Geste") + 1:dites.index("Fenêtre")]] == [
-        "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie", "Branche ouverte", "Branche refermée"], dites
+    assert [x[0] for x in dites[dites.index("Geste") + 1:dites.index("Programme")]] == [
+        "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Case changée", "Case choisie", "Branche ouverte", "Branche refermée", "Fenêtre fermée"], dites
     assert menu.evaluate("(m) => [...m.children].filter((e) => e.matches('.menu-sep')).map((e) => e.nextElementSibling.dataset.key || e.nextElementSibling.textContent)") == [
-        "Geste", "gesture-cell", "gesture-open", "Fenêtre"]
+        "Geste", "gesture-cell", "gesture-open", "gesture-shut", "Programme"]
     page.keyboard.press("Escape")
     offre = {}
     for sorte in OFFERTES:

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "cluster", "name": "Relevé", "description": "une ligne du journal",
+      "fields": [
+        {"id": "f1", "name": "heure", "type": "string"},
+        {"id": "f2", "name": "quoi", "type": "string"},
+        {"id": "f3", "name": "°C", "type": "f64"}
+      ]
+    }
+  ]
+}

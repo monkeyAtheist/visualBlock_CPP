@@ -14,7 +14,10 @@
 // est écrite à la main a les siens : sa page, et les autres textes de son dossier. Ils s'enregistrent avec le modèle.
 //
 // Une vue peut avoir plusieurs écrans : la fenêtre du programme en montre un à la fois. Le canevas en dessine un, avec
-// ce qui est sur tous ; leurs onglets sont au-dessus de la fenêtre, et « + » en ajoute un (« Les écrans », plus bas).
+// ce qui est sur tous ; leurs onglets sont au-dessus du canevas, et « + » en ajoute un (« Les écrans », plus bas).
+//
+// Le programme peut avoir plusieurs fenêtres, comme les panels de LabWindows/CVI. Le canevas est leur planche : celle du
+// programme est à son coin, les autres là où on les pose, à côté ou dessous, et il défile jusqu'à elles (« Les fenêtres »).
 //
 // Un panneau, des onglets contiennent d'autres éléments : on les y dépose, et ils se déplacent, se copient et se
 // suppriment avec eux. D'onglets, le canevas montre le contenu d'un seul : celui qu'on clique (« Les conteneurs »).
@@ -24,8 +27,8 @@
 // (« Les barres de menus »).
 //
 // Ce que la page garde d'un onglet à l'autre est dans son objet (store.js, ViewPage) : son modèle, ses éléments choisis,
-// son zoom, le sous-onglet montré, l'écran dessiné, l'onglet montré de chacun de ses éléments « onglets », l'entrée
-// réglée de chacune de ses barres de menus, ses textes.
+// son zoom, le sous-onglet montré, l'écran dessiné, la fenêtre courante, jusqu'où le canevas est défilé, l'onglet montré de
+// chacun de ses éléments « onglets », l'entrée réglée de chacune de ses barres de menus, ses textes.
 
 import { h, put, snap, clamp, clone } from './util.js';
 import { heldIn } from './held.js';
@@ -43,19 +46,23 @@ import { DRAG, CONTROLS, INDICATORS, elementFamilies, variableRow, drawPalette, 
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
 import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
-import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
+import { GRID, rectOf, extentOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { globalRemark, tabTools, placeFields, extraFields, formHas, lookFields, labelFields, stateFields, partAt, showPart, keepPart, markParts, withZones } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
+import {
+  popupsOf, popupSaid, popupFields, popupLeads, leadToFirst, lostLead, popupCaptions, popupTabs, markFront, parentChoices, leavePopups, renamePopup, shiftPopups, eachLead, boardSpot, placePopup,
+  saysHeld, contentOf, scrollAtEdges,
+} from './popupedit.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel, typeAbbr, defaultValue } from './types.js';
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
   screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, menusOf, dockedRect, isDocked, eachBarRoom,
-  innerRoom, unfoldIn,
+  innerRoom, unfoldIn, isPopup, POPUP_MAIN, POPUP_CLOSE, opensPopup, movesPopup, parentsOf, windowsOf, popupTitle, popupFrame,
 } from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
@@ -79,7 +86,7 @@ const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
+  big: 'afficheur', seven: 'afficheur', clock: 'horloge', picture: 'image', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre', popup: 'fenetre',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -294,33 +301,45 @@ function freeName(model, kind, control) {
   }
 }
 
-// Ce que le canevas montre de la fenêtre du programme, en pixels du modèle : toute la fenêtre tant qu'il n'est pas à l'écran.
-function visiblePart(page) {
-  const win = windowOf(page);
-  if (!ui || !ui.sheet.isConnected) return { x: 0, y: 0, w: win.w, h: win.h };
+// Ce que le canevas montre d'un rectangle de la planche, en pixels du modèle : tout, tant qu'il n'est pas à l'écran.
+function seenOf(page, r) {
+  if (!ui || !ui.sheet.isConnected) return r;
   const zoom = zoomOf(page);
   const sheet = ui.sheet.getBoundingClientRect();
   const view = ui.scroll.getBoundingClientRect();
-  const x0 = clamp((view.left - sheet.left) / zoom, 0, win.w);
-  const y0 = clamp((view.top - sheet.top) / zoom, 0, win.h);
-  return { x: x0, y: y0, w: clamp((view.right - sheet.left) / zoom, 0, win.w) - x0, h: clamp((view.bottom - sheet.top) / zoom, 0, win.h) - y0 };
+  const cut = (v, low, size) => clamp(v / zoom, low, low + size);
+  const x = cut(view.left - sheet.left, r.x, r.w);
+  const y = cut(view.top - sheet.top, r.y, r.h);
+  return { x, y, w: cut(view.right - sheet.left, r.x, r.w) - x, h: cut(view.bottom - sheet.top, r.y, r.h) - y };
 }
-
-// Une place libre dans la fenêtre pour un élément de cette taille, de haut en bas puis de gauche à droite : d'abord dans
-// ce que le canevas en montre, pour que l'élément posé se voie ; à défaut ailleurs ; à défaut, en cascade.
-function freePlace(page, size) {
+const mainRect = (page) => {
   const win = windowOf(page);
-  const taken = [...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box));
+  return { x: 0, y: 0, w: win.w, h: win.h };
+};
+
+// Une place libre pour un élément de cette taille, de haut en bas puis de gauche à droite, dans la fenêtre du programme ou
+// dans l'intérieur d'une autre (home : innerOf) : d'abord dans ce que le canevas en montre, pour que l'élément posé se
+// voie ; à défaut ailleurs ; à défaut, en cascade.
+function freePlace(page, size, home = null) {
+  const room = home || mainRect(page);
+  const taken = [...els.values()].filter((e) => e.box.parentNode === (home ? home.hold : ui.sheet)).map((e) => rectOf(e.box));
   const k = itemsOf(page).length % 12;
-  return freeSpot(size, taken, [visiblePart(page), { x: 0, y: 0, w: win.w, h: win.h }]) || { x: 2 * GRID + k * GRID, y: 2 * GRID + k * GRID };
+  const seen = seenOf(page, room);
+  return freeSpot(size, taken, [{ ...seen, x: seen.x - room.x, y: seen.y - room.y }, { x: 0, y: 0, w: room.w, h: room.h }])
+    || { x: Math.min(2 + k, Math.max(0, Math.floor(room.w / GRID) - 4)) * GRID, y: Math.min(2 + k, Math.max(0, Math.floor(room.h / GRID) - 4)) * GRID };
 }
 
 // Pose un élément : une forme de la palette ({ kind, role }), ou une variable ({ var }), qui arrive sous la forme qui lui
-// convient. at : où, sur la feuille ; à défaut, à une place libre. into : le conteneur où il arrive (innerOf), s'il est
-// lâché sur un panneau ou sur des onglets. L'élément posé est choisi.
+// convient. at : où, sur la feuille ; à défaut, à une place libre de la fenêtre courante. into : le conteneur où il arrive
+// (innerOf), s'il est lâché sur un panneau, sur des onglets, dans une autre fenêtre. L'élément posé est choisi.
 function addItem(page, spec, at = null, into = null) {
   if (handWritten(page)) return;
+  if (isPopup(spec.kind)) {
+    addPopup(page);
+    return;
+  }
   const fields = fieldsOf(page);
+  const home = at ? null : homeOf(page);
   let refused = false;
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
@@ -349,21 +368,25 @@ function addItem(page, spec, at = null, into = null) {
       if (spec.kind === 'tabs') item.pages = [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }];
       if (spec.kind === 'menu') item.menus = firstMenus();
       if (spec.kind === 'goto') {
-        // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ».
+        // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ». Un bouton de fenêtre en
+        // ouvre une ; dans une fenêtre, il la ferme.
         const list = screensOf(m);
-        item.to = list.length > 1 && list[list.length - 1].id === screenOf(page) ? '-1' : '+1';
+        const within = at ? into && windowOfHolder(m, into.key) : home;
+        if (spec.opens) item.to = (!within && leadToFirst(m.items)) || POPUP_CLOSE;
+        else item.to = list.length > 1 && list[list.length - 1].id === screenOf(page) ? '-1' : '+1';
       }
       probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
     }
-    // Dans le conteneur visé, sur l'onglet qu'on y voit ; sinon sur l'écran qu'on dessine — une barre d'écrans et une
-    // barre de menus, elles, sont d'office sur tous.
+    // Dans le conteneur visé, sur l'onglet qu'on y voit ; dans la fenêtre courante ; sinon sur l'écran qu'on dessine — une
+    // barre d'écrans et une barre de menus, elles, sont d'office sur tous.
     const screen = screenOf(page);
     if (into && at) {
       item.in = into.key;
       if (into.page) item.page = into.page;
-    } else if (screen && !onEveryScreen(item.kind)) item.screen = screen;
+    } else if (home) item.in = home.key;
+    else if (screen && !onEveryScreen(item.kind)) item.screen = screen;
     const size = probe ? sizeOf(probe) : { w: 150, h: 0 };
-    const place = at ? dropSpot(at, size, into || undefined) : freePlace(page, size);
+    const place = at ? dropSpot(at, size, into || undefined) : freePlace(page, size, home);
     item.x = place.x;
     item.y = place.y;
     // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
@@ -429,13 +452,15 @@ function patchItems(page, patches) {
   });
 }
 
-// Retire des éléments, et ce qu'ils contiennent : supprimer un panneau supprime ce qui est posé dedans, et le dit.
+// Retire des éléments, et ce qu'ils contiennent : supprimer un panneau supprime ce qui est posé dedans, et le dit. Une
+// fenêtre qui dépendait d'une fenêtre retirée dépend de celle d'au-dessus.
 function removeItems(page, keys) {
   const asked = new Set(keys);
   let more = 0;
   const done = changeView(page, (m) => {
     const gone = withContents(m, keys);
     more = [...gone].filter((id) => !asked.has(id)).length;
+    leavePopups(m.items, gone);
     m.items = (m.items || []).filter((it) => !gone.has(it.id));
     page.sel = new Set([...page.sel].filter((k) => !gone.has(k)));
   });
@@ -460,29 +485,54 @@ function copiesOf(m, sources, vars) {
   for (const item of items) {
     if (names.has(item.in)) item.in = names.get(item.in);
     else tops.push(item);
+    if (isPopup(item.kind) && names.has(item.parent)) item.parent = names.get(item.parent);
   }
+  // Un bouton recopié avec la fenêtre qu'il ouvre ouvre sa copie.
+  eachLead(items, (lead) => {
+    if (opensPopup(lead.to) && names.has(lead.to.slice(1))) lead.to = '#' + names.get(lead.to.slice(1));
+  });
   return { items, tops };
 }
 
 // Recopie des éléments, décalés, sous des noms libres ; les copies sont choisies. items : eux, et ce qu'ils
 // contiennent (copied). Une copie reste dans le conteneur de son modèle s'il est sur le canevas, sur l'onglet qu'on y
 // voit ; sinon elle arrive sur la fenêtre, sur l'écran qu'on dessine — sauf celle d'un élément qui est sur tous les
-// écrans, qui le reste.
-function pasteItems(page, items, shift = 2 * GRID) {
+// écrans, qui le reste. Collée (apart), elle arrive dans la fenêtre courante quand ce n'est pas celle de son modèle, à la
+// même place. La copie d'une fenêtre arrive à une place libre de la planche.
+function pasteItems(page, items, { shift = 2 * GRID, apart = false } = {}) {
   if (!items.length || handWritten(page)) return;
   const vars = variablesOf(page);
   const screen = screenOf(page);
+  const front = frontOf(page);
   let refused = false;
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const byId = namedItems(m);
+    const board = boardRects(page);
     const { items: made, tops } = copiesOf(m, items, vars);
     for (const item of made) {
       if (!tops.includes(item)) {
         delete item.screen;   // dans une autre copie : il la suit
         continue;
       }
+      if (isPopup(item.kind)) {
+        const size = popupFrame(item);
+        Object.assign(item, boardSpot(size, board, boardRoom(page)), { text: `${popupTitle(item)} (copie)` });
+        board.push({ x: item.x, y: item.y, w: size.wide, h: size.tall });
+        if (Array.isArray(item.at)) item.at = item.at.map((v) => (Number(v) || 0) + shift);
+        if (item.parent !== POPUP_MAIN && !byId.has(item.parent) && !made.some((x) => x.id === item.parent)) delete item.parent;
+        continue;
+      }
       const was = typeof item.in === 'string';
+      if (apart && (was ? windowOfHolder(m, item.in) : '') !== front) {
+        const room = front ? innerRoom(byId.get(front)) : mainRect(page);
+        for (const k of ['in', 'page', 'screen']) delete item[k];
+        if (front) item.in = front;
+        else if (screen && !onEveryScreen(item.kind)) item.screen = screen;
+        item.x = clamp(Number(item.x) || 0, 0, Math.max(0, room.w - 4 * GRID));
+        item.y = clamp(Number(item.y) || 0, 0, Math.max(0, room.h - 4 * GRID));
+        continue;
+      }
       const holder = was && els.has(item.in) ? byId.get(item.in) : null;
       if (holder && holds(holder.kind)) {
         delete item.screen;
@@ -507,6 +557,9 @@ function pasteItems(page, items, shift = 2 * GRID) {
     page.sel = new Set(tops.map((item) => item.id));
   });
   if (refused) toast(TOO_DEEP, 'error');
+  // Une fenêtre recopiée peut arriver loin de ce qu'on regardait : le canevas y va.
+  const made = [...page.sel].map((key) => els.get(key)).find((e) => isPopup(e?.it.decor));
+  if (made && !refused) made.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 const chosenItems = (page) => itemsOf(page).filter((it) => page.sel.has(it.id));
@@ -531,7 +584,7 @@ function rehome(page, moves) {
       if (!item) continue;
       item.x = Math.max(0, Math.round(move.x));
       item.y = Math.max(0, Math.round(move.y));
-      if (move.into === undefined) continue;
+      if (move.into === undefined || isPopup(item.kind)) continue;   // une fenêtre n'est dans rien : elle est sur la planche
       delete item.in;
       delete item.page;
       delete item.screen;
@@ -610,8 +663,10 @@ const chosenRects = (page, only = () => true) => chosenEls(page).filter(only).ma
 // Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et la fenêtre où en centrer un seul.
 const chosenCount = (page) => {
   const chosen = chosenEls(page);
-  // Un seul élément se centre : dans la fenêtre, ou dans le panneau, les onglets où il est posé (align).
-  return { count: chosen.length, tall: chosen.filter(takesHeight).length, framed: true, held: chosen.length === 1 && chosen[0].box.parentNode !== ui.sheet };
+  // Un seul élément se centre : dans la fenêtre, ou dans le panneau, les onglets où il est posé (align) ; pas une fenêtre, sur
+  // la planche.
+  const alone = chosen.length === 1 ? chosen[0] : null;
+  return { count: chosen.length, tall: chosen.filter(takesHeight).length, framed: !isPopup(alone?.it.decor), held: !!alone && alone.box.parentNode !== ui.sheet };
 };
 
 function arrange(page, changes, write) {
@@ -628,9 +683,8 @@ function arrange(page, changes, write) {
 // Aligne les éléments choisis sur un repère : un bord ou l'axe de ce qui les entoure. Un seul se centre dans ce qui le
 // contient : la fenêtre, ou l'intérieur de son conteneur.
 function align(page, side) {
-  const win = windowOf(page);
   const alone = chosenEls(page).length === 1 ? chosenEls(page)[0].box.parentNode : null;
-  const frame = alone && alone !== ui.sheet ? placeOf(alone) : { x: 0, y: 0, w: win.w, h: win.h };
+  const frame = alone && alone !== ui.sheet ? placeOf(alone) : mainRect(page);
   arrange(page, aligned(chosenRects(page), side, frame), (item, place, from) => { item[axisOf(side)] = Math.max(0, place - from[axisOf(side)]); });
 }
 
@@ -642,9 +696,12 @@ function distribute(page, way) {
 }
 
 // Donne aux éléments choisis, deux au moins, la largeur du plus large, ou la hauteur du plus haut — à ceux dont la
-// hauteur se règle.
+// hauteur se règle. Une fenêtre garde la taille de son contenu : sans son bord, ni sa barre de titre.
 function resize(page, dim) {
-  arrange(page, sized(chosenRects(page, dim === 'h' ? takesHeight : undefined), dim), (item, size) => { item[dim] = size; });
+  arrange(page, sized(chosenRects(page, dim === 'h' ? takesHeight : undefined), dim), (item, size) => {
+    const frame = isPopup(item.kind) ? popupFrame(item) : null;
+    item[dim] = !frame ? size : dim === 'w' ? size - (frame.wide - frame.w) : size - (frame.tall - frame.h);
+  });
 }
 
 // Ce que les menus font de ces gestes.
@@ -738,17 +795,11 @@ function editScreen(page, id, patch) {
     if (name === id) return;
     screen.id = name;
     for (const item of Array.isArray(m.items) ? m.items : []) {
-      if (!item || typeof item !== 'object') continue;
-      if (item.screen === id) item.screen = name;
-      if (item.kind === 'goto' && item.to === id) item.to = name;
-      for (const menu of item.kind === 'menu' && Array.isArray(item.menus) ? item.menus : []) {
-        if (!menu || typeof menu !== 'object') continue;
-        if (menu.to === id) menu.to = name;
-        for (const a of Array.isArray(menu.items) ? menu.items : []) {
-          if (a && typeof a === 'object' && a.to === id) a.to = name;
-        }
-      }
+      if (item && typeof item === 'object' && item.screen === id) item.screen = name;
     }
+    eachLead(m.items, (lead) => {
+      if (lead.to === id) lead.to = name;
+    });
     if (current) page.screen = name;
   });
 }
@@ -863,13 +914,13 @@ function removeScreen(page, id) {
 }
 
 // Met des éléments sur un écran, ou sur tous (screen vide). Ce qui est posé dans un conteneur est sur le sien : c'est le
-// conteneur qu'on change d'écran.
+// conteneur qu'on change d'écran. Une fenêtre n'est sur aucun.
 function moveToScreen(page, keys, screen) {
   const moved = new Set(keys);
   changeView(page, (m) => {
     const inside = insideOf(m);
     for (const item of m.items || []) {
-      if (!moved.has(item.id) || inside.has(item.id)) continue;
+      if (!moved.has(item.id) || inside.has(item.id) || isPopup(item.kind)) continue;
       if (screen) item.screen = screen;
       else delete item.screen;
     }
@@ -914,6 +965,138 @@ function setScreenRole(page, v, role) {
   changeView(page, (m) => {
     m.vars = [...(Array.isArray(m.vars) ? m.vars : []), { var: v.id, role: 'control' }];
   });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les fenêtres
+// ------------------------------------------------------------------------------------------------------------------
+
+// Le programme en a une, la sienne, et autant d'autres qu'on en pose : des éléments (« popup ») qui en contiennent, et qui
+// s'ouvrent et se ferment pendant qu'il tourne (popupedit.js). Elles ne sont sur aucun écran : ceux-ci sont dans la fenêtre du
+// programme. Le canevas les montre toutes sur sa planche. L'une d'elles est la fenêtre courante (page.front ; '' : celle du
+// programme) : celle où l'on a cliqué, où arrivent un clic dans la palette et ce qu'on colle.
+
+const popupOf = (page, id) => popupsOf(itemsOf(page)).find((x) => x.id === id) || null;
+const frontOf = (page) => (popupOf(page, page.front) ? page.front : '');
+
+// La fenêtre où est un conteneur, par leur nom — lui-même, s'il en est une ; '' : celle du programme.
+function windowOfHolder(model, key) {
+  if (isPopup(namedItems(model).get(key)?.kind)) return key;
+  return windowsOf(model.items, insideOf(model)).get(key) || '';
+}
+
+// La fenêtre courante suit ce qu'on choisit : celle où tout cela est posé, ou celle qu'on a choisie.
+function followFront(page) {
+  if (!page.sel.size) return;
+  const within = windowsOf(itemsOf(page), insideOf(page.model));
+  const all = new Set([...page.sel].map((key) => els.get(key)).filter(Boolean).map((e) => (isPopup(e.it.decor) ? e.it.key : within.get(e.it.key) || '')));
+  if (all.size === 1) page.front = [...all][0];
+}
+
+// Ce qui est sur la planche, en rectangles : la fenêtre du programme, les autres, et ce qu'on a laissé hors d'elle.
+function boardRects(page) {
+  const main = mainRect(page);
+  const loose = [...els.values()].filter((e) => e.box.parentNode === ui?.sheet && !isPopup(e.it.decor)).map((e) => rectOf(e.box));
+  return [main, ...popupsOf(itemsOf(page)).map((item) => {
+    const { wide, tall } = popupFrame(item);
+    return { x: Number(item.x) || 0, y: Number(item.y) || 0, w: wide, h: tall };
+  }), ...loose.filter((r) => r.x + r.w > main.w || r.y + r.h > main.h)];
+}
+// Où une fenêtre de plus se cherche une place : dessous, sans dépasser la largeur de celle du programme.
+const boardRoom = (page) => ({ across: Math.max(640, windowOf(page).w) });
+
+// L'intérieur de la fenêtre où arrive ce qu'on pose d'un clic, quand ce n'est pas celle du programme : la fenêtre courante,
+// ou celle dont le canevas montre le plus, s'il ne montre plus rien de celle-ci.
+function homeOf(page) {
+  if (!ui || !ui.sheet.isConnected) return null;
+  const places = new Map([['', mainRect(page)], ...popupsOf(itemsOf(page)).filter((x) => els.has(x.id)).map((x) => [x.id, placeOf(els.get(x.id).box)])]);
+  const seen = (id) => {
+    const r = seenOf(page, places.get(id));
+    return r.w * r.h;
+  };
+  let id = places.has(frontOf(page)) ? frontOf(page) : '';
+  if (!seen(id)) id = [...places.keys()].reduce((best, k) => (seen(k) > seen(best) ? k : best), id);
+  return id ? innerOf(els.get(id).box) : null;
+}
+
+// La fenêtre que vise un point de celle du navigateur : { key, x, y, w, h }, son nom et son intérieur sur la planche ; rien :
+// la planche elle-même.
+function windowAt(page, e) {
+  for (const node of ui.sheet.getRootNode().elementsFromPoint(e.clientX, e.clientY)) {
+    const box = node.closest?.('.decor-popup');
+    if (box && ui.sheet.contains(box)) return innerOf(box);
+  }
+  const at = sheetPoint(e);
+  const main = mainRect(page);
+  return at.x >= 0 && at.y >= 0 && at.x < main.w && at.y < main.h ? { ...main, key: POPUP_MAIN } : null;
+}
+
+// Ajoute une fenêtre, et la choisit. D'un clic, elle est à part, à une place libre de la planche. Lâchée (at : où, sur la
+// feuille), elle reste où elle tombe ; lâchée sur une fenêtre (over : windowAt), elle en dépend, et s'y ouvrira là : la
+// planche, elle, la montre à côté, pour qu'on dispose l'une et l'autre.
+function addPopup(page, at = null, over = null) {
+  if (handWritten(page)) return;
+  let item = null;
+  changeView(page, (m) => {
+    if (!Array.isArray(m.items)) m.items = [];
+    const id = freeName(m, 'popup');
+    item = { id, kind: 'popup', text: `Fenêtre ${id.slice(NAMES.popup.length)}` };
+    placePopup(item, { drop: at && ((size) => dropSpot(at, size)), over, taken: boardRects(page), room: boardRoom(page) });
+    m.items.push(item);
+    page.goto = id;
+  });
+  if (over) toast(saysHeld(item, over, itemsOf(page)), 'info', 7000);
+}
+
+// Passe à une fenêtre ('' : celle du programme) : elle est choisie, et le canevas défile jusqu'à elle.
+function showPopup(page, id) {
+  if (paneOf(page) !== 'draw') showPane(page, 'draw');
+  toggleTabbing(page, false);
+  page.front = id;
+  choose(page, id ? [id] : []);
+  if (id) els.get(id)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  else ui.scroll.scrollTo(0, 0);
+}
+
+const duplicatePopup = (page, id) => pasteItems(page, itemsOf(page).filter((it) => withContents(page.model, [id]).has(it.id)));
+
+// Ce que les menus proposent pour les fenêtres : celles de la vue, pour y passer (list) ; de quoi en ajouter ; et de quoi
+// recopier ou retirer l'une d'elles — la fenêtre courante, ou celle dont c'est l'onglet (id).
+function popupMenu(page, id = frontOf(page), list = true) {
+  const popups = popupsOf(itemsOf(page));
+  return [
+    ...(list && popups.length ? [{ label: 'La fenêtre du programme', checked: !frontOf(page), action: () => showPopup(page, '') },
+      ...popups.map((x) => ({ label: popupSaid(x, popups), checked: x.id === frontOf(page), action: () => showPopup(page, x.id) })), '-'] : []),
+    { key: 'm-view-popup-add', label: 'Ajouter une fenêtre', action: () => addPopup(page) },
+    { key: 'm-view-popup-dup', label: 'Dupliquer la fenêtre', disabled: !id, action: () => duplicatePopup(page, id) },
+    '-',
+    { key: 'm-view-popup-del', label: 'Supprimer la fenêtre', danger: true, disabled: !id, action: () => removeItems(page, [id]) },
+  ];
+}
+
+// Les fenêtres de la vue, au-dessus du canevas, après ses écrans : celle du programme et les autres, un onglet chacune — la
+// fenêtre courante est marquée (paintSelection) —, puis de quoi en ajouter une.
+function renderPopups() {
+  const page = shown;
+  if (!page || heldIn(ui.popups, renderPopups)) return;
+  ui.popups.replaceChildren(...popupTabs(popupsOf(itemsOf(page)), { front: frontOf(page), go: (id) => showPopup(page, id), add: () => addPopup(page) }));
+}
+
+// Ce qu'on lit sous chaque fenêtre de la planche. size : la taille de celle qu'on tire, par son nom.
+function drawCaptions(page, size = {}) {
+  ui.captions.replaceChildren(...popupCaptions(itemsOf(page), { boxOf: (item) => els.get(item.id)?.box, front: frontOf(page), zoom: zoomOf(page), size }));
+}
+
+// La planche couvre la fenêtre du programme et tout ce qui dépasse d'elle ; et il lui reste toujours de quoi poser plus bas.
+// main : la taille de cette fenêtre, quand on la tire. Pendant un geste (grow), la planche ne fait que grandir : si elle se
+// resserrait sous ce qu'on remonte, elle défilerait, et l'emporterait plus haut encore.
+const BOARD_BELOW = 320;
+function fitBoard(page, { main = mainRect(page), grow = false } = {}) {
+  const zoom = zoomOf(page);
+  const reach = extentOf(new Map([...els].filter(([, e]) => e.box.parentNode === ui.sheet)));
+  const right = reach.right > main.w + 2 * GRID ? reach.right + 4 * GRID : main.w;
+  const size = { width: right * zoom, height: Math.max(main.h, reach.bottom) * zoom + BOARD_BELOW };
+  for (const [k, v] of Object.entries(size)) ui.board.style[k] = (grow ? Math.max(v, parseFloat(ui.board.style[k]) || 0) : v) + 'px';
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -1038,7 +1221,7 @@ function addAll(page) {
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const seen = new Set(m.items.flatMap((it) => variablesIn(vars, it).map((v) => v.id)));
-    const bottom = (control) => Math.max(0, ...[...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box))
+    const bottom = (control) => Math.max(0, ...[...els.values()].filter((e) => e.box.parentNode === ui.sheet && !isPopup(e.it.decor)).map((e) => rectOf(e.box))
       .filter((r) => (r.x < win.w / 2) === control).map((r) => r.y + r.h));
     const next = { true: snap(bottom(true) + 2 * GRID, GRID), false: snap(bottom(false) + 2 * GRID, GRID) };
     const made = [];
@@ -1080,6 +1263,8 @@ function renameItem(page, key, wanted) {
     for (const other of m.items) {
       if (other.in === key) other.in = name;
     }
+    if (isPopup(item.kind)) renamePopup(m.items, key, name);
+    if (page.front === key) page.front = name;
     if (page.pages.has(key)) page.pages.set(name, page.pages.get(key));
     page.pages.delete(key);
     if (page.menus.has(key)) page.menus.set(name, page.menus.get(key));
@@ -1253,7 +1438,9 @@ function bindMenu(page, key, varId) {
   });
 }
 
+// Règle la fenêtre du programme ; les autres gardent leur distance quand sa taille change.
 function setWindow(page, patch) {
+  const was = mainRect(page);
   changeView(page, (m) => {
     const w = { ...(m.window || {}) };
     for (const [k, v] of Object.entries(patch)) {
@@ -1261,6 +1448,8 @@ function setWindow(page, patch) {
       else w[k] = v;
     }
     m.window = w;
+    const now = mainRect({ model: m });
+    if (now.w !== was.w || now.h !== was.h) shiftPopups(m.items, was, now);
   });
 }
 
@@ -1304,7 +1493,7 @@ function pickImage(page) {
   });
 }
 
-async function importImage(page, key = null, at = null) {
+async function importImage(page, key = null, at = null, into = null) {
   const name = await pickImage(page);
   if (!name) return;
   if (key) {
@@ -1314,7 +1503,10 @@ async function importImage(page, key = null, at = null) {
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const item = { id: freeName(m, 'image'), kind: 'image', src: name };
-    const place = at ? { x: Math.max(0, snap(at.x, GRID)), y: Math.max(0, snap(at.y, GRID)) } : freePlace(page, { w: 120, h: 80 });
+    const home = into || (at ? null : homeOf(page));
+    const base = into || { x: 0, y: 0 };
+    const place = at ? { x: Math.max(0, snap(at.x - base.x, GRID)), y: Math.max(0, snap(at.y - base.y, GRID)) } : freePlace(page, { w: 120, h: 80 }, home);
+    if (home) item.in = home.key;
     item.x = place.x;
     item.y = place.y;
     m.items.push(item);
@@ -1706,6 +1898,8 @@ function textContext(page) {
       id: it.key,
       what: it.decor ? DECORS[it.decor] : it.alone ? nameOf(it.style, it.control) : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
     })),
+    screens: screensOf(page.model).map((x) => ({ id: x.id, what: `écran « ${x.title || x.id} »` })),
+    windows: handWritten(page) ? [] : popupsOf(itemsOf(page)).map((x) => ({ id: x.id, what: `fenêtre « ${popupTitle(x)} »` })),
     variables: bound.map((v) => ({ name: v.name, id: v.id, role: v.role, what: `${v.role === 'control' ? 'commande' : 'indicateur'}, ${typeLabel(v.type)}` })),
     properties: cssProperties(),
     theme: THEME,
@@ -1848,12 +2042,21 @@ function build() {
   tree.append(top);
   const grip = h('span', { class: 'face-zone-grip se vd-grip', title: 'Faire glisser pour changer la taille de la fenêtre' });
   const tag = h('div', { class: 'vd-tag' });
+  const captions = h('div', { class: 'vd-captions' });
   const win = h('div', { class: 'vd-window' }, host, grip);
   const note = h('div', { class: 'vd-hand' });
-  // Les écrans de la vue : leurs onglets, au-dessus de la fenêtre, dans la marge du canevas — rien ne s'en déplace.
+  // Les écrans de la vue, puis ses fenêtres : leurs onglets, au-dessus du canevas, où ils restent quand il défile.
   const screens = h('div', { class: 'vd-screens', role: 'tablist', 'aria-label': 'Les écrans de la vue' });
-  const stage = h('div', { class: 'vd-stage' }, screens, win, tag);
-  const scroll = h('div', { class: 'vd-scroll' }, stage, note);
+  const popups = h('div', { class: 'vd-screens vd-popups', role: 'tablist', 'aria-label': 'Les fenêtres du programme' });
+  const strip = h('div', { class: 'vd-strip' }, screens, popups);
+  strip.addEventListener('contextmenu', onContext);
+  // La planche : la fenêtre du programme à son coin ; elle couvre ce qu'on a posé à côté et dessous (fitBoard).
+  const stage = h('div', { class: 'vd-stage' }, tag, captions, win);
+  const board = h('div', { class: 'vd-board' }, stage);
+  const scroll = h('div', { class: 'vd-scroll' }, board, note);
+  scroll.addEventListener('scroll', () => {
+    if (shown && !ui.scroll.hidden) shown.seen = [scroll.scrollLeft, scroll.scrollTop];
+  });
   const code = h('div', { class: 'vd-code', hidden: true });
   // L'aperçu : ce qu'il lui faut savoir d'une vue lui est donné d'ici.
   const preview = buildPreview({ variables: variablesOf, fields: fieldsOf, ranges: rangesOf });
@@ -1867,7 +2070,7 @@ function build() {
   });
   scroll.addEventListener('drop', onDrop);
   grip.addEventListener('pointerdown', dragWindow);
-  return { root: h('div', { class: 'vd' }, bar, scroll, code, preview), bar, scroll, stage, win, sheet, tag, note, code, preview, top, own, screens };
+  return { root: h('div', { class: 'vd' }, bar, strip, scroll, code, preview), bar, strip, scroll, board, stage, win, sheet, tag, captions, note, code, preview, top, own, screens, popups };
 }
 
 // Entre quoi varie un nombre que la vue montre, pour l'aperçu : les bornes du premier élément qui le montre et qui en a
@@ -1913,6 +2116,9 @@ function render(force = false) {
     return;
   }
   if (!ui) ui = build();
+  root.hidden = false;   // main.js la montre juste après : ce qu'on dessine se mesure dès à présent
+  // Le canevas revient à l'écran, ou change de vue : il reprend où il était défilé.
+  const back = shown !== page || !ui.root.isConnected || ui.scroll.hidden;
   if (root.firstChild !== ui.root || root.childNodes.length !== 1) {
     root.replaceChildren(ui.root);
     drawn = '';
@@ -1927,6 +2133,7 @@ function render(force = false) {
   if (!handWritten(page)) viewText(page, OWN_STYLE);
   const pane = paneOf(page);
   renderToolbox();
+  ui.strip.hidden = pane !== 'draw' || handWritten(page);
   ui.scroll.hidden = pane !== 'draw';
   ui.code.hidden = pane === 'draw' || pane === PREVIEW;
   ui.preview.hidden = pane !== PREVIEW;
@@ -1960,7 +2167,9 @@ function render(force = false) {
   const seen = new Set(shownItems(page).map((it) => it.id));
   if ([...page.sel].some((key) => !seen.has(key))) page.sel = new Set([...page.sel].filter((key) => seen.has(key)));
   renderBar();
+  const seenAt = page.seen;
   renderCanvas(force);
+  if (back) ui.scroll.scrollTo(...seenAt);
   if (target) {
     els.get(target)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     emit('selection');
@@ -2069,6 +2278,7 @@ function renderCanvas(force) {
   // Ce dont dépend le dessin : les éléments, les variables et leurs types, la fenêtre, les types du projet, les fichiers.
   const screens = screensOf(page.model);
   const screen = screenOf(page);
+  const popups = popupsOf(itemsOf(page));
   const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
     page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen, [...page.pages], desktop(page)]);
   const restyled = styleCanvas(page);
@@ -2101,13 +2311,14 @@ function renderCanvas(force) {
     : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '') + (desktop(page) ? ', de bureau' : '');
   ui.sheet.classList.toggle('tabbing', !!page.tabbing);
   renderScreens();
+  renderPopups();
   // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
   if (screen) ui.top.dataset.ecranMontre = screen;
   else delete ui.top.dataset.ecranMontre;
   const list = viewItems(shownItems(page), vars, fields);
   // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
-    fields, variables: vars, editing: true, ids: true, screens, screen,
+    fields, variables: vars, editing: true, ids: true, screens, screen, popups,
     page: (key) => page.pages.get(key),
     value: (it) => initialOf(it.v, it.type, fields),
     image: () => '',
@@ -2127,14 +2338,18 @@ function renderCanvas(force) {
       e.box.append(h('span', { class: 'vd-rank' + (rank ? '' : ' none'), dataset: { rank: String(rank) }, title: rank ? `Rang de tabulation : ${rank}` : 'Sans rang : après ceux qui en ont un' }, rank ? String(rank) : '·'));
     }
   }
-  dimScreenLinks(page, screens, screen, vars);
-  if (!list.length) {
+  dimLinks(page, screens, screen, vars, popups);
+  // Ce que sa fenêtre contient : le reste est dans les autres.
+  const apart = windowsOf(itemsOf(page), insideOf(page.model));
+  if (!list.some((it) => !isPopup(it.decor) && !apart.has(it.key))) {
     const some = vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
-      h('p', {}, screen ? 'Cet écran est vide.' : 'La vue est vide.'),
+      h('p', {}, screen ? 'Cet écran est vide.' : popups.length ? 'La fenêtre du programme est vide.' : 'La vue est vide.'),
       h('p', {}, 'Cliquez une variable ou un élément de la palette, ou glissez-le ici.'),
       some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal')) : null));
   }
+  drawCaptions(page);
+  fitBoard(page);
   loadImages(page);
   paintSelection();
 }
@@ -2142,17 +2357,21 @@ function renderCanvas(force) {
 // Ce qui mène d'un écran à l'autre est éteint sur le canevas quand la fenêtre du programme l'éteindra (startScreens,
 // vue.js) : ce qui ne mène nulle part depuis l'écran dessiné — « Précédent » sur le premier écran, « Suivant » sur le
 // dernier, un écran que la vue n'a pas — ; et, quand la variable de l'écran montré est un indicateur, tout ce qui mène à
-// un autre écran, puisque seul le diagramme choisit. Une balise d'un bloc de HTML qui dit où elle mène (data-vers) suit
-// la même règle. Rien ne s'y clique de toute façon : c'est ce que la fenêtre montrera.
-function dimScreenLinks(page, screens, screen, vars) {
-  if (!screens.length) return;
+// un autre écran, puisque seul le diagramme choisit. De même ce qui ouvre une fenêtre que la vue n'a pas. Une balise d'un
+// bloc de HTML qui dit où elle mène (data-vers) suit la même règle. Rien ne s'y clique de toute façon : c'est ce que la
+// fenêtre montrera.
+function dimLinks(page, screens, screen, vars, popups) {
   const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
   const bound = said ? variableOf(vars.filter(saysScreen), said) : null;
   const free = !bound || bound.role === 'control';
   for (const node of ui.sheet.querySelectorAll('[data-vers]')) {
     if (!('disabled' in node)) continue;
-    const target = screenTo(screens, screen, node.dataset.vers);
-    node.disabled = !target || (!free && target !== screen);
+    const to = node.dataset.vers;
+    if (movesPopup(to)) node.disabled = opensPopup(to) && !popups.some((x) => '#' + x.id === to);
+    else if (screens.length) {
+      const target = screenTo(screens, screen, to);
+      node.disabled = !target || (!free && target !== screen);
+    }
   }
 }
 
@@ -2164,6 +2383,7 @@ function renderScreens() {
   const screens = screensOf(page.model);
   const current = screenOf(page);
   ui.screens.replaceChildren(
+    ...(screens.length ? [h('span', { class: 'vd-strip-name' }, 'Écrans')] : []),
     ...screens.map((x, k) => h('button', {
       type: 'button', class: 'vd-screen' + (x.id === current ? ' on' : ''), role: 'tab', 'aria-selected': x.id === current ? 'true' : 'false',
       dataset: { key: 'vd-screen', screen: x.id },
@@ -2180,6 +2400,9 @@ function renderScreens() {
 function paintSelection() {
   if (!shown) return;
   for (const [key, e] of els) e.box.classList.toggle('selected', shown.sel.has(key));
+  // La fenêtre où est ce qu'on a choisi est la fenêtre courante : son onglet le dit, et ce qu'on lit dessous.
+  followFront(shown);
+  markFront([...ui.popups.querySelectorAll('[data-popup]'), ...ui.captions.children], frontOf(shown));
   // D'une barre de menus choisie seule, le canevas déroule le menu qu'on règle dans sa fiche, et y cerne ce qu'on règle.
   for (const [key, e] of els) {
     if (e.it.decor !== 'menu') continue;
@@ -2219,11 +2442,16 @@ function sheetPoint(e) {
   return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
 }
 
+// Un clic sur une barre de défilement du canevas n'en est pas un sur la planche.
+function onBars(e) {
+  const r = ui.scroll.getBoundingClientRect();
+  return e.clientX >= r.left + ui.scroll.clientWidth || e.clientY >= r.top + ui.scroll.clientHeight;
+}
+
 function onDown(e) {
   const page = shown;
   const target = aimed(e);
-  if (!page || handWritten(page) || e.button !== 0 || target.closest('.vd-grip, .vd-empty, .vd-screens')) return;
-  const zoom = zoomOf(page);
+  if (!page || handWritten(page) || e.button !== 0 || onBars(e) || target.closest('.vd-grip, .vd-empty button')) return;
   const box = target.closest('.face-item');
   ui.sheet.focus({ preventScroll: true });
   if (page.tabbing) {
@@ -2270,7 +2498,10 @@ function onDown(e) {
   // Celui qu'on tient : l'élément pressé, ou le conteneur choisi qui le contient.
   const held = moved.find((m) => m.el.box.contains(box));
   const skip = (b) => moved.some((m) => m.el.box.contains(b));
-  const start = { x: e.clientX, y: e.clientY };
+  // Une fenêtre se déplace sur la planche, sans jamais entrer dans une autre : c'est sa fiche qui dit de laquelle elle dépend.
+  const popup = isPopup(held?.el.it.decor);
+  const framed = grip && isPopup(byId.get(key)?.kind) ? byId.get(key) : null;   // celle dont on tire le bord
+  const from = sheetPoint(e);
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
@@ -2283,23 +2514,32 @@ function onDown(e) {
     aim = inner2;
     if (aim) els.get(aim.key)?.box.classList.add('vd-into');
   };
+  const edges = scrollAtEdges(ui.scroll, (ev) => move(ev));
   const move = (ev) => {
-    const dx = snap((ev.clientX - start.x) / zoom, GRID);
-    const dy = snap((ev.clientY - start.y) / zoom, GRID);
+    const at = sheetPoint(ev);
+    const dx = snap(at.x - from.x, GRID);
+    const dy = snap(at.y - from.y, GRID);
     if (!dx && !dy && !changed) return;
+    edges.note(ev);
     if (grip) {
       changed = true;
-      box.style.width = Math.max(2 * GRID, own.w + dx) + 'px';
-      if (grip === 'se' && (tall || dy)) {
-        tall = true;
-        box.style.height = Math.max(2 * GRID, own.h + dy) + 'px';
+      tall = grip === 'se' && (tall || dy !== 0);
+      const size = framed ? popupFrame({ ...framed, ...contentOf(framed, { w: own.w + dx, h: own.h + (tall ? dy : 0) }) }) : null;
+      box.style.width = (size ? size.wide : Math.max(2 * GRID, own.w + dx)) + 'px';
+      if (tall) {
+        box.style.height = (size ? size.tall : Math.max(2 * GRID, own.h + dy)) + 'px';
         box.classList.add('sized');
       }
+      if (size) drawCaptions(page, { [key]: size });
+      fitBoard(page, { grow: true });
       return;
     }
     if (!changed) {
-      // Ce qu'on déplace quitte son conteneur le temps du geste : il se voit partout sur la fenêtre, d'où qu'il vienne.
-      for (const m of moved) ui.sheet.append(m.el.box);
+      // Ce qu'on déplace quitte son conteneur le temps du geste : il se voit partout sur la planche, d'où qu'il vienne.
+      for (const m of moved) {
+        ui.sheet.append(m.el.box);
+        m.el.box.classList.add('vd-moved');
+      }
     }
     changed = true;
     // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
@@ -2309,11 +2549,14 @@ function onDown(e) {
       m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
       m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
     }
-    aimAt(holderAt(ev.clientX, ev.clientY, skip));
+    if (popup) drawCaptions(page);
+    else aimAt(holderAt(ev.clientX, ev.clientY, skip));
+    fitBoard(page, { grow: true });
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    edges.stop();
     if (!changed) {
       if (tab) showTab(page, key, tab.dataset.onglet);
       else if (entry) showEntry(menuHost(page), key, entry);
@@ -2326,23 +2569,28 @@ function onDown(e) {
     if (grip) {
       changeView(page, (m) => {
         const r = rectOf(box);
-        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w: snap(r.w, GRID), ...(tall ? { h: snap(r.h, GRID) } : {}) });
+        const { w, h: height } = framed ? contentOf(framed, r) : { w: snap(r.w, GRID), h: snap(r.h, GRID) };
+        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w, ...(tall ? { h: height } : {}) });
       });
     } else {
-      // Où l'on lâche : sur un panneau, sur des onglets — ce qu'on tient y entre —, ou sur la fenêtre — il en sort. Tout
-      // ce qu'on déplace avec lui le suit ; s'il reste où il était posé, chacun reste où il l'était.
-      const into = holderAt(ev.clientX, ev.clientY, skip);
+      // Où l'on lâche : sur un panneau, sur des onglets, sur une fenêtre — ce qu'on tient y entre —, ou sur celle du
+      // programme — il en sort. Tout ce qu'on déplace avec lui le suit ; s'il reste où il était posé, chacun reste où il
+      // l'était. Lâché hors de toute fenêtre, ce qui était dans l'une d'elles y reste, à son bord (kept).
+      const into = popup ? null : holderAt(ev.clientX, ev.clientY, skip);
       aimAt(null);
+      const kept = held && !popup && !into && windowOfHolder(page.model, held.from) && !windowAt(page, ev) ? innerOf(els.get(held.from).box) : null;
       const to = into ? into.key : '';
-      const rehomed = !!held && (to !== held.from || (into ? into.page : '') !== held.page);
-      const base = into || { x: 0, y: 0 };
+      const rehomed = !!held && !popup && !kept && (to !== held.from || (into ? into.page : '') !== held.page);
+      const base = kept || into || { x: 0, y: 0 };
       // Dans son nouveau conteneur, ce qu'on tient vient sur la grille ; le reste garde sa place par rapport à lui.
       const at = held ? rectOf(held.el.box) : null;
-      const fix = rehomed ? { x: snap(at.x - base.x, GRID) - (at.x - base.x), y: snap(at.y - base.y, GRID) - (at.y - base.y) } : { x: 0, y: 0 };
+      const near = (k, side) => clamp(snap(at[k] - base[k], GRID), kept ? 0 : -Infinity, kept ? Math.max(0, Math.floor((kept[side] - at[side]) / GRID) * GRID) : Infinity) - (at[k] - base[k]);
+      const fix = rehomed || kept ? { x: near('x', 'w'), y: near('y', 'h') } : { x: 0, y: 0 };
       rehome(page, moved.map((m) => {
         const r = rectOf(m.el.box);   // sur la feuille : la boîte y est posée le temps du geste
+        if (isPopup(m.el.it.decor)) return { key: m.el.it.key, x: r.x, y: r.y };
         return rehomed ? { key: m.el.it.key, into: to, page: into ? into.page : '', x: r.x - base.x + fix.x, y: r.y - base.y + fix.y }
-          : { key: m.el.it.key, x: r.x - m.origin.x, y: r.y - m.origin.y };
+          : { key: m.el.it.key, x: r.x - m.origin.x + fix.x, y: r.y - m.origin.y + fix.y };
       }));
     }
     drawn = '';   // ce que le geste a laissé sur les boîtes est redessiné d'après le modèle
@@ -2362,10 +2610,12 @@ function innerAt(box, at) {
 }
 
 // Un cadre de sélection, tracé sur le fond de la fenêtre ou dans l'intérieur d'un conteneur (within) : il prend ce qu'il
-// touche parmi ce qui y est posé — un conteneur se prend d'un bloc, avec ce qu'il contient. Un simple clic ne choisit
-// plus rien sur le fond ; dans un conteneur, il le choisit.
+// touche parmi ce qui y est posé — un conteneur se prend d'un bloc, avec ce qu'il contient ; et, parti de la fenêtre du
+// programme (main), il ne prend pas les autres fenêtres qu'il touche. Un simple clic ne choisit plus rien sur le fond ;
+// dans un conteneur, il le choisit.
 function bandSelect(e, page, within) {
   const parent = within ? within.hold : ui.sheet;
+  const main = !within && windowAt(page, e)?.key === POPUP_MAIN;
   const from = sheetPoint(e);
   const band = h('div', { class: 'vd-band' });
   let drawnBand = false;
@@ -2373,21 +2623,26 @@ function bandSelect(e, page, within) {
     const to = sheetPoint(ev);
     return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
   };
+  const edges = scrollAtEdges(ui.scroll, (ev) => move(ev));
   const move = (ev) => {
     const r = reach(ev);
     if (!drawnBand && r.w < 4 && r.h < 4) return;
     if (!drawnBand) ui.sheet.append(band);
     drawnBand = true;
+    edges.note(ev);
     Object.assign(band.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    edges.stop();
     band.remove();
     const more = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (main) page.front = '';
     if (!drawnBand) {
       if (!within) {
         if (page.sel.size) choose(page, []);
+        else paintSelection();
       } else if (more) {
         const next = new Set(page.sel);
         if (next.has(within.key)) next.delete(within.key);
@@ -2400,7 +2655,7 @@ function bandSelect(e, page, within) {
     }
     const r = reach(ev);
     const hit = [...els].filter(([, el]) => {
-      if (el.box.parentNode !== parent) return false;
+      if (el.box.parentNode !== parent || (main && isPopup(el.it.decor))) return false;
       const b = placeOf(el.box);
       return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
     }).map(([key]) => key);
@@ -2419,19 +2674,24 @@ function dragWindow(e) {
   e.stopPropagation();
   const zoom = zoomOf(page);
   const own = windowOf(page);
-  const start = { x: e.clientX, y: e.clientY };
-  const size = (ev) => ({
-    w: clamp(snap(own.w + (ev.clientX - start.x) / zoom, GRID), 80, 10000),
-    h: clamp(snap(own.h + (ev.clientY - start.y) / zoom, GRID), 80, 10000),
-  });
+  const from = sheetPoint(e);
+  const size = (ev) => {
+    const at = sheetPoint(ev);
+    return { w: clamp(snap(own.w + at.x - from.x, GRID), 80, 10000), h: clamp(snap(own.h + at.y - from.y, GRID), 80, 10000) };
+  };
+  const edges = scrollAtEdges(ui.scroll, (ev) => move(ev));
   const move = (ev) => {
     const now = size(ev);
+    if (now.w !== own.w || now.h !== own.h) edges.note(ev);
     Object.assign(ui.win.style, { width: now.w + 'px', height: now.h + 'px' });
+    Object.assign(ui.stage.style, { width: now.w * zoom + 'px', height: now.h * zoom + 'px' });
+    fitBoard(page, { main: now, grow: true });
     ui.tag.textContent = `Fenêtre du programme, ${now.w} × ${now.h}`;
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    edges.stop();
     const now = size(ev);
     if (now.w !== own.w || now.h !== own.h) setWindow(page, now);
     else render(true);
@@ -2448,6 +2708,10 @@ function onDrop(e) {
   const spec = page && !handWritten(page) ? droppedOn(e) : null;
   if (!spec) return;
   toSheet();
+  if (isPopup(spec.kind)) {
+    addPopup(page, sheetPoint(e), windowAt(page, e));
+    return;
+  }
   // Une variable lâchée sur un élément qui n'en a pas s'y lie ; ailleurs, elle arrive avec le sien — un élément déjà
   // lié ne change pas de variable sur un geste qui a pu le viser sans le vouloir : sa fiche le fait.
   const box = aimed(e).closest?.('.face-item');
@@ -2457,7 +2721,7 @@ function onDrop(e) {
     choose(page, [over.it.key]);
     return;
   }
-  // Lâché sur un panneau ou sur des onglets, il y entre.
+  // Lâché sur un panneau, sur des onglets ou dans une fenêtre, il y entre.
   addItem(page, spec, sheetPoint(e), holderAt(e.clientX, e.clientY));
 }
 
@@ -2465,31 +2729,44 @@ function onContext(e) {
   const page = shown;
   if (!page || handWritten(page)) return;
   e.preventDefault();
-  // L'onglet d'un écran : ce qui se fait de lui.
-  const strip = aimed(e).closest('.vd-screens');
-  if (strip) {
-    const tab = aimed(e).closest('.vd-screen[data-screen]');
-    if (tab) showMenu(e.clientX, e.clientY, screenMenu(page, tab.dataset.screen, false));
+  // L'onglet d'un écran, celui d'une fenêtre : ce qui se fait d'eux.
+  if (aimed(e).closest('.vd-strip')) {
+    const { screen, popup } = aimed(e).closest('.vd-screen')?.dataset || {};
+    if (screen) showMenu(e.clientX, e.clientY, screenMenu(page, screen, false));
+    else if (popup !== undefined) showMenu(e.clientX, e.clientY, popupMenu(page, popup, false));
     return;
   }
   const at = sheetPoint(e);
   const box = aimed(e).closest('.face-item');
-  if (!box) {
+  // Le fond de la fenêtre du programme, ou l'intérieur d'une autre (room) : ce qui se pose là. Celle qu'on vise devient la
+  // fenêtre courante.
+  const room = box && isPopup(els.get(box.dataset.key)?.it.decor) ? innerAt(box, at) : null;
+  if (!box || room) {
+    const over = windowAt(page, e);
+    if (room) choose(page, [room.key]);
+    else if (over) page.front = '';
+    const pose = (label, spec) => ({ label, action: () => addItem(page, spec, at, room) });
+    const here = allKeys(page, room ? room.hold : ui.sheet);
     showMenu(e.clientX, e.clientY, [
-      { label: 'Ajouter un texte', action: () => addItem(page, { kind: 'label' }, at) },
-      { label: 'Ajouter un cadre', action: () => addItem(page, { kind: 'frame' }, at) },
-      { label: 'Ajouter un panneau', action: () => addItem(page, { kind: 'panel' }, at) },
-      { label: 'Ajouter des onglets', action: () => addItem(page, { kind: 'tabs' }, at) },
-      { label: 'Ajouter une barre de menus', action: () => addItem(page, { kind: 'menu' }, at) },
-      { label: 'Ajouter une image…', action: () => importImage(page, null, at) },
-      { label: 'Ajouter un bloc de HTML', action: () => addItem(page, { kind: 'html' }, at) },
+      pose('Ajouter un texte', { kind: 'label' }),
+      pose('Ajouter un cadre', { kind: 'frame' }),
+      pose('Ajouter un panneau', { kind: 'panel' }),
+      pose('Ajouter des onglets', { kind: 'tabs' }),
+      pose('Ajouter une barre de menus', { kind: 'menu' }),
+      { label: 'Ajouter une image…', action: () => importImage(page, null, at, room) },
+      pose('Ajouter un bloc de HTML', { kind: 'html' }),
+      // À part, à une place libre de la planche — là où l'on a cliqué, hors de toute fenêtre — ; ou dans celle-ci.
+      { label: 'Ajouter une fenêtre', action: () => addPopup(page, over ? null : at) },
+      over ? { label: 'Ajouter une fenêtre dedans', action: () => addPopup(page, at, over) } : null,
       '-',
-      { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteItems(page, clip) },
-      { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !els.size, action: () => choose(page, allKeys(page)) },
-      { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
+      { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteItems(page, clip, { apart: true }) },
+      { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !here.length, action: () => choose(page, here) },
+      room ? null : { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
       { label: 'Créer une variable…', action: () => newVariable(page) },
       '-',
       { label: 'Ordre de tabulation', items: tabMenu(page) },
+      ...(room ? ['-', { label: 'Dupliquer la fenêtre', action: () => duplicatePopup(page, room.key) },
+        { label: 'Supprimer la fenêtre', danger: true, action: () => removeItems(page, [room.key]) }] : []),
     ]);
     return;
   }
@@ -2500,16 +2777,17 @@ function onContext(e) {
   const keys = [...page.sel];
   const forms = it.decor || it.loose ? [] : formsFor(it.type, it.control, fieldsOf(page));
   // L'écran des éléments choisis, s'ils sont tous sur le même : '' pour « tous », rien s'ils diffèrent. Ce qui est posé
-  // dans un conteneur est sur le sien, et ne se met pas ailleurs sans lui.
+  // dans un conteneur est sur le sien, et ne se met pas ailleurs sans lui ; une fenêtre n'est sur aucun.
   const screens = screensOf(page.model);
   const inside = insideOf(page.model);
-  const free = chosenItems(page).filter((item) => !inside.has(item.id));
+  const byId = namedItems(page.model);
+  const free = chosenItems(page).filter((item) => !inside.has(item.id) && !isPopup(item.kind));
   const places = new Set(free.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const on = places.size === 1 ? [...places][0] : null;
-  // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
-  const held = outermost(page.model, keys).filter((k) => inside.has(k));
+  // Ce qui est choisi dans un panneau ou des onglets : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
+  const held = outermost(page.model, keys).filter((k) => inside.has(k) && !isPopup(byId.get(inside.get(k)).kind));
   const holders = new Set(held.map((k) => inside.get(k)));
-  const holder = holders.size === 1 ? namedItems(page.model).get([...holders][0]) : null;
+  const holder = holders.size === 1 ? byId.get([...holders][0]) : null;
   const tabs = holder?.kind === 'tabs' ? pagesOf(holder) : [];
   showMenu(e.clientX, e.clientY, [
     ...(forms.length > 1 && keys.length === 1 ? [...forms.map(([id, name]) => ({
@@ -2522,6 +2800,10 @@ function onContext(e) {
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
     ...(keys.length === 1 ? callbackItems(page.project, it.item) : []),
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
+    isPopup(it.decor) && keys.length === 1 ? {
+      key: 'vc-popup-parent', label: 'Dépend de',
+      items: parentChoices(it.item, itemsOf(page)).map(([id, label]) => ({ label, checked: id === (parentsOf(itemsOf(page)).get(it.key) || ''), action: () => patchItem(page, it.key, { parent: id }) })),
+    } : null,
     it.decor === 'tabs' && keys.length === 1 ? { key: 'vc-tab-add', label: 'Ajouter un onglet', action: () => addTab(page, it.key) } : null,
     it.decor === 'menu' && keys.length === 1 ? { key: 'vc-menu-add', label: 'Ajouter un menu', action: () => addMenu(menuHost(page), it.key) } : null,
     it.decor === 'menu' && keys.length === 1 && menusOf(it.item).length ? { key: 'vc-menu-article', label: 'Ajouter un article', action: () => addArticle(menuHost(page), it.key) } : null,
@@ -2529,7 +2811,7 @@ function onContext(e) {
     tabs.length > 1 ? {
       label: 'Mettre sur l\'onglet',
       items: tabs.map((p) => ({
-        label: p.title || p.id, checked: held.every((k) => pageIn(namedItems(page.model).get(k), holder) === p.id),
+        label: p.title || p.id, checked: held.every((k) => pageIn(byId.get(k), holder) === p.id),
         action: () => {
           page.pages.set(holder.id, p.id);   // le canevas les suit sur leur onglet : ils restent choisis
           if (!patchItems(page, held.map((k) => [k, { page: p.id }]))) {
@@ -2566,6 +2848,7 @@ export function designerEdit() {
     back: () => reorder(page, [...page.sel], false),
     tabOrder: tabMenu(page),
     screens: screenMenu(page),
+    windows: popupMenu(page),
     addAll: () => addAll(page),
     newVariable: () => newVariable(page),
     takeOver: () => takeOver(page),
@@ -2576,9 +2859,12 @@ export function designerEdit() {
       clip = clone(copied(page));
       if (page.sel.size) removeItems(page, [...page.sel]);
     },
-    paste: () => pasteItems(page, clip),
+    paste: () => pasteItems(page, clip, { apart: true }),
     duplicate: () => pasteItems(page, copied(page)),
-    selectAll: () => choose(page, allKeys(page)),
+    selectAll: () => {
+      const all = allKeys(page);
+      if (all.length) choose(page, all);
+    },
     remove: () => {
       if (page.sel.size) removeItems(page, [...page.sel]);
     },
@@ -2586,11 +2872,14 @@ export function designerEdit() {
 }
 
 // « Tout choisir » : ce qui est posé au même endroit que ce qui est choisi — dans le même conteneur, sur l'onglet qu'on
-// y voit — ; sans cela, ce qui est posé sur la fenêtre. Ce qu'un conteneur contient le suit sans être choisi avec lui.
-function allKeys(page) {
-  const parents = new Set([...page.sel].map((k) => els.get(k)?.box.parentNode).filter(Boolean));
-  const parent = parents.size === 1 ? [...parents][0] : ui.sheet;
-  return [...els].filter(([, el]) => el.box.parentNode === parent).map(([key]) => key);
+// y voit ; d'une fenêtre choisie, ce qu'elle contient — ; sans cela, ce qui est posé sur la fenêtre courante. Ce qu'un
+// conteneur contient le suit sans être choisi avec lui. parent : où, quand on le sait.
+function allKeys(page, parent = null) {
+  const holdOf = (el) => (isPopup(el.it.decor) ? innerOf(el.box)?.hold : el.box.parentNode);
+  const parents = new Set([...page.sel].map((k) => els.get(k)).filter(Boolean).map(holdOf));
+  const front = els.get(frontOf(page));
+  const at = parent || (parents.size === 1 ? [...parents][0] : front ? holdOf(front) : ui.sheet);
+  return [...els].filter(([, el]) => el.box.parentNode === at && !isPopup(el.it.decor)).map(([key]) => key);
 }
 
 // Les raccourcis de l'onglet : annuler et rétablir partout ; le reste, quand le clavier n'est pas dans un panneau.
@@ -2746,6 +3035,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
         'Toujours devant : la fenêtre reste visible quand on en clique une autre.'),
     ] : null,
     screenFields(page, vars),
+    popupCount(page),
     h('div', { class: 'insp-sub' }, 'Dossier de la vue', hand || desk ? null : ask(
       'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables. '
       + 'Ils s\'écrivent dans les sous-onglets « Style » et « Script ».', { label: 'Dossier de la vue' })),
@@ -2797,7 +3087,7 @@ function desktopNote(page, list) {
 function screenField(page, chosen, key) {
   const screens = screensOf(page.model);
   const inside = insideOf(page.model);
-  const items = chosen.filter((item) => !inside.has(item.id));
+  const items = chosen.filter((item) => !inside.has(item.id) && !isPopup(item.kind));
   if (!screens.length || !items.length) return null;
   const places = new Set(items.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const mixed = places.size > 1;
@@ -2823,10 +3113,10 @@ function screenFields(page, vars) {
   }
   const current = screenOf(page);
   const k = screens.findIndex((x) => x.id === current);
-  // Ce qui est posé dans un conteneur compte avec lui.
+  // Ce qui est posé dans un conteneur compte avec lui ; les autres fenêtres ne sont sur aucun écran.
   const inside = insideOf(page.model);
   const own = withContents(page.model, itemsOf(page).filter((it) => it.screen === current).map((it) => it.id)).size;
-  const everywhere = withContents(page.model, itemsOf(page).filter((it) => !inside.has(it.id) && !screens.some((x) => x.id === it.screen)).map((it) => it.id)).size;
+  const everywhere = withContents(page.model, itemsOf(page).filter((it) => !inside.has(it.id) && !isPopup(it.kind) && !screens.some((x) => x.id === it.screen)).map((it) => it.id)).size;
   // La variable qui dit l'écran montré : un nombre ou un texte, parmi celles que la vue peut lier.
   const fit = vars.filter(saysScreen);
   const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
@@ -2867,6 +3157,20 @@ function screenFields(page, vars) {
       }))),
     field('Variable', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
     bound && roleChosen(bound) ? roleField('vw-screen-role', page, bound) : null,
+  ];
+}
+
+// Les fenêtres du programme en plus de la sienne, dans la fiche de la vue : combien, et de quoi en ajouter. Chacune a sa
+// fiche : un clic sur elle, ou sur son onglet au-dessus du canevas.
+function popupCount(page) {
+  if (handWritten(page)) return null;
+  const count = popupsOf(itemsOf(page)).length;
+  return [
+    h('div', { class: 'insp-sub', 'data-key': 'vw-popups' }, 'Autres fenêtres'),
+    remark('vw-popup-count', count ? `${count} fenêtre${count > 1 ? 's' : ''} en plus de celle-ci` : 'Aucune',
+      'Le programme en ouvre et en ferme d\'autres pendant qu\'il tourne : par un bouton, un article de menu, ou le diagramme. Chacune a ses éléments ; elle dépend d\'une autre, '
+      + 'où elle s\'affiche, ou c\'est une vraie fenêtre à part. Leurs onglets sont au-dessus du canevas.', { topic: 'fenetres' }),
+    listTools(barGroup('Ajouter', barButton('vw-popup-add', 'Ajouter une fenêtre', { icon: 'add', text: true, onclick: () => addPopup(page) }))),
   ];
 }
 
@@ -2941,11 +3245,13 @@ function takenOver(page) {
     } else {
       // Son écran, si la vue l'a : la page ne le montre que sur lui.
       if (screens.some((x) => x.id === it.item.screen)) e.screen = it.item.screen;
-      // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
-      e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
+      // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas. Une autre
+      // fenêtre, elle, n'y est jamais : elle s'ouvre où elle le dit.
+      e.outside = !isPopup(it.decor) && (e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0));
     }
     if (holds(it.decor) || it.decor === 'menu') {
-      // Un panneau, des onglets : la page dit ce qu'ils sont, et le module les dessine autour de ce qu'ils contiennent.
+      // Un panneau, des onglets, une fenêtre : la page dit ce qu'ils sont, et le module les dessine autour de ce qu'ils
+      // contiennent.
       // Une barre de menus de même : le module la dessine et la fait vivre. La variable qui dit l'onglet montré, celle
       // qui reçoit l'article choisi s'y nomment comme celle d'un élément ; un nom que rien ne porte reste écrit.
       const told = decorBinds(it.decor) && typeof it.item.var === 'string' ? it.item.var : '';
@@ -3064,12 +3370,18 @@ function graphSheet(rootEl, page, it, vars, { set, text, number }) {
 
 // La place et la taille d'un élément ; et son rang, pour la touche Tab.
 function whereFields(page, it, set) {
+  const again = () => emit('selection');
+  // D'une fenêtre, sa taille est celle de ce qu'elle montre ; la place où elle s'ouvre est avec ce qu'elle a de propre, et
+  // celle qu'elle a sur la planche ne se règle qu'en la tirant.
+  if (isPopup(it.decor)) return placeFields(it.item, popupFrame(it.item), { set, prefix: 'vi', again, low: [80, 40], what: 'Taille du contenu' });
   const box = els.get(it.key)?.box;
   const now = box ? rectOf(box) : { x: it.item.x, y: it.item.y, w: it.item.w || 0, h: it.item.h || 0 };
   const held = insideOf(page.model).get(it.key);
-  const again = () => emit('selection');
+  const win = windowOf(page);
+  const lost = !held && (now.x >= win.w || now.y >= win.h);
   return [
     placeFields(it.item, now, { set, prefix: 'vi', again, where: held ? `du bord de l'intérieur de « ${held} »` : 'du bord de la fenêtre' }),
+    lost ? remark('vi-outside', 'Hors de la fenêtre', 'Il est posé sur la planche, hors de toute fenêtre : le programme ne le montre pas. Ramenez-le dans celle du programme ou dans une autre, ou agrandissez-la.', { warn: true }) : null,
     takesKeyboard(it) ? field('Rang de Tab', textInput('vi-tab', tabRank(it.item) ? String(tabRank(it.item)) : '', (v) => {
       const n = Number(String(v).replace(',', '.'));
       if (v.trim() === '') set({ tab: null });
@@ -3094,7 +3406,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const name = field('ID', textInput('vi-id', key, (v) => renameItem(page, key, v)),
     `Ce qui le désigne : un nœud « Propriétés » le vise par son ID, la feuille de style et le script de la vue le nomment « #${key} ». Le changer entraîne les nœuds, pas les deux textes.`);
   const actions = h('div', { class: 'insp-actions insp-end' },
-    barButton('vi-dup', 'Dupliquer', { icon: 'copy', hint: 'Ctrl+D', onclick: () => pasteItems(page, chosenItems(page)) }),
+    barButton('vi-dup', 'Dupliquer', { icon: 'copy', hint: 'Ctrl+D', onclick: () => pasteItems(page, copied(page)) }),
     barButton('vi-front', 'Devant', { icon: 'front', title: 'le mettre devant les autres', onclick: () => reorder(page, [key], true) }),
     barButton('vi-back', 'Derrière', { icon: 'back', title: 'le mettre derrière les autres', onclick: () => reorder(page, [key], false) }),
     h('button', { type: 'button', class: 'danger', 'data-key': 'vi-del', onclick: () => removeItems(page, [key]) }, 'Supprimer'));
@@ -3113,9 +3425,12 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     // Ce que règlent des onglets, une barre de menus : la variable qui dit l'onglet montré, qui reçoit l'article choisi.
     const chooses = it.decor === 'tabs' || it.decor === 'menu';
     const told = chooses ? variableOf(vars, typeof it.item.var === 'string' ? it.item.var : '') : null;
+    // Un bouton mène à un écran, ou il ouvre une fenêtre, ou ferme la sienne.
+    const to = it.decor === 'goto' && typeof it.props.to === 'string' ? it.props.to : '';
     put(rootEl,
-      titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
-      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
+      titleLine(movesPopup(to) ? 'Bouton de fenêtre' : DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
+      h('p', { class: 'insp-kind' }, movesPopup(to) ? (opensPopup(to) ? 'Ouvre une fenêtre' : 'Ferme sa fenêtre') : movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre'
+        : isPopup(it.decor) ? 'S\'ouvre et se ferme en marche' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
       name, where);
     if (it.decor === 'label') {
       put(rootEl,
@@ -3129,6 +3444,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         remark('vi-held', held ? `Contient ${held} élément${held > 1 ? 's' : ''}` : 'Vide',
           'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
         text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
+    } else if (isPopup(it.decor)) {
+      put(rootEl, windowFields(page, it, { set, text, again }));
     } else if (it.decor === 'tabs') {
       put(rootEl, tabsFields(page, it, vars, set));
     } else if (it.decor === 'menu') {
@@ -3145,18 +3462,18 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         desktop(page) && now && !DESKTOP_IMAGES.test(now) ? remark('vi-desktop', 'Un cadre vide dans la fenêtre de bureau', 'Elle lit les images PNG, BMP et JPEG : celle-ci n\'y est pas dessinée.', { warn: true }) : null);
     } else if (movesScreen(it.decor)) {
       const screens = screensOf(page.model);
-      if (!screens.length) {
+      if (!screens.length && !movesPopup(to)) {
         put(rootEl, remark('vi-no-screens', it.decor === 'nav' ? 'Rien à montrer : un seul écran' : 'Ne mène nulle part : un seul écran',
-          '« + Écran », au-dessus de la fenêtre, en ajoute un.', { warn: true }));
+          '« + Écran », au-dessus du canevas, en ajoute un.', { warn: true }));
       }
       if (it.decor === 'goto') {
-        const to = typeof it.props.to === 'string' ? it.props.to : '';
-        const choices = [['+1', 'L\'écran suivant'], ['-1', 'L\'écran précédent'], ...screens.map((x) => [x.id, `« ${x.title || x.id} »`])];
-        if (!choices.some(([id]) => id === to)) choices.unshift([to, to ? `« ${to} » (pas un écran de la vue)` : '(nulle part)']);
+        const choices = leadsOf(page, screens.length > 0 || !movesPopup(to));
+        if (!choices.some(([id]) => id === to)) choices.unshift([to, lostLead(to) || (to ? `« ${to} » (pas un écran de la vue)` : '(nulle part)')]);
         put(rootEl,
           field('Mène à', select('vi-to', to, choices, (v) => set({ to: v })),
-            'Un écran de la vue, ou celui qui suit ou précède l\'écran montré : au premier, « précédent » ne se clique pas ; au dernier, « suivant » non plus.'),
-          text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le titre de l\'écran où il mène, « Suivant » ou « Précédent ».'));
+            'Un écran de la vue, ou celui qui suit ou précède l\'écran montré : au premier, « précédent » ne se clique pas ; au dernier, « suivant » non plus. '
+            + 'Ou une autre fenêtre, qu\'il ouvre ou ramène devant ; ou il ferme celle où il est posé — celle du programme, il l\'arrête.'),
+          text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le titre de l\'écran ou de la fenêtre où il mène, « Suivant », « Précédent » ou « Fermer ».'));
       } else {
         put(rootEl,
           field('Sens', select('vi-dir', it.props.dir === 'v' ? 'v' : '', [['', 'En ligne'], ['v', 'En colonne']], (v) => set({ dir: v })),
@@ -3268,18 +3585,50 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   put(rootEl, look(), whereFields(page, it, set), actions);
 }
 
-// Ce qui contient un élément, dans sa fiche : « Dans », parmi les panneaux et les onglets de la vue — rien, tant qu'elle
-// n'en a pas d'autre que lui — ; et, dans des onglets, son onglet.
+// Où mènent un bouton, un article de menu : les écrans de la vue (screens), puis ses fenêtres, et de quoi fermer la sienne.
+const leadsOf = (page, screens = true) => [
+  ...(screens ? [['+1', 'L\'écran suivant'], ['-1', 'L\'écran précédent'], ...screensOf(page.model).map((x) => [x.id, `« ${x.title || x.id} »`])] : []),
+  ...popupLeads(itemsOf(page)),
+];
+
+// Une fenêtre, dans sa fiche : ce qu'elle contient, ce qui l'ouvre sur la vue, son titre, et comment elle s'ouvre
+// (popupedit.js).
+function windowFields(page, it, { set, text, again }) {
+  const items = itemsOf(page);
+  const held = withContents(page.model, [it.key]).size - 1;
+  const openers = items.filter((item) => {
+    let found = false;
+    eachLead([item], (lead) => { found ||= lead.to === '#' + it.key; });
+    return found;
+  }).map((item) => item.id);
+  return [
+    remark('vi-held', held ? `Contient ${held} élément${held > 1 ? 's' : ''}` : 'Vide',
+      'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche dans une autre fenêtre. Sur la planche, elle se déplace par son titre ou son bord ; dans son intérieur, on trace un cadre de sélection.'),
+    remark('vi-openers', openers.length ? `Ouverte par ${openers.slice(0, 3).join(', ')}${openers.length > 3 ? `, et ${openers.length - 3} de plus` : ''}` : 'Aucun bouton ne l\'ouvre',
+      'Un « Bouton de fenêtre » de la palette l\'ouvre, ou un article de menu, par « Mène à ». Le diagramme aussi : le nœud « Méthode » (« Ouvrir la fenêtre », « Fermer la fenêtre »), ou « Propriétés » (« Ouverte »).', { topic: 'fenetres' }),
+    text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : son ID.'),
+    popupFields(it.item, {
+      items, set, prefix: 'vi', again, desk: desktop(page), opens: 'un bouton, un menu ou le diagramme',
+      room: (id) => (id === POPUP_MAIN ? mainRect(page) : innerRoom(popupOf(page, id))),
+    }),
+  ];
+}
+
+// Ce qui contient un élément, dans sa fiche : « Dans », parmi les fenêtres, les panneaux et les onglets de la vue — rien,
+// tant qu'elle n'en a pas d'autre que lui — ; et, dans des onglets, son onglet. Une fenêtre n'est dans rien.
 function holderFields(page, it) {
+  if (isPopup(it.decor)) return [];
   const byId = namedItems(page.model);
   const own = withContents(page.model, [it.key]);   // lui, et ce qu'il contient : il n'y entre pas
   const holders = [...byId.values()].filter((x) => holds(x.kind) && !own.has(x.id));
   if (!holders.length) return [];
   const holder = byId.get(insideOf(page.model).get(it.key));
   const pages = holder?.kind === 'tabs' ? pagesOf(holder) : [];
+  const popups = popupsOf(itemsOf(page));
+  const said = (x) => (isPopup(x.kind) ? popupSaid(x, popups) : x.id);
   return [
-    field('Dans', select('vi-in', holder ? holder.id : '', [['', 'La fenêtre'], ...holders.map((x) => [x.id, `${DECORS[x.kind]} « ${x.id} »`])], (v) => moveInto(page, it.key, v)),
-      'Le panneau ou les onglets qui le contiennent : il se déplace, se grise et se cache avec eux, et sa place se compte du bord de leur intérieur. On l\'y dépose aussi à la souris.'),
+    field('Dans', select('vi-in', holder ? holder.id : '', [['', popups.length ? 'La fenêtre du programme' : 'La fenêtre'], ...holders.map((x) => [x.id, `${DECORS[x.kind]} « ${said(x)} »`])], (v) => moveInto(page, it.key, v)),
+      'La fenêtre, le panneau ou les onglets qui le contiennent : il se déplace, se grise et se cache avec eux, et sa place se compte du bord de leur intérieur. On l\'y dépose aussi à la souris.'),
     pages.length > 1 ? field('Onglet', select('vi-page', pageIn(it.item, holder), pages.map((p) => [p.id, p.title || p.id]), (v) => {
       page.pages.set(holder.id, v);   // le canevas le suit sur son onglet
       patchItem(page, it.key, { page: v });
@@ -3331,12 +3680,11 @@ function tabsFields(page, it, vars, set) {
 function menuFields(page, it, vars) {
   const key = it.key;
   const host = menuHost(page);
-  const screens = screensOf(page.model);
   const { fields, clicked } = entryFields(host, key, it.item, {
     sheet: 'Le canevas',
     named: 'La variable de la barre le reçoit quand on le choisit, et le script de la vue aussi (l\'événement « filaire-menu »). Chaque nom ne sert qu\'une fois dans la barre.',
-    leads: [['+1', 'L\'écran suivant'], ['-1', 'L\'écran précédent'], ...screens.map((x) => [x.id, `« ${x.title || x.id} »`])],
-    led: screens.length > 0,
+    leads: leadsOf(page, screensOf(page.model).length > 0),
+    led: true,
   });
   // Sa variable : un texte, en commande — ou qui peut l'être, quand la vue choisit son rôle.
   const fit = vars.filter((v) => saysArticle(v) && (v.role === 'control' || roleChosen(v)));
