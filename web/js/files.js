@@ -81,7 +81,10 @@ export async function choosePath(disk, wish, value) {
     if (!said.none) return said.path ?? null;
   }
   const from = await startOf(disk, value, info.here, info.sep);
+  const held = document.activeElement;
   const picked = await browseFiles(disk, { title, mode: wish.kind, filters: kindsOf(wish.files), start: from.start, name: from.name, purpose: 'ihm', fallback: info.here });
+  // Refermée, le clavier revient d'où elle l'avait pris : le petit dossier, dans sa fenêtre.
+  if (held?.isConnected && document.activeElement === document.body) held.focus({ preventScroll: true });
   return picked ? picked.path : null;
 }
 

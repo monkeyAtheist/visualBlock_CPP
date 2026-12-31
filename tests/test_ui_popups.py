@@ -30,7 +30,7 @@ from test_ui_ihm import ferme, fenetre, ouvre, sans_fenetre, voit  # noqa: F401
 from test_ui_pose import open_pose, plate, tile
 from test_ui_structures import expect_no_error, save
 from test_ui_vue_web import PAGE_HABILLEE
-from test_variables import const
+from test_variables import const, rd
 from test_vue_web import vue
 
 ZONE = {"x": 0, "y": 0, "w": 620, "h": 460}
@@ -174,18 +174,25 @@ def joue(page, boite, vu=None):
 
 
 
+def choisir():
+    """Le programme des deux fenêtres, où « note » va à un bloc de fichiers : son champ a un petit dossier."""
+    noeuds, fils, variables = deux_fenetres()
+    return [*noeuds, rd("rn", "note", 1300, 40), node("ex", "file.exists", 1500, 40)], [*fils, wire(90, ("rn", "out"), ("ex", "p"))], variables
+
+
 def projet_de(racine, nom):
     """Le projet d'un de ces programmes ; le début de son nom dit son IHM : une face-avant, une vue dessinée, une page écrite à la main."""
     sorte, quoi = re.fullmatch(r"(Face|Vue|Page)(\w+)", nom).groups()
-    vi = {"Suite": suite, "Avis": avis, "Fenetres": deux_fenetres, "Longues": lambda: suite(LONGUES)}[quoi]()
-    d = projet(racine, {"Main": (*vi, [{"var": "note", "x": 20, "y": 20}, {**JOURNAL, "id": "Journal", "name": "Journal"}, {"var": "nom", "in": "Journal", "x": 10, "y": 10}]) if quoi == "Fenetres" else vi}, nom=nom)
+    vi = {"Suite": suite, "Avis": avis, "Fenetres": deux_fenetres, "Choisir": choisir, "Longues": lambda: suite(LONGUES)}[quoi]()
+    deux, arret = quoi in ("Fenetres", "Choisir"), {"stop": "stop"} if quoi in ("Avis", "Fenetres", "Choisir") else {}
+    d = projet(racine, {"Main": (*vi, [{"var": "note", "x": 20, "y": 20}, {**JOURNAL, "id": "Journal", "name": "Journal"}, {"var": "nom", "in": "Journal", "x": 10, "y": 10}]) if deux else vi}, nom=nom)
     if sorte == "Face":
-        return avec_ihm(d, {"on": True, "title": "Popups", "zone": ZONE, **({"stop": "stop"} if quoi in ("Avis", "Fenetres") else {})})
-    fenetre_ = {"title": "Popups", "w": ZONE["w"], "h": ZONE["h"], **({"stop": "stop"} if quoi in ("Avis", "Fenetres") else {})}
+        return avec_ihm(d, {"on": True, "title": "Popups", "zone": ZONE, **arret})
+    fenetre_ = {"title": "Popups", "w": ZONE["w"], "h": ZONE["h"], **arret}
     if sorte == "Page":
         return vue(d, {"page": "index.html", "window": fenetre_}, {"index.html": PAGE_HABILLEE})
     elements = [{"id": "e_note", "kind": "text", "var": "note", "x": 20, "y": 20}, {**JOURNAL, "id": "Journal"}, {"id": "e_nom", "kind": "text", "var": "nom", "in": "Journal", "x": 10, "y": 10}]
-    return vue(d, {"format": 12, "window": fenetre_, "items": elements if quoi == "Fenetres" else []}, {})
+    return vue(d, {"format": 12, "window": fenetre_, "items": elements if deux else []}, {})
 
 
 class Programmes:
@@ -393,6 +400,35 @@ def test_dans_la_fenetre_qui_a_le_clavier(programmes, fenetres, sorte):  # noqa:
     page.keyboard.type("Zoé")
     page.keyboard.press("Enter")
     banc.attend(lambda v: v["nom"] == "Zoé")
+
+
+@pytest.mark.parametrize("sorte", ["Face", "Vue"])
+def test_pendant_qu_on_choisit_un_fichier(programmes, fenetres, sorte):  # noqa: F811
+    """Une popup qui s'ouvre pendant qu'on choisit un fichier, dans la boîte de la page, passe devant elle et prend le clavier. Refermée,
+    la boîte est encore là et ses touches reviennent ; la boîte refermée à son tour, le clavier est au petit dossier qui l'a ouverte."""
+    banc = Banc(*fenetres(programmes[sorte + "Choisir"], ZONE["w"], ZONE["h"]), sorte == "Vue")
+    page = banc.page
+    popup, choix, petit = boite_de(page, sorte), page.locator(".dialog.fb"), banc.element("note").locator(".fe-browse")
+    banc.vraie("Journal")                                                # l'autre fenêtre est arrivée : elle ne prendra plus le clavier
+    petit.click()
+    expect(choix.locator(".fb-list")).to_be_focused()
+    banc.i.regle("demande", True)
+    expect(popup.locator("h3")).to_have_text("Nom")
+    expect(popup.locator("input")).to_be_focused()
+    page.keyboard.type("Ada")
+    expect(popup.locator("input")).to_have_value("Ada")
+    popup.locator("h3").click()                                          # un texte de la popup : aucun champ n'a plus le clavier
+    page.keyboard.press("F5")
+    page.keyboard.press("x")
+    expect(popup.locator("input")).to_have_value("Ada")
+    popup.locator("input").click()
+    page.keyboard.press("Enter")
+    expect(popup).to_have_count(0)
+    banc.attend(lambda v: v["nom"] == "Ada")
+    expect(choix).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(choix).to_have_count(0)
+    expect(petit).to_be_focused()
 
 
 # --- dans l'éditeur -----------------------------------------------------------------------------------------------------------------------

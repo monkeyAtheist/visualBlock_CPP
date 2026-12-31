@@ -829,8 +829,13 @@ export function browseFiles(disk, opts) {
       if (e.target === list) listKey(e);   // la saisie d'un nouveau dossier garde ses touches
     });
 
+    // Dans la page d'un programme, une popup du diagramme s'ouvre par-dessus la boîte : le clavier est à elle tant qu'on n'y a pas
+    // répondu. Dans l'éditeur, la sienne reste dans la face-avant, dessous.
+    const covered = () => !!document.querySelector('body > .prog-back, dialog.filaire-boite[open]');
+
     // Les raccourcis de la boîte passent avant ceux de l'éditeur (F5 n'y exécute pas le projet).
     function onKey(e) {
+      if (covered()) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       let used = true;
@@ -864,7 +869,7 @@ export function browseFiles(disk, opts) {
 
     // Le clavier ne sort pas de la boîte : derrière elle, il écrirait dans l'éditeur.
     function onFocus(e) {
-      if (!closed && !backdrop.contains(e.target)) list.focus();
+      if (!closed && !backdrop.contains(e.target) && !covered()) list.focus();
     }
 
     form.addEventListener('submit', (e) => {
