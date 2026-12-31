@@ -50,6 +50,8 @@ import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './ext
 import { AIM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
 import { CALL_SORTS, isIhmCall, ihmCallDef, ihmCallFor, ihmMethods, callTargets } from './ihmcalls.js';
 import { nodeItems, wireItems } from './debugsheet.js';
+import { natureLogo } from './dialogbox.js';
+import { isPopup, previewPopup, wireInto } from './popups.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -325,6 +327,8 @@ export class DiagramView {
     // « Propriétés » d'un élément de l'IHM (format 47) : sa cible et ses lignes, vues comme un bloc (ihmprops.js) ; de même
     // « Méthode » (format 52, ihmcalls.js).
     ctx.ihm = (node) => (isIhmCall(node) ? ihmCallDef(node, doc) : ihmPropDef(node, doc));
+    // Un fil arrive-t-il sur cette broche ? Ce qu'on a écrit d'une entrée dans la fiche du bloc ne compte alors plus.
+    ctx.wired = (node, pin) => !!wireInto(doc, node, pin);
     // Le nom de ce qu'écoutent les cadres d'une structure d'événements (formats 46 et 51).
     ctx.nameOf = (id, sort) => doc.nameOf(id, sort);
     return ctx;
@@ -831,6 +835,11 @@ export class DiagramView {
         } else {
           el.append(s('text', { class: 'nt-title', x: 8, y: 14, text: g.title }));
         }
+        const logo = natureLogo(g.nature);   // la nature d'une popup
+        if (logo) {
+          for (const [k, v] of Object.entries({ x: g.w - 19, y: 3.5, width: 14, height: 14 })) logo.setAttribute(k, v);
+          el.append(logo);
+        }
         if (g.caption) {
           // La légende d'un bloc (0.30) : la commande d'un bloc d'instrument, sous son titre.
           el.append(s('g', { class: 'caption-strip' },
@@ -1116,7 +1125,7 @@ export class DiagramView {
   drawPin(node, p, dir, side) {
     // Une entrée facultative (0.36) : la session d'une requête, que l'on peut laisser sans fil.
     const tip = p.name + (p.note ? ' ' + p.note : '') + ` : ${typeLabel(p.type)}` + (p.optional && dir === 'in' ? ' (facultative)' : '') +
-      (p.coerced ? ' (conversion automatique)' : '');
+      (p.coerced ? ' (conversion automatique)' : '') + (p.written === undefined ? '' : `\n${valueText(p.type, p.written)}`);
     const el = s('g', {
       class: `pin ${dir} ${typeClass(p.type)}` + (p.coerced ? ' coerced' : '') + (p.bare ? ' bare' : ''),
       transform: `translate(${p.x} ${p.y})`,
@@ -3180,6 +3189,8 @@ export class DiagramView {
       this.editSpecializeTypes(node, shownFrame(node));
     } else if (node.type === 'event') {
       this.pickEvents(id);
+    } else if (isPopup(node) && this.blockDef(node)) {
+      previewPopup(doc, node, this.blockDef(node));   // la popup, telle que le programme l'ouvrira
     }
   }
 
@@ -5154,6 +5165,8 @@ export class DiagramView {
     const def = proj(doc.project).blocks?.byId.get(item.type);
     const props = item.type === 'subvi' ? { vi: item.props.vi } : {};
     for (const p of def?.params || []) props[p.id] = node.props[p.id] !== undefined && this.blockDef(node)?.params?.some((q) => q.id === p.id && q.type === p.type) ? node.props[p.id] : p.default;
+    // De même ce qu'on a écrit de ses entrées : le titre et le texte d'une popup passent à celle qui la remplace.
+    for (const p of def?.inputs || []) if (p.edit && node.props[p.id] !== undefined && this.blockDef(node)?.inputs?.some((q) => q.edit && q.id === p.id && q.type === p.type)) props[p.id] = node.props[p.id];
     // Autant d'exemplaires qu'il en faut pour recevoir toutes les entrées et toutes les sorties d'avant.
     const r = repeatOf(def);
     if (r) {

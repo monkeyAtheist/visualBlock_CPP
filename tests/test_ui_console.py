@@ -178,20 +178,22 @@ def test_la_famille_console_dans_le_menu_de_pose(app):
     open_pose(page)
     tile(page, "Console").click()
     expect(plate(page)).to_be_visible()
-    # « Système » est une famille (0.48) ; les boîtes de dialogue (0.61) suivent les demandes.
-    assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Boîtes de dialogue", "Commandes et environnement"]
+    # « Système » est une famille (0.48) ; les boîtes de dialogue (0.61) sont dans la famille « IHM », avec les popups.
+    assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Commandes et environnement"]
     assert names(plate(page)) == ["Afficher", "Afficher sans retour à la ligne", "Afficher selon un format", "Demander un texte", "Demander un nombre",
-                                  "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée", "Message", "Question", "Saisir une valeur",
+                                  "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée",
                                   "Exécuter une commande", "Lancer une commande", "Arguments du programme",
                                   "Variable d'environnement", "Modifier l'environnement"]
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(page.locator(".pose")).to_have_count(0)
-    # « cmd », « saisie », « clavier », « argv », « setenv » : les mots de l'utilisateur mènent aux blocs.
-    for word, block in (("cmd", "Exécuter une commande"), ("saisie", "Demander un texte"), ("clavier", "Demander un texte"),
-                        ("argv", "Arguments du programme"), ("setenv", "Modifier l'environnement")):
+    # « cmd », « saisie », « clavier », « argv », « setenv » : les mots de l'utilisateur mènent aux blocs. Celui dont le nom dit ce mot
+    # vient d'abord : « saisie », c'est une popup, puis la demande dans la console.
+    for word, *blocks in (("cmd", "Exécuter une commande"), ("saisie", "Popup de saisie", "Demander un texte"), ("clavier", "Demander un texte"),
+                          ("argv", "Arguments du programme"), ("setenv", "Modifier l'environnement")):
         pose = open_pose(page)
         page.keyboard.type(word)
-        expect(pose.locator(".pose-item .pose-name").first).to_have_text(block)
+        expect(pose.locator(".pose-item .pose-name").first).to_have_text(blocks[0])
+        assert set(blocks) <= set(names(pose)), names(pose)
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")

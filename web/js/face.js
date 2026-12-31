@@ -30,7 +30,7 @@ import {
 } from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
-import { programBox } from './dialogbox.js';
+import { programBox, newNotices } from './dialogbox.js';
 import { field, fieldGroup, textInput, select, remark, listTools, arrangeButtons } from './fields.js';
 import { viewBar, fillBar, barGroup, barButton, barCheck, barGap } from './bar.js';
 import { helpButton } from './help.js';
@@ -76,6 +76,7 @@ let watching = null;   // le VI en cours d'exécution depuis sa face-avant
 let latest = null;     // le dernier lancé : l'outil en a encore les images, même quand il a fini
 let scroll = null;     // ce qui fait défiler la feuille
 let box = null;        // la boîte de dialogue montrée : { doc, id, close }
+let notices = null;    // les notifications du VI exécuté, sur sa face-avant (newNotices)
 let gestures = null;   // ce que l'utilisateur fait d'un élément du VI qui tourne : un clic, une touche (gestures.js)
 const posts = postsInTurn();
 const postToProgram = (message) => posts.post(() => api.faceSet(message));
@@ -640,6 +641,9 @@ function shutPopup(doc, key) {
 
 export function initFace() {
   root = document.getElementById('face');
+  notices = newNotices(root, (id) => {
+    api.faceAnswer({ notice: id }).catch(() => { /* le programme n'est plus là */ });
+  });
   bar = viewBar('La face-avant');
   bar.classList.add('face-bar');
   sheet = h('div', { class: 'face-sheet', tabindex: '0' });
@@ -701,7 +705,9 @@ const mine = () => (shownDoc && shownDoc === activeDoc() && shownDoc.face ? show
 export function render(force = false) {
   const doc = activeDoc();
   const came = !!doc?.face && doc !== shownDoc;
-  shownDoc = doc && doc.face ? doc : null;
+  const next = doc && doc.face ? doc : null;
+  if (next !== shownDoc) notices.clear();
+  shownDoc = next;
   root.hidden = !shownDoc;
   syncBox();
   if (!shownDoc) {
@@ -1114,8 +1120,8 @@ function onInput(doc, it, message) {
 
 // --- Les boîtes de dialogue du VI (0.61) --------------------------------------------------------------------------------
 
-// Un VI exécuté depuis sa face-avant montre ici ses boîtes de dialogue (« Message », « Question », « Saisir une valeur ») :
-// par-dessus la feuille, qui ne se règle plus tant qu'on n'a pas répondu ; la barre reste à portée, pour arrêter le VI.
+// Un VI exécuté depuis sa face-avant montre ici ses boîtes de dialogue, ses popups et ses notifications (les blocs du groupe
+// « Popup ») : par-dessus la feuille, qui ne se règle plus tant qu'on n'a pas répondu ; la barre reste à portée, pour arrêter le VI.
 
 // Accorde la boîte montrée au VI affiché : la sienne, s'il en attend une ; aucune sinon.
 function syncBox() {
@@ -1126,11 +1132,11 @@ function syncBox() {
     box = null;
   }
   if (!d || box) return;
-  const opened = programBox(root, d, (button, text) => {
+  const opened = programBox(root, d, (reply) => {
     box = null;
     doc.faceAnswered = d.id;
-    api.faceAnswer({ id: d.id, button, text }).catch(reportError);
-  }, scroll);
+    api.faceAnswer({ id: d.id, ...reply }).catch(reportError);
+  }, { behind: scroll, picture: async (id, by) => pictureOf(await api.facePicture(id, by)) });
   box = { doc, id: d.id, close: opened.close };
 }
 
@@ -1141,6 +1147,18 @@ function setDialog(doc, d) {
   if ((d ? d.id : 0) === had) return;
   if (shownDoc === doc) syncBox();
   else if (d && d.id !== doc.faceAnswered) toast(`« ${doc.name} » attend une réponse : sa boîte de dialogue est sur sa face-avant.`, 'info', 6000);
+}
+
+// Ses notifications : sur sa face-avant, ou en bas de l'éditeur quand il montre autre chose. Chacune une fois.
+function showNotices(doc, list) {
+  const fresh = (Array.isArray(list) ? list : []).filter((n) => n.id > doc.faceNoticed);
+  if (!fresh.length) return;
+  doc.faceNoticed = Math.max(...fresh.map((n) => n.id));
+  if (shownDoc === doc) {
+    notices.show(fresh);
+    return;
+  }
+  for (const n of fresh) toast(`« ${doc.name} » : ${[n.title, n.text].filter(Boolean).join(' — ')}`, { error: 'error', warning: 'warning' }[n.nature] || 'info', n.left ?? 8000);
 }
 
 // --- Exécuter le VI ---------------------------------------------------------------------------------------------------
@@ -1178,7 +1196,9 @@ export async function runFace(doc) {
   doc.faceRun = { state: 'building', code: 0 };
   doc.faceFresh.clear();
   doc.faceProps.clear();   // chaque exécution repart des réglages de la fiche
-  doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution
+  doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution ; les notifications aussi
+  doc.faceNoticed = 0;
+  notices.clear();
   setDialog(doc, null);
   watching = doc;
   latest = doc;
@@ -1219,6 +1239,7 @@ async function watch(doc) {
         }
         first = false;
         setDialog(doc, st.done ? null : st.dialog || null);
+        showNotices(doc, st.notices);
         held = orders(doc, [...held, ...(st.calls || [])], !!st.dialog);
         if (st.done) {
           finish(doc, 'done', st.code);
@@ -1261,6 +1282,7 @@ function orders(doc, calls, asking) {
 function finish(doc, state, code) {
   doc.faceRun = { state, code };
   setDialog(doc, null);   // il ne tourne plus : sa boîte n'attend plus personne
+  if (state !== 'done') notices.clear();   // ce qu'il a dit en finissant se lit encore
   if (watching === doc) {
     watching = null;
     gestures.hear({});

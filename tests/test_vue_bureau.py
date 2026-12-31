@@ -1306,14 +1306,16 @@ def palettes_de_l_editeur():
     rendu = []
     for debut in (":root {", ':root[data-theme="dark"] {'):
         bloc = feuille[feuille.index("\n" + debut) + 1:]
-        rendu.append(dict(re.findall(r"--([\w-]+):\s*([^;]+);", bloc[:bloc.index("\n}")])))
+        lues = dict(re.findall(r"--([\w-]+):\s*([^;]+);", bloc[:bloc.index("\n}")]))
+        # Une couleur qui en nomme une autre : « var(--panel-2) ».
+        rendu.append({nom: lues[m.group(1)] if (m := re.fullmatch(r"var\(--([\w-]+)\)", valeur.strip())) and m.group(1) in lues else valeur for nom, valeur in lues.items()})
     return rendu
 
 
 # Les couleurs du runtime, dans l'ordre de sa structure Palette, et la variable de web/style.css que chacune recopie.
-# « edge » est le bord des boîtes de dialogue de web/js/filaire.js ; les huit dernières, les courbes de web/js/plot.js.
+# Celle qui n'en a pas est le bord des boîtes de dialogue de web/js/filaire.js ; les huit dernières, les courbes de web/js/plot.js.
 PALETTE = ["ink", "ink-2", "slate", "slate-2", "paper", "panel", "panel-2", "line", "line-2", "hi", "err", "surface", "pop", "on-ink", "on-color", "led-off", "led-amber",
-           "invalid", "err-text", "selection", "plot-bg", "plot-grid", "plot-zero", "backdrop", None, "t-f64", "t-i32", "t-bool", "t-string", "t-c64", "t-mat", "t-image", "t-sound",
+           "invalid", "err-text", "selection", "plot-bg", "plot-grid", "plot-zero", "backdrop", None, "hover", "info", "ok", "warn", "ask", "t-f64", "t-i32", "t-bool", "t-string", "t-c64", "t-mat", "t-image", "t-sound",
            "t-dict", "t-cluster", "t-enum", "t-unknown"]
 
 
@@ -1321,16 +1323,20 @@ def test_la_palette_est_celle_de_l_editeur():
     """La fenêtre de bureau ne charge pas de feuille de style : ses couleurs sont recopiées dans son runtime, pour le
     thème clair et pour le thème sombre. Chacune est celle de la variable de web/style.css qu'elle recopie ; le bord
     des boîtes de dialogue est celui de web/js/filaire.js, les courbes des graphes celles de web/js/plot.js. Qui change
-    une couleur de l'éditeur la change aussi dans resources/desktop_transport.cpp (kLight, kDark)."""
+    une couleur de l'éditeur la change aussi dans resources/desktop_transport.cpp (kLight, kDark), et dans filaire.js celles
+    d'une boîte, d'une popup, d'une notification."""
     runtime, boites, graphes = lit(ROOT, "resources", "desktop_transport.cpp"), lit(ROOT, "web", "js", "filaire.js"), lit(ROOT, "web", "js", "plot.js")
     courbes = [re.findall(r"#[0-9a-f]{6}", re.search(r"export const " + nom + r" = \[(.*?)\];", graphes).group(1)) for nom in ("COLORS", "COLORS_DARK")]
-    bords = (re.search(r"dialog\.filaire-boite \{[^}]*border: 1px solid (#[0-9a-f]{6})", boites).group(1),
-             re.search(r'data-theme="dark"\] dialog\.filaire-boite \{ border-color: (#[0-9a-f]{6})', boites).group(1))
-    for nom, feuille, traits, bord in zip(("kLight", "kDark"), palettes_de_l_editeur(), courbes, bords):
+    # Les couleurs d'une boîte, d'une popup, d'une notification dans la page d'une vue : des variables, claires puis sombres.
+    en_page = [dict(re.findall(r"--([\w-]+): (#[0-9a-f]{3,6});", re.search(debut + r"\.filaire-avis \{([^}]*)\}", boites).group(1))) for debut in (r"dialog\.filaire-boite, ", r'data-theme="dark"\] ')]
+    assert [list(x) for x in en_page] == [["ink", "ink-2", "on-ink", "on-color", "slate", "edge", "surface", "pop", "hover", "info", "ok", "warn", "err", "ask"]] * 2
+    for feuille, page in zip(palettes_de_l_editeur(), en_page):
+        assert {nom: couleur_css(v) for nom, v in page.items() if nom != "edge"} == {nom: couleur_css(feuille[nom]) for nom in page if nom != "edge"}
+    for nom, feuille, traits, bord in zip(("kLight", "kDark"), palettes_de_l_editeur(), courbes, [x["edge"] for x in en_page]):
         ecrites = [(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(a) if a else 255)
                    for h, a in re.findall(r"rgb\(0x([0-9a-f]{6})(?:, (\d+))?\)", re.search(r"const Palette " + nom + r" = \{(.*?)\n\};", runtime, re.S).group(1))]
         attendues = [couleur_css(bord if v is None else feuille[v]) for v in PALETTE] + [couleur_css(c) for c in traits]
-        assert len(ecrites) == len(attendues) == 45, (nom, len(ecrites))
+        assert len(ecrites) == len(attendues) == 50, (nom, len(ecrites))
         for k, (ecrite, attendue) in enumerate(zip(ecrites, attendues)):
             assert ecrite == attendue, f"{nom}, couleur n° {k + 1} ({(PALETTE + ['courbe'] * 8)[k] or 'bord des boîtes'}) : {ecrite} dans le runtime, {attendue} dans l'éditeur"
 

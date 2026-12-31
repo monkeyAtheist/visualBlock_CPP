@@ -41,7 +41,7 @@ def test_la_famille_systeme(app):
     assert noms[:4] == ["Ce PC", "Mémoire", "Processeur", "Espace disque"] and noms[-1] == "Tourner la molette", noms
     # La Console garde ses commandes, sous un autre nom de groupe.
     tile(page, "Console").hover()
-    expect(plate(page).locator(".pose-head")).to_have_text(["Afficher", "Demander", "Boîtes de dialogue", "Commandes et environnement"])
+    expect(plate(page).locator(".pose-head")).to_have_text(["Afficher", "Demander", "Commandes et environnement"])
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
 

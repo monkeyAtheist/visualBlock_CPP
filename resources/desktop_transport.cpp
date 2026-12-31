@@ -154,9 +154,14 @@ struct Registry {
     bool dialogOpen = false;
     bool answered = false;
     std::uint64_t dialogId = 0;
+    Clock::time_point dialogUntil{};            // quand une popup se referme d'elle-même ; l'instant zéro : jamais
     Dialog dialog;
     Answer answer;
+    // Les notifications que la fenêtre n'a pas encore prises, chacune avec son rang : la première que donne le programme a 1 (sous mu).
+    std::vector<std::pair<std::uint64_t, Notice>> notices;
+    std::uint64_t noticeId = 0;
 };
+constexpr std::chrono::milliseconds kLate{1500};   // ce qu'on laisse à la fenêtre pour refermer une popup au bout de son temps
 
 Registry& registry()
 {
@@ -314,6 +319,7 @@ bool ask(const Dialog& dialog, Answer& answer)
         const std::lock_guard<std::mutex> lock(r.mu);
         r.dialog = dialog;
         ++r.dialogId;
+        r.dialogUntil = dialog.delay > 0 ? Clock::now() + std::chrono::milliseconds(dialog.delay) : Clock::time_point{};
         r.dialogOpen = true;
         r.answered = false;
     }
@@ -321,13 +327,30 @@ bool ask(const Dialog& dialog, Answer& answer)
     for (;;) {
         {
             const std::lock_guard<std::mutex> lock(r.mu);
-            if (r.answered || r.windowGone) {
+            // Au bout de son temps, c'est la fenêtre qui referme une popup : elle seule sait ce qu'on y a coché ou écrit. Une fenêtre
+            // que le système retient — on la tient par sa barre de titre — ne retient pas le diagramme.
+            const bool late = !r.answered && r.dialogUntil != Clock::time_point{} && Clock::now() > r.dialogUntil + kLate;
+            if (r.answered || r.windowGone || late) {
                 if (r.answered) answer = r.answer;
+                else if (late && !r.windowGone && (dialog.kind == "popup" || dialog.late > 0)) answer.button = dialog.late;
                 r.dialogOpen = false;
                 break;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    bump(r);
+    return true;
+}
+
+bool notify(const Notice& notice)
+{
+    Registry& r = registry();
+    if (!asks()) return false;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.notices.emplace_back(++r.noticeId, notice);
+        if (r.notices.size() > kNotices) r.notices.erase(r.notices.begin());
     }
     bump(r);
     return true;
@@ -1431,7 +1454,8 @@ constexpr ImU32 rgb(unsigned hex, unsigned alpha = 255)
 
 struct Palette {
     ImU32 ink, ink2, slate, slate2, paper, panel, panel2, line, line2, hi, err, surface, pop, onInk, onColor, ledOff, ledAmber, invalid, errText, selection;
-    ImU32 plotBg, plotGrid, plotZero, backdrop, edge;
+    ImU32 plotBg, plotGrid, plotZero, backdrop, edge, hover;
+    ImU32 info, ok, warn, ask;   // la nature d'une popup ; une erreur a celle de « err »
     ImU32 tF64, tI32, tBool, tString, tC64, tMat, tImage, tSound, tDict, tCluster, tEnum, tOther;
     ImU32 curves[8];   // les courbes d'un graphe, dans cet ordre, jamais recyclées (plot.js, COLORS)
     bool dark;
@@ -1440,7 +1464,8 @@ struct Palette {
 const Palette kLight = {
     rgb(0x18222e), rgb(0x33404f), rgb(0x566373), rgb(0x8a94a0), rgb(0xfcfdfe), rgb(0xeef1f4), rgb(0xe2e7ec), rgb(0xc6cdd6), rgb(0xdbe0e6), rgb(0xffd23f), rgb(0xcf2b2b),
     rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xe4e9ee), rgb(0xe0a010), rgb(0xfff3f3), rgb(0x9c1f1f), rgb(0x2160c4, 61),
-    rgb(0xffffff), rgb(0xe6eaee), rgb(0xaab3bd), rgb(0x18222e, 89), rgb(0x8a94a3),
+    rgb(0xffffff), rgb(0xe6eaee), rgb(0xaab3bd), rgb(0x18222e, 89), rgb(0x8a94a3), rgb(0xe2e7ec),
+    rgb(0x2160c4), rgb(0x1b7f38), rgb(0xb4690e), rgb(0x6a4cc2),
     rgb(0xe07a10), rgb(0x2160c4), rgb(0x2b9a48), rgb(0xc83a96), rgb(0x6a4cc2), rgb(0xa4470d), rgb(0x1f7f9e), rgb(0xb25050), rgb(0x8b5e3c), rgb(0x8f4a63), rgb(0x96780a), rgb(0x8a94a0),
     {rgb(0x257de0), rgb(0xf47230), rgb(0x00b894), rgb(0xf2a600), rgb(0xee7fac), rgb(0x008a17), rgb(0x6a4ce2), rgb(0xec4647)},
     false,
@@ -1449,7 +1474,8 @@ const Palette kLight = {
 const Palette kDark = {
     rgb(0xe6eaef), rgb(0xcbd2d9), rgb(0xa2acb7), rgb(0x77818d), rgb(0x151a20), rgb(0x1c2229), rgb(0x252c34), rgb(0x424b56), rgb(0x313941), rgb(0xffd23f), rgb(0xfe6b68),
     rgb(0x2c343d), rgb(0x1f262d), rgb(0x101419), rgb(0x101419), rgb(0x3b434d), rgb(0xf0b429), rgb(0x472021), rgb(0xfe6b68), rgb(0x6ea5fd, 87),
-    rgb(0x11151b), rgb(0x2b3138), rgb(0x5b646f), rgb(0x000000, 140), rgb(0x6b7681),
+    rgb(0x11151b), rgb(0x2b3138), rgb(0x5b646f), rgb(0x000000, 140), rgb(0x6b7681), rgb(0x38424d),
+    rgb(0x6ea5fd), rgb(0x4fce74), rgb(0xeea244), rgb(0xb89eff),
     rgb(0xfe912f), rgb(0x6ea5fd), rgb(0x41ca63), rgb(0xff6dc7), rgb(0xa692ff), rgb(0xf77f40), rgb(0x45b7df), rgb(0xfa7d7b), rgb(0xd2986c), rgb(0xdf85a4), rgb(0xcca627), rgb(0xa5b1c0),
     {rgb(0x338ced), rgb(0xe76624), rgb(0x00a888), rgb(0xd28e05), rgb(0xe24d8b), rgb(0x0aac23), rgb(0x9887ef), rgb(0xeb6263)},
     true,
@@ -2548,6 +2574,10 @@ ImU32 col(ImU32 c)
     return ImGui::GetColorU32(c);
 }
 
+// L'arrondi d'un coin, en pixels de la fenêtre. Un nombre entier : d'un autre, Dear ImGui trace le trait à cheval sur deux pixels, et
+// il est flou — à l'échelle 125 % ou 150 %, celle de bien des portables.
+float cornerOf(const Ctx& g, float round) { return round > 0 ? (std::max)(1.0f, std::floor(round * g.k + 0.5f)) : 0.0f; }
+
 // Un rectangle plein, et son trait à l'intérieur de ses bords, net au pixel. round : l'arrondi de ses coins, en pixels du
 // modèle (border-radius) ; son trait le suit.
 void box(const Ctx& g, float x, float y, float w, float h, ImU32 fill, ImU32 border, float bw, float round = 0)
@@ -2557,7 +2587,7 @@ void box(const Ctx& g, float x, float y, float w, float h, ImU32 fill, ImU32 bor
     const float x1 = g.X(x + w);
     const float y1 = g.Y(y + h);
     const float least = (std::min)(x1 - x0, y1 - y0) / 2;
-    const float r = round > 0 ? (std::min)(round * g.k, least) : 0.0f;
+    const float r = (std::min)(cornerOf(g, round), std::floor(least));
     if (r >= 0.5f) {
         if (fill >> 24) g.dl->AddRectFilled({x0, y0}, {x1, y1}, col(fill), r);
         if (!(border >> 24) || bw <= 0) return;
@@ -4267,6 +4297,26 @@ struct Pane {
 
 struct State;
 
+// Une notification du programme, dans un coin de la fenêtre qui avait le clavier quand elle est arrivée.
+struct Card {
+    std::uint64_t id = 0;
+    Notice of;
+    int host = kMain;
+    bool seen = false;          // on l'a vue : son temps court
+    bool read = false;          // le pointeur est sur elle : elle attend
+    bool closed = false;        // elle s'en va à l'image suivante
+    Clock::time_point until{};  // quand elle s'en va d'elle-même ; l'instant zéro : jamais
+};
+
+// Un texte replié, et la largeur où il l'a été ; deux, quand il défile : avec et sans la barre (folded).
+struct Folds {
+    std::string of;
+    float size = 0;
+    float width[2] = {-1, -1};
+    std::vector<std::string> lines[2];
+    std::size_t last = 1;
+};
+
 // Ce que toutes les fenêtres du programme ont en commun : la vue, ce qu'on lit et ce qu'on règle, les écrans, la boîte de
 // dialogue, lesquelles sont ouvertes.
 struct Common {
@@ -4317,17 +4367,30 @@ struct Common {
     int active = kMain;                     // celle qui a le clavier, ou qui l'a eu la dernière
     bool here = false;                      // l'une d'elles l'a : c'est dans ce programme que l'utilisateur travaille
     int raising = kAlone;                   // celle à mettre devant les autres du bureau ; kAlone : aucune
-    // La boîte de dialogue montrée : dans la fenêtre qui avait le clavier, c'est là qu'on regarde.
+    // La boîte de dialogue montrée, une popup : dans la fenêtre qui avait le clavier, c'est là qu'on regarde.
     std::uint64_t dialogId = 0;
     bool dialogShown = false;
     int dialogHost = kMain;
     Dialog dialog;
-    std::string dialogText;
+    std::string dialogText;                 // ce qu'on y écrit ; la valeur d'un curseur
+    std::vector<bool> dialogOn;             // ses cases, telles qu'on les a cochées
+    int dialogPick = -1;                    // la réponse qu'on y a choisie ; -1 : aucune
     std::string dialogRefusal;
     bool dialogFocus = false;
-    int dialogButton = 0;                   // le bouton que le clavier désigne ; -1 : la saisie
-    bool dialogKeys = false;                // … et il l'a désigné : son cerne se dessine
+    // Ce qui y a le clavier : « 0 », « 1 »… (ses boutons), « saisie », « curseur », « case2 », « choix » (des réponses dont on change par
+    // les flèches), « choix2 » (un bouton par réponse), « menu », « croix » ; vide : rien.
+    std::string dialogAt;
+    std::vector<std::string> dialogStops;   // par où y passe la touche Tab, dans l'ordre
+    bool dialogKeys = false;                // le clavier l'y a mené : son cerne se dessine
+    bool dialogReveal = false;              // … à l'instant : ce qui défile va le montrer
     bool dialogTyping = false;              // sa saisie a le clavier : ce qu'on frappe y va
+    bool dialogUnrolled = false;            // sa liste est dépliée,
+    int dialogRow = 0;                      // … et le clavier y désigne cette ligne
+    bool dialogFresh = false;               // sa saisie n'a pas encore eu le clavier : dans plusieurs lignes, le curseur ira au bout
+    Clock::time_point dialogUntil{};        // quand elle se referme d'elle-même ; l'instant zéro : jamais
+    ImVec4 dialogBox{};                     // où elle est, dans sa fenêtre
+    // Les notifications, de la plus ancienne à la dernière.
+    std::vector<Card> cards;
 };
 
 // Ce que la souris est en train de tirer d'une fenêtre de plus : elle, par sa barre ; son bord droit, son bord bas, son coin.
@@ -4387,7 +4450,6 @@ struct State {
     std::string& dialogText = all.dialogText;
     std::string& dialogRefusal = all.dialogRefusal;
     bool& dialogFocus = all.dialogFocus;
-    int& dialogButton = all.dialogButton;
     bool& dialogKeys = all.dialogKeys;
     bool& dialogTyping = all.dialogTyping;
     // Ce qui est à elle.
@@ -4398,6 +4460,7 @@ struct State {
     std::map<std::string, std::string> scales; // ce que chaque élément gradué montre de son échelle, en JSON, pour eux aussi
     std::map<std::string, std::string> shapes; // … ce que dessinent un afficheur 7 segments, une horloge, une image : ses cases, ses aiguilles, sa texture
     std::map<std::string, std::string> looks;  // l'état et l'apparence que chaque élément se règle, en JSON, pour eux encore
+    std::map<std::string, Folds> folds;        // les textes repliés d'une popup, d'une notification
     std::map<std::string, float> scrolled;     // de combien un texte de plusieurs lignes et une liste ont défilé, pour eux de même
     std::map<std::string, ImVec4> zones;    // où se trouve chaque partie qui se règle : là où les essais cliquent
     std::map<std::string, ImVec4> rects;    // la boîte de chaque élément dessiné, en pixels du modèle : x, y, largeur, hauteur
@@ -4643,6 +4706,9 @@ void obey(State& st, const Order& order)
     }
 }
 
+void openDialog(State& st, const Dialog& d, Clock::time_point until);
+void showNotice(State& st, std::uint64_t id, const Notice& notice);
+
 // Lit dans le registre ce qui a changé depuis la dernière image. Rend vrai s'il y avait quelque chose.
 bool pull(State& st)
 {
@@ -4689,21 +4755,14 @@ bool pull(State& st)
         }
         if (r.dialogOpen && !r.answered && r.dialogId != st.dialogId) {
             st.dialogId = r.dialogId;
-            st.dialog = r.dialog;
-            st.dialogText = r.dialog.value;
-            st.dialogRefusal.clear();
-            st.dialogShown = true;
-            st.all.dialogHost = st.all.active;
-            st.dialogFocus = true;
-            st.dialogButton = r.dialog.kind == "input" ? -1 : 0;   // Entrée vaut le premier bouton : lui a le clavier, ou la saisie
-            st.dialogKeys = false;
-            st.dialogTyping = false;
-            st.frames = 3;   // une boîte prend sa taille en deux images
+            openDialog(st, r.dialog, r.dialogUntil);
         }
         if (!r.dialogOpen && st.dialogShown) {
             st.dialogShown = false;
             st.frames = 3;
         }
+        for (const auto& said : r.notices) showNotice(st, said.first, said.second);
+        r.notices.clear();
         st.error = r.error;
     }
     st.ended = done;
@@ -5149,6 +5208,8 @@ struct EditHooks {
     // ↑ ou ↓ dans un champ de nombre : un pas de plus, de moins. Rend le texte à montrer ; faux : rien ne change.
     std::function<bool(int direction, std::string& shown)> nudge;
     bool newline = false;   // Alt+Entrée, dans une case de tableur : une fin de ligne à la place de ce qui y est choisi
+    int most = 0;           // le plus de caractères ; 0 : sans limite
+    bool toEnd = false;     // le curseur va au bout du texte
 };
 
 int editCallback(ImGuiInputTextCallbackData* data)
@@ -5157,6 +5218,18 @@ int editCallback(ImGuiInputTextCallbackData* data)
     if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
         hooks->text->resize(static_cast<std::size_t>(data->BufTextLen));
         data->Buf = hooks->text->data();
+    } else if (data->EventFlag == ImGuiInputTextFlags_CallbackEdit && hooks->most > 0) {
+        // Un caractère de trop n'entre pas ; d'un texte collé, il n'entre que ce qui tient. Comptés comme dans une page (maxlength) :
+        // un émoji en vaut deux.
+        const auto tail = [](char c) { return (static_cast<unsigned char>(c) & 0xC0u) == 0x80u; };
+        int over = -hooks->most;
+        for (int k = 0; k < data->BufTextLen; ++k) over += tail(data->Buf[k]) ? 0 : static_cast<unsigned char>(data->Buf[k]) >= 0xF0u ? 2 : 1;
+        while (over > 0 && data->CursorPos > 0) {
+            int from = data->CursorPos - 1;
+            while (from > 0 && tail(data->Buf[from])) --from;
+            over -= static_cast<unsigned char>(data->Buf[from]) >= 0xF0u ? 2 : 1;
+            data->DeleteChars(from, data->CursorPos - from);
+        }
     } else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory && hooks->nudge) {
         // Le texte d'un champ qui a le clavier est à ImGui : il ne se remplace qu'ici.
         std::string shown(data->Buf, static_cast<std::size_t>(data->BufTextLen));
@@ -5175,6 +5248,8 @@ int editCallback(ImGuiInputTextCallbackData* data)
             data->ClearSelection();
         }
         data->InsertChars(data->CursorPos, "\n");
+    } else if (data->EventFlag == ImGuiInputTextFlags_CallbackAlways && std::exchange(hooks->toEnd, false)) {
+        data->CursorPos = data->SelectionStart = data->SelectionEnd = data->BufTextLen;
     }
     return 0;
 }
@@ -7314,10 +7389,14 @@ Dropped dropList(const Ctx& g, State& st, const std::string& key, const ImVec4& 
     }
     const float rowH = std::floor(24 * g.k + 0.5f);
     const float border = g.T(1);
-    const float height = rowH * static_cast<float>((std::min)(count, 10)) + 2 * border;
+    // Dix lignes au plus, sous ce qui la déplie ; au-dessus, quand elle n'y tient pas et qu'il y a là plus de place. Moins de lignes si
+    // elle ne tient ni ici ni là : elle défile, plutôt que de finir hors de la fenêtre.
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    float top = at.w;
-    if (top + height > screen.y && at.y - height >= 0) top = at.y - height;
+    const float whole = rowH * static_cast<float>((std::min)(count, 10)) + 2 * border;
+    const bool over = at.w + whole > screen.y && at.y > screen.y - at.w;
+    const float room = over ? at.y : screen.y - at.w;
+    const float height = whole <= room ? whole : (std::max)(1.0f, std::floor((room - 2 * border) / rowH)) * rowH + 2 * border;
+    const float top = over ? at.y - height : at.w;
     ImGui::SetNextWindowPos({(std::max)(0.0f, (std::min)(at.x, screen.x - width)), top});
     ImGui::SetNextWindowSize({width, height});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(border, border));
@@ -14608,8 +14687,89 @@ void drawView(const Ctx& g, State& st, ImVec2 room)
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
-// Les boîtes de dialogue (web/js/filaire.js, « dialog.filaire-boite ») et la ligne d'état
+// Les boîtes de dialogue, les popups, les notifications (web/js/dialogbox.js) et la ligne d'état
 // ----------------------------------------------------------------------------------------------------------------------
+//
+// Une boîte : un titre, un texte, des boutons. Une popup y ajoute une nature, une image, une croix, un délai, et ce qu'on y
+// règle : des cases, une réponse parmi plusieurs, un texte, un nombre. Les mesures, les couleurs et les phrases sont celles de
+// la page.
+
+// Une boîte d'avant les popups : ni croix, ni nature, et un bouton « OK » quand elle n'en dit aucun.
+bool isPlain(const Dialog& d) { return d.kind == "message" || d.kind == "question" || d.kind == "input"; }
+
+std::vector<std::string> buttonsOf(const Dialog& d) { return d.buttons.empty() && isPlain(d) ? std::vector<std::string>{"OK"} : d.buttons; }
+
+// Ce qu'on y règle : des cases ; une réponse, son bouton la donnant aussitôt ou non ; un nombre, par un curseur ; une saisie.
+bool hasBoxes(const Dialog& d) { return d.kind == "check" && !d.items.empty(); }
+bool hasChoices(const Dialog& d) { return d.kind == "choose" && !d.items.empty(); }
+bool isDirect(const Dialog& d) { return hasChoices(d) && d.look == "buttons"; }
+bool hasSlider(const Dialog& d) { return d.kind == "number" && d.look == "slider" && std::isfinite(d.low) && std::isfinite(d.high) && d.high > d.low; }
+bool hasEntry(const Dialog& d) { return d.kind == "input" || d.kind == "prompt" || (d.kind == "number" && !hasSlider(d)); }
+
+// Ce qui a le clavier quand elle s'ouvre : ce qu'on y règle, sinon son premier bouton, sinon sa croix.
+std::string firstStop(const Dialog& d)
+{
+    if (hasBoxes(d)) {
+        const auto unticked = std::find(d.on.begin(), d.on.end(), false);
+        return "case" + std::to_string(unticked == d.on.end() ? 0 : unticked - d.on.begin());
+    }
+    if (hasChoices(d)) return isDirect(d) ? "choix" + std::to_string((std::max)(0, d.pick)) : d.look == "menu" ? "menu" : "choix";
+    if (hasSlider(d)) return "curseur";
+    if (hasEntry(d)) return "saisie";
+    return !buttonsOf(d).empty() ? "0" : d.cancel ? "croix" : "";
+}
+
+// L'écart entre deux crans d'un curseur. Il n'en dit pas : cent crans environ, d'un compte rond (1, 2 ou 5, et leurs dixièmes).
+double notchOf(const Dialog& d)
+{
+    double step = d.step;
+    if (!(step > 0)) {
+        const double usual = (d.high - d.low) / 100;
+        const double ten = std::pow(10.0, std::floor(std::log10(usual)));
+        char buf[40];
+        std::snprintf(buf, sizeof buf, "%.3g", (usual / ten < 2 ? 1 : usual / ten < 5 ? 2 : 5) * ten);
+        step = std::strtod(buf, nullptr);
+    }
+    return d.check == "i32" ? (std::max)(1.0, jsRound(step)) : step;
+}
+
+// Une valeur ramenée au cran le plus proche. Ils se comptent depuis le bas, et aucun ne passe le haut.
+double notched(const Dialog& d, double x)
+{
+    const double step = notchOf(d);
+    const double last = std::floor((d.high - d.low) / step + 1e-9);
+    return twelveDigits(d.low + (std::min)(last, (std::max)(0.0, jsRound((x - d.low) / step))) * step);
+}
+
+// La boîte que le programme demande : ce qu'elle montre au départ. until : quand elle se referme d'elle-même ; l'instant zéro,
+// jamais.
+void openDialog(State& st, const Dialog& d, Clock::time_point until)
+{
+    Common& all = st.all;
+    st.dialog = d;
+    st.dialog.on.resize(d.items.size(), false);
+    if (d.pick < 0 || static_cast<std::size_t>(d.pick) >= d.items.size()) st.dialog.pick = -1;
+    st.dialogText = hasSlider(d) ? jsNumber(notched(d, std::strtod(d.value.c_str(), nullptr))) : d.value;
+    st.dialogRefusal.clear();
+    st.dialogShown = true;
+    st.dialogFocus = true;
+    st.dialogKeys = false;
+    st.dialogTyping = false;
+    all.dialogOn = st.dialog.on;
+    all.dialogPick = st.dialog.pick;
+    all.dialogUntil = until;
+    all.dialogHost = all.active;
+    all.dialogAt = firstStop(st.dialog);
+    all.dialogStops.clear();
+    all.dialogUnrolled = false;
+    all.dialogReveal = true;   // au bout d'une longue liste, la réponse du départ se voit
+    all.dialogFresh = true;
+    for (State* const window : all.windows) {
+        window->folds.clear();
+        for (const char* const kept : {"boite/texte", "boite/lignes", "boite/reponses"}) window->scrolled.erase(kept);
+    }
+    st.frames = 3;   // une boîte prend sa taille en deux images
+}
 
 void answerDialog(State& st, int button)
 {
@@ -14619,6 +14779,8 @@ void answerDialog(State& st, int button)
         if (r.dialogId != st.dialogId || !r.dialogOpen) return;
         r.answer.button = button;
         r.answer.text = st.dialogText;
+        r.answer.on = st.all.dialogOn;
+        r.answer.pick = st.all.dialogPick;
         r.answered = true;
     }
     st.dialogShown = false;
@@ -14669,162 +14831,923 @@ bool looksInteger(const std::string& text)
     return s[i] >= '0' && s[i] <= '9' && s.find_first_not_of("0123456789_", i) == std::string::npos;
 }
 
-// g : à l'échelle de l'écran, non à celle de la zone — une boîte garde sa taille quand la fenêtre grandit.
+// La valeur de ce nombre, une fois sa forme vérifiée.
+double numberTyped(const std::string& text, bool whole)
+{
+    std::string s = trimmed(text);
+    s.erase(std::remove(s.begin(), s.end(), '_'), s.end());
+    std::replace(s.begin(), s.end(), ',', '.');
+    if (!whole) return std::strtod(s.c_str(), nullptr);
+    const bool minus = s[0] == '-';
+    if (minus || s[0] == '+') s.erase(0, 1);
+    const int base = s.size() < 3 ? 10 : s[1] == 'x' || s[1] == 'X' ? 16 : s[1] == 'b' || s[1] == 'B' ? 2 : 10;
+    const double n = static_cast<double>(std::strtoull(s.c_str() + (base == 10 ? 0 : 2), nullptr, base));
+    return minus ? -n : n;
+}
+
+// Les bornes du nombre attendu, en toutes lettres : « de 0 à 0,5 » ; vide sans borne.
+std::string boundsSaid(const Dialog& d)
+{
+    const auto written = [](double x) { return replaced(jsNumber(twelveDigits(x)), '.', ","); };
+    if (std::isfinite(d.low) && std::isfinite(d.high)) return "de " + written(d.low) + " à " + written(d.high);
+    return std::isfinite(d.low) ? "d'au moins " + written(d.low) : std::isfinite(d.high) ? "d'au plus " + written(d.high) : std::string();
+}
+
+// Ce qui manque pour que le premier bouton s'active ; vide : rien.
+std::string dialogWants(const State& st)
+{
+    const Dialog& d = st.dialog;
+    const std::vector<bool>& on = st.all.dialogOn;
+    if (d.need == 0) return {};
+    if (hasBoxes(d)) {
+        if (d.need == 2) return std::find(on.begin(), on.end(), false) != on.end() ? "Cochez toutes les cases pour continuer." : "";
+        return std::find(on.begin(), on.end(), true) == on.end() ? "Cochez au moins une case pour continuer." : "";
+    }
+    if (hasChoices(d)) return st.all.dialogPick < 0 ? "Choisissez une réponse pour continuer." : "";
+    return d.kind == "prompt" && trimmed(st.dialogText).empty() ? "Écrivez quelque chose pour continuer." : "";
+}
+
+// Ce qui ne va pas dans ce qu'on y a écrit ; vide : rien.
+std::string dialogRefuses(const State& st)
+{
+    const Dialog& d = st.dialog;
+    const bool whole = d.check == "i32";
+    if (!hasEntry(d) || (!whole && d.check != "f64")) return {};
+    if (!(whole ? looksInteger(st.dialogText) : looksNumber(st.dialogText)))
+        return whole ? "Un nombre entier est attendu, par exemple 12, -3 ou 0x1F." : "Un nombre est attendu, par exemple 12 ou 3,5.";
+    if (d.kind != "number") return {};
+    const double x = numberTyped(st.dialogText, whole);
+    if (x < d.low || x > d.high) return "Un nombre " + boundsSaid(d) + " est attendu.";
+    return whole && std::fabs(x) > 2147483647.0 ? "Ce nombre est trop grand : un entier de 32 bits est attendu." : "";
+}
+
+// Au bout de son temps, une popup se referme d'elle-même : comme par le bouton qu'elle dit — le premier, s'il est actif et que
+// rien ne va mal —, sinon sans réponse. Appelée à chaque tour de la boucle : une fenêtre réduite ne dessine rien.
+void lateDialog(State& st)
+{
+    if (!st.dialogShown || st.all.dialogUntil == Clock::time_point{} || Clock::now() < st.all.dialogUntil) return;
+    const bool refused = st.dialog.late == 0 && !(dialogWants(st).empty() && dialogRefuses(st).empty());
+    answerDialog(st, refused ? -1 : st.dialog.late);
+}
+
+// --- Leur dessin --------------------------------------------------------------------------------------------------------
+
+// Ce qu'une nature donne : sa couleur, et celle de ce qui s'écrit dessus. Une popup neutre a celles de l'encre, et pas de logo.
+struct Nature {
+    ImU32 color = 0;
+    ImU32 on = 0;
+    bool said = false;
+};
+
+Nature natureOf(const Palette& c, const std::string& nature)
+{
+    const std::pair<const char*, ImU32> known[] = {{"info", c.info}, {"success", c.ok}, {"warning", c.warn}, {"error", c.err}, {"question", c.ask}};
+    for (const auto& one : known)
+        if (nature == one.first) return {one.second, c.onColor, true};
+    return {c.ink, c.onInk, false};
+}
+
+// Son logo, sur 24 × 24 : une forme pleine, et un signe au trait par-dessus (NATURES, dialogbox.js).
+void drawLogo(const Ctx& g, const std::string& nature, const Nature& is, float x, float y, float size)
+{
+    const float u = size / 24;
+    const auto at = [&](float px, float py) { return spot(g, x + px * u, y + py * u); };
+    const auto shape = [&](const std::vector<ImVec2>& corners) {
+        for (const ImVec2& p : corners) g.dl->PathLineTo(at(p.x, p.y));
+        g.dl->PathFillConvex(col(is.color));
+        for (const ImVec2& p : corners) g.dl->PathLineTo(at(p.x, p.y));
+        g.dl->PathStroke(col(is.color), (std::max)(1.0f, 1.4f * u * g.k), ImDrawFlags_Closed);
+    };
+    const auto line = [&](float x0, float y0, float x1, float y1) { stroke(g, x + x0 * u, y + y0 * u, x + x1 * u, y + y1 * u, 2.4f * u, is.on, true); };
+    const auto dot = [&](float px, float py) { disc(g, x + px * u, y + py * u, 1.2f * u, is.on); };
+    if (nature == "warning") {
+        shape({{12, 3}, {22, 20.5f}, {2, 20.5f}});
+        line(12, 9.5f, 12, 14.3f);
+        dot(12, 17.4f);
+        return;
+    }
+    if (nature == "error") {
+        shape({{8, 2}, {16, 2}, {22, 8}, {22, 16}, {16, 22}, {8, 22}, {2, 16}, {2, 8}});
+        line(8.6f, 8.6f, 15.4f, 15.4f);
+        line(15.4f, 8.6f, 8.6f, 15.4f);
+        return;
+    }
+    disc(g, x + 12 * u, y + 12 * u, 11.2f * u, is.color);
+    if (nature == "info") {
+        line(12, 11, 12, 17);
+        dot(12, 7);
+    } else if (nature == "success") {
+        const ImVec2 tick[3] = {at(7.4f, 12.4f), at(10.5f, 15.5f), at(16.7f, 8.7f)};
+        g.dl->AddPolyline(tick, 3, col(is.on), (std::max)(1.0f, 2.4f * u * g.k));
+        dot(7.4f, 12.4f);
+        dot(16.7f, 8.7f);
+    } else {
+        // Le crochet d'un point d'interrogation : un arc, puis une courbe jusqu'à son pied.
+        g.dl->PathArcTo(at(12, 9.363f), 3 * u * g.k, 3.163f, 7.291f, 24);
+        g.dl->PathBezierCubicCurveTo(at(12.5f, 12.6f), at(12, 13.1f), at(12, 14.3f), 8);
+        g.dl->PathStroke(col(is.on), (std::max)(1.0f, 2.4f * u * g.k));
+        dot(9, 9.3f);
+        dot(12, 14.3f);
+        dot(12, 17.3f);
+    }
+}
+
+// La même couleur, plus vive (filter: brightness).
+ImU32 brighter(ImU32 color, float by)
+{
+    const auto channel = [&](int shift) { return static_cast<ImU32>((std::min)(255.0f, static_cast<float>((color >> shift) & 0xFFu) * by + 0.5f)) << shift; };
+    return channel(0) | channel(8) | channel(16) | (color & 0xFF000000u);
+}
+
+// Un texte replié à cette largeur, en pixels du modèle. Il se garde (Folds) : il ne se mesure de nouveau que s'il change.
+const std::vector<std::string>& folded(const Ctx& g, State& st, const std::string& key, const Face& f, float css, const std::string& s, float width)
+{
+    Folds& kept = st.folds[key];
+    const float size = g.size(f, css);
+    if (kept.of != s || kept.size != size) {
+        kept = Folds();
+        kept.of = s;
+        kept.size = size;
+    }
+    for (std::size_t n = 0; n < 2; ++n)
+        if (kept.width[n] == width) return kept.lines[n];
+    kept.last = 1 - kept.last;
+    std::string whole = capped(s);
+    if (!whole.empty() && whole.back() == '\n') whole.pop_back();   // comme dans une page, une fin de ligne au bout n'en ouvre pas une autre
+    kept.width[kept.last] = width;
+    kept.lines[kept.last] = wrapped(g, f, css, whole, (std::max)(20.0f, width));
+    return kept.lines[kept.last];
+}
+
+// Ses lignes, hautes de « line » ; rend leur hauteur.
+float writeLines(const Ctx& g, const Face& f, float css, float line, float x, float y, ImU32 color, const std::vector<std::string>& lines)
+{
+    for (std::size_t n = 0; n < lines.size(); ++n) text(g, f, css, line, x, y + line * static_cast<float>(n), color, lines[n]);
+    return line * static_cast<float>(lines.size());
+}
+
+// Une boîte pendant qu'on la dessine : ce que ses morceaux se partagent.
+constexpr int kWaiting = -2;   // elle attend toujours sa réponse
+struct Boxed {
+    State& st;
+    const Dialog& d;
+    Ctx g;
+    Nature is;
+    float wide = 0;             // la largeur de son contenu, en pixels du modèle
+    float tall = 0;             // la hauteur de la fenêtre qui la montre
+    bool there = false;         // on la voit : à sa première image, Dear ImGui la mesure sans la montrer, et rien ne s'y clique
+    bool fresh = false;         // … c'est celle-là
+    bool keys = false;          // le clavier est à elle, et non à sa liste dépliée
+    bool wanting = false;       // il manque quelque chose : son premier bouton n'est pas actif
+    int press = kWaiting;       // le bouton qu'on vient d'actionner
+    int chosen = kWaiting;      // … celui qui y répond ; -1 : refermée sans réponse
+    bool entered = false;       // Entrée vient d'être frappée dans sa saisie
+    std::vector<std::string> stops;   // par où passe la touche Tab
+
+    Boxed(State& state, const Dialog& dialog, const Ctx& ctx, const Nature& nature) : st(state), d(dialog), g(ctx), is(nature) {}
+    bool holds(const std::string& key) const { return st.all.dialogAt == key; }
+    bool ringed(const std::string& key) const { return st.dialogKeys && holds(key); }
+};
+
+struct Press {
+    bool clicked = false;
+    bool hovered = false;
+    bool held = false;
+};
+
+// Une zone qui prend le pointeur, sans rien dessiner ; un appui y mène le clavier. stop : l'arrêt de la touche Tab où elle est ;
+// here : c'est elle qu'il montre.
+Press pressIn(Boxed& b, const std::string& key, const std::string& stop, float x, float y, float w, float h, bool live = true, bool here = true)
+{
+    const Ctx& g = b.g;
+    const ImVec2 p{g.X(x), g.Y(y)};
+    const ImVec2 q{g.X(x + w), g.Y(y + h)};
+    const ImRect seen = ImGui::GetCurrentWindow()->ClipRect;   // ce qui a défilé hors de sa place ne se clique pas
+    const ImVec4 zone{(std::max)(p.x, seen.Min.x), (std::max)(p.y, seen.Min.y), (std::min)(q.x, seen.Max.x), (std::min)(q.y, seen.Max.y)};
+    if (b.there && zone.x < zone.z && zone.y < zone.w) b.st.zones["boite/" + key] = zone;
+    ImGui::SetCursorScreenPos(p);
+    ImGui::BeginDisabled(!live);
+    const bool clicked = ImGui::InvisibleButton(("##" + key).c_str(), {(std::max)(1.0f, q.x - p.x), (std::max)(1.0f, q.y - p.y)});
+    ImGui::EndDisabled();
+    if (!live) return Press();
+    if (b.st.all.dialogReveal && here && b.holds(stop)) {
+        const float around = 4 * g.k;   // son cerne avec elle
+        ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect({p.x, p.y - around}, {q.x, q.y + around}), b.st.dialogKeys ? ImGuiScrollFlags_KeepVisibleEdgeY : ImGuiScrollFlags_KeepVisibleCenterY);
+    }
+    if (ImGui::IsItemActivated()) {
+        b.st.all.dialogAt = stop;
+        b.st.dialogKeys = false;
+    }
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return {clicked, hovered, ImGui::IsItemActive()};
+}
+
+// Le cerne de ce qui a le clavier : à la couleur de la popup, à un pixel de sa boîte ; à celle de la fenêtre, pour une boîte d'avant elles.
+void ringAt(const Boxed& b, float x, float y, float w, float h, float round, float offset = 1)
+{
+    const Ctx& g = b.g;
+    const float t = g.T(2);
+    const float out = g.T(offset) + t;
+    g.dl->AddRect({g.X(x) - out, g.Y(y) - out}, {g.X(x + w) + out, g.Y(y + h) + out}, col(isPlain(b.d) ? g.c->hi : b.is.color), cornerOf(g, round) + out, t);
+}
+
+// Une croix qui ferme, sous le pointeur ou non, dans son carré de 26 px.
+void drawCross(const Ctx& g, float x, float y, bool hovered)
+{
+    if (hovered) box(g, x, y, 26, 26, g.c->hover, 0, 0, 3);
+    const ImU32 ink = hovered ? g.c->ink : g.c->slate;
+    stroke(g, x + 8.5f, y + 8.5f, x + 17.5f, y + 17.5f, 1.8f, ink, true);
+    stroke(g, x + 17.5f, y + 8.5f, x + 8.5f, y + 17.5f, 1.8f, ink, true);
+}
+
+// Ce qui est plus haut que sa place (most) y défile, dans un cadre à lui, une barre à sa droite. measure(largeur) rend la hauteur de ce
+// qu'il y a à montrer, draw(x, y, largeur) le dessine. Rend la hauteur prise.
+template <class Measure, class Draw>
+float roomFor(Boxed& b, const char* id, float x, float y, float w, float most, const Measure& measure, const Draw& draw)
+{
+    const float whole = measure(w);
+    if (whole <= most + 0.5f) {
+        draw(x, y, w);
+        return whole;
+    }
+    const Ctx outer = b.g;
+    Ctx& g = b.g;
+    const float inner = w - 14;
+    const float content = measure(inner);
+    ImGui::SetCursorScreenPos({g.X(x), g.Y(y)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    pushScrollStyle(g);
+    if (b.fresh) ImGui::SetNextWindowScroll({0, 0});   // Dear ImGui garde le défilement de la boîte d'avant
+    if (ImGui::BeginChild(id, {std::floor(w * g.k), std::floor(most * g.k)}, ImGuiChildFlags_None, ImGuiWindowFlags_NoSavedSettings)) {
+        const ImVec2 o = ImGui::GetCursorScreenPos();   // suit le défilement
+        g.dl = ImGui::GetWindowDrawList();
+        g.o = {o.x - x * g.k, o.y - y * g.k};
+        draw(x, y, inner);
+        ImGui::SetCursorScreenPos(o);
+        ImGui::Dummy({std::floor(inner * g.k), std::ceil(content * g.k)});
+        b.st.scrolled["boite/" + std::string(id + 2)] = ImGui::GetScrollY();
+    }
+    ImGui::EndChild();
+    popScrollStyle();
+    ImGui::PopStyleColor(1);
+    ImGui::PopStyleVar(2);
+    g = outer;
+    return most;
+}
+
+// Son titre et son texte, à droite de son logo ; un texte plus haut que la moitié de la fenêtre défile. Rend où finit cet en-tête.
+float drawHead(Boxed& b, float y)
+{
+    const Ctx& g = b.g;
+    const Dialog& d = b.d;
+    const bool popup = !isPlain(d);
+    const float left = b.is.said ? 38.0f : 0.0f;
+    const float column = b.wide - left;
+    const float cross = popup && d.cancel ? 20.0f : 0.0f;   // ce que sa croix prend au premier de ses textes
+    const float top = y;
+    if (b.is.said) drawLogo(g, d.nature, b.is, 0, y, 26);
+    if (!d.title.empty()) {
+        const float css = popup ? 16.0f : 15.0f;
+        y += writeLines(g, g.bold, css, popup ? 25.6f : 21.75f, left, y, g.c->ink, folded(g, b.st, "titre", g.bold, css, d.title, column - cross)) + (popup ? 6 : 8);
+    }
+    if (!d.text.empty() || !popup) {
+        const bool first = popup && d.title.empty();
+        if (first && b.is.said) y += 3;
+        const auto lines = [&](float w) -> const std::vector<std::string>& { return folded(b.g, b.st, "texte", b.g.regular, 14, d.text, w); };
+        const auto measure = [&](float w) { return 20.3f * static_cast<float>(lines(w).size()); };
+        const auto draw = [&](float x, float at, float w) {
+            writeLines(b.g, b.g.regular, 14, 20.3f, x, at, b.g.c->ink, lines(w));
+            // Un texte qui défile suit les touches des pages, tant qu'elles ne sont à rien d'autre.
+            const std::string& has = b.st.all.dialogAt;
+            if (!b.keys || b.st.dialogTyping || has == "curseur" || has == "menu" || ImGui::GetScrollMaxY() <= 0) return;
+            const float page = (std::max)(20.0f, ImGui::GetWindowSize().y - 20 * b.g.k);
+            if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) ImGui::SetScrollY(ImGui::GetScrollY() + page);
+            if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) ImGui::SetScrollY((std::max)(0.0f, ImGui::GetScrollY() - page));
+        };
+        y += roomFor(b, "##texte", left, y, first ? column - cross : column, (std::max)(20.3f, 0.5f * b.tall), measure, draw) + 12;
+    }
+    return b.is.said ? (std::max)(y, top + 26) : y;
+}
+
+// Son image, à ses proportions, jamais agrandie ; quatre dixièmes de la fenêtre au plus en hauteur.
+float drawPopupPicture(Boxed& b, float y)
+{
+    const Ctx& g = b.g;
+    const Picture& picture = b.d.picture;
+    if (!picture.pixels || picture.width <= 0 || picture.height <= 0) return y;
+    const float pw = static_cast<float>(picture.width);
+    const float ph = static_cast<float>(picture.height);
+    const float fit = (std::min)(1.0f, (std::min)(b.wide / pw, (std::max)(24.0f, 0.4f * b.tall) / ph));
+    const float w = pw * fit;
+    const float h = ph * fit;
+    const float enough = 1 / (fit * g.k);
+    const std::string key = "boite";
+    const Canvas& canvas = canvasOf(b.st, key, picture, enough >= 2 ? static_cast<int>((std::min)(enough, 100000.0f)) : 1);
+    const float x = (b.wide - w) / 2;
+    const ImVec2 p{g.X(x), g.Y(y)};
+    const ImVec2 q{g.X(x + w), g.Y(y + h)};
+    if (canvas.texture && q.x > p.x && q.y > p.y) drawThrough(g.dl, canvas.texture, p, q, p, q, 0, imageTint());
+    if (b.there) b.st.zones["boite/image"] = ImVec4(p.x, p.y, q.x, q.y);
+    return y + h + 12;
+}
+
+// Le carré d'une case, le rond d'une réponse, de 16 px, vide ou non.
+void drawMark(const Boxed& b, float x, float y, bool on, bool round)
+{
+    const Ctx& g = b.g;
+    const Palette& c = *g.c;
+    // Sur un pixel entier, comme une page les pose : un trait d'un pixel, entre deux, serait flou.
+    x = (g.X(x) - g.o.x) / g.k;
+    y = (g.Y(y) - g.o.y) / g.k;
+    if (round) {
+        disc(g, x + 8, y + 8, 7.5f, c.surface);
+        ring(g, x + 8, y + 8, 7.5f, 1, on ? b.is.color : c.slate);
+        if (on) disc(g, x + 8, y + 8, 5, b.is.color);
+        return;
+    }
+    box(g, x, y, 16, 16, on ? b.is.color : c.surface, on ? b.is.color : c.slate, 1, 2);
+    if (!on) return;
+    const ImVec2 tick[3] = {spot(g, x + 3.3f, y + 8.3f), spot(g, x + 6.7f, y + 11.7f), spot(g, x + 12.8f, y + 4.8f)};
+    g.dl->AddPolyline(tick, 3, col(b.is.on), 2.3f * g.k);
+}
+
+// Les cases à cocher, ou les réponses, une par ligne ; plus hautes que quatre dixièmes de la fenêtre, elles défilent. La touche Tab
+// s'arrête à chaque case ; d'une liste de réponses, une seule fois : les flèches y passent de l'une à l'autre.
+float drawRows(Boxed& b, float y)
+{
+    Common& all = b.st.all;
+    const std::vector<std::string>& items = b.d.items;
+    const bool round = hasChoices(b.d);
+    const auto lines = [&](std::size_t n, float w) -> const std::vector<std::string>& { return folded(b.g, b.st, "ligne" + std::to_string(n), b.g.regular, 14, items[n], w - 37); };
+    const auto high = [&](std::size_t n, float w) { return 8 + (std::max)(17.0f, 19.6f * static_cast<float>(lines(n, w).size())); };
+    const auto measure = [&](float w) {
+        float whole = 0;
+        for (std::size_t n = 0; n < items.size(); ++n) whole += high(n, w);
+        return whole;
+    };
+    if (round) {
+        if (b.keys && b.holds("choix")) {
+            const int count = static_cast<int>(items.size());
+            int to = all.dialogPick;
+            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_RightArrow)) to = (to + 1) % count;
+            else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) to = to <= 0 ? count - 1 : to - 1;
+            else if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) to = (std::max)(0, to);
+            if (to != all.dialogPick) {
+                all.dialogPick = to;
+                all.dialogReveal = b.st.dialogKeys = true;
+                b.st.frames = 3;
+            }
+        }
+        b.stops.push_back("choix");
+    }
+    const auto draw = [&](float x, float at, float w) {
+        for (std::size_t n = 0; n < items.size(); ++n) {
+            const std::string key = (round ? "choix" : "case") + std::to_string(n);
+            const float h = high(n, w);
+            // Le clavier d'une liste de réponses est à celle qui est choisie, ou à la première.
+            const bool here = !round || static_cast<int>(n) == (std::max)(0, all.dialogPick);
+            const std::string stop = round ? "choix" : key;
+            const Press p = pressIn(b, key, stop, x, at, w, h, true, here);
+            if (!round) b.stops.push_back(key);
+            const bool byKey = !round && b.keys && b.holds(key) && ImGui::IsKeyPressed(ImGuiKey_Space, false);
+            if (p.clicked || byKey) {
+                if (round) all.dialogPick = static_cast<int>(n);
+                else all.dialogOn[n] = !all.dialogOn[n];
+                if (byKey) b.st.dialogKeys = true;
+                b.st.frames = 3;
+            }
+            const bool on = round ? all.dialogPick == static_cast<int>(n) : static_cast<bool>(all.dialogOn[n]);
+            if (p.hovered) box(b.g, x, at, w, h, b.g.c->hover, 0, 0, 3);
+            drawMark(b, x + 6, at + 5, on, round);
+            if (here && b.ringed(stop)) ringAt(b, x + 6, at + 5, 16, 16, round ? 8.0f : 2.0f);
+            writeLines(b.g, b.g.regular, 14, 19.6f, x + 31, at + 4, b.g.c->ink, lines(n, w));
+            at += h;
+        }
+    };
+    return y + roomFor(b, "##lignes", -6, y, b.wide + 12, (std::max)(28.0f, 0.4f * b.tall), measure, draw) + 8;
+}
+
+// Les réponses, un bouton chacune : il répond aussitôt.
+float drawAnswers(Boxed& b, float y)
+{
+    Common& all = b.st.all;
+    const std::vector<std::string>& items = b.d.items;
+    const auto lines = [&](std::size_t n, float w) -> const std::vector<std::string>& { return folded(b.g, b.st, "ligne" + std::to_string(n), b.g.regular, 14, items[n], w - 34); };
+    const auto high = [&](std::size_t n, float w) { return 18 + 20.3f * static_cast<float>(lines(n, w).size()); };
+    const auto measure = [&](float w) {
+        float whole = 8;
+        for (std::size_t n = 0; n < items.size(); ++n) whole += high(n, w) + (n ? 6 : 0);
+        return whole;
+    };
+    const auto draw = [&](float x, float at, float w) {
+        at += 4;
+        for (std::size_t n = 0; n < items.size(); ++n) {
+            const std::string key = "choix" + std::to_string(n);
+            const float h = high(n, w);
+            const Press p = pressIn(b, key, key, x + 4, at, w - 8, h);
+            b.stops.push_back(key);
+            const bool byKey = b.keys && b.holds(key) && (ImGui::IsKeyPressed(ImGuiKey_Space, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+            if (p.clicked || byKey) {
+                all.dialogPick = static_cast<int>(n);
+                b.chosen = 0;
+            }
+            const bool lit = p.hovered || all.dialogPick == static_cast<int>(n);
+            box(b.g, x + 4, at, w - 8, h, b.g.c->surface, lit ? b.is.color : b.g.c->edge, 1, 3);
+            if (lit) box(b.g, x + 5, at + 1, 3, h - 2, b.is.color, 0, 0);
+            if (b.ringed(key)) ringAt(b, x + 4, at, w - 8, h, 3);
+            writeLines(b.g, b.g.regular, 14, 20.3f, x + 17, at + 9, b.g.c->ink, lines(n, w));
+            at += h + 6;
+        }
+    };
+    return y + roomFor(b, "##reponses", -4, y, b.wide + 8, (std::max)(46.0f, 0.5f * b.tall), measure, draw) + 12;
+}
+
+// Les réponses dans une liste qui se déplie, à la façon d'une énumération (bodyEnum).
+float drawUnrolling(Boxed& b, float y)
+{
+    Common& all = b.st.all;
+    const Ctx& g = b.g;
+    // Rien n'est choisi au départ : une ligne de plus le dit, et y ramène.
+    const int none = b.d.pick < 0 ? 1 : 0;
+    const float h = 32;
+    const std::string shown = all.dialogPick < 0 ? "Choisir" + b.st.dots : replaced(b.d.items[static_cast<std::size_t>(all.dialogPick)], '\n', " ");
+    const Press p = pressIn(b, "menu", "menu", 0, y, b.wide, h);
+    b.stops.push_back("menu");
+    const int count = static_cast<int>(b.d.items.size());
+    const auto choose = [&](int to) {
+        all.dialogPick = (std::max)(-none, (std::min)(to, count - 1));
+        b.st.frames = 3;
+    };
+    bool opening = p.clicked;
+    if (b.keys && b.holds("menu")) {
+        // Entrée vaut le premier bouton, s'il est actif ; sinon elle déplie, comme Espace.
+        if (ImGui::IsKeyPressed(ImGuiKey_Space, false) || (b.wanting && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))) opening = true;
+        else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) choose(all.dialogPick + 1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) choose(all.dialogPick - 1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) choose(0);
+        else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) choose(count - 1);
+    }
+    if (opening) {
+        all.dialogUnrolled = true;
+        all.dialogRow = (std::max)(0, all.dialogPick + none);
+    }
+    box(g, 0, y, b.wide, h, g.c->surface, g.c->edge, 1, 3);
+    text(g, g.regular, 14, h, 12, y, g.c->ink, fitted(g, g.regular, 14, shown, b.wide - 12 - 26));
+    const ImVec2 arrow = spot(g, b.wide - 14, y + h / 2);
+    const float d = 4 * g.k;
+    g.dl->AddTriangleFilled({arrow.x - d, arrow.y - d * 0.5f}, {arrow.x + d, arrow.y - d * 0.5f}, {arrow.x, arrow.y + d * 0.7f}, col(g.c->ink));
+    if (b.ringed("menu") || all.dialogUnrolled) ringAt(b, 0, y, b.wide, h, 3, -1);
+    if (all.dialogUnrolled) {
+        std::vector<TypeValue> values(static_cast<std::size_t>(count + none));
+        if (none) values[0].name = "Choisir" + b.st.dots;
+        for (int n = 0; n < count; ++n) values[static_cast<std::size_t>(n + none)].name = replaced(b.d.items[static_cast<std::size_t>(n)], '\n', " ");
+        Ctx plain = g;
+        plain.mono = g.regular;   // ses lignes sont des phrases
+        const Dropped drop = dropList(plain, b.st, "boite/menu", {g.X(0), g.Y(y), g.X(b.wide), g.Y(y + h)}, g.X(b.wide) - g.X(0), values, all.dialogRow, opening);
+        if (drop.chosen >= 0 && drop.key != ImGuiKey_Tab) choose(drop.chosen - none);
+        all.dialogUnrolled = drop.open;
+    }
+    b.st.said["boite/menu"] = shown;
+    return y + h + 6;
+}
+
+// Une saisie : une ligne, des étoiles à la place des lettres, plusieurs lignes ; l'unité d'un nombre à sa droite.
+float drawEntry(Boxed& b, float y)
+{
+    State& st = b.st;
+    const Ctx& g = b.g;
+    const Palette& c = *g.c;
+    const bool lines = b.d.kind == "prompt" && b.d.look == "lines";
+    const std::string unit = b.d.kind == "number" ? b.d.hint : std::string();
+    const float w = (std::max)(60.0f, b.wide - (unit.empty() ? 0.0f : 10 + textWidth(g, g.regular, 14, unit)));
+    const float h = lines ? 96.0f : 32.0f;
+    const ImVec2 p{g.X(0), g.Y(y)};
+    const ImVec2 q{g.X(w), g.Y(y + h)};
+    const float size = g.size(g.regular, 14);
+    const ImVec2 pad{std::floor(8 * g.k), std::floor(lines ? 6 * g.k : (q.y - p.y - size) / 2)};
+    g.dl->AddRectFilled(p, q, col(c.surface), cornerOf(g, 3));
+    // Ce qu'elle montre tant qu'elle est vide.
+    if (b.d.kind == "prompt" && st.dialogText.empty() && !b.d.hint.empty()) {
+        g.dl->PushClipRect(p, q, true);
+        write(g.dl, g.regular, size, {p.x + pad.x, p.y + pad.y}, col(c.slate2), b.d.hint.c_str(), b.d.hint.c_str() + b.d.hint.size());
+        g.dl->PopClipRect();
+    }
+    ImGui::SetCursorScreenPos(p);
+    ImGui::PushFont(g.regular.font, size);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, pad);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, c.selection);
+    ImGui::PushStyleColor(ImGuiCol_InputTextCursor, c.ink);
+    pushScrollStyle(g);
+    if (st.dialogFocus) ImGui::SetKeyboardFocusHere();
+    EditHooks hooks;
+    hooks.text = &st.dialogText;
+    hooks.most = b.d.most;
+    hooks.toEnd = lines && st.all.dialogFresh;
+    const std::string before = st.dialogText;
+    ImGuiInputTextFlags flags = ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue | pastedTabs();
+    if (hooks.most > 0) flags |= ImGuiInputTextFlags_CallbackEdit;
+    if (hooks.toEnd) flags |= ImGuiInputTextFlags_CallbackAlways;
+    if (b.d.kind == "prompt" && b.d.look == "secret") flags |= ImGuiInputTextFlags_Password;
+    bool entered = false;
+    if (lines) entered = ImGui::InputTextMultiline("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, {q.x - p.x, q.y - p.y}, flags, editCallback, &hooks);
+    else {
+        ImGui::SetNextItemWidth(q.x - p.x);
+        entered = ImGui::InputText("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, flags | ImGuiInputTextFlags_AutoSelectAll, editCallback, &hooks);
+    }
+    const bool active = ImGui::IsItemActive();
+    const bool escaped = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    popScrollStyle();
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+    st.dialogTyping = active;
+    if (active) {
+        st.dialogFocus = st.all.dialogFresh = false;
+        st.all.dialogAt = "saisie";
+    }
+    if (escaped && !b.d.cancel) {
+        // Dear ImGui rend au champ son texte d'avant : d'une popup qu'Échap ne ferme pas, elle n'efface rien.
+        st.dialogText = before;
+        st.dialogFocus = st.all.dialogFresh = true;
+        st.frames = 3;
+    } else if (st.dialogText != before) st.dialogRefusal.clear();
+    b.stops.push_back("saisie");
+    if (b.there) st.zones["boite/saisie"] = ImVec4(p.x, p.y, q.x, q.y);
+    if (isPlain(b.d)) g.dl->AddRect(p, q, active ? c.ink : c.edge, cornerOf(g, 3), active ? g.T(2) : g.T(1));
+    else {
+        g.dl->AddRect(p, q, col(c.edge), cornerOf(g, 3), g.T(1));
+        if (active) ringAt(b, 0, y, w, h, 3, -1);   // sur son bord, comme un champ de l'outil
+    }
+    if (!unit.empty()) text(g, g.regular, 14, h, w + 10, y, c.ink, unit);
+    b.entered = entered;
+    return y + h + 6;
+}
+
+// Un nombre, par un curseur : la glissière d'un navigateur, comme celle de bodyNumber ; sa valeur et son unité à droite.
+float drawNotches(Boxed& b, float y)
+{
+    State& st = b.st;
+    const Ctx& g = b.g;
+    const Dialog& d = b.d;
+    double now = std::strtod(st.dialogText.c_str(), nullptr);
+    const float unitW = d.hint.empty() ? 0.0f : 10 + textWidth(g, g.regular, 14, d.hint);
+    const float readW = (std::max)(49.0f, (std::max)(textWidth(g, g.bold, 14, jsNumber(notched(d, d.low))), textWidth(g, g.bold, 14, jsNumber(notched(d, d.high)))));
+    const float length = (std::max)(40.0f, b.wide - unitW - readW - 10);
+    const Press p = pressIn(b, "curseur", "curseur", 0, y, length, 24);
+    b.stops.push_back("curseur");
+    double to = now;
+    if (p.held) {
+        const float along = (ImGui::GetIO().MousePos.x - (g.o.x + 8 * g.k)) / ((length - 16) * g.k);
+        to = notched(d, d.low + static_cast<double>((std::min)(1.0f, (std::max)(0.0f, along))) * (d.high - d.low));
+    } else if (b.keys && b.holds("curseur")) {
+        // Au clavier : les flèches d'un cran, les pages de dix, Début et Fin aux bornes.
+        const double step = notchOf(d);
+        const double page = (std::max)(step, (d.high - d.low) / 10);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow)) to = now + step;
+        else if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)) to = now - step;
+        else if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) to = now + page;
+        else if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) to = now - page;
+        else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) to = d.low;
+        else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) to = d.high;
+        if (to != now) st.dialogKeys = true;
+        to = to == now ? now : notched(d, to);
+    }
+    if (to != now) {
+        now = to;
+        st.dialogText = jsNumber(now);
+        st.frames = 3;
+    }
+    const float part = static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - d.low) / (d.high - d.low))));
+    const float knob = 8 + (length - 16) * part;
+    const float cy = y + 12;
+    const float one = g.T(1);
+    const float r = 4 * g.k;
+    g.dl->AddRectFilled({g.X(2), g.Y(cy - 4)}, {g.X(length - 2), g.Y(cy + 4)}, col(g.c->slate2), r);
+    g.dl->AddRectFilled({g.X(2) + one, g.Y(cy - 4) + one}, {g.X(length - 2) - one, g.Y(cy + 4) - one}, col(g.c->line2), r);
+    g.dl->AddRectFilled({g.X(2) + one, g.Y(cy - 4) + one}, {g.X(knob), g.Y(cy + 4) - one}, col(b.is.color), r);
+    disc(g, knob, cy, 8, b.is.color);
+    if (b.ringed("curseur")) ringAt(b, 0, cy - 8, length, 16, 2, 3);
+    text(g, g.bold, 14, 24, length + 10, y, g.c->ink, st.dialogText, 2, readW);
+    if (!d.hint.empty()) text(g, g.regular, 14, 24, length + 10 + readW + 10, y, g.c->ink, d.hint);
+    st.said["boite/curseur"] = st.dialogText;
+    return y + 30;
+}
+
+// La ligne sous ce qu'on règle : ce qui manque, ce que le nombre attendu a de bornes, en gris ; ce qui ne va pas, en rouge. Elle a toujours sa
+// place, là où il peut y avoir quelque chose à dire : rien ne bouge quand cela vient.
+float drawNote(Boxed& b, float y, const std::string& wants)
+{
+    const Dialog& d = b.d;
+    if (!(d.kind == "input" || (d.kind == "number" && !hasSlider(d)) || d.need != 0)) return y;
+    const std::string bounds = d.kind == "number" ? boundsSaid(d) : std::string();
+    const std::string note = !b.st.dialogRefusal.empty() ? b.st.dialogRefusal : !wants.empty() ? wants : bounds.empty() ? std::string() : "Un nombre " + bounds + ".";
+    b.st.said["boite/note"] = note;
+    const float line = 18.1f;
+    return y + (std::max)(line, writeLines(b.g, b.g.regular, 12.5f, line, 0, y, b.st.dialogRefusal.empty() ? b.g.c->slate : b.g.c->err, folded(b.g, b.st, "note", b.g.regular, 12.5f, note, b.wide))) + 6;
+}
+
+// Ses boutons, à droite ; le premier est le dernier de la rangée. Trop larges pour elle, ils se resserrent, et leur texte passe à la ligne.
+// Le temps qu'il reste à une popup qui se referme d'elle-même est sur le bouton qu'elle dit ; à défaut, à gauche des autres.
+float drawButtons(Boxed& b, float y)
+{
+    State& st = b.st;
+    const Ctx& g = b.g;
+    const Palette& c = *g.c;
+    const std::vector<std::string> labels = buttonsOf(b.d);
+    const int first = isDirect(b.d) ? 1 : 0;   // les réponses y tiennent lieu de premier bouton
+    std::vector<int> shown;
+    for (int n = static_cast<int>(labels.size()) - 1; n >= first; --n) shown.push_back(n);
+    std::string left;
+    int counting = -1;
+    std::string seconds;
+    if (st.all.dialogUntil != Clock::time_point{}) {
+        const double rest = (std::max)(0.0, std::chrono::duration<double>(st.all.dialogUntil - Clock::now()).count());
+        const double whole = std::ceil(rest);
+        seconds = std::to_string(static_cast<long long>(whole));
+        redrawIn(st, rest > 0 ? rest - (whole - 1) : 0);
+        if (std::find(shown.begin(), shown.end(), b.d.late) != shown.end()) counting = b.d.late;
+        else left = "Se ferme dans " + seconds + " s";
+        st.said["boite/reste"] = counting < 0 ? left : labels[static_cast<std::size_t>(counting)] + " (" + seconds + ")";
+    }
+    if (shown.empty() && left.empty()) return y;
+    const auto named = [&](int n) { return labels[static_cast<std::size_t>(n)] + (n == counting ? " (" + seconds + ")" : ""); };
+    const float free = b.wide - (left.empty() ? 0.0f : textWidth(g, g.regular, 12.5f, left) + 8);
+    std::vector<float> widths;
+    float total = 0;
+    float apart = 0;
+    for (const int n : shown) {
+        widths.push_back((std::max)(76.0f, std::ceil(textWidth(g, g.regular, 14, named(n))) + 26));
+        apart += total > 0 ? 8 : 0;
+        total += widths.back();
+    }
+    if (total + apart > free) {
+        const float fit = (std::max)(0.1f, (free - apart) / total);
+        total = 0;
+        for (float& w : widths) total += w = (std::max)(40.0f, w * fit);
+    }
+    std::vector<std::vector<std::string>> lines;
+    std::size_t most = 1;
+    for (std::size_t k = 0; k < shown.size(); ++k) {
+        lines.push_back(wrapped(g, g.regular, 14, named(shown[k]), widths[k] - 25));
+        most = (std::max)(most, lines.back().size());
+    }
+    const float h = shown.empty() ? 18.1f : 12 + 20.3f * static_cast<float>(most);
+    if (!left.empty()) text(g, g.regular, 12.5f, h, 0, y, c.slate, left);
+    float x = (std::max)(0.0f, b.wide - total - apart);
+    for (std::size_t k = 0; k < shown.size(); ++k) {
+        const int n = shown[k];
+        const std::string key = std::to_string(n);
+        const bool main = n == 0;
+        const bool live = !main || !b.wanting;
+        const float w = widths[k];
+        const Press p = pressIn(b, key, key, x, y, w, h, live);
+        if (live) b.stops.push_back(key);
+        if (p.clicked) b.press = n;
+        const bool lit = p.hovered || p.held;
+        // Inactif, il est pâli d'un bloc : ses lettres sur son fond pâli, comme dans la page (opacity), non pâlies une seconde fois.
+        const auto faded = [&](ImU32 color) { return live ? color : mix(color, c.pop, 0.45f); };
+        const ImU32 fill = main ? (!lit ? b.is.color : b.is.said ? brighter(b.is.color, 1.12f) : c.ink2) : !lit ? c.surface : p.held ? c.line : c.hover;
+        box(g, x, y, w, h, faded(fill), faded(main ? b.is.color : c.edge), 1, 3);
+        const float top = y + (h - 20.3f * static_cast<float>(lines[k].size())) / 2;
+        for (std::size_t line = 0; line < lines[k].size(); ++line) text(g, g.regular, 14, 20.3f, x, top + 20.3f * static_cast<float>(line), faded(main ? b.is.on : c.ink), lines[k][line], 1, w);
+        if (b.ringed(key)) ringAt(b, x, y, w, h, 3);
+        x += w + 8;
+    }
+    return y + h;
+}
+
+// La boîte en cours, au milieu de la fenêtre. g : à l'échelle de l'écran, non à celle de la zone — elle garde sa taille quand la fenêtre
+// grandit.
 void drawDialog(Ctx g, State& st)
 {
-    const Palette& c = *g.c;
     const float k = g.k;
+    const Palette& c = *g.c;
     const ImGuiIO& io = ImGui::GetIO();
+    Common& all = st.all;
     const Dialog& d = st.dialog;
-    const std::vector<std::string> buttons = d.buttons.empty() ? std::vector<std::string>{"OK"} : d.buttons;
-    const int count = static_cast<int>(buttons.size());
-    const bool input = d.kind == "input";
+    const bool popup = !isPlain(d);
+    Boxed b(st, d, g, natureOf(c, popup ? d.nature : std::string()));
     ImGui::OpenPopup("##boite");
-    const float width = (std::min)(430 * k, io.DisplaySize.x - 32 * k);
+    const float width = std::floor((std::min)(static_cast<float>(popup && d.width > 0 ? d.width : 430) * k, io.DisplaySize.x - 32 * k));
     ImGui::SetNextWindowPos({std::floor(io.DisplaySize.x / 2), std::floor(io.DisplaySize.y / 2)}, ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({width, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::floor(18 * k), std::floor(16 * k)));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6 * k);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6 * k);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, (std::max)(1.0f, std::floor(k)));
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, (std::max)(1.0f, std::floor(k)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(std::floor(8 * k), 0));
+    ImGui::SetNextWindowSizeConstraints({width, 0}, {width, (std::max)(60 * k, io.DisplaySize.y - 12 * k)});
+    const float edge = (std::max)(1.0f, std::floor(k));   // son trait est autour de sa marge, comme dans la page
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::floor(18 * k) + edge, std::floor(16 * k) + edge));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, cornerOf(g, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, cornerOf(g, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, edge);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, edge);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, c.pop);
     ImGui::PushStyleColor(ImGuiCol_Border, c.edge);
     ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, c.backdrop);
     ImGui::PushStyleColor(ImGuiCol_Text, c.ink);
+    pushScrollStyle(g);
     if (ImGui::BeginPopupModal("##boite", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici
-        g.dl = ImGui::GetWindowDrawList();
         // À sa première image, Dear ImGui mesure la boîte sans la montrer : rien ne s'y clique encore, et ses zones ne
         // sont dites qu'à l'image suivante — un scénario n'y pointe pas avant qu'elle soit là.
-        const bool there = !ImGui::IsWindowAppearing();
-        if (!there) st.frames = (std::max)(st.frames, 2);
-        const float line = 14 * 1.45f * k;
-        const auto paragraph = [&](const Face& f, float css, const std::string& s, float below) {
-            const float size = g.size(f, css);
-            ImGui::PushFont(f.font, size);
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, std::floor((css * 1.45f * k - size))));
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextUnformatted(s.c_str(), s.c_str() + s.size());
-            ImGui::PopTextWrapPos();
-            ImGui::PopStyleVar();
-            ImGui::PopFont();
-            ImGui::Dummy({1, std::floor(below * k)});
-        };
-        if (!d.title.empty()) paragraph(g.bold, 15, d.title, 8 - 3);
-        paragraph(g.regular, 14, d.text, 12 - 3);
-        int chosen = -2;
-        // Le clavier : Tab passe de la saisie aux boutons, de gauche à droite — le premier bouton, celui de la touche
-        // Entrée, est le dernier de la rangée —, puis revient ; Espace et Entrée actionnent le bouton qu'il désigne.
-        if (ImGui::IsKeyPressed(ImGuiKey_Tab, true) && !io.KeyCtrl && !io.KeyAlt) {
-            std::vector<int> order;
-            if (input) order.push_back(-1);
-            for (int n = count - 1; n >= 0; --n) order.push_back(n);
-            const auto at = std::find(order.begin(), order.end(), st.dialogButton);
-            const std::ptrdiff_t from = at == order.end() ? 0 : at - order.begin();
-            const auto size = static_cast<std::ptrdiff_t>(order.size());
-            st.dialogButton = order[static_cast<std::size_t>((from + (io.KeyShift ? size - 1 : 1)) % size)];
-            st.dialogKeys = true;
-            if (st.dialogButton < 0) st.dialogFocus = true;
+        b.fresh = ImGui::IsWindowAppearing();
+        b.there = !b.fresh;
+        if (b.fresh) st.frames = (std::max)(st.frames, 3);
+        b.keys = !st.popup && !all.dialogUnrolled;
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        b.g.dl = ImGui::GetWindowDrawList();
+        b.g.o = origin;
+        b.wide = ImGui::GetContentRegionAvail().x / k;
+        b.tall = io.DisplaySize.y / k;
+        // Le clavier : la touche Tab passe de ce qu'on règle aux boutons, de gauche à droite — le premier bouton, celui de la
+        // touche Entrée, est le dernier de la rangée —, puis à la croix, et revient.
+        if (b.keys && !all.dialogStops.empty() && ImGui::IsKeyPressed(ImGuiKey_Tab, true) && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper) {
+            const std::vector<std::string>& order = all.dialogStops;
+            const auto found = std::find(order.begin(), order.end(), all.dialogAt);
+            const auto count = static_cast<std::ptrdiff_t>(order.size());
+            const std::ptrdiff_t from = found != order.end() ? found - order.begin() : io.KeyShift ? count : -1;
+            all.dialogAt = order[static_cast<std::size_t>((from + (io.KeyShift ? count - 1 : 1)) % count)];
+            st.dialogKeys = all.dialogReveal = true;
+            if (all.dialogAt == "saisie") st.dialogFocus = true;
             else ImGui::ClearActiveID();
         }
-        if (input) {
-            const float size = g.size(g.regular, 14);
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            const float w = ImGui::GetContentRegionAvail().x;
-            const float h = std::floor(line + 12 * k);
-            g.dl->AddRectFilled(at, {at.x + w, at.y + h}, c.dark ? c.surface : c.pop, 3 * k);
-            ImGui::PushFont(g.regular.font, size);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(8 * k), std::floor((h - size) / 2)));
-            ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, c.selection);
-            ImGui::PushStyleColor(ImGuiCol_InputTextCursor, c.ink);
-            ImGui::SetNextItemWidth(w);
-            if (st.dialogFocus) ImGui::SetKeyboardFocusHere();
-            EditHooks hooks;
-            hooks.text = &st.dialogText;
-            if (ImGui::InputText("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | pastedTabs(), editCallback, &hooks))
-                chosen = 0;
-            const bool active = ImGui::IsItemActive();
-            st.dialogTyping = active;
-            if (active) {
-                st.dialogFocus = false;
-                st.dialogButton = -1;
-            }
-            if (there) st.zones["boite/saisie"] = ImVec4(at.x, at.y, at.x + w, at.y + h);
-            ImGui::PopStyleColor(3);
-            ImGui::PopStyleVar();
-            ImGui::PopFont();
-            g.dl->AddRect(at, {at.x + w, at.y + h}, active ? c.ink : c.edge, 3 * k, active ? 2 * k : (std::max)(1.0f, std::floor(k)));
-            // La ligne du refus : ce qui est saisi n'est pas le nombre attendu.
-            ImGui::Dummy({1, std::floor(6 * k)});
-            const float refusal = g.size(g.regular, 12.5f);
-            ImGui::PushFont(g.regular.font, refusal);
-            ImGui::PushStyleColor(ImGuiCol_Text, c.err);
-            ImGui::TextUnformatted(st.dialogRefusal.empty() ? " " : st.dialogRefusal.c_str());
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-            ImGui::Dummy({1, std::floor(6 * k)});
+        const std::string wants = dialogWants(st);
+        b.wanting = !wants.empty();
+        float y = b.is.said ? 3.0f : 0.0f;
+        y = drawHead(b, y);
+        y = drawPopupPicture(b, y);
+        if (isDirect(d)) y = drawAnswers(b, y);
+        else if (hasChoices(d) && d.look == "menu") y = drawUnrolling(b, y);
+        else if (hasBoxes(d) || hasChoices(d)) y = drawRows(b, y);
+        else if (hasSlider(d)) y = drawNotches(b, y);
+        else if (hasEntry(d)) y = drawEntry(b, y);
+        y = drawNote(b, y, wants);
+        y = drawButtons(b, y);
+        if (popup && d.cancel) {
+            const float x = b.wide + 18 - 32;   // à six pixels de ses bords
+            const float top = b.is.said ? -7.0f : -10.0f;
+            const Press p = pressIn(b, "croix", "croix", x, top, 26, 26);
+            b.stops.push_back("croix");
+            drawCross(b.g, x, top, p.hovered);
+            if (b.ringed("croix")) ringAt(b, x, top, 26, 26, 3);
+            if (p.clicked) b.chosen = -1;
         }
-        // Les boutons, à droite ; le premier est le dernier de la rangée.
-        const float size = g.size(g.regular, 14);
-        ImGui::PushFont(g.regular.font, size);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(12 * k), std::floor((line + 10 * k - size) / 2)));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3 * k);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, (std::max)(1.0f, std::floor(k)));
-        float total = 0;
-        std::vector<float> widths;
-        for (const std::string& name : buttons) {
-            widths.push_back((std::max)(76 * k, ImGui::CalcTextSize(name.c_str(), name.c_str() + name.size()).x + 24 * k + 2));
-            total += widths.back();
+        ImGui::SetCursorScreenPos(origin);
+        ImGui::Dummy({1, std::ceil(y * k)});
+        if (b.is.said) {
+            // Sa bande, en haut : à sa couleur, dans l'arrondi de ses coins.
+            const ImVec2 p = ImGui::GetWindowPos();
+            const ImVec2 q{p.x + ImGui::GetWindowSize().x, p.y + ImGui::GetWindowSize().y};
+            b.g.dl->PushClipRect(p, {q.x, p.y + b.g.T(4)}, false);
+            b.g.dl->AddRectFilled(p, q, col(b.is.color), cornerOf(g, 6));
+            b.g.dl->PopClipRect();
         }
-        total += std::floor(8 * k) * static_cast<float>(count - 1);
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - total));
-        for (int n = count; n-- > 0;) {
-            const bool main = n == 0;
-            ImGui::PushStyleColor(ImGuiCol_Button, main ? c.ink : (c.dark ? c.surface : c.pop));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, main ? c.ink2 : c.line2);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, main ? c.ink2 : c.line);
-            ImGui::PushStyleColor(ImGuiCol_Text, main ? c.onInk : c.ink);
-            ImGui::PushStyleColor(ImGuiCol_Border, main ? c.ink : c.edge);
-            ImGui::PushID(n);
-            const std::string label = buttons[static_cast<std::size_t>(n)] + "##bouton";
-            if (ImGui::Button(label.c_str(), {widths[static_cast<std::size_t>(n)], 0})) chosen = n;
-            ImGui::PopID();
-            ImGui::PopStyleColor(5);
-            const ImVec2 a = ImGui::GetItemRectMin();
-            const ImVec2 b = ImGui::GetItemRectMax();
-            if (there) st.zones["boite/" + std::to_string(n)] = ImVec4(a.x, a.y, b.x, b.y);
-            if (st.dialogKeys && st.dialogButton == n) g.dl->AddRect({a.x - 3 * k, a.y - 3 * k}, {b.x + 3 * k, b.y + 3 * k}, c.hi, 4 * k, 2 * k);
-            if (n > 0) ImGui::SameLine();
+        // Ce qu'on a fait : un bouton cliqué, ou celui que le clavier actionne. Entrée vaut le premier d'où qu'on soit, sauf sur un autre.
+        const int count = static_cast<int>(buttonsOf(d).size());
+        if (b.chosen == kWaiting && b.press == kWaiting && (b.keys || b.entered)) {
+            const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+            const bool space = ImGui::IsKeyPressed(ImGuiKey_Space, false);
+            const std::string& at = all.dialogAt;
+            const bool button = !at.empty() && at[0] >= '0' && at[0] <= '9';
+            if (d.cancel && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) b.chosen = -1;
+            else if (b.entered) b.press = 0;
+            else if (st.dialogTyping) b.press = kWaiting;
+            else if (button && (enter || space)) b.press = std::atoi(at.c_str());
+            else if (at == "croix" && (enter || space)) b.chosen = -1;
+            else if (enter && !button && count > 0 && !isDirect(d)) b.press = 0;
         }
-        ImGui::PopStyleVar(3);
-        ImGui::PopFont();
-        const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
-        if (chosen == -2 && st.dialogButton >= 0 && (enter || ImGui::IsKeyPressed(ImGuiKey_Space, false))) chosen = st.dialogButton;
-        if (chosen == -2 && d.cancel && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) chosen = -1;
-        if (chosen == 0 && input && !d.check.empty()) {
-            const bool whole = d.check == "i32";
-            if (d.check == "f64" || whole) {
-                if (!(whole ? looksInteger(st.dialogText) : looksNumber(st.dialogText))) {
-                    st.dialogRefusal = whole ? "Un nombre entier est attendu, par exemple 12, -3 ou 0x1F." : "Un nombre est attendu, par exemple 12 ou 3,5.";
-                    st.dialogFocus = true;
-                    st.dialogButton = -1;
-                    chosen = -2;
-                }
+        if (b.press > 0) b.chosen = b.press;
+        else if (b.press == 0 && dialogWants(st).empty() && !all.dialogUnrolled) {
+            st.dialogRefusal = dialogRefuses(st);
+            if (st.dialogRefusal.empty()) b.chosen = 0;
+            else {
+                st.dialogFocus = true;
+                all.dialogAt = "saisie";
+                st.frames = 3;
             }
         }
+        all.dialogStops = std::move(b.stops);
+        const ImVec2 at = ImGui::GetWindowPos();
+        const ImVec2 size = ImGui::GetWindowSize();
+        all.dialogBox = {at.x, at.y, at.x + size.x, at.y + size.y};
+        if (b.there) all.dialogReveal = false;
         ImGui::PopItemFlag();
-        if (chosen != -2) {
-            answerDialog(st, chosen);
+        if (b.chosen != kWaiting) {
+            answerDialog(st, b.chosen);
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }
+    popScrollStyle();
     ImGui::PopStyleColor(4);
     ImGui::PopStyleVar(7);
+}
+
+// Les notifications : une pile dans chaque coin, la dernière au plus près du coin. Chacune s'en va d'elle-même, son temps compté depuis
+// qu'on la voit ; mais pas sous la souris de qui la lit.
+void drawNotices(const Ctx& flat, State& st)
+{
+    Common& all = st.all;
+    const ImGuiIO& io = ImGui::GetIO();
+    const Palette& c = *flat.c;
+    const float k = flat.k;
+    const float wide = (std::min)(340.0f, io.DisplaySize.x / k - 24);
+    const float tall = io.DisplaySize.y / k;
+    const Clock::time_point now = Clock::now();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    for (const char* const corner : {"tr", "tl", "br", "bl"}) {
+        const bool low = corner[0] == 'b';
+        const float left = corner[1] == 'l' ? 12 : io.DisplaySize.x / k - 12 - wide;
+        float next = low ? tall - 40 : 12;
+        for (std::size_t n = all.cards.size(); n-- > 0;) {
+            Card& card = all.cards[n];
+            if (card.host != st.mine || card.of.corner != corner) continue;
+            if (!std::exchange(card.seen, true) && card.of.lasts > 0) card.until = now + std::chrono::milliseconds(card.of.lasts);
+            const std::string name = "avis" + std::to_string(card.id);
+            const std::string heading = name + "/titre";
+            Boxed b(st, st.dialog, flat, natureOf(c, card.of.nature));
+            Ctx& g = b.g;
+            // Son titre et son texte, à droite de son logo ; un texte plus haut que trois dixièmes de la fenêtre défile.
+            const float from = b.is.said ? 48.0f : 16.0f;
+            const float column = wide - from - 35;
+            const auto lines = [&](float w) -> const std::vector<std::string>& { return folded(b.g, st, name, b.g.regular, 13.5f, card.of.text, w); };
+            const auto measure = [&](float w) { return card.of.text.empty() ? 0.0f : 18.9f * static_cast<float>(lines(w).size()); };
+            const float most = (std::max)(18.9f, 0.3f * tall);
+            const std::vector<std::string>& title = folded(g, st, heading, g.bold, 13.5f, card.of.title, column);
+            const float titleH = card.of.title.empty() ? 0.0f : 21.6f * static_cast<float>(title.size());
+            const float h = 22 + (std::max)(b.is.said ? 22.0f : 0.0f, titleH + (std::min)(most, measure(column)));
+            const float top = low ? next - h : next;
+            next = low ? top - 8 : top + h + 8;
+            const ImVec2 p{std::floor(left * k), std::floor(top * k)};
+            const ImVec2 q{std::floor((left + wide) * k), std::floor((top + h) * k)};
+            ImGui::SetNextWindowPos(p);
+            ImGui::SetNextWindowSize({q.x - p.x, q.y - p.y});
+            if (ImGui::Begin(("##" + name).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
+                // Une boîte de dialogue est devant elle, comme dans la page, même si elle arrive après.
+                if (ImGuiWindow* const modal = ImGui::FindWindowByName("##boite"); modal && modal->Active) ImGui::BringWindowToDisplayBehind(ImGui::GetCurrentWindow(), modal);
+                ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
+                g.dl = ImGui::GetWindowDrawList();
+                g.o = p;
+                box(g, 0, 0, wide, h, c.pop, c.edge, 1, 3);
+                g.dl->PushClipRect(p, {p.x + g.T(4), q.y}, false);
+                g.dl->AddRectFilled(p, q, col(b.is.color), cornerOf(g, 3));
+                g.dl->PopClipRect();
+                if (b.is.said) drawLogo(g, card.of.nature, b.is, 16, 11, 22);
+                writeLines(g, g.bold, 13.5f, 21.6f, from, 11, c.ink, title);
+                if (!card.of.text.empty()) {
+                    const auto draw = [&](float x, float y, float w) { writeLines(b.g, b.g.regular, 13.5f, 18.9f, x, y, c.ink, lines(w)); };
+                    roomFor(b, "##texte", from, 11 + titleH, column, most, measure, draw);
+                }
+                ImGui::SetCursorScreenPos({g.X(wide - 33), g.Y(7)});
+                if (ImGui::InvisibleButton("##croix", {std::floor(26 * k), std::floor(26 * k)})) card.closed = true;
+                const bool aimed = ImGui::IsItemHovered();
+                if (aimed) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                drawCross(g, wide - 33, 7, aimed);
+                if (card.until != Clock::time_point{}) {
+                    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) card.read = true;
+                    else {
+                        if (std::exchange(card.read, false)) card.until = (std::max)(card.until, now + std::chrono::milliseconds(1500));
+                        if (now >= card.until) card.closed = true;
+                        else redrawIn(st, std::chrono::duration<double>(card.until - now).count());
+                    }
+                }
+                st.zones[name] = ImVec4(p.x, p.y, q.x, q.y);
+                st.zones[name + "/croix"] = ImVec4(g.X(wide - 33), g.Y(7), g.X(wide - 7), g.Y(33));
+                ImGui::PopItemFlag();
+            }
+            ImGui::End();
+        }
+    }
+    ImGui::PopStyleVar(5);
+    for (std::size_t n = all.cards.size(); n-- > 0;) {
+        if (!all.cards[n].closed) continue;
+        const std::string name = "avis" + std::to_string(all.cards[n].id);
+        st.folds.erase(name);   // les lignes de son texte
+        st.folds.erase(name + "/titre");
+        all.cards.erase(all.cards.begin() + static_cast<std::ptrdiff_t>(n));
+        st.frames = 3;
+    }
+}
+
+// Le programme en dit une : elle va à la fenêtre qui a le clavier, comme une boîte de dialogue. Au-delà de cinq, la plus ancienne s'en va.
+void showNotice(State& st, std::uint64_t id, const Notice& notice)
+{
+    Common& all = st.all;
+    Card card;
+    card.id = id;
+    card.of = notice;
+    if (notice.corner != "tl" && notice.corner != "br" && notice.corner != "bl") card.of.corner = "tr";
+    card.host = all.active;
+    all.cards.push_back(std::move(card));
+    if (all.cards.size() > kNotices) all.cards.erase(all.cards.begin());
+    st.frames = 3;
 }
 
 // La ligne d'état, en bas à droite : la fin du diagramme, l'erreur qui l'a arrêté. Un clic l'efface.
@@ -15354,6 +16277,7 @@ Window* windowAt(const Windows& windows, const std::string& id)
 // Une étape par ligne d'un fichier en UTF-8 (« @fichier » ; une ligne qui commence par « # » est un commentaire), ou des
 // étapes séparées par « ; » dans la variable :
 //   attendre:<ms>            laisse passer ce temps — la fenêtre ne dessine alors que ce qui change
+//   retenir:<ms>             la fenêtre ne fait plus rien de ce temps, comme celle qu'on tient par sa barre de titre
 //   voir:<quoi>=<texte>      attend que <quoi> soit ce texte (« ~ » au lieu de « = » : le contienne), dix secondes au plus
 //   clic:<cible>   double:<cible>   appuyer:<cible>   survol:<cible>   lacher ; du doigt, toucher:<cible>   poser:<cible> ;
 //                            « Maj+ » devant la cible d'un clic : la touche Majuscule tenue
@@ -15374,9 +16298,10 @@ Window* windowAt(const Windows& windows, const std::string& id)
 // fenêtre — pour pointer là où rien ne se règle —, puis, si l'on veut, « @fx,fy » : où y pointer, en parts de sa largeur
 // et de sa hauteur (son milieu d'office). D'une fenêtre de plus : « Journal », son contenu ; « Journal/#titre », sa barre ;
 // « /#croix », « /#droite », « /#bas », « /#coin ».
-// <quoi> : la clé de ce qu'un élément montre, ou « #fin » (0, 1), « #ecran », « #boite » (son texte), « #etat » (la ligne
-// d'état), « #clavier » (l'arrêt qui l'a), « #titre », « #taille » (« 820x500 ») ; « #devant », la fenêtre qui l'est, et
-// « #ouvertes », celles qu'on voit.
+// <quoi> : la clé de ce qu'un élément montre, ou « #fin » (0, 1), « #ecran », « #boite » (son texte, à défaut son titre), « #avis » (les
+// notifications, une par ligne, la dernière d'abord), « #etat » (la ligne d'état), « #clavier » (l'arrêt qui l'a), « #titre »,
+// « #taille » (« 820x500 ») ; « #devant », la fenêtre qui l'est, et « #ouvertes », celles qu'on voit. D'une popup :
+// « boite/note », la ligne sous ce qu'on y règle ; « boite/menu », « boite/curseur » ; « boite/reste », son compte à rebours.
 // Une vraie fenêtre à part se dit devant : « taille:Journal>300x200 », « capture:Journal>image.bmp », « fermer:Journal »,
 // « clic:Journal>#fenetre », « voir:Journal>#titre=… » ; sans rien, c'est la principale — d'une cible, d'une clé, celle qui l'a.
 // Les gestes passent par l'entrée de Dear ImGui : ils éprouvent la vue, non le clavier ni la souris du système. Dès le
@@ -15457,11 +16382,19 @@ std::string seenOf(const Windows& windows, std::string what)
     const State& st = w.st;
     if (what == "#fin") return st.ended ? "1" : "0";
     if (what == "#ecran") return screenId(st, st.screen);
-    if (what == "#boite") return st.dialogShown ? st.dialog.text : std::string();
+    if (what == "#boite") return !st.dialogShown ? std::string() : st.dialog.text.empty() ? st.dialog.title : st.dialog.text;
+    if (what == "#avis") {
+        std::string all;
+        for (std::size_t n = st.all.cards.size(); n-- > 0;) {
+            const Notice& of = st.all.cards[n].of;
+            all += (all.empty() ? "" : "\n") + of.title + (of.title.empty() || of.text.empty() ? "" : " : ") + of.text;
+        }
+        return all;
+    }
     if (what == "#etat") return st.status;
     if (what == "#clavier") {
         // Dans une boîte de dialogue : sa saisie, quand elle a le clavier ; sinon le bouton que la touche Entrée actionne.
-        if (st.dialogShown) return st.dialogTyping ? "boite/saisie" : st.dialogButton >= 0 ? "boite/" + std::to_string(st.dialogButton) : "boite";
+        if (st.dialogShown) return st.all.dialogAt.empty() || (st.all.dialogAt == "saisie" && !st.dialogTyping) ? "boite" : "boite/" + st.all.dialogAt;
         const Window* const has = said ? said : windowAt(windows, active);
         return has ? has->st.focus : std::string();
     }
@@ -15519,13 +16452,27 @@ std::string stateOf(const Windows& windows, const Window& of, const Script& scri
     out += ",\"status\":" + quoted(st.status) + ",\"statusError\":" + flag(st.statusError && !st.status.empty());
     out += ",\"dialog\":";
     if (st.dialogShown && st.all.dialogHost == st.mine) {
+        const Common& all = st.all;
+        const bool button = !all.dialogAt.empty() && all.dialogAt[0] >= '0' && all.dialogAt[0] <= '9';
+        std::string on;
+        for (const bool ticked : all.dialogOn) on += ticked ? '1' : '0';
         out += "{\"kind\":" + quoted(st.dialog.kind) + ",\"title\":" + quoted(st.dialog.title) + ",\"text\":" + quoted(st.dialog.text) + ",\"buttons\":[";
-        const std::vector<std::string> buttons = st.dialog.buttons.empty() ? std::vector<std::string>{"OK"} : st.dialog.buttons;
+        const std::vector<std::string> buttons = buttonsOf(st.dialog);
         for (std::size_t k = 0; k < buttons.size(); ++k) out += (k ? "," : "") + quoted(buttons[k]);
-        out += "],\"value\":" + quoted(std::string(st.dialogText.c_str())) + ",\"refusal\":" + quoted(st.dialogRefusal) + ",\"button\":" + std::to_string(st.dialogButton) + ",\"typing\":" + flag(st.dialogTyping) + "}";
+        out += "],\"value\":" + quoted(std::string(st.dialogText.c_str())) + ",\"refusal\":" + quoted(st.dialogRefusal) + ",\"button\":" + (button ? all.dialogAt : std::string("-1")) + ",\"typing\":" + flag(st.dialogTyping);
+        out += ",\"nature\":" + quoted(st.dialog.nature) + ",\"at\":" + quoted(all.dialogAt) + ",\"on\":" + quoted(on) + ",\"pick\":" + std::to_string(all.dialogPick) + ",\"unrolled\":" + flag(all.dialogUnrolled) +
+               ",\"box\":" + rect(all.dialogBox) + "}";
     } else {
         out += "null";
     }
+    // Les notifications qu'elle montre, de la plus ancienne à la dernière.
+    out += ",\"notices\":[";
+    std::string notices;
+    for (const Card& card : st.all.cards)
+        if (card.host == st.mine)
+            notices += (notices.empty() ? "" : ",") + ("{\"id\":" + std::to_string(card.id)) + ",\"nature\":" + quoted(card.of.nature) + ",\"title\":" + quoted(card.of.title) + ",\"text\":" +
+                       quoted(card.of.text) + ",\"corner\":" + quoted(card.of.corner) + "}";
+    out += notices + "]";
     int w = 0;
     int h = 0;
     int x = 0;
@@ -15781,6 +16728,11 @@ bool playScript(Script& s, const Windows& windows)
     };
     if (verb == "attendre") {
         next(std::atoi(arg.c_str()));
+        return false;
+    }
+    if (verb == "retenir") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(arg.c_str())));
+        next(0);
         return false;
     }
     if (verb == "voir") {
@@ -16255,7 +17207,12 @@ void drawWindow(Window& w, const Palette& c, const Script& script)
     flat.k = one;
     flat.o = {0, 0};
     const bool boxed = st.dialogShown;
+    if (!st.all.cards.empty()) drawNotices(flat, st);
     if (boxed && st.all.dialogHost == st.mine) drawDialog(flat, st);
+    else if (const auto kept = st.canvases.find("boite"); kept != st.canvases.end()) {
+        if (kept->second.texture) SDL_DestroyTexture(kept->second.texture);   // l'image d'une popup refermée
+        st.canvases.erase(kept);
+    }
     drawStatus(flat, st);
     // Ce qu'on a cliqué se tait jusqu'à ce que le pointeur en parte.
     if (!ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0) && st.hintNow != st.hintQuiet) st.hintQuiet.clear();
@@ -16457,6 +17414,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             st.frames = (std::max)(st.frames, 1);   // un explorateur a son dossier
         }
         if (pull(st)) st.frames = (std::max)(st.frames, 1);   // une valeur a changé : une image suffit à la montrer
+        lateDialog(st);
         followScreen(st);
         followPages(st);
         if (!st.ended || endSeen) return;
@@ -16645,6 +17603,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         for (const int in : vue.popups)
             if (hostOf(all, in) == k) paneAt(st, in).seen = paneAt(st, in).leaving = false;
         if (all.dialogHost == k) all.dialogHost = kMain;
+        for (Card& card : all.cards)
+            if (card.host == k) card.host = kMain;
         if (all.active != k) return;
         const Window* const back = windowAt(windows, w.from);
         all.active = back && back->shown ? w.from : kMain;

@@ -480,6 +480,7 @@ export function describeNode(node, ctx) {
   let resizable = false;      // bloc dont le nombre d'entrées se règle : une poignée sous le bloc
   let gate = null;            // forme de porte logique du bloc, s'il en a une (« gate » du catalogue)
   let caption = '';           // la légende d'un bloc (0.30) : la propriété que désigne « caption »
+  let nature = '';            // la nature d'une popup : son logo, au bout du titre
   let aim = null;             // ce que vise un nœud « Propriétés » de l'IHM : le pictogramme et le type de son onglet
 
   if (node.type === 'prop' || node.type === 'method') {
@@ -585,12 +586,19 @@ export function describeNode(node, ctx) {
     title = def.name;
     style = def.style || 'block';
     symbol = def.symbol || '';
-    caption = def.caption ? String(props[def.caption] ?? '').trim() : '';
+    // Une liste : le premier qui dit quelque chose ; une entrée câblée ne dit plus ce qu'on en avait écrit.
+    caption = [].concat(def.caption || []).filter((id) => !ctx.wired?.(node, id)).map((id) => String(props[id] ?? '').trim()).find(Boolean) || '';
+    const draws = (def.params || []).find((p) => p.draw === 'nature');
+    nature = draws ? props[draws.id] ?? draws.default : '';
     gate = GATES[def.gate] ? def.gate : null;
     // Le groupe répété, en autant d'exemplaires que le nœud en demande ; une sortie qui se répète avec
     // lui se range en face de la première entrée de son exemplaire.
     // optional (0.36) : une entrée que l'on peut laisser sans fil, la session d'une requête.
-    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy, optional: !!p.optional }));
+    // written : ce qu'on y a écrit dans la fiche (« edit »), que son fil, s'il y en a un, remplace.
+    ins = blockInputs(def, props).map((p) => ({
+      id: p.id, name: p.name, type: p.type, copy: p.copy, optional: !!p.optional,
+      written: p.edit && props[p.id] !== undefined && !ctx.wired?.(node, p.id) ? props[p.id] : undefined,
+    }));
     outs = blockOutputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
     resizable = !!repeatOf(def);
 
@@ -697,10 +705,10 @@ export function describeNode(node, ctx) {
   const inW = Math.max(0, ...ins.filter((p) => p.row >= 0).map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
   const ihm = style === 'ihmprop' || style === 'ihmcall';   // un nœud de l'IHM : son en-tête commence par un onglet
-  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || ihm ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
+  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' || ihm ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : nature ? 40 : 18);
   // La légende (0.30), dans une bande sous le titre comme le format d'un « Formater » : la commande
   // d'un bloc d'instrument. Les broches descendent d'autant.
-  const shownCaption = caption ? truncate(caption, 'nt-format', 300) : '';
+  const shownCaption = caption ? truncate(caption.split('\n')[0], 'nt-format', 300) : '';
   const top = shownCaption ? FORMAT_TOP : 20;
   const methodW = style === 'ihmcall' ? textWidth(aim.method, 'nt-call') + 28 : 0;
   const w = Math.max(ihm ? 60 : 80, ceil10(Math.max(titleW, methodW, inW + outW + (ihm && !(inW && outW) ? 22 : 36), shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
@@ -721,7 +729,7 @@ export function describeNode(node, ctx) {
   }
   return {
     kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: top + rows * 20, inputs: ins, outputs: outs, missing, resizable,
-    caption: shownCaption, fullCaption: caption,
+    caption: shownCaption, fullCaption: caption, nature,
   };
 }
 

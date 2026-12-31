@@ -94,6 +94,11 @@ cinq autres, chacune sous son onglet et avec ce qu'on lit dessous ; « Réglages
 elle s'ouvre — et, dans la palette, « Écrans et fenêtres » (plusieurs fenêtres, après la 0.62).
 docs/fenetres.png : la fenêtre du programme du même exemple pendant qu'il tourne : « Réglages » ouverte dans elle, « Seuil d'alarme »
 dans « Réglages », et « Alarme », que le diagramme a ouverte (plusieurs fenêtres, après la 0.62).
+docs/popups.png : huit popups du programme DemoPopups, ouvertes l'une après l'autre pendant qu'il tourne, posées ensemble sur une
+page : des cases, un choix, un curseur, une image, une saisie, une erreur, une question, et une notification (des popups, après la
+0.62).
+docs/popups-fiche.png : le diagramme du même exemple, sa popup à cocher choisie, le logo de sa nature sur le bloc ; sa fiche : « Voir la
+popup », son titre, son texte, ses cases, sa nature, ce qu'il faut cocher pour continuer (des popups, après la 0.62).
 docs/tableur.png : la fenêtre du programme DemoVueTableur pendant qu'il tourne : le catalogue, un arbre, l'article qu'on vient
 d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quantité en cours de saisie ; le total (un tableur, un
 arbre, après la 0.62).
@@ -169,6 +174,7 @@ remplie et l'appel tel qu'il s'écrira (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
+import base64
 import calendar
 import json
 import math
@@ -1495,6 +1501,92 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # Les popups (après la 0.62) : la fenêtre du programme DemoPopups pendant qu'il tourne. Chaque bouton ouvre la sienne ; elles
+    # sont photographiées l'une après l'autre, puis posées ensemble sur une page. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoPopups", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoPopups", "build", "bin", "DemoPopups" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 720, "height": 480}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.add_style_tag(content="body, .prog-back { background: #aab0b8 !important; } #ihm-zone { opacity: 0; }")   # rien derrière elles
+        boite, vues = fenetre.locator(".prog-dialog"), {}
+        valide = boite.locator("button[type=submit]")
+
+        def ouvre(texte, titre):
+            fenetre.get_by_text(texte, exact=True).first.click()
+            boite.locator("h3", has_text=titre).wait_for()
+
+        def garde(nom, quoi):
+            fenetre.mouse.move(2, 2)
+            fenetre.wait_for_timeout(250)
+            b = quoi.bounding_box()                                                   # avec son ombre
+            vues[nom] = fenetre.screenshot(clip={"x": math.floor(b["x"]) - 9, "y": math.floor(b["y"]) - 9, "width": math.ceil(b["width"]) + 19, "height": math.ceil(b["height"]) + 19})
+
+        ouvre("Démarrer…", "Avant de démarrer")
+        boite.locator("input").nth(0).check()
+        boite.locator("input").nth(2).check()
+        garde("cocher", boite)
+        boite.locator("input").nth(1).check()
+        valide.click()
+        garde("avis", fenetre.locator(".prog-notice", has_text="Étuve en marche"))
+        ouvre("Programme…", "Programme")
+        boite.get_by_text("Rampe de 5 °C par minute").click()
+        garde("choix", boite)
+        valide.click()
+        ouvre("Consigne…", "Consigne")
+        fenetre.keyboard.press("ArrowRight")
+        fenetre.keyboard.press("ArrowRight")
+        garde("nombre", boite)
+        valide.click()
+        ouvre("Opérateur…", "Opérateur")
+        garde("saisie", boite)
+        fenetre.keyboard.type("Zoé Martin")
+        valide.click()
+        ouvre("À propos…", "Étuve simulée")
+        boite.locator("canvas").wait_for()
+        garde("image", boite)
+        valide.click()
+        ouvre("Simuler une panne", "Surchauffe")
+        garde("erreur", boite)
+        valide.click()
+        ouvre("Quitter…", "Quitter l'étuve ?")
+        garde("question", boite)
+        valide.click()                                                                # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    planche = browser.new_context(viewport={"width": 940, "height": 700}, device_scale_factor=2).new_page()
+    colonnes = "".join('<div>' + "".join(f'<img src="data:image/png;base64,{base64.b64encode(vues[nom]).decode()}">' for nom in noms) + "</div>"
+                       for noms in (("cocher", "choix", "nombre", "avis"), ("image", "saisie", "erreur", "question")))
+    planche.set_content('<style>body { margin: 0; } #tout { display: flex; width: max-content; padding: 9px; background: #aab0b8; }'
+                        ' #tout > div { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; } img { zoom: .5; }</style>'
+                        f'<div id="tout">{colonnes}</div>')
+    planche.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "popups.png")
+    planche.locator("#tout").screenshot(path=out)
+    print("capture écrite :", out)
+    # La fiche d'une popup : le diagramme du même exemple, sa structure d'événements sur le cadre « démarrer », la popup à cocher
+    # choisie — son titre, son texte, ses cases, sa nature par son logo, ce qu'il faut cocher. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoPopups")
+    show(editeur, "DemoPopups")
+    editeur.locator(".tab.active", has_text="DemoPopups").wait_for()
+    editeur.locator('.node[data-id="a1"] .nt-title').click()
+    editeur.locator('#inspector [data-key="popup-see"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()    # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "popups-fiche.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
     # Un tableur et un arbre (après la 0.62) : la fenêtre du programme DemoVueTableur pendant qu'il tourne. Un article choisi
     # dans le catalogue, « Ajouter au devis » en fait une ligne ; sa quantité, tapée dans sa case, est validée, et le montant
     # suit ; puis celle de la ligne d'avant est rouverte, pour qu'on voie une saisie. Deux pixels par point.

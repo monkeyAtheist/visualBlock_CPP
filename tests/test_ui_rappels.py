@@ -1022,15 +1022,16 @@ def test_la_page_reprise_a_la_main(app):  # noqa: F811
 
 def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     """« Exécuter l'IHM », « Traiter les événements » et « Quitter l'IHM » sont dans la famille « IHM », sous « VI de
-    rappel », après les deux nœuds d'un élément ; la recherche les trouve par ce mot, par « callback », et par le nom de
+    rappel », après les deux nœuds d'un élément et les popups ; la recherche les trouve par ce mot, par « callback », et par le nom de
     leur fonction de LabWindows/CVI. Leur « ? » ouvre l'aide « VI de rappel d'un élément de l'IHM »."""
     srv, page = app
     ouvre(srv, page, [{"global": "g1", "role": "control", "x": 40, "y": 40, "on": "Doubler"}])
     open_pose(page)
     tile(page, "IHM").hover()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("IHM")
-    expect(plate(page).locator(".pose-head")).to_have_text(["VI de rappel"])
-    assert plate(page).locator(".pose-name").all_inner_texts() == ["Propriétés d'un élément", "Méthode d'un élément", "Exécuter l'IHM", "Traiter les événements", "Quitter l'IHM"]
+    expect(plate(page).locator(".pose-head")).to_have_text(["Popup", "VI de rappel"])
+    noms = plate(page).locator(".pose-name").all_inner_texts()
+    assert noms[:3] == ["Propriétés d'un élément", "Méthode d'un élément", "Popup"] and noms[-3:] == ["Exécuter l'IHM", "Traiter les événements", "Quitter l'IHM"], noms
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     # Dans la palette de gauche, la famille « IHM » suit la console, d'un seul tenant.

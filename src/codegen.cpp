@@ -835,8 +835,9 @@ bool usesValue(const ViAnalysis& va, bool (*needs)(Type))
         const NodeInfo& info = nk.second;
         for (const auto& o : info.out)
             if (needs(o.second)) return true;
+        // L'image facultative d'un bloc (« optional ») ne compte que câblée : une popup sans image n'amène pas les codecs.
         for (const auto& i : info.in)
-            if (needs(i.second.type) || needs(i.second.sourceType)) return true;
+            if ((needs(i.second.type) && (i.second.connected || info.kind != NodeKind::Block)) || needs(i.second.sourceType)) return true;
         for (const auto& o : info.innerOut)
             if (needs(o.second)) return true;
     }
@@ -3349,10 +3350,15 @@ private:
             return;
         }
 
+        // Les lignes que ses réglages gardent (« when »).
+        std::vector<std::string> code;
+        for (const CodeLine& one : b.code)
+            if (std::all_of(one.when.begin(), one.when.end(), [&](const LineCondition& c) { return holds(info, c); })) code.push_back(one.text);
+
         // Une sortie que rien ne lit, ni un fil ni le code du bloc lui-même, est tout de même affectée :
         // sans marque, le compilateur signalerait une variable qui ne sert pas.
         std::map<std::string, int> mentions;
-        for (const std::string& tpl : b.code) {
+        for (const std::string& tpl : code) {
             std::string ignored;
             expandTemplate(tpl, [&](const std::string& name, std::string& value) {
                 ++mentions[name];
@@ -3369,7 +3375,7 @@ private:
             const bool unread = !info.usedOut.count(out.id) && mentions[out.id] <= 1;
             line(std::string(unread ? "[[maybe_unused]] " : "") + cppType(info.out.at(out.id)) + " " + var + "{};");
         }
-        for (const std::string& tpl : b.code) {
+        for (const std::string& tpl : code) {
             expandTemplate(tpl, resolve, expanded, unknown);
             line(expanded);
         }

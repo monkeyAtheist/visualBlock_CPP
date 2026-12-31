@@ -660,7 +660,7 @@ def test_une_entree_facultative_dans_un_bloc_du_projet(tmp_path):
     code, out = cli("run", d)
     assert code == 0, out
     assert program_output(out) == ["session web ordinaire", "session web ouverte (http://127.0.0.1:1)"], out
-    refus = "« optional » ne vaut que pour une entrée qui est une référence"
+    refus = "« optional » ne vaut que pour une entrée qui est une référence, ou une image"
     assert f"bloc « perso.nombre » ignoré — {refus} (« x »)" in out, out
     assert f"bloc « perso.file » ignoré — {refus} (« q »)" in out, out
     assert f"bloc « perso.sortie » ignoré — {refus} (« out »)" in out, out

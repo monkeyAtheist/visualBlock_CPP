@@ -21,6 +21,7 @@
 //                                 chacune sur quatre octets, celui de poids faible d'abord ; puis quatre octets par pixel —
 //                                 rouge, vert, bleu, alpha —, rangée par rangée depuis le haut. k : la montrer k fois plus
 //                                 petite. L'état ne dit d'une image que sa taille et son numéro, {"w":640,"h":480,"v":12}.
+//                                 id=popup-3 : l'image que montre la popup 3, tant qu'elle est ouverte.
 // Le disque (après la 0.62), pour un programme dont l'IHM fait choisir un fichier (disk_transport.h) ; un autre ne les
 // connaît pas :
 //   POST /files?t=jeton      ce que contient un dossier : {"path":"mesures","stamp":"…"}. Rend {"ok":true,"path":"C:\\mesures",
@@ -43,13 +44,17 @@
 //   GET  /<fichier>          un fichier de la page (sans jeton : ce ne sont que des fichiers) ; « / » est index.html
 //   POST /hello?t=jeton      la page se présente : {"page":"<identifiant>","traced":{"v5":1024},"dialogs":true}
 //   POST /bye?t=jeton        la page s'en va : {"page":"<identifiant>"}
-//   POST /answer?t=jeton     la réponse à une boîte de dialogue : {"id":3,"button":0,"text":"…"}
+//   POST /answer?t=jeton     la réponse à une boîte de dialogue : {"id":3,"button":0,"text":"…"} ; à une popup, aussi
+//                            « on », ses cases, un signe chacune ("101"), et « pick », le rang de la réponse choisie.
+//                            {"notice":4} : l'utilisateur a fermé la notification 4
 //   POST /front?t=jeton      une vraie fenêtre que la page a ouverte passe devant les autres : {"title":"…"} (Windows)
 // La page donne son identifiant à chaque demande d'état (&page=…). L'état gagne « dialog » (la boîte de dialogue à
-// montrer), « error » (l'erreur qui a arrêté le diagramme) et « closing » (la fenêtre doit se fermer).
+// montrer), « notices » (les notifications qui n'ont pas fini leur temps), « error » (l'erreur qui a arrêté le diagramme) et
+// « closing » (la fenêtre doit se fermer).
 //
 // Les boîtes de dialogue d'un VI exécuté depuis sa face-avant (0.61) : quand init.json dit "dialogs":true, qui a lancé le
-// VI (l'éditeur) sait les montrer ; l'état porte alors « dialog », et POST /answer?t=jeton y répond, comme dans une IHM.
+// VI (l'éditeur) sait les montrer ; l'état porte alors « dialog » et « notices », et POST /answer?t=jeton y répond, comme
+// dans une IHM.
 //
 // Les événements (après la 0.62) : ce que l'utilisateur règle dans la fenêtre, et sa fermeture, sont aussi rendus au
 // diagramme comme des événements, par panel_events.h — commun à cette fenêtre et à la fenêtre de bureau.
@@ -61,6 +66,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -291,19 +297,43 @@ bool openIhm(const Ihm& ihm);
 // du programme.
 int closeIhm(int code, const std::string& error);
 
-// Une boîte de dialogue, montrée dans la fenêtre.
+// Une boîte de dialogue, montrée dans la fenêtre : celle des blocs « Message », « Question », « Saisir une valeur », d'une
+// demande de la console ; ou une popup (après la 0.62), que ses blocs règlent davantage.
 struct Dialog {
-    std::string kind;                   // « message », « question », « input »
+    std::string kind;                   // « message », « question », « input » ; une popup : « popup », « check », « choose », « prompt », « number »
     std::string title;
     std::string text;
-    std::vector<std::string> buttons;   // les libellés de ses boutons ; le premier est celui de la touche Entrée
-    std::string value;                  // « input » : le texte de départ
-    std::string check;                  // « input » : « f64 » ou « i32 », la page n'accepte qu'un tel nombre ; vide : un texte
-    bool cancel = false;                // elle peut se refermer sans réponse (Échap, le dernier bouton)
+    std::vector<std::string> buttons;   // les libellés de ses boutons ; le premier est celui de la touche Entrée. Une popup peut n'en avoir aucun
+    std::string value;                  // « input », « prompt », « number » : le texte de départ
+    std::string check;                  // « input », « number » : « f64 » ou « i32 », la page n'accepte qu'un tel nombre ; vide : un texte
+    bool cancel = false;                // elle peut se refermer sans réponse (Échap ; une popup montre aussi une croix)
+
+    // --- Ce que règle une popup ---
+    std::string nature;                 // son logo et sa couleur : « info », « success », « warning », « error », « question » ; vide : neutre
+    int width = 0;                      // sa largeur, en pixels ; 0 : l'ordinaire
+    Picture picture;                    // une image, sous son texte ; vide : aucune
+    std::vector<std::string> items;     // « check » : ses cases ; « choose » : ses réponses
+    std::vector<bool> on;               // « check » : les cases cochées au départ
+    int pick = -1;                      // « choose » : la réponse choisie au départ ; −1 : aucune
+    // Ce qu'il faut pour que le premier bouton s'active. 1 : une case, une réponse, un texte ; 2 : toutes les cases ; 0 : rien.
+    int need = 0;
+    // « choose » : « list » (toutes sous les yeux), « menu » (une liste qui se déplie), « buttons » (un bouton chacune, qui répond
+    // aussitôt). « prompt » : « line », « secret » (un mot de passe, qu'on ne lit pas), « lines » (plusieurs lignes). « number » :
+    // « field », « slider » (un curseur, d'une borne à l'autre).
+    std::string look;
+    std::string hint;                   // « prompt » : ce que montre la saisie tant qu'elle est vide ; « number » : l'unité
+    int most = 0;                       // « prompt » : le plus de caractères qu'on y écrit ; 0 : sans limite
+    double low = -std::numeric_limits<double>::infinity();   // « number » : ses bornes, comprises
+    double high = std::numeric_limits<double>::infinity();
+    double step = 0;                    // « number » : l'écart entre deux valeurs du curseur ; 0 : un centième de sa course
+    long long delay = 0;                // elle se referme d'elle-même au bout de ce temps, en millisecondes ; 0 : jamais
+    int late = -1;                      // … comme par ce bouton, s'il est actif ; −1 : sans réponse
 };
 struct Answer {
     int button = -1;                    // le bouton choisi, à partir de zéro ; −1 : refermée sans réponse
-    std::string text;                   // « input » : le texte saisi
+    std::string text;                   // « input », « prompt », « number » : le texte saisi
+    std::vector<bool> on;               // « check » : ses cases, autant que la popup en a
+    int pick = -1;                      // « choose » : le rang de la réponse choisie ; −1 : aucune
 };
 // Montre la boîte et attend sa réponse. Faux si personne ne sait la montrer (un programme sans IHM, un VI lancé sans
 // l'éditeur) : à l'appelant de poser sa question autrement. Une boîte à la fois : un second appel attend la fin du
@@ -312,6 +342,19 @@ bool ask(const Dialog& dialog, Answer& answer);
 // Vrai si une boîte de dialogue serait montrée : le programme a son IHM et sa page s'est présentée, ou il s'exécute
 // depuis sa face-avant dans l'éditeur.
 bool asks();
+
+// Une notification (après la 0.62) : une information dans un coin de la fenêtre, que le diagramme n'attend pas.
+struct Notice {
+    std::string nature;                 // comme pour une popup
+    std::string title;
+    std::string text;
+    std::string corner;                 // « tl », « br », « bl » ; vide : en haut à droite
+    long long lasts = 5000;             // ce qu'elle dure, en millisecondes, depuis qu'on la voit ; 0 : jusqu'à ce qu'on la ferme
+};
+// Ce qu'une fenêtre en montre à la fois : une de plus, et la plus ancienne s'en va.
+constexpr std::size_t kNotices = 5;
+// La montre. Faux si personne ne sait le faire, comme ask : à l'appelant de la dire autrement.
+bool notify(const Notice& notice);
 
 // --- Ce qui suit sert aux essais ---
 

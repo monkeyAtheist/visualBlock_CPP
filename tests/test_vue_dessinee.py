@@ -30,7 +30,7 @@ from test_face_avant import TYPES, boucle, genere, projet
 from test_ihm import OUI, construit, lance, programme, sans_fenetre  # noqa: F401
 from test_ihm_transport import VITE
 from test_variables import var
-from test_vue_web import PAGE, POINT_PNG, compteur, fichiers_de, lit, ressource, verifie, vue, vue_json
+from test_vue_web import BOITES, PAGE, POINT_PNG, compteur, fichiers_de, lit, ressource, verifie, vue, vue_json
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoVueDessinee")
 # La vue d'essai : la boucle de test_face_avant, ses entrées, ses sorties et ses deux variables locales, plus du décor.
@@ -51,7 +51,7 @@ FICHIERS = {"logo.png": POINT_PNG, "perso.css": "#titre { color: #18222e; }\n", 
 PAGE_DESSINEE = [("index.html", "web/vue.html", "text/html; charset=utf-8"), ("filaire/style.css", "web/style.css", "text/css; charset=utf-8"),
                  ("filaire/vue.css", "web/vue.css", "text/css; charset=utf-8")] + [
     (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in
-    ("vue", "viewsheet", "sheet", "gestures", "windows", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "files", "filebrowser", "util")]
+    ("vue", "viewsheet", "sheet", "gestures", "windows", "dialogbox", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "files", "filebrowser", "util")]
 FORMES = ["button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
           "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree", "seven", "clock", "picture", "files"]
 NOMS = {"button": "un bouton", "switch": "un interrupteur", "check": "une case à cocher", "led": "un voyant", "field": "un champ", "slider": "une glissière", "bar": "une barre",
@@ -152,7 +152,7 @@ def test_une_vue_vide_une_vue_a_page(tmp_path):
     v = vue_json(main)
     assert "drawn" not in v and "items" not in v and "seuil" not in [x["id"] for x in v["variables"]] and "default" not in v["variables"][0]
     servis = fichiers_de(genere(main, "fl_ihm_page.cpp"))
-    assert list(servis) == ["index.html", "filaire.js", "vue.json"] and servis["index.html"][1] == PAGE.encode("utf-8")
+    assert list(servis) == BOITES + ["index.html", "filaire.js", "vue.json"] and servis["index.html"][1] == PAGE.encode("utf-8")
 
 
 def test_le_modele_tel_que_l_outil_l_ecrit(tmp_path):
@@ -646,7 +646,7 @@ def test_la_page_de_depart_a_la_demande(tmp_path):
         modele = srv.get("/api/view?project=Compteur")[1]["model"]
         assert srv.post("/api/view/save", {"project": "Compteur", "model": {**modele, "page": "index.html"}, "digest": ""})[0] == 200
     assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
-    assert list(fichiers_de(genere(d, "fl_ihm_page.cpp"))) == ["index.html", "filaire.js", "vue.json"]
+    assert list(fichiers_de(genere(d, "fl_ihm_page.cpp"))) == BOITES + ["index.html", "filaire.js", "vue.json"]
 
 
 def test_les_images_de_la_vue(tmp_path):

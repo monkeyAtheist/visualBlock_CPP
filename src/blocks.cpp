@@ -721,8 +721,10 @@ PinDef copyOf(const PinDef& pin, int k)
 std::vector<PinDef> BlockDef::inputsFor(const Json& props) const
 {
     const std::size_t first = fixedInputs();
-    if (first == inputs.size()) return inputs;
     std::vector<PinDef> out(inputs.begin(), inputs.begin() + static_cast<std::ptrdiff_t>(first));
+    for (PinDef& p : out)
+        if (p.edit && props.has(p.id) && isWrittenValue(p.type, props[p.id])) p.def = props[p.id];
+    if (first == inputs.size()) return out;
     const int count = repeatCount(props);
     for (int k = 1; k <= count; ++k)
         for (std::size_t i = first; i < inputs.size(); ++i) out.push_back(copyOf(inputs[i], k));
@@ -803,6 +805,18 @@ bool expandTemplate(const std::string& tpl, const std::function<bool(const std::
     return true;
 }
 
+bool isWritten(Type t)
+{
+    return isConcrete(t) && t.rank <= 1 && !hasItem(t) && !isDict(t) && (isRealBase(t.base) || t.base == Base::Bool || t.base == Base::String);
+}
+
+bool isWrittenValue(Type t, const Json& v)
+{
+    if (!isWritten(t)) return false;
+    if (t.rank == 1) return v.isArray() && std::all_of(v.items().begin(), v.items().end(), [&](const Json& e) { return isWrittenValue(t.element(), e); });
+    return t.base == Base::Bool ? v.isBool() : isValueOf(t, v);
+}
+
 bool isPathKind(const std::string& kind)
 {
     return kind == "open" || kind == "save" || kind == "folder" || kind == "any";
@@ -838,6 +852,25 @@ bool validIdChars(const std::string& s)
         if (!ok) return false;
     }
     return !(s[0] >= '0' && s[0] <= '9');
+}
+
+// Ce qu'attend un « when » : { un réglage : [ses valeurs] }, ou { un réglage, une entrée : true } — autre chose que ce qu'ils valent
+// d'office —, false pour le contraire. Rend ce qui ne va pas.
+std::string readConditions(const BlockDef& b, const Json& when, std::vector<LineCondition>& out)
+{
+    for (const auto& member : when.members()) {
+        LineCondition condition;
+        condition.id = member.first;
+        const bool said = member.second.isBool();
+        if (!b.param(condition.id) && !(said && b.input(condition.id) && !b.input(condition.id)->repeats))
+            return "« when » : « " + condition.id + " » n'est pas un réglage du bloc" + (said ? ", ni une entrée qui ne se répète pas" : "");
+        if (!said && (!member.second.isArray() || member.second.size() == 0))
+            return "« when » attend la liste des valeurs de « " + condition.id + " », ou true";
+        condition.absent = said && !member.second.asBool();
+        if (!said) condition.values = member.second.items();
+        out.push_back(std::move(condition));
+    }
+    return std::string();
 }
 
 // Lit une liste de broches ; renvoie un message d'erreur ou une chaîne vide.
@@ -880,9 +913,19 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
         if (j.has("optional")) {
             if (!j["optional"].isBool()) return "« optional » vaut true ou false (broche « " + p.id + " »)";
             if (j["optional"].asBool()) {
-                if (!isInput || !isReference(p.type) || hasItem(p.type)) return "« optional » ne vaut que pour une entrée qui est une référence (« " + p.id + " »)";
+                const bool image = p.type == Type(Base::Image);   // vide, tant que rien n'y est câblé
+                if (!isInput || !(isReference(p.type) || image) || hasItem(p.type))
+                    return "« optional » ne vaut que pour une entrée qui est une référence, ou une image (« " + p.id + " »)";
                 p.hasDefault = true;
             }
+        }
+        // Une valeur qui s'écrit aussi dans la fiche du bloc.
+        if (j.has("edit")) {
+            if (!j["edit"].isBool()) return "« edit » vaut true ou false (broche « " + p.id + " »)";
+            p.edit = j["edit"].asBool();
+            if (p.edit && (!isInput || !j.has("default") || !isWritten(p.type) || !(p.def.isNull() || isWrittenValue(p.type, p.def)) || j.has("repeat")))
+                return "« edit » ne vaut que pour une entrée qui a une valeur d'office (« default ») — un nombre, un booléen, une chaîne, un tableau de l'un d'eux, ou null "
+                       "pour aucune —, hors d'un groupe répété (« " + p.id + " »)";
         }
         if (j.has("expr")) {
             if (isInput) return "« expr » ne vaut que pour une sortie (« " + p.id + " »)";
@@ -1037,9 +1080,23 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
     }
 
     if (j["code"].isArray()) {
-        for (const Json& line : j["code"].items()) b.code.push_back(line.asString());
+        for (const Json& line : j["code"].items()) {
+            CodeLine read;
+            read.text = line.isObject() ? line["code"].asString() : line.asString();
+            if (line.isObject() && (read.text.empty() || !line["when"].isObject() || line["when"].members().empty()))
+                return "une ligne de « code » est un texte, ou { \"when\": { … }, \"code\": \"…\" }";
+            if (const std::string fault = readConditions(b, line["when"], read.when); !fault.empty()) return fault;
+            b.code.push_back(std::move(read));
+        }
     } else if (j["code"].isString()) {
-        b.code.push_back(j["code"].asString());
+        b.code.emplace_back(j["code"].asString());
+    }
+    for (const Json& one : j["remarks"].items()) {
+        Remark read;
+        read.text = one["text"].asString();
+        if (read.text.empty() || !one["when"].isObject() || one["when"].members().empty()) return "« remarks » attend des { \"when\": { … }, \"text\": \"…\" }";
+        if (const std::string fault = readConditions(b, one["when"], read.when); !fault.empty()) return fault;
+        b.remarks.push_back(std::move(read));
     }
     for (const Json& inc : j["includes"].items()) {
         const std::string s = inc.asString();
@@ -1187,8 +1244,8 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
     };
     std::string unused, unknown;
     if (hasExpr && !expandTemplate(b.expr, resolve, unused, unknown)) return templateError(unknown);
-    for (const std::string& line : b.code)
-        if (!expandTemplate(line, resolve, unused, unknown)) return templateError(unknown);
+    for (const CodeLine& line : b.code)
+        if (!expandTemplate(line.text, resolve, unused, unknown)) return templateError(unknown);
     for (const PinDef& p : b.outputs)
         if (!p.expr.empty() && !expandTemplate(p.expr, resolve, unused, unknown)) return templateError(unknown);
     for (const std::string& id : group) {
