@@ -13,6 +13,7 @@ import re
 
 from playwright.sync_api import expect
 
+from test_console import retient
 from test_debogage import avec_un_hote, banc, des_cadres, des_carres, des_pannes, des_tours, deux_appels, en_panne, sans_fin, une_attente
 from test_options_projet import regle
 from test_projet_textuel import pose
@@ -111,6 +112,18 @@ def liste(page, sorte):
     return page.locator(f"#pane-debug .dbg-row.{sorte}").evaluate_all("(rows) => rows.map((r) => [...r.querySelectorAll('b, small, .dbg-got')].map((e) => e.textContent).filter(Boolean))")
 
 
+def marque(page, bloc):
+    """Ce que la feuille montre d'un arrêt sur un bloc, en pixels : son cadre et sa flèche ; de même la légende d'une structure, et
+    le bout de chaque fil qui arrive à ce bloc : [(x, y), …]."""
+    return page.evaluate("""(id) => {
+        const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, d: r.right, b: r.bottom }; };
+        const at = document.querySelector(`.dbg-at[data-node="${id}"]`), n = document.querySelector(`.node[data-id="${id}"]`), titre = n.querySelector('.legend');
+        const bouts = [...document.querySelectorAll('.wire .line')].map((p) => { const q = p.getPointAtLength(p.getTotalLength()), m = p.getScreenCTM(); return [q.x * m.a + m.e, q.y * m.d + m.f]; });
+        const r = box(n);
+        return { cadre: box(at.querySelector('rect')), fleche: box(at.querySelector('path')), titre: titre && box(titre), bouts: bouts.filter(([x, y]) => x > r.x - 8 && x < r.d && y > r.y && y < r.b) };
+    }""", bloc)
+
+
 def points(page):
     return page.evaluate("[...document.querySelectorAll('.dbg-break')].map((c) => c.getAttribute('class').slice(10))")
 
@@ -136,6 +149,9 @@ def test_un_point_d_arret_sur_un_bloc(app):  # noqa: F811
 
     arrete(page, "F5")
     assert ici(page) == [["now", "n4"]]
+    expect(page.locator("#sb-project .sb-state")).to_have_text("en pause")
+    vu = marque(page, "n4")
+    assert len(vu["bouts"]) == 2 and all(y > vu["fleche"]["b"] for _, y in vu["bouts"]), vu      # la flèche ne cache aucun fil
     expect(page.locator(".dock-tabs button.active")).to_have_attribute("data-tab", "debug")
     expect(page.locator("#dbg-tools")).to_be_visible()
     expect(page.locator("#dbg-pause")).to_be_hidden()
@@ -314,8 +330,9 @@ def test_la_valeur_sous_la_souris(app):  # noqa: F811
     page.mouse.move(3, 3)
     menu_du_fil(page, "w13", "Poser une sonde")                     # une sonde le montre aussi : sa valeur est grisée
     menu_du_fil(page, "w14", "Poser une sonde")
-    assert page.locator(".dbg-probe.stale").evaluate_all("(els) => els.map((e) => e.dataset.wire)") == ["n4.out"]
-    assert page.locator("#pane-debug .dbg-row.probe.stale").evaluate_all("(els) => els.map((e) => e.dataset.wire)") == ["n4.out"]
+    for sondes, valeur in ((".dbg-probe", ".dbg-val"), ("#pane-debug .dbg-row.probe", ".dbg-got:not(.none)")):
+        expect(page.locator(f"{sondes} {valeur}")).to_have_count(2)                              # leurs deux valeurs sont arrivées
+        assert page.locator(sondes + ".stale").evaluate_all("(els) => els.map((e) => e.dataset.wire)") == ["n4.out"]
     page.keyboard.press("F8")
     fini(page)
     expect(page.locator(".dbg-probe.stale, .dbg-row.probe.stale")).to_have_count(0)
@@ -642,12 +659,16 @@ def test_deux_taches_qui_tournent(app):  # noqa: F811
     expect(page.locator(".dbg-at.now")).to_have_attribute("data-node", "n2wa")
     noms = page.locator("#pane-debug .dbg-thread").evaluate_all("(els) => els.map((e) => e.firstChild.textContent)")
     rapide = noms.index("Tâche Rapide")                            # avant ou après l'autre : elles partent ensemble
-    assert noms[0] == "Principal" and noms[3 - rapide] == f"Tâche {3 - rapide}" and len(noms) == 3
+    assert noms[0] == "Principal" and noms[3 - rapide] == "Tâche" and len(noms) == 3
+    assert liste(page, "call")[0] == ["Main", "Tâche Rapide"]      # le principal attend la première, nommée comme sur la feuille
     expect(page.locator(".dbg-at.other")).to_have_count(2)         # l'autre tâche, et le principal, qui les attend
+    vu = marque(page, "n1")
+    assert vu["cadre"]["y"] < vu["titre"]["y"], vu                 # son cadre ne barre pas sa légende
     menu_du_bloc(page, "n2wa", "Retirer le point d'arrêt")
     page.keyboard.press("F8")
     expect(page.locator(LIBELLE)).to_have_text("Exécution…")
     expect(page.locator(".dbg-at")).to_have_count(0)
+    expect(page.locator("#sb-project .sb-state")).to_have_text("en cours d'exécution")
     arrete(page, page.locator("#dbg-pause").click)
     assert len(ici(page)) == 3
     # Un pas est celui de la tâche que l'on regarde.
@@ -763,7 +784,7 @@ def test_le_meme_vi_dans_deux_taches(app):  # noqa: F811
     arretee = [a.get_attribute("aria-current") for a in appels.all()].index("true")
     noms = page.locator("#pane-debug .dbg-thread")                              # « Lente », même si le VI qui la lance est fermé
     expect(noms.nth(2 - arretee)).to_have_text("Tâche Lentedans un bloc")
-    expect(noms.nth(1 + arretee)).to_have_text(f"Tâche {1 + arretee}")
+    expect(noms.nth(1 + arretee)).to_have_text("Tâche")
     for rang, ms in ((1 - arretee, "3000"), (arretee, "300"), (1 - arretee, "3000")):
         appels.nth(rang).click()
         expect(survole(page, "w2").locator(".dbg-value")).to_have_text(ms)
@@ -798,6 +819,7 @@ def test_la_valeur_en_direct(app):  # noqa: F811
     page.keyboard.press("F5")
     expect(page.locator(LIBELLE)).to_have_text("Exécution…", timeout=60000)
     bulle = survole(page, "wn1w1")
+    expect(bulle.locator(".dbg-value")).to_have_count(1)                                  # le programme a répondu
     # Quatre valeurs différentes, relues pendant dix secondes au plus.
     change = """(sel) => new Promise((ok) => { const vu = new Set(), fin = performance.now() + 10000; const t = setInterval(() => {
         const e = document.querySelector(sel); if (e) vu.add(e.textContent); if (vu.size >= 4 || performance.now() > fin) { clearInterval(t); ok([...vu].map(Number)); } }, 20); })"""
@@ -806,6 +828,54 @@ def test_la_valeur_en_direct(app):  # noqa: F811
         assert len(valeurs) == 4 and valeurs == sorted(valeurs), (ou, valeurs)
     expect(page.locator(LIBELLE)).to_have_text("Exécution…")
     expect(bulle).to_be_visible()
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
+def test_une_bulle_ouverte_avant_que_le_programme_reponde(tmp_path, monkeypatch, request):
+    """Le système retient un programme neuf : la souris est sur un fil avant qu'il soit parti. La bulle dit déjà le nom et le type ;
+    la valeur y vient dès que le programme en a une, sans que la souris ait à sortir et à revenir (vu le 31 décembre 2026 sur le PC
+    de l'utilisateur)."""
+    retient(tmp_path, monkeypatch, "SansFin", 2)
+    srv, page = request.getfixturevalue("app")
+    ouvre(srv, page, sans_fin)
+    page.locator("#chk-debug").check()
+    page.keyboard.press("F5")
+    expect(page.locator(LIBELLE)).to_have_text("Exécution…", timeout=60000)
+    bulle = survole(page, "wn1w1")
+    assert bulle.inner_text().split("\n") == ["numéro de l'itération", "entier (I32)"]
+    expect(bulle.locator(".dbg-value")).to_have_count(1)
+    page.locator("#btn-stop").click()
+    fini(page)
+
+
+def test_une_bulle_lue_pendant_que_le_programme_s_arrete(app):  # noqa: F811
+    """Une lecture partie avant l'arrêt revient après lui : la bulle ne garde pas cette valeur-là, elle dit celle de l'arrêt."""
+    srv, page = app
+    ouvre(srv, page, sans_fin)
+    page.locator("#chk-debug").check()
+    page.keyboard.press("F5")
+    expect(page.locator(LIBELLE)).to_have_text("Exécution…", timeout=60000)
+    valeur = survole(page, "wn1w1").locator(".dbg-value")
+    expect(valeur).to_have_count(1)
+    # Chaque lecture tarde : l'arrêt tombe entre la demande et la réponse.
+    page.evaluate("""() => {
+        const vite = window.fetch;
+        window.demandes = 0;
+        window.fetch = async (...a) => {
+            if (!String(a[0]).includes('/api/debug/value')) return vite(...a);
+            window.demandes++;
+            const reponse = await vite(...a);
+            await new Promise((ok) => setTimeout(ok, 700));
+            return reponse;
+        };
+    }""")
+    page.wait_for_function("() => window.demandes === 1")
+    page.wait_for_timeout(200)
+    page.evaluate("import('/js/debug.js').then(({ command }) => command('pause'))")          # la souris ne quitte pas le fil
+    expect(page.locator(LIBELLE)).to_have_text("En pause")
+    vraie = page.evaluate("import('/js/debug.js').then(({ valueOf }) => valueOf('SansFin', 'Main', 'n1w:i')).then((got) => got.v)")
+    expect(valeur).to_have_text(str(vraie))
     page.locator("#btn-stop").click()
     fini(page)
 
