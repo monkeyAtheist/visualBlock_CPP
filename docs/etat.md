@@ -3050,8 +3050,8 @@ Le 31 décembre au matin, six pull requests étaient ouvertes à la fois, de la 
 une IHM, le débogage et les fenêtres essayés sur son PC, les captures du mode d'emploi, les popups. Chacune se fusionnait
 seule, mais les quinze paires étaient en conflit : la première fusionnée bloquait les cinq autres. L'utilisateur, le 31 à
 9 h 12 (temps universel), la 40 fusionnée : « J'ai merge la pr 41 mais maintenant j'ai des merge conflit pour merge le
-reste ». Elles sont réunies dans la 43, avec leurs validations telles quelles : la fusionner suffit, GitHub marque les
-autres comme fusionnées.
+reste ». Elles sont réunies dans la 43, avec leurs validations telles quelles ; il l'a fusionnée à 9 h 17, et GitHub a
+marqué les autres comme fusionnées.
 
 **Deux défauts que seule la réunion montrait**, corrigés, chacun avec son essai :
 - une popup qui s'ouvrait pendant qu'on choisit un fichier, dans une page qui a son propre explorateur, n'avait pas le
@@ -3060,9 +3060,15 @@ autres comme fusionnées.
   n'attendait la réponse du programme que pour la première.
 
 **Vérifié le 31 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium) **et sous Wine** (MinGW-w64 croisé, GCC 13), sur
-l'ensemble : les suites que ces lots touchent, 62 des 250, quatre à la fois — les popups, les fichiers, les fenêtres, le
-débogage, les options, les vues et leur fenêtre de bureau, l'éditeur, les 50 essais de Windows —, soit 1 493 essais, tous
-bons ; ESLint et les six essais node. Les autres suites tournaient encore quand cette page a été écrite.
+l'ensemble, celui que `main` a depuis :
+- **les 250 suites**, quatre à la fois, sur une copie figée, et celles que touchent les deux corrections, avec elles : 3 906
+  des 3 908 essais passent. Un échec, dans un essai : il comparait l'heure de trois fenêtres à la seconde même, et les a
+  lues quand elle changeait ; corrigé, rejoué. Un essai sauté, un dossier interdit, que l'administrateur lit quand même :
+  il passe quand un autre utilisateur le joue ;
+- **en 32 bits**, ce que la 40 n'avait pas pu essayer : les popups, le choix d'un fichier et le serveur de la page
+  (`tests/test_popups.py`, `test_popups_transport.py`, `test_disk_transport.py`, `test_panel_transport.py`), 137 essais ; et
+  leurs sources, pour Windows, par le MinGW-w64 « i686 », sans un avertissement ;
+- `tools/controles.sh` : sans remarque.
 
 **Pas vérifié** : l'ensemble sur un vrai Windows, ni dans Edge ; MSVC. Le débogage et les fenêtres l'ont été chacun seul, sur
 son PC ; les popups, les fichiers et le 32 bits, sous Wine.

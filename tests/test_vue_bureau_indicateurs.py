@@ -602,7 +602,10 @@ def test_dans_d_autres_fenetres(jeu):
     fin = (int(p.etat("c")["said"]["tours"]) * 7 % 200, 0x40, 0x60)
     assert couleurs["c"] == [fin] * 3 and p.image("d_part").pixel(*a_part) == fin, (couleurs, fin)
     dites = {n: [p.etat(n)["said"]["heure_ici"], p.etat(n)["said"]["heure_dedans"], p.etat(n)["apart"]["apart"]["said"]["heure_apart"]] for n in "abd"}
-    assert all(len(set(vues)) == 1 for vues in dites.values()) and len({vues[0] for vues in dites.values()}) == 3, dites
+    # La même heure, à une seconde près : chaque fenêtre se redessine à son tour, et on les lit quand la seconde change aussi.
+    secondes = lambda dite: sum(int(n) * k for n, k in zip(dite[-8:].split(":"), (3600, 60, 1)))              # noqa: E731
+    assert all((secondes(b) - secondes(a) + 1) % 86400 <= 2 for vues in dites.values() for a in vues for b in vues), dites
+    assert len({vues[0] for vues in dites.values()}) == 3, dites
     # Chacune a sa texture, refaite avec l'image : une par rendu, la carte graphique ne les prête pas d'une fenêtre à l'autre.
     refaites = [p.etat("b")["shapes"]["film_ici"], p.etat("b")["shapes"]["film_dedans"], p.etat("b")["apart"]["apart"]["shapes"]["film_apart"]]
     assert all(r["made"] > 20 for r in refaites), refaites
