@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <vector>
 
 // FL_WINDOWS vaut 1 sous Windows. FL_FAKE_WINDOWS permet de contrôler la syntaxe des branches
@@ -32,6 +33,11 @@ std::string narrow(const std::wstring& wide);
 // --- Fichiers ---
 bool readFile(const fs::path& path, std::string& out);
 bool writeFile(const fs::path& path, const std::string& data, std::string* err = nullptr);
+// Déplace un fichier ou un dossier, à la place de celui qui y est si c'est un fichier. Sous Windows, il insiste deux secondes
+// environ quand un autre programme — un antivirus, OneDrive — tient le fichier à cet instant.
+bool moveFile(const fs::path& from, const fs::path& to, std::error_code& ec);
+// Efface un fichier, ou un dossier vide, avec la même insistance. Vrai : il n'y est plus.
+bool removeFile(const fs::path& path);
 
 // --- Environnement ---
 std::string getEnv(const std::string& name);

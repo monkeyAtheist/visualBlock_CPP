@@ -149,8 +149,11 @@ bool DebugRun::prepare(const std::string& project, const fs::path& projectDir, c
     next.token = token;
     next.pause = pause;
     next.marks = next.told = markLines(loadDebugMarks(projectDir));
-    std::error_code ec;
-    for (const char* file : {kPortFile, kTaken, kFinalFile, kPausedFile}) fs::remove(next.dir / file, ec);
+    for (const char* file : {kPortFile, kTaken, kFinalFile, kPausedFile}) {   // ce qu'a laissé le précédent
+        if (removeFile(next.dir / file)) continue;
+        err = "« " + nativePath(next.dir / file) + " » ne s'efface pas : un autre programme le tient. Sans cela, le programme ne peut pas être débogué.";
+        return false;
+    }
     if (!writeInit(next, &err)) return false;
     env.emplace_back("FILAIRE_DEBUG", nativePath(next.dir));
     const std::lock_guard<std::mutex> lock(mu_);

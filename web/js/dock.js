@@ -309,7 +309,7 @@ function updateConsoleForm() {
   for (const el of form.querySelectorAll('input, button')) el.disabled = !open;
   const field = document.getElementById('console-in');
   field.placeholder = open ? 'Saisie pour le programme, puis Entrée'
-    : S.job.running && S.job.phase === 'run' ? 'La saisie est terminée' : 'Saisie pour le programme, pendant qu\'il s\'exécute';
+    : S.job.running && S.job.inputOver ? 'La saisie est terminée' : 'Saisie pour le programme, pendant qu\'il s\'exécute';   // un antivirus peut le retenir : il n'est pas encore parti
   if (!S.job.running) pendingPrompt = false;
   showPending();
 }

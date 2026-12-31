@@ -17,6 +17,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 
 import pytest
@@ -722,6 +723,29 @@ def test_un_dossier_deja_pris(lance, banc):
     assert not os.path.exists(os.path.join(p.dir, "final.json")) and p.ou(p.etat("")) == [("Séquence", "n2")]
     assert p.fais("continue") == {"ok": True}
     assert p.fin()[0] == 0
+
+
+@pytest.mark.parametrize("ms", [300, None])
+def test_un_dossier_qui_ne_se_prend_pas(tmp_path, banc, ms):
+    """Le dossier de l'exécution se refuse, sans être à un autre programme — un antivirus, sous Windows, tient un instant ce qui vient
+    d'y être écrit ; ici, un fichier est à la place de « pris ». Le programme insiste ; s'il n'y arrive pas, il le dit, et tourne sans
+    débogage. Avant le 31 décembre 2026 il renonçait au premier refus, sans un mot."""
+    d = tmp_path / "suivi"
+    d.mkdir()
+    (d / "pris").write_text("")
+    if ms:
+        threading.Timer(ms / 1000, (d / "pris").unlink).start()
+    p = Programme(banc, d, "sequence", marques=[("B", "Séquence", "n2")])
+    try:
+        if ms:
+            assert p.ou() == [("Séquence", "n2")] and p.fais("continue") == {"ok": True}
+            assert p.fin()[0] == 0 and p.dit()[-1] == "fini" and not any("Débogage" in ligne for ligne in p.dit())
+        else:
+            assert p.p.wait(timeout=20) == 0
+            assert [ligne for ligne in p.dit() if "ne se prend pas" in ligne and "tourne sans débogage" in ligne] and p.dit()[-1] == "fini"
+            assert not os.path.exists(d / "port") and not os.path.exists(d / "final.json")
+    finally:
+        p.ferme()
 
 
 def test_sans_avertissement(tmp_path):

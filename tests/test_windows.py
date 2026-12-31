@@ -1617,6 +1617,68 @@ def test_deboguer_une_dll(tmp_path, outil):
         assert list(fin["vis"]) == ["Doubler"] and fin["vis"]["Doubler"]["n2.out"]["v"] == 6
 
 
+TIENT = r"""// Tient un fichier ou un dossier ouvert un moment, comme un antivirus qui le lit : Windows refuse de le remplacer, de l'effacer.
+#include <windows.h>
+#include <cstdio>
+int main()
+{
+    int argc = 0;
+    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    const HANDLE tenu = CreateFileW(argv[1], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (tenu == INVALID_HANDLE_VALUE) return 1;
+    std::puts("tenu");
+    std::fflush(stdout);
+    Sleep(static_cast<DWORD>(_wtoi(argv[2])));
+    return CloseHandle(tenu) ? 0 : 2;
+}
+"""
+
+
+def test_un_fichier_tenu_un_instant(tmp_path, outil):
+    """Un antivirus lit un fichier à peine écrit, et Windows refuse alors de le remplacer ou de l'effacer (vu le 31 décembre 2026 sur le
+    PC de l'utilisateur : un workspace neuf qui ne se remplissait pas, « impossible de remplacer … »). L'outil insiste. Tenu plus
+    longtemps, il le dit, ne perd pas l'ancien fichier, et ne laisse rien à côté. De même pour le dossier d'une exécution à déboguer."""
+    ws = tmp_path / "ws"
+    d = banc_du_debogage(ws)
+    exe = str(tmp_path / "tient.exe")
+    ecrit(str(tmp_path / "tient.cpp"), TIENT)
+    r = subprocess.run([GXX, "-static", "-Wall", "-Wextra", "-Werror", str(tmp_path / "tient.cpp"), "-o", exe], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:3000]
+
+    def tient(chemin, ms):
+        p = subprocess.Popen([WINE, exe, windows(chemin), str(ms)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=outil[1])
+        assert p.stdout.readline().strip() == b"tenu"
+        return p
+    main = os.path.join(d, "Main.vi.json")
+    with ServeurWindows(outil, str(ws)) as srv:
+        _, vi = srv.get("/api/vi?project=Banc&vi=Main")
+        for ms, attendu in ((600, 200), (6000, 400)):
+            vi["description"] = f"tenu {ms}"
+            p = tient(main, ms)
+            code, res = srv.post("/api/vi/save", {"project": "Banc", "vi": "Main", "data": vi})
+            assert code == attendu, (ms, code, res)
+            assert attendu == 200 or re.search(r"impossible de remplacer « .* » \(erreur \d+ du système\)", res["error"]), res
+            assert p.poll() is None or attendu == 200
+            p.wait()
+            with open(main, encoding="utf-8") as f:
+                assert json.load(f)["description"] == "tenu 600"
+            assert sorted(os.listdir(d)) == ["Doubler.vi.json", "Main.vi.json", "project.json", "types.json"], os.listdir(d)
+        # Ce qu'une exécution débogée a laissé : la suivante l'efface d'abord.
+        dbg = Debogueur(srv, "Banc")
+        for ms in (0, 600, 6000):
+            dbg.reperes([{"vi": "Main", "node": "n4"}])
+            p = tient(os.path.join(d, "build", "debug", "Banc", "pris"), ms) if ms else None
+            code, res = srv.post("/api/build", {"project": "Banc", "run": True, "debug": True})
+            if ms == 6000:
+                assert code == 500 and "un autre programme le tient" in res["error"], res
+                p.wait()
+                continue
+            assert code == 200 and dbg.ou(dbg.attend("paused", 300)) == [("Main", "n4")]
+            dbg.reperes()
+            assert dbg.fais("continue")["ok"] and dbg.attend("done")["over"]
+            srv.wait_job(180)
+
+
 def test_ce_que_windows_cache(tmp_path, outil):
     """Les attributs « caché » et « système » d'un fichier ou d'un dossier de Windows, que l'explorateur ne montre pas : le
     navigateur de fichiers les laisse de côté, et les marque quand on demande à tout voir. Wine garde ces attributs à côté
@@ -2141,7 +2203,8 @@ def test_un_fil_qui_finit(tmp_path, prefixe, options, attendu):
 
 def test_l_environnement_d_un_programme(tmp_path, prefixe):
     """Ce que l'outil donne à un programme qu'il lance (src/process.cpp), sous Windows : des variables de plus, qui remplacent
-    celles du même nom quelle que soit leur casse, et des dossiers en tête du PATH, que Windows écrit parfois « Path »."""
+    celles du même nom quelle que soit leur casse, et des dossiers en tête du PATH, que Windows écrit parfois « Path ». Et ce
+    que devient un programme qu'un antivirus retient, quand on l'arrête, ou quand l'outil est tué."""
     exe = str(tmp_path / "banc_processus.exe")
     r = subprocess.run([GXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", "-static", "-o", exe, BANC_PROCESSUS, *SOURCES_PROCESSUS],
                        capture_output=True, text=True, timeout=600)
@@ -2154,6 +2217,12 @@ def test_l_environnement_d_un_programme(tmp_path, prefixe):
     assert code == 0 and chemin.startswith("PATH=") and chemin.endswith(" (1)\n"), chemin
     # Le banc récrit ce que l'enfant a écrit : chaque fin de ligne y gagne un « \r » de plus.
     assert out.replace("\r", "") == environnement_attendu(chemin[len("PATH="):-len(" (1)\n")], ";")
+    # « Arrêter » pressé pendant qu'un antivirus retient le programme : il ne doit rien exécuter.
+    code, out = lance_vers_un_fichier([exe, "--arrete", windows(str(tmp_path / "temoin"))], env, tmp_path)
+    assert (code, out.replace("\r", "").splitlines()) == (0, ["arrêté : lancé 1, code 1, écrit [], témoin 0", "laissé faire : lancé 1, code 0, écrit [parti], témoin 1"])
+    # L'outil tué pendant ce temps : son enfant, qui n'est pas encore parti, finit avec lui.
+    code, out = lance_vers_un_fichier([exe, "--orphelin"], env, tmp_path)
+    assert (code, out.strip()) == (0, "outil tué pendant le lancement : code 3, enfant fini")
 
 
 # --- la fenêtre --------------------------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ Les blocs de la famille Console se trouvent dans le menu de pose, rangés en sou
 """
 from playwright.sync_api import expect
 
+from test_console import retient
 from test_ui import app, browser, new_project, place, wire  # noqa: F401
 from test_ui_pose import names, open_pose, plate, tile
 from test_ui_structures import set_value
@@ -100,6 +101,31 @@ def test_fin_de_saisie_par_le_bouton_et_par_ctrl_d(app):
     page.keyboard.press("Control+d")                                                 # champ vide : fin de la saisie
     text = finished(page)
     assert "Nom : Ada\n" in text and "Erreur -2" in text, text
+
+
+def test_ce_que_dit_le_champ(tmp_path, monkeypatch, request):
+    """« La saisie est terminée » ne se lit qu'une fois « Fin de saisie » pressé : pas pendant qu'un antivirus retient encore le
+    programme (vu le 31 décembre 2026 sur le PC de l'utilisateur, une demi-minute durant)."""
+    retient(tmp_path, monkeypatch, "Attente", 3)
+    srv, page = request.getfixturevalue("app")
+    new_project(page, "Attente")
+    place(page, "Constante entière", 80, 120)         # n1
+    set_value(page, "n1", "4000")
+    place(page, "Attendre (ms)", 260, 120)            # n2
+    wire(page, ("n1", "out"), ("n2", "ms"))
+    champ, au_repos = page.locator("#console-in"), "Saisie pour le programme, pendant qu'il s'exécute"
+    expect(champ).to_have_attribute("placeholder", au_repos)
+    page.locator("#canvas").focus()
+    page.keyboard.press("F5")
+    expect(page.locator("#run-label")).to_have_text("Exécution…", timeout=60000)       # le système le retient
+    assert champ.is_disabled() and champ.get_attribute("placeholder") == au_repos
+    expect(champ).to_be_enabled()
+    expect(champ).to_have_attribute("placeholder", "Saisie pour le programme, puis Entrée")
+    page.locator("#console-eof").click()
+    expect(champ).to_have_attribute("placeholder", "La saisie est terminée")
+    expect(champ).to_be_disabled()
+    finished(page)
+    expect(champ).to_have_attribute("placeholder", au_repos)
 
 
 def test_un_champ_en_cours_de_saisie_garde_le_clavier(app):
