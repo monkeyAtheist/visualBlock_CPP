@@ -101,9 +101,23 @@ def milieu(page, nom, dx=0, dy=0):
 
 
 def choisi(page, *noms):
-    """Attend que le canevas montre ces éléments choisis, et eux seuls."""
+    """Attend que le canevas montre ces éléments choisis, et eux seuls, puis que la fiche, redessinée après lui, soit la leur."""
     expect(page.locator(".vd-sheet .vue-item.selected")).to_have_count(len(noms))
     assert sorted(choisis(page)) == sorted(noms)
+    if len(noms) == 1:
+        expect(fiche(page, "vi-id")).to_have_value(noms[0])
+    else:
+        expect(fiche(page, "vi-id")).to_have_count(0)
+
+
+def la_fiche_dit(page, attendu):
+    """Attend que ces champs de la fiche montrent cela : ce qui change sur le canevas n'y est qu'un instant après."""
+    for _ in range(100):
+        lu = dict(zip(attendu, fiche_lue(page, *attendu)))
+        if lu == attendu:
+            return
+        page.wait_for_timeout(50)
+    assert lu == attendu
 
 
 def depose(page, ligne, x, y):
@@ -372,7 +386,7 @@ def test_lier_ses_valeurs(atelier):
     # Lâchée sur la pièce : la valeur qu'elle montre ; sur une autre, celle qui l'attend.
     lache("produit", "voie_de_mesure1_cadran")
     choisi(page, "voie_de_mesure1")
-    assert fiche_lue(page, "vi-own-mesure", "vi-own-seuil") == ["produit", ""]
+    la_fiche_dit(page, {"vi-own-mesure": "produit", "vi-own-seuil": ""})
     lache("gain", "voie_de_mesure1_voyant")
     expect(fiche(page, "vi-own-seuil")).to_have_value("gain")
     # Le cadran est lié : une autre variable y a son élément à elle, dans le panneau.
