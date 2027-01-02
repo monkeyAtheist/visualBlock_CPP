@@ -133,6 +133,17 @@ def cadre_de(page, nom):
     return balise(page, nom).last.element_handle().content_frame()
 
 
+# La fenêtre est occupée quatre dixièmes de seconde dès qu'une page a son cadre ; et chaque page note ce qu'elle mesure en arrivant.
+OCCUPEE = """
+if (window === top) {
+  new MutationObserver((changes) => {
+    if (!changes.some((c) => [...c.addedNodes].some((n) => n.matches?.('.fe-web-page')))) return;
+    for (const t0 = performance.now(); performance.now() - t0 < 400;);
+  }).observe(document, { childList: true, subtree: true });
+} else addEventListener('load', () => { window.enArrivant = [innerWidth, document.documentElement.clientWidth, document.body.getClientRects().length]; });
+"""
+
+
 def note(page, nom):
     """Ce qu'il dit d'une page qui manque."""
     return element(page, nom).locator(".fe-web-note")
@@ -466,6 +477,14 @@ def test_le_clavier(tmp_path, fenetre):  # noqa: F811
             break
     expect(lu("parti")).to_have_text("3")
     expect(element(page, "avant").locator("input")).to_be_focused()
+
+
+def test_une_page_qui_se_mesure_en_arrivant(ouvre):
+    """Une page a sa place dès qu'elle est chargée, même quand la fenêtre, occupée, ne s'est pas redessinée depuis : un graphe, un
+    sommaire qui se mesurent alors n'y lisent pas des zéros."""
+    _, page, _ = ouvre(script=OCCUPEE)
+    en_arrivant, apres = cadre_de(page, "fixe").evaluate("[window.enArrivant, [innerWidth, document.documentElement.clientWidth, document.body.getClientRects().length]]")
+    assert en_arrivant == apres and apres[0] > 100 and apres[2] == 1, (en_arrivant, apres)
 
 
 # --- l'exemple livré ------------------------------------------------------------------------------------------------------------------

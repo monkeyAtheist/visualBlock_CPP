@@ -1,6 +1,6 @@
 {
   "format": 4,
-  "description": "Une bibliothèque : ses VI « Statistiques », « Corriger » et « Libelle » sont exportés en fonctions C, que programme/appel.cpp appelle. Ce VI les essaie dans Filaire, sans la bibliothèque : ouvrez sa face-avant (Ctrl+E), puis « Exécuter ce VI ».",
+  "description": "Une bibliothèque : ses VI « Statistiques », « Corriger » et « Libelle » sont exportés en fonctions C, que program/caller.cpp appelle. Ce VI les essaie dans Filaire, sans la bibliothèque : ouvrez sa face-avant (Ctrl+E), puis « Exécuter ce VI ».",
   "variables": [
     {"id": "mes", "name": "mesures", "type": "f64[]", "scope": "in", "default": [5, 5.125, 4.875, 5.25]},
     {"id": "cor", "name": "corrigées", "type": "f64[]", "scope": "out"},

@@ -972,7 +972,7 @@ Json functionBlock(const DllLibrary& lib, const DllFunction& f)
     b.set("outputs", outs);
     std::vector<std::string> args = callIns;
     args.insert(args.end(), callOuts.begin(), callOuts.end());
-    args.push_back("$ICI");
+    args.push_back("$ICI");   // et non « $HERE », que pourrait porter un paramètre du C ; « ICI » est réservé, plus haut
     const std::string call = lib.ident() + "::call_" + f.name + "(" + join(args, ", ") + ");";
     Json code = Json::array();
     code.push(f.hasResult ? "$result = " + call : call);

@@ -13,11 +13,13 @@ import pytest
 from playwright.sync_api import expect
 
 from harness import ROOT, Server, ecrit
+from test_core import cli
 from test_ihm_textuelle import ihm, lit, pose_ihm
 from test_ui import browser  # noqa: F401
+from test_ui_elements_personnels import VANNE, garde, milieu, range_dans, tuile
 from test_ui_options import options
 from test_ui_projet_textuel import ZONE, choisit as menu_de, fichier, projet, valide
-from test_ui_vue_dessinee import canevas, choisit, choisit_aussi, fiche, ouvre_la_vue, pose as sur_le_canevas
+from test_ui_vue_dessinee import canevas, choisit, choisit_aussi, fiche, ouvre_la_vue, par_le_menu, pose as sur_le_canevas
 from test_ui_vue_style import montre, propose, zone
 
 # Un pupitre en C : une glissière et sa fonction, un bouton qui n'en a pas encore, un cadran, un graphe à deux courbes, une liste.
@@ -411,6 +413,25 @@ def test_un_nom_change_dans_le_dessin_se_suit_dans_les_sources(atelier):
     assert lu["sources"]["main.c"]["texte"] == MAIN
 
 
+def test_un_nom_change_pendant_une_analyse(atelier):
+    """Une analyse du projet est en route, partie d'avant : un élément qui change d'ID pendant ce temps est suivi quand même dans les
+    sources, par l'analyse d'après."""
+    srv, page = atelier
+    ouvre_la_vue(page, "Pupitre")
+    choisit(page, "Speed")
+    en_route = []
+    page.route("**/api/check*", lambda route: route.continue_() if en_route else en_route.append(route))
+    regle(page, "vi-label", "Allure")
+    for _ in range(100):
+        if en_route:
+            break
+        page.wait_for_timeout(20)
+    fiche(page, "vi-id").fill("Velocity")
+    fiche(page, "vi-id").press("Enter")
+    en_route[0].continue_()
+    expect(page.locator(".toast").last).to_have_text("UI_SPEED devient UI_VELOCITY : « main.c », « motor.c » suivent, à enregistrer avec l'IHM.")
+
+
 def test_deux_noms_qui_se_heurtent(atelier):
     """« motor » et « Motor » donnent la même constante : l'analyse le dit, et les sources attendent — on ne saurait plus à qui est
     UI_MOTOR. Un autre nom, et elles suivent."""
@@ -574,6 +595,115 @@ def test_copier_d_une_sorte_de_projet_a_l_autre(atelier):
     assert [x["kind"] for x in colles] == ["slider", "select"] and len(colles[1]["choices"]) == 3 and not [k for x in colles for k in ("var", "role") if k in x], colles
     expect(page.locator(".vd-sheet .vue-item.selected")).to_have_count(2)
     assert not page.evaluate(MOTS, "#inspector")
+
+
+def test_un_element_a_soi(atelier):
+    """« Mes éléments » dans l'IHM d'un projet textuel. Posé, un élément n'a rien à lier : chacune de ses pièces porte sa valeur, que le code
+    lit par sa constante, et lui-même a la sienne. Un autre nom, et les constantes de ses pièces suivent dans les sources. Il est à jour ;
+    quand son modèle change, sa fiche le dit, et « Mettre à jour » en reprend le dessin sans toucher à ce que ses pièces valent ici. Ce qu'on
+    choisit là se garde comme élément : une valeur par pièce, sans ses fonctions."""
+    srv, page = atelier
+    code = os.path.join(srv.workspace, "Pupitre", "code")
+    with open(os.path.join(code, "motor.c"), "a", encoding="utf-8") as f:
+        f.write("\nvoid valve(int is_open);\nvoid valve(int is_open)\n{\n    ui_set(UI_VANNE1_VOYANT, is_open);\n    ui_set(UI_VANNE1_OUVERTURE, half());\n}\n")
+    range_dans(srv, VANNE)
+    ouvre_la_vue(page, "Pupitre")
+    tuile(page, "Vanne").click()
+    e = quand(page, lambda e: "UI_VANNE1_VOYANT" in json.dumps(e["ui"]))
+    posees = {it["id"]: it for it in e["modele"]["items"] if it["id"].startswith("vanne1")}
+    assert set(posees) == {"vanne1", *("vanne1_" + p["id"] for p in VANNE["items"])} and e["erreurs"] == []
+    assert not [k for it in posees.values() for k in ("var", "more") if k in it] and posees["vanne1"]["links"] == {} and posees["vanne1"]["from"]["values"] == []
+    expect(fiche(page, "vi-id")).to_have_value("vanne1")
+    expect(fiche(page, "vi-own-model")).to_have_text("Modèle « Vanne »")
+    assert [fiche(page, cle).count() for cle in ("vi-own-values", "vi-own-create", "vi-own-stale")] == [0, 0, 0]
+    expect(fiche(page, "vi-constant")).to_have_text("UI_VANNE1")
+    assert not page.evaluate(MOTS, "#inspector")
+    # Une pièce : sa constante, et ce qu'elle vaut au départ.
+    page.mouse.click(*milieu(page, "vanne1_voyant"))
+    expect(fiche(page, "vi-id")).to_have_value("vanne1_voyant")
+    expect(fiche(page, "vi-constant")).to_have_text("UI_VANNE1_VOYANT")
+    assert not page.evaluate(MOTS, "#inspector")
+    depart = page.locator('#inspector [data-key="vi-default"]')
+    depart.select_option(index=1) if depart.evaluate("(e) => e.tagName") == "SELECT" else depart.click()
+    assert quand(page, lambda e: any(it["id"] == "vanne1_voyant" and it.get("default") is True for it in e["modele"]["items"]))
+    # Son modèle change.
+    range_dans(srv, {**VANNE, "items": [{**p, "color": "red"} if p["id"] == "voyant" else p for p in VANNE["items"]]})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.locator(".vd-page").click(position={"x": 420, "y": 420})
+    page.mouse.click(*milieu(page, "vanne1_corps", 25, 25))
+    expect(fiche(page, "vi-id")).to_have_value("vanne1")
+    expect(fiche(page, "vi-own-stale")).to_have_text("Il a changé")
+    fiche(page, "vi-own-refresh").click()
+    expect(fiche(page, "vi-own-stale")).to_have_count(0)
+    voyant = element(page, "vanne1_voyant")
+    assert (voyant["color"], voyant["default"]) == ("red", True), voyant
+    # Son nom, et celui de ses pièces.
+    regle(page, "vi-id", "valve")
+    expect(page.locator(".toast", has_text="5 constantes changent de nom : « motor.c » suit, à enregistrer avec l'IHM.")).to_have_count(1)
+    motor = quand(page, lambda e: "motor.c" in e["sources"] and "UI_VANNE1" not in e["sources"]["motor.c"]["texte"])["sources"]["motor.c"]
+    assert motor["modifie"] and re.findall(r"UI_VALVE\w*", motor["texte"]) == ["UI_VALVE_VOYANT", "UI_VALVE_OUVERTURE"], motor
+    # Garder ce qui est là.
+    choisit(page, "Speed")
+    choisit_aussi(page, "Motor")
+    fiche(page, "vw-own-keep").click()
+    assert [boite(page).locator(f'[data-key="own-value-{k}"]').input_value() for k in (0, 1)] == ["Vitesse", "Moteur"]
+    boite(page).locator('[data-key="own-name"]').fill("Régulateur")
+    boite(page).get_by_role("button", name="Garder", exact=True).click()
+    expect(page.locator(".toast", has_text="« Régulateur » est dans « Mes éléments ».")).to_have_count(1)
+    regulateur = garde(srv, "Régulateur")
+    assert [(v["name"], v["type"], v["role"]) for v in regulateur["values"]] == [("Vitesse", "f64", "control"), ("Moteur", "f64", "indicator")]
+    assert not [k for it in regulateur["items"] for k in ("on", "default", "type") if k in it], regulateur["items"]
+    # L'IHM s'enregistre avec les sources, et le projet se compile.
+    par_le_menu(page, "m-save-all", "fichier")
+    expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    assert "UI_VALVE_VOYANT = " in lit(code, "ui.h") and "ui_set(UI_VALVE_VOYANT, is_open);" in lit(code, "motor.c")
+    rendu, dit = cli("build", os.path.join(srv.workspace, "Pupitre"))
+    assert rendu == 0 and "avertissement" not in dit, dit[-2000:]
+
+
+def test_copier_un_element_a_soi(atelier):
+    """Un élément à soi, copié de l'IHM d'un projet textuel dans celle d'un projet à diagrammes : il y attend ses valeurs, comme si on venait
+    de l'y poser, et « Créer ses variables » les lui donne. Recopié de là dans le projet textuel, il ne nomme plus ces variables : ses pièces
+    portent leurs valeurs. Des deux côtés, il est à jour."""
+    srv, page = atelier
+    range_dans(srv, VANNE)
+    menu_de(page, projet(page, "Diagramme"), "IHM du programme")
+    page.locator(".menu.sub > .menu-item", has_text="IHM du projet").click()
+    expect(page.locator('.tree-row.view[data-project="Diagramme"]')).to_have_count(1)
+    ouvre_la_vue(page, "Pupitre")
+    tuile(page, "Vanne").click()
+    expect(fiche(page, "vi-id")).to_have_value("vanne1")
+    page.mouse.click(*milieu(page, "vanne1_corps", 25, 25))   # le clavier, au canevas
+    page.locator(".vd-page").click(position={"x": 420, "y": 420})
+    page.mouse.click(*milieu(page, "vanne1_corps", 25, 25))
+    expect(fiche(page, "vi-id")).to_have_value("vanne1")
+    page.keyboard.press("Control+c")
+    page.locator(".vd-page").click(position={"x": 420, "y": 420})
+    ouvre_la_vue(page, "Diagramme")
+    page.locator(".vd-page").click(position={"x": 400, "y": 300})
+    page.keyboard.press("Control+v")
+    colles = quand(page, lambda e: len(e["modele"]["items"]) == 5, "Diagramme")["modele"]["items"]
+    assert [v["name"] for v in colles[0]["from"]["values"]] == ["ouverte", "position"] and colles[0]["links"] == {}
+    expect(fiche(page, "vi-own-create")).to_be_visible()
+    assert fiche(page, "vi-own-stale").count() == 0
+    fiche(page, "vi-own-create").click()
+    colles = quand(page, lambda e: len(e["modele"]["items"][0]["links"]) == 2, "Diagramme")["modele"]["items"]
+    assert {it["piece"] for it in colles if it.get("var")} == {"voyant", "ouverture"}
+    # Et retour.
+    page.locator(".vd-page").click(position={"x": 200, "y": 420})
+    page.mouse.click(*milieu(page, "vanne1_corps", 25, 25))
+    expect(fiche(page, "vi-id")).to_have_value("vanne1")
+    page.keyboard.press("Control+c")
+    ouvre_la_vue(page, "Pupitre")
+    page.locator(".vd-page").click(position={"x": 200, "y": 420})
+    page.keyboard.press("Control+v")
+    e = quand(page, lambda e: "UI_VANNE2_VOYANT" in json.dumps(e["ui"]))
+    assert e["erreurs"] == []
+    poses = [it for it in e["modele"]["items"] if it["id"].startswith("vanne")]
+    un, deux = ([{k: v for k, v in it.items() if k not in ("id", "in", "x", "y")} for it in poses[k:k + 5]] for k in (0, 5))
+    assert un == deux and "var" not in json.dumps(deux) and deux[0]["links"] == {}
+    expect(fiche(page, "vi-own-model")).to_have_text("Modèle « Vanne »")
+    assert fiche(page, "vi-own-stale").count() == 0
 
 
 # --- F5 ----------------------------------------------------------------------------------------------------------------------------------

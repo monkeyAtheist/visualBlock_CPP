@@ -15,6 +15,7 @@
 import { stylesFor } from './elements.js';
 import { viewItems, isDecor, screensOf, pagesOf } from './viewsheet.js';
 import { menusOf } from './sheet.js';
+import { isBlock, modelOf, sourceOf, isStale, recastBlock, loosenBlock } from './ownmodel.js';
 import { symbols, reserved } from './outline.js';
 import { withIncludes, missingHeaders } from './libcall.js';
 import { extensionOf, isSourceName } from './skeletons.js';
@@ -236,6 +237,47 @@ export const rehomed = (items, toCode) => items.filter((item) => !toCode || item
   }
   return out;
 });
+
+// Un élément à soi (ownmodel.js), tel que l'IHM d'un projet textuel le pose : il n'a pas de valeur à lier, chacune de ses pièces porte la
+// sienne, du type de celle qu'elle montrait quand sa forme l'admet ; les courbes d'un graphe déroulant ont les noms des leurs.
+export function ownToCode(given) {
+  const element = modelOf(given);
+  const values = new Map(element.values.map((v) => [v.id, v]));
+  const was = new Map(element.items.map((it) => [it.id, it]));
+  const items = rehomed(element.items, true).map((it) => {
+    const { var: shown, more } = was.get(it.id);
+    const type = values.get(shown)?.type;
+    if (type !== valueTypes(it.kind)[0] && valueTypes(it.kind).includes(type)) it.type = type;
+    if (it.kind === 'chart' && more?.length) it.curves = [shown, ...more].map((id) => values.get(id)?.name || id);
+    return it;
+  });
+  return { ...element, values: [], items };
+}
+// Et l'inverse, pour garder comme élément ce qui est posé là : { items, variables }, où chacun montre une variable de son nom.
+export function codeToOwn(items) {
+  const all = itemsIn(items).map(dressed);
+  return {
+    items: rehomed(itemsIn(items), false).map((item, k) => {
+      for (const key of ['var', 'more', 'names']) if (all[k].shown[key]) item[key] = all[k].shown[key];
+      return item;
+    }),
+    variables: all.flatMap((x) => x.variables),
+  };
+}
+
+// Des éléments copiés, collés dans une IHM de l'autre sorte (toCode : celle d'un projet textuel). Un élément à soi y a son modèle, tel que
+// cette sorte le pose ; vers un projet à diagrammes, c'est celui de la bibliothèque (elements), s'il n'a pas changé depuis : le bloc de l'IHM
+// d'un projet textuel ne sait plus quelles valeurs il attendait. Sinon, ses pièces deviennent des éléments comme les autres.
+export function recast(items, toCode, elements = []) {
+  const out = rehomed(items, toCode);
+  for (const root of out.filter(isBlock)) {
+    const source = toCode ? null : sourceOf(root, elements);
+    if (toCode) recastBlock(out, root.id, ownToCode(root.from));
+    else if (source && !isStale(root, ownToCode(source))) recastBlock(out, root.id, source);
+    else loosenBlock(out, root.id);
+  }
+  return out;
+}
 
 // Ce qui ne va pas dans un nom de fonction, ou rien (isUiFunction, src/codeui.cpp, qui connaît aussi les noms du système).
 export function functionProblem(name) {

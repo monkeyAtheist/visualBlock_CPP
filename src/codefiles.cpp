@@ -434,7 +434,7 @@ Json functionBlock(const CodeFunction& f, const std::string& file, const std::ve
     if (result.isVoid) {
         code.push(call + ";");
     } else if (result.cstring) {
-        code.push("if (const char* fl_texte = " + call + ") $" + resultPin + " = fl_texte;");   // une adresse nulle : une chaîne vide
+        code.push("if (const char* fl_text = " + call + ") $" + resultPin + " = fl_text;");   // une adresse nulle : une chaîne vide
     } else if (!result.cast.empty()) {
         const std::string to = result.pin == "string" ? "std::string" : result.pin == "u64" ? "uint64_t" : "int64_t";
         code.push("$" + resultPin + " = static_cast<" + to + ">(" + call + ");");

@@ -1,4 +1,4 @@
-// fl_export.h — ce dont se servent les fonctions qu'une bibliothèque exporte (bib_<Projet>.cpp) : l'erreur du dernier
+// fl_export.h — ce dont se servent les fonctions qu'une bibliothèque exporte (lib_<Projet>.cpp) : l'erreur du dernier
 // appel, et les copies rendues au programme qui appelle.
 //
 // Aucune exception ne sort d'une fonction exportée : le programme peut être écrit en C, dans un autre langage, ou par un

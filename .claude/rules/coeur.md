@@ -9,7 +9,8 @@ paths:
   `analysis.cpp` type et vérifie ; `codegen.cpp` écrit le C++ ; `workspace.cpp` et `server.cpp` servent l'éditeur.
 - Un VI s'écrit au plus petit format qui le décrit (`Vi::format()`), pour rester lisible par les versions d'avant.
 - Le C++ généré est fait pour être lu : un commentaire par bloc (son repère sert à rendre les erreurs du compilateur
-  au bon bloc), des noms tirés du diagramme, pas de macro.
+  au bon bloc), des noms tirés du diagramme, pas de macro. Un nom que l'outil y ajoute est en anglais (`pending_n1`,
+  `fl_site` ; la liste des mots : `tests/test_core.py`), son commentaire en français.
 - Une variable globale liée à une IHM — posée sur une face-avant, ou nommée par la vue web — devient une commande ou un
   indicateur de l'espace `flg` (`LiveGlobals`, `codegen.h` ; `faceGlobals`, `viewLinks`). Sans IHM, le code généré ne
   change pas d'un octet : `tests/test_globales_ihm.py` le tient.
@@ -20,7 +21,7 @@ paths:
   cible que rien ne montre est donc un avertissement (`checkIhmProps`), jamais une erreur. Une variable visée est un
   usage : une globale visée ne se retire pas (`Workspace::setGlobals`).
 - Les VI de rappel d'une IHM (la clé `on` d'un élément, format 50 des VI, 7 des vues ; `docs/architecture.md` § 5, § 6)
-  se lisent en un seul endroit, `ihmCallbacks` (`view.cpp`) : la vérification et `fl_rappels.cpp` (`callbacksFile`,
+  se lisent en un seul endroit, `ihmCallbacks` (`view.cpp`) : la vérification et `fl_callbacks.cpp` (`callbacksFile`,
   `codegen.cpp`) s'en servent toutes deux. Une règle sur ce qu'un VI de rappel peut être ou recevoir s'écrit là
   (`callbackRefusal`, `callbackInput`, `callbackTakes`) ; la liste de l'éditeur n'écarte que ce qui saute aux yeux.
 - Zéro avertissement avec `-Wall -Wextra -Wpedantic -Wshadow`, g++ et clang++ ; chaque `std::` a son en-tête

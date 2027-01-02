@@ -971,9 +971,13 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(['#ffffff', '#fff3b0', '#808080', '#767676', '#101820', '#000', 'green', 'amber'].map((fill) => encre(fill)),
     [['fl-on-light'], ['fl-on-light'], ['fl-on-light'], ['fl-on-dark'], ['fl-on-dark'], ['fl-on-dark'], ['fl-on-tint'], ['fl-on-tint']]);
   assert.deepEqual([encre('#fff3b0', 'red'), encre('green', '#000'), encre('#000', 'rouge')], [[], [], ['fl-on-dark']]);   // une encre réglée l'emporte ; une qui n'en est pas une, non
+  // Un panneau sans fond — celui d'une vue, d'une face-avant : on voit au travers ; sans bordure non plus, rien ne coupe ce qu'il
+  // contient. Une forme « sans fond » n'a pas de classe à elle : c'est son dessin qui le dit.
+  assert.deepEqual([{ kind: 'panel' }, { decor: 'panel' }, { kind: 'shape' }].map((it) => lookOf({ ...it, hollow: true }).classes), [['fl-hollow'], ['fl-hollow'], []]);
+  assert.deepEqual([0, 1].map((borderWidth) => lookOf({ kind: 'panel', hollow: true, borderWidth }).classes), [['fl-edge-w', 'fl-hollow', 'fl-open'], ['fl-edge-w', 'fl-hollow']]);
   // Tout ce que lookOf peut poser est dans les deux listes : qui pose une apparence retire ce qu'elle ne dit plus.
   const tout = [lookOf({ dimmed: true, invisible: true, font: 'serif', size: 12, bold: true, italic: true, ink: 'red', labelInk: 'red', fill: 'red', border: 'red', borderWidth: 1, radius: 1 }),
-    lookOf({ bold: false, fill: '#fff' }), lookOf({ fill: '#000' }), lookOf({ fill: 'green' })];
+    lookOf({ bold: false, fill: '#fff' }), lookOf({ fill: '#000' }), lookOf({ fill: 'green' }), lookOf({ kind: 'panel', hollow: true, borderWidth: 0 })];
   assert.deepEqual([...new Set(tout.flatMap((l) => l.classes))].sort(), [...LOOK_CLASSES].sort());
   assert.deepEqual([...new Set(tout.flatMap((l) => Object.keys(l.vars)))].sort(), [...LOOK_VARS].sort());
 }

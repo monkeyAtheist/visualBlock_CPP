@@ -885,6 +885,9 @@ bool isPopup(const Item& it) { return it.kind == "popup"; }
 // Un décor qui contient d'autres éléments (viewsheet.js, holds) : un panneau, des onglets, une fenêtre de plus.
 bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs" || kind == "popup"; }
 
+// Un panneau « sans fond » : on voit au travers (seesThrough, web/js/scale.js).
+bool seesThrough(const Item& it) { return it.kind == "panel" && flagOf(it.props, "hollow", false); }
+
 // Un décor qui prend le pointeur partout où il est, et pas seulement sur ses boutons : ce qu'il couvre ne s'atteint pas à
 // travers lui.
 bool coversItems(const std::string& kind) { return holdsItems(kind) || kind == "menu"; }
@@ -3839,10 +3842,11 @@ ImU32 glowing(const Ctx& g, ImU32 seed, float share = 1, ImU32 over = 0) { retur
 ImU32 shaded(const Ctx& g, float part) { return faded(g.c->shade, part); }
 
 // Le trait d'une boîte, de son bord (outer) à ce qu'il entoure (inner), que son fond couvre ensuite. Un élément que pâlit l'opacité
-// laisserait voir au travers de ce fond ce qui est peint dessous : ce n'est plus alors qu'une couronne.
-void hem(const Ctx& g, const Plate& outer, const Plate& inner, ImU32 color)
+// laisserait voir au travers de ce fond ce qui est peint dessous, et une boîte sans fond (covered : faux) le montrerait : ce n'est
+// plus alors qu'une couronne.
+void hem(const Ctx& g, const Plate& outer, const Plate& inner, ImU32 color, bool covered = true)
 {
-    if (ImGui::GetStyle().Alpha >= 1) {
+    if (covered && ImGui::GetStyle().Alpha >= 1) {
         paint(g, outer, plain(color));
         return;
     }
@@ -3866,7 +3870,7 @@ Plate framed(const Ctx& g, const Plate& p, float t, ImU32 edge, const Paint& fil
 {
     const Plate in = swollen(p, -t);
     if (t > 0 && (edge >> 24)) {
-        hem(g, p, in, edge);
+        hem(g, p, in, edge, fill.way != Paint::Way::plain || (fill.tints.front().color >> 24) == 255);
         paint(g, in, fill);
     } else paint(g, p, fill);
     return in;
@@ -6025,9 +6029,9 @@ void noteKey(State& st, const std::string& key)
     if (!key.empty() && !st.hears.empty()) st.typed.push_back({key, ImGui::GetCurrentContext()->InputEventsNextEventId});
 }
 
-// Un texte, un cadre, un trait, une forme laissent passer le pointeur à ce qu'ils couvrent (web/vue.css) ; celui dont le
-// programme attend un clic le prend, et le montre.
-bool isThin(const Item& it) { return it.kind == "label" || it.kind == "frame" || it.kind == "line" || it.kind == "shape"; }
+// Un texte, un cadre, un trait, une forme, un panneau sans fond laissent passer le pointeur à ce qu'ils couvrent (web/vue.css) ;
+// celui dont le programme attend un clic le prend, et le montre.
+bool isThin(const Item& it) { return it.kind == "label" || it.kind == "frame" || it.kind == "line" || it.kind == "shape" || seesThrough(it); }
 bool takesClick(const State& st, const Item& it) { return isThin(it) && (st.hears.count({"#" + it.id, kEventClick}) || st.hears.count({"#" + it.id, kEventDouble})); }
 
 // Un élément et ses conteneurs, de l'intérieur vers le dehors ; aucun pour -1.
@@ -16866,8 +16870,9 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
         const Hold hold = holdOf(g, it, w, h);
         const ImU32 edge = edgeOf(g, g.c->ink);
         const bool dressed = g.look.dressed();
-        if (dressed) dressedCase(g, x, y, w, h, hold, fillOf(g, g.c->panel), false);
-        else box(g, x, y, w, h, fillOf(g, g.c->panel), 0, 0, roundOf(g));
+        const ImU32 fill = seesThrough(it) ? 0 : fillOf(g, g.c->panel);
+        if (dressed) dressedCase(g, x, y, w, h, hold, fill, false);
+        else if (fill) box(g, x, y, w, h, fill, 0, 0, roundOf(g));
         const std::string title = textOf(it.props, "text");
         if (!title.empty()) {
             const float tall = hold.b + hold.bar;
@@ -17061,19 +17066,20 @@ void takeDrawing(ImDrawList& to, ImGuiWindow& part)
     for (ImGuiWindow* inner : part.DC.ChildWindows) takeDrawing(to, *inner);
 }
 
-void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, const Item* holder, ImVec2 at, bool covered);
+void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, const Item* holder, ImVec2 at, bool covered, std::vector<Painted> painted = {});
 void drawPopups(const Ctx& g, State& st, int in, ImVec2 at);
 
 // Ce que montre un conteneur, coupé à son bord : le contenu d'un panneau, celui de l'onglet qu'on voit ; celui d'une fenêtre de
 // plus, puis celles qui s'affichent dans elle. Rien de son apparence n'y passe, mais ce qui s'y dessine est posé sur sa surface :
-// c'est elle, là, le fond de la fenêtre (« --paper »). g, r, look : comme pour lui ; at : le coin de ce qui le porte, dans la vue.
-void drawHeld(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Look& look, ImVec2 at, bool covered)
+// c'est elle, là, le fond de la fenêtre (« --paper »). g, r, look : comme pour lui ; at : le coin de ce qui le porte, dans la vue ;
+// painted : ce qui est déjà peint là où il est, qu'on voit au travers d'un panneau sans fond.
+void drawHeld(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Look& look, ImVec2 at, bool covered, const std::vector<Painted>& painted = {})
 {
     Ctx sized = g;
     sized.look = look;
     const Hold hold = holdOf(sized, it, r.z, r.w);
     Palette surface = *g.c;
-    surface.paper = look.filled ? look.fill : isPopup(it) ? g.c->paper : g.c->panel;
+    surface.paper = seesThrough(it) || (isPopup(it) && !look.filled) ? g.c->paper : look.filled ? look.fill : g.c->panel;
     Ctx in = g;
     in.c = &surface;
     in.o = {g.o.x + (r.x + hold.x) * g.k, g.o.y + (r.y + hold.y) * g.k};
@@ -17084,18 +17090,52 @@ void drawHeld(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Lo
     const ImVec2 a{(std::max)(in.X(0), g.X(r.x + hold.x - hold.b) + t), (std::max)(in.Y(0), g.Y(r.y + hold.y - hold.b) + t)};
     const ImVec2 b{(std::min)(in.X(hold.w), g.X(r.x + hold.x + hold.w + hold.b) - t), (std::min)(in.Y(hold.h), g.Y(r.y + hold.y + hold.h + hold.b) - t)};
     st.holds[it.id] = ImVec4(at.x + r.x + hold.x, at.y + r.y + hold.y, hold.w, hold.h);
-    ImGui::PushClipRect(a, {(std::max)(a.x, b.x), (std::max)(a.y, b.y)}, true);
-    drawLevel(in, st, it.held, &it, {at.x + r.x + hold.x, at.y + r.y + hold.y}, covered);
+    std::vector<Painted> under;
+    if (seesThrough(it)) {
+        under = painted;
+        for (Painted& p : under) {
+            p.r.x -= r.x + hold.x;
+            p.r.y -= r.y + hold.y;
+        }
+    }
+    // Sans fond ni bordure, un panneau ne coupe rien : l'ombre de ce qui est à son bord se voit entière (« fl-open », style.css).
+    if (seesThrough(it) && hold.b <= 0) {
+        const ImRect whole = ImGui::GetCurrentWindow()->ClipRect;
+        ImGui::PushClipRect(whole.Min, whole.Max, false);
+    } else {
+        ImGui::PushClipRect(a, {(std::max)(a.x, b.x), (std::max)(a.y, b.y)}, true);
+    }
+    drawLevel(in, st, it.held, &it, {at.x + r.x + hold.x, at.y + r.y + hold.y}, covered, std::move(under));
     if (isPopup(it)) drawPopups(in, st, it.popup, {at.x + r.x + hold.x, at.y + r.y + hold.y});
     ImGui::PopClipRect();
+}
+
+// Un élément prend le pointeur, là où il est. D'un panneau sans fond, c'est ce qu'il contient qui le prend : ailleurs, on atteint ce
+// qui est dessous.
+bool takesAt(const Ctx& g, const State& st, const Item& it, ImVec2 mouse)
+{
+    const bool through = seesThrough(it) && !takesClick(st, it);
+    if ((isThin(it) && !through && !takesClick(st, it)) || flagOf(it.props, "dimmed", false) || flagOf(it.props, "invisible", false)) return false;
+    Ctx sized = g;
+    sized.look = lookOf(*g.c, it.props, it.decor ? it.kind : it.style);
+    dressFonts(sized, sized.look);
+    const ImVec4 r = itemRect(sized, st, it);
+    const Hold hold = through ? holdOf(sized, it, r.z, r.w) : Hold();
+    const bool over = mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w);
+    if (!through) return over;
+    if (!over && hold.b > 0) return false;
+    Ctx in = g;
+    in.o = {g.o.x + (r.x + hold.x) * g.k, g.o.y + (r.y + hold.y) * g.k};
+    in.wide = hold.w;
+    return std::any_of(it.held.begin(), it.held.end(), [&](std::size_t k) { return takesAt(in, st, st.vue.items[k], mouse); });
 }
 
 // Un niveau du dessin — la fenêtre, ou ce que montre un conteneur (holder) — : ses éléments, dans l'ordre du modèle, le
 // dernier dessus ; un cadre reste derrière ce qu'il entoure (readHolders les a rangés). Ce qui n'est pas sur l'écran, sur
 // l'onglet montré n'est pas dessiné — sa variable est lue quand même, et il se retrouve tel quel quand on y revient — ; ce
 // qui est tout entier hors de la zone de la fenêtre non plus, et la touche Tab n'y va pas. at : le coin de ce niveau dans la
-// vue, en pixels du modèle ; covered : là où est le pointeur, un conteneur le couvre.
-void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, const Item* holder, ImVec2 at, bool covered)
+// vue, en pixels du modèle ; covered : là où est le pointeur, un conteneur le couvre ; painted : ce qui est peint dessous, et se voit.
+void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, const Item* holder, ImVec2 at, bool covered, std::vector<Painted> painted)
 {
     const Vue& vue = st.vue;
     const std::string current = screenId(st, st.screen);
@@ -17116,17 +17156,12 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
     std::size_t cover = 0;
     for (std::size_t n = 0; seen && n < list.size(); ++n) {
         const Item& it = vue.items[list[n]];
-        if (!(coversItems(it.kind) || takesClick(st, it)) || !here(it) || flagOf(it.props, "dimmed", false) || flagOf(it.props, "invisible", false)) continue;
-        Ctx sized = g;
-        sized.look = lookOf(*g.c, it.props, it.kind);
-        const ImVec4 r = itemRect(sized, st, it);
-        if (over(r)) cover = n;
+        if ((coversItems(it.kind) || takesClick(st, it)) && here(it) && takesAt(g, st, it, mouse)) cover = n;
     }
     // Le pointeur est dans ce que ce niveau montre : l'élément où il est, le dernier dessiné, reçoit le clic qu'on y fait.
     const bool within = seen && window->ClipRect.Contains(mouse);
     if (within && (!holder || isPopup(*holder))) st.onView = true;
     if (within && holder && isPopup(*holder)) st.under = holder->popup;
-    std::vector<Painted> painted;
     for (std::size_t n = 0; n < list.size(); ++n) {
         const Item& it = vue.items[list[n]];
         if (!here(it)) continue;
@@ -17165,7 +17200,7 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         if (below) ui.HoveredWindow = nullptr;
         if (it.decor) drawDecor(own, st, it, r, look);
         else drawForm(own, st, it, look);
-        if (holdsItems(it.kind)) drawHeld(own, st, it, r, look, at, below);
+        if (holdsItems(it.kind)) drawHeld(own, st, it, r, look, at, below, painted);
         if (below) ui.HoveredWindow = pointed;
         for (int k = parts; k < window->DC.ChildWindows.Size; ++k) {
             ImGuiWindow& part = *window->DC.ChildWindows[k];

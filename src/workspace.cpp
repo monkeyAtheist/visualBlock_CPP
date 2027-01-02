@@ -14,6 +14,7 @@
 #include "debugrun.h"
 #include "dll.h"
 #include "library.h"
+#include "ownelements.h"
 #include "resources.h"
 #include "textproject.h"
 #include "tiers.h"
@@ -268,6 +269,16 @@ bool Workspace::moveToTrash(const fs::path& what, const std::string& label, cons
         return false;
     }
     return true;
+}
+
+bool Workspace::deleteOwnElement(const std::string& name, std::string& err)
+{
+    std::error_code ec;
+    if (!isValidName(name) || !fs::is_regular_file(ownElementFile(root_, name), ec)) {
+        err = "« " + name + " » n'est plus dans vos éléments.";
+        return false;
+    }
+    return moveToTrash(ownElementFile(root_, name), "élément " + name, ".json", err);
 }
 
 // --- Les bibliothèques (0.49) ---------------------------------------------------------------------------------------
@@ -1024,15 +1035,6 @@ bool viewOf(const Workspace& ws, const std::string& project, Project& p, std::st
     return true;
 }
 
-// Les images qu'une vue montre : ce que l'éditeur accepte d'y ajouter.
-bool isImageName(const std::string& name)
-{
-    const std::string lower = toLowerAscii(name);
-    for (const char* ext : {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"})
-        if (endsWith(lower, ext) && lower.size() > std::string(ext).size()) return true;
-    return false;
-}
-
 }  // namespace
 
 bool Workspace::readView(const std::string& project, Json& out, std::string& err) const
@@ -1112,7 +1114,7 @@ bool Workspace::readViewFile(const std::string& project, const std::string& name
     if (!viewOf(*this, project, p, err)) return false;
     std::error_code ec;
     // Les images seulement : c'est ce que l'éditeur montre d'un dossier dont il ne connaît pas le contenu.
-    if (!isViewFilePath(name) || !isImageName(name) || !fs::is_regular_file(p.view.dir / toPath(name), ec) || !readFile(p.view.dir / toPath(name), data)) {
+    if (!isViewImage(name) || !fs::is_regular_file(p.view.dir / toPath(name), ec) || !readFile(p.view.dir / toPath(name), data)) {
         err = "La vue n'a pas d'image « " + name + " ».";
         return false;
     }
@@ -1123,7 +1125,7 @@ bool Workspace::addViewFile(const std::string& project, std::string& name, const
 {
     Project p;
     if (!viewOf(*this, project, p, err)) return false;
-    if (!isViewFilePath(name) || !isImageName(name)) {
+    if (!isViewImage(name)) {
         err = "« " + name + " » ne convient pas : une image (png, jpg, gif, svg, webp, bmp, ico), au nom fait de lettres sans accent, de chiffres, de « - », « _ » et « . ».";
         return false;
     }
@@ -1573,7 +1575,7 @@ bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::s
                           std::to_string(v.value) + " : chaque valeur a son entier.";
                     return false;
                 }
-                const auto ident = written.insert({cppIdent(v.name, "valeur"), v.name});
+                const auto ident = written.insert({cppIdent(v.name, "value"), v.name});
                 if (!ident.second) {
                     err = "« " + ident.first->second + " » et « " + v.name + " » (énumération « " + t.name +
                           " ») porteraient le même nom dans le code C++ (" + ident.first->first + ") : donnez-leur des noms plus différents.";

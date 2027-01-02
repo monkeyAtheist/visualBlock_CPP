@@ -71,7 +71,7 @@ function renderTabs() {
   const root = $('tabs');
   if (heldIn(root, renderTabs)) return;
   root.replaceChildren();
-  const severalProjects = new Set(S.tabs.map((d) => d.project)).size > 1;
+  const severalProjects = new Set(S.tabs.filter((d) => d.project).map((d) => d.project)).size > 1;   // un élément à soi n'est d'aucun
   S.tabs.forEach((d, i) => {
     const page = !isDoc(d);   // page du projet : son nom ne dit rien sans celui du projet
     // Un membre de classe (0.41) : « lire », sa classe en petit, comme le projet d'une page.
@@ -84,7 +84,7 @@ function renderTabs() {
       class: 'tab' + (i === S.active ? ' active' : '') + (page ? ' page' : ''),
       role: 'tab',
       'aria-selected': String(i === S.active),
-      title: `${d.project} / ${d.name}`,
+      title: d.project ? `${d.project} / ${d.name}` : `Votre élément « ${d.name} », dans tous vos projets`,
       onclick: () => showTab(i),
       onauxclick: (e) => {
         if (e.button === 1) closeTab(i);
@@ -98,7 +98,7 @@ function renderTabs() {
     member !== null ? h('span', { class: 'tab-proj tab-class' }, d.cls) : null,
     // Un fichier d'un sous-dossier : son nom, et ce dossier en petit.
     d.kind === 'file' && d.name.includes('/') ? h('span', { class: 'tab-proj tab-folder' }, d.name.slice(0, d.name.lastIndexOf('/'))) : null,
-    severalProjects || (page && !isTextProject(d.project)) ? h('span', { class: 'tab-proj' }, d.project) : null,
+    !d.project ? h('span', { class: 'tab-proj' }, 'élément') : severalProjects || (page && !isTextProject(d.project)) ? h('span', { class: 'tab-proj' }, d.project) : null,
     !page && d.face ? h('span', { class: 'tab-face', title: 'Sa face-avant est affichée (Ctrl+E : son diagramme)' }, 'face-avant') : null,
     d.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
     h('button', {
@@ -138,8 +138,10 @@ function tabMenu(tab, x, y) {
       disabled: !tab.dirty,
       action: () => saveTab(tab),
     } : null,
-    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null, vi ? undefined : tab.kind, tab.file) },
-    { label: 'Ouvrir le dossier du projet', action: () => reveal('project', tab.project).catch(reportError) },
+    ...(tab.project ? [
+      { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null, vi ? undefined : tab.kind, tab.file) },
+      { label: 'Ouvrir le dossier du projet', action: () => reveal('project', tab.project).catch(reportError) },
+    ] : [{ label: 'Ouvrir le dossier de vos éléments', action: () => reveal('own').catch(reportError) }]),
   ]);
 }
 

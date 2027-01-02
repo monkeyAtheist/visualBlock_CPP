@@ -78,7 +78,7 @@ def test_n_tours_a_la_cadence(tmp_path):
         "    flrt::Pacer cadence_n1;\n"
         "    for (;;) {\n"
         "        const int32_t i_n1 = cadence_n1.turn();\n"
-        "        const double temps_n1 = cadence_n1.elapsed_ms();\n"
+        "        const double elapsed_n1 = cadence_n1.elapsed_ms();\n"
         "\n"
         "        // Compteur (ms) [n4]\n"
         "        const int32_t tick_n4 = flrt::tick_ms();\n"
@@ -87,7 +87,7 @@ def test_n_tours_a_la_cadence(tmp_path):
         "        flrt::print(i_n1);\n"
         "\n"
         "        // Afficher [n3]\n"
-        "        flrt::print(temps_n1);\n"
+        "        flrt::print(elapsed_n1);\n"
         "\n"
         "        // Afficher [n5]\n"
         "        flrt::print(tick_n4);\n"
@@ -138,10 +138,10 @@ def test_sans_fin_jusqu_a_l_arret(tmp_path):
     code, out, d = run_project(tmp_path, {"Main": main}, name="Registre")
     assert code == 0 and program_output(out) == ["fin = false"], out   # faux, vrai (un tour de plus), puis arrêt sur vrai : le registre est repassé à faux
     assert ("        const bool stop_n1 = reg_n1_t1;\n"
-            "        const bool raz_n1 = reg_n1_t1;\n"
+            "        const bool reset_n1 = reg_n1_t1;\n"
             "        reg_n1_t1 = not_n2;\n"
             "        if (stop_n1) break;\n"
-            "        if (raz_n1) cadence_n1.restart();\n"
+            "        if (reset_n1) cadence_n1.restart();\n"
             "        cadence_n1.wait(static_cast<double>(1));\n") in generated(d, "vi_Main.cpp")
     strict(d)
 
@@ -221,7 +221,7 @@ def test_en_retard(tmp_path):
     ticks = [int(t) for t in lines[1::2]]
     # Chaque tour dure ses 60 ms d'attente, pas davantage : les tours manqués ne sont pas rattrapés en rafale.
     assert ticks[1] - ticks[0] >= 59 and ticks[2] - ticks[1] >= 59, ticks
-    assert "        const bool retard_n1 = cadence_n1.late();\n" in generated(d)
+    assert "        const bool late_n1 = cadence_n1.late();\n" in generated(d)
     strict(d)
 
 
@@ -290,7 +290,7 @@ def test_erreur_attrapee(tmp_path):
     assert program_output(out) == ["avant", "j'essaie", "12", "tension hors limites", "dans tous les cas", "après"]
     cpp = generated(d)
     assert cpp.split("    // Gestion d'erreur [n1]\n")[1].split("\n    // Afficher [n51]")[0] == (
-        "    std::exception_ptr suite_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »\n"
+        "    std::exception_ptr pending_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »\n"
         "    try {\n"
         "        try {   // essayer\n"
         "            // Afficher [n11]\n"
@@ -302,22 +302,22 @@ def test_erreur_attrapee(tmp_path):
         "            // Afficher [n21]\n"
         "            flrt::print(std::string(\"jamais affiché\"));\n"
         "        } catch (...) {   // en cas d'erreur\n"
-        "            const flrt::Error erreur_n1 = flrt::current_error();\n"
+        "            const flrt::Error error_n1 = flrt::current_error();\n"
         "\n"
         "            // Afficher [n30]\n"
-        "            flrt::print(erreur_n1.code);\n"
+        "            flrt::print(error_n1.code);\n"
         "\n"
         "            // Afficher [n31]\n"
-        "            flrt::print(erreur_n1.message);\n"
+        "            flrt::print(error_n1.message);\n"
         "        }\n"
         "    } catch (...) {\n"
-        "        suite_n1 = std::current_exception();\n"
+        "        pending_n1 = std::current_exception();\n"
         "    }\n"
         "    {   // dans tous les cas\n"
         "        // Afficher [n41]\n"
         "        flrt::print(std::string(\"dans tous les cas\"));\n"
         "    }\n"
-        "    if (suite_n1) std::rethrow_exception(suite_n1);\n")
+        "    if (pending_n1) std::rethrow_exception(pending_n1);\n")
     strict(d)
 
     # Sans erreur : « En cas d'erreur » ne s'exécute pas, « Dans tous les cas » si.
@@ -335,10 +335,10 @@ def test_erreur_attrapee(tmp_path):
         "        // Lever une erreur [n16]\n"
         "        throw flrt::Error(3, std::string(\"court\"), \"VI « Main », bloc n16\");\n"
         "    } catch (...) {   // en cas d'erreur\n"
-        "        const flrt::Error erreur_n1 = flrt::current_error();\n"
+        "        const flrt::Error error_n1 = flrt::current_error();\n"
         "\n"
         "        // Afficher [n30]\n"
-        "        flrt::print(erreur_n1.code);\n"
+        "        flrt::print(error_n1.code);\n"
         "    }\n"
         "}\n")
     strict(d)
@@ -385,18 +385,18 @@ def test_cadre_vide_l_erreur_poursuit_son_chemin(tmp_path):
     assert "après" not in out and "fait =" not in out
     assert body_of(generated(d)).startswith(
         "    // Gestion d'erreur [n1]\n"
-        "    std::exception_ptr suite_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »\n"
+        "    std::exception_ptr pending_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »\n"
         "    try {   // essayer\n"
         "        // Lever une erreur [n16]\n"
         "        throw flrt::Error(5, std::string(\"alimentation muette\"), \"VI « Main », bloc n16\");\n"
         "    } catch (...) {\n"
-        "        suite_n1 = std::current_exception();\n"
+        "        pending_n1 = std::current_exception();\n"
         "    }\n"
         "    {   // dans tous les cas\n"
         "        // Afficher [n41]\n"
         "        flrt::print(std::string(\"je coupe l'alimentation\"));\n"
         "    }\n"
-        "    if (suite_n1) std::rethrow_exception(suite_n1);\n"
+        "    if (pending_n1) std::rethrow_exception(pending_n1);\n"
         "\n")
     strict(d)
     # Le programme écrit l'erreur sur sa sortie d'erreur, et rend le code 1.
@@ -490,11 +490,16 @@ def test_erreur_dans_le_cadre_dans_tous_les_cas(tmp_path):
 
 
 def test_erreur_d_un_bloc_cpp(tmp_path):
-    """Un bloc C++ du projet lève ses erreurs comme le diagramme : flrt::Error, avec $ICI pour dire d'où.
-    Toute autre exception C++ est attrapée de même, avec le code -1 et son propre message."""
+    """Un bloc C++ du projet lève ses erreurs comme le diagramme : flrt::Error, avec $HERE pour dire d'où ; $ICI, son nom d'avant,
+    vaut toujours, et un bloc dont une entrée s'appelle HERE la garde. Toute autre exception C++ est attrapée de même, avec le
+    code -1 et son propre message."""
     lib = {"format": 1, "library": "banc", "blocks": [
         {"id": "banc.lire", "name": "Lire la tension", "category": "Banc", "inputs": [{"id": "voie", "name": "voie", "type": "i32"}],
+         "outputs": [{"id": "out", "name": "tension", "type": "f64"}], "code": ["$out = banc::lire($voie, $HERE);"], "includes": ["\"banc.h\""]},
+        {"id": "banc.lire_avant", "name": "Lire la tension", "category": "Banc", "inputs": [{"id": "voie", "name": "voie", "type": "i32"}],
          "outputs": [{"id": "out", "name": "tension", "type": "f64"}], "code": ["$out = banc::lire($voie, $ICI);"], "includes": ["\"banc.h\""]},
+        {"id": "banc.lire_ici", "name": "Lire la tension", "category": "Banc", "inputs": [{"id": "HERE", "name": "ici", "type": "i32"}],
+         "outputs": [{"id": "out", "name": "tension", "type": "f64"}], "code": ["$out = banc::lire($HERE, $ICI);"], "includes": ["\"banc.h\""]},
         {"id": "banc.casse", "name": "Casser", "category": "Banc", "inputs": [{"id": "x", "name": "x", "type": "i32"}],
          "outputs": [{"id": "out", "name": "y", "type": "i32"}], "expr": "banc::casse($x)", "includes": ["\"banc.h\""]},
     ]}
@@ -513,6 +518,9 @@ def test_erreur_d_un_bloc_cpp(tmp_path):
     code, out, d = run_project(tmp_path, {"Main": program("banc.lire", "voie", 2)}, blocs=blocs)
     assert code == 0 and program_output(out) == ["3"], out
     assert "banc::lire(2, \"VI « Main », bloc n3\");" in generated(d)
+    for bloc, entree in (("banc.lire_avant", "voie"), ("banc.lire_ici", "HERE")):
+        code, out, d = run_project(tmp_path, {"Main": program(bloc, entree, 2)}, blocs=blocs, name=bloc[5:])
+        assert code == 0 and program_output(out) == ["3"] and "banc::lire(2, \"VI « Main », bloc n3\");" in generated(d), out
     code, out, d = run_project(tmp_path, {"Main": program("banc.lire", "voie", 7)}, blocs=blocs, name="Voie")
     assert code == 0 and program_output(out) == ["107", "voie inconnue", "-1"], out
     code, out, d = run_project(tmp_path, {"Main": program("banc.casse", "x", 1)}, blocs=blocs, name="Autre")

@@ -85,24 +85,24 @@ extern "C" __declspec(dllimport) void* __stdcall LocalFree(void*);
 
 // Le lieu d'un appel de VI (0.55), argument caché d'un VI qui a « Lieu de l'appel » : le VI et le bloc qui appellent, le
 // fichier et la ligne du code de l'appel. L'en-tête d'un tel VI le définit aussi, à l'identique, sous la même garde : son
-// appelant l'inclut. flrt::ici(), la valeur que prend l'appel d'un nœud de code : le fichier et la ligne de cet appel, que
+// appelant l'inclut. flrt::call_site(), la valeur que prend l'appel d'un nœud de code : le fichier et la ligne de cet appel, que
 // le compilateur donne en valeur par défaut (__builtin_FILE), s'il sait le faire.
-#ifndef FLRT_APPEL
-#define FLRT_APPEL
+#ifndef FLRT_CALL_SITE
+#define FLRT_CALL_SITE
 namespace flrt {
-struct Appel {
+struct CallSite {
     const char* vi;
-    const char* bloc;
-    const char* fichier;
-    int ligne;
+    const char* block;
+    const char* file;
+    int line;
 };
 #if defined(__clang__) || defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1929)
-inline Appel ici(const char* fichier = __builtin_FILE(), int ligne = __builtin_LINE())
+inline CallSite call_site(const char* file = __builtin_FILE(), int line = __builtin_LINE())
 #else
-inline Appel ici(const char* fichier = "", int ligne = 0)
+inline CallSite call_site(const char* file = "", int line = 0)
 #endif
 {
-    return Appel{"", "", fichier, ligne};
+    return CallSite{"", "", file, line};
 }
 }  // namespace flrt
 #endif
@@ -2876,7 +2876,7 @@ inline void parallel_for(int32_t n, int32_t workers, const char* name, Body body
 // ----------------------------------------------------------------------------------------
 
 // Le nom d'un fichier, sans son dossier : __FILE__ donne parfois un chemin complet.
-inline std::string nom_de_fichier(const char* path)
+inline std::string file_name(const char* path)
 {
     if (path == nullptr) return std::string();
     const std::string s(path);
@@ -2886,17 +2886,17 @@ inline std::string nom_de_fichier(const char* path)
 
 // « Lieu de l'appel » : « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) ». Un appel écrit en C++ (un nœud de code) n'a ni
 // VI ni bloc : son fichier et sa ligne, si le compilateur les dit.
-inline std::string lieu(const Appel& a)
+inline std::string site_text(const CallSite& site)
 {
-    const std::string file = nom_de_fichier(a.fichier);
-    const std::string where = file.empty() ? std::string() : file + ", ligne " + std::to_string(a.ligne);
-    if (a.vi != nullptr && *a.vi != '\0')
-        return std::string("VI « ") + a.vi + " », bloc " + (a.bloc != nullptr ? a.bloc : "") + (where.empty() ? std::string() : " (" + where + ")");
+    const std::string file = file_name(site.file);
+    const std::string where = file.empty() ? std::string() : file + ", ligne " + std::to_string(site.line);
+    if (site.vi != nullptr && *site.vi != '\0')
+        return std::string("VI « ") + site.vi + " », bloc " + (site.block != nullptr ? site.block : "") + (where.empty() ? std::string() : " (" + where + ")");
     return where.empty() ? std::string("lieu inconnu (un appel écrit en C++)") : where;
 }
 
 // « Texte de l'argument » : ce que l'appel a câblé sur l'entrée, en mots. Un appel écrit en C++ ne le dit pas.
-inline std::string texte_argument(const char* text)
+inline std::string argument_text(const char* text)
 {
     return text != nullptr ? std::string(text) : std::string("(argument d'un appel écrit en C++)");
 }

@@ -269,16 +269,16 @@ def test_le_code_genere(tmp_path):
     assert cli("gen", d, "--face", "Main")[0] == 0
     cpp, table = genere(d, "vi_Regler.cpp"), genere(d, "fl_elements.cpp")
     assert '''    // Propriétés de l'élément reçu [P1]
-    const flrt::Aimed& vise_P1 = flrt::aimed(element, "VI « Regler », bloc P1");
-    flrt::aimed_set<double>(vise_P1, "max", "Maximum", flrt::property_number(maxi));
-    flrt::aimed_set<std::string>(vise_P1, "color", "Couleur", flrt::property_color(couleur, {"green", "red", "amber", "blue"}));
+    const flrt::Aimed& target_P1 = flrt::aimed(element, "VI « Regler », bloc P1");
+    flrt::aimed_set<double>(target_P1, "max", "Maximum", flrt::property_number(maxi));
+    flrt::aimed_set<std::string>(target_P1, "color", "Couleur", flrt::property_color(couleur, {"green", "red", "amber", "blue"}));
 
     // Propriétés de l'élément reçu [P2]
-    const flrt::Aimed& vise_P2 = flrt::aimed(element, "VI « Regler », bloc P2");
-    const double max_P2 = flrt::aimed_get<double>(vise_P2, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
-    const std::string unit_P2 = flrt::aimed_get<std::string>(vise_P2, "unit", "Unité", std::string());
-    const int32_t digits_P2 = flrt::aimed_get<int32_t>(vise_P2, "digits", "Décimales", -1);
-    const bool hideLabel_P2 = flrt::aimed_get<bool>(vise_P2, "hideLabel", "Libellé caché", false);
+    const flrt::Aimed& target_P2 = flrt::aimed(element, "VI « Regler », bloc P2");
+    const double max_P2 = flrt::aimed_get<double>(target_P2, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
+    const std::string unit_P2 = flrt::aimed_get<std::string>(target_P2, "unit", "Unité", std::string());
+    const int32_t digits_P2 = flrt::aimed_get<int32_t>(target_P2, "digits", "Décimales", -1);
+    const bool hideLabel_P2 = flrt::aimed_get<bool>(target_P2, "hideLabel", "Libellé caché", false);
 ''' in cpp and '#include "fl_elements.h"\n' in cpp, cpp
     lignes = dict(re.findall(r'^    \{"([^"]*)", (.*)\},?$', table, re.M))
     dit = lambda nom: re.sub(r"std::numeric_limits<double>::quiet_NaN\(\)", "NaN", lignes[nom])   # noqa: E731

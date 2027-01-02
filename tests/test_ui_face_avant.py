@@ -583,7 +583,7 @@ def test_ranger_les_elements(app):
     assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.ariaLabel || e.textContent])") == [
         ["fa-align-left", "À gauche"], ["fa-align-center", "Centrer en X"], ["fa-align-right", "À droite"], ["fa-align-top", "En haut"], ["fa-align-middle", "Centrer en Y"],
         ["fa-align-bottom", "En bas"], ["fa-spread-h", "Répartir en largeur"], ["fa-spread-v", "Répartir en hauteur"], ["fa-size-w", "Même largeur"],
-        ["fa-size-h", "Même hauteur"], ["fa-design-ink", "Encre"], ["fa-design-soft", "Moderne"], ["fa-design-relief", "Relief"], ["fa-design-desk", "Pupitre"], ["fa-design-neon", "Néon"]]
+        ["fa-size-h", "Même hauteur"], ["fa-own-keep", "Garder comme élément…"], ["fa-design-ink", "Encre"], ["fa-design-soft", "Moderne"], ["fa-design-relief", "Relief"], ["fa-design-desk", "Pupitre"], ["fa-design-neon", "Néon"]]
     page.locator('#inspector [data-key="fa-align-center"]').click()
     expect(item(page, "arreter")).to_have_css("left", "55px")           # les centres sur une même verticale : 40 + (150 - 120) / 2
     assert autres(feuille(page), "arreter") == autres(depart, "arreter")
@@ -639,7 +639,7 @@ def test_ranger_les_elements(app):
     assert feuille(page)["choisis"] == ["gain", "produit", "tours"]
 
     # Par le menu « Édition » : aligner, répartir, la même taille ; tout choisir et retirer, comme les touches de la feuille.
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-spread", "m-face-size", "m-face-popups"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-spread", "m-face-size", "m-face-popups", "m-face-own-keep"]
     page.locator('.menu-top[data-menu="edition"]').click()
     page.locator('.menu.bar [data-key="m-face-align"]').focus()
     page.keyboard.press("ArrowRight")
@@ -683,7 +683,7 @@ def test_ranger_les_elements(app):
     expect(page.locator(".face-item.selected")).to_have_count(0)
     choisit(page, "arreter")
     expect(page.locator("#face-align")).to_be_disabled()
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-popups"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-popups", "m-face-own-keep"]
     cadre(page, 700, 500, 701, 501)
     expect(page.locator(".face-item.selected")).to_have_count(0)
     page.locator("#face-ihm").check()
@@ -697,7 +697,7 @@ def test_ranger_les_elements(app):
     assert [ligne[:2] for ligne in lignes(page) if not ligne[2]] == [["fb-align-center", "Centrer en X dans la fenêtre"], ["fb-align-middle", "Centrer en Y dans la fenêtre"]]
     page.locator('.menu [data-key="fb-align-center"]').click()
     expect(item(page, "arreter")).to_have_css("left", f"{(2 * zx + zw - w + 1) // 2}px")
-    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-popups"]
+    assert edition_active(page) == ["m-undo", "m-select-all", "m-delete", "m-face-align", "m-face-popups", "m-face-own-keep"]
     par_edition(page, "m-face-align", "m-face-align-middle")
     expect(item(page, "arreter")).to_have_css("top", f"{(2 * zy + zh - h + 1) // 2}px")
     assert autres(feuille(page), "arreter") == autres({"places": vu}, "arreter")
@@ -1188,7 +1188,7 @@ def test_refus_sans_element_et_aide(app):
                   "le VI la reçoit non créée", "Un indicateur estompé", "poser une variable locale en indicateur ou en commande"):
         expect(page.locator(".help-window")).to_contain_text(texte)
     sujets = page.locator(".help-topic").evaluate_all("(els) => els.map((e) => e.dataset.topic)")
-    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and "popups" in sujets and len(sujets) == 62
+    assert "faceavant" in sujets and "graphes" in sujets and "ihm" in sujets and "evenements" in sujets and "popups" in sujets and len(sujets) == 63
     page.locator('.help-topic[data-topic="clavier"]').click()
     expect(page.locator(".help-window")).to_contain_text("Ctrl+E")
     expect(page.locator(".help-window")).to_contain_text("Ctrl+R")

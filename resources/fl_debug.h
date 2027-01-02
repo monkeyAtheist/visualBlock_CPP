@@ -14,7 +14,7 @@
 //         fl::dbg::Turn fl_in_n5(fl_dbg, 1);    // un tour de la boucle n5
 //         fl_dbg.out(1, i);
 //     …
-//     fl_dbg.relay(2); tache_n7.join();         // une erreur qui sort d'ici vient du bloc de la tâche n7 qui l'a levée
+//     fl_dbg.relay(2); task_n7.join();          // une erreur qui sort d'ici vient du bloc de la tâche n7 qui l'a levée
 //
 // Rien ne se passe tant que l'éditeur ne le demande pas : la variable d'environnement FILAIRE_DEBUG, qu'il pose en lançant le
 // programme, nomme le dossier de l'exécution, et ce dossier le projet que l'on débogue. Le même programme lancé à la main

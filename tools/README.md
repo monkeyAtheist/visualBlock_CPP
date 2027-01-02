@@ -37,7 +37,7 @@ Les essais le font d'eux-mêmes (`FILAIRE_DEV=0` pour essayer les ressources emb
    C'est cette copie qui est vérifiée, puis empaquetée.
 2. `controles.sh` — l'outil compilé avec `-Wall -Wextra -Wpedantic` ; chaque source relue par g++ et clang++
    avec `-Wshadow` ; les branches Windows contre les en-têtes factices de `tests/winstub` ;
-   `entetes.py` (chaque `std::` a son en-tête) ; ESLint ; les six essais node ;
+   `entetes.py` (chaque `std::` a son en-tête) ; ESLint ; les sept essais node ;
    l'outil compilé pour Windows par MinGW-w64. Zéro remarque attendu partout.
 3. `asan.sh` — l'outil compilé avec ASan et UBSan, vingt suites jouées avec lui (attentes de 30 s : `lent/`),
    puis le programme de `DemoIHM` compilé de même et piloté comme par sa page (`asan_ihm.py`).

@@ -161,7 +161,8 @@ export const formsFor = (type, control, fields) => stylesFor(type, control, fiel
 // à rien, « loose » : v n'est alors que de quoi le dessiner ; « alone », qu'il n'en attend pas ; « missing » dit qu'il nomme
 // une variable qu'on n'a pas, ou qui ne se montre pas ; « unfit », que sa forme ne convient pas à sa variable : il prend la
 // forme d'office.
-export function viewItems(items, variables, fields) {
+// names : ce que porte celui que rien ne lie, à défaut d'un libellé et à la place du nom de sa forme (nom de l'élément -> texte).
+export function viewItems(items, variables, fields, names = null) {
   const list = [];
   for (const item of Array.isArray(items) ? items : []) {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
@@ -181,7 +182,7 @@ export function viewItems(items, variables, fields) {
     const control = item.role ? item.role === 'control' : !!sample?.[1];
     list.push({
       key: item.id, item, props: item, loose: true, alone: ALONE.has(item.kind) && !item.var, missing: !!item.var, control,
-      v: { id: '', name: item.label || nameOf(item.kind, control), scope: 'local' },
+      v: { id: '', name: item.label || names?.get(item.id) || nameOf(item.kind, control), scope: 'local' },
       type: sample ? sample[0] : null, style: item.kind,
     });
   }
@@ -341,7 +342,7 @@ function bodyOf(it, o) {
 const sourcesOf = (it, handle, o) => (handle?.follows && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
 // Donne à la boîte d'un élément sa place et sa taille. Celle d'une fenêtre a son bord et sa barre de titre en plus.
-function placeBox(box, it) {
+export function placeBox(box, it) {
   const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
   const { w, h: tall } = frame ? { w: frame.wide, h: frame.tall } : boxSize(it);
   box.style.width = w ? w + 'px' : '';

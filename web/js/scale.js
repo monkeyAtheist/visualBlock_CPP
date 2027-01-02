@@ -208,7 +208,7 @@ export const designClasses = (design) => (design === 'ink' ? [] : ['fk', 'fk-' +
 
 // Toutes ces classes et toutes ces variables : qui pose une apparence retire celles qu'elle ne dit plus.
 export const LOOK_CLASSES = ['fl-dimmed', 'fl-invisible', 'fl-font', 'fl-size', 'fl-bold', 'fl-regular', 'fl-italic', 'fl-ink', 'fl-label-ink', 'fl-fill', 'fl-on-light', 'fl-on-dark',
-  'fl-on-tint', 'fl-edge', 'fl-edge-w', 'fl-round'];
+  'fl-on-tint', 'fl-edge', 'fl-edge-w', 'fl-round', 'fl-hollow', 'fl-open'];
 export const LOOK_VARS = ['--fl-font', '--fl-size', '--fl-ink', '--fl-label-ink', '--fl-fill', '--fl-edge', '--fl-edge-w', '--fl-round'];
 
 // Les trois polices qui ne nomment aucun fichier : celle de la fenêtre, une police à empattements, celle à chasse fixe.
@@ -252,6 +252,9 @@ export function lightOf(hex) {
 // couleur nommée, que chaque thème teint, celle qui s'écrit sur les couleurs.
 const inkOn = (fill) => (Object.keys(COLORS).includes(fill) ? 'fl-on-tint' : lightOf(fill) > 0.19 ? 'fl-on-light' : 'fl-on-dark');
 
+// Un panneau « sans fond » : celui d'une vue (« kind »), ou d'une face-avant (« decor »).
+export const seesThrough = (p) => p?.hollow === true && (p.kind || p.decor) === 'panel';
+
 // L'apparence et l'état d'un élément d'après ses réglages : { classes, vars (nom de la variable : sa valeur), off }.
 // « off » : il est grisé ou invisible, et ne se règle pas.
 export function lookOf(props) {
@@ -281,5 +284,10 @@ export function lookOf(props) {
   if (width !== null) say('fl-edge-w', '--fl-edge-w', width + 'px');
   const radius = wholeOf(p.radius, 0, 100);
   if (radius !== null) say('fl-round', '--fl-round', radius + 'px');
+  // Un panneau sans fond : on voit au travers. Sans bordure non plus, rien ne coupe ce qu'il contient.
+  if (seesThrough(p)) {
+    say('fl-hollow');
+    if (width === 0) say('fl-open');
+  }
   return { classes, vars, off: p.dimmed === true || p.invisible === true };
 }

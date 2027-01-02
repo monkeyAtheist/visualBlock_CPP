@@ -169,7 +169,7 @@ def test_le_code_genere(tmp_path):
     assert ('#include "fl_runtime.h"\n#include "fl_events.h"\n#include "face_Main.h"\n\nnamespace {\n\n'
             "// La file de la structure d'événements [E] : ce que ses cadres attendent. Inscrite avant main, elle reçoit ce que\n"
             "// fait l'utilisateur même entre deux passages.\n"
-            "flrt::EventPort evenements_E({\n"
+            "flrt::EventPort events_E({\n"
             '    {0, flrt::kEventValue, "marche", false},    // « marche » : valeur changée\n'
             '    {1, flrt::kEventValue, "consigne", true},   // « consigne » : valeur changée, le dernier seulement\n'
             '    {2, flrt::kEventValue, "stop", false},      // « stop » : valeur changée\n'
@@ -178,26 +178,26 @@ def test_le_code_genere(tmp_path):
     assert ("        // Structure d'événements [E]\n"
             "        bool tunnel_E_t1{};   // tunnel de sortie\n"
             "        {\n"
-            '            const flrt::EventTaken evenement_E(evenements_E, 200, 3, "VI « Main », bloc E");\n'
-            "            switch (evenement_E.frame()) {\n"
+            '            const flrt::EventTaken event_E(events_E, 200, 3, "VI « Main », bloc E");\n'
+            "            switch (event_E.frame()) {\n"
             "                case 0: {   // « marche » : valeur changée\n"
-            "                    const bool valeur_E = flrt::event_value<bool>(evenement_E.value());\n\n"
+            "                    const bool value_E = flrt::event_value<bool>(event_E.value());\n\n"
             "                    // Écriture de l'indicateur « dernier » [wd]\n"
-            "                    dernier = evenement_E.source();\n\n"
+            "                    dernier = event_E.source();\n\n"
             "                    // Écriture de l'indicateur « état » [wm]\n"
-            "                    etat = valeur_E;\n"
+            "                    etat = value_E;\n"
             "                    break;\n"
             "                }\n"
             "                case 1: {   // « consigne » : valeur changée\n"
-            "                    const double valeur_E_2 = flrt::event_value<double>(evenement_E.value());\n"
-            "                    const double avant_E = flrt::event_value<double>(evenement_E.before());\n") in face, face
+            "                    const double value_E_2 = flrt::event_value<double>(event_E.value());\n"
+            "                    const double before_E = flrt::event_value<double>(event_E.before());\n") in face, face
     assert ("                    // Écriture de l'indicateur « instant » [wi]\n"
-            "                    instant = evenement_E.time();\n"
+            "                    instant = event_E.time();\n"
             "                    break;\n"
             "                }\n"
             "                case 2: {   // « stop » : valeur changée ; fenêtre fermée\n"
             "                    // Écriture de l'indicateur « fin » [wf]\n"
-            "                    fin = evenement_E.source();\n\n"
+            "                    fin = event_E.source();\n\n"
             "                    tunnel_E_t1 = true;\n"
             "                    break;\n"
             "                }\n"
@@ -211,11 +211,11 @@ def test_le_code_genere(tmp_path):
     assert ('#include "fl_runtime.h"\n#include "fl_events.h"\n\nnamespace {\n\n'
             "// La file de la structure d'événements [E] : ce que ses cadres attendent. Inscrite avant main, elle reçoit ce que\n"
             "// fait l'utilisateur même entre deux passages.\n"
-            "flrt::EventPort evenements_E({\n"
+            "flrt::EventPort events_E({\n"
             '    {2, flrt::kEventClosed, "", false}   // fenêtre fermée\n'
             "});\n\n}  // namespace\n") in seul, seul[:1500]
     assert ("                case 0: {   // « marche » : valeur changée\n"
-            "                    const bool valeur_E{};   // aucune commande de ce cadre n'est sur l'IHM de ce programme\n") in seul, seul
+            "                    const bool value_E{};   // aucune commande de ce cadre n'est sur l'IHM de ce programme\n") in seul, seul
     cmake = genere(d, "CMakeLists.txt")
     assert "# Les structures d'événements attendent sous un verrou.\nfind_package(Threads REQUIRED)\n" in cmake, cmake
 
@@ -345,8 +345,8 @@ def test_chaque_type_de_commande(tmp_path):
             e.p.kill()
     assert code == 0 and err == "", (code, err)
     face = genere(d, "face_Main.cpp")
-    assert "                    const flt::Releve valeur_E_23 = flrt::event_value<flt::Releve>(evenement_E.value());\n" in face, face[:3000]
-    assert "                    const std::vector<flt::Point> avant_E_24 = flrt::event_value<std::vector<flt::Point>>(evenement_E.before());\n" in face
+    assert "                    const flt::Releve value_E_23 = flrt::event_value<flt::Releve>(event_E.value());\n" in face, face[:3000]
+    assert "                    const std::vector<flt::Point> before_E_24 = flrt::event_value<std::vector<flt::Point>>(event_E.before());\n" in face
     strict(d, only=("face_Main_main.cpp", "face_Main.cpp"))
     assert cli("gen", d)[0] == 0                                 # le programme sans fenêtre : chaque valeur est celle d'office de son type
     strict(d, only=("main.cpp", "vi_Main.cpp"))
@@ -378,16 +378,16 @@ def test_une_globale_ecoutee_dans_un_sous_vi(tmp_path):
             e.p.kill()
     assert code == 0 and err == "", (code, err)
     sous_vi = genere(d, "vi_Ecoute.cpp")
-    assert ('flrt::EventPort evenements_E({\n    {0, flrt::kEventValue, "g1", false}   // « consigne » : valeur changée\n});\n') in sous_vi, sous_vi[:1500]
-    assert ('    {\n        const flrt::EventTaken evenement_E(evenements_E, 20, 1, "VI « Ecoute », bloc E");\n        switch (evenement_E.frame()) {\n'
-            "            case 0: {   // « consigne » : valeur changée\n                const double valeur_E = flrt::event_value<double>(evenement_E.value());\n") in sous_vi, sous_vi
+    assert ('flrt::EventPort events_E({\n    {0, flrt::kEventValue, "g1", false}   // « consigne » : valeur changée\n});\n') in sous_vi, sous_vi[:1500]
+    assert ('    {\n        const flrt::EventTaken event_E(events_E, 20, 1, "VI « Ecoute », bloc E");\n        switch (event_E.frame()) {\n'
+            "            case 0: {   // « consigne » : valeur changée\n                const double value_E = flrt::event_value<double>(event_E.value());\n") in sous_vi, sous_vi
     assert "            case 1: break;   // délai écoulé : rien à faire\n            default: break;\n        }\n    }\n" in sous_vi, sous_vi
     strict(d, only=("face_Main_main.cpp", "face_Main.cpp", "vi_Ecoute.cpp", "fl_globals.cpp"))
 
     # Le programme sans fenêtre : il se compile, et sa structure n'attend que son délai.
     code, out = cli("build", d)
     assert code == 0, out
-    assert "flrt::EventPort evenements_E({});   // aucune de ses commandes n'est sur l'IHM de ce programme\n" in genere(d, "vi_Ecoute.cpp")
+    assert "flrt::EventPort events_E({});   // aucune de ses commandes n'est sur l'IHM de ce programme\n" in genere(d, "vi_Ecoute.cpp")
     strict(d, only=("main.cpp", "vi_Main.cpp", "vi_Ecoute.cpp", "fl_globals.cpp"))
 
 
@@ -548,7 +548,7 @@ def test_le_delai_et_les_tunnels(tmp_path):
     assert code == 0 and sorted(out.splitlines()[-2:]) == ["dernier = 0", "somme = 7"], out
     assert duree >= 0.16, duree                                  # deux délais de 80 ms, au moins
     seul_ = genere(d, "vi_Main.cpp")
-    assert '            const flrt::EventTaken evenement_E(evenements_E, flrt::to_i32(80.4), -1, "VI « Main », bloc E");\n' in seul_, seul_
+    assert '            const flrt::EventTaken event_E(events_E, flrt::to_i32(80.4), -1, "VI « Main », bloc E");\n' in seul_, seul_
     assert "        int32_t tunnel_E_t2{};   // tunnel de sortie\n" in seul_, seul_
 
 

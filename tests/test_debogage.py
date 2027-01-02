@@ -299,7 +299,7 @@ def ecarts(d, *options):
         return []
     trouve = [f"{nom} : en plus" for nom in set(avec) - set(sans) - EN_PLUS] + [f"{nom} : en moins" for nom in set(sans) - set(avec)]
     for nom, texte in sans.items():
-        if nom == "CMakeLists.txt" or nom.startswith("bib_"):     # l'un nomme les fichiers en plus, l'autre dit comment se lier
+        if nom == "CMakeLists.txt" or nom.startswith("lib_"):     # l'un nomme les fichiers en plus, l'autre dit comment se lier
             continue
         a, b = texte.rstrip("\n").split("\n"), avec.get(nom, "").split(APRES_LES_TYPES)[0].rstrip("\n").split("\n")
         if len(a) != len(b):

@@ -141,6 +141,9 @@ la 0.62).
 docs/familles.png : la fenêtre du programme d'un projet écrit pour la capture, « Cinq pupitres », pendant qu'il tourne : le même
 panneau cinq fois, une fois par famille de design — un cadran, un afficheur 7 segments, une barre, un interrupteur, un voyant, un
 bouton lumineux, un champ, un bouton (les familles de design, après la 0.62).
+docs/mes-elements.png : l'onglet « IHM » d'un projet écrit pour la capture, « Station de pompage » : à gauche, la famille « Mes
+éléments » de la palette, trois tuiles et « Nouvel élément » ; au milieu, une pompe et deux vannes sur une conduite, la même voie de
+mesure deux fois ; la seconde vanne choisie, sa fiche et ses deux valeurs, liées (vos éléments, après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -482,6 +485,47 @@ def console(k, famille, nom):
 
 PUPITRES = {"format": 5, "window": {"title": "Cinq pupitres", "w": 1036, "h": 510, "stop": "arrêter", "end": "close"}, "items": [
     it for k, (famille, nom) in enumerate((("ink", "Encre"), ("soft", "Moderne"), ("relief", "Relief"), ("desk", "Pupitre"), ("neon", "Néon"))) for it in console(k, famille, nom)]}
+
+
+# Trois éléments à soi, tels que le workspace les garde : une vanne et une pompe faites de formes, une voie de mesure faite d'un
+# panneau et de ce qu'il contient.
+def a_soi(nom, dit, w, h, valeurs, pieces):
+    return {"format": "filaire-element", "view": 14, "key": nom[:5].lower(), "name": nom, "what": dit, "w": w, "h": h,
+            "values": [{"id": v, "name": v, "type": t, "role": "indicator"} for v, t in valeurs], "items": pieces}
+
+
+NU = {"design": "soft", "role": "indicator", "hideLabel": True}
+A_SOI = [
+    a_soi("Pompe", "Une pompe, en marche ou arrêtée", 92, 92, [("marche", "bool")], [
+        forme("socle", "rect", 6, 78, 80, 12, radius=3, **METAL), forme("corps", "ellipse", 8, 4, 76, 76, borderWidth=3, **METAL),
+        forme("roue", "triangle", 32, 22, 38, 40, turn="right", fill=FROID, border=FROID),
+        {"id": "voyant", "kind": "led", "var": "marche", "x": 66, "y": 0, "w": 26, "h": 26, "hideText": True, **NU}]),
+    a_soi("Vanne", "Ouverte ou fermée, et de combien", 100, 104, [("ouverte", "bool"), ("position", "f64")], [
+        {"id": "tige", "kind": "line", "way": "v", "x": 48, "y": 20, "h": 40, "thick": 4, "color": "#7d8790"},
+        forme("gauche", "triangle", 12, 38, 38, 44, turn="right", **METAL), forme("droite", "triangle", 50, 38, 38, 44, turn="left", **METAL),
+        {"id": "voyant", "kind": "led", "var": "ouverte", "x": 37, "y": 0, "w": 26, "h": 26, "hideText": True, **NU},
+        {"id": "ouverture", "kind": "bar", "var": "position", "x": 0, "y": 90, "w": 100, "h": 14, "readout": False, **NU}]),
+    a_soi("Voie de mesure", "Une mesure et son alarme", 210, 206, [("mesure", "f64"), ("alarme", "bool")], [
+        {"id": "voie", "kind": "panel", "x": 0, "y": 0, "w": 210, "h": 206, "text": "Voie", "design": "soft"},
+        {"id": "cadran", "kind": "gauge", "in": "voie", "var": "mesure", "x": 12, "y": 4, "w": 184, "h": 138, "zones": [[80, "red"]], **NU},
+        {"id": "alarme", "kind": "led", "in": "voie", "var": "alarme", "x": 14, "y": 144, "w": 180, "onText": "Trop haut", "offText": "Normal", "color": "red", **NU}]),
+]
+# La station où ils sont posés : ce qui n'est pas à soi — une conduite, une cuve —, puis chacun, sa place et ses variables.
+STATION = {"format": 14, "window": {"title": "Station de pompage", "w": 720, "h": 430}, "items": [
+    {"id": "titre", "kind": "label", "x": 30, "y": 22, "w": 340, "text": "Station de pompage", "size": 18},
+    trait("conduite", 60, 134, 520, thick=10, color=FROID),
+    {"id": "cuve", "kind": "tank", "var": "niveau", "x": 570, "y": 30, "w": 120, "h": 370, "label": "Cuve", "unit": "%", "digits": 0, "lid": "dome", "color": "blue", "design": "soft"},
+]}
+POSES = [("Pompe", 50, 97, {"marche": "pompe"}), ("Voie de mesure", 50, 204, {"mesure": "température", "alarme": "trop chaud"}),
+         ("Voie de mesure", 290, 204, {"mesure": "pression", "alarme": "surpression"}),
+         ("Vanne", 220, 79, {"ouverte": "vanne_1", "position": "pos_1"}), ("Vanne", 400, 79, {"ouverte": "vanne_2", "position": "pos_2"})]
+
+
+def station_de_pompage():
+    """Le VI de cette capture : les variables de la station, sans rien qui les écrive."""
+    return [], [], [var(f"v{k}", nom, sorte, "local") for k, (nom, sorte) in enumerate(
+        [("pompe", "bool"), ("vanne_1", "bool"), ("pos_1", "f64"), ("vanne_2", "bool"), ("pos_2", "f64"), ("température", "f64"), ("trop chaud", "bool"),
+         ("pression", "f64"), ("surpression", "bool"), ("niveau", "f64")], 1)]
 
 
 def sans_cartouche(page):
@@ -2094,6 +2138,47 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         if programme.poll() is None:
             programme.kill()
         shutil.rmtree(pupitres)
+    # Vos éléments (après la 0.62) : l'onglet « IHM » d'un projet écrit pour la capture, « Station de pompage ». Trois éléments sont dans
+    # le workspace ; un clic sur leur tuile les pose, leur fiche les place et les lie. Tout s'en va ensuite. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1480, 700), device_scale_factor=2).new_page()
+    station = vue(projet(srv.workspace, {"Main": station_de_pompage()}, nom="Station"), STATION, {})
+    a_moi = os.path.join(srv.workspace, ".elements")
+    os.makedirs(a_moi)
+    for element in A_SOI:
+        with open(os.path.join(a_moi, element["name"] + ".json"), "w", encoding="utf-8") as sortie:
+            json.dump(element, sortie, ensure_ascii=False)
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "Station")
+    editeur.locator("#sel-project").select_option("Station")
+    editeur.locator('.tree-row.view[data-project="Station"]').click()
+    editeur.locator("#fold-dock").click()                                             # toute la fenêtre se voit
+    champ = lambda cle: editeur.locator(f'#inspector [data-key="{cle}"]')  # noqa: E731
+    posee = ""
+    for nom, x, y, liens in POSES:
+        editeur.locator("#palette .pal-tile", has=editeur.get_by_text(nom, exact=True)).click()
+        editeur.wait_for_function("(avant) => ![undefined, avant].includes(document.querySelector('#inspector [data-key=\"vi-id\"]')?.value)", arg=posee)
+        posee = champ("vi-id").input_value()
+        for cle, valeur in (("vi-x", x), ("vi-y", y)):
+            champ(cle).fill(str(valeur))
+            champ(cle).press("Tab")
+        for valeur, variable in liens.items():
+            champ("vi-own-" + valeur).select_option(label=next(t for t in champ("vi-own-" + valeur).locator("option").all_inner_texts() if t.startswith(variable)))
+        if nom == "Voie de mesure":
+            champ("vi-text").fill(next(iter(liens.values())).capitalize())
+            champ("vi-text").press("Tab")
+    # La palette, montée jusqu'à « Mes éléments ».
+    editeur.locator(".vd-side .sec-name", has_text="Mes éléments").evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+        if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
+            s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top; return; } } }""")
+    editeur.mouse.move(900, 690)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "mes-elements.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    editeur.context.close()
+    shutil.rmtree(station)
+    shutil.rmtree(a_moi)
     # Le cadre web (après la 0.62) : la fenêtre du programme DemoCadreWeb pendant qu'il tourne. Quatre relevés, du plus grand débit au
     # plus petit : le premier est sous 4 bar, en rouge ; après le dernier, la notice est au chapitre « Courbe », que la souris lit.
     # Sans animation : la notice défile en douceur, et la souris viserait à côté. Deux pixels par point, par un navigateur à cette

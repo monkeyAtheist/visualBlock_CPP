@@ -272,7 +272,7 @@ def test_le_code_genere(tmp_path):
     code, out = cli("gen", d, "--face", "Main")
     assert code == 0, out
     face = genere(d, "face_Main.cpp")
-    assert ("flrt::EventPort evenements_E({\n"
+    assert ("flrt::EventPort events_E({\n"
             '    {0, flrt::kEventClick, "niveau", false, "niveau"},   // « niveau » : clic\n'
             '    {0, flrt::kEventClick, "#d1", false, "Titre"},       // « Titre » : clic\n'
             '    {0, flrt::kEventDouble, "#d1", false, "Titre"},      // « Titre » : double clic\n'
@@ -285,28 +285,28 @@ def test_le_code_genere(tmp_path):
             "});\n") in face, face[:2600]
     assert "                case 0: {   // « niveau » : clic ; « Titre » : clic ; « Titre » : double clic\n" in face, face
     assert ("                    // Écriture de l'indicateur « source » [w0source]\n"
-            "                    source = evenement_E.source();\n\n"
+            "                    source = event_E.source();\n\n"
             "                    // Écriture de l'indicateur « quoi » [w0what]\n"
-            "                    quoi = evenement_E.what();\n\n"
+            "                    quoi = event_E.what();\n\n"
             "                    // Écriture de l'indicateur « x » [w0x]\n"
-            "                    x = evenement_E.x();\n\n"
+            "                    x = event_E.x();\n\n"
             "                    // Écriture de l'indicateur « y » [w0y]\n"
-            "                    y = evenement_E.y();\n") in face, face
-    assert "                    touche = evenement_E.key();\n" in face, face
+            "                    y = event_E.y();\n") in face, face
+    assert "                    touche = event_E.key();\n" in face, face
     strict(d, only={"face_Main.cpp"})
     # Le même VI, dans un programme sans fenêtre : ni ses commandes, ni ses décors.
     seule = ecoute(cadres=[cadre([geste("click", decor="d1"), geste("key"), geste("click", var="niveau")], *note(0, "source"))])
     d = projet(tmp_path, {"Main": seule}, nom="Console")
     code, out = cli("gen", d)
     assert code == 0, out
-    assert ("flrt::EventPort evenements_E({\n"
+    assert ("flrt::EventPort events_E({\n"
             '    {1, flrt::kEventClosed, "", false}   // fenêtre fermée\n'
             "});\n") in genere(d, "vi_Main.cpp"), genere(d, "vi_Main.cpp")[:1500]
     # Et quand il n'attend que cela.
     rien = [tourne([structure([cadre([geste("click", decor="d1")], *fin(0))])], [])], [], [STOP], FACE[2:]
     d = projet(tmp_path, {"Main": rien}, nom="Rien")
     code, out = cli("gen", d)
-    assert code == 0 and "flrt::EventPort evenements_E({});   // rien de ce qu'elle attend n'est sur l'IHM de ce programme\n" in genere(d, "vi_Main.cpp"), out
+    assert code == 0 and "flrt::EventPort events_E({});   // rien de ce qu'elle attend n'est sur l'IHM de ce programme\n" in genere(d, "vi_Main.cpp"), out
     strict(d, only={"vi_Main.cpp"})
 
 
@@ -323,7 +323,7 @@ def test_un_sous_vi_qui_attend_un_geste(tmp_path, lance):
     d = vue(globales(projet(tmp_path, {"Main": principal, "Sous": sous}), GLOBALES), dessin(vus), {})
     assert messages(d)[:2] == (0, []), messages(d)
     construit(d)
-    assert ("flrt::EventPort evenements_E({\n"
+    assert ("flrt::EventPort events_E({\n"
             '    {0, flrt::kEventDouble, "#Titre", false, "Titre"},   // « Titre » : double clic\n'
             '    {0, flrt::kEventClick, "g1", false, "consigne"},     // « consigne » : clic\n'
             '    {0, flrt::kEventKey, "", false, ""},                 // la fenêtre : touche\n'
@@ -336,7 +336,7 @@ def test_un_sous_vi_qui_attend_un_geste(tmp_path, lance):
     assert i.au_revoir() == (200, OUI)
     assert i.sortie() == 0 and sorties_de(i.sorties) == {"source": "Titre", "quoi": "double clic", "compte": "2"}, i.sorties
     code, out = cli("gen", d, "--face", "Sous")
-    assert code == 0 and ("flrt::EventPort evenements_E({\n"
+    assert code == 0 and ("flrt::EventPort events_E({\n"
                           '    {0, flrt::kEventClick, "niveau", false, "niveau"},   // « niveau » : clic\n'
                           '    {0, flrt::kEventClick, "#d1", false, "Titre"},       // « Titre » : clic\n'
                           '    {0, flrt::kEventKey, "", false, ""},                 // la fenêtre : touche\n'
@@ -491,18 +491,18 @@ def test_un_vi_de_rappel_par_geste(tmp_path):
     assert messages(d) == (0, [], []), messages(d)
     e = lance_seul(d, "Main")
     try:
-        texte = genere(d, "fl_rappels.cpp")
+        texte = genere(d, "fl_callbacks.cpp")
         assert ("// « niveau » : clic. VI de rappel : « Noter ».\n"
-                "void rappel_2(const flrt::EventTaken& evenement)\n"
+                "void callback_2(const flrt::EventTaken& event)\n"
                 "{\n"
-                "    const int32_t valeur = flrt::event_value<int32_t>(evenement.shown());\n"
-                '    vi_Noter(evenement.what(), evenement.source(), flrt::text_of(valeur), flrt::text_of(valeur), static_cast<double>(evenement.x()), evenement.y(), std::string("?"));\n'
+                "    const int32_t value = flrt::event_value<int32_t>(event.shown());\n"
+                '    vi_Noter(event.what(), event.source(), flrt::text_of(value), flrt::text_of(value), static_cast<double>(event.x()), event.y(), std::string("?"));\n'
                 "}\n") in texte, texte
         assert ("// « Titre » : clic. VI de rappel : « Noter ».\n" in texte
-                and '    vi_Noter(evenement.what(), evenement.source(), std::string("?"), std::string("?"), static_cast<double>(evenement.x()), evenement.y(), std::string("?"));\n' in texte), texte
+                and '    vi_Noter(event.what(), event.source(), std::string("?"), std::string("?"), static_cast<double>(event.x()), event.y(), std::string("?"));\n' in texte), texte
         assert ("// La table des VI de rappel : une ligne par événement." in texte
-                and '    {"niveau", rappel_2, flrt::kEventClick, "niveau"},' in texte and '    {"#d1", rappel_5, flrt::kEventClick, "Titre"},' in texte), texte
-        strict(d, only={"fl_rappels.cpp"})
+                and '    {"niveau", callback_2, flrt::kEventClick, "niveau"},' in texte and '    {"#d1", callback_5, flrt::kEventClick, "Titre"},' in texte), texte
+        strict(d, only={"fl_callbacks.cpp"})
         assert e.etat(since=0)["hears"] == {"niveau": ["click", "key"], "stop": ["double"], "#d1": ["click"], "#d2": ["focus", "blur"], "g4": ["click"], "repere": ["click"]}
         assert e.regle("niveau", 9)["ok"] is True
         for cible, sorte, quoi in (("niveau", "click", {"x": 12, "y": 5}), ("niveau", "key", {"key": "Haut"}), ("#d1", "click", {"x": 1, "y": 2}), ("#d2", "focus", {}), ("#d2", "blur", {}),
@@ -572,8 +572,8 @@ def test_dans_une_vue_web(tmp_path, lance):
     d = vue(globales(projet(tmp_path, {"Main": principal, "Noter": rappel()}), GLOBALES), dessin(elements), {})
     assert messages(d) == (0, [], []), messages(d)
     construit(d)
-    texte = genere(d, "fl_rappels.cpp")
-    assert '    {"#Titre", rappel_1, flrt::kEventClick, "Titre"},' in texte and '    {"#total", rappel_2, flrt::kEventClick, "total"} ' in texte, texte
+    texte = genere(d, "fl_callbacks.cpp")
+    assert '    {"#Titre", callback_1, flrt::kEventClick, "Titre"},' in texte and '    {"#total", callback_2, flrt::kEventClick, "total"} ' in texte, texte
     i = lance(programme(d), env=VITE)
     attendu = i.demande("GET", f"/state?since=0&t={i.jeton}")[1]["hears"]
     assert {cible: sorted(sortes) for cible, sortes in attendu.items()} == {"#Titre": ["click"], "compte": ["click"], "#total": ["click", "double"]}, attendu

@@ -31,7 +31,7 @@ std::string exportName(const Project& project, const ProjectAnalysis& analysis, 
 // Pourquoi ce VI ne s'exporte pas ; vide s'il le peut. Ne dit rien des erreurs de son diagramme.
 std::string exportRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& vi);
 
-// Le nom, dans build/gen, de l'en-tête de la bibliothèque et du source de ses fonctions : bib_<Projet>.h et .cpp.
+// Le nom, dans build/gen, de l'en-tête de la bibliothèque et du source de ses fonctions : lib_<Projet>.h et .cpp.
 std::string libraryFile(const Project& project);
 // L'en-tête. windowsLibs, otherLibs : ce que demande l'édition de liens d'un programme qui prend la bibliothèque statique.
 GeneratedFile libraryHeader(const Project& project, const ProjectAnalysis& analysis, const std::string& windowsLibs, const std::string& otherLibs);

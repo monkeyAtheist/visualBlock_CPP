@@ -101,6 +101,12 @@ def titre(page):
     return page.locator("#inspector .insp-title")
 
 
+def redessine(page, morceau):
+    """Fait redessiner la fiche, comme une analyse qui finit pendant qu'on y tape ; morceau : ce qui dit qu'elle l'est."""
+    page.evaluate("(m) => { document.querySelector(m).dataset.avant = 'oui'; return import('/js/events.js').then(({ emit }) => emit('file-symbols')); }", morceau)
+    expect(page.locator(f"{morceau}[data-avant]")).to_have_count(0)
+
+
 # --- les extraits de l'outil -------------------------------------------------------------------------------------------
 
 def test_dans_l_arbre_et_la_recherche(page):
@@ -295,6 +301,9 @@ def test_une_couleur(page):
     fiche(page, "aid-color").fill("bleu")
     expect(fiche(page, "aid-color-bad")).to_contain_text("Ce n'est pas une couleur")
     expect(fiche(page, "aid-preview")).to_have_text("#0080FF")
+    redessine(page, ".aid-swatches")
+    expect(fiche(page, "aid-color")).to_have_value("bleu")
+    expect(fiche(page, "aid-color-bad")).to_contain_text("Ce n'est pas une couleur")
     # Une couleur de Qt demande son en-tête ; l'opacité se dit là où l'écriture la porte.
     fiche(page, "aid-format").select_option("QColor")
     expect(fiche(page, "aid-adds")).to_have_text("Ajoute #include <QColor>.")
@@ -377,6 +386,18 @@ def test_des_caracteres(page):
     expect(fiche(page, "aid-text")).to_have_value("Hi!")
     fiche(page, "aid-values").fill("72, zz")
     expect(fiche(page, "aid-chars-bad")).to_contain_text("ne se lisent pas")
+    # La fiche redessinée garde ce qu'on y tape, qui se lise ou non, et ce qu'elle en dit.
+    redessine(page, ".aid-table")
+    expect(fiche(page, "aid-values")).to_have_value("72, zz")
+    expect(fiche(page, "aid-values")).to_be_focused()
+    expect(fiche(page, "aid-chars-bad")).to_contain_text("ne se lisent pas")
+    fiche(page, "aid-values").fill("72, 6")
+    expect(fiche(page, "aid-chars-bad")).to_be_hidden()
+    redessine(page, ".aid-table")
+    expect(fiche(page, "aid-values")).to_have_value("72, 6")
+    fiche(page, "aid-encoding").select_option("utf8")
+    expect(fiche(page, "aid-values")).to_have_value("0x48; 0x06")                      # celles du texte, écrites par la fiche
+    fiche(page, "aid-encoding").select_option("ansi")
     fiche(page, "aid-text").fill("→")
     expect(fiche(page, "aid-chars-bad")).to_have_text("Un de ces caractères n'existe pas en Windows-1252.")
     expect(fiche(page, "aid-insert")).to_be_disabled()

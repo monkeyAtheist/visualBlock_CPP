@@ -127,7 +127,7 @@ def test_exemple_classes(tmp_path):
     assert "    lectures_ = inc_p1;\n" in mesurer, mesurer
     # « gain », privé, se lit hors de la classe par son getter, lire_gain (0.42).
     main = generated(d, "vi_Main.cpp")
-    assert "    double gain_u1{};\n    objet_u1->lire_gain(gain_u1);\n" in main, main
+    assert "    double gain_u1{};\n    object_u1->lire_gain(gain_u1);\n" in main, main
     strict(d)
 
 
@@ -143,7 +143,7 @@ def test_compteur(tmp_path):
     types = generated(d, "fl_types.h")
     assert "class Compteur;\n" in types, types
     assert ("class Compteur : public flrt::Object {\npublic:\n    static constexpr const char* fl_name = \"Compteur\";\n"
-            "    void fl_construire(int32_t pas);   // « Constructeur » : constructeur\n"
+            "    void fl_construct(int32_t pas);   // « Constructeur » : constructeur\n"
             "    void incrementer(int32_t& valeur);   // « incrementer » : ajoute le pas\n"
             "    int32_t valeur_ = 0;   // « valeur »\n\nprivate:\n"
             "    int32_t pas_ = 1;   // « pas » : ce qu'ajoute « incrementer »\n};\n") in types, types
@@ -154,8 +154,8 @@ def test_compteur(tmp_path):
             "    const int32_t valeur_m2 = valeur_;\n    const int32_t pas_m2 = pas_;\n") in methode, methode
     assert "    valeur_ = add_m3;\n" in methode, methode
     main = generated(d)
-    assert ("const flrt::Ref<flt::Compteur> compteur_n2 = flrt::make<flt::Compteur>([&](flt::Compteur& neuf_n2) "
-            "{ neuf_n2.fl_construire(5); }, \"VI « Main », bloc n2\");") in main, main
+    assert ("const flrt::Ref<flt::Compteur> compteur_n2 = flrt::make<flt::Compteur>([&](flt::Compteur& fresh_n2) "
+            "{ fresh_n2.fl_construct(5); }, \"VI « Main », bloc n2\");") in main, main
     assert 'flrt::use(compteur_n2, "VI « Main », bloc n3")->incrementer(incrementer_n3_valeur);' in main, main
     assert 'flrt::destroy(compteur_n2, "VI « Main », bloc n6");' in main, main
     strict(d)
@@ -214,11 +214,11 @@ def test_detruire_et_destruction_implicite(tmp_path):
     d = projet(tmp_path, {"Main": main, "Temporaire": t.vi()}, [RESSOURCE], ressource_membres())
     lignes, out = lance(d)
     assert lignes == ["libérée : A", "libérée : C", "fin", "libérée : B"], out
-    # Depuis la 0.44, le destructeur C++ et « Détruire » passent par fl_fermer, virtuelle : les destructeurs de la chaîne.
-    detruire = generated(d, "cls_Ressource_fl_detruire.cpp")
-    assert "flt::Ressource::~Ressource()\n{\n    if (fl_closed_) return;\n    fl_closed_ = true;\n    try {\n        fl_fermer();\n" in detruire, detruire
-    assert "void flt::Ressource::fl_fermer()\n{\n    fl_detruire();\n}\n" in detruire, detruire
-    assert "    ~Ressource() override;\n    void fl_fermer() override;\n" in generated(d, "fl_types.h")
+    # Depuis la 0.44, le destructeur C++ et « Détruire » passent par fl_close, virtuelle : les destructeurs de la chaîne.
+    detruire = generated(d, "cls_Ressource_fl_destruct.cpp")
+    assert "flt::Ressource::~Ressource()\n{\n    if (fl_closed_) return;\n    fl_closed_ = true;\n    try {\n        fl_close();\n" in detruire, detruire
+    assert "void flt::Ressource::fl_close()\n{\n    fl_destruct();\n}\n" in detruire, detruire
+    assert "    ~Ressource() override;\n    void fl_close() override;\n" in generated(d, "fl_types.h")
     assert 'flrt::destroy(v1_' not in generated(d)
     assert re.search(r'flrt::destroy\(\w+, "VI « Main », bloc \w+"\);', generated(d)), generated(d)
     strict(d)
@@ -620,8 +620,8 @@ def test_proprietes_lues_et_ecrites(tmp_path):
     lignes, out = lance(d)
     assert valeurs(lignes) == {"valeur écrite": "10", "pas lu": "2", "actif": "true", "valeur": "15", "pas": "5"}, out
     main = generated(d, "vi_Main.cpp")
-    for attendu in (f"    objet_{a}->valeur_ = 10;\n    const int32_t valeur_{a} = objet_{a}->valeur_;\n    int32_t pas_{a}{{}};\n    objet_{a}->getPas(pas_{a});\n",
-                    f"    objet_{a}->ecrire_pas(5);\n    bool actif_{a}{{}};\n    objet_{a}->est_actif(actif_{a});\n"):
+    for attendu in (f"    object_{a}->valeur_ = 10;\n    const int32_t valeur_{a} = object_{a}->valeur_;\n    int32_t pas_{a}{{}};\n    object_{a}->getPas(pas_{a});\n",
+                    f"    object_{a}->ecrire_pas(5);\n    bool actif_{a}{{}};\n    object_{a}->est_actif(actif_{a});\n"):
         assert attendu in main, main
     # Dans un membre, sur « Cet objet » : l'attribut privé tel quel, sans détour.
     assert "    const int32_t pas_ga2 = pas_;\n" in generated(d, "cls_Compteur_getPas.cpp"), generated(d, "cls_Compteur_getPas.cpp")
@@ -710,7 +710,7 @@ def test_proprietes_et_taches(tmp_path):
     lignes, out = lance(d)
     assert valeurs(lignes) == {"valeur": "2"}, out
     code = generated(d, "vi_Travail.cpp")
-    assert "flrt::shared_get(objet_a0->valeur_)" in code and "flrt::shared_set(objet_b1->valeur_, " in code, code
+    assert "flrt::shared_get(object_a0->valeur_)" in code and "flrt::shared_set(object_b1->valeur_, " in code, code
     strict(d)
     with Server(workspace=str(tmp_path)) as srv:
         for vi in ("Main", "Compteur:incrementer"):
@@ -762,7 +762,7 @@ def test_accesseurs_crees(tmp_path):
     lignes, out = lance(d)
     assert valeurs(lignes) == {"pas": "7", "étiquette": "c"}, out
     code = generated(d)
-    assert f"objet_{a}->set_pas(" in code and f"objet_{a}->get_pas(pas_{a});" in code and f"objet_{a}->get_etiquette(" in code, code
+    assert f"object_{a}->set_pas(" in code and f"object_{a}->get_pas(pas_{a});" in code and f"object_{a}->get_etiquette(" in code, code
     assert "    pas_ = pas;\n" in generated(d, "cls_Compteur_set_pas.cpp")
     strict(d)
 
@@ -850,6 +850,6 @@ def test_l_accesseur_d_abord(tmp_path):
     lignes, out = lance(d)
     assert valeurs(lignes) == {"doublée": "8", "remise": "1"}, out
     code = generated(d)
-    assert f"objet_{a}->set_valeur(4);" in code and f"const int32_t valeur_{a} = objet_{a}->valeur_;" in code, code
+    assert f"object_{a}->set_valeur(4);" in code and f"const int32_t valeur_{a} = object_{a}->valeur_;" in code, code
     assert "    valeur_ = 1;\n" in generated(d, "cls_Compteur_remettre.cpp")
     strict(d)

@@ -70,7 +70,7 @@ def test_exemple_heritage(tmp_path):
     assert "    virtual void decrire(std::string& texte);" in types and "    void decrire(std::string& texte) override;" in types
     assert types.index("class Etalonnable {") < types.index("class Instrument :") < types.index("class Voltmetre :")
     # Le constructeur de la base par « Méthode parente » ; un objet dérivé passé à sa base, sans marque.
-    assert "    flt::Instrument::fl_construire(nom);" in generated(d, "cls_Voltmetre_fl_construire.cpp")
+    assert "    flt::Instrument::fl_construct(nom);" in generated(d, "cls_Voltmetre_fl_construct.cpp")
     assert "flrt::Ref<flt::Instrument>(" in generated(d, "vi_Main.cpp") and "flrt::Ref<flt::Etalonnable>(" in generated(d, "vi_Main.cpp")
     # Une méthode virtuelle pure, une méthode d'interface : rien à compiler.
     assert not os.path.exists(os.path.join(d, "build", "gen", "cls_Instrument_mesurer.cpp"))
@@ -242,7 +242,7 @@ def test_trois_niveaux(tmp_path):
     assert [l for l in lignes if l.startswith("fin")] == ["fin B", "fin A", "fin B", "fin A"], out
     types = generated(d, "fl_types.h")
     assert "class B : public A {" in types and "class C : public B {" in types, types
-    assert "flt::B::fl_fermer();" not in generated(d, "cls_B_fl_detruire.cpp") and "flt::A::fl_fermer();" in generated(d, "cls_B_fl_detruire.cpp")
+    assert "flt::B::fl_close();" not in generated(d, "cls_B_fl_destruct.cpp") and "flt::A::fl_close();" in generated(d, "cls_B_fl_destruct.cpp")
     strict(d)
 
 

@@ -1214,8 +1214,9 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
     for (const PinDef& p : b.outputs)
         if (hasKeyVar(p.type) && !keyIn) return "sortie « " + p.id + " » d'une clé générique sans entrée pour en déduire le type";
 
-    // Tous les « $nom » des gabarits doivent désigner une broche, un paramètre, T, ou ICI : l'endroit
+    // Tous les « $nom » des gabarits doivent désigner une broche, un paramètre, T, ou HERE : l'endroit
     // où se trouve le bloc (« VI « Mesure », bloc n7 »), pour dire d'où vient une erreur qu'il lève.
+    // ICI, son nom d'avant (jusqu'au 31 décembre), vaut toujours : des blocs de l'utilisateur le portent.
     // Une entrée répétable s'y écrit « $*nom », la liste de ses exemplaires. « $nom » ne la désigne
     // que si l'expression est calculée exemplaire par exemplaire (sortie répétée, repli) : sinon le
     // gabarit oublierait les autres exemplaires. Chacune doit y figurer.
@@ -1234,7 +1235,7 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
             return perCopy;
         }
         if (const PinDef* p = b.output(name); p && p->repeats) return false;
-        return name == "T" || name == "K" || name == "ICI" || names.count(name) != 0;   // K : la clé d'un dictionnaire (0.56)
+        return name == "T" || name == "K" || name == "HERE" || name == "ICI" || names.count(name) != 0;   // K : la clé d'un dictionnaire (0.56)
     };
     const auto templateError = [&](const std::string& unknown) {
         if (const PinDef* p = b.input(unknown); p && p->repeats)
@@ -1301,7 +1302,7 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b, bo
 
 // Propriétés et méthodes d'un type de valeur (0.19). Une propriété : une sortie, et son expression ;
 // une méthode : ses entrées, ses sorties, une expression (une sortie) ou celle de chaque sortie. « $o »
-// désigne la valeur câblée, « $ICI » l'endroit du nœud.
+// désigne la valeur câblée, « $HERE » l'endroit du nœud (« $ICI », son nom d'avant).
 std::string readClass(const Json& j, ClassDef& c)
 {
     if (!j.isObject()) return "une classe doit être un objet JSON";
@@ -1351,7 +1352,7 @@ std::string readClass(const Json& j, ClassDef& c)
             return "« " + out.id + " » : une expression, pour une seule sortie";
         const auto resolve = [&](const std::string& name, std::string& value) {
             value.clear();
-            return name == "ICI" || names.count(name) != 0 || (!method && name == "o");
+            return name == "HERE" || name == "ICI" || names.count(name) != 0 || (!method && name == "o");
         };
         std::string unused, unknown;
         if (!out.expr.empty() && !expandTemplate(out.expr, resolve, unused, unknown)) return "gabarit : nom inconnu « $" + unknown + " »";

@@ -308,6 +308,40 @@ def test_ce_qu_on_regle_passe_devant(familles, jeu, page_qui_dessine, nom, regle
     assert autres_dessins(page_qui_dessine(elements, w, h, theme, echelle, **de_la_page(familles)), p, "vu", elements, echelle) == {}, (nom, regle)
 
 
+# --- au travers d'un panneau -------------------------------------------------------------------------------------------------
+
+def panneaux_sans_fond(famille, x):
+    """Des panneaux sans fond, dans une famille : sur une plaque, sans bordure, avec des pièces jusqu'à son bord, et leur ombre au-delà ; sur
+    la vue, avec sa bordure et son titre ; dans un panneau qui a son fond ; grisé, sur une plaque ; grisée, l'une de ses pièces."""
+    ids = {n: f"{famille}_{n}" for n in ("plaque", "nu", "titre", "dehors", "dedans", "autre", "gris")}
+    plaque = {"kind": "shape", "x": x, "w": 214, "fill": "#8fb7e8", "fade": "#3f6fae", "borderWidth": 0, "radius": 8}
+    panneau = {"kind": "panel", "hollow": True, "borderWidth": 0, "design": famille}
+    tenus = [("nu", {"kind": "led", "var": "s_option", "x": 0, "y": 0, "w": 80}), ("nu", {"kind": "button", "var": "a_marche", "x": 98, "y": 0, "w": 96, "text": "Marche"}),
+             ("nu", {"kind": "slider", "var": "a_pct", "x": 0, "y": 40, "w": 86, "max": 100}), ("nu", {"kind": "bar", "var": "s_pct", "x": 98, "y": 40, "w": 96, "h": 46, "max": 100}),
+             ("titre", {"kind": "gauge", "var": "s_pct", "x": 6, "y": 6, "w": 84, "h": 94, "max": 100}), ("titre", {"kind": "field", "var": "a_entier", "x": 98, "y": 6, "w": 104}),
+             ("titre", {"kind": "toggle", "var": "a_option", "x": 98, "y": 58, "w": 104, "dimmed": True}),
+             ("dedans", {"kind": "text", "var": "a_mot", "x": 0, "y": 0, "w": 90}), ("dedans", {"kind": "tank", "var": "s_pct", "x": 110, "y": 0, "w": 76, "h": 100, "max": 100, "dimmed": True}),
+             ("dedans", {"kind": "check", "var": "a_option", "x": 0, "y": 56, "w": 90}),
+             ("gris", {"kind": "rocker", "var": "a_option", "x": 0, "y": 0, "w": 90}), ("gris", {"kind": "seven", "var": "s_entier", "x": 104, "y": 0, "w": 90, "h": 60, "places": 3})]
+    return [{**plaque, "id": ids["plaque"], "y": 10, "h": 110}, {**panneau, "id": ids["nu"], "x": x + 10, "y": 20, "w": 194, "h": 90},
+            {"id": ids["titre"], "kind": "panel", "hollow": True, "design": famille, "x": x, "y": 134, "w": 214, "h": 136, "text": "Pression"},
+            {"id": ids["dehors"], "kind": "panel", "design": famille, "x": x, "y": 284, "w": 214, "h": 150, "text": "Dehors"}, {**panneau, "id": ids["dedans"], "in": ids["dehors"], "x": 10, "y": 10, "w": 194, "h": 104},
+            {"id": ids["autre"], "kind": "shape", "x": x, "y": 448, "w": 214, "h": 84, "fill": "#8fb7e8", "borderWidth": 0}, {**panneau, "id": ids["gris"], "x": x + 10, "y": 460, "w": 194, "h": 60, "dimmed": True},
+            *({**e, "id": f"{famille}_{k}", "design": famille, "in": ids[ou]} for k, (ou, e) in enumerate(tenus))]
+
+
+@a_l_ecran
+@pytest.mark.parametrize("theme, echelle", [("clair", 1), ("sombre", 2)], ids=["clair", "sombre-double"])
+def test_au_travers_d_un_panneau(familles, jeu, page_qui_dessine, theme, echelle):  # noqa: F811
+    """Un panneau sans fond laisse voir ce qu'il y a dessous ; ce qu'il contient est dessiné comme sans lui, avec le papier de ce qui le tient ;
+    sans bordure, il ne coupe pas l'ombre d'une pièce posée à son bord. La fenêtre le montre comme la page."""
+    elements = [e for c, famille in enumerate(FAMILLES) for e in panneaux_sans_fond(famille, BORD + PAS * c)]
+    w, h = BORD + PAS * len(FAMILLES), 548
+    p = jeu("attendre:300\netat:vu\ncapture:vu\nfermer", elements, w, h, theme, echelle)
+    page = page_qui_dessine(elements, w, h, theme, echelle, **de_la_page(familles))
+    assert autres_dessins(page, p, "vu", [{**e, "design": e.get("design", "soft")} for e in elements], echelle) == {}
+
+
 # --- sous la main ------------------------------------------------------------------------------------------------------------
 
 # Ce qu'on tient enfoncé — un bouton éteint, un bouton d'écran, un bouton lumineux éteint puis allumé, un cadran qu'on tourne et qui garde

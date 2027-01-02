@@ -79,10 +79,13 @@ function editMenu() {
     { key: 'm-view-front', label: 'Mettre devant', disabled: !drawn.some, action: () => drawn.front() },
     { key: 'm-view-back', label: 'Mettre derrière', disabled: !drawn.some, action: () => drawn.back() },
     ...arrangeMenus(drawn, 'm-view'),
-    { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
-    { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
-    { key: 'm-view-popups', label: 'Fenêtres', items: drawn.windows },
-    ...(drawn.coded ? [] : [
+    ...(drawn.alone ? ['-', { key: 'm-view-new-value', label: 'Ajouter une valeur', action: () => drawn.newValue() }] : [
+      { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
+      { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
+      { key: 'm-view-popups', label: 'Fenêtres', items: drawn.windows },
+      ...(drawn.own.length ? ['-', ...drawn.own] : []),
+    ]),
+    ...(drawn.alone || drawn.coded ? [] : [
       '-',
       { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
       { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
@@ -105,7 +108,7 @@ function editMenu() {
     { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: face ? !face.any : off(drawn?.any), action: () => (drawn || face ? (drawn || face).selectAll() : view.selectAll()) },
     { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: face ? !face.some : off(drawn?.some), action: () => (drawn || face ? (drawn || face).remove() : view.deleteSelection()) },
     ...arrange,
-    ...(face ? ['-', ...arrangeMenus(face, 'm-face'), { key: 'm-face-popups', label: 'Fenêtres', items: face.windows }] : []),
+    ...(face ? ['-', ...arrangeMenus(face, 'm-face'), { key: 'm-face-popups', label: 'Fenêtres', items: face.windows }, '-', ...face.own] : []),
   ];
 }
 

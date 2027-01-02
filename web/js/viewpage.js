@@ -68,8 +68,9 @@ function decorHtml(decor, item, html, screens, popups) {
 }
 
 // Ce qu'un élément du modèle garde pour lui : sa place, son écran, ce qui le contient et son onglet sont écrits dans la
-// page, sa variable et son rôle sont dits à part.
-const PLACE = new Set(['id', 'screen', 'in', 'page', 'x', 'y', 'w', 'h', 'var', 'role', 'more']);
+// page, sa variable et son rôle sont dits à part. Et ce qui en fait un élément à soi, ou l'une de ses pièces (ownmodel.js),
+// qui ne sert qu'à l'éditeur.
+const PLACE = new Set(['id', 'screen', 'in', 'page', 'x', 'y', 'w', 'h', 'var', 'role', 'more', 'piece', 'from', 'links', 'images']);
 // Une fenêtre, elle, dit sa taille et la place où elle s'ouvre, « at » (sans elle, au milieu) ; « x » et « y » étaient sa place
 // sur la planche de l'éditeur.
 const seatOf = ({ w, h, at }) => ({ ...(Array.isArray(at) && at.length === 2 ? { x: at[0], y: at[1] } : {}), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}) });

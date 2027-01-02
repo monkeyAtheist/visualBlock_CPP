@@ -130,6 +130,12 @@ export const api = {
   // L'aperçu de la vue : ce que le programme servirait, avec ce qui n'est pas enregistré — les VI (overrides), le modèle
   // (view), les textes de la vue (texts : nom -> texte). Rend l'adresse où l'outil le sert, et ce que la page saura de la vue.
   viewPreview: (project, overrides, view, texts) => request('POST', '/api/view/preview', { project, overrides, view, texts }),
+  // « Mes éléments », ceux que l'utilisateur garde dans son workspace (ownelements.js) : tous, leurs images réduites à leurs tailles ;
+  // l'un d'eux, entier, et l'empreinte de son fichier, à rendre pour l'enregistrer ; was : le nom de celui qu'il remplace.
+  ownElements: () => request('GET', '/api/own'),
+  ownElement: (name) => request('GET', '/api/own/element?' + q({ name })),
+  saveOwnElement: (element, was = '', digest = '') => request('POST', '/api/own/save', { element, was, digest }),
+  deleteOwnElement: (name) => request('POST', '/api/own/delete', { name }),
   // La page d'un cadre web (webframe.js) : { frame, path, stamp }, un fichier ; { frame, text }, du HTML ; preview : la clé de
   // l'aperçu d'une vue, dont elle est un fichier. Rend l'adresse où l'outil la donne.
   frame: (project, wish) => request('POST', '/api/frame', { ...wish, project }),

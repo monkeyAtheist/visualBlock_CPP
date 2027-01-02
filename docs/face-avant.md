@@ -25,6 +25,8 @@ Dans la nuit du 30 au 31 décembre, il a demandé des popups : des blocs qui inf
 attendent la réponse. Elles sont faites cette nuit-là.
 Le 31 décembre au matin, il a demandé que la « vue web » s'appelle « IHM » : c'est son nom partout où l'on lit, « l'IHM du
 projet » dans une phrase (décisions 640 à 642). Ce document dit encore « vue web » : le code aussi la nomme « vue ».
+Le même jour à 18 h 10 (temps universel), il a choisi ce que sont ses éléments à lui, la fin de sa demande du 30 : le
+premier des deux lots est fait le soir même (décisions 627 à 639).
 
 ## Où on en est
 
@@ -70,6 +72,7 @@ projet » dans une phrase (décisions 640 à 642). Ce document dit encore « vue
 | La suite des éléments d'une IHM, quatrième lot : des décorations — des traits, des flèches, des rectangles, des ellipses et d'autres formes, des plaques en relief ou en creux, leurs ombres et leurs dégradés ; un cadre en prend le relief — ; une horloge sans variable sur une face-avant. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Les formats 14 des vues et 55 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La suite des éléments d'une IHM, cinquième lot : un cadre web — une page HTML entière, avec ses styles et ses scripts, dans un encadré : un fichier de la vue ou du disque, un site, ou du HTML qu'écrit le diagramme —, dans une vue web et sur la face-avant d'un VI, avec ou sans variable ; dans la fenêtre de bureau, un bouton qui ouvre la page dans le navigateur (`DemoCadreWeb`). Les formats 15 des vues et 57 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La suite des éléments d'une IHM, sixième lot : cinq familles de design — Encre, Moderne, Relief, Pupitre, Néon —, au choix dans la fiche de chaque élément ; un élément neuf naît en Moderne, ce qui était posé garde son dessin. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Aucun format de plus | après la 0.62.0, sans numéro encore | 31 décembre |
+| La suite des éléments d'une IHM, septième lot : ses éléments à lui — un groupe d'éléments gardé dans le workspace, avec ses images, et reposé d'un geste depuis la famille « Mes éléments » de la palette ; ses valeurs, liées aux variables de l'IHM où il est posé ; sa page, où on le compose ; la mise à jour de ceux qui sont posés. Dans une vue web, dans la fenêtre de bureau et, pièce par pièce, sur la face-avant d'un VI. Aucun format de plus | après la 0.62.0, sans numéro encore | 31 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 | Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
@@ -823,6 +826,25 @@ Répondu à 9 h 39 :
 >   navigateur.
 > - Vos projets s'ouvriront comme avant, rien ne change dans leurs fichiers.
 
+**31 décembre, 17 h 16 (temps universel)** — ses éléments à lui, ce qui reste de sa demande du 30 décembre. Une image lui
+est montrée avant de rien construire, en trois temps : « Vous le composez dans sa page » — une vanne, et « Le volet suit
+une valeur », sa couleur selon « ouverte », son angle selon « position » — ; « Il entre dans votre palette », où « Mes
+éléments » a une vanne, une pompe, une voie de mesure et « Nouvel élément » ; « Vous le posez : il suit vos variables »,
+une pompe et deux vannes sur une conduite, la même voie de mesure posée deux fois, « Température » et « Pression ». Avec
+elle, une carte, « Choisir ce que seront vos éléments personnels, d'après l'image jointe » :
+
+- « Comme l'image, en deux lots », conseillée : « D'abord garder un groupe d'éléments et le reposer d'un geste ; puis des
+  pièces dont la couleur, l'angle, la taille suivent une valeur. »
+- « Un groupe enregistré, sans plus » : « Vous gardez ce que vous avez composé et le reposez d'un geste. Aucune pièce ne
+  change avec une valeur. Un seul lot. »
+- « D'abord les pièces animées » : « La vanne et la pompe de l'image d'abord, dans toute IHM ; « Mes éléments » vient
+  après. »
+
+Avec cette raison : « Le premier lot vous sert tout de suite, et sa page et sa palette servent au second. » Il lui est dit
+aussi que ce qui est déjà posé garde son dessin quand le modèle change, et qu'un clic droit le met à jour. **Son choix, à
+18 h 10 : « Comme l'image, en deux lots ».** Le premier est fait le soir même ; ce que l'image ne montrait pas est choisi
+sans lui (décisions 627 à 639).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -931,6 +953,9 @@ Répondu à 9 h 39 :
 - La suite des éléments d'une IHM, sixième lot (31 décembre, la même demande) : « plusieurs familles de design pour les
   boutons / voyants etc... (que l'on choisie en paramètres de l'item) », aux mêmes endroits ; un élément neuf naît en «
   Moderne », son choix du 30 décembre.
+- La suite des éléments d'une IHM, septième lot (31 décembre, la même demande, et son choix de 18 h 10) : « créer nos
+  propres items et de les sauvegarder pour les ajouter à la liste des items dans une section dédiées (il faudrait du coup
+  un designer d'item) ». Le premier de deux lots : garder un groupe, le reposer, le composer dans sa page.
 - « Vue web » s'appelle « IHM » (31 décembre, son message de 9 h 38), partout où l'on lit.
 
 **Ce qu'il a demandé, et qui reste**
@@ -944,8 +969,8 @@ Répondu à 9 h 39 :
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
   le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 30 décembre, 17 h 04 : le designer d'éléments à lui, qu'il range lui-même à la fin « sauf si tu
-  estimes que l'on doit le faire en priorités ».
+- De sa demande du 30 décembre, 17 h 04, et de son choix du 31 à 18 h 10 : le second lot de ses éléments à lui, « des
+  pièces dont la couleur, l'angle, la taille suivent une valeur » (décision 639).
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
   faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
   déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
@@ -2900,9 +2925,51 @@ choisi sans lui, et vaut dans une vue web, sur la face-avant d'un VI et dans la 
      Néon quand une alarme se déclare. Un nom que personne ne connaît rend Encre.
 625. **La fenêtre de bureau les dessine toutes**, elle aussi à la main, et ses images sont comparées à celles de la
      page. Un élément grisé posé sur un dégradé y est un peu plus pâle que dans la page.
-626. **Ce qui n'y est pas**, et qu'il peut demander : une famille à lui, avec ses couleurs — c'est ce que voudra le
-     designer d'items personnels, prévu à la fin — ; choisir celle des éléments neufs, ou celle de toute une vue ;
+626. **Ce qui n'y est pas**, et qu'il peut demander : une famille à lui, avec ses couleurs — ses éléments à lui
+     (décisions 627 à 639) se dessinent avec les cinq — ; choisir celle des éléments neufs, ou celle de toute une vue ;
      reprendre les couleurs de Windows.
+
+La suite des éléments d'une IHM, septième lot, le 31 décembre au soir : ses éléments à lui. Ses mots : « avoir la
+possiblité de créer nos propres items et de les sauvegarder pour les ajouter à la liste des items dans une section
+dédiées (il faudrait du coup un designer d'item) ». Il a choisi l'image, et les deux lots (plus haut, à cette date) ;
+voici le premier. Ce que l'image ne disait pas est choisi sans lui.
+
+627. **Un élément à lui est un fichier de son workspace**, dans `.elements`, avec ses images : tous ses projets le
+     proposent ; il s'exporte et s'importe, d'un workspace ou d'un PC à l'autre. Un projet n'en dépend pas : ce qui est
+     posé y est tout entier.
+628. **« Mes éléments », dans la palette**, juste sous les variables : une tuile par élément, avec son dessin, et une en
+     tirets pour en faire un neuf. La même famille sur la face-avant d'un VI.
+629. **Deux façons d'en faire un.** « Garder comme élément… » prend ce qu'on a choisi, sans changer l'IHM où on l'a
+     pris. « Nouvel élément » et « Modifier » ouvrent sa page : le designer lui-même, sa palette, sa grille et ses
+     fiches, moins ce qui est propre à une IHM — les écrans, la fenêtre, la feuille de style, l'aperçu.
+630. **Il a des valeurs, pas des variables** : une pour chaque donnée que montrent ou règlent ses pièces, avec un nom, un
+     type, un rôle. Une fois posé, on les lie dans sa fiche, ou en lâchant une variable sur une de ses pièces ; « Créer
+     ses variables » fait celles qui manquent, à son nom (« vanne1 ouverte »). Dans l'IHM d'un projet textuel, il n'y a
+     rien à lier : chaque pièce porte sa valeur, que le code lit par sa constante (`UI_VANNE1_VOYANT1`).
+631. **Posé, il se prend entier**, comme un groupe dans un logiciel de dessin : un clic le choisit, un second au même
+     endroit choisit la pièce, Échap revient. Il se déplace, s'étire, se copie, s'aligne et se grise d'un coup.
+632. **Ce qui est posé ne bouge pas quand son modèle change** : une IHM finie ne se redessine pas toute seule. Sa fiche
+     dit « Il a changé », et « Mettre à jour » — là, au clic droit, ou sur la tuile pour tous ceux de l'IHM — reprend le
+     modèle sans toucher à ses variables, à sa place, à sa taille, ni à ce qu'on a réglé ici.
+633. **Il reste ouvert** : chaque pièce se règle, s'ôte, une autre s'y ajoute, pour cet exemplaire-là. « Séparer ses
+     pièces » en fait des éléments comme les autres. On peut en poser un dans un autre : gardé, il n'a plus que des
+     pièces.
+634. **Le programme n'en sait rien** : il ne reçoit que des éléments ordinaires, la page comme la fenêtre de bureau.
+     Aucun format ne monte ; un Filaire d'avant ouvre la vue et la compile, en peignant un fond derrière un élément de
+     plusieurs pièces.
+635. **Un panneau peut n'avoir pas de fond** : le réglage « Sans fond », qu'avaient déjà les formes. C'est ce qui tient
+     ensemble les pièces d'un élément posé, et la souris passe au travers ; il est offert à tous les panneaux.
+636. **Sur la face-avant d'un VI, il se pose pièce par pièce**, avec une variable locale par valeur et ses accès sur le
+     diagramme, en un seul Ctrl+Z : rien n'y tient des pièces ensemble, et un élément n'y existe pas sans variable
+     (décision 551). Ce qu'elle ne sait pas montrer — une image, un bloc de HTML, deux pièces d'une même valeur — est
+     laissé de côté, et dit.
+637. **Ce qui ne vaut que dans son IHM n'y entre pas** : un bouton ou un article de menu qui mène à un écran ou à une
+     fenêtre ; de chaque pièce, son écran, son rang de Tab, son VI de rappel.
+638. **Rien ne se perd** : un élément supprimé va dans la corbeille du workspace, et ceux qui sont posés restent ; deux
+     fenêtres de Filaire qui changent le même le disent avant d'écraser ; un fichier abîmé est nommé, et laissé tel quel.
+639. **Ce qui n'y est pas** : des pièces dont la couleur, l'angle ou la taille suivent une valeur, et de quoi essayer un
+     élément dans sa page ; c'est le second lot. Et, qu'il peut demander : des éléments communs à plusieurs workspaces ;
+     la mise à jour d'office de ce qui est posé ; des réglages à choisir en posant, comme une couleur.
 
 Le nom de l'IHM d'un projet, le 31 décembre au matin : « mettre à jour le nom de "Vue web" en IHM ». Sa raison est la
 bonne : la même IHM s'ouvre dans un navigateur, ou se compile en fenêtre de bureau. Ce qui lui a été répondu est cité plus
@@ -3084,6 +3151,11 @@ programme — celle d'une face-avant, d'une vue web, de bureau — et sur la fac
 
 ## Ouvert
 
+- Ses éléments à lui (décisions 627 à 639), à lui montrer sous son Windows et dans Edge : trois éléments choisis sur une
+  IHM, « Garder comme élément… », la tuile posée deux fois, ses valeurs liées, le modèle changé puis « Mettre à jour » ;
+  la même IHM en fenêtre de bureau. Rien de cela n'a été vu ailleurs que dans Chromium et sur un écran virtuel. Ce qui a
+  été choisi sans lui, et qu'il peut vouloir autrement : une mise à jour qu'on demande (décision 632) ; l'élément entier
+  au premier clic (décision 631) ; sur une face-avant, ses pièces posées sans lien entre elles (décision 636).
 - Les popups (décisions 580 à 597), à lui montrer sous son Windows et dans Edge avec `DemoPopups` : « Démarrer… » et ses trois
   cases, « Consigne… », « À propos… » et son image, « Quitter… » qui se referme seule. Puis, dans l'éditeur, un double-clic sur
   un des blocs. Rien de cela n'a été vu ailleurs que dans Chromium, sur un écran virtuel et sous Wine. Ce qui a été choisi sans

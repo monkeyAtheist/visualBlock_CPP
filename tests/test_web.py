@@ -878,7 +878,7 @@ def test_exemple_web(tmp_path):
         r = subprocess.run([exe], capture_output=True, text=True, encoding="utf-8", timeout=60)
         assert r.returncode == 0 and r.stdout.splitlines() == attendu, r.stdout + r.stderr
     cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
-    assert 'flrt::Task tache_a1("la tâche « Serveur »", [&] {' in cpp, cpp
+    assert 'flrt::Task task_a1("la tâche « Serveur »", [&] {' in cpp, cpp
     assert "flrt::web_serve(" in cpp and "flrt::web_wait_request(" in cpp and "flrt::web_reply(" in cpp and "flrt::web_stop_serving(" in cpp
     assert "flrt::web_session(" in cpp and "flrt::web_get(" in cpp and "flrt::web_post(" in cpp and "flrt::web_request(" in cpp
     strict(str(d))

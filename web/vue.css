@@ -204,7 +204,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
 /* L'hôte de l'arbre où la fenêtre est dessinée (designer.js) : rien de l'éditeur n'y descend — ni police, ni couleur ; il
    prend toute la fenêtre, et ce qui s'y veut « fixe » l'est par rapport à elle. */
-.vd-page { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
+.vd-page, .vd-still { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
 /* Dans cet arbre, fait comme la page du programme : ce qui dépasse de la fenêtre reste visible, pour qu'on le reprenne. */
 body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visible; }
 #filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
@@ -247,6 +247,11 @@ body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visibl
 .vd-sheet .vue-item.selected { outline: 2px solid var(--hi); outline-offset: 4px; }
 /* Le conteneur où entrerait ce qu'on déplace, tant qu'on le tient au-dessus. */
 .vd-sheet .vue-item.vd-into { outline: 2px dashed var(--hi); outline-offset: 1px; }
+/* Un élément à soi, posé : son cadre (.vd-block) ne prend la souris qu'une fois choisi, on le prend par ses pièces. Tant que
+   l'une d'elles est choisie, il se lit en pointillé. */
+.vd-sheet .vd-block:not(.selected) { pointer-events: none; }
+.vd-sheet .vd-block > .fd-panel > .fd-hold > .face-item:not(.vd-block), .vd-sheet .vd-block.selected { pointer-events: auto; }
+.vd-sheet .vue-item.vd-within { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
 .vd-sheet .vue-item > .fd-image, .vd-sheet .vue-item > .fd-html { pointer-events: none; }
 .vd-sheet .vue-item > .fd-html { min-height: 20px; overflow: hidden; }
 .vd-sheet .decor-html { outline: 1px dotted var(--line); outline-offset: 0; }

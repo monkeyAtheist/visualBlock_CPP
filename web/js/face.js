@@ -22,6 +22,8 @@
 // et se supprime avec eux. Un troisième porte des menus (format 49) : la barre de menus (« Les barres de menus »), que
 // l'on règle comme dans une vue web (menuedit.js). Un quatrième est une autre fenêtre du programme (format 56 ; « Les
 // fenêtres ») : la feuille les montre toutes, à côté de la sienne ou dessous, et défile jusqu'à elles.
+//
+// Un élément à soi (« Mes éléments ») s'y pose pièce par pièce, et un groupe d'éléments s'y garde comme sur une IHM (ownmodel.js).
 
 import { h, put, snap, clamp } from './util.js';
 import { heldIn } from './held.js';
@@ -40,6 +42,10 @@ import {
   popupsOf, popupSaid, popupFields, popupCaptions, popupTabs, markFront, parentChoices, leavePopups, shiftPopups, placePopup, saysHeld, contentOf, scrollAtEdges,
 } from './popupedit.js';
 import { sampleType, nameOf } from './viewsheet.js';
+import { blockFor, variableFor, piecesApart, viewLike } from './ownmodel.js';
+import { ownElements, ownFamily } from './ownelements.js';
+import { ownEntries, ownButtons } from './ownsheet.js';
+import { openOwn } from './ownpage.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
 import {
@@ -1255,8 +1261,9 @@ async function watch(doc) {
       } else if (!st.active) {
         // Sa tâche a fini sans dernier état : une erreur de compilation, un arrêt — ou un programme qui s'est arrêté de
         // lui-même avant d'avoir ouvert sa face-avant (une option refusée, une bibliothèque introuvable) : son code le dit.
+        // Arrêté sitôt parti, avant que l'éditeur ait relu où en est sa tâche, il n'a pas été refusé.
         const died = st.ran === true && st.stopped === false && st.exitCode !== 0;
-        finish(doc, died ? 'done' : doc.faceRun.state === 'building' && !S.job.ok ? 'refused' : 'stopped', died ? st.exitCode : 0);
+        finish(doc, died ? 'done' : doc.faceRun.state === 'building' && !S.job.ok && !st.stopped ? 'refused' : 'stopped', died ? st.exitCode : 0);
         return;
       }
     }
@@ -1650,6 +1657,7 @@ export function faceEdit() {
     },
     arrange: arrangeGroups(chosenCount(doc), arranging(doc), 'm-face'),
     windows: popupMenu(doc),
+    own: ownEntries(keeping(doc), 'm-face'),
   };
 }
 
@@ -1709,6 +1717,7 @@ function onContext(e) {
       { label: 'Mettre devant', action: () => reorder(doc, [key], true) },
       { label: 'Mettre derrière', action: () => reorder(doc, [key], false) },
     ] : []),
+    ...(editing ? ownEntries(keeping(doc), 'fc') : []),
     ...callbackItems(doc.project, it.props),
     editing && isPopup(it.decor) && doc.faceSel.size === 1 ? {
       key: 'fc-popup-parent', label: 'Dépend de',
@@ -1803,6 +1812,7 @@ function paletteFamilies(doc) {
       key: 'globals', title: 'Variables globales', rows: doc.allVariables().filter((v) => v.scope === 'global' && onPanel(v.type)).map(row),
       why: 'Tous les VI du projet les lisent et les écrivent : la fenêtre les règle ou les montre, selon le rôle choisi dans la fiche.', topic: 'globales',
     },
+    ownFamily({ create: () => openOwn(''), edit: openOwn }),
     ...elementFamilies(FACE_DECORS),
   ];
 }
@@ -1831,23 +1841,26 @@ function landing(doc, size, at, into) {
   return freeSpot(size, taken, [z && seenOf(z), z, viewed()].filter(Boolean)) || { x: 2 * GRID, y: snap(extentOf(els).bottom + 2 * GRID, GRID) };
 }
 
-// Fait un geste qui pose l'élément key, le choisit et l'amène à l'écran. make() le pose et rend sa clé.
+// Fait un geste qui pose l'élément key, ou plusieurs, le choisit et l'amène à l'écran. make() le pose et rend sa clé.
 function posed(doc, make) {
-  let key = '';
+  let keys = [];
   doc.faceMode = 'edit';
   changeFace(doc, () => {
-    key = make();
-    doc.faceSel = new Set([key]);
+    keys = [make()].flat();
+    doc.faceSel = new Set(keys);
   });
   emit('selection');
-  els.get(key)?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  els.get(keys[0])?.box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+
+// La valeur de départ d'une variable neuve de ce type ; un cluster a celles de ses champs.
+const startOf = (type) => (isCluster(splitType(type).item || type) ? undefined : defaultValue(type));
 
 // Crée une variable locale, pose son accès sur le diagramme et son élément ici.
 function poseNew(doc, { name, type, control, style = null, more = {} }, place) {
   let v = null;
   posed(doc, () => {
-    v = doc.addVariable({ name, type, scope: 'local', default: isCluster(splitType(type).item || type) ? undefined : defaultValue(type) });
+    v = doc.addVariable({ name, type, scope: 'local', default: startOf(type) });
     placeAccess(doc, v, control ? 'read' : 'write');
     doc.setPanelItem('v:' + v.id, { ...place, role: control ? 'control' : null, style, ...bornWith(styleOf(type, control, style, fieldsOf(doc))), ...more });
     return 'v:' + v.id;
@@ -1895,6 +1908,85 @@ function poseVariable(doc, id, at, into) {
   });
 }
 
+// Pourquoi une pièce d'un élément à soi ne va pas sur une face-avant (piecesApart, ownmodel.js).
+const LEFT_OUT = {
+  kind: 'une face-avant n\'a ni image de dossier ni bloc HTML',
+  again: 'une face-avant montre chaque variable une fois',
+  type: 'le type de la valeur est celui d\'un autre projet',
+};
+// Pose un élément à soi : ses pièces, chacune un élément comme un autre, et une variable locale pour chacune de ses valeurs. Elles sont
+// choisies ensemble : on les déplace encore d'un geste.
+function poseOwn(doc, element, at, into) {
+  const { pieces, values, left, depth } = piecesApart(element, (kind) => kind === 'menu' || kind in DECOR_STARTS);
+  const without = Object.entries(LEFT_OUT).map(([why, said]) => [left.filter((p) => p.why === why).map((p) => p.id).join(', '), said]).filter(([ids]) => ids)
+    .map(([ids, said]) => `Sans ${ids} : ${said}.`);
+  if (depth + depthIn(doc, into) > HOLD_DEPTH || !pieces.length) {
+    toast(pieces.length ? TOO_DEEP : without.join(' '), 'error', 6000);
+    return;
+  }
+  const place = landing(doc, element, at, into);
+  const block = blockFor(element, (name) => doc.uniqueVariableName(name) !== name);
+  const vars = new Map();   // valeur -> sa variable
+  posed(doc, () => {
+    for (const value of values) {
+      const { id, type, role, seen } = value;
+      const control = role === 'control';
+      const v = doc.addVariable({ name: doc.uniqueVariableName(variableFor(block, element, value)), type, scope: 'local', default: startOf(type) });
+      vars.set(id, v);
+      placeAccess(doc, v, control ? 'read' : 'write');
+      if (!seen) doc.setPanelItem('v:' + v.id, { role: control ? 'control' : null, hidden: true, ...bornWith('field') });
+    }
+    const made = new Map();   // pièce -> sa clé ici
+    for (const { id, kind, decor, value, more, set } of pieces) {
+      const v = vars.get(value);
+      if (decor) {
+        const item = doc.addPanelDecor(DECOR_STARTS[kind]?.[0] || kind, set);
+        made.set(id, panelKey(item));
+        if (v) item[kind === 'tabs' ? 'pageVar' : 'menuVar'] = v.id;
+        continue;
+      }
+      const { type, role } = values.find((x) => x.id === value);
+      const control = role === 'control';
+      made.set(id, 'v:' + v.id);
+      doc.setPanelItem('v:' + v.id, {
+        ...set, role: control ? 'control' : null, style: styleOf(type, control, null, fieldsOf(doc)) === kind ? null : kind, more: more.length ? more.map((x) => vars.get(x).id) : null,
+      });
+    }
+    for (const { id, in: holder, page, x, y } of pieces) {
+      doc.setPanelItem(made.get(id), holder ? { in: made.get(holder).slice(2), page, x, y } : { in: place.in, page: place.page, x: place.x + x, y: place.y + y });
+    }
+    // Ses décors gardent entre eux l'ordre du modèle : un conteneur neuf arrive sinon derrière tout le reste.
+    const own = new Set([...made.values()].map((key) => doc.panelItem(key)));
+    doc.panel = [...doc.panel.filter((it) => !own.has(it)), ...own];
+    return pieces.filter((p) => !p.in).map((p) => made.get(p.id));
+  });
+  const names = [...vars.values()].map((v) => `« ${v.name} »`);
+  const created = names.length > 4 ? `${names.length} variables locales sont créées, de ${names[0]} à ${names[names.length - 1]}. Leurs accès sont posés sur le diagramme, sous le reste.`
+    : names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]} sont créées, des variables locales. Leurs accès sont posés sur le diagramme, sous le reste.`
+      : names.length ? `${names[0]} est créée, une variable locale. Son accès est posé sur le diagramme, sous le reste.` : '';
+  if (created || without.length) toast([created, ...without].filter(Boolean).join(' '), 'info', 7000);
+}
+
+// Combien de conteneurs aurait autour de lui ce qu'on lâche dans celui-ci.
+function depthIn(doc, into) {
+  const inside = insideOf(doc);
+  let depth = into ? 1 : 0;
+  for (let k = into?.key; inside.has(k); k = inside.get(k)) depth++;
+  return depth;
+}
+
+// De quoi garder comme élément à soi ce qu'on a choisi ici (keepOwn, ownsheet.js) : la face-avant, dite comme une vue. Aucun de ses
+// éléments n'est un bloc, aucun n'a d'image.
+function keeping(doc) {
+  const said = () => viewLike(faceItems(doc));
+  const named = (make) => make(said().names);
+  return {
+    project: doc.project, fields: fieldsOf(doc), items: () => said().items, vars: () => said().variables, has: () => false,
+    boxes: () => named((names) => new Map([...els].map(([key, e]) => [names.get(key), placeOf(e.box)]))),
+    chosen: () => named((names) => [...doc.faceSel].map((key) => names.get(key)).filter(Boolean)),
+  };
+}
+
 // Pose ce qu'on a pris dans la palette. at : où, sur la feuille ; into : le conteneur où on le lâche ; d'une fenêtre, celle qui
 // est dessous (windowAt).
 function pose(doc, spec, at = null, into = null) {
@@ -1903,14 +1995,14 @@ function pose(doc, spec, at = null, into = null) {
     addPopup(doc, at, into);
     return;
   }
-  if (into) {
-    const inside = insideOf(doc);
-    let depth = 1;
-    for (let k = into.key; inside.has(k); k = inside.get(k)) depth++;
-    if (depth > HOLD_DEPTH) {
-      toast(TOO_DEEP, 'error');
-      return;
-    }
+  if (spec.own) {
+    const element = ownElements().find((e) => e.name === spec.own);
+    if (element) poseOwn(doc, element, at, into);
+    return;
+  }
+  if (depthIn(doc, into) > HOLD_DEPTH) {
+    toast(TOO_DEEP, 'error');
+    return;
   }
   if (spec.var) {
     poseVariable(doc, spec.var, at, into);
@@ -2134,6 +2226,7 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
     chosen.length > 1 ? remark('face-count', `${chosen.length} éléments choisis`, 'Les flèches les déplacent, Suppr les retire.')
       : remark('face-count', `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}`),
     ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
+    chosen.length > 1 ? ownButtons(keeping(doc), 'fa') : null,
     // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
     ...(chosen.length > 1 ? [drawnFields, lookFields].flatMap((of) => of(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') })) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,

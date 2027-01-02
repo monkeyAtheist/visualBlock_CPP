@@ -180,6 +180,9 @@ export function createWebFrame(spec, env, body, root) {
     shown = frame;
     const drawn = new Promise((done) => { frame.addEventListener('load', done, { once: true }); });
     box.append(frame);
+    // Sa place, tout de suite : la page peut être là avant que la fenêtre, occupée, ne se redessine, et ce qu'elle mesure alors en
+    // arrivant — un graphe, un sommaire — vaudrait zéro.
+    frame.getBoundingClientRect();
     await Promise.race([drawn, pause(PATIENCE)]);
     if (!before) return;
     const had = doc().activeElement === before;

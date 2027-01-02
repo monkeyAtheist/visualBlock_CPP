@@ -619,7 +619,7 @@ def test_un_nouveau_vi_de_rappel(app):  # noqa: F811
     code, dit = cli("check", d)
     assert code == 0 and "avertissement" not in dit, dit
     code, dit = cli("gen", d, "--face", "Main")
-    assert code == 0 and "fl_rappels.cpp" in dit, dit
+    assert code == 0 and "fl_callbacks.cpp" in dit, dit
 
 
 # --- dans la vue web dessinée ---------------------------------------------------------------------------------------------------
@@ -790,7 +790,7 @@ def test_un_tableur_et_un_arbre_d_une_face_avant(app):  # noqa: F811
     code, dit = cli("check", d)
     assert code == 0 and "avertissement" not in dit, dit
     code, dit = cli("gen", d, "--face", "Main")
-    assert code == 0 and "fl_rappels.cpp" in dit, dit
+    assert code == 0 and "fl_callbacks.cpp" in dit, dit
 
 
 def test_un_message_mene_a_l_element_de_la_vue(app):  # noqa: F811
@@ -1053,7 +1053,7 @@ def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     page.locator('.help-topic[data-topic="rappels"]').click()
     fenetre_ = page.locator(".help-window")
     expect(fenetre_.locator(".help-title")).to_have_text("VI de rappel d'un élément de l'IHM")
-    for texte in ("LabWindows/CVI", "« Au changement », dans la fiche d'une commande", "source de l'événement", "fl_rappels.cpp", "sert au VI comme par un accès"):
+    for texte in ("LabWindows/CVI", "« Au changement », dans la fiche d'une commande", "source de l'événement", "fl_callbacks.cpp", "sert au VI comme par un accès"):
         expect(fenetre_.locator(".help-body")).to_contain_text(texte)
     page.keyboard.press("Escape")
 
