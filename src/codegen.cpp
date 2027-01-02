@@ -91,15 +91,15 @@ struct Variadic {
     std::string outPack;   // modèle, sortie répétable seule : le paquet des références de ses sorties
 };
 
-// Les paramètres cachés d'un VI (0.55) : « const flrt::Appel& fl_appel » s'il a « Lieu de l'appel », puis « const char*
-// fl_texte_<entrée> » pour chaque entrée dont « Texte de l'argument » lit le texte. Dans sa déclaration (definition faux), avec
-// la valeur que prend l'appel d'un nœud de code : flrt::ici(), le fichier et la ligne de cet appel ; nullptr pour un texte.
+// Les paramètres cachés d'un VI (0.55) : « const flrt::CallSite& fl_site » s'il a « Lieu de l'appel », puis « const char*
+// fl_text_<entrée> » pour chaque entrée dont « Texte de l'argument » lit le texte. Dans sa déclaration (definition faux), avec
+// la valeur que prend l'appel d'un nœud de code : flrt::call_site(), le fichier et la ligne de cet appel ; nullptr pour un texte.
 std::vector<std::string> hiddenParams(const ViInterface& iface, bool definition)
 {
     std::vector<std::string> out;
-    if (iface.callSite) out.push_back(std::string("const flrt::Appel& fl_appel") + (definition ? "" : " = flrt::ici()"));
+    if (iface.callSite) out.push_back(std::string("const flrt::CallSite& fl_site") + (definition ? "" : " = flrt::call_site()"));
     for (const Terminal& t : iface.inputs)
-        if (t.texted) out.push_back("const char* fl_texte_" + t.ident + (definition ? "" : " = nullptr"));
+        if (t.texted) out.push_back("const char* fl_text_" + t.ident + (definition ? "" : " = nullptr"));
     return out;
 }
 
@@ -774,15 +774,15 @@ const char* const kSoundDecl = "\nnamespace flrt { class Sound; }\n";
 // Les appareils BLE (0.58) : de même ; qui s'en sert inclut fl_bluetooth.h.
 const char* const kBleDecl = "\nnamespace flrt { class BleDevice; }\n";
 // Le lieu d'un appel (0.55), argument caché d'un VI qui a « Lieu de l'appel » : défini dans l'en-tête du VI, que son appelant
-// inclut, à l'identique de fl_runtime.h, sous la même garde. flrt::ici(), la valeur que prend l'appel d'un nœud de code : le
+// inclut, à l'identique de fl_runtime.h, sous la même garde. flrt::call_site(), la valeur que prend l'appel d'un nœud de code : le
 // fichier et la ligne de cet appel, que le compilateur donne en valeur par défaut (__builtin_FILE), s'il sait le faire.
-const char* const kAppelDecl =
+const char* const kCallSiteDecl =
     "\n// Le lieu d'un appel de VI : le VI et le bloc qui appellent, le fichier et la ligne du code de l'appel.\n"
-    "#ifndef FLRT_APPEL\n#define FLRT_APPEL\nnamespace flrt {\n"
-    "struct Appel {\n    const char* vi;\n    const char* bloc;\n    const char* fichier;\n    int ligne;\n};\n"
+    "#ifndef FLRT_CALL_SITE\n#define FLRT_CALL_SITE\nnamespace flrt {\n"
+    "struct CallSite {\n    const char* vi;\n    const char* block;\n    const char* file;\n    int line;\n};\n"
     "#if defined(__clang__) || defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1929)\n"
-    "inline Appel ici(const char* fichier = __builtin_FILE(), int ligne = __builtin_LINE())\n#else\n"
-    "inline Appel ici(const char* fichier = \"\", int ligne = 0)\n#endif\n{\n    return Appel{\"\", \"\", fichier, ligne};\n}\n"
+    "inline CallSite call_site(const char* file = __builtin_FILE(), int line = __builtin_LINE())\n#else\n"
+    "inline CallSite call_site(const char* file = \"\", int line = 0)\n#endif\n{\n    return CallSite{\"\", \"\", file, line};\n}\n"
     "}  // namespace flrt\n#endif\n";
 
 // Un type, ou ce qu'emploie un nœud analysé, fait-il appel à cette base : aux matrices, aux sessions
@@ -1186,7 +1186,7 @@ public:
         if (videos) h += kVideoDecl;
         if (bles) h += kBleDecl;
         if (sounds) h += kSoundDecl;
-        if (iface.callSite) h += kAppelDecl;   // « Lieu de l'appel » (0.55)
+        if (iface.callSite) h += kCallSiteDecl;   // « Lieu de l'appel » (0.55)
         const auto describe = [&](const std::vector<Terminal>& terminals) {
             std::vector<std::string> parts;
             for (const Terminal& t : terminals) {
@@ -1207,7 +1207,7 @@ public:
         if (!va_.baseConstructor.empty()) {
             const ViInterface& bi = analysis_.vis.at(va_.baseConstructor).iface;
             const std::string first = "    // Le constructeur de « " + commentText(project_.vis.at(va_.baseConstructor).cls) + " », sa classe de base, s'exécute d'abord.\n" +
-                                      "    flt::" + bi.owner + "::fl_construire();\n" + (body_.empty() ? "" : "\n");
+                                      "    flt::" + bi.owner + "::fl_construct();\n" + (body_.empty() ? "" : "\n");
             body_ = first + body_;
             for (Tap& t : taps_) t.at += first.size();
         }
@@ -1277,15 +1277,15 @@ public:
                 const std::string cls = "flt::" + iface.owner;
                 c += "\n// Les destructeurs de l'objet : celui de sa classe, puis ceux de ses classes de base.\n";
                 if (base.empty()) {
-                    c += "void " + cls + "::fl_fermer()\n{\n    fl_detruire();\n}\n";
+                    c += "void " + cls + "::fl_close()\n{\n    fl_destruct();\n}\n";
                 } else {
-                    c += "void " + cls + "::fl_fermer()\n{\n    std::exception_ptr first;\n    try {\n        fl_detruire();\n    } catch (...) {\n" +
-                         "        first = std::current_exception();\n    }\n    try {\n        flt::" + base + "::fl_fermer();\n    } catch (...) {\n" +
+                    c += "void " + cls + "::fl_close()\n{\n    std::exception_ptr first;\n    try {\n        fl_destruct();\n    } catch (...) {\n" +
+                         "        first = std::current_exception();\n    }\n    try {\n        flt::" + base + "::fl_close();\n    } catch (...) {\n" +
                          "        if (!first) first = std::current_exception();\n    }\n    if (first) std::rethrow_exception(first);\n}\n";
                 }
                 c += "\n// L'objet disparaît sans « Détruire » : ses destructeurs s'exécutent ici, et une erreur qu'ils lèvent est seulement signalée.\n";
                 c += cls + "::~" + iface.owner + "()\n{\n    if (fl_closed_) return;\n    fl_closed_ = true;\n    try {\n" +
-                     "        fl_fermer();\n    } catch (...) {\n        flrt::lost_error(fl_name);\n    }\n}\n";
+                     "        fl_close();\n    } catch (...) {\n        flrt::lost_error(fl_name);\n    }\n}\n";
             }
             std::vector<GeneratedFile> files;
             files.push_back({iface.funcName + ".cpp", c});
@@ -1463,9 +1463,9 @@ public:
         }
         for (const Terminal& t : own.outputs)
             if (!t.inout) params.push_back(genericParamType(t, bound) + "&" + (names ? " " + t.ident : std::string()));
-        if (own.callSite) params.push_back(std::string("const flrt::Appel&") + (names ? " fl_appel" : "") + (declaration ? " = flrt::ici()" : ""));
+        if (own.callSite) params.push_back(std::string("const flrt::CallSite&") + (names ? " fl_site" : "") + (declaration ? " = flrt::call_site()" : ""));
         for (const Terminal& t : own.inputs)
-            if (t.texted) params.push_back("const char*" + (names ? " fl_texte_" + t.ident : std::string()) + (declaration ? " = nullptr" : ""));
+            if (t.texted) params.push_back("const char*" + (names ? " fl_text_" + t.ident : std::string()) + (declaration ? " = nullptr" : ""));
         return join(params, ", ");
     }
 
@@ -1511,7 +1511,7 @@ public:
         if (videos) h += kVideoDecl;
         if (bles) h += kBleDecl;
         if (sounds) h += kSoundDecl;
-        if (callSite) h += kAppelDecl;
+        if (callSite) h += kCallSiteDecl;
         return h;
     }
 
@@ -1599,11 +1599,11 @@ private:
             next = next || nk.second.kind == NodeKind::ArgNext;
             write = write || nk.second.kind == NodeKind::ArgWrite;
         }
-        if (iface.form == "c") vd_.count = reserve("nombre_" + (rin ? rin : rout)->ident);
-        if (iface.form == "template" && rin) vd_.inPack = reserve("liste_" + rin->ident);
-        if (iface.form == "template" && !rin && rout) vd_.outPack = reserve("liste_" + rout->ident);
-        if (next && rin) inRank_ = reserve("rang_" + rin->ident);
-        if (write && rout) outRank_ = reserve("rang_" + rout->ident);
+        if (iface.form == "c") vd_.count = reserve("count_" + (rin ? rin : rout)->ident);
+        if (iface.form == "template" && rin) vd_.inPack = reserve("list_" + rin->ident);
+        if (iface.form == "template" && !rin && rout) vd_.outPack = reserve("list_" + rout->ident);
+        if (next && rin) inRank_ = reserve("rank_" + rin->ident);
+        if (write && rout) outRank_ = reserve("rank_" + rout->ident);
     }
 
     // L'entrée répétable sert-elle comme un tableau : lue, écrite, prise par un registre, ou parcourue
@@ -1632,7 +1632,7 @@ private:
                 line("// Liste variable du C : les valeurs reçues, l'une après l'autre (va_arg)");
                 line("va_list " + rin->ident + ";");
                 line("va_start(" + rin->ident + ", " + vd_.count + ");");
-                line("flrt::VaEnd " + reserve("fin_" + rin->ident) + "(" + rin->ident + ");   // va_end à la sortie du VI, même sur une erreur");
+                line("flrt::VaEnd " + reserve("end_" + rin->ident) + "(" + rin->ident + ");   // va_end à la sortie du VI, même sur une erreur");
             }
             if (rout) {
                 line("va_list " + rout->ident + ";");
@@ -1647,7 +1647,7 @@ private:
                     line("va_start(" + rout->ident + ", " + vd_.count + ");   // l'adresse de chaque sortie « " + commentText(rout->name) +
                          " », l'une après l'autre");
                 }
-                line("flrt::VaEnd " + reserve("fin_" + rout->ident) + "(" + rout->ident + ");");
+                line("flrt::VaEnd " + reserve("end_" + rout->ident) + "(" + rout->ident + ");");
             }
         } else if (iface.form == "template") {
             if (rin && inputUsedAsArray(*rin)) {
@@ -1671,7 +1671,7 @@ private:
         if (iface.form != "template" || iface.repeatedInput() || !rout) return;
         gap();
         line("// Modèle variadique : chaque sortie de l'appel reçoit l'élément de son rang");
-        const std::string k = reserve("rang");
+        const std::string k = reserve("rank");
         line("int32_t " + k + " = 0;");
         line("((" + vd_.outPack + " = flrt::at(" + rout->ident + ", " + k + "++)), ...);");
     }
@@ -1696,7 +1696,7 @@ private:
                 vars_[n.id + ".out"] = "static_cast<int32_t>(sizeof...(" + (input ? vd_.inPack : vd_.outPack) + "))";
             } else {
                 // Le tableau peut changer, si le VI écrit dans son entrée : le nombre se prend ici.
-                const std::string var = newVar("nombre_" + n.id);
+                const std::string var = newVar("count_" + n.id);
                 heading("Nombre d'arguments", n);
                 line("const int32_t " + var + " = static_cast<int32_t>(" + inAll + ".size());");
                 vars_[n.id + ".out"] = var;
@@ -1706,7 +1706,7 @@ private:
         if (info.kind == NodeKind::ArgNext) {
             const Type element = rin->type.element();
             const std::string type = cppType(element);
-            const std::string var = newVar("suivant_" + n.id);
+            const std::string var = newVar("next_" + n.id);
             heading("Argument suivant", n);
             if (!list) {
                 line("const " + type + " " + var + " = flrt::at(" + inAll + ", " + inRank_ + "++);");
@@ -1732,7 +1732,7 @@ private:
             line("if (" + outRank_ + "++ < " + vd_.count + ") *va_arg(" + rout->ident + ", " + cppType(rout->type.element()) + "*) = " + value + ";");
         else if (face_.count(rout->id)) {
             // Un indicateur : le tableau se relit, reçoit son élément, puis se réécrit, pour que la face-avant le voie.
-            const std::string all = newVar("sorties_" + n.id);
+            const std::string all = newVar("outputs_" + n.id);
             line(cppType(rout->type) + " " + all + " = " + rout->ident + ".get();");
             line("flrt::put(" + all + ", " + outRank_ + "++, " + value + ");");
             line(rout->ident + " = " + all + ";");
@@ -2367,7 +2367,7 @@ private:
                     }
                 }
                 // Les arguments cachés (0.55) : le lieu de l'appel, et le texte de ce qui est câblé sur les entrées qui le demandent.
-                if (own.callSite) args.push_back("flrt::Appel{" + cppStringLiteral(vi_.name) + ", " + cppStringLiteral(n.id) + ", __FILE__, __LINE__}");
+                if (own.callSite) args.push_back("flrt::CallSite{" + cppStringLiteral(vi_.name) + ", " + cppStringLiteral(n.id) + ", __FILE__, __LINE__}");
                 for (const Terminal& t : own.inputs) {
                     if (!t.texted) continue;
                     std::string text;
@@ -2554,23 +2554,23 @@ private:
     // L'endroit du VI que disent les messages du programme : « VI « Mesure » », ou pour un membre de classe (0.41)
     // « membre « lire » de « Capteur » ».
     // Les deux nœuds de l'appel (0.55), sans instruction : leurs sorties lisent les arguments cachés de la fonction.
-    //   Lieu de l'appel :         flrt::lieu(fl_appel), « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) »
-    //   Texte de l'argument :     flrt::texte_argument(fl_texte_tension), « variable « tension » »
+    //   Lieu de l'appel :         flrt::site_text(fl_site), « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) »
+    //   Texte de l'argument :     flrt::argument_text(fl_text_tension), « variable « tension » »
     void emitCallNode(const NodeInfo& info)
     {
         const Node& n = *info.node;
         if (info.kind == NodeKind::CallSite) {
-            vars_[n.id + ".lieu"] = "flrt::lieu(fl_appel)";
-            vars_[n.id + ".vi"] = "std::string(fl_appel.vi)";
-            vars_[n.id + ".bloc"] = "std::string(fl_appel.bloc)";
-            vars_[n.id + ".fichier"] = "flrt::nom_de_fichier(fl_appel.fichier)";
-            vars_[n.id + ".ligne"] = "fl_appel.ligne";
+            vars_[n.id + ".lieu"] = "flrt::site_text(fl_site)";
+            vars_[n.id + ".vi"] = "std::string(fl_site.vi)";
+            vars_[n.id + ".bloc"] = "std::string(fl_site.block)";
+            vars_[n.id + ".fichier"] = "flrt::file_name(fl_site.file)";
+            vars_[n.id + ".ligne"] = "fl_site.line";
             return;
         }
         std::string ident;
         for (const Terminal& t : va_.iface.inputs)
             if (t.id == info.argVar) ident = t.ident;
-        vars_[n.id + ".out"] = "flrt::texte_argument(fl_texte_" + ident + ")";
+        vars_[n.id + ".out"] = "flrt::argument_text(fl_text_" + ident + ")";
     }
 
     // Ce qui est câblé sur l'entrée « pin » d'un appel, en mots (0.55), pour « Texte de l'argument » : « constante 2.5 »,
@@ -2674,7 +2674,7 @@ private:
 
     // Les nœuds d'une classe du projet (0.41). « Cet objet » n'écrit rien : qui s'en sert nomme l'objet, this, ou la
     // référence qui le désigne, flrt::self(this).
-    //   Instancier :  const flrt::Ref<flt::Compteur> compteur_n1 = flrt::make<flt::Compteur>([&](flt::Compteur& neuf_n1) { neuf_n1.fl_construire(5); }, "…");
+    //   Instancier :  const flrt::Ref<flt::Compteur> compteur_n1 = flrt::make<flt::Compteur>([&](flt::Compteur& fresh_n1) { fresh_n1.fl_construct(5); }, "…");
     //   Appeler :     flrt::use(compteur_n1, "…")->incrementer(valeur_n2);     sur cet objet, dans un membre :   incrementer(valeur_n2);
     //   Détruire :    flrt::destroy(compteur_n1, "…");
     //   Méthode parente (0.44), dans un membre :   flt::Compteur::incrementer(valeur_n2);
@@ -2723,21 +2723,21 @@ private:
         if (n.type == kNodeNew && t->isSingleton) {
             // Une classe à instance unique (0.47) : son objet, créé au premier appel.
             //   const flrt::Ref<flt::Journal> journal_n1 = flt::Journal::fl_instance();
-            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "objet")) + "_" + n.id);
+            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "object")) + "_" + n.id);
             line(std::string(info.usedOut.count("out") ? "" : "[[maybe_unused]] ") + "const flrt::Ref<" + cls + "> " + var + " = " + cls + "::fl_instance();");
             vars_[n.id + ".out"] = var;
             return;
         }
         if (n.type == kNodeNew) {
-            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "objet")) + "_" + n.id);
+            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "object")) + "_" + n.id);
             std::string args;
             if (!info.callee.empty()) {
                 // Plusieurs constructeurs (0.45) : des arguments du type exact de celui que le nœud choisit.
-                const bool exact = t->overloadedIdents.count("fl_construire") > 0;
+                const bool exact = t->overloadedIdents.count("fl_construct") > 0;
                 std::vector<std::string> values;
                 for (const PinDef& p : info.inputs) values.push_back(unparenthesized(exact ? exactArgument(operand(info, p), p.type) : operand(info, p)));
-                const std::string fresh = newVar("neuf_" + n.id);
-                args = "[&](" + cls + "& " + fresh + ") { " + fresh + ".fl_construire(" + join(values, ", ") + "); }, ";
+                const std::string fresh = newVar("fresh_" + n.id);
+                args = "[&](" + cls + "& " + fresh + ") { " + fresh + ".fl_construct(" + join(values, ", ") + "); }, ";
             }
             line(std::string(info.usedOut.count("out") ? "" : "[[maybe_unused]] ") + "const flrt::Ref<" + cls + "> " + var + " = flrt::make<" + cls + ">(" +
                  args + where + ");");
@@ -2798,9 +2798,9 @@ private:
     // « Désassembler » et « Assembler » sur un objet (0.41) : ses attributs, lus et changés dans l'objet même, que le nœud
     // tient le temps de ses lectures ou de ses écritures ; sur « Cet objet », dans un membre de sa classe, sans détour.
     // Avec des tâches, chaque accès passe par le verrou des variables partagées, comme celui d'une globale.
-    //   const auto objet_u1 = flrt::use(compteur_n1, "…");
-    //   const int32_t valeur_u1 = objet_u1->valeur_;
-    //   objet_b2->limites_.min_ = mini_n7;      dans un membre, sur cet objet :   valeur_ = add_n3;
+    //   const auto object_u1 = flrt::use(compteur_n1, "…");
+    //   const int32_t valeur_u1 = object_u1->valeur_;
+    //   object_b2->limites_.min_ = mini_n7;      dans un membre, sur cet objet :   valeur_ = add_n3;
     void emitObjectFields(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -2810,7 +2810,7 @@ private:
         heading(b.name, n);
         std::string holder;   // vide : this
         if (!fromSelf(info)) {
-            holder = newVar("objet_" + n.id);
+            holder = newVar("object_" + n.id);
             line("const auto " + holder + " = flrt::use(" + unparenthesized(object) + ", " + cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
         }
         const auto member = [&](const std::string& path) {
@@ -2840,11 +2840,11 @@ private:
     // Le nœud « Propriétés » d'un objet (0.42) : ses lignes dans l'ordre, lues ou écrites dans l'objet même, que le nœud
     // tient le temps de son travail ; sur « Cet objet », sans détour. Hors de sa classe, un attribut privé passe par son
     // getter ou son setter ; avec des tâches, un accès direct par le verrou des variables partagées.
-    //   const auto objet_p1 = flrt::use(capteur_n1, "…");
-    //   const int32_t lectures_p1 = objet_p1->lectures_;
+    //   const auto object_p1 = flrt::use(capteur_n1, "…");
+    //   const int32_t lectures_p1 = object_p1->lectures_;
     //   double gain_p1{};
-    //   objet_p1->get_gain(gain_p1);
-    //   objet_p1->set_decalage(add_n3);
+    //   object_p1->get_gain(gain_p1);
+    //   object_p1->set_decalage(add_n3);
     void emitObjProp(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -2857,7 +2857,7 @@ private:
         heading(b.name, n);
         std::string holder;   // vide : this
         if (!classWide && !fromSelf(info)) {
-            holder = newVar("objet_" + n.id);
+            holder = newVar("object_" + n.id);
             line("const auto " + holder + " = flrt::use(" + unparenthesized(object) + ", " + cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
         }
         const std::string to = holder.empty() ? "" : holder + "->";
@@ -2939,9 +2939,9 @@ private:
     //   const double max_n3 = std::numeric_limits<double>::quiet_NaN();
     // Un élément dont l'ID arrive sur un fil (format 54, fl_elements.h) : ce qu'il vise se cherche d'abord dans la table du
     // programme, puis chaque ligne passe par lui.
-    //   const flrt::Aimed& vise_n3 = flrt::aimed(voie, "VI « Colorer », bloc n3");
-    //   const double max_n3 = flrt::aimed_get<double>(vise_n3, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
-    //   flrt::aimed_set<int32_t>(vise_n3, "digits", "Décimales", flrt::property_int(add_n4, 0, 12));
+    //   const flrt::Aimed& target_n3 = flrt::aimed(voie, "VI « Colorer », bloc n3");
+    //   const double max_n3 = flrt::aimed_get<double>(target_n3, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
+    //   flrt::aimed_set<int32_t>(target_n3, "digits", "Décimales", flrt::property_int(add_n4, 0, 12));
     void emitIhmProp(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -2959,7 +2959,7 @@ private:
             if (!shown) {
                 line("(void)(" + ihmWired(info) + ");");
             } else if (std::any_of(rows.begin(), rows.end(), needed)) {
-                target = newVar("vise_" + n.id);
+                target = newVar("target_" + n.id);
                 line("const flrt::Aimed& " + target + " = " + ihmWired(info) + ";");
             } else {
                 line(ihmWired(info) + ";");   // rien n'en est lu : son ID se vérifie quand même
@@ -3006,7 +3006,7 @@ private:
                 line(wired ? "flrt::aimed_set" + through + kept + ");" : property + ".set(" + kept + ");");
                 continue;
             }
-            const std::string var = newVar(cppIdent(id, "reglage") + "_" + n.id);
+            const std::string var = newVar(cppIdent(id, "setting") + "_" + n.id);
             const std::string absent = key.type == Type::String ? "std::string()" : initial;   // aucun élément : le réglage absent
             line("const " + type + " " + var + " = " + (!shown ? absent : wired ? "flrt::aimed_get" + through + absent + ")" : property + ".get()") + ";");
             vars_[n.id + "." + id] = var;
@@ -3104,7 +3104,9 @@ private:
                 value = cppType(Type(info.key));
                 return true;
             }
-            if (name == "ICI") {   // où se trouve ce bloc : pour dire d'où vient une erreur
+            // Où se trouve ce bloc, pour dire d'où vient une erreur. Une broche ou un réglage qui s'appellerait HERE passe
+            // devant : un bloc écrit avant ce nom ne change pas de sens.
+            if (name == "ICI" || (name == "HERE" && !b.input(name) && !b.output(name) && !b.param(name))) {
                 value = cppStringLiteral(placeName() + ", bloc " + n.id);
                 return true;
             }
@@ -3642,12 +3644,12 @@ private:
             open("for (;;) {");
             if (!index.empty()) line("const int32_t " + index + " = " + pacer + ".turn();");
             if (info.innerUsed.count(kPinElapsed)) {
-                const std::string var = newVar("temps_" + n.id);
+                const std::string var = newVar("elapsed_" + n.id);
                 line("const double " + var + " = " + pacer + ".elapsed_ms();");
                 vars_[inner(kPinElapsed)] = var;
             }
             if (info.innerUsed.count(kPinLate)) {
-                const std::string var = newVar("retard_" + n.id);
+                const std::string var = newVar("late_" + n.id);
                 line("const bool " + var + " = " + pacer + ".late();");
                 vars_[inner(kPinLate)] = var;
             }
@@ -3727,13 +3729,13 @@ private:
     // tunnel de sortie ordinaire garde la valeur du dernier tour, N − 1. Pas de registre : l'analyse les refuse.
     //
     //   // Boucle For aux tours parallèles [n4]
-    //   flrt::Slots<double> tours_n4_t2(n_n4);   // tunnel de sortie indexé : une case par tour
+    //   flrt::Slots<double> turns_n4_t2(n_n4);   // tunnel de sortie indexé : une case par tour
     //   flrt::parallel_for(n_n4, 0, "un tour de la boucle For n4 du VI « Main »", [&](const int32_t i_n4) {
     //       const double elem_n4_t1 = flrt::at(voies, i_n4);
     //       ...
-    //       tours_n4_t2.put(i_n4, ...);
+    //       turns_n4_t2.put(i_n4, ...);
     //   });
-    //   const std::vector<double> tunnel_n4_t2 = tours_n4_t2.take();
+    //   const std::vector<double> tunnel_n4_t2 = turns_n4_t2.take();
     void emitParallelFor(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -3777,7 +3779,7 @@ private:
             const std::string var = newVar("tunnel_" + n.id + "_" + t.id);
             vars_[outer(t.id)] = var;
             if (t.indexing) {
-                const std::string slots = newVar("tours_" + n.id + "_" + t.id);
+                const std::string slots = newVar("turns_" + n.id + "_" + t.id);
                 line("flrt::Slots<" + cppType(info.out.at(t.id).element()) + "> " + slots + "(" + count +
                      ");   // tunnel de sortie indexé : une case par tour");
                 outputs.push_back({&t, var, slots});
@@ -3899,9 +3901,9 @@ private:
                 return value;
             };
             stop = read(kPinStop, "bool", "stop");
-            reset = read(kPinReset, "bool", "raz");
-            turns = read(kPinTurns, "int32_t", "tours");
-            period = read(kPinPeriod, "double", "periode");
+            reset = read(kPinReset, "bool", "reset");
+            turns = read(kPinTurns, "int32_t", "turns");
+            period = read(kPinPeriod, "double", "period");
         }
 
         // Si un registre reçoit directement la valeur d'un autre (échange, décalage en chaîne), toutes
@@ -3918,7 +3920,7 @@ private:
             // Ce qui revient est le registre lui-même : l'objet (0.41) que « Méthode » rend tel qu'il l'a reçu.
             if (unparenthesized(value) == r.var) continue;
             if (crossed) {
-                const std::string tmp = newVar((r.stem.empty() ? r.var : r.stem) + "_suivant");
+                const std::string tmp = newVar((r.stem.empty() ? r.var : r.stem) + "_next");
                 line("const " + std::string(cppType(info.out.at(r.tunnel->id))) + " " + tmp + " = " + value + ";");
                 value = tmp;
             }
@@ -4043,7 +4045,7 @@ private:
         const bool guardFresh = fresh_;
         std::string pending;
         if (always) {
-            pending = newVar("suite_" + n.id);
+            pending = newVar("pending_" + n.id);
             line("std::exception_ptr " + pending + ";   // l'erreur qui reprendra son chemin après « dans tous les cas »");
         }
         if (info.catches && always) open("try {");
@@ -4072,7 +4074,7 @@ private:
             const std::size_t handler = body_.size();
             tapError("caught", n.id);
             if (info.innerUsed.count(kPinErrorCode) || info.innerUsed.count(kPinErrorMessage)) {
-                const std::string caught = newVar("erreur_" + n.id);
+                const std::string caught = newVar("error_" + n.id);
                 line("const flrt::Error " + caught + " = flrt::current_error();");
                 vars_[n.id + ":" + kPinErrorCode] = caught + ".code";
                 vars_[n.id + ":" + kPinErrorMessage] = caught + ".message";
@@ -4161,14 +4163,14 @@ private:
     // l'avoir attendue (emitScope) ; join() relance l'erreur qui l'aurait arrêtée.
     //
     //   // Tâche [n5]
-    //   const int32_t entree_n5_t1 = compteur;   // pris au départ de la tâche
+    //   const int32_t input_n5_t1 = compteur;   // pris au départ de la tâche
     //   double tunnel_n5_t2{};   // tunnel de sortie
-    //   flrt::Task tache_n5("la tâche « Acquisition »", [&] {
+    //   flrt::Task task_n5("la tâche « Acquisition »", [&] {
     //       ...
     //       tunnel_n5_t2 = ...;
     //   });
     //   ...
-    //   tache_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
+    //   task_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
     void emitTask(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -4184,13 +4186,13 @@ private:
                 vars_[n.id + ":" + t.id] = value;
                 continue;
             }
-            const std::string var = newVar("entree_" + n.id + "_" + t.id);
+            const std::string var = newVar("input_" + n.id + "_" + t.id);
             const std::string type = isConcrete(ii.sourceType) ? cppType(ii.sourceType) : std::string("auto");
             line("const " + type + " " + var + " = " + unparenthesized(value) + ";   // pris au départ de la tâche");
             vars_[n.id + ":" + t.id] = var;
         }
         const std::vector<Register> outputs = declareOutputs(info);
-        const std::string task = newVar("tache_" + n.id);
+        const std::string task = newVar("task_" + n.id);
         // Le jeton d'arrêt câblé sur la tâche (0.33) ; sans lui, elle prend celui du fil qui la lance.
         std::string token;
         const auto tokenIn = info.in.find(kPinToken);
@@ -4403,17 +4405,17 @@ private:
     // suivant, le temps du cadre qui le traite.
     //
     //   namespace {
-    //   flrt::EventPort evenements_n12({
+    //   flrt::EventPort events_n12({
     //       {0, flrt::kEventValue, "v1", false},   // « marche » : valeur changée
     //       {1, flrt::kEventClosed, "", false}     // fenêtre fermée
     //   });
     //   }
     //   …
     //   {
-    //       const flrt::EventTaken evenement_n12(evenements_n12, 100, 2, "VI « Main », bloc n12");
-    //       switch (evenement_n12.frame()) {
+    //       const flrt::EventTaken event_n12(events_n12, 100, 2, "VI « Main », bloc n12");
+    //       switch (event_n12.frame()) {
     //           case 0: {   // « marche » : valeur changée
-    //               const bool valeur_n12 = flrt::event_value<bool>(evenement_n12.value());
+    //               const bool value_n12 = flrt::event_value<bool>(event_n12.value());
     //               …
     //               break;
     //           }
@@ -4436,7 +4438,7 @@ private:
         const std::vector<Register> outputs = declareOutputs(info);
 
         // Ce que ses cadres attendent ; et, par cadre, si l'une de ses commandes en est une ici.
-        const std::string port = reserve("evenements_" + n.id);
+        const std::string port = reserve("events_" + n.id);
         std::vector<std::pair<std::string, std::string>> wishes;   // la ligne, son commentaire
         std::vector<char> heard(n.frames.size(), 0);
         bool gestures = false;   // l'un d'eux attend un geste sur un élément (format 51)
@@ -4492,7 +4494,7 @@ private:
         const auto timeout = info.in.find(kPinTimeout);
         const std::string delay = timeout != info.in.end() && timeout->second.connected ? unparenthesized(valueOf(timeout->second)) : std::string("-1");
         open("{");
-        const std::string taken = newVar("evenement_" + n.id);
+        const std::string taken = newVar("event_" + n.id);
         line("const flrt::EventTaken " + taken + "(" + port + ", " + delay + ", " + std::to_string(info.timeoutFrame) + ", " +
              cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
         open("switch (" + taken + ".frame()) {");
@@ -4515,7 +4517,7 @@ private:
                 vars_.erase(n.id + ":" + pin);
                 if (k >= info.innerReads.size() || !info.innerReads[k].count(pin) || !isConcrete(type)) continue;
                 const bool before = pin == std::string(kPinEventBefore);
-                const std::string var = newVar((before ? "avant_" : "valeur_") + n.id);
+                const std::string var = newVar((before ? "before_" : "value_") + n.id);
                 // Un cadre dont aucune commande n'est sur l'IHM de ce programme ne s'exécute pas : sa valeur n'est là que
                 // pour que son code compile, sans rien demander à la face-avant.
                 if (heard[k]) line("const " + cppType(type) + " " + var + " = flrt::event_value<" + cppType(type) + ">(" + taken + (before ? ".before()" : ".value()") + ");");
@@ -4940,16 +4942,16 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         s += "#   cmake -S . -B out -DFILAIRE_TIERS=… -DFILAIRE_SDL=<chemin>/libSDL3.a\n";
         s += "set(FILAIRE_SDL \"\" CACHE FILEPATH \"La bibliotheque SDL3 a lier, a la place de celle du dossier tiers\")\n";
         s += "if(WIN32)\n";
-        s += "  set(FILAIRE_SDL_SYSTEME kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32)\n";
+        s += "  set(FILAIRE_SDL_SYSTEM kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32)\n";
         s += "else()\n";
-        s += "  set(FILAIRE_SDL_SYSTEME m ${CMAKE_DL_LIBS})\n";
+        s += "  set(FILAIRE_SDL_SYSTEM m ${CMAKE_DL_LIBS})\n";
         s += "endif()\n";
         s += "if(FILAIRE_SDL)\n";
-        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_SDL}\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_SDL}\" ${FILAIRE_SDL_SYSTEM})\n";
         s += "elseif(MINGW)\n";
-        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/mingw-x86_64/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/mingw-x86_64/libSDL3.a\" ${FILAIRE_SDL_SYSTEM})\n";
         s += "elseif(EXISTS \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\")\n";
-        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\" ${FILAIRE_SDL_SYSTEM})\n";
         s += "else()\n";
         s += "  find_package(SDL3 REQUIRED CONFIG)\n";
         s += "  target_link_libraries(" + gen.exeName + " PRIVATE SDL3::SDL3)\n";
@@ -5082,7 +5084,7 @@ static std::vector<GeneratedFile> generateGlobalsWith(const Project& project, co
                                 !isReference(v.type) && v.type.base != Base::Cluster && !isDict(v.type);
             constants += std::string("inline ") + (scalar ? "constexpr " : "const ") + declaration(name, v.def, v.type, v.base) + note + "\n";
             if (panel && live != panel->bound.end())
-                kept += "flrt::Indicator<" + std::string(cppType(v.type)) + "> montre_" + std::to_string(++keptCount) + "(" + cppStringLiteral(v.id) + ", " +
+                kept += "flrt::Indicator<" + std::string(cppType(v.type)) + "> shown_" + std::to_string(++keptCount) + "(" + cppStringLiteral(v.id) + ", " +
                         cppStringLiteral(v.name) + ", flg::" + name + ", flrt::PanelScope::Project);\n";
         } else if (panel && live != panel->bound.end()) {
             const std::string type = std::string("flrt::") + (live->second ? "Control<" : "Indicator<") + cppType(v.type) + ">";
@@ -5258,7 +5260,7 @@ std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAn
             //   class Compteur : public flrt::Object {
             //   public:
             //       static constexpr const char* fl_name = "Compteur";
-            //       void fl_construire(int32_t pas);   // « Constructeur »
+            //       void fl_construct(int32_t pas);   // « Constructeur »
             //       void incrementer(int32_t& valeur);
             //       int32_t valeur_ = 0;   // « valeur »
             //   private:
@@ -5303,7 +5305,7 @@ std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAn
                 const std::string described = role.empty() ? m.description : role + (trim(m.description).empty() ? "" : " ; " + m.description);
                 decl += note(m.member, va->second.iface.member, described);
                 section(m.isPrivate, m.isProtected) += decl + "\n";
-                if (m.role == kRoleDestructor) open = "    ~" + t.ident + "() override;\n    void fl_fermer() override;\n" + open;
+                if (m.role == kRoleDestructor) open = "    ~" + t.ident + "() override;\n    void fl_close() override;\n" + open;
             }
             // Les surcharges héritées que la classe garde visibles à côté des siennes (0.45).
             //   using Capteur::mesurer;   // les surcharges de « mesurer » héritées de « Capteur »
@@ -5357,7 +5359,7 @@ std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAn
                 // l'en-tête : un programme qui ne s'en sert pas ne compile pas les membres de la classe, et ne la voit pas.
                 //   inline flrt::Ref<Journal> Journal::fl_instance()
                 //   {
-                //       static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& o) { o.fl_construire(); }, "…");
+                //       static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& o) { o.fl_construct(); }, "…");
                 //       return unique;
                 //   }
                 std::string ctor;
@@ -5366,7 +5368,7 @@ std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAn
                     at = at->base.empty() ? nullptr : analysis.findType(at->base);
                 }
                 const auto ca = ctor.empty() ? analysis.vis.end() : analysis.vis.find(ctor);
-                const std::string init = ca != analysis.vis.end() && ca->second.ok ? "[](" + t.ident + "& objet) { objet.fl_construire(); }, " : "";
+                const std::string init = ca != analysis.vis.end() && ca->second.ok ? "[](" + t.ident + "& object) { object.fl_construct(); }, " : "";
                 h += "\n// " + commentText(t.name) + " : son instance unique, créée au premier appel\n";
                 h += "inline flrt::Ref<" + t.ident + "> " + t.ident + "::fl_instance()\n{\n    static const flrt::Ref<" + t.ident + "> unique = flrt::make_single<" + t.ident +
                      ">(" + init + cppStringLiteral("instance unique de « " + t.name + " »") + ");\n    return unique;\n}\n";
@@ -5830,7 +5832,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         callArgs.push_back(t.ident);
     }
     // Les arguments cachés (0.55) : le programme appelle le VI principal, dont les entrées viennent de la ligne de commande.
-    if (iface.callSite) callArgs.push_back("flrt::Appel{\"\", \"\", __FILE__, __LINE__}");
+    if (iface.callSite) callArgs.push_back("flrt::CallSite{\"\", \"\", __FILE__, __LINE__}");
     for (const Terminal& t : iface.inputs)
         if (t.texted) callArgs.push_back(cppStringLiteral("ligne de commande (" + t.ident + ")"));
     // Ce que le programme écrit de ses sorties, une fois le diagramme fini.
@@ -6227,29 +6229,29 @@ static void valueHeaders(Type t, std::set<std::string>& headers)
     if (needsSound(t)) headers.insert("fl_sound.h");
 }
 
-// fl_rappels.cpp (formats 50 et 51 des VI) : les VI de rappel de l'IHM. Une fonction par commande, qui appelle ses VI de
+// fl_callbacks.cpp (formats 50 et 51 des VI) : les VI de rappel de l'IHM. Une fonction par commande, qui appelle ses VI de
 // rappel dans l'ordre de ses éléments, une par geste sur un élément, et la table qui les donne à la bibliothèque d'exécution
 // (flrt::Callbacks, fl_events.h) :
 //
 //   namespace {
 //
 //   // « consigne » : valeur changée. VI de rappel : « Noter », « Doubler ».
-//   void rappel_1(const flrt::EventTaken& evenement)
+//   void callback_1(const flrt::EventTaken& event)
 //   {
-//       const double valeur = flrt::event_value<double>(evenement.value());
-//       vi_Noter(evenement.source(), flrt::text_of(valeur), evenement.time());
-//       vi_Doubler(valeur);
+//       const double value = flrt::event_value<double>(event.value());
+//       vi_Noter(event.source(), flrt::text_of(value), event.time());
+//       vi_Doubler(value);
 //   }
 //
 //   // « Texte1 » : clic. VI de rappel : « Ouvrir ».
-//   void rappel_2(const flrt::EventTaken& evenement)
+//   void callback_2(const flrt::EventTaken& event)
 //   {
-//       vi_Ouvrir(evenement.x(), evenement.y());
+//       vi_Ouvrir(event.x(), event.y());
 //   }
 //
-//   flrt::Callbacks rappels({
-//       {"v2", rappel_1},                                     // « consigne »
-//       {"#Texte1", rappel_2, flrt::kEventClick, "Texte1"}    // « Texte1 » : clic
+//   flrt::Callbacks callbacks({
+//       {"v2", callback_1},                                     // « consigne »
+//       {"#Texte1", callback_2, flrt::kEventClick, "Texte1"}    // « Texte1 » : clic
 //   }, true);
 //
 //   }  // namespace
@@ -6267,7 +6269,7 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
     for (std::size_t k = 0; k < callbacks.rows.size(); ++k) {
         const IhmCallback& row = callbacks.rows[k];
         const IhmGesture* gesture = ihmGesture(row.event);
-        const std::string function = "rappel_" + std::to_string(k + 1);
+        const std::string function = "callback_" + std::to_string(k + 1);
         const bool typed = isConcrete(row.type);   // faux : un geste sur un élément qui ne montre aucune variable
         const std::string type = typed ? cppType(row.type) : std::string();
         if (typed) valueHeaders(row.type, headers);
@@ -6288,21 +6290,21 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
                 if (!callbackGets(row.event, role) || (!typed && (role == CallbackInput::Value || role == CallbackInput::Before))) role = CallbackInput::None;
                 read = read || role != CallbackInput::None;
                 switch (role) {
-                    case CallbackInput::Source: given = "evenement.source()"; break;
-                    case CallbackInput::What: given = "evenement.what()"; break;
-                    case CallbackInput::Key: given = "evenement.key()"; break;
-                    case CallbackInput::Time: given = convert("evenement.time()", Type::I32, t.type); break;
-                    case CallbackInput::X: given = convert("evenement.x()", Type::I32, t.type); break;
-                    case CallbackInput::Y: given = convert("evenement.y()", Type::I32, t.type); break;
-                    case CallbackInput::Row: given = convert("evenement.row()", Type::I32, t.type); break;
-                    case CallbackInput::Col: given = convert("evenement.col()", Type::I32, t.type); break;
-                    case CallbackInput::Name: given = "evenement.name()"; break;
+                    case CallbackInput::Source: given = "event.source()"; break;
+                    case CallbackInput::What: given = "event.what()"; break;
+                    case CallbackInput::Key: given = "event.key()"; break;
+                    case CallbackInput::Time: given = convert("event.time()", Type::I32, t.type); break;
+                    case CallbackInput::X: given = convert("event.x()", Type::I32, t.type); break;
+                    case CallbackInput::Y: given = convert("event.y()", Type::I32, t.type); break;
+                    case CallbackInput::Row: given = convert("event.row()", Type::I32, t.type); break;
+                    case CallbackInput::Col: given = convert("event.col()", Type::I32, t.type); break;
+                    case CallbackInput::Name: given = "event.name()"; break;
                     case CallbackInput::Value:
                     case CallbackInput::Before: {
                         // Du type de la commande : tel quel, converti comme sur un fil, ou écrit en texte comme par « Afficher ».
                         // Un geste ne change pas la valeur : celle d'avant est la même.
                         const bool old = role == CallbackInput::Before && !gesture;
-                        const std::string taken = old ? "avant" : "valeur";
+                        const std::string taken = old ? "before" : "value";
                         (old ? before : value) = true;
                         given = row.type == t.type || convertible(row.type, t.type) ? convert(taken, row.type, t.type) : "flrt::text_of(" + taken + ")";
                         break;
@@ -6327,9 +6329,9 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
         }
         const std::string named = "« " + commentText(gesture ? row.source : row.name) + " »" + (row.global ? ", une variable globale" : "");
         functions += "// " + named + " : " + (gesture ? gesture->said : "valeur changée") + ". VI de rappel : " + join(said, ", ") + ".\n";
-        functions += "void " + function + "(const flrt::EventTaken&" + (read ? " evenement" : "") + ")\n{\n";
-        if (value) functions += "    const " + type + " valeur = flrt::event_value<" + type + ">(evenement." + (gesture ? "shown" : "value") + "());\n";
-        if (before) functions += "    const " + type + " avant = flrt::event_value<" + type + ">(evenement.before());\n";
+        functions += "void " + function + "(const flrt::EventTaken&" + (read ? " event" : "") + ")\n{\n";
+        if (value) functions += "    const " + type + " value = flrt::event_value<" + type + ">(event." + (gesture ? "shown" : "value") + "());\n";
+        if (before) functions += "    const " + type + " before = flrt::event_value<" + type + ">(event.before());\n";
         functions += body + "}\n\n";
         if (gesture)
             lines.push_back({"{" + cppStringLiteral(row.target) + ", " + function + ", flrt::" + gesture->constant + ", " + cppStringLiteral(row.source) + "}",
@@ -6355,14 +6357,14 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
     if (lines.empty()) {
         s += "// Aucune commande de l'IHM n'a de VI de rappel : la table n'attend que « fenêtre fermée », qui finit « Exécuter l'IHM ».\n";
         s += "// Inscrite avant main, elle l'apprend même si la fenêtre est fermée avant que le diagramme n'exécute l'IHM.\n";
-        s += "flrt::Callbacks rappels({}, " + closes + ");\n";
+        s += "flrt::Callbacks callbacks({}, " + closes + ");\n";
     } else {
         const bool gestures = std::any_of(callbacks.rows.begin(), callbacks.rows.end(), [](const IhmCallback& row) { return row.event != kEventValue; });
         s += std::string("// La table des VI de rappel : une ligne par ") + (gestures ? "événement" : "commande") + ". Inscrite avant main, elle reçoit ce que fait l'utilisateur dès\n";
         s += "// que la fenêtre est ouverte ; rien n'est appelé tant que le diagramme n'exécute pas l'IHM.\n";
         std::size_t width = 0;
         for (std::size_t k = 0; k < lines.size(); ++k) width = (std::max)(width, lines[k].first.size() + (k + 1 < lines.size() ? 1 : 0));
-        s += "flrt::Callbacks rappels({\n";
+        s += "flrt::Callbacks callbacks({\n";
         for (std::size_t k = 0; k < lines.size(); ++k) {
             const std::string text = lines[k].first + (k + 1 < lines.size() ? "," : "");
             s += "    " + text + std::string(width - text.size(), ' ') + "   // " + lines[k].second + "\n";
@@ -6370,7 +6372,7 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
         s += "}, " + closes + ");" + (callbacks.runs ? "   // et « fenêtre fermée », qui finit « Exécuter l'IHM »" : "   // rien n'exécute l'IHM : aucun VI n'est appelé") + "\n";
     }
     s += "\n}  // namespace\n";
-    return {"fl_rappels.cpp", s};
+    return {"fl_callbacks.cpp", s};
 }
 
 // fl_elements.cpp (format 54 des VI) : ce qu'un ID reçu sur un fil peut viser dans l'IHM du programme (ihmNames, view.h),

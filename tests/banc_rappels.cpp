@@ -6,7 +6,7 @@
 //
 // Ses commandes : « marche » (v1, booléen), « consigne » (v2, nombre), « nom » (v3, texte), « stop » (v4, booléen),
 // « muet » (v6, nombre) et la globale « mode » (g1, entier). Son indicateur : « vu » (v5, entier), le nombre d'appels.
-// Sa table, comme fl_rappels.cpp :
+// Sa table, comme fl_callbacks.cpp :
 //   0  marche     le VI « Note »
 //   1  consigne   le VI « Note », puis le VI « Double » : deux éléments d'une vue montrent la même commande
 //   2  nom        le VI « Note », qui obéit à ce qu'on y écrit (voir plus bas)
@@ -130,8 +130,8 @@ void vi_Double(double value)
     say("rappel 1 Double " + flrt::to_string(value * 2));
 }
 
-// Les fonctions de la table, une par commande, comme dans fl_rappels.cpp.
-void rappel_v1(const flrt::EventTaken& e)
+// Les fonctions de la table, une par commande, comme dans fl_callbacks.cpp.
+void callback_v1(const flrt::EventTaken& e)
 {
     const bool value = flrt::event_value<bool>(e.value());
     const bool before = flrt::event_value<bool>(e.before());
@@ -140,7 +140,7 @@ void rappel_v1(const flrt::EventTaken& e)
     vi_Note(0, e.source(), truth(value), truth(before), e.time(), more);
 }
 
-void rappel_v2(const flrt::EventTaken& e)
+void callback_v2(const flrt::EventTaken& e)
 {
     const double value = flrt::event_value<double>(e.value());
     const double before = flrt::event_value<double>(e.before());
@@ -148,7 +148,7 @@ void rappel_v2(const flrt::EventTaken& e)
     vi_Double(value);
 }
 
-void rappel_v3(const flrt::EventTaken& e)
+void callback_v3(const flrt::EventTaken& e)
 {
     const std::string value = flrt::event_value<std::string>(e.value());
     const std::string before = flrt::event_value<std::string>(e.before());
@@ -166,12 +166,12 @@ void rappel_v3(const flrt::EventTaken& e)
     }
 }
 
-void rappel_g1(const flrt::EventTaken& e)
+void callback_g1(const flrt::EventTaken& e)
 {
     vi_Note(3, e.source(), std::to_string(flrt::event_value<int32_t>(e.value())), std::to_string(flrt::event_value<int32_t>(e.before())), e.time());
 }
 
-void rappel_v4(const flrt::EventTaken& e)
+void callback_v4(const flrt::EventTaken& e)
 {
     vi_Note(4, e.source(), truth(flrt::event_value<bool>(e.value())), truth(flrt::event_value<bool>(e.before())), e.time());
 }
@@ -189,8 +189,8 @@ void rappel_touche(const flrt::EventTaken& e) { vi_Geste(12, e); }
 // qu'elle attend.
 std::unique_ptr<flrt::Callbacks> makeTable(bool deaf, std::size_t capacity, bool withStop, bool gestures)
 {
-    std::vector<flrt::Callback> rows = {{"v1", rappel_v1}, {"v2", rappel_v2}, {"v3", rappel_v3}, {"g1", rappel_g1}};
-    if (withStop) rows.push_back({"v4", rappel_v4});
+    std::vector<flrt::Callback> rows = {{"v1", callback_v1}, {"v2", callback_v2}, {"v3", callback_v3}, {"g1", callback_g1}};
+    if (withStop) rows.push_back({"v4", callback_v4});
     if (gestures) {
         rows.push_back({"v1", rappel_clic, flrt::kEventClick, "marche"});
         rows.push_back({"#d1", rappel_double, flrt::kEventDouble, "Texte1"});

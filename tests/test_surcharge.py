@@ -78,13 +78,13 @@ def test_exemple_surcharge(tmp_path):
     assert "vi_Moyenne(4.0, 7.0, Moyenne_2_s2_moyenne);" in main and '#include "vi_Moyenne_3.h"' in main
     assert "->ecrire(42);" in main and '->ecrire(std::string("démarrage"));' in main
     t = generated(d, "fl_types.h")
-    assert "    void fl_construire();   // « Constructeur »" in t and "    void fl_construire(const std::string& nom);   // « Constructeur (2) »" in t
+    assert "    void fl_construct();   // « Constructeur »" in t and "    void fl_construct(const std::string& nom);   // « Constructeur (2) »" in t
     assert "    virtual void ecrire(const std::string& message);" in t and "    void ecrire(double valeur);   // « écrire (2) »" in t
     assert "    void ecrire(int32_t code);   // « écrire (3) »" in t
     assert ("class JournalMesures : public Journal {\npublic:\n    static constexpr const char* fl_name = \"JournalMesures\";\n"
             "    using Journal::ecrire;   // les surcharges de « écrire » héritées de « Journal »\n"
             "    void ecrire(const std::string& message) override;") in t, t
-    assert "neuf_n1.fl_construire(std::string(\"V1\"));" in main and "neuf_n2.fl_construire();" in main
+    assert "fresh_n1.fl_construct(std::string(\"V1\"));" in main and "fresh_n2.fl_construct();" in main
     strict(d)
 
 
@@ -234,12 +234,12 @@ def test_methodes_et_constructeurs_surcharges(tmp_path):
     lignes, out = lance(d)
     assert valeurs(lignes) == {"a": "8", "b": "100", "c": "2009"}, out
     t = generated(d, "fl_types.h")
-    assert "    void fl_construire();   // « Constructeur »" in t and "    void fl_construire(double depart);   // « Constructeur (2) »" in t
+    assert "    void fl_construct();   // « Constructeur »" in t and "    void fl_construct(double depart);   // « Constructeur (2) »" in t
     assert "    virtual void ajouter(int32_t x);\n    void ajouter(double x);   // « ajouter (2) »" in t, t
     assert "    using Acc::ajouter;   // les surcharges de « ajouter » héritées de « Acc »\n    void ajouter(uint8_t x);   // « ajouter (3) »" in t, t
     main = generated(d, "vi_Main.cpp")
     assert "->ajouter(2);" in main and "->ajouter(0.5);" in main and "->ajouter(add_" in main
-    assert "neuf_n9.fl_construire(100.0);" in main or "fl_construire(100.0)" in main
+    assert "fresh_n9.fl_construct(100.0);" in main or "fl_construct(100.0)" in main
     strict(d)
 
 
@@ -256,7 +256,7 @@ def test_constructeur_de_la_base(tmp_path):
     vi(d, "classes/AccFin/Constructeur", q.vi(), role="constructor")
     lignes, out = lance(d)
     assert valeurs(lignes) == {"c": "3"}, out
-    assert "    flt::Acc::fl_construire(base);" in generated(d, "cls_AccFin_fl_construire.cpp")
+    assert "    flt::Acc::fl_construct(base);" in generated(d, "cls_AccFin_fl_construct.cpp")
     strict(d)
     # Sans « Méthode parente » : le constructeur de la base sans entrée, qui met le total à 1.
     q = Plan("k")
@@ -264,7 +264,7 @@ def test_constructeur_de_la_base(tmp_path):
     vi(d, "classes/AccFin/Constructeur", q.vi(), role="constructor")
     lignes, out = lance(d)
     assert valeurs(lignes) == {"c": "1"}, out
-    assert "    flt::Acc::fl_construire();" in generated(d, "cls_AccFin_fl_construire.cpp")
+    assert "    flt::Acc::fl_construct();" in generated(d, "cls_AccFin_fl_construct.cpp")
     # Tous ceux de la base ont des entrées : « Méthode parente » est nécessaire.
     os.remove(os.path.join(d, "classes", "Acc", "Constructeur.vi.json"))
     vi(d, "classes/Acc/Constructeur (3)", acc_ctor(), role="constructor")

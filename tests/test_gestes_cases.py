@@ -155,7 +155,7 @@ def test_le_code_genere(tmp_path):
     code, out = cli("gen", d, "--face", "Main")
     assert code == 0, out
     face = genere(d, "face_Main.cpp")
-    assert ("flrt::EventPort evenements_E({\n"
+    assert ("flrt::EventPort events_E({\n"
             '    {0, flrt::kEventCell, "voies", false, "voies"},       // « voies » : case changée\n'
             '    {0, flrt::kEventPick, "voies", false, "voies"},       // « voies » : case choisie\n'
             '    {0, flrt::kEventPick, "mesures", false, "mesures"},   // « mesures » : case choisie\n'
@@ -164,7 +164,7 @@ def test_le_code_genere(tmp_path):
             '    {2, flrt::kEventValue, "stop", false},                // « stop » : valeur changée\n'
             '    {2, flrt::kEventClosed, "", false}                    // fenêtre fermée\n'
             "});\n") in face, face[:3000]
-    for borne in ("ligne = evenement_E.row();\n", "colonne = evenement_E.col();\n", "nom = evenement_E.name();\n"):
+    for borne in ("ligne = event_E.row();\n", "colonne = event_E.col();\n", "nom = event_E.name();\n"):
         assert borne in face, face
     strict(d, only={"face_Main.cpp"})
 
@@ -369,10 +369,10 @@ def test_un_vi_de_rappel_par_case(tmp_path):
     assert messages(d) == (0, [], []), messages(d)
     e = lance_seul(d, "Main")
     try:
-        texte = genere(d, "fl_rappels.cpp")
-        assert ("// « mots » : case changée. VI de rappel : « Case ».\n" in texte and ", evenement.row(), static_cast<double>(evenement.col()), evenement.name(), flrt::text_of(valeur));\n" in texte
-                and '    {"voies", rappel_1, flrt::kEventCell, "voies"},' in texte), texte
-        strict(d, only={"fl_rappels.cpp"})
+        texte = genere(d, "fl_callbacks.cpp")
+        assert ("// « mots » : case changée. VI de rappel : « Case ».\n" in texte and ", event.row(), static_cast<double>(event.col()), event.name(), flrt::text_of(value));\n" in texte
+                and '    {"voies", callback_1, flrt::kEventCell, "voies"},' in texte), texte
+        strict(d, only={"fl_callbacks.cpp"})
         assert e.etat(since=0)["hears"] == {"voies": ["cell", "pick"], "branche": ["open", "fold"], "mots": ["cell"]}
         assert e.regle("mots", ["un", "trois"])["ok"] is True
         assert annonce(e, "mots", "cell", at=[[1, 0, "Valeur"]]) == PRIS

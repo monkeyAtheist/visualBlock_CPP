@@ -1,24 +1,24 @@
 {
   "format": 1,
-  "library": "geometrie",
+  "library": "geometry",
   "title": "Géométrie (exemple de blocs écrits en C++)",
   "categories": ["Géométrie"],
   "blocks": [
     {
       "id": "geo.hypot", "name": "Hypoténuse", "category": "Géométrie", "style": "block",
-      "description": "Longueur de l'hypoténuse d'un triangle rectangle. Implémenté dans blocs/geometrie.cpp.",
+      "description": "Longueur de l'hypoténuse d'un triangle rectangle. Implémenté dans blocs/geometry.cpp.",
       "inputs": [{"id": "a", "name": "côté a", "type": "f64"}, {"id": "b", "name": "côté b", "type": "f64"}],
       "outputs": [{"id": "c", "name": "hypoténuse", "type": "f64"}],
-      "expr": "geometrie::hypotenuse($a, $b)",
-      "includes": ["\"geometrie.h\""]
+      "expr": "geometry::hypotenuse($a, $b)",
+      "includes": ["\"geometry.h\""]
     },
     {
       "id": "geo.rectangle", "name": "Rectangle", "category": "Géométrie", "style": "block",
       "description": "Aire et périmètre d'un rectangle : exemple de bloc à plusieurs sorties.",
-      "inputs": [{"id": "l", "name": "largeur", "type": "f64"}, {"id": "h", "name": "hauteur", "type": "f64"}],
-      "outputs": [{"id": "aire", "name": "aire", "type": "f64"}, {"id": "perim", "name": "périmètre", "type": "f64"}],
-      "code": ["geometrie::rectangle($l, $h, &$aire, &$perim);"],
-      "includes": ["\"geometrie.h\""]
+      "inputs": [{"id": "w", "name": "largeur", "type": "f64"}, {"id": "h", "name": "hauteur", "type": "f64"}],
+      "outputs": [{"id": "area", "name": "aire", "type": "f64"}, {"id": "perimeter", "name": "périmètre", "type": "f64"}],
+      "code": ["geometry::rectangle($w, $h, &$area, &$perimeter);"],
+      "includes": ["\"geometry.h\""]
     }
   ]
 }

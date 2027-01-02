@@ -83,12 +83,12 @@ def vi_de_recopies(*types):
 # --- l'exemple livré ---------------------------------------------------------------------------------------------------------
 
 def test_exemple(tmp_path):
-    """DemoBibliotheque : la DLL, puis la bibliothèque statique, du même projet ; programme/appel.cpp, compilé sans Filaire par
+    """DemoBibliotheque : la DLL, puis la bibliothèque statique, du même projet ; program/caller.cpp, compilé sans Filaire par
     g++ et par clang++, appelle l'une et l'autre. Le projet reste un programme quand on le demande."""
     d = str(tmp_path / "DemoBibliotheque")
     shutil.copytree(EXEMPLE, d)
     bin_ = os.path.join(d, "build", "bin")
-    source = [os.path.join(d, "programme", "appel.cpp"), "-I", bin_, "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
+    source = [os.path.join(d, "program", "caller.cpp"), "-I", bin_, "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
     out = construit(d)
     assert "Bibliothèque : " in out and "En-tête : " in out and "Exécutable" not in out, out
     premier = entete(d, "DemoBibliotheque")
@@ -327,10 +327,10 @@ def test_recompiler(tmp_path):
 
     def objets():
         return set(subprocess.run(["ar", "t", os.path.join(d, "build", "bin", "libLib.a")], capture_output=True, text=True, check=True).stdout.split())
-    assert objets() == {"bib_Lib.o", "vi_A.o", "vi_B.o"}
+    assert objets() == {"lib_Lib.o", "vi_A.o", "vi_B.o"}
     manifeste(d, exports=["A"])
     out = construit(d)
-    assert objets() == {"bib_Lib.o", "vi_A.o"} and "-c gen/vi_A.cpp" not in out, out
+    assert objets() == {"lib_Lib.o", "vi_A.o"} and "-c gen/vi_A.cpp" not in out, out
     assert "Lib_B" not in entete(d)
 
 
@@ -347,7 +347,7 @@ def test_cmake(tmp_path):
             r = subprocess.run(commande, capture_output=True, text=True, timeout=300)
             assert r.returncode == 0, r.stdout + r.stderr
         lien = [os.path.join(fait, fichier), "-Wl,-rpath," + fait]
-        assert compile_et_lance(["g++", os.path.join(d, "programme", "appel.cpp"), "-I", os.path.join(d, "build", "bin"), *lien], str(tmp_path / ("a_" + sortie))) == ATTENDU
+        assert compile_et_lance(["g++", os.path.join(d, "program", "caller.cpp"), "-I", os.path.join(d, "build", "bin"), *lien], str(tmp_path / ("a_" + sortie))) == ATTENDU
 
 
 def banc_msvc(tmp_path):
@@ -364,9 +364,9 @@ def test_lignes_de_msvc(tmp_path):
     """Ce que Filaire demanderait à cl et à lib. MSVC n'est pas ici : ces lignes n'ont jamais été exécutées."""
     lignes = [x.split("|") for x in subprocess.run([banc_msvc(tmp_path)], capture_output=True, text=True, check=True).stdout.splitlines()]
     debut = 'call "C:\\VS\\vcvars64.bat" >nul 2>&1 && cl /nologo /MP /std:c++17 /EHsc /utf-8'
-    sources = ' "gen\\bib_Mesures.cpp" "gen\\vi_Moyenne.cpp" "..\\blocs\\filtre.cpp"'
+    sources = ' "gen\\lib_Mesures.cpp" "gen\\vi_Moyenne.cpp" "..\\blocs\\filtre.cpp"'
     objets = ' /I"gen" /Fo"obj\\\\" /Fd"obj\\\\"'
-    archive = ' && lib /nologo /OUT:"bin\\Mesures.lib" "obj\\bib_Mesures.obj" "obj\\vi_Moyenne.obj" "obj\\filtre.obj"'
+    archive = ' && lib /nologo /OUT:"bin\\Mesures.lib" "obj\\lib_Mesures.obj" "obj\\vi_Moyenne.obj" "obj\\filtre.obj"'
     rapide, lent = " /O2", " /Od /Zi /DFL_DEBUG"
     assert lignes == [
         ["exe", "Mesures.exe", debut + rapide + objets + ' /Fe"bin\\Mesures.exe"' + sources],

@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 72 fichiers, 70 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 124 fichiers, 64 000 lignes (`web/js/` : 122 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 265 suites pytest, 4 283 essais, 175 000 lignes ; sept essais node, et un huitième qui tire ses cas au hasard (`tests/`) |
+| Essais | 265 suites pytest, 4 284 essais, 175 000 lignes ; sept essais node, et un huitième qui tire ses cas au hasard (`tests/`) |
 
 ## Ce qui est fait
 
@@ -188,7 +188,7 @@ Le but du projet, tel que l'utilisateur l'a écrit le 26 décembre 2026 : « L'a
 un .lib etc... ». Le premier morceau du lot 7 est fait sur une branche à part, sans changer le numéro de version :
 - `project.json` dit ce que le projet produit (`"type"` : `exe`, `dll` ou `lib`) et les VI qu'il exporte (`"exports"`) ;
 - chaque VI exporté est une fonction C, `<Projet>_<VI>` ; l'en-tête `<Projet>.h` va dans `build/bin`, à côté de la bibliothèque ;
-- l'exemple `DemoBibliotheque`, et `programme/appel.cpp`, un programme C++ écrit hors de Filaire qui l'appelle.
+- l'exemple `DemoBibliotheque`, et `program/caller.cpp`, un programme C++ écrit hors de Filaire qui l'appelle.
 
 Vérifié : sous Linux (g++ 13, clang++ 18 : un `.so`, un `.a`), et sous Wine avec MinGW-w64 croisé (GCC 13 : la `.dll`, sa
 bibliothèque d'importation, son `.def`, la `.lib`, appelées par un programme compilé à part, et la DLL chargée par
@@ -2010,7 +2010,7 @@ changer le numéro de version :
   enfoncé le temps du sien ; une erreur qui remonte au diagramme ;
 - **dans le cœur** : la clé `on` d'un élément, le format 50 des VI et le format 7 des vues, pour qui l'a et pour lui
   seul ; ce que l'analyse refuse et signale, chaque message menant à son élément ; un source de plus dans le programme,
-  `fl_rappels.cpp`, une fonction par commande et leur table. Le code généré pour les programmes sans VI de rappel n'a
+  `fl_callbacks.cpp`, une fonction par commande et leur table. Le code généré pour les programmes sans VI de rappel n'a
   pas bougé d'un octet ;
 - **dans l'éditeur** : une commande qui a un VI de rappel tient au VI sans aucun nœud, celle d'une vue web au VI
   principal ; l'arborescence range les VI de rappel sous le VI dont l'IHM les appelle ; un VI renommé est suivi ; le
@@ -2829,8 +2829,44 @@ format ne change.
 - `tools/controles.sh`, sans remarque ; les ressources ré-embarquées (`tests/test_embedded.py`).
 
 **Pas vérifié** : Edge ; Firefox. La passe complète n'a pas été rejouée : les suites que le lot touche, et elles seules.
-**Reste en français** : une trentaine de noms du C++ écrit depuis un diagramme (`fl_appel`, `suite_n1`, `fl_rappels.cpp`).
 **Choisi sans lui, et modifiable** : les décisions 19 à 22 de `docs/code-textuel.md`.
+
+## Après la 0.62, pas encore dans une version : le code en anglais, dans le C++ écrit depuis un diagramme
+
+La fin de la même demande. Le C++ que l'outil écrit nommait en français une trentaine de choses de son cru ; elles se disent en
+anglais. Les noms du projet et les commentaires ne changent pas, aucun format non plus, et un programme fait ce qu'il faisait.
+Comment : `docs/architecture.md` § 6, « Les noms que l'outil donne ».
+
+- **Les variables que l'outil ajoute** : `pending_n1`, une erreur mise de côté ; `turns_f1_t4`, les cases d'une boucle aux tours
+  parallèles ; `rank_valeurs`, `event_E`, `target_n6`, `elapsed_n2`…
+- **Les classes** : `fl_construct`, `fl_destruct`, `fl_close` ; `cls_Vecteur_operator_plus.cpp`. **Le lieu d'un appel** :
+  `flrt::CallSite`, `fl_site`, `fl_text_<entrée>`.
+- **Les fichiers** : `fl_callbacks.cpp`, `lib_<Projet>.cpp`. Un projet déjà compilé se recompile sans garder les anciens.
+- **À côté** : les sources de `DemoBlocsCpp` (`blocs/geometry.cpp`), le programme de `DemoBibliotheque` (`program/caller.cpp`), et
+  `$HERE`, l'endroit d'un bloc écrit en C++ ; `$ICI`, son nom d'avant, vaut toujours.
+
+**Vérifié**, sous Linux :
+- **le même programme, aux noms près** : le C++ des 62 exemples, écrit par l'outil d'avant et par celui-ci, comparé fichier par
+  fichier ; seuls des noms diffèrent, un contre un. `DemoRappels` et `DemoBibliotheque` compilés par l'un, par l'autre dans le même
+  dossier, puis de nouveau par le premier : les fichiers de l'autre s'en vont chaque fois ;
+- **les 94 sources engendrées qui changent, ou dont un en-tête change**, compilées par g++ 13.3, par clang++ 18.1 et par le g++ 16.1
+  de Windows, avec les avertissements de la maison : aucun ;
+- **les 263 suites**, 4 237 essais, quatre à la fois sur une copie figée : 262 passent, 6 essais sautés (cinq du 32 bits, un de
+  l'administrateur). Des attentes disaient encore un ancien nom ; elles disent le nouveau. Un essai neuf, `test_les_mots_du_generateur`
+  (`tests/test_core.py`), lit chaque mot que le générateur ajoute ; `$HERE`, `$ICI` et une entrée qui s'appelle `HERE` se jouent dans
+  `tests/test_time_errors.py` ;
+- **la dernière suite**, `tests/test_ui_familles.py` : un essai instable, qui échoue autant sans ce lot (5 fois sur 12). L'essai est
+  en cause ; il est compris, et corrigé avec « Mes éléments » ;
+- **un essai instable de plus, compris et corrigé** : le faux Native Wifi (`tests/banc_wifi_windows.cpp`) lisait la fonction à appeler
+  après avoir réveillé qui se désinscrit. La course provoquée, la faute posée se voyait 0 fois sur 20 ; elle se voit 20 fois sur 20 ;
+- **les 74 scènes des captures**, rejouées avec l'outil d'avant et avec celui-ci : quatre images refaites, celles qui montrent ce C++ ;
+- **sous Windows, par Wine** : toute la suite `tests/test_windows.py`, par MinGW-w64 ; puis, par le g++ 16.1 du poste de
+  l'utilisateur, l'outil sans avertissement et 12 essais (bibliothèques, VI de rappel, événements, propriétés, méthodes, gestes,
+  éditeur) ;
+- `tools/controles.sh`, sans remarque ; les ressources ré-embarquées (`tests/test_embedded.py`).
+
+**Pas vérifié** : MSVC ; un vrai Windows.
+**Choisi sans lui, et modifiable** : les décisions 23 à 27 de `docs/code-textuel.md`.
 
 ## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
 

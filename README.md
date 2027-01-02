@@ -252,7 +252,7 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **La surcharge des méthodes.** (0.45) De même pour les méthodes d'une classe : ⊕ sur la ligne d'une méthode de la carte, ou « Ajouter une surcharge » dans l'arbre. La fiche de « Méthode » choisit la méthode, puis, quand elle en a plusieurs, sa surcharge. Une classe dérivée peut ajouter sa surcharge à celles qu'elle hérite : un objet de cette classe les a toutes.
 - **Plusieurs constructeurs.** (0.45) « Ajouter un constructeur » n'est plus grisé : une classe a autant de constructeurs qu'il faut, aux entrées différentes. « Constructeur », dans la fiche d'« Instancier », choisit le sien, le premier par défaut ; de même pour « Méthode parente » dans le constructeur d'une classe dérivée. Sans « Méthode parente », c'est le constructeur de la base qui n'a pas d'entrée qui s'exécute d'abord.
 - **Ce que la vérification refuse** (0.45) : deux surcharges aux mêmes entrées, que le C++ ne saurait départager ; une surcharge qui prendrait la liste variable du C ou le modèle variadique ; le nom d'une fonction surchargée donné à un autre VI, que « Ajouter une surcharge » crée. Renommée, une surcharge devient une fonction à elle.
-- **Un vrai C++ surchargé** (0.45) : `void vi_Moyenne(const std::vector<double>& valeurs, double& moyenne);` et `void vi_Moyenne(double a, double b, double& moyenne);`, chacune dans ses fichiers ; deux `void fl_construire(…)` dans la classe ; et, dans une classe dérivée qui ajoute la sienne, `using Journal::ecrire;`, qui garde visibles celles de la base. Un appel donne à une fonction surchargée des arguments du type exact de ses entrées : le C++ choisit la même que le diagramme.
+- **Un vrai C++ surchargé** (0.45) : `void vi_Moyenne(const std::vector<double>& valeurs, double& moyenne);` et `void vi_Moyenne(double a, double b, double& moyenne);`, chacune dans ses fichiers ; deux `void fl_construct(…)` dans la classe ; et, dans une classe dérivée qui ajoute la sienne, `using Journal::ecrire;`, qui garde visibles celles de la base. Un appel donne à une fonction surchargée des arguments du type exact de ses entrées : le C++ choisit la même que le diagramme.
 - **Un format de plus.** (0.45) Un VI ou une méthode qui porte un nom de fonction (`"overload"`), ou dont un « Instancier » ou un « Méthode parente » choisit son constructeur, passe au format 31 ; les autres fichiers gardent le leur, et le C++ des projets sans surcharge ne change pas.
 - **Un exemple, `DemoSurcharge`** (0.45) : trois « Moyenne », d'un tableau de réels, de deux nombres, d'un tableau d'entiers ; un journal qui écrit un message, un nombre, un code ; un journal de mesures, qui redéfinit l'écriture d'un message et ajoute celle d'une série ; deux constructeurs.
 - **En passant** (0.45) : une classe qui reprenait parmi ses interfaces une interface que sa base implémente déjà ne se compilait pas ; la vérification le dit maintenant, et la carte ne la propose plus.
@@ -267,8 +267,8 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **Les interfaces** (0.44), confirmées le 17 décembre à 13 h 52 : « Ajouter un type ▾ », « Interface ». Des méthodes sans code, sans attribut ; une classe en implémente autant qu'il faut (« Implémente », sur sa carte), et un objet de cette classe va partout où l'interface est attendue.
 - **Des vues allégées** (0.44), comme vous le demandiez le 17 décembre au soir. Les paragraphes qui expliquaient le fonctionnement, sur la page « Types », celles des variables globales et des macros, et dans les fiches des blocs, ont rejoint l'aide. Chaque page et chaque fiche a un « ? » qui ouvre l'aide au sujet qui la concerne ; les précisions d'un réglage s'affichent au survol de son nom, souligné en pointillé ; une description longue se replie, « Plus » la déplie. L'aide devient une fenêtre à sujets, rangés en cinq groupes, avec une recherche.
 - **Un seul bouton pour ajouter un type** (0.44) : « Ajouter un type ▾ » propose un cluster, une énumération, une classe ou une interface. Le menu de la ligne des types, dans l'arbre, aussi.
-- **Dans le C++** (0.44), `class Voltmetre : public Instrument, public Etalonnable`, des méthodes `virtual`, `override` et `= 0`, une partie `protected`, et un constructeur qui appelle `flt::Instrument::fl_construire(nom);`.
-- **Deux formats de plus.** (0.44) Un membre protégé, virtuel ou virtuel pur, ou qui a un nœud « Méthode parente », passe au format 30 ; `types.json` passe au format 2 dès qu'une classe hérite d'une autre, implémente une interface, en est une, ou a un attribut protégé. Les autres fichiers gardent le leur. Le C++ des projets sans héritage ne change que par l'enchaînement des destructeurs, `fl_fermer`.
+- **Dans le C++** (0.44), `class Voltmetre : public Instrument, public Etalonnable`, des méthodes `virtual`, `override` et `= 0`, une partie `protected`, et un constructeur qui appelle `flt::Instrument::fl_construct(nom);`.
+- **Deux formats de plus.** (0.44) Un membre protégé, virtuel ou virtuel pur, ou qui a un nœud « Méthode parente », passe au format 30 ; `types.json` passe au format 2 dès qu'une classe hérite d'une autre, implémente une interface, en est une, ou a un attribut protégé. Les autres fichiers gardent le leur. Le C++ des projets sans héritage ne change que par l'enchaînement des destructeurs, `fl_close`.
 - **Un exemple, `DemoHeritage`** (0.44) : un voltmètre et un thermocouple, deux classes dérivées d'« Instrument », abstraite, passent par le même VI « Relever » et mesurent chacun à sa façon ; le voltmètre implémente l'interface « Étalonnable », que « Régler » attend.
 - **Pas encore** (0.44) : la surcharge des fonctions et des opérateurs, plusieurs constructeurs compris, qui sera la 0.45 ; puis les membres statiques et la classe à instance unique (singleton), que vous avez rappelée le 17 décembre au soir, avec la classe finale, la méthode constante et les constantes de classe. Voir « Feuille de route ».
 
@@ -286,7 +286,7 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **Les attributs privés, par leurs accesseurs, reconnus seuls.** (0.42) Hors de sa classe, un attribut public se lit et s'écrit directement (par son accesseur s'il en a un, depuis la 0.43) ; un attribut privé se lit par son getter et s'écrit par son setter, quand la classe en a. Un getter est une méthode publique nommée `get_gain`, `getGain` ou `lire_gain`, sans entrée, qui rend l'attribut sur sa seule sortie ; un setter, `set_gain`, `setGain` ou `écrire_gain`, qui le reçoit sur sa seule entrée et ne rend rien. Sur la page « Types », la carte de la classe montre les accesseurs reconnus de chaque attribut privé. Voir « Accesseurs ».
 - **Une classe glissée de l'arbre** (0.42) sur un diagramme pose son « Instancier » ; un membre glissé, comme en 0.41, le nœud qui l'exécute.
 - **Le clic droit sur une broche qui porte un objet** (0.42) pose ces blocs déjà câblés : derrière une sortie, « Appeler une méthode » (ses méthodes, en sous-menu), « Lire une propriété », « Écrire une propriété », « Détruire l'objet » ; devant une entrée, « Instancier » et, dans un membre, « Cet objet ».
-- **Dans le C++** (0.42), la ligne qui lit un attribut public donne `const int32_t lectures_u1 = objet_u1->lectures_;` ; celle d'un attribut privé passe par son getter : `objet_u1->lire_gain(gain_u1);`. Le commentaire d'un nœud « Méthode » est son titre, `// Capteur : mesurer [i1]`.
+- **Dans le C++** (0.42), la ligne qui lit un attribut public donne `const int32_t lectures_u1 = object_u1->lectures_;` ; celle d'un attribut privé passe par son getter : `object_u1->lire_gain(gain_u1);`. Le commentaire d'un nœud « Méthode » est son titre, `// Capteur : mesurer [i1]`.
 - **« Désassembler » et « Assembler » marchent toujours sur un objet** (0.42) : les VI de la 0.41 s'ouvrent et s'exécutent sans changement.
 - **Un format de plus.** (0.42) Un VI qui a un nœud « Propriétés » passe au format 29 ; les autres gardent le leur.
 - **L'exemple `DemoClasses` s'en sert** (0.42) : son constructeur range ses trois entrées d'un seul « Propriétés » en écriture ; `mesurer` lit « lectures » sur un nœud et l'écrit sur un autre ; le VI principal lit « lectures », public, et « gain », privé, par son getter `lire_gain`.
@@ -299,7 +299,7 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **Une famille « Classe » dans le menu de pose.** (0.41) « Instancier » crée l'objet et exécute le constructeur, dont il prend les entrées ; « Appeler », « Méthode » depuis la 0.42, exécute une méthode sur l'objet câblé, qui ressort en tête pour enchaîner les appels ; « Désassembler » et « Assembler » lisent et changent les attributs, dans l'objet même ; « Détruire » exécute le destructeur, puis libère l'objet. Dans un membre, « Cet objet » désigne l'objet sur lequel il s'exécute.
 - **Un objet que plus rien ne désigne est détruit seul** (0.41), son destructeur exécuté, comme un objet C++ qui sort de sa portée. Se servir d'un objet détruit, ou d'un fil où rien n'a été instancié, lève une erreur de code −12.
 - **Un objet va partout où va une référence** (0.41) : variables, globales, entrées et sorties des VI, tunnels et registres à décalage, tâches, broches d'un nœud de code. « Afficher » écrit sa classe et son numéro, `Capteur n° 2` ; « Égal ? » dit si deux fils désignent le même objet.
-- **Dans le C++, une vraie `class`** (0.41) de l'espace de noms `flt`, dans `fl_types.h`, qui hérite de `flrt::Object`. Chaque membre devient une fonction membre, dans son propre fichier (`cls_Capteur_mesurer.cpp`) ; le constructeur s'appelle `fl_construire`, le destructeur `fl_detruire`, et `~Capteur()` l'exécute quand l'objet disparaît seul. Le fil est un `flrt::Ref<flt::Capteur>`, une référence comptée, de `fl_object.h`.
+- **Dans le C++, une vraie `class`** (0.41) de l'espace de noms `flt`, dans `fl_types.h`, qui hérite de `flrt::Object`. Chaque membre devient une fonction membre, dans son propre fichier (`cls_Capteur_mesurer.cpp`) ; le constructeur s'appelle `fl_construct`, le destructeur `fl_destruct`, et `~Capteur()` l'exécute quand l'objet disparaît seul. Le fil est un `flrt::Ref<flt::Capteur>`, une référence comptée, de `fl_object.h`.
 - **Un format de plus.** (0.41) Un VI qui instancie, appelle ou détruit un objet, ou qui est lui-même un membre d'une classe, passe au format 28 ; les autres gardent le leur.
 - **Un exemple, `DemoClasses`** (0.41) : deux capteurs étalonnés mesurent les mêmes valeurs brutes et comptent leurs lectures. Leur méthode `mesurer` appelle `corriger`, privée, sur « Cet objet » ; le premier capteur est détruit par « Détruire », le second tout seul, à la fin du VI.
 - **Pas encore** (0.41) : plusieurs constructeurs et la surcharge ; l'héritage ; les membres statiques et la classe à instance unique. Ce sont les lots suivants. Pas de tableau d'objets, ni d'objet dans un cluster ou une file d'attente. Voir « Limites ».
@@ -489,9 +489,9 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 - **« Afficher » s'étire** (0.23) : sa poignée, son menu ou ses propriétés lui donnent d'autres entrées, chacune de son type. Ses valeurs s'écrivent sur la même ligne, séparées d'une espace : « Tension : », 3.3 et « V » donnent `Tension : 3.3 V`. « Afficher sans retour à la ligne » de même. Avec une seule entrée, le C++ reste celui d'avant.
 - **Blocs du projet** (0.23) : `"own": true` donne à une entrée générique son propre type, au lieu du type commun des broches génériques du bloc (chaque exemplaire d'une entrée répétable a le sien) ; `"gate"` donne à un bloc de style opérateur la forme d'une porte logique.
 
-- **Une fonction variadique, au choix** (0.22) : sous la case « Entrée répétable », le champ « Fonction C++ » choisit ce que devient la fonction du VI. « Tableau (std::vector) », la forme des versions précédentes, reste celle par défaut. « Liste variable du C (...) » fait une fonction à la manière de `printf` : `void vi_Somme(double& total, int32_t nombre_valeurs, ...)`, que le VI parcourt avec `va_arg`. « Modèle variadique du C++ (template) » fait un modèle défini dans son en-tête : `template <typename... T> void vi_Somme(double& total, const T&... liste_valeurs)`, dont la liste se déplie une fois en tête du VI et dont le nombre est `sizeof...`. Le diagramme reste le même : c'est l'aide au codage textuel qui change.
+- **Une fonction variadique, au choix** (0.22) : sous la case « Entrée répétable », le champ « Fonction C++ » choisit ce que devient la fonction du VI. « Tableau (std::vector) », la forme des versions précédentes, reste celle par défaut. « Liste variable du C (...) » fait une fonction à la manière de `printf` : `void vi_Somme(double& total, int32_t count_valeurs, ...)`, que le VI parcourt avec `va_arg`. « Modèle variadique du C++ (template) » fait un modèle défini dans son en-tête : `template <typename... T> void vi_Somme(double& total, const T&... list_valeurs)`, dont la liste se déplie une fois en tête du VI et dont le nombre est `sizeof...`. Le diagramme reste le même : c'est l'aide au codage textuel qui change.
 - **Trois nœuds d'arguments** (0.22), dans la famille Variables de la palette : « Nombre d'arguments » donne le nombre de valeurs reçues, « Argument suivant » la valeur suivante, une à chaque exécution, et « Écrire l'argument suivant » écrit la sortie répétable suivante. Dans une boucle For dont « Nombre d'arguments » donne le nombre de tours, ils font la boucle d'une fonction variadique écrite à la main. Ils marchent sous les trois formes.
-- **Des sorties à la manière de `scanf`** (0.22) : une sortie répétable seule peut, elle aussi, prendre la liste du C (`void vi_Lire(int32_t nombre_resultats, ...)`, appelée `vi_Lire(3, &a, &b, &c)`) ou le modèle (une référence par sortie). Le VI connaît alors le nombre de sorties de l'appel.
+- **Des sorties à la manière de `scanf`** (0.22) : une sortie répétable seule peut, elle aussi, prendre la liste du C (`void vi_Lire(int32_t count_resultats, ...)`, appelée `vi_Lire(3, &a, &b, &c)`) ou le modèle (une référence par sortie). Le VI connaît alors le nombre de sorties de l'appel.
 - **Correction** (0.22) : un VI à entrée répétable rouvert dans l'éditeur perdait sa case « Entrée répétable », et l'enregistrer la retirait (depuis la 0.18). Elle reste désormais, avec sa forme.
 
 - **VI à sortie répétable** (0.21) : dans les propriétés d'une sortie du VI, la case « Sortie répétable » en fait un tableau dont chaque élément sort par sa propre sortie sur l'appel (« carrés », « carrés 2 », « carrés 3 »…). Avec une entrée répétable, l'appel a une sortie en face de chaque entrée, comme les indices et les éléments d'« Indexer un tableau » : un VI « Carrés » reçoit trois valeurs et rend trois carrés, chacun en face de sa valeur. Seule, elle se règle comme une entrée répétable : la poignée sous le bloc, son menu (« Ajouter une sortie « résultats » ») ou le compteur de ses propriétés, de 1 à 16, deux sur un appel tout juste posé. Au-delà de la taille du tableau que rend le VI, une sortie donne la valeur nulle du type.
@@ -995,10 +995,10 @@ La liste s'ouvre d'elle-même quand une variable vient d'être posée ou créée
 **Fonction C++ d'une entrée ou d'une sortie répétable** (0.22). Sous la case « Entrée répétable », le champ « Fonction C++ » choisit la forme de la fonction du VI, pour l'aide au codage textuel : le diagramme ne change pas, l'appel non plus.
 
 - « Tableau (std::vector) », la forme par défaut : le VI reçoit un `const std::vector<double>&`, et l'appel écrit ses valeurs entre accolades.
-- « Liste variable du C (...) » : la fonction reçoit le nombre de valeurs, puis les valeurs, comme `printf` : `void vi_Somme(double& total, int32_t nombre_valeurs, ...)`, appelée `vi_Somme(total, 3, 1.5, 2.0, 0.0)`. Le VI n'y voit pas de tableau : il prend ses valeurs une à une avec « Argument suivant », qui s'écrit `va_arg`, et leur nombre avec « Nombre d'arguments ». Une lecture câblée de la variable est une erreur. La liste du C ne transmet que des entiers, des flottants et des booléens.
-- « Modèle variadique du C++ (template) » : la fonction est un modèle, défini dans l'en-tête du VI, `template <typename... T> void vi_Somme(double& total, const T&... liste_valeurs)`. La liste se déplie une fois en tête du VI, qui la lit comme un tableau, et « Nombre d'arguments » s'écrit `sizeof...(liste_valeurs)`.
+- « Liste variable du C (...) » : la fonction reçoit le nombre de valeurs, puis les valeurs, comme `printf` : `void vi_Somme(double& total, int32_t count_valeurs, ...)`, appelée `vi_Somme(total, 3, 1.5, 2.0, 0.0)`. Le VI n'y voit pas de tableau : il prend ses valeurs une à une avec « Argument suivant », qui s'écrit `va_arg`, et leur nombre avec « Nombre d'arguments ». Une lecture câblée de la variable est une erreur. La liste du C ne transmet que des entiers, des flottants et des booléens.
+- « Modèle variadique du C++ (template) » : la fonction est un modèle, défini dans l'en-tête du VI, `template <typename... T> void vi_Somme(double& total, const T&... list_valeurs)`. La liste se déplie une fois en tête du VI, qui la lit comme un tableau, et « Nombre d'arguments » s'écrit `sizeof...(list_valeurs)`.
 
-Une sortie répétable suit la forme de l'entrée répétable : sous la liste du C, l'appel donne après les valeurs l'adresse de chaque sortie, que « Écrire l'argument suivant » remplit ; sous le modèle, elle reste un tableau. Seule, elle a son propre champ : sous la liste du C, la fonction reçoit le nombre de sorties et leurs adresses, comme `scanf` (`vi_Lire(3, &a, &b, &c)`) ; sous le modèle, une référence par sortie (`T&... liste_resultats`), que le VI remplit à la fin de ce qu'il a écrit. Dans les deux cas, il connaît le nombre de sorties de l'appel. Le VI principal garde la forme tableau : il reçoit ses valeurs de la ligne de commande.
+Une sortie répétable suit la forme de l'entrée répétable : sous la liste du C, l'appel donne après les valeurs l'adresse de chaque sortie, que « Écrire l'argument suivant » remplit ; sous le modèle, elle reste un tableau. Seule, elle a son propre champ : sous la liste du C, la fonction reçoit le nombre de sorties et leurs adresses, comme `scanf` (`vi_Lire(3, &a, &b, &c)`) ; sous le modèle, une référence par sortie (`T&... list_resultats`), que le VI remplit à la fin de ce qu'il a écrit. Dans les deux cas, il connaît le nombre de sorties de l'appel. Le VI principal garde la forme tableau : il reçoit ses valeurs de la ligne de commande.
 
 **Nœuds d'arguments** (0.22), dans la famille Variables de la palette, sous « Arguments » : « Nombre d'arguments » (le nombre de valeurs de l'entrée répétable, ou de sorties répétables si le VI n'a qu'elles), « Argument suivant » (la valeur suivante de l'entrée répétable, une à chaque exécution du nœud ; au-delà de leur nombre, la valeur nulle du type) et « Écrire l'argument suivant » (la sortie répétable suivante). Ils marchent sous les trois formes ; leur ordre est numéroté sur le diagramme quand il y en a plusieurs. Ils ne passent pas dans un sous-VI tiré d'une sélection, qui ne recevrait pas ce que l'appel donne à ce VI.
 
@@ -2482,31 +2482,31 @@ Pour un geste, `source` est l'ID de l'élément, et `valeur` ce que vaut la vari
 - **Ce que la vérification dit.** Une erreur : un VI de rappel qui n'est plus dans le projet ; un VI que l'IHM ne peut pas appeler — celui d'où part le programme, un VI qui l'appelle, un VI qui exécute l'IHM, un membre de classe, un VI générique, surchargé ou à entrée répétable, un VI qui lit le lieu de son appel, un VI qui a pour entrée ou pour sortie une référence ou un objet — ; une entrée `valeur` qui ne peut pas recevoir celle de la commande. Un avertissement : aucun VI du programme n'exécute l'IHM, et rien ne serait donc appelé ; un VI de rappel donné à un indicateur, à une barre de menus ou à des onglets sans variable qui dise l'article ou l'onglet, ou à un élément d'une page écrite à la main ; celui d'une case, d'une branche, gardé par un élément qui n'est plus un tableur, un arbre ; « Traiter les événements » dans un VI de rappel, où il ne traite rien.
 - **La différence avec LabWindows/CVI** : un VI par événement, et non une fonction qui les reçoit tous ; donnez le même à plusieurs champs, et lisez `événement`. « Au changement » tient lieu de `EVENT_VAL_CHANGED` et de `EVENT_COMMIT`, « Au clic » de `EVENT_LEFT_CLICK`, « Au double clic » de `EVENT_LEFT_DOUBLE_CLICK`, « À une touche » de `EVENT_KEYPRESS`, « Au focus reçu » et « Au focus perdu » de `EVENT_GOT_FOCUS` et `EVENT_LOST_FOCUS`. Dans un tableur, « À une case changée » tient lieu de `EVENT_COMMIT`, une fois par case, et « À une case choisie » de `EVENT_ACTIVE_CELL_CHANGE` ; dans un arbre, « À une branche ouverte » et « À une branche refermée » de `EVENT_EXPAND` et de `EVENT_COLLAPSE`. Le VI ne rend pas de valeur à l'IHM : il ne peut pas refuser le geste.
 
-**Dans le programme.** Un fichier de plus, `fl_rappels.cpp` : une fonction par commande, qui appelle son VI avec ce que porte l'événement, et leur table, inscrite avant `main`. Dans l'exemple :
+**Dans le programme.** Un fichier de plus, `fl_callbacks.cpp` : une fonction par commande, qui appelle son VI avec ce que porte l'événement, et leur table, inscrite avant `main`. Dans l'exemple :
 
 ```cpp
 // « consigne », une variable globale : valeur changée. VI de rappel : « Régler ».
-void rappel_1(const flrt::EventTaken& evenement)
+void callback_1(const flrt::EventTaken& event)
 {
-    const double valeur = flrt::event_value<double>(evenement.value());
-    const double avant = flrt::event_value<double>(evenement.before());
-    vi_Regler(evenement.source(), avant, valeur, evenement.time());
+    const double value = flrt::event_value<double>(event.value());
+    const double before = flrt::event_value<double>(event.before());
+    vi_Regler(event.source(), before, value, event.time());
 }
 
 // « marche » : valeur changée. VI de rappel : « Commuter ».
-void rappel_3(const flrt::EventTaken& evenement)
+void callback_3(const flrt::EventTaken& event)
 {
-    vi_Commuter(evenement.source());
+    vi_Commuter(event.source());
 }
 
 // La table des VI de rappel : une ligne par commande. Inscrite avant main, elle reçoit ce que fait l'utilisateur dès
 // que la fenêtre est ouverte ; rien n'est appelé tant que le diagramme n'exécute pas l'IHM.
-flrt::Callbacks rappels({
-    {"g1", rappel_1},   // « consigne », une variable globale
-    {"g2", rappel_2},   // « charge », une variable globale
-    {"v1", rappel_3},   // « marche »
-    {"v2", rappel_4},   // « arrêt »
-    {"v3", rappel_5}    // « quitter »
+flrt::Callbacks callbacks({
+    {"g1", callback_1},   // « consigne », une variable globale
+    {"g2", callback_2},   // « charge », une variable globale
+    {"v1", callback_3},   // « marche »
+    {"v2", callback_4},   // « arrêt »
+    {"v3", callback_5}    // « quitter »
 }, true);   // et « fenêtre fermée », qui finit « Exécuter l'IHM »
 ```
 
@@ -2551,10 +2551,10 @@ Un nœud « Propriétés » ou « Méthode » nomme l'élément qu'il vise : hui
 
 ```cpp
     // Propriétés de l'élément reçu [n6]
-    const flrt::Aimed& vise_n6 = flrt::aimed(element, "VI « Préparer une voie », bloc n6");
-    flrt::aimed_set<std::string>(vise_n6, "label", "Libellé", nom);
-    flrt::aimed_set<double>(vise_n6, "max", "Maximum", flrt::property_number(mul_n5));
-    flrt::aimed_set<double>(vise_n6, "mark", "Repère", flrt::property_number(nominale));
+    const flrt::Aimed& target_n6 = flrt::aimed(element, "VI « Préparer une voie », bloc n6");
+    flrt::aimed_set<std::string>(target_n6, "label", "Libellé", nom);
+    flrt::aimed_set<double>(target_n6, "max", "Maximum", flrt::property_number(mul_n5));
+    flrt::aimed_set<double>(target_n6, "mark", "Repère", flrt::property_number(nominale));
 ```
 
 Un fichier de plus, `fl_elements.cpp`, tient la table de ce que l'IHM montre : pour chaque nom, sa cible, et ceux de ses réglages et de ses méthodes dont ces nœuds se servent, avec ce que dit la fiche. Un programme dont aucun nœud ne reçoit son élément garde son code, à l'octet près.
@@ -2862,7 +2862,7 @@ namespace {
 
 // La file de la structure d'événements [E] : ce que ses cadres attendent. Inscrite avant main, elle reçoit ce que
 // fait l'utilisateur même entre deux passages.
-flrt::EventPort evenements_E({
+flrt::EventPort events_E({
     {0, flrt::kEventValue, "v1", false},   // « ajouter » : valeur changée
     {1, flrt::kEventValue, "v3", false},   // « remettre à zéro » : valeur changée
     {2, flrt::kEventValue, "v2", true},    // « pas » : valeur changée, le dernier seulement
@@ -2879,19 +2879,19 @@ flrt::EventPort evenements_E({
         // Structure d'événements [E]
         bool tunnel_E_t1{};   // tunnel de sortie
         {
-            const flrt::EventTaken evenement_E(evenements_E, 1000, 4, "VI « Main », bloc E");
-            switch (evenement_E.frame()) {
+            const flrt::EventTaken event_E(events_E, 1000, 4, "VI « Main », bloc E");
+            switch (event_E.frame()) {
                 case 2: {   // « pas » : valeur changée
-                    const double avant_E = flrt::event_value<double>(evenement_E.before());
+                    const double before_E = flrt::event_value<double>(event_E.before());
 
                     // Écriture de l'indicateur « dernier geste » [p2]
-                    dernier_geste = evenement_E.source();
+                    dernier_geste = event_E.source();
 
                     // Écriture de l'indicateur « pas d'avant » [p1]
-                    pas_d_avant = avant_E;
+                    pas_d_avant = before_E;
 
                     // Écriture de l'indicateur « instant du geste » [p3]
-                    instant_du_geste = evenement_E.time();
+                    instant_du_geste = event_E.time();
                     break;
                 }
                 case 3: {   // « quitter » : valeur changée ; fenêtre fermée
@@ -3735,11 +3735,11 @@ Un projet produit un programme, ou une **bibliothèque** que d'autres programmes
 
 **L'essayer dans le programme qui la charge.** Nommez ce programme dans les options du projet, « Exécution », « Programme cible » : F5 compile la bibliothèque, puis le lance avec vos arguments, et vos points d'arrêt y valent. Voir « Options du projet ».
 
-**L'exemple `DemoBibliotheque`** exporte trois VI ; `programme/appel.cpp` est un petit programme C++ qui les appelle, avec en tête la commande qui le compile.
+**L'exemple `DemoBibliotheque`** exporte trois VI ; `program/caller.cpp` est un petit programme C++ qui les appelle, avec en tête la commande qui le compile.
 
 ```cpp
-double moyenne = 0, maximum = 0;
-if (DemoBibliotheque_Statistiques(mesures, 4, &moyenne, nullptr, &maximum) != DEMOBIBLIOTHEQUE_OK)
+double mean = 0, maximum = 0;
+if (DemoBibliotheque_Statistiques(measurements, 4, &mean, nullptr, &maximum) != DEMOBIBLIOTHEQUE_OK)
     std::printf("erreur : %s\n", DemoBibliotheque_last_error());
 ```
 
@@ -4829,9 +4829,9 @@ class Capteur : public flrt::Object {
 public:
     static constexpr const char* fl_name = "Capteur";
     ~Capteur() override;
-    void fl_fermer() override;
-    void fl_construire(const std::string& nom, double gain, double decalage);   // « Constructeur » : constructeur ; …
-    void fl_detruire();   // « Destructeur » : destructeur ; …
+    void fl_close() override;
+    void fl_construct(const std::string& nom, double gain, double decalage);   // « Constructeur » : constructeur ; …
+    void fl_destruct();   // « Destructeur » : destructeur ; …
     void lire_gain(double& gain);   // « lire_gain » : Rend le gain, privé : hors de la classe, « Propriétés » le lit par cette méthode, son getter.
     void mesurer(double brut, double& valeur);   // « mesurer » : Convertit une valeur brute en mesure, et compte une lecture de plus.
     std::string nom_;   // « nom »
@@ -4846,7 +4846,7 @@ private:
 }  // namespace flt
 ```
 
-Un attribut y garde son nom, sans accent ni espace, suivi d'un `_` : `lectures_`, `decalage_`. Chaque membre devient une fonction membre, dans son propre fichier : `cls_Capteur_mesurer.cpp`. Le constructeur s'appelle `fl_construire`, le destructeur `fl_detruire` ; le fichier de ce dernier définit aussi `fl_fermer()`, qui l'exécute, puis exécute ceux des classes de base (0.44), et `~Capteur()`, qui appelle `fl_fermer()` quand l'objet disparaît sans « Détruire ». Sur « Cet objet », un attribut se lit et une méthode s'appelle sans rien devant, comme on l'écrirait à la main :
+Un attribut y garde son nom, sans accent ni espace, suivi d'un `_` : `lectures_`, `decalage_`. Chaque membre devient une fonction membre, dans son propre fichier : `cls_Capteur_mesurer.cpp`. Le constructeur s'appelle `fl_construct`, le destructeur `fl_destruct` ; le fichier de ce dernier définit aussi `fl_close()`, qui l'exécute, puis exécute ceux des classes de base (0.44), et `~Capteur()`, qui appelle `fl_close()` quand l'objet disparaît sans « Détruire ». Sur « Cet objet », un attribut se lit et une méthode s'appelle sans rien devant, comme on l'écrirait à la main :
 
 ```cpp
 // Membre « mesurer » de la classe « Capteur »
@@ -4874,17 +4874,17 @@ Le fil est un `flrt::Ref<flt::Capteur>`, une référence comptée : « Instancie
 
 ```cpp
     // Instancier Capteur [n1]
-    const flrt::Ref<flt::Capteur> capteur_n1 = flrt::make<flt::Capteur>([&](flt::Capteur& neuf_n1) { neuf_n1.fl_construire(std::string("T1"), 2.0, 0.5); }, "VI « Main », bloc n1");
+    const flrt::Ref<flt::Capteur> capteur_n1 = flrt::make<flt::Capteur>([&](flt::Capteur& fresh_n1) { fresh_n1.fl_construct(std::string("T1"), 2.0, 0.5); }, "VI « Main », bloc n1");
     …
         // Capteur : mesurer [i1]
         double mesurer_i1_valeur{};
         flrt::use(capteur_n1, "VI « Main », bloc i1")->mesurer(elem_f1_t3, mesurer_i1_valeur);
     …
     // Propriétés Capteur [u1]
-    const auto objet_u1 = flrt::use(tunnel_f1_t6, "VI « Main », bloc u1");
-    const int32_t lectures_u1 = objet_u1->lectures_;
+    const auto object_u1 = flrt::use(tunnel_f1_t6, "VI « Main », bloc u1");
+    const int32_t lectures_u1 = object_u1->lectures_;
     double gain_u1{};
-    objet_u1->lire_gain(gain_u1);
+    object_u1->lire_gain(gain_u1);
     …
     // Détruire Capteur [d1]
     flrt::destroy(tunnel_f1_t6, "VI « Main », bloc d1");
@@ -4971,9 +4971,9 @@ class Instrument : public flrt::Object {
 public:
     static constexpr const char* fl_name = "Instrument";
     ~Instrument() override;
-    void fl_fermer() override;
-    void fl_construire(const std::string& nom);   // « Constructeur » : constructeur ; …
-    void fl_detruire();   // « Destructeur » : destructeur ; …
+    void fl_close() override;
+    void fl_construct(const std::string& nom);   // « Constructeur » : constructeur ; …
+    void fl_destruct();   // « Destructeur » : destructeur ; …
     virtual void decrire(std::string& texte);   // « décrire » : …
     void relever(double brut, double& mesure);   // « relever » : …
     int32_t releves_ = 0;   // « relevés » : nombre de relevés faits
@@ -4987,7 +4987,7 @@ protected:
 class Voltmetre : public Instrument, public Etalonnable {
 public:
     static constexpr const char* fl_name = "Voltmètre";
-    void fl_construire(const std::string& nom, double gain);   // « Constructeur » : constructeur ; …
+    void fl_construct(const std::string& nom, double gain);   // « Constructeur » : constructeur ; …
     void decrire(std::string& texte) override;   // « décrire » : …
     void etalonner(double decalage) override;   // « étalonner » : …
 
@@ -5000,7 +5000,7 @@ private:
 };
 ```
 
-Une méthode pure n'a pas de fichier `.cpp`. « Méthode parente » appelle la fonction de la base par son nom qualifié, `flt::Instrument::decrire(decrire_p1_texte);` ; dans un constructeur, `flt::Instrument::fl_construire(nom);`. Le fil d'un objet dérivé passé là où sa base est attendue devient une référence à la base, `flrt::Ref<flt::Instrument>(voltmetre_n1)`, qui désigne le même objet. Les destructeurs s'enchaînent par `fl_fermer`, virtuelle : celle d'une classe qui a un destructeur exécute son diagramme, puis celle de la base qui en a un ; « Détruire » et la disparition de l'objet l'appellent.
+Une méthode pure n'a pas de fichier `.cpp`. « Méthode parente » appelle la fonction de la base par son nom qualifié, `flt::Instrument::decrire(decrire_p1_texte);` ; dans un constructeur, `flt::Instrument::fl_construct(nom);`. Le fil d'un objet dérivé passé là où sa base est attendue devient une référence à la base, `flrt::Ref<flt::Instrument>(voltmetre_n1)`, qui désigne le même objet. Les destructeurs s'enchaînent par `fl_close`, virtuelle : celle d'une classe qui a un destructeur exécute son diagramme, puis celle de la base qui en a un ; « Détruire » et la disparition de l'objet l'appellent.
 
 ## Surcharge
 
@@ -5046,8 +5046,8 @@ void vi_Moyenne(double a, double b, double& moyenne);
 // fl_types.h
 class Journal : public flrt::Object {
 public:
-    void fl_construire();                          // « Constructeur »
-    void fl_construire(const std::string& nom);   // « Constructeur (2) »
+    void fl_construct();                           // « Constructeur »
+    void fl_construct(const std::string& nom);     // « Constructeur (2) »
     virtual void ecrire(const std::string& message);
     void ecrire(double valeur);                    // « écrire (2) »
     void ecrire(int32_t code);                     // « écrire (3) »
@@ -5129,7 +5129,7 @@ const double mul_m1 = (*flrt::use(vecteur_n1, "VI « Main », bloc m1")) * vecte
 const bool gt_c4 = (*flrt::use(vecteur_n2, "VI « Main », bloc c4")) < vecteur_n1;   // « Supérieur ? » : y < x
 ```
 
-Le fichier d'un opérateur se nomme d'après lui, `cls_Vecteur_operateur_plus.cpp`. Un fil vide, ou un objet détruit, à gauche de l'opérateur lève l'erreur −12, comme pour une méthode. Un projet sans opérateur garde exactement le code de la 0.45.
+Le fichier d'un opérateur se nomme d'après lui, `cls_Vecteur_operator_plus.cpp`. Un fil vide, ou un objet détruit, à gauche de l'opérateur lève l'erreur −12, comme pour une méthode. Un projet sans opérateur garde exactement le code de la 0.45.
 
 ## Membres de classe
 
@@ -5199,7 +5199,7 @@ public:
 
 inline flrt::Ref<Journal> Journal::fl_instance()
 {
-    static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& objet) { objet.fl_construire(); }, "instance unique de « Journal »");
+    static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& object) { object.fl_construct(); }, "instance unique de « Journal »");
     return unique;
 }
 
@@ -5439,7 +5439,7 @@ Les blocs du groupe « Fichiers JSON » reçoivent le chemin du fichier, comme c
 - **Clés JSON** rend les noms des membres d'un objet, dans l'ordre du fichier, chacun une fois. **Examiner une valeur JSON** dit ce qu'est la valeur (objet, tableau, chaîne, nombre, booléen ou null, ou une chaîne vide si elle n'y est pas) et donne sa taille, le nombre de membres ou d'éléments : de quoi parcourir un tableau d'objets dans une boucle For, l'emplacement de chaque tour écrit par « Formater » (`mesures[%d].tension`). **Supprimer une valeur JSON** retire un membre ou un élément, avec sa virgule, et rend faux s'il n'y avait rien à retirer, fichier absent compris.
 - **Texte JSON.** Les mêmes opérations se font sur un texte, celui d'une réponse reçue (d'un instrument, d'un serveur web à partir de la 0.36) ou d'un message à envoyer. « Lire dans un texte JSON » rend la valeur par défaut d'un texte vide. « Écrire dans un texte JSON » rend le texte changé ; un texte vide devient un document neuf : on compose ainsi un message, valeur par valeur. Viennent aussi « Clés d'un texte JSON », « Examiner un texte JSON » et « Retirer d'un texte JSON ». « Mettre en forme un JSON » récrit un texte avec une valeur par ligne et l'indentation voulue, ou sur une seule ligne pour une indentation de 0.
 - **Ce qui se lit.** Le JSON de la norme (RFC 8259) : ni commentaire, ni virgule finale, ni guillemets simples. Les échappements des chaînes sont lus, `\n`, `\u00e9` et les paires de l'UTF-16 comprises. Un objet qui nomme deux fois un membre garde le dernier, comme JavaScript et Python ; « Supprimer » les retire tous. Les encodages sont ceux des autres fichiers : UTF-8 avec ou sans BOM, UTF-16, Windows-1252, et un fichier se récrit dans le sien.
-- Les fonctions sont dans `fl_json.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ qui l'inclut (`"includes": ["\"fl_json.h\""]`) peut s'en servir, `flrt::json_read<double>($t, $at, 0.0, $found, $ICI)` comme le fait « Lire dans un texte JSON ».
+- Les fonctions sont dans `fl_json.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ qui l'inclut (`"includes": ["\"fl_json.h\""]`) peut s'en servir, `flrt::json_read<double>($t, $at, 0.0, $found, $HERE)` comme le fait « Lire dans un texte JSON ».
 
 Le projet d'exemple `DemoJson` lit les réglages d'un banc dans `banc.json`, à côté du projet, chacun avec sa valeur par défaut, et tient dans le même fichier le compte de ses lancements, sans rien changer d'autre au fichier, ni son retrait de quatre espaces, ni le `2.50` du gain. Il écrit des mesures dans `resultats.json`, qu'il crée, et lit une réponse reçue en texte JSON.
 
@@ -5619,13 +5619,13 @@ template void vi_Borner<float>(const float&, const float&, const float&, float&,
 
 // vi_Main.cpp
 vi_Borner<int32_t>(essais, 0, 10, Borner_s2_x_borne, Borner_s2_hors_limites);
-vi_Verifier<double>(tension, 4.75, 5.25, Verifier_s3_conforme, flrt::Appel{"Main", "s3", __FILE__, __LINE__}, "variable « tension »");
+vi_Verifier<double>(tension, 4.75, 5.25, Verifier_s3_conforme, flrt::CallSite{"Main", "s3", __FILE__, __LINE__}, "variable « tension »");
 ```
 
 - Une entrée générique passe par référence constante, ou par copie si le VI y écrit ; une sortie, une entrée et sortie, par référence.
 - Chaque appel nomme son type, `vi_Borner<int32_t>(…)` ; dans un modèle commun, un VI générique qui en appelle un autre avec son propre type écrit `vi_Borner<T>(…)`.
 - **Un seul corps, ou une spécialisation par type.** Filaire écrit le corps de chaque instance, T écrit « T » là où l'instance a son type. Le même texte pour toutes : un seul modèle, suivi d'une instanciation par type. Sinon, quand une conversion ou un littéral change d'un type à l'autre (`x / 2.0` pour un flottant, `static_cast<double>(x) / 2.0` pour un entier), une spécialisation par type, `template <> void vi_Moitie<int32_t>(…)`, chacune avec son corps. Dans les deux cas, chaque instance est le code que la vérification a vu.
-- Les arguments cachés viennent après les autres : `const flrt::Appel& fl_appel = flrt::ici()` et `const char* fl_texte_valeur = nullptr`. Leur valeur par défaut est celle d'un appel depuis un nœud de code ; `flrt::ici()` prend le fichier et la ligne de cet appel.
+- Les arguments cachés viennent après les autres : `const flrt::CallSite& fl_site = flrt::call_site()` et `const char* fl_text_valeur = nullptr`. Leur valeur par défaut est celle d'un appel depuis un nœud de code ; `flrt::call_site()` prend le fichier et la ligne de cet appel.
 
 ## Nœud de code C++
 
@@ -5691,7 +5691,7 @@ Au-delà de quelques lignes, votre code a sa place dans un vrai fichier. Un proj
 | `double maximum = 1.0` | Une entrée facultative |
 | Un autre pointeur, une `struct`, une `enum` ou une classe à vous, un modèle, `...` | Pas de bloc : l'onglet de l'en-tête dit pourquoi, sous le texte |
 
-Un fichier `.c` est compilé en C. Pour que le C++ trouve ses fonctions, son en-tête entoure ses déclarations de `extern "C"`, sous `#ifdef __cplusplus` : le fichier `.c` que Filaire crée le rappelle, et `controle.h`, de l'exemple, aussi.
+Un fichier `.c` est compilé en C. Pour que le C++ trouve ses fonctions, son en-tête entoure ses déclarations de `extern "C"`, sous `#ifdef __cplusplus` : le fichier `.c` que Filaire crée le rappelle, et `checksum.h`, de l'exemple, aussi.
 
 Ici, le `main()` est celui de Filaire. Pour écrire le vôtre, créez un projet sans diagramme.
 
@@ -5868,7 +5868,7 @@ void vi_Moyenne(double a, double b, double& moyenne)
 }
 ```
 
-Le repère entre crochets est l'identifiant du bloc : il est rappelé dans le panneau des propriétés. L'onglet **Code C++** de l'éditeur montre ce code en direct, avant même d'enregistrer.
+Le repère entre crochets est l'identifiant du bloc : il est rappelé dans le panneau des propriétés. L'onglet **Code C++** de l'éditeur montre ce code en direct, avant même d'enregistrer. Vos noms y sont ceux de vos VI et de vos variables, sans accent ni espace ; ceux que Filaire ajoute sont en anglais, comme on écrit du code, et ses commentaires en français.
 
 Une boucle devient un `for`, une condition sur un booléen un `if` / `else`. Un registre à décalage ou un tunnel de sortie est une variable déclarée juste avant la structure ; un tunnel d'entrée ne coûte rien, le cadre lit directement la valeur extérieure. La boucle While de `DemoBoucles` donne :
 
@@ -5959,19 +5959,19 @@ L'appel d'un sous-VI à sortie répétable (0.21) reçoit le tableau, puis lit s
 Sous la liste variable du C (0.22), le VI « Somme » qui ajoute les valeurs reçues, dans une boucle For que « Nombre d'arguments » règle et où « Argument suivant » donne chaque valeur :
 
 ```cpp
-void vi_Somme(double& total, int32_t& nombre, int32_t nombre_valeurs, ...)
+void vi_Somme(double& total, int32_t& nombre, int32_t count_valeurs, ...)
 {
     // Liste variable du C : les valeurs reçues, l'une après l'autre (va_arg)
     va_list valeurs;
-    va_start(valeurs, nombre_valeurs);
-    flrt::VaEnd fin_valeurs(valeurs);   // va_end à la sortie du VI, même sur une erreur
-    int32_t rang_valeurs = 0;   // rang de la prochaine valeur de « valeurs »
+    va_start(valeurs, count_valeurs);
+    flrt::VaEnd end_valeurs(valeurs);   // va_end à la sortie du VI, même sur une erreur
+    int32_t rank_valeurs = 0;   // rang de la prochaine valeur de « valeurs »
 
     // Boucle For [n2]
     double reg_n2_t1 = 0.0;   // registre à décalage
-    for (int32_t i_n2 = 0; i_n2 < nombre_valeurs; ++i_n2) {
+    for (int32_t i_n2 = 0; i_n2 < count_valeurs; ++i_n2) {
         // Argument suivant [nx]
-        const double suivant_nx = rang_valeurs++ < nombre_valeurs ? va_arg(valeurs, double) : 0.0;
+        const double next_nx = rank_valeurs++ < count_valeurs ? va_arg(valeurs, double) : 0.0;
         …
 ```
 
@@ -5979,12 +5979,12 @@ Et sous le modèle variadique, dans `vi_Somme.h` :
 
 ```cpp
 template <typename... T>
-void vi_Somme(double& total, int32_t& nombre, const T&... liste_valeurs)
+void vi_Somme(double& total, int32_t& nombre, const T&... list_valeurs)
 {
     // Modèle variadique : la liste reçue, dépliée une fois ; le VI la lit comme un tableau
-    const std::vector<double> valeurs{static_cast<double>(liste_valeurs)...};
+    const std::vector<double> valeurs{static_cast<double>(list_valeurs)...};
     …
-    nombre = static_cast<int32_t>(sizeof...(liste_valeurs));
+    nombre = static_cast<int32_t>(sizeof...(list_valeurs));
 }
 ```
 
@@ -6074,7 +6074,7 @@ Une boucle cadencée est une boucle dont la cadence est tenue par un petit objet
 
 ```cpp
     // Gestion d'erreur [n1]
-    std::exception_ptr suite_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »
+    std::exception_ptr pending_n1;   // l'erreur qui reprendra son chemin après « dans tous les cas »
     try {
         try {   // essayer
             // Boucle cadencée [n2]
@@ -6095,22 +6095,22 @@ Une boucle cadencée est une boucle dont la cadence est tenue par un petit objet
                 cadence_n2.wait(periode_ms);
             }
         } catch (...) {   // en cas d'erreur
-            const flrt::Error erreur_n1 = flrt::current_error();
+            const flrt::Error error_n1 = flrt::current_error();
 
             // Concaténer [n41]
-            const std::string concat_n41 = std::string("Arrêt : ") + erreur_n1.message;
+            const std::string concat_n41 = std::string("Arrêt : ") + error_n1.message;
 
             // Afficher [n42]
             flrt::print(concat_n41);
         }
     } catch (...) {
-        suite_n1 = std::current_exception();
+        pending_n1 = std::current_exception();
     }
     {   // dans tous les cas
         // Afficher [n51]
         flrt::print(std::string("Alimentation coupée"));
     }
-    if (suite_n1) std::rethrow_exception(suite_n1);
+    if (pending_n1) std::rethrow_exception(pending_n1);
 ```
 
 Sans rien dans « Dans tous les cas », il reste un simple `try { … } catch (...) { … }`. `main.cpp` entoure l'appel du VI principal du même `try` : une erreur que rien n'a attrapée y est affichée, et le programme rend le code de sortie 1 (0 quand tout va bien, 2 pour une option invalide).
@@ -6122,7 +6122,7 @@ void vi_Main(int32_t mesures, int32_t periode_ms, double& tension_moyenne_V, dou
 {
     // Tâche [n4]
     double tunnel_n4_t3{};   // tunnel de sortie
-    flrt::Task tache_n4("la tâche n4 du VI « Main »", [&] {
+    flrt::Task task_n4("la tâche n4 du VI « Main »", [&] {
         // Boucle For [n4f]
         std::vector<double> tunnel_n4f_t2;   // tunnel de sortie indexé : une valeur par itération
         for (int32_t i_n4f = 0; i_n4f < mesures; ++i_n4f) {
@@ -6144,17 +6144,17 @@ void vi_Main(int32_t mesures, int32_t periode_ms, double& tension_moyenne_V, dou
     // Afficher [n9]
     flrt::print(std::string("Relevé des deux voies en cours…"));
 
-    tache_n4.join();   // attend la fin de la tâche [n4], et relance son erreur
+    task_n4.join();   // attend la fin de la tâche [n4], et relance son erreur
 
     // Écriture de « tension moyenne (V) » [n6]
     tension_moyenne_V = tunnel_n4_t3;
 
-    tache_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
+    task_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
     …
 }
 ```
 
-Une valeur qui entre par un tunnel est prise au départ de la tâche : une variable intermédiaire ne change plus d'ici à ce qu'on l'attende, ni une variable que rien n'écrit ; une variable que le VI écrit est copiée (`const int32_t entree_n2_t1 = compteur;   // pris au départ de la tâche`). Une variable partagée se lit et s'écrit par deux fonctions du runtime, qui prennent le verrou des variables partagées :
+Une valeur qui entre par un tunnel est prise au départ de la tâche : une variable intermédiaire ne change plus d'ici à ce qu'on l'attende, ni une variable que rien n'écrit ; une variable que le VI écrit est copiée (`const int32_t input_n2_t1 = compteur;   // pris au départ de la tâche`). Une variable partagée se lit et s'écrit par deux fonctions du runtime, qui prennent le verrou des variables partagées :
 
 ```cpp
             // Lecture de « arrêt », partagée entre des tâches [n3]
@@ -6168,15 +6168,15 @@ Une boucle For aux tours parallèles (0.34) est un appel de `flrt::parallel_for`
 
 ```cpp
     // Boucle For aux tours parallèles [f1]
-    flrt::Slots<double> tours_f1_t4(voies);   // tunnel de sortie indexé : une case par tour
+    flrt::Slots<double> turns_f1_t4(voies);   // tunnel de sortie indexé : une case par tour
     const flrt::Counter tunnel_f1_t5 = counter_obtain_n5;   // traverse la boucle
     flrt::parallel_for(voies, -1, "un tour de la boucle For f1 du VI « Main »", [&](const int32_t i_f1) {
         // Attendre (ms) [m1]
         flrt::wait_ms(duree_d_une_mesure_ms);
         …
-        tours_f1_t4.put(i_f1, mul_m7);
+        turns_f1_t4.put(i_f1, mul_m7);
     });
-    const std::vector<double> tunnel_f1_t4 = tours_f1_t4.take();
+    const std::vector<double> tunnel_f1_t4 = turns_f1_t4.take();
 ```
 
 Un projet qui a des tâches, ou une boucle For aux tours parallèles, définit `FLRT_TASKS` dans chaque fichier généré, comme `FLRT_COMPLEX` pour les complexes : `fl_runtime.h` y inclut `<thread>` et `<mutex>`, et garde par des verrous la console, la saisie, l'environnement, l'heure locale et le hasard. Il se compile avec `-pthread` (sauf sous Windows, où MinGW lie ce qu'il faut de lui-même), et son `CMakeLists.txt` lie `Threads::Threads`. Un projet sans tâche n'inclut ni l'un ni l'autre : sous MinGW, ils dépendent du modèle de fils avec lequel le compilateur a été construit. De même, un projet qui a des dictionnaires (0.56) définit `FLRT_DICT`, qui fait inclure `<map>` et les fonctions des dictionnaires par `fl_runtime.h`, et lire et écrire un dictionnaire en JSON par `fl_json.h`.
@@ -6200,14 +6200,14 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 ```json
 {
   "format": 1,
-  "library": "geometrie",
+  "library": "geometry",
   "blocks": [
     {
       "id": "geo.hypot", "name": "Hypoténuse", "category": "Géométrie",
       "inputs":  [{"id": "a", "name": "côté a", "type": "f64"}, {"id": "b", "name": "côté b", "type": "f64"}],
       "outputs": [{"id": "c", "name": "hypoténuse", "type": "f64"}],
-      "expr": "geometrie::hypotenuse($a, $b)",
-      "includes": ["\"geometrie.h\""]
+      "expr": "geometry::hypotenuse($a, $b)",
+      "includes": ["\"geometry.h\""]
     }
   ]
 }
@@ -6242,52 +6242,52 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 
 Types : `bool`, `i32`, `f64`, `string`, `c64` (un complexe, depuis la 0.17), `mat` (une matrice, depuis la 0.19, qui ne forme pas de tableau), et depuis la 0.39 les autres nombres, `i8`, `u8`, `i16`, `u16`, `u32`, `i64`, `u64` et `f32` ; suivis de `[]` pour un tableau (`f64[]`, `u8[]`, `i32[][]`) ; et trois types génériques. Avec `num`, les broches concernées prennent le type numérique commun des entrées câblées, l'un des dix depuis la 0.39 ; avec `int` (0.39), le type commun des entiers câblés, un flottant y devenant un `i32`, comme sur les blocs de bits ; avec `any`, elles acceptent n'importe quel type, le même pour toutes. `any[]` désigne un tableau dont l'élément est ce type commun, `num[]` un tableau de nombres : « Ajouter un élément » déclare ainsi `any[]` pour son tableau et `any` pour son élément.
 
-Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la liste des exemplaires d'une entrée répétable, `$T` le type C++ retenu pour les broches génériques (celui de l'élément pour une broche `any[]`), `$ICI` une chaîne qui dit où se trouve le bloc (« VI « Mesure », bloc n7 »), et `$$` un `$`. Les entrées arrivent déjà converties au type de la broche ; les sorties sont des variables locales déjà déclarées. Un tableau est un `std::vector<T>` ; une entrée tableau se lit, elle ne se modifie pas.
+Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la liste des exemplaires d'une entrée répétable, `$T` le type C++ retenu pour les broches génériques (celui de l'élément pour une broche `any[]`), `$HERE` une chaîne qui dit où se trouve le bloc (« VI « Mesure », bloc n7 »), et `$$` un `$`. Un bloc écrit avec `$ICI`, le nom d'avant de `$HERE`, marche sans y toucher. Les entrées arrivent déjà converties au type de la broche ; les sorties sont des variables locales déjà déclarées. Un tableau est un `std::vector<T>` ; une entrée tableau se lit, elle ne se modifie pas.
 
 **Nombre d'entrées réglable.** La dernière entrée d'un bloc peut être déclarée répétable : `"repeat": true` (16 exemplaires au plus), `"repeat": 8` (un autre maximum, de 2 à 32), ou `"repeat": {"max": 8, "default": 3}` pour qu'un bloc tout juste posé en ait trois. L'utilisateur règle alors leur nombre sur chaque bloc. Le premier exemplaire garde l'identifiant de la broche, les suivants y ajoutent leur rang (`v`, `v2`, `v3`…) ; un nom qui finit par un nombre le voit augmenter (« valeur 1 », « valeur 2 »). Dans le gabarit, la broche répétable s'écrit `$*v`, la liste de ses exemplaires séparés par des virgules, ou `$*v{ + }` pour les séparer par ce qui est entre accolades :
 
 ```json
 {
-  "id": "banc.moyenne", "name": "Moyenne de", "category": "Banc",
+  "id": "bench.mean", "name": "Moyenne de", "category": "Banc",
   "inputs":  [{"id": "v", "name": "valeur 1", "type": "f64", "repeat": {"max": 8, "default": 3}}],
   "outputs": [{"id": "out", "name": "moyenne", "type": "f64"}],
-  "expr": "banc::moyenne({$*v})",
-  "includes": ["\"banc.h\""]
+  "expr": "bench::mean({$*v})",
+  "includes": ["\"bench.h\""]
 }
 ```
 
-Avec trois entrées câblées à `a`, `b` et `c`, l'expression devient `banc::moyenne({a, b, c})`, que reçoit par exemple une fonction `double moyenne(std::initializer_list<double>)`. Les exemplaires partagent le type de la broche ; sur une broche générique, ils s'accordent sur un type commun comme le font deux entrées `num`. Une entrée générique qui porte `"own": true` (0.23) a au contraire son propre type, celui qu'elle reçoit, et chacun de ses exemplaires le sien : c'est ce qui permet à « Afficher » de recevoir une chaîne puis un nombre, avec un gabarit qui les accepte tous (`flrt::print($*x)`, une fonction variadique). `own` ne vaut que pour une entrée `any` ou `num`.
+Avec trois entrées câblées à `a`, `b` et `c`, l'expression devient `bench::mean({a, b, c})`, que reçoit par exemple une fonction `double mean(std::initializer_list<double>)`. Les exemplaires partagent le type de la broche ; sur une broche générique, ils s'accordent sur un type commun comme le font deux entrées `num`. Une entrée générique qui porte `"own": true` (0.23) a au contraire son propre type, celui qu'elle reçoit, et chacun de ses exemplaires le sien : c'est ce qui permet à « Afficher » de recevoir une chaîne puis un nombre, avec un gabarit qui les accepte tous (`flrt::print($*x)`, une fonction variadique). `own` ne vaut que pour une entrée `any` ou `num`.
 
 **Forme de porte logique** (0.23). Un bloc de style `operator` peut porter `"gate"` : `and`, `or`, `xor`, `not`, `nand`, `nor` ou `xnor`. Quand le workspace dessine les blocs booléens en portes logiques, il prend la forme de cette porte au lieu de sa pastille. `repeat` est réservé : ni une broche ni un paramètre ne peuvent porter ce nom.
 
-**Groupe répété.** Plusieurs entrées, les dernières, peuvent porter `repeat` : elles forment un groupe, qui se répète d'un bloc. La première dit le nombre d'exemplaires (`"repeat": 8`) ; les autres écrivent `"repeat": true`. Sur le bloc, les exemplaires se suivent : `voie`, `gain`, `voie2`, `gain2`… Une sortie qui porte `"repeat": true` se répète avec le groupe, en face de la première entrée de son exemplaire ; le bloc s'écrit alors avec `expr`, calculée pour chaque exemplaire, où `$voie` désigne l'exemplaire de même rang. Une entrée entière du groupe peut porter `"next"` : non câblée, à partir du deuxième exemplaire, elle vaut l'exemplaire précédent plus un pas, un nombre (`"next": 1`, des indices qui se suivent) ou l'exemplaire précédent d'une autre entrée entière du groupe (`"next": "largeur"`, des champs accolés). Ce second pas est une longueur : négative, elle va jusqu'au bout, et l'exemplaire suivant commence au-delà, à la plus grande valeur d'un entier (2147483647).
+**Groupe répété.** Plusieurs entrées, les dernières, peuvent porter `repeat` : elles forment un groupe, qui se répète d'un bloc. La première dit le nombre d'exemplaires (`"repeat": 8`) ; les autres écrivent `"repeat": true`. Sur le bloc, les exemplaires se suivent : `channel`, `gain`, `channel2`, `gain2`… Une sortie qui porte `"repeat": true` se répète avec le groupe, en face de la première entrée de son exemplaire ; le bloc s'écrit alors avec `expr`, calculée pour chaque exemplaire, où `$channel` désigne l'exemplaire de même rang. Une entrée entière du groupe peut porter `"next"` : non câblée, à partir du deuxième exemplaire, elle vaut l'exemplaire précédent plus un pas, un nombre (`"next": 1`, des indices qui se suivent) ou l'exemplaire précédent d'une autre entrée entière du groupe (`"next": "width"`, des champs accolés). Ce second pas est une longueur : négative, elle va jusqu'au bout, et l'exemplaire suivant commence au-delà, à la plus grande valeur d'un entier (2147483647).
 
 ```json
 {
-  "id": "banc.mesure", "name": "Mesure", "category": "Banc",
+  "id": "bench.measure", "name": "Mesure", "category": "Banc",
   "inputs": [{"id": "base", "name": "base", "type": "f64"},
-             {"id": "voie", "name": "voie", "type": "i32", "default": 0, "repeat": 8, "next": 1},
+             {"id": "channel", "name": "voie", "type": "i32", "default": 0, "repeat": 8, "next": 1},
              {"id": "gain", "name": "gain", "type": "f64", "default": 1, "repeat": true}],
   "outputs": [{"id": "out", "name": "valeur", "type": "f64", "repeat": true}],
   "repeatName": {"one": "une voie", "many": "voies"},
-  "expr": "$base + $voie * $gain"
+  "expr": "$base + $channel * $gain"
 }
 ```
 
 Un bloc à une seule sortie qui ne se répète pas peut aussi **replier** son expression sur le groupe : `"fold": "x"` désigne une entrée hors du groupe, qui reçoit au premier exemplaire ce qui est câblé, puis le résultat de l'exemplaire précédent. « Remplacer un élément » s'écrit ainsi `"expr": "flrt::replaced($a, $i, $x)", "fold": "a"`, et ses exemplaires s'appliquent l'un après l'autre. La sortie a le type de cette entrée.
 
-**Lever une erreur depuis un bloc C++.** Un bloc signale un échec comme le fait le diagramme, en lançant une `flrt::Error` : un code, un message, et l'endroit d'où elle vient, que `$ICI` fournit.
+**Lever une erreur depuis un bloc C++.** Un bloc signale un échec comme le fait le diagramme, en lançant une `flrt::Error` : un code, un message, et l'endroit d'où elle vient, que `$HERE` fournit.
 
 ```cpp
-// Dans banc.blocks.json :  "code": ["$out = banc::lire_tension($voie, $ICI);"], "includes": ["\"banc.h\""]
-// Dans banc.h :
+// Dans bench.blocks.json :  "code": ["$out = bench::read_voltage($channel, $HERE);"], "includes": ["\"bench.h\""]
+// Dans bench.h :
 #include <string>
 #include "fl_runtime.h"
 
-namespace banc {
-inline double lire_tension(int voie, const std::string& ici)
+namespace bench {
+inline double read_voltage(int channel, const std::string& where)
 {
-    if (!alimentation_repond()) throw flrt::Error(12, "pas de réponse de l'alimentation", ici);
+    if (!supply_answers()) throw flrt::Error(12, "pas de réponse de l'alimentation", where);
     …
 }
 }

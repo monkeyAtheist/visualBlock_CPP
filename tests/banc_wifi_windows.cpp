@@ -290,10 +290,9 @@ std::uint32_t __stdcall fauxBalaie(void* h, const Guid* guid, const Ssid* ssid, 
     std::lock_guard<std::mutex> lock(g_m);
     s->fils.emplace_back([s, gd, mode] {
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
-        notifie(s, gd, mode == "echec" ? 8 : 7);
-        if (mode != "tardive") return;
         // Une seconde notification, partie avant la désinscription et livrée après : la session la verra arriver en se
-        // refermant.
+        // refermant. Sa fonction se lit avant la première notification : celle-ci réveille qui attend, et il se désinscrit
+        // aussitôt.
         Callback rappel = nullptr;
         void* contexte = nullptr;
         {
@@ -301,6 +300,8 @@ std::uint32_t __stdcall fauxBalaie(void* h, const Guid* guid, const Ssid* ssid, 
             rappel = s->rappel;
             contexte = s->contexte;
         }
+        notifie(s, gd, mode == "echec" ? 8 : 7);
+        if (mode != "tardive") return;
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
         if (!rappel) return;
         NotificationData d{};

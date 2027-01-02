@@ -67,14 +67,14 @@ def test_deux_taches_et_leurs_sorties(tmp_path):
     # N n'est écrit nulle part : les tâches le lisent tel quel. Chacune remplit son tunnel de sortie.
     assert ("    // Tâche [n2]\n"
             "    int32_t tunnel_n2_t2{};   // tunnel de sortie\n"
-            '    flrt::Task tache_n2("la tâche n2 du VI « Main »", [&] {\n') in cpp
+            '    flrt::Task task_n2("la tâche n2 du VI « Main »", [&] {\n') in cpp
     assert "for (int32_t i_n2f = 0; i_n2f < N; ++i_n2f) {" in cpp
     assert "        tunnel_n2_t2 = register_n2f_t1;\n    });\n" in cpp or "        tunnel_n2_t2 = " in cpp
     # Les deux tâches partent avant qu'on attende la première ; chacune est attendue juste avant sa lecture.
-    assert cpp.index("flrt::Task tache_n3") < cpp.index("tache_n2.join();")
-    assert ("    tache_n2.join();   // attend la fin de la tâche [n2], et relance son erreur\n\n"
+    assert cpp.index("flrt::Task task_n3") < cpp.index("task_n2.join();")
+    assert ("    task_n2.join();   // attend la fin de la tâche [n2], et relance son erreur\n\n"
             "    // Écriture de « somme » [n4]\n") in cpp
-    assert cpp.index("tache_n2.join();") < cpp.index("tache_n3.join();")
+    assert cpp.index("task_n2.join();") < cpp.index("task_n3.join();")
     assert "shared_" not in cpp   # aucune variable partagée
 
     # Tout le projet se compile avec les tâches : chaque fichier, et le CMakeLists.
@@ -136,7 +136,7 @@ def test_un_drapeau_partage_arrete_une_tache(tmp_path):
 
     cpp = generated(d)
     # La tâche part la première, bien qu'elle soit à droite de l'attente : elle n'attend rien.
-    assert cpp.index("flrt::Task tache_n1") < cpp.index("flrt::wait_ms(") or cpp.index("flrt::Task tache_n1") < cpp.index("// Attendre (ms) [n7]")
+    assert cpp.index("flrt::Task task_n1") < cpp.index("flrt::wait_ms(") or cpp.index("flrt::Task task_n1") < cpp.index("// Attendre (ms) [n7]")
     assert "            // Lecture de « arrêt », partagée entre des tâches [n3]\n            const bool arret_n3 = flrt::shared_get(arret);\n" in cpp
     assert "    // Écriture de « arrêt », partagée entre des tâches [n9]\n    flrt::shared_set(arret, true);\n" in cpp
     strict(d)
@@ -191,7 +191,7 @@ def test_une_chaine_partagee_se_lit_entiere(tmp_path):
     cpp = generated(d)
     assert "flrt::shared_set(texte, " in cpp and "const std::string texte_n21 = flrt::shared_get(texte);" in cpp
     # Les deux chaînes calculées avant la tâche n'y sont pas recopiées : elles ne changent plus.
-    assert "entree_n9" not in cpp
+    assert "input_n9" not in cpp
     strict(d)
 
 
@@ -211,7 +211,7 @@ def test_erreur_levee_dans_une_tache(tmp_path):
     assert program_output(out) == ["panne du capteur", "suite"]
     cpp = generated(d)
     # Dans « Essayer » : la tâche part, puis on l'attend avant la fin du cadre.
-    assert "        tache_n2.join();   // attend la fin de la tâche [n2], et relance son erreur\n    } catch (...) {   // en cas d'erreur\n" in cpp
+    assert "        task_n2.join();   // attend la fin de la tâche [n2], et relance son erreur\n    } catch (...) {   // en cas d'erreur\n" in cpp
     strict(d)
 
     d2 = make_project(str(tmp_path / "seule"), {"Main": ([panne("n1")], [])})
@@ -235,8 +235,8 @@ def test_tache_dans_une_boucle(tmp_path):
     assert program_output(out) == ["carrés = [0, 1, 4, 9, 16]"]
     cpp = generated(d)
     assert ("            tunnel_n3_t2 = mul_n4;\n        });\n\n"
-            "        tache_n3.join();   // attend la fin de la tâche [n3], et relance son erreur\n") in cpp
-    assert cpp.index("tache_n3.join();") < cpp.index(".push_back(tunnel_n3_t2);")
+            "        task_n3.join();   // attend la fin de la tâche [n3], et relance son erreur\n") in cpp
+    assert cpp.index("task_n3.join();") < cpp.index(".push_back(tunnel_n3_t2);")
     strict(d)
 
 
@@ -259,11 +259,11 @@ def test_taches_dans_une_condition_et_une_desactivation(tmp_path):
     cpp = generated(d)
     code, out = cli("run", d, "--debug")
     assert code == 0 and program_output(out) == ["un", "débogage"], out
-    assert ("            tache_n10.join();   // attend la fin de la tâche [n10], et relance son erreur\n"
+    assert ("            task_n10.join();   // attend la fin de la tâche [n10], et relance son erreur\n"
             "            break;\n") in cpp
-    assert "        tache_n12.join();   // attend la fin de la tâche [n12], et relance son erreur\n    }\n#else\n" in cpp \
-        or "tache_n12.join();" in cpp.split("#else")[0]
-    assert "tache_n13.join();" in cpp.split("#else")[1].split("#endif")[0]
+    assert "        task_n12.join();   // attend la fin de la tâche [n12], et relance son erreur\n    }\n#else\n" in cpp \
+        or "task_n12.join();" in cpp.split("#else")[0]
+    assert "task_n13.join();" in cpp.split("#else")[1].split("#endif")[0]
     strict(d)
     strict(d, "-DFL_DEBUG")
 
@@ -379,8 +379,8 @@ def test_entree_copiee_au_depart_de_la_tache(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["4"]
     cpp = generated(d)
-    assert "    const int32_t entree_n2_t1 = x;   // pris au départ de la tâche\n" in cpp
-    assert "flrt::print(entree_n2_t1);" in cpp
+    assert "    const int32_t input_n2_t1 = x;   // pris au départ de la tâche\n" in cpp
+    assert "flrt::print(input_n2_t1);" in cpp
     assert "shared_" not in cpp   # la tâche n'accède pas à « x » : seul le VI le fait
     strict(d)
 

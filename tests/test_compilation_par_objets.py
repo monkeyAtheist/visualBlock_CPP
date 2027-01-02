@@ -255,8 +255,8 @@ def test_blocs_cpp_du_projet_et_leurs_en_tetes(tmp_path):
     code_, out = outil("run", str(d))
     assert code_ == 0, out
     sortie = program_output(out)
-    assert appels(outil) == (["../blocs/geometrie.cpp", "gen/main.cpp", "gen/vi_Triangle.cpp"], 1)
-    assert os.path.exists(d / "build" / "obj" / "release" / "blocs_geometrie.o")
+    assert appels(outil) == (["../blocs/geometry.cpp", "gen/main.cpp", "gen/vi_Triangle.cpp"], 1)
+    assert os.path.exists(d / "build" / "obj" / "release" / "blocs_geometry.o")
 
     def apres(fichier):
         r = repere(outil)
@@ -266,8 +266,8 @@ def test_blocs_cpp_du_projet_et_leurs_en_tetes(tmp_path):
         assert code_ == 0 and program_output(out) == sortie, out
         return appels(outil, r)
 
-    assert apres("geometrie.cpp") == (["../blocs/geometrie.cpp"], 1)
-    assert apres("geometrie.h") == (["../blocs/geometrie.cpp", "gen/vi_Triangle.cpp"], 1)
+    assert apres("geometry.cpp") == (["../blocs/geometry.cpp"], 1)
+    assert apres("geometry.h") == (["../blocs/geometry.cpp", "gen/vi_Triangle.cpp"], 1)
     # Un fichier que rien n'inclut : l'exécutable est refait (l'empreinte du projet a changé), aucun objet.
     (d / "blocs" / "notes.h").write_text("// rien\n", encoding="utf-8")
     r = repere(outil)

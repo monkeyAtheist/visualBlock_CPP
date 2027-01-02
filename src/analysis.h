@@ -91,7 +91,7 @@ struct ViInterface {
     // (std::vector) ; « c », la liste variable du C (int32_t nombre, ...) ; « template », le modèle
     // variadique du C++, défini dans l'en-tête.
     std::string form;
-    // Membre d'une classe (0.41) : sa classe C++ et le nom C++ de sa fonction membre (fl_construire et fl_detruire pour
+    // Membre d'une classe (0.41) : sa classe C++ et le nom C++ de sa fonction membre (fl_construct et fl_destruct pour
     // le constructeur et le destructeur) ; vides pour un VI. funcName est alors le nom de son fichier, cls_<Classe>_<membre>.
     std::string owner;
     std::string member;
@@ -108,7 +108,7 @@ struct ViInterface {
     // prend, une fois connues toutes les instances, la forme qu'elle a dans chacune : T (ou un tableau de T) si elle suit T,
     // sinon le type, le même partout, que le diagramme y écrit.
     bool generic = false;
-    // « Lieu de l'appel » (0.55) : la fonction reçoit en argument caché le lieu de chaque appel, flrt::Appel ; les entrées dont
+    // « Lieu de l'appel » (0.55) : la fonction reçoit en argument caché le lieu de chaque appel, flrt::CallSite ; les entrées dont
     // « Texte de l'argument » lit le texte (Terminal::texted), chacune un texte de plus, après lui.
     bool callSite = false;
     const Terminal* repeatedInput() const;
@@ -380,7 +380,7 @@ struct TypeInfo {
         bool isProtected = false;
     };
     std::vector<Using> usings;
-    // Les noms C++ sous lesquels le C++ trouve, dans la classe, plusieurs fonctions membres (0.45), « fl_construire » s'il
+    // Les noms C++ sous lesquels le C++ trouve, dans la classe, plusieurs fonctions membres (0.45), « fl_construct » s'il
     // y a plusieurs constructeurs : un appel leur donne des arguments du type exact de leurs paramètres.
     std::set<std::string> overloadedIdents;
 

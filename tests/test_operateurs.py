@@ -152,11 +152,11 @@ def test_exemple_operateurs(tmp_path):
                  'const bool eq_e2 = (*flrt::use(vecteur_n1, "VI « Main », bloc e2")) == vecteur_n3;',
                  'const bool gt_c4 = (*flrt::use(vecteur_n2, "VI « Main », bloc c4")) < vecteur_n1;'):
         assert call in main, main
-    plus = generated(d, "cls_Vecteur_operateur_plus.cpp")
+    plus = generated(d, "cls_Vecteur_operator_plus.cpp")
     assert ("flrt::Ref<flt::Vecteur> flt::Vecteur::operator+(const flrt::Ref<flt::Vecteur>& autre)\n{\n    // Son résultat, que rend l'opérateur\n"
             "    flrt::Ref<flt::Vecteur> resultat;\n") in plus, plus
     assert plus.rstrip().endswith("    return resultat;\n}"), plus
-    assert "double flt::Vecteur::operator*(const flrt::Ref<flt::Vecteur>& autre)" in generated(d, "cls_Vecteur_operateur_fois_2.cpp")
+    assert "double flt::Vecteur::operator*(const flrt::Ref<flt::Vecteur>& autre)" in generated(d, "cls_Vecteur_operator_times_2.cpp")
     strict(d)
 
 
@@ -353,7 +353,7 @@ def test_heritage_interface_et_methode_parente(tmp_path):
             "    using Vecteur::operator+;   // les surcharges de « opérateur + » héritées de « Vecteur »\n"
             "    flrt::Ref<flt::Plus> operator+(double k);   // « Additionner (2) »") in t, t
     assert "    flrt::Ref<flt::Vecteur> operator+(const flrt::Ref<flt::Vecteur>& autre) override;   // « Additionner »" in t, t
-    assert "const flrt::Ref<flt::Vecteur> parent_n2_resultat = flt::Vecteur::operator+(autre);" in generated(d, "cls_Trace_operateur_plus.cpp")
+    assert "const flrt::Ref<flt::Vecteur> parent_n2_resultat = flt::Vecteur::operator+(autre);" in generated(d, "cls_Trace_operator_plus.cpp")
     strict(d)
 
 

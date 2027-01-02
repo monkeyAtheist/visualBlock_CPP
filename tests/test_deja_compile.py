@@ -182,12 +182,12 @@ def test_blocs_cpp_du_projet(tmp_path):
     sortie = lance(True)
     assert lance(False) == sortie
 
-    source = d / "blocs" / "geometrie.cpp"
+    source = d / "blocs" / "geometry.cpp"
     source.write_text(source.read_text(encoding="utf-8") + "\n// une remarque de plus\n", encoding="utf-8")
     assert lance(True) == sortie
     assert lance(False) == sortie
 
-    entete = d / "blocs" / "geometrie.h"
+    entete = d / "blocs" / "geometry.h"
     entete.write_text(entete.read_text(encoding="utf-8") + "\n// une remarque de plus\n", encoding="utf-8")
     assert lance(True) == sortie
     assert lance(False) == sortie

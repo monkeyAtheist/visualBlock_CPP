@@ -5,10 +5,10 @@
 // table de ce que son IHM montre (fl_elements.cpp) : chaque élément par son ID, chaque variable par son nom, avec ce que
 // ces nœuds peuvent en lire et lui faire faire.
 //
-//     const flrt::Aimed& vise_n3 = flrt::aimed(texte_n1, "VI « Colorer », bloc n3");
-//     const double max_n3 = flrt::aimed_get<double>(vise_n3, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
-//     flrt::aimed_set<std::string>(vise_n3, "color", "Couleur", flrt::property_color(couleur, {"green", "red"}));
-//     flrt::aimed_focus(vise_n3);
+//     const flrt::Aimed& target_n3 = flrt::aimed(texte_n1, "VI « Colorer », bloc n3");
+//     const double max_n3 = flrt::aimed_get<double>(target_n3, "max", "Maximum", std::numeric_limits<double>::quiet_NaN());
+//     flrt::aimed_set<std::string>(target_n3, "color", "Couleur", flrt::property_color(couleur, {"green", "red"}));
+//     flrt::aimed_focus(target_n3);
 //
 // La suite est celle d'une cible fixe : les propriétés et les méthodes de fl_panel.h, sous l'identifiant que la table donne.
 //

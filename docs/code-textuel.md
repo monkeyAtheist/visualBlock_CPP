@@ -72,7 +72,8 @@ ihm_lire, ihm_ecrire », puis écrit à 15 h 58 ce qui le remplace :
 
 Les noms qui s'écrivent en code sont donc en anglais : ceux de `ui.h`, ceux que l'outil propose pour un élément neuf et pour une
 fonction, ceux de l'exemple ; et, à la suite de ce lot, ceux des scripts d'une IHM (`filaire.js`), où les anciens noms restent
-valables. L'interface, l'aide, les commentaires et ce que montre une fenêtre restent en français.
+valables, puis ceux que l'outil donne dans le C++ d'un diagramme. L'interface, l'aide, les commentaires et ce que montre une
+fenêtre restent en français.
 
 ## Ce qui est fait
 
@@ -105,6 +106,10 @@ Sur une branche, sans changer le numéro de version.
 - **Les scripts d'une IHM en anglais** (de même). `filaire.get`, `set`, `listen`, `press`, `follow`,
   `showScreen`, `open`… ; les événements `filaire-screen`, `filaire-window`, `filaire-tab` ; `data-goto`, `data-screen`, `data-tab`
   dans une page. Une page écrite avec les noms français marche sans y toucher.
+- **Le C++ écrit depuis un diagramme, en anglais** (de même) : ce que l'outil y ajoute de son cru, une variable (`pending_n1`,
+  `rank_valeurs`), les fonctions cachées d'une classe (`fl_construct`, `fl_close`), un fichier (`fl_callbacks.cpp`). Les noms du
+  projet — ses VI, ses variables, ses classes — sont ceux de l'utilisateur, et ne changent pas. De même les sources de l'exemple
+  `DemoBlocsCpp`, le programme de `DemoBibliotheque`, et `$HERE`, l'endroit d'un bloc écrit en C++, à côté de `$ICI`.
 
 ## Ce qui a été décidé sans lui
 
@@ -156,6 +161,19 @@ Pour les scripts d'une IHM, le même jour :
 22. **Rien de ce qui est déjà écrit n'est renommé** : ni ses fichiers, ni les extraits qu'il a gardés, ni un exemple déjà copié
     dans son workspace. Les textes que ses nœuds de code contiennent gardent les noms de leurs broches, qui sont ceux de ses
     variables.
+
+Pour le C++ écrit depuis un diagramme, le même jour :
+
+23. **Les noms d'avant ne sont pas gardés**, au contraire des scripts : ce C++ est à l'outil, qui le réécrit en entier à chaque
+    compilation, et le mode d'emploi n'a jamais demandé d'en citer un. `tests/test_core.py` tient la liste des mots dont le
+    générateur se sert ; un mot neuf s'y ajoute, en anglais.
+24. **Restent tels quels** les mots qui sont aussi anglais (`cadence_n1`, `passage_n1`, `section_n1`), ceux de Filaire (`vi_`, `ihm`,
+    `face_`), le dossier `tiers/` et l'option `FILAIRE_TIERS`, qui en porte le nom ; les commentaires, en français.
+25. **Ce qu'un autre programme appelle ne change pas** : l'en-tête d'une bibliothèque exportée et ses fonctions, jusqu'au `bib` mis
+    devant un nom de projet qui commence par un chiffre.
+26. **Une étiquette sans lettre latine** devient `input`, `output`, `value`… là où elle devenait `entree`, `sortie`, `valeur`.
+27. **`$ICI` reste valable**, à côté de `$HERE` : des blocs déjà écrits s'en servent. Une entrée que l'on aurait appelée `HERE` passe
+    devant.
 
 ## Ce qui reste à voir avec lui
 

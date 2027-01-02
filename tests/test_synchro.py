@@ -193,7 +193,7 @@ def test_le_jeton_arrete_la_tache(tmp_path):
         assert "if (false || flrt::stop_requested()) break;" not in cpp
         assert "if (flrt::stop_requested()) break;" in cpp, cpp
         main = generated(d)
-        assert 'flrt::Task tache_t1("la tâche t1 du VI « Main »", stop_obtain_m1, [&] {' in main
+        assert 'flrt::Task task_t1("la tâche t1 du VI « Main »", stop_obtain_m1, [&] {' in main
         assert "flrt::stop_token_request(" in main
         strict(d)
         # Le programme se termine à coup sûr, et vite.
@@ -361,7 +361,7 @@ def test_section_sous_un_verrou(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["total = 4000"]
     cpp = generated(d)
-    assert 'const flrt::Hold section_as(entree_a_x1, "VI « Main », section exclusive as");   // le verrou, rendu à la fin de la section\n' in cpp \
+    assert 'const flrt::Hold section_as(input_a_x1, "VI « Main », section exclusive as");   // le verrou, rendu à la fin de la section\n' in cpp \
         or "const flrt::Hold section_as(" in cpp, cpp
     assert "flrt::mutex_obtain(" in cpp
     strict(d)

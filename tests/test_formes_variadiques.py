@@ -98,15 +98,15 @@ def test_liste_variable_du_c(tmp_path):
     code, out, d = run_project(tmp_path, appel_somme("c"))
     assert code == 0, out
     assert program_output(out) == ["3.5", "3", "10", "20", "30"]
-    assert "void vi_Somme(double& total, int32_t& nombre, int32_t nombre_valeurs, ...);" in gen_file(d, "vi_Somme.h")
+    assert "void vi_Somme(double& total, int32_t& nombre, int32_t count_valeurs, ...);" in gen_file(d, "vi_Somme.h")
     source = gen_file(d, "vi_Somme.cpp")
     assert "#include <cstdarg>\n" in source
-    assert ("    va_list valeurs;\n    va_start(valeurs, nombre_valeurs);\n"
-            "    flrt::VaEnd fin_valeurs(valeurs);   // va_end à la sortie du VI, même sur une erreur\n") in source
-    assert "const double suivant_nx = rang_valeurs++ < nombre_valeurs ? va_arg(valeurs, double) : 0.0;" in source
-    assert "    nombre = nombre_valeurs;\n" in source
-    assert "void vi_Lire(int32_t nombre_resultats, ...);" in gen_file(d, "vi_Lire.h")
-    assert "if (rang_resultats++ < nombre_resultats) *va_arg(resultats, int32_t*) = mul_m;" in gen_file(d, "vi_Lire.cpp")
+    assert ("    va_list valeurs;\n    va_start(valeurs, count_valeurs);\n"
+            "    flrt::VaEnd end_valeurs(valeurs);   // va_end à la sortie du VI, même sur une erreur\n") in source
+    assert "const double next_nx = rank_valeurs++ < count_valeurs ? va_arg(valeurs, double) : 0.0;" in source
+    assert "    nombre = count_valeurs;\n" in source
+    assert "void vi_Lire(int32_t count_resultats, ...);" in gen_file(d, "vi_Lire.h")
+    assert "if (rank_resultats++ < count_resultats) *va_arg(resultats, int32_t*) = mul_m;" in gen_file(d, "vi_Lire.cpp")
     cpp = generated(d)
     assert "    vi_Somme(Somme_s_total, Somme_s_nombre, 3, 1.5, static_cast<double>(2), 0.0);\n" in cpp
     assert ("    int32_t Lire_l_resultats_1{};\n    int32_t Lire_l_resultats_2{};\n    int32_t Lire_l_resultats_3{};\n"
@@ -121,15 +121,15 @@ def test_modele_variadique(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["3.5", "3", "10", "20", "30"]
     header = gen_file(d, "vi_Somme.h")
-    assert "template <typename... T>\nvoid vi_Somme(double& total, int32_t& nombre, const T&... liste_valeurs)\n{\n" in header
-    assert "    const std::vector<double> valeurs{static_cast<double>(liste_valeurs)...};\n" in header
+    assert "template <typename... T>\nvoid vi_Somme(double& total, int32_t& nombre, const T&... list_valeurs)\n{\n" in header
+    assert "    const std::vector<double> valeurs{static_cast<double>(list_valeurs)...};\n" in header
     assert "#include \"fl_runtime.h\"\n" in header
-    assert "    nombre = static_cast<int32_t>(sizeof...(liste_valeurs));\n" in header
+    assert "    nombre = static_cast<int32_t>(sizeof...(list_valeurs));\n" in header
     assert "void vi_Somme" not in gen_file(d, "vi_Somme.cpp")
     lire_h = gen_file(d, "vi_Lire.h")
-    assert "template <typename... T>\nvoid vi_Lire(T&... liste_resultats)\n" in lire_h
+    assert "template <typename... T>\nvoid vi_Lire(T&... list_resultats)\n" in lire_h
     assert "    std::vector<int32_t> resultats;\n" in lire_h
-    assert "    ((liste_resultats = flrt::at(resultats, rang++)), ...);\n" in lire_h
+    assert "    ((list_resultats = flrt::at(resultats, rank++)), ...);\n" in lire_h
     cpp = generated(d)
     assert "    vi_Somme(Somme_s_total, Somme_s_nombre, 1.5, static_cast<double>(2), 0.0);\n" in cpp
     assert "    vi_Lire(Lire_l_resultats_1, Lire_l_resultats_2, Lire_l_resultats_3);\n" in cpp
@@ -148,14 +148,14 @@ def test_paires_et_booleens(tmp_path):
         if form == "c":
             source = gen_file(d, "vi_Carres.cpp")
             assert ("    va_list carres;\n    va_copy(carres, valeurs);   // puis l'adresse de chaque sortie « carrés », après les valeurs\n"
-                    "    for (int32_t k = 0; k < nombre_valeurs; ++k) (void)va_arg(carres, double);\n") in source
-            assert "if (rang_carres++ < nombre_valeurs) *va_arg(carres, double*) = mul_m;" in source
+                    "    for (int32_t k = 0; k < count_valeurs; ++k) (void)va_arg(carres, double);\n") in source
+            assert "if (rank_carres++ < count_valeurs) *va_arg(carres, double*) = mul_m;" in source
             assert "vi_Carres(3, 1.5, static_cast<double>(2), 0.0, &Carres_s_carres_1, &Carres_s_carres_2, &Carres_s_carres_3);" in cpp
-            assert "const bool suivant_nx = rang_drapeaux++ < nombre_drapeaux && va_arg(drapeaux, int) != 0;" in gen_file(d, "vi_Compte.cpp")
+            assert "const bool next_nx = rank_drapeaux++ < count_drapeaux && va_arg(drapeaux, int) != 0;" in gen_file(d, "vi_Compte.cpp")
             assert "vi_Compte(Compte_t_vrais, 3, true, false, true);" in cpp
         else:
-            assert "void vi_Carres(std::vector<double>& carres, const T&... liste_valeurs)" in gen_file(d, "vi_Carres.h")
-            assert "        flrt::put(carres, rang_carres++, mul_m);\n" in gen_file(d, "vi_Carres.h")
+            assert "void vi_Carres(std::vector<double>& carres, const T&... list_valeurs)" in gen_file(d, "vi_Carres.h")
+            assert "        flrt::put(carres, rank_carres++, mul_m);\n" in gen_file(d, "vi_Carres.h")
             assert "vi_Carres(Carres_s_carres, 1.5, static_cast<double>(2), 0.0);" in cpp
         strict(d)
 
@@ -168,9 +168,9 @@ def test_forme_tableau(tmp_path):
     assert program_output(out) == ["2.25", "4", "0", "2"]
     source = gen_file(d, "vi_Carres.cpp")
     assert "void vi_Carres(const std::vector<double>& valeurs, std::vector<double>& carres)" in source
-    assert "    const int32_t nombre_nc = static_cast<int32_t>(valeurs.size());\n" in source
-    assert "const double suivant_nx = flrt::at(valeurs, rang_valeurs++);" in source
-    assert "flrt::put(carres, rang_carres++, mul_m);" in source
+    assert "    const int32_t count_nc = static_cast<int32_t>(valeurs.size());\n" in source
+    assert "const double next_nx = flrt::at(valeurs, rank_valeurs++);" in source
+    assert "flrt::put(carres, rank_carres++, mul_m);" in source
     strict(d)
 
 
