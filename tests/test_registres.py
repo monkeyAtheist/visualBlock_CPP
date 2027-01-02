@@ -161,7 +161,7 @@ def test_deux_registres_qui_s_echangent(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["2", "1"]
     cpp = generated(d)
-    assert "        const int32_t a_suivant = b;\n        const int32_t b_suivant = a;\n        a = a_suivant;\n        b = b_suivant;\n" in cpp
+    assert "        const int32_t a_next = b;\n        const int32_t b_next = a;\n        a = a_next;\n        b = b_next;\n" in cpp
     strict(d)
 
 

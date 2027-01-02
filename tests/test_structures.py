@@ -130,8 +130,8 @@ def test_registres_croises(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["fibonacci = 55"]
     cpp = generated(d)
-    assert "const int32_t reg_n2_a_suivant = reg_n2_b;" in cpp
-    assert cpp.index("reg_n2_b_suivant = add_n3;") < cpp.index("reg_n2_a = reg_n2_a_suivant;")
+    assert "const int32_t reg_n2_a_next = reg_n2_b;" in cpp
+    assert cpp.index("reg_n2_b_next = add_n3;") < cpp.index("reg_n2_a = reg_n2_a_next;")
 
 
 def test_boucle_for_sans_iteration(tmp_path):

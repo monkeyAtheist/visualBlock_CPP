@@ -54,7 +54,7 @@ def test_la_forme_d_une_entree_repetable(app):
     expect_no_error(page)
     page.locator(".dock-tabs button", has_text="Code C++").click()
     expect(page.locator("#pane-code .code")).to_contain_text("template <typename... T>")
-    expect(page.locator("#pane-code .code")).to_contain_text("const std::vector<double> valeurs{static_cast<double>(liste_valeurs)...};")
+    expect(page.locator("#pane-code .code")).to_contain_text("const std::vector<double> valeurs{static_cast<double>(list_valeurs)...};")
     save(page)
     open_vi(page, "Main", "Formes")
     assert output(page) == ["4.5"]

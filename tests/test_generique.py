@@ -113,11 +113,11 @@ def test_exemple_generique(tmp_path):
     assert c.count("template void vi_Borner<") == 3
     v = generated(d, "vi_Verifier.cpp")
     assert "vi_Borner<T>(valeur, bas, haut, Borner_s1_x_borne, Borner_s1_hors_limites);" in v
-    assert "flrt::texte_argument(fl_texte_valeur)" in v and "flrt::lieu(fl_appel)" in v
+    assert "flrt::argument_text(fl_text_valeur)" in v and "flrt::site_text(fl_site)" in v
     vh = generated(d, "vi_Verifier.h")
-    assert "const flrt::Appel& fl_appel = flrt::ici(), const char* fl_texte_valeur = nullptr);" in vh and "#ifndef FLRT_APPEL" in vh
+    assert "const flrt::CallSite& fl_site = flrt::call_site(), const char* fl_text_valeur = nullptr);" in vh and "#ifndef FLRT_CALL_SITE" in vh
     m = generated(d, "vi_Main.cpp")
-    assert 'vi_Verifier<double>(tension, 4.75, 5.25, Verifier_s3_conforme, flrt::Appel{"Main", "s3", __FILE__, __LINE__}, "variable « tension »");' in m
+    assert 'vi_Verifier<double>(tension, 4.75, 5.25, Verifier_s3_conforme, flrt::CallSite{"Main", "s3", __FILE__, __LINE__}, "variable « tension »");' in m
     assert "vi_Borner<int32_t>(essais, 0, 10, Borner_s2_x_borne, Borner_s2_hors_limites);" in m
     assert '#include "vi_Borner.h"' in m.split("namespace {")[0]   # le nœud de code l'appelle : son en-tête est inclus
     assert "template void vi_Inverser_l_ordre<std::string>(const std::vector<std::string>&, std::vector<std::string>&, int32_t&);" in generated(d, "vi_Inverser_l_ordre.cpp")
@@ -332,9 +332,9 @@ def test_lieu_de_l_appel_et_texte_de_l_argument(tmp_path):
     # Depuis le nœud de code : ni texte, ni VI, ni bloc ; le fichier et la ligne de l'appel, que dit le compilateur.
     assert any(re.fullmatch(r"\(argument d'un appel écrit en C\+\+\) ; vi_Main\.cpp, ligne \d+ ;  ;  ; \d+", l) for l in lignes), out
     h = generated(d, "vi_Temoin.h")
-    assert "void vi_Temoin(double valeur, const flrt::Appel& fl_appel = flrt::ici(), const char* fl_texte_valeur = nullptr);" in h
+    assert "void vi_Temoin(double valeur, const flrt::CallSite& fl_site = flrt::call_site(), const char* fl_text_valeur = nullptr);" in h
     # « valeur » ne sert qu'à son texte : le VI ne la lit pas.
-    assert "void vi_Temoin([[maybe_unused]] double valeur, const flrt::Appel& fl_appel, const char* fl_texte_valeur)" in generated(d, "vi_Temoin.cpp")
+    assert "void vi_Temoin([[maybe_unused]] double valeur, const flrt::CallSite& fl_site, const char* fl_text_valeur)" in generated(d, "vi_Temoin.cpp")
     strict(d)
     # Le VI principal : main.cpp l'appelle.
     main = ([variable("v", "v", "f64", "in", 1)], [node("l", "callsite", 0, 0), node("t", "argtext", 0, 40, var="v"), node("p", "console.print"), node("q", "console.print")],

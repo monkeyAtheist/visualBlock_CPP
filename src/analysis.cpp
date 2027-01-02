@@ -916,19 +916,19 @@ public:
                 ViInterface& iface = result_.vis[kv.first].iface;
                 iface.owner = m->second.first;
                 iface.member = m->second.second;
-                // Un opérateur (0.46) : son fichier se nomme d'après lui, cls_<Classe>_operateur_plus.
+                // Un opérateur (0.46) : son fichier se nomme d'après lui, cls_<Classe>_operator_plus.
                 if (kv.second.isOperator()) iface.op = kv.second.op;
                 // Une méthode de classe, une méthode constante (0.47).
                 iface.isStatic = kv.second.isStatic;
                 iface.isConst = kv.second.isConst;
-                const std::string part = iface.op.empty() ? iface.member : "operateur_" + operatorAscii(iface.op);
+                const std::string part = iface.op.empty() ? iface.member : "operator_" + operatorAscii(iface.op);
                 std::string name = "cls_" + iface.owner + "_" + part;
                 for (int k = 2; !funcNames.insert(name).second; ++k) name = "cls_" + iface.owner + "_" + part + "_" + std::to_string(k);
                 iface.funcName = name;
                 continue;
             }
             std::string base = "vi_" + asciiIdent(kv.first);
-            if (base == "vi_") base = "vi_sans_nom";
+            if (base == "vi_") base = "vi_unnamed";
             std::string name = base;
             for (int k = 2; !funcNames.insert(name).second; ++k) name = base + "_" + std::to_string(k);
             result_.vis[kv.first].iface.funcName = name;
@@ -948,7 +948,7 @@ public:
                 name = result_.vis[g.first].iface.funcName;
             } else {
                 std::string base = "vi_" + asciiIdent(g.first);
-                if (base == "vi_") base = "vi_sans_nom";
+                if (base == "vi_") base = "vi_unnamed";
                 name = base;
                 for (int k = 2; !funcNames.insert(name).second; ++k) name = base + "_" + std::to_string(k);
             }
@@ -1116,7 +1116,7 @@ private:
                         error("", "", "Les valeurs « " + number.first->second + " » et « " + v.name + " » de l'énumération « " + t.name +
                                           " » valent toutes deux " + std::to_string(v.value) + " : chacune a son entier.");
                     }
-                    const std::string base = cppIdent(v.name, "valeur");
+                    const std::string base = cppIdent(v.name, "value");
                     vi.ident = base;
                     for (int k = 2; !valueIdents.insert(vi.ident).second; ++k) vi.ident = base + "_" + std::to_string(k);
                     info.values.push_back(vi);
@@ -1199,7 +1199,7 @@ private:
                                                      (info.isClass ? "de la classe « " : "du type « ") + t.name + " »", "");
                 // L'attribut d'une classe (0.41) se nomme comme le champ d'un cluster, suivi de « _ » : un paramètre du même
                 // nom ne le masque pas.
-                const std::string base = cppIdent(f.name, info.isClass ? "attribut" : "champ") + (info.isClass ? "_" : "");
+                const std::string base = cppIdent(f.name, info.isClass ? "attribute" : "field") + (info.isClass ? "_" : "");
                 fi.ident = base;
                 for (int k = 2; !fieldIdents.insert(fi.ident).second; ++k) fi.ident = base + (info.isClass ? "" : "_") + std::to_string(k);
                 info.fields.push_back(fi);
@@ -1400,7 +1400,7 @@ private:
             // Les noms C++ déjà pris dans la classe : le sien, ceux de ses attributs, et ceux que le code généré emploie
             // sans les qualifier, qu'une fonction membre masquerait ; depuis la 0.44, ceux de ses ancêtres et de ses
             // interfaces, rangés avant elle.
-            std::set<std::string> taken{info.ident, "fl_construire", "fl_detruire", "fl_fermer", "fl_name", "flrt", "flt", "flg", "std", "main",
+            std::set<std::string> taken{info.ident, "fl_construct", "fl_destruct", "fl_close", "fl_name", "flrt", "flt", "flg", "std", "main",
                                         "to_string", "from_value", "use", "self"};
             for (const FieldInfo& f : info.fields) taken.insert(f.ident);
             std::vector<std::string> parents = info.ancestors;
@@ -1448,13 +1448,13 @@ private:
                     // Plusieurs constructeurs (0.45) : « Instancier » choisit le sien, le premier par défaut.
                     info.constructors.push_back(kv.first);
                     if (info.constructor.empty()) info.constructor = kv.first;
-                    ident = "fl_construire";
+                    ident = "fl_construct";
                 } else if (vi.role == kRoleDestructor) {
                     if (!info.destructor.empty())
                         error(kv.first, "", "La classe « " + info.name + " » a déjà un destructeur : « " + project_.vis.at(info.destructor).member +
                                                 " ». Elle n'en a qu'un.");
                     else info.destructor = kv.first;
-                    ident = "fl_detruire";
+                    ident = "fl_destruct";
                 } else {
                     fresh.push_back(kv.first);
                     continue;
@@ -1472,7 +1472,7 @@ private:
                 } else if (vi.isOperator()) {
                     ident = "operator" + vi.op;   // un opérateur (0.46) : « operator+ », qui ne se confond avec aucun nom
                 } else {
-                    std::string base = cppIdent(fn, "methode");
+                    std::string base = cppIdent(fn, "method");
                     if (startsWith(base, "vi_") || startsWith(base, "cls_") || startsWith(base, "fl_")) base = "m_" + base;
                     ident = base;
                     for (int k = 2; !taken.insert(ident).second; ++k) ident = base + "_" + std::to_string(k);
@@ -1861,7 +1861,7 @@ private:
             for (const auto& kv : own) inherited.insert(kv.first);
             for (const std::string& ident : inherited)
                 if (visibleSlots(t.name, ident).size() > 1) t.overloadedIdents.insert(ident);
-            if (const std::vector<std::string>* ctors = constructorsFor(t); ctors && ctors->size() > 1) t.overloadedIdents.insert("fl_construire");
+            if (const std::vector<std::string>* ctors = constructorsFor(t); ctors && ctors->size() > 1) t.overloadedIdents.insert("fl_construct");
         }
     }
 
@@ -1980,7 +1980,7 @@ private:
     }
 
     // Ce qu'un objet de la classe t demande au programme (0.44), sans qu'un nœud le nomme : pour elle et pour chacun de ses
-    // ancêtres, le destructeur, que fl_fermer enchaîne, et les méthodes virtuelles qui ont du code, que leur table des
+    // ancêtres, le destructeur, que fl_close enchaîne, et les méthodes virtuelles qui ont du code, que leur table des
     // fonctions virtuelles désigne.
     std::vector<std::string> classNeeds(const TypeInfo& t) const
     {
@@ -2597,7 +2597,7 @@ private:
             for (const Variable& v : vi.variables) {
                 if (v.scope != scope) continue;
                 const bool out = v.scope == "out";
-                const char* fallback = v.scope == "in" ? "entree" : v.scope == kScopeInOut ? "entree_sortie" : (out ? "sortie" : "variable");
+                const char* fallback = v.scope == "in" ? "input" : v.scope == kScopeInOut ? "in_out" : (out ? "output" : "variable");
                 va.vars[v.id].ident = uniqueIdent(variableIdent(v.name, fallback), out ? "_out" : "");
             }
         }

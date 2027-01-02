@@ -162,7 +162,7 @@ private:
 // --- Les VI de rappel (format 50 des VI) -------------------------------------------------------------------------------
 //
 // Une commande de l'IHM peut dire le VI à appeler quand l'utilisateur la règle (« Au changement », dans sa fiche). Le
-// code généré en fait une table (flrt::Callbacks, dans fl_rappels.cpp), inscrite avant main comme la file d'une
+// code généré en fait une table (flrt::Callbacks, dans fl_callbacks.cpp), inscrite avant main comme la file d'une
 // structure : une ligne par commande, avec la fonction qui appelle ses VI de rappel. La table a sa file, une de plus
 // parmi celles des structures d'événements : chacune reçoit son exemplaire de ce que fait l'utilisateur.
 //

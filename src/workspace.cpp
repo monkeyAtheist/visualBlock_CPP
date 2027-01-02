@@ -1573,7 +1573,7 @@ bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::s
                           std::to_string(v.value) + " : chaque valeur a son entier.";
                     return false;
                 }
-                const auto ident = written.insert({cppIdent(v.name, "valeur"), v.name});
+                const auto ident = written.insert({cppIdent(v.name, "value"), v.name});
                 if (!ident.second) {
                     err = "« " + ident.first->second + " » et « " + v.name + " » (énumération « " + t.name +
                           " ») porteraient le même nom dans le code C++ (" + ident.first->first + ") : donnez-leur des noms plus différents.";

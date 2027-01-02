@@ -131,7 +131,7 @@ int main(int argc, char** argv)
     msvc.exe = "C:\\VS\\vcvars64.bat";
     fl::BuildRequest r;
     r.buildDir = "P";
-    r.sources = {"gen/bib_Mesures.cpp", "gen/vi_Moyenne.cpp", "../blocs/filtre.cpp"};
+    r.sources = {"gen/lib_Mesures.cpp", "gen/vi_Moyenne.cpp", "../blocs/filtre.cpp"};
     r.includeDirs = {"gen"};
     r.exeName = "Mesures";
     for (const char* output : {"exe", "dll", "lib"})

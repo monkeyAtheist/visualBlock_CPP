@@ -231,8 +231,8 @@ def test_exemple_synchro(tmp_path):
         assert abs(float(lines[-1].split(" = ")[1]) - expected) < 1e-9, (lines[-1], expected)
     cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
     # Chaque tâche porte son nom (0.34) : il la désigne si le programme se bloque.
-    assert 'flrt::Task tache_a1("la tâche « Acquisition »", stop_obtain_n6, [&] {' in cpp
-    assert 'flrt::Task tache_c1("la tâche « Affichage »", stop_obtain_n6, [&] {' in cpp and 'flrt::Task tache_b1("la tâche « Traitement »", [&] {' in cpp
+    assert 'flrt::Task task_a1("la tâche « Acquisition »", stop_obtain_n6, [&] {' in cpp
+    assert 'flrt::Task task_c1("la tâche « Affichage »", stop_obtain_n6, [&] {' in cpp and 'flrt::Task task_b1("la tâche « Traitement »", [&] {' in cpp
     assert cpp.count("const flrt::Guard section_") == 2
     from test_arrays import strict
     strict(str(d))
@@ -258,8 +258,8 @@ def test_exemple_parallele(tmp_path):
         assert attente <= total < attente * voies / 2, (attente, total)
     cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
     assert 'flrt::parallel_for(voies, -1, "un tour de la boucle For f1 du VI « Main »", [&](const int32_t i_f1) {' in cpp, cpp
-    assert "flrt::Slots<double> tours_f1_t4(voies);   // tunnel de sortie indexé : une case par tour\n" in cpp
-    assert "    const std::vector<double> tunnel_f1_t4 = tours_f1_t4.take();\n" in cpp
+    assert "flrt::Slots<double> turns_f1_t4(voies);   // tunnel de sortie indexé : une case par tour\n" in cpp
+    assert "    const std::vector<double> tunnel_f1_t4 = turns_f1_t4.take();\n" in cpp
     from test_arrays import strict
     strict(str(d))
 
@@ -294,7 +294,7 @@ def test_exemple_liaisons(tmp_path):
         assert r.returncode == 0 and r.stdout.splitlines() == ['triées = ["abricot", "poire", "pomme"]', "code de sortie = 0",
                                                                'mesures = ["12.1 V", "12.4 V", "12.2 V"]'], r.stdout + r.stderr
     cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
-    assert 'flrt::Task tache_a1("la tâche « Appareil simulé »", [&] {' in cpp, cpp
+    assert 'flrt::Task task_a1("la tâche « Appareil simulé »", [&] {' in cpp, cpp
     assert 'flrt::link_write_line(process_start_n2, std::string("poire"), std::string("crlf"), (-1), ' in cpp
     assert "queue_take_n24" in cpp and "flrt::link_receive_to_queue(tcp_connect_n21, queue_obtain_n22, " in cpp
     from test_arrays import strict
@@ -414,7 +414,7 @@ def test_exemple_cadence(tmp_path):
     assert "            flrt::Pacer cadence_n2;\n            for (;;) {\n                const int32_t i_n2 = cadence_n2.turn();\n" in main
     assert "                if (gt_n15) throw flrt::Error(2, std::string(\"tension hors limites\"), \"VI « Main », bloc n16\");\n" in main
     assert "                if (cadence_n2.done(mesures)) break;\n                cadence_n2.wait(periode_ms);\n            }\n        } catch (...) {   // en cas d'erreur\n" in main
-    assert "    {   // dans tous les cas\n" in main and "    if (suite_n1) std::rethrow_exception(suite_n1);\n" in main
+    assert "    {   // dans tous les cas\n" in main and "    if (pending_n1) std::rethrow_exception(pending_n1);\n" in main
     with open(os.path.join(d, "Main.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] == 7
     from test_arrays import strict
@@ -783,3 +783,21 @@ def test_noms_de_vi_avec_espaces_et_accents(tmp_path):
     assert program_output(out) == ["résultat final = 3"]
     assert os.path.exists(os.path.join(d, "build", "gen", "vi_Etape_ndeg1_ete.cpp"))
     assert os.path.exists(os.path.join(d, "build", "bin", "Banc_d_essai"))
+
+
+# --- les noms que l'outil donne --------------------------------------------------------------------
+
+# Les mots dont le générateur nomme ce qu'il ajoute au code d'un diagramme : « pending_n1 », « rank_valeurs ». Ce qui s'écrit en code
+# est en anglais (docs/code-textuel.md, décision 23) : un mot neuf aussi, et il s'ajoute ici.
+MOTS = """before cadence count elapsed elem end error event events fresh i input k late list n next object outputs parent passage pending
+          rank reg section sel setting stop target task tunnel turns value""".split()
+
+
+def test_les_mots_du_generateur():
+    """Chaque mot que le générateur donne à une variable de son cru, relevé dans sa source, est dans la liste."""
+    with open(os.path.join(ROOT, "src", "codegen.cpp"), encoding="utf-8") as f:
+        source = f.read()
+    appels = re.findall(r"\b(?:newVar|reserve)\((.*?)\);", source)
+    assert len(appels) > 60, len(appels)
+    lus = {mot.strip("_") for appel in appels for mot in re.findall(r'"([A-Za-z_]*)"', appel)} - {""}
+    assert sorted(lus) == sorted(MOTS)

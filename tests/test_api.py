@@ -34,7 +34,7 @@ def test_etat_initial_et_exemples_installes(srv):
     demo = st["projects"][0]
     assert demo["main"] == "Main" and demo["vis"] == ["Main", "Moyenne"]
     assert any(t["id"] == "gcc" for t in st["toolchains"])
-    assert os.path.isfile(os.path.join(srv.workspace, "DemoBlocsCpp", "blocs", "geometrie.cpp"))
+    assert os.path.isfile(os.path.join(srv.workspace, "DemoBlocsCpp", "blocs", "geometry.cpp"))
 
 
 def test_blocs_du_projet(srv):
@@ -816,7 +816,7 @@ def test_exemples_et_import(srv):
     assert srv.get("/api/state")[1]["active"] == "Triangle"
     assert srv.post("/api/project/import", {"path": ext})[0] == 400                   # ce nom est pris
     assert srv.post("/api/project/import", {"path": '"' + ext + os.sep + '"', "name": "Triangle 2"})[0] == 200   # chemin collé, entre guillemets
-    assert os.path.isfile(os.path.join(ws, "Triangle 2", "blocs", "geometrie.h"))
+    assert os.path.isfile(os.path.join(ws, "Triangle 2", "blocs", "geometry.h"))
     assert os.path.isdir(ext)                                                         # l'original reste où il est
 
     code, res = srv.post("/api/project/import", {"path": os.path.join(srv.tmp, "ailleurs"), "name": "Rien"})

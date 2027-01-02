@@ -1360,7 +1360,7 @@ def test_plusieurs_fenetres_de_bureau(tmp_path, outil, ecran):
 
 def test_bibliotheque_windows(tmp_path, outil):
     """DemoBibliotheque sous Windows : l'outil produit la DLL, sa bibliothèque d'importation, son .def et son en-tête, puis la
-    .lib ; programme/appel.cpp, compilé à part, appelle l'une et l'autre. La DLL se suffit : elle ne demande aucune DLL de
+    .lib ; program/caller.cpp, compilé à part, appelle l'une et l'autre. La DLL se suffit : elle ne demande aucune DLL de
     MinGW. Elle se charge aussi à la main, sans bibliothèque d'importation (LoadLibrary), d'un programme d'un autre tas."""
     d = tmp_path / "DemoBibliotheque"
     shutil.copytree(os.path.join(ROOT, "examples", "DemoBibliotheque"), d)
@@ -1378,7 +1378,7 @@ def test_bibliotheque_windows(tmp_path, outil):
     assert re.findall(r"^\s+(DemoBibliotheque_\w+)", (bin_ / "DemoBibliotheque.def").read_text(), re.M) == fonctions
     attendu = "corrigees : 10.5 10.75 10.25 11\nmoyenne = 10.625, maximum = 11\nU_alim = 10.62 V\n" \
               "serie vide : 1, erreur 10, la série de mesures est vide (VI « Statistiques », bloc l)\n"
-    source = [str(d / "programme" / "appel.cpp"), "-I", str(bin_), "-Wall", "-Wextra", "-Werror"]
+    source = [str(d / "program" / "caller.cpp"), "-I", str(bin_), "-Wall", "-Wextra", "-Werror"]
     for nom, lien in (("avec_dll", [str(bin_ / "libDemoBibliotheque.dll.a")]), ("avec_lib", [str(bin_ / "DemoBibliotheque.lib")])):
         exe = (bin_ if nom == "avec_dll" else tmp_path) / (nom + ".exe")       # avec la .lib, le programme est seul dans son dossier
         r = subprocess.run([GXX, "-static", *source, *lien, "-o", str(exe)], capture_output=True, text=True, timeout=300)

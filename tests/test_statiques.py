@@ -72,8 +72,8 @@ def test_exemple_statiques(tmp_path):
                  "class Journal final : public flrt::Object {",
                  "    static flrt::Ref<flt::Journal> fl_instance();   // son instance unique, créée au premier appel"):
         assert decl in t, t
-    assert ("inline flrt::Ref<Journal> Journal::fl_instance()\n{\n    static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& objet) "
-            "{ objet.fl_construire(); }, \"instance unique de « Journal »\");\n    return unique;\n}") in t, t
+    assert ("inline flrt::Ref<Journal> Journal::fl_instance()\n{\n    static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& object) "
+            "{ object.fl_construct(); }, \"instance unique de « Journal »\");\n    return unique;\n}") in t, t
     main = generated(d)
     for line in ("const flrt::Ref<flt::Journal> journal_j1 = flt::Journal::fl_instance();",
                  "flt::Convertisseur::vers_kelvin(-40.0, vers_kelvin_m3_kelvin);",

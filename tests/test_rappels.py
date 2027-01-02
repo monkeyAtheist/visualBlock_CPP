@@ -1,5 +1,5 @@
 """Les VI de rappel de l'IHM, dans le cœur (format 50 des VI, format 7 des vues) : ce qu'un élément en enregistre (« on »,
-le nom d'un VI du projet) ; ce que l'analyse en dit, en refuse et en signale ; le C++ généré (fl_rappels.cpp : une fonction
+le nom d'un VI du projet) ; ce que l'analyse en dit, en refuse et en signale ; le C++ généré (fl_callbacks.cpp : une fonction
 par commande, et la table) ; les trois blocs qui exécutent l'IHM (« Exécuter l'IHM », « Traiter les événements »,
 « Quitter l'IHM ») ; et le programme qui tourne : un geste sur la face-avant, dans la fenêtre ou dans une vue web appelle
 le VI de la commande, avec sa source, sa valeur, celle d'avant et son instant.
@@ -404,8 +404,8 @@ def test_dans_une_vue_web_les_memes_regles(tmp_path):
     d = vue(banc(tmp_path, [], nom="Main_"), main)
     assert verifie(d) == (0, [], [VUE + " est écrite à la main : les VI de rappel de ses éléments (« on ») ne sont pas appelés. Ils le sont dans une vue dessinée."])
     code, out = cli("gen", d)
-    assert code == 0 and "fl_rappels.cpp" in out, out                # le VI principal exécute l'IHM : la table attend « fenêtre fermée »
-    assert "flrt::Callbacks rappels({}, true);" in genere(d, "fl_rappels.cpp")
+    assert code == 0 and "fl_callbacks.cpp" in out, out                # le VI principal exécute l'IHM : la table attend « fenêtre fermée »
+    assert "flrt::Callbacks callbacks({}, true);" in genere(d, "fl_callbacks.cpp")
 
 
 def des_choix(i, deja=0):
@@ -435,7 +435,7 @@ def test_un_menu_et_des_onglets_en_ont_un(tmp_path, lance):
                                                                                           for k in range(3, 8))]), "vars": EN_COMMANDE}, {})
     assert verifie(d) == (0, [], [])
     construit(d)
-    assert '    {"choix", rappel_1},    // « choix »\n    {"onglet", rappel_2},   // « onglet »\n    {"stop", rappel_3}      // « stop »\n}, true);' in genere(d, "fl_rappels.cpp")
+    assert '    {"choix", callback_1},    // « choix »\n    {"onglet", callback_2},   // « onglet »\n    {"stop", callback_3}      // « stop »\n}, true);' in genere(d, "fl_callbacks.cpp")
     assert ('    // Variables locales\n    flrt::Control<std::string> choix("choix", "choix", std::string(""));\n'
             '    flrt::Control<std::string> onglet("onglet", "onglet", std::string("mesures"));\n\n    // Exécuter l\'IHM [x]\n') in genere(d, "face_Main.cpp"), genere(d, "face_Main.cpp")
     des_choix(lance(programme(d), env=VITE))
@@ -467,8 +467,8 @@ def test_ceux_d_une_face_avant_aussi(tmp_path, lance):
                       principal=lambda e: execute(e, CHOISIES), Compter=compter), FENETRE)
     assert messages(d) == (0, [], [])
     construit(d)
-    rappels = genere(d, "fl_rappels.cpp")
-    assert ('    {"choix", rappel_1},    // « choix »\n    {"onglet", rappel_2},   // « onglet »\n    {"stop", rappel_3}      // « stop »\n}, true);' in rappels
+    rappels = genere(d, "fl_callbacks.cpp")
+    assert ('    {"choix", callback_1},    // « choix »\n    {"onglet", callback_2},   // « onglet »\n    {"stop", callback_3}      // « stop »\n}, true);' in rappels
             and "// « choix » : valeur changée. VI de rappel : « Noter », « Compter »." in rappels
             and "// « onglet » : valeur changée. VI de rappel : « Noter »." in rappels), rappels                    # un élément retiré de la feuille n'en appelle pas
     assert des_choix(lance(programme(d), env=VITE))["g8"] == 3
@@ -518,61 +518,61 @@ RICHE = """\
 namespace {
 
 // « consigne », une variable globale : valeur changée. VI de rappel : « Doubler ».
-void rappel_1(const flrt::EventTaken& evenement)
+void callback_1(const flrt::EventTaken& event)
 {
-    const double valeur = flrt::event_value<double>(evenement.value());
-    vi_Doubler(valeur);
+    const double value = flrt::event_value<double>(event.value());
+    vi_Doubler(value);
 }
 
 // « stop » : valeur changée. VI de rappel : « Quitter ».
-void rappel_2(const flrt::EventTaken&)
+void callback_2(const flrt::EventTaken&)
 {
     vi_Quitter();
 }
 
 // « niveau » : valeur changée. VI de rappel : « Noter ».
-void rappel_3(const flrt::EventTaken& evenement)
+void callback_3(const flrt::EventTaken& event)
 {
-    const int32_t valeur = flrt::event_value<int32_t>(evenement.value());
-    const int32_t avant = flrt::event_value<int32_t>(evenement.before());
-    vi_Noter(evenement.source(), flrt::text_of(valeur), flrt::text_of(avant), evenement.time());
+    const int32_t value = flrt::event_value<int32_t>(event.value());
+    const int32_t before = flrt::event_value<int32_t>(event.before());
+    vi_Noter(event.source(), flrt::text_of(value), flrt::text_of(before), event.time());
 }
 
 // « mode », une variable globale : valeur changée. VI de rappel : « Noter ».
-void rappel_4(const flrt::EventTaken& evenement)
+void callback_4(const flrt::EventTaken& event)
 {
-    const int32_t valeur = flrt::event_value<int32_t>(evenement.value());
-    const int32_t avant = flrt::event_value<int32_t>(evenement.before());
-    vi_Noter(evenement.source(), flrt::text_of(valeur), flrt::text_of(avant), evenement.time());
+    const int32_t value = flrt::event_value<int32_t>(event.value());
+    const int32_t before = flrt::event_value<int32_t>(event.before());
+    vi_Noter(event.source(), flrt::text_of(value), flrt::text_of(before), event.time());
 }
 
 // « gain » : valeur changée. VI de rappel : « Libre ».
-void rappel_5(const flrt::EventTaken& evenement)
+void callback_5(const flrt::EventTaken& event)
 {
-    const double valeur = flrt::event_value<double>(evenement.value());
-    const double avant = flrt::event_value<double>(evenement.before());
+    const double value = flrt::event_value<double>(event.value());
+    const double before = flrt::event_value<double>(event.before());
     int32_t a1_cumul = 3;
     double a1_rendu{};   // sa sortie « rendu », que rien ne lit
-    vi_Libre(2.5, a1_cumul, flrt::to_i32(valeur), avant, a1_rendu);
+    vi_Libre(2.5, a1_cumul, flrt::to_i32(value), before, a1_rendu);
 }
 
 // « où » : valeur changée. VI de rappel : « Viser ».
-void rappel_6(const flrt::EventTaken& evenement)
+void callback_6(const flrt::EventTaken& event)
 {
-    const flt::Point valeur = flrt::event_value<flt::Point>(evenement.value());
-    const flt::Point avant = flrt::event_value<flt::Point>(evenement.before());
-    vi_Viser(flrt::text_of(avant), valeur, static_cast<double>(evenement.time()));
+    const flt::Point value = flrt::event_value<flt::Point>(event.value());
+    const flt::Point before = flrt::event_value<flt::Point>(event.before());
+    vi_Viser(flrt::text_of(before), value, static_cast<double>(event.time()));
 }
 
 // La table des VI de rappel : une ligne par commande. Inscrite avant main, elle reçoit ce que fait l'utilisateur dès
 // que la fenêtre est ouverte ; rien n'est appelé tant que le diagramme n'exécute pas l'IHM.
-flrt::Callbacks rappels({
-    {"g1", rappel_1},       // « consigne », une variable globale
-    {"stop", rappel_2},     // « stop »
-    {"niveau", rappel_3},   // « niveau »
-    {"g8", rappel_4},       // « mode », une variable globale
-    {"gain", rappel_5},     // « gain »
-    {"ou", rappel_6}        // « où »
+flrt::Callbacks callbacks({
+    {"g1", callback_1},       // « consigne », une variable globale
+    {"stop", callback_2},     // « stop »
+    {"niveau", callback_3},   // « niveau »
+    {"g8", callback_4},       // « mode », une variable globale
+    {"gain", callback_5},     // « gain »
+    {"ou", callback_6}        // « où »
 }, true);   // et « fenêtre fermée », qui finit « Exécuter l'IHM »
 
 }  // namespace
@@ -593,7 +593,7 @@ def riche(tmp_path, principal=execute, nom="P"):
 
 
 def test_le_fichier_genere(tmp_path):
-    """fl_rappels.cpp : une fonction par commande qui a un VI de rappel, dans l'ordre des éléments, et la table qui les
+    """fl_callbacks.cpp : une fonction par commande qui a un VI de rappel, dans l'ordre des éléments, et la table qui les
     donne à la bibliothèque d'exécution. La fonction ne lit de l'événement que ce que ses VI en reçoivent ; une entrée que
     l'IHM ne connaît pas reçoit sa valeur initiale, une sortie une variable que rien ne lit ; la valeur est convertie comme
     sur un fil, ou écrite en texte. Le fichier se compile sans avertissement, avec g++ et clang++, et après les macros de
@@ -603,21 +603,21 @@ def test_le_fichier_genere(tmp_path):
     code, out = cli("gen", d, "--face", "Main")
     assert code == 0, out
     fichiers = [x.strip() for x in out.splitlines()[1:]]
-    assert fichiers[fichiers.index("face_Main.cpp"):][:3] == ["face_Main.cpp", "fl_rappels.cpp", "fl_types.h"], fichiers
+    assert fichiers[fichiers.index("face_Main.cpp"):][:3] == ["face_Main.cpp", "fl_callbacks.cpp", "fl_types.h"], fichiers
     assert {"vi_Doubler.cpp", "vi_Libre.cpp", "vi_Noter.cpp", "vi_Quitter.cpp", "vi_Viser.cpp", "fl_events.h", "panel_events.h"} <= set(fichiers), fichiers
-    texte = genere(d, "fl_rappels.cpp")
+    texte = genere(d, "fl_callbacks.cpp")
     assert texte.split("\n", 2)[2] == RICHE, texte
     assert texte.startswith("// Généré par Filaire ") and " — les VI de rappel de l'IHM du projet « P » : ce que l'utilisateur règle dans la fenêtre appelle un VI.\n" in texte
     cmake = genere(d, "CMakeLists.txt")
-    assert cmake.count("fl_rappels.cpp") == 1 and cmake.index("face_Main.cpp") < cmake.index("fl_rappels.cpp"), cmake
-    strict(d, only={"fl_rappels.cpp", "face_Main.cpp", "vi_Quitter.cpp", "vi_Libre.cpp", "vi_Viser.cpp"})
+    assert cmake.count("fl_callbacks.cpp") == 1 and cmake.index("face_Main.cpp") < cmake.index("fl_callbacks.cpp"), cmake
+    strict(d, only={"fl_callbacks.cpp", "face_Main.cpp", "vi_Quitter.cpp", "vi_Libre.cpp", "vi_Viser.cpp"})
     # La même IHM, celle du programme : le même fichier, à côté du VI principal.
     avec_ihm(d, FENETRE)
     assert messages(d) == (0, [], [])
     code, out = cli("gen", d)
-    assert code == 0 and "fl_rappels.cpp" in out and "vi_Viser.cpp" in out, out
-    assert genere(d, "fl_rappels.cpp").split("\n", 2)[2] == RICHE
-    strict(d, only={"fl_rappels.cpp"})
+    assert code == 0 and "fl_callbacks.cpp" in out and "vi_Viser.cpp" in out, out
+    assert genere(d, "fl_callbacks.cpp").split("\n", 2)[2] == RICHE
+    strict(d, only={"fl_callbacks.cpp"})
 
 
 def test_ce_qui_ne_change_pas(tmp_path):
@@ -629,12 +629,12 @@ def test_ce_qui_ne_change_pas(tmp_path):
     oisif = lambda e: ([], [], [var("stop", "stop", "bool", "in", False)], e)                                   # noqa: E731
     d = banc(tmp_path, sans, principal=oisif, nom="Sans")
     code, out = cli("gen", d, "--face", "Main")
-    assert code == 0 and "fl_rappels.cpp" not in out and "fl_events.h" not in out and "vi_Doubler" not in out, out
+    assert code == 0 and "fl_callbacks.cpp" not in out and "fl_events.h" not in out and "vi_Doubler" not in out, out
     # Le bloc, sans VI de rappel.
     d = banc(tmp_path, sans, nom="Bloc")
     code, out = cli("gen", d, "--face", "Main")
-    assert code == 0 and "fl_rappels.cpp" in out and "vi_Doubler" not in out, out
-    texte = genere(d, "fl_rappels.cpp")
+    assert code == 0 and "fl_callbacks.cpp" in out and "vi_Doubler" not in out, out
+    texte = genere(d, "fl_callbacks.cpp")
     assert texte.split("\n", 2)[2] == """\
 #include "fl_runtime.h"
 #include "fl_panel.h"
@@ -644,25 +644,25 @@ namespace {
 
 // Aucune commande de l'IHM n'a de VI de rappel : la table n'attend que « fenêtre fermée », qui finit « Exécuter l'IHM ».
 // Inscrite avant main, elle l'apprend même si la fenêtre est fermée avant que le diagramme n'exécute l'IHM.
-flrt::Callbacks rappels({}, true);
+flrt::Callbacks callbacks({}, true);
 
 }  // namespace
 """, texte
-    strict(d, only={"fl_rappels.cpp", "face_Main.cpp"})
+    strict(d, only={"fl_callbacks.cpp", "face_Main.cpp"})
     # Des VI de rappel, sans bloc.
     d = banc(tmp_path, principal=oisif, nom="Rappels")
     code, out = cli("gen", d, "--face", "Main")
-    assert code == 0 and "fl_rappels.cpp" in out and "vi_Doubler.cpp" in out, out
-    assert '    {"stop", rappel_2}   // « stop »\n}, false);   // rien n\'exécute l\'IHM : aucun VI n\'est appelé\n' in genere(d, "fl_rappels.cpp")
-    strict(d, only={"fl_rappels.cpp"})
+    assert code == 0 and "fl_callbacks.cpp" in out and "vi_Doubler.cpp" in out, out
+    assert '    {"stop", callback_2}   // « stop »\n}, false);   // rien n\'exécute l\'IHM : aucun VI n\'est appelé\n' in genere(d, "fl_callbacks.cpp")
+    strict(d, only={"fl_callbacks.cpp"})
     # Sans IHM : le programme de console, et celui qu'on construit sans son IHM.
     d = banc(tmp_path, nom="Console")
     for options in ((), ("--sans-ihm",)):
         if options:
             avec_ihm(d, FENETRE)
         code, out = cli("gen", d, *options)
-        assert code == 0 and "fl_rappels.cpp" not in out and "vi_Doubler" not in out and "fl_events.h" in out, out
-        assert not os.path.exists(os.path.join(d, "build", "gen", "fl_rappels.cpp"))
+        assert code == 0 and "fl_callbacks.cpp" not in out and "vi_Doubler" not in out and "fl_events.h" in out, out
+        assert not os.path.exists(os.path.join(d, "build", "gen", "fl_callbacks.cpp"))
 
 
 # --- le programme qui tourne ------------------------------------------------------------------------------------------------
@@ -861,18 +861,18 @@ def test_dans_une_vue_web(tmp_path, lance):
     d = vue(banc(tmp_path, []), dessin(elements), {})
     assert verifie(d) == (0, [], [])
     construit(d)
-    texte = genere(d, "fl_rappels.cpp")
+    texte = genere(d, "fl_callbacks.cpp")
     assert """\
 // « consigne », une variable globale : valeur changée. VI de rappel : « Doubler », « Noter ».
-void rappel_1(const flrt::EventTaken& evenement)
+void callback_1(const flrt::EventTaken& event)
 {
-    const double valeur = flrt::event_value<double>(evenement.value());
-    const double avant = flrt::event_value<double>(evenement.before());
-    vi_Doubler(valeur);
-    vi_Noter(evenement.source(), flrt::text_of(valeur), flrt::text_of(avant), evenement.time());
+    const double value = flrt::event_value<double>(event.value());
+    const double before = flrt::event_value<double>(event.before());
+    vi_Doubler(value);
+    vi_Noter(event.source(), flrt::text_of(value), flrt::text_of(before), event.time());
 }
 """ in texte, texte
-    assert '    {"g1", rappel_1},    // « consigne », une variable globale\n    {"stop", rappel_2}   // « stop »\n}, true);' in texte, texte
+    assert '    {"g1", callback_1},    // « consigne », une variable globale\n    {"stop", callback_2}   // « stop »\n}, true);' in texte, texte
     i = lance(programme(d), env=VITE)
     assert i.regle("g1", 3) == (200, PRIS)
     i.attend(lambda p: p.valeurs.get("g4") == 1)
@@ -911,7 +911,7 @@ def test_renommer_et_supprimer_un_vi_de_rappel(tmp_path):
         assert '"text": "Noter"' in lit(d, "ihm/principale/vue.ihm.json")           # un texte n'est pas un nom de VI
         assert verifie(d) == (0, [], [])
         code, out = cli("gen", d)
-        assert code == 0 and "vi_Journal.cpp" in out and "vi_Journal(" in genere(d, "fl_rappels.cpp"), out
+        assert code == 0 and "vi_Journal.cpp" in out and "vi_Journal(" in genere(d, "fl_callbacks.cpp"), out
         # Supprimer : rien n'est retiré des éléments.
         assert srv.post("/api/vi/delete", {"project": "P", "vi": "Journal"})[0] == 200
     code, erreurs, avertissements = messages(d)
@@ -947,7 +947,7 @@ def test_les_trois_blocs_du_catalogue():
     assert "inputs" not in traite_ and traite_["outputs"] == [{"id": "quit", "name": "quitter", "type": "bool"}, {"id": "code", "name": "code", "type": "i32"},
                                                            {"id": "closed", "name": "fenêtre fermée", "type": "bool"}]
     assert quitte["inputs"] == [{"id": "code", "name": "code", "type": "i32", "default": 0}] and "outputs" not in quitte
-    assert execute_["code"] == ["$code = flrt::run_ui($closed, $ICI);"] and traite_["code"] == ["$quit = flrt::process_ui($code, $closed);"] and quitte["code"] == ["flrt::quit_ui($code);"]
+    assert execute_["code"] == ["$code = flrt::run_ui($closed, $HERE);"] and traite_["code"] == ["$quit = flrt::process_ui($code, $closed);"] and quitte["code"] == ["flrt::quit_ui($code);"]
     for b, fonction in ((execute_, "RunUserInterface"), (traite_, "ProcessSystemEvents"), (quitte, "QuitUserInterface")):
         assert fonction in b["description"] and "LabWindows/CVI" in b["description"], b["id"]
 
@@ -970,10 +970,10 @@ def test_exemple(tmp_path, lance):
     assert vi["format"] == 50 and rappels == {"g1": "Régler", "g2": "Régler", "v1": "Commuter", "v2": "Commuter", "v3": "Quitter"}
     assert not [n for n in vi["diagram"]["nodes"] if n["type"] == "var" and n["props"]["access"] == "read"]       # le diagramme ne lit rien
     construit(d)
-    texte = genere(d, "fl_rappels.cpp")
-    for ligne in ("    vi_Regler(evenement.source(), avant, valeur, evenement.time());\n", "    vi_Commuter(evenement.source());\n"):
+    texte = genere(d, "fl_callbacks.cpp")
+    for ligne in ("    vi_Regler(event.source(), before, value, event.time());\n", "    vi_Commuter(event.source());\n"):
         assert texte.count(ligne) == 2, (ligne, texte)
-    assert texte.count("    vi_Quitter();\n") == 1 and '    {"v3", rappel_5}    // « quitter »\n}, true);' in texte, texte
+    assert texte.count("    vi_Quitter();\n") == 1 and '    {"v3", callback_5}    // « quitter »\n}, true);' in texte, texte
     i = lance(programme(d), env=VITE)
     # La sortie est coupée : la consigne se règle, la tension reste nulle.
     i.attend(lambda p: "g7" in p.valeurs)

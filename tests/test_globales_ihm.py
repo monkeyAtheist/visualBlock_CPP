@@ -166,7 +166,7 @@ def test_des_globales_sur_la_face_avant(tmp_path):
         'flrt::Control<bool> arret("g3", "arrêt", false, flrt::PanelScope::Project);\nflrt::Indicator<int32_t> tours("g5", "tours", 0, flrt::PanelScope::Project);\n'
         "\n}  // namespace flg\n"
         "\nnamespace {\n\n// Les constantes que l'IHM montre : un indicateur chacune, qui garde sa valeur.\n"
-        'flrt::Indicator<double> montre_1("g4", "limite", flg::limite, flrt::PanelScope::Project);\n\n}  // namespace\n')
+        'flrt::Indicator<double> shown_1("g4", "limite", flg::limite, flrt::PanelScope::Project);\n\n}  // namespace\n')
     # Le sous-VI : fl_panel.h avec la bibliothèque d'exécution, puis les globales ; une copie à chaque lecture.
     assert '#include "fl_runtime.h"\n#include "fl_panel.h"\n#include "fl_globals.h"\n' in sous_vi
     for ligne in ("    // Lecture de la commande « consigne », une variable globale que l'IHM montre [r1]\n    const double consigne_r1 = flg::consigne;\n",
@@ -235,7 +235,7 @@ def test_sans_ihm_le_code_ne_change_pas(tmp_path):
             code, out = cli("gen", d, "--sortie", sortie)
             assert code == 0, out
         fichiers = sorted(os.listdir(os.path.join(sans, "build", "gen")))
-        assert "fl_panel.h" not in fichiers and "bib_P.cpp" in fichiers
+        assert "fl_panel.h" not in fichiers and "lib_P.cpp" in fichiers
         for d in (allumee, dessinee):
             assert sorted(os.listdir(os.path.join(d, "build", "gen"))) == fichiers, sortie
             for f in fichiers:
@@ -275,7 +275,7 @@ def test_ce_que_la_face_avant_ignore_et_signale(tmp_path):
     assert code == 0, out
     entete, source = genere(d, "fl_globals.h"), genere(d, "fl_globals.cpp")
     assert "extern flrt::Control<double> mesure;" in entete and "extern flrt::Control<bool> arret;" in entete
-    assert "inline constexpr double limite = 10.0;" in entete and 'flrt::Indicator<double> montre_1("g4", "limite", flg::limite, flrt::PanelScope::Project);' in source
+    assert "inline constexpr double limite = 10.0;" in entete and 'flrt::Indicator<double> shown_1("g4", "limite", flg::limite, flrt::PanelScope::Project);' in source
     assert "extern int32_t homonyme;" in entete and "canal;" in entete and "flrt::Control<flrt::Queue" not in entete and "g99" not in source
     # La commande d'arrêt nommée par l'IHM : une globale posée en commande, booléenne — pas un indicateur, pas un nombre.
     for stop, attendue in (("g3", True), ("g2", False), ("g5", False), ("g99", False)):
@@ -496,7 +496,7 @@ def test_une_vue_lie_des_globales(tmp_path):
     for ligne in ("extern flrt::Control<double> consigne;", "extern flrt::Indicator<double> mesure;", "extern flrt::Control<bool> arret;", "extern flrt::Indicator<int32_t> tours;",
                   "extern std::string titre;", "inline constexpr double limite = 10.0;"):
         assert ligne in entete, ligne
-    assert 'flrt::Indicator<double> montre_1("g4", "limite", flg::limite, flrt::PanelScope::Project);' in genere(d, "fl_globals.cpp")
+    assert 'flrt::Indicator<double> shown_1("g4", "limite", flg::limite, flrt::PanelScope::Project);' in genere(d, "fl_globals.cpp")
     assert '    ihm.stop = "g3";   // la commande que la fermeture de la fenêtre met à vrai\n' in principal
     assert "const double consigne_r1 = flg::consigne;" in genere(d, "vi_Mesurer.cpp")
     # Une vue écrite à la main : « vars » nomme les globales, avec leur rôle.

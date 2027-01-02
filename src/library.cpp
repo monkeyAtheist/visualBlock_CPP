@@ -215,7 +215,7 @@ std::string exportRefusal(const Project& project, const ProjectAnalysis& analysi
 
 std::string libraryFile(const Project& project)
 {
-    return "bib_" + projectIdent(project);
+    return "lib_" + projectIdent(project);
 }
 
 GeneratedFile libraryHeader(const Project& project, const ProjectAnalysis& analysis, const std::string& windowsLibs, const std::string& otherLibs)
@@ -344,7 +344,7 @@ GeneratedFile librarySource(const Project& project, const ProjectAnalysis& analy
         for (const Terminal& t : iface.inputs) pass(t);
         for (const Terminal& t : iface.outputs)
             if (!t.inout) pass(t);
-        if (iface.callSite) args.push_back("flrt::Appel{\"\", \"\", __FILE__, __LINE__}");
+        if (iface.callSite) args.push_back("flrt::CallSite{\"\", \"\", __FILE__, __LINE__}");
         for (const Terminal& t : iface.inputs)
             if (t.texted) args.push_back(cppStringLiteral("appel de " + exportName(project, analysis, vi) + " (" + t.ident + ")"));
         s += "        " + (iface.callName.empty() ? iface.funcName : iface.callName) + "(" + join(args, ", ") + ");\n";

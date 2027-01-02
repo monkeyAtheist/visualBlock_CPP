@@ -20,7 +20,7 @@
 // l'objet dérivé devient d'elle-même une référence à sa base (Ref<Base> se construit d'une Ref<Derivee>), la cellule
 // restant la même. Une interface est une classe abstraite qui n'hérite pas de flrt::Object : se servir de l'objet par
 // elle passe par dynamic_pointer_cast. « Détruire » et la disparition de l'objet exécutent les destructeurs de toute sa
-// chaîne, de la classe de l'objet jusqu'à la base : fl_fermer, virtuelle, que chaque classe qui a un diagramme
+// chaîne, de la classe de l'objet jusqu'à la base : fl_close, virtuelle, que chaque classe qui a un diagramme
 // « Destructeur » redéfinit.
 //
 // Une classe à instance unique (0.47) : son objet, créé au premier appel de Classe::fl_instance() par make_single, est
@@ -102,7 +102,7 @@ protected:
 
     // Les diagrammes « Destructeur » de la chaîne de l'objet (0.44) : la classe qui en a un redéfinit cette fonction, qui
     // exécute le sien, puis ceux de sa base. Rien ici : flrt::Object n'a pas de diagramme.
-    virtual void fl_fermer() {}
+    virtual void fl_close() {}
 
 private:
     std::weak_ptr<object_detail::Cell> fl_cell_;
@@ -222,7 +222,7 @@ inline Ref<T> self(const T* object)
     return r;
 }
 
-// « Détruire » : les diagrammes « Destructeur » de la chaîne de l'objet, de sa classe à sa base (fl_fermer, 0.44), puis
+// « Détruire » : les diagrammes « Destructeur » de la chaîne de l'objet, de sa classe à sa base (fl_close, 0.44), puis
 // l'objet est libéré. Même si l'un d'eux lève une erreur, l'objet est détruit ; l'erreur continue son chemin. Par sa
 // base ou par une interface, ce sont ceux de la classe de l'objet, qui n'est pas forcément T.
 template <typename T>
@@ -255,7 +255,7 @@ inline void destroy(const Ref<T>& r, const char* where)
         }
     } release{*r.cell};
     object->fl_closed_ = true;
-    object->fl_fermer();
+    object->fl_close();
 }
 
 // Une erreur levée par le diagramme « Destructeur » d'un objet qui disparaît sans « Détruire » : personne ne peut plus

@@ -122,7 +122,7 @@ def test_noeuds_de_l_appel(app):
     box = page.locator("#canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] - 60, box["y"] + 40)   # un coin vide, loin du cartouche
     expect(page.locator('#inspector [data-key="vi-signature"]')).to_have_text(
-        "void vi_Temoin(double tension, const flrt::Appel& fl_appel, const char* fl_texte_tension)")
+        "void vi_Temoin(double tension, const flrt::CallSite& fl_site, const char* fl_text_tension)")
     # Un sous-VI tiré d'une sélection n'emporte pas ce que l'appel apprend à ce VI.
     lieu.click(button="right")
     page.locator(".menu-item", has_text="Créer un sous-VI").click()

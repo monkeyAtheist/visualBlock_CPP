@@ -17,16 +17,16 @@
       {"id": "n5", "type": "geo.rectangle", "x": 220, "y": 190},
       {"id": "n6", "type": "var", "x": 440, "y": 210, "props": {"var": "n6", "access": "write"}},
       {"id": "n7", "type": "var", "x": 440, "y": 260, "props": {"var": "n7", "access": "write"}},
-      {"id": "n8", "type": "comment", "x": 60, "y": 30, "props": {"text": "Les blocs « Géométrie » sont décrits dans blocs/geometrie.blocks.json et codés dans blocs/geometrie.cpp."}}
+      {"id": "n8", "type": "comment", "x": 60, "y": 30, "props": {"text": "Les blocs « Géométrie » sont décrits dans blocs/geometry.blocks.json et codés dans blocs/geometry.cpp."}}
     ],
     "wires": [
       {"id": "w1", "from": ["n1", "out"], "to": ["n3", "a"]},
       {"id": "w2", "from": ["n2", "out"], "to": ["n3", "b"]},
       {"id": "w3", "from": ["n3", "c"], "to": ["n4", "in"]},
-      {"id": "w4", "from": ["n1", "out"], "to": ["n5", "l"]},
+      {"id": "w4", "from": ["n1", "out"], "to": ["n5", "w"]},
       {"id": "w5", "from": ["n2", "out"], "to": ["n5", "h"]},
-      {"id": "w6", "from": ["n5", "aire"], "to": ["n6", "in"]},
-      {"id": "w7", "from": ["n5", "perim"], "to": ["n7", "in"]}
+      {"id": "w6", "from": ["n5", "area"], "to": ["n6", "in"]},
+      {"id": "w7", "from": ["n5", "perimeter"], "to": ["n7", "in"]}
     ]
   }
 }

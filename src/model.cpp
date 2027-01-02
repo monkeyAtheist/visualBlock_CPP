@@ -84,8 +84,8 @@ struct OperatorName {
     const char* member;
     const char* ascii;
 };
-const OperatorName kOperators[] = {{"+", "Additionner", "plus"},  {"-", "Soustraire", "moins"}, {"*", "Multiplier", "fois"},
-                                   {"/", "Diviser", "divise"},    {"==", "Égal", "egal"},       {"<", "Inférieur", "inferieur"}};
+const OperatorName kOperators[] = {{"+", "Additionner", "plus"},  {"-", "Soustraire", "minus"}, {"*", "Multiplier", "times"},
+                                   {"/", "Diviser", "divide"},    {"==", "Égal", "equal"},       {"<", "Inférieur", "less"}};
 const OperatorName* findOperator(const std::string& op)
 {
     for (const OperatorName& o : kOperators)
@@ -104,7 +104,7 @@ std::string operatorMemberName(const std::string& op)
 std::string operatorAscii(const std::string& op)
 {
     const OperatorName* o = findOperator(op);
-    return o ? o->ascii : "operateur";
+    return o ? o->ascii : "operator";
 }
 const char* const kCodeText = "text";
 const char* const kCodeInputs = "inputs";

@@ -928,8 +928,8 @@ function renderVi(root, doc) {
       ...outputs.filter((t) => !t.inout && !(t.repeat && (form === 'c' || (form === 'template' && !rin)))).map((t) => cppType(t.type, idents) + '& ' + t.ident),
     ];
     // Les arguments cachés (0.55) : le lieu de l'appel, le texte des entrées que lit « Texte de l'argument ».
-    if (vi.interface?.callSite) params.push('const flrt::Appel& fl_appel');
-    for (const t of inputs) if (t.texted) params.push(`const char* fl_texte_${t.ident}`);
+    if (vi.interface?.callSite) params.push('const flrt::CallSite& fl_site');
+    for (const t of inputs) if (t.texted) params.push(`const char* fl_text_${t.ident}`);
     if (form === 'c') params.push(`int32_t nombre_${(rin || rout).ident}, ...`);
     if (form === 'template') params.push(rin ? `const T&... liste_${rin.ident}` : `T&... liste_${rout.ident}`);
     // Un membre de classe (0.41) : une fonction membre de sa classe, sous le nom que l'analyse lui donne.

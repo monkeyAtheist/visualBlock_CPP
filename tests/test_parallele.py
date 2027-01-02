@@ -67,16 +67,16 @@ def test_tours_paralleles(tmp_path):
     cpp = generated(d)
     assert "#define FLRT_TASKS" in cpp
     assert ("    // Boucle For aux tours parallèles [f1]\n"
-            "    flrt::Slots<int32_t> tours_f1_t1(8);   // tunnel de sortie indexé : une case par tour\n"
-            "    flrt::Slots<bool> tours_f1_t2(8);   // tunnel de sortie indexé : une case par tour\n"
+            "    flrt::Slots<int32_t> turns_f1_t1(8);   // tunnel de sortie indexé : une case par tour\n"
+            "    flrt::Slots<bool> turns_f1_t2(8);   // tunnel de sortie indexé : une case par tour\n"
             "    int32_t tunnel_f1_t3{};   // tunnel de sortie : la valeur du dernier tour\n"
             '    flrt::parallel_for(8, -1, "un tour de la boucle For f1 du VI « Main »", [&](const int32_t i_f1) {\n') in cpp, cpp
-    assert ("        tours_f1_t1.put(i_f1, mul_m1);\n"
-            "        tours_f1_t2.put(i_f1, gt_p1);\n"
+    assert ("        turns_f1_t1.put(i_f1, mul_m1);\n"
+            "        turns_f1_t2.put(i_f1, gt_p1);\n"
             "        if (i_f1 == 8 - 1) tunnel_f1_t3 = mul_m1;   // le dernier tour\n"
             "    });\n"
-            "    const std::vector<int32_t> tunnel_f1_t1 = tours_f1_t1.take();\n"
-            "    const std::vector<bool> tunnel_f1_t2 = tours_f1_t2.take();\n") in cpp, cpp
+            "    const std::vector<int32_t> tunnel_f1_t1 = turns_f1_t1.take();\n"
+            "    const std::vector<bool> tunnel_f1_t2 = turns_f1_t2.take();\n") in cpp, cpp
     strict(d)
 
     # La même boucle, ses tours l'un après l'autre : le même résultat, huit fois plus long, et aucun fil d'exécution.
@@ -161,7 +161,7 @@ def test_boucles_imbriquees(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["table = [[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 4, 6]]"]
     cpp = generated(d)
-    assert "flrt::Slots<std::vector<int32_t>> tours_f1_p(3);" in cpp and "flrt::Slots<int32_t> tours_f2_p(4);" in cpp, cpp
+    assert "flrt::Slots<std::vector<int32_t>> turns_f1_p(3);" in cpp and "flrt::Slots<int32_t> turns_f2_p(4);" in cpp, cpp
     strict(d)
 
 
@@ -459,7 +459,7 @@ def test_lecteurs_et_ecrivain(tmp_path):
     # L'écrivain tient le verrou pour écrire, les lecteurs pour lire ; chaque tâche porte son nom.
     assert 'const flrt::Hold section_es(rwlock_obtain_m1, false, "VI « Main », section exclusive es");   // le verrou, tenu pour écrire, rendu à la fin de la section\n' in cpp, cpp
     assert 'const flrt::Hold section_l0s(rwlock_obtain_m1, true, "VI « Main », section exclusive l0s");   // le verrou, tenu pour lire, rendu à la fin de la section\n' in cpp, cpp
-    assert 'flrt::Task tache_E("la tâche « Écrivain »", [&] {' in cpp and 'flrt::Task tache_L2("la tâche « Lecteur 3 »", [&] {' in cpp
+    assert 'flrt::Task task_E("la tâche « Écrivain »", [&] {' in cpp and 'flrt::Task task_L2("la tâche « Lecteur 3 »", [&] {' in cpp
     assert "const flrt::RwLock rwlock_obtain_m1 = flrt::rwlock_obtain(" in cpp
     strict(d)
 
