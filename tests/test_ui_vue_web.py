@@ -50,8 +50,8 @@ PAGE_COMPTEUR = TETE + """<title>Essai</title><script src="filaire.js"></script>
 <script>
   window.ecoutes = [];
   window.suivis = [];
-  filaire.ecouter('tours', (v) => { ecoutes.push(v); document.getElementById('tours').textContent = v; });
-  filaire.suivre('tours', (v, instant, rang) => suivis.push([v, instant, rang]));
+  filaire.listen('tours', (v) => { ecoutes.push(v); document.getElementById('tours').textContent = v; });
+  filaire.follow('tours', (v, instant, rang) => suivis.push([v, instant, rang]));
 </script>
 </body>
 </html>
@@ -59,7 +59,7 @@ PAGE_COMPTEUR = TETE + """<title>Essai</title><script src="filaire.js"></script>
 
 # Une autre page de la même vue, où mène un lien de la première.
 PAGE_SUITE = TETE + """<title>La suite</title><script src="filaire.js"></script></head>
-<body><p id="tours"></p><script>filaire.ecouter('tours', (v) => { document.getElementById('tours').textContent = v; });</script></body>
+<body><p id="tours"></p><script>filaire.listen('tours', (v) => { document.getElementById('tours').textContent = v; });</script></body>
 </html>
 """
 
@@ -188,7 +188,7 @@ window.essai = {
         arret();
         rompre(new Error(`${nom} : pas à temps, ${JSON.stringify(essai.decrire(dernier))}`));
       }, delai);
-      const arret = filaire.ecouter(nom, (v) => {
+      const arret = filaire.listen(nom, (v) => {
         dernier = v;
         if (!convient(v)) return;
         clearTimeout(garde);
@@ -249,29 +249,35 @@ def etat_de(page):
     return page.locator("#filaire-etat")
 
 
+def liee(nom, ident, commande, type_, globale=False):
+    """Une variable, telle que la rend « filaire.variables » : ses clés, et celles d'avant, en français."""
+    return {"name": nom, "id": ident, "control": commande, "type": type_, "nom": nom, "role": "commande" if commande else "indicateur",
+            **({"global": True, "globale": True} if globale else {})}
+
+
 # --- filaire.js : lire, régler, écouter ----------------------------------------------------------------------------------------
 
 def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
-    """« filaire » existe dès que le script est lu ; « pret » est tenue quand le programme a donné ses premières valeurs.
+    """« filaire » existe dès que le script est lu ; « ready » est tenue quand le programme a donné ses premières valeurs.
     La page connaît alors les variables que la vue lie, avec leur rôle, le projet et la fenêtre ; elle les nomme par leur
-    nom ou par leur identifiant. « ecouter » donne d'abord la valeur connue, puis chaque changement, jusqu'à ce qu'on
-    l'arrête. « ecrire » règle une commande — une variable locale aussi —, la page voit son réglage aussitôt, et le
+    nom ou par leur identifiant. « listen » donne d'abord la valeur connue, puis chaque changement, jusqu'à ce qu'on
+    l'arrête. « set » règle une commande — une variable locale aussi —, la page voit son réglage aussitôt, et le
     programme le prend. Ce qui se refuse le dit : un indicateur, une variable que la vue ne lie pas, une valeur qui ne
     convient pas ; la commande revient alors à la valeur que le programme a gardée. Fermer la fenêtre arrête le programme
     par sa commande d'arrêt : il écrit ses sorties."""
     i, page, _ = fenetre(programmes["Compteur"], "--gain=3")
     lu = page.evaluate("""async () => {
-        const rendu = await filaire.pret;
+        const rendu = await filaire.ready;
         await essai.attendre('seuil', 1000000);          // une variable locale : le diagramme la déclare en partant
-        return { meme: rendu === filaire && rendu === window.filaire, variables: filaire.variables, projet: filaire.projet, fenetre: filaire.fenetre, titre: document.title,
-                 gain: filaire.lire('gain'), parNom: filaire.lire('arrêter'), parIdentifiant: filaire.lire('arreter'), rien: filaire.lire('rien') === undefined };
+        return { meme: rendu === filaire && rendu === window.filaire, variables: filaire.variables, projet: filaire.project, fenetre: filaire.window, titre: document.title,
+                 gain: filaire.get('gain'), parNom: filaire.get('arrêter'), parIdentifiant: filaire.get('arreter'), rien: filaire.get('rien') === undefined };
     }""")
-    assert lu == {"meme": True, "projet": "Compteur", "fenetre": {"nom": "", "titre": "Compteur web", "largeur": 500, "hauteur": 380}, "titre": "Essai", "gain": 3, "parNom": False,
+    assert lu == {"meme": True, "projet": "Compteur", "fenetre": {"name": "", "title": "Compteur web", "width": 500, "height": 380}, "titre": "Essai", "gain": 3, "parNom": False,
                   "parIdentifiant": False, "rien": True, "variables": [
-                      {"nom": "gain", "id": "gain", "role": "commande", "type": "f64"}, {"nom": "arrêter", "id": "arreter", "role": "commande", "type": "bool"},
-                      {"nom": "pas", "id": "pas", "role": "commande", "type": "i32"}, {"nom": "total", "id": "total", "role": "commande", "type": "i32"},
-                      {"nom": "produit", "id": "produit", "role": "indicateur", "type": "f64"}, {"nom": "tours", "id": "tours", "role": "indicateur", "type": "i32"},
-                      {"nom": "seuil", "id": "seuil", "role": "commande", "type": "i32"}, {"nom": "mémo", "id": "memo", "role": "indicateur", "type": "i32"}]}
+                      liee("gain", "gain", True, "f64"), liee("arrêter", "arreter", True, "bool"),
+                      liee("pas", "pas", True, "i32"), liee("total", "total", True, "i32"),
+                      liee("produit", "produit", False, "f64"), liee("tours", "tours", False, "i32"),
+                      liee("seuil", "seuil", True, "i32"), liee("mémo", "memo", False, "i32")]}
     # Ce que la page écoutait avant même que le programme ait parlé : chaque changement, dans l'ordre.
     page.wait_for_function("ecoutes.length >= 5")
     vus = page.evaluate("ecoutes.slice()")
@@ -280,8 +286,8 @@ def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
     # Une écoute demandée plus tard : la valeur connue d'abord, puis les changements ; arrêtée, plus rien.
     ecoute = page.evaluate("""async () => {
         const vus = [];
-        const arret = filaire.ecouter('tours', (v, nom) => vus.push([v, nom]));
-        const connu = filaire.lire('tours');
+        const arret = filaire.listen('tours', (v, nom) => vus.push([v, nom]));
+        const connu = filaire.get('tours');
         await Promise.resolve();
         const premier = vus.length === 1 && vus[0][0] === connu && vus[0][1] === 'tours';
         await essai.jusqua('tours', (v) => v >= connu + 3);
@@ -293,11 +299,11 @@ def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
     assert ecoute["premier"] is True and ecoute["pendant"] >= 2 and ecoute["apres"] == ecoute["pendant"], ecoute
     # Régler : un nombre, donné en texte avec sa virgule ; une variable locale.
     regle = page.evaluate("""async () => {
-        const rendu = await filaire.ecrire('gain', ' 0,5 ');
-        const aussitot = filaire.lire('gain');
-        const produit = await essai.jusqua('produit', (v) => v > 0 && v < filaire.lire('tours'));        // gain × tours, avec le nouveau gain
-        const seuil = await filaire.ecrire('seuil', 2000000);
-        return { rendu, aussitot, demi: produit % 0.5 === 0, seuil, lu: filaire.lire('seuil') };
+        const rendu = await filaire.set('gain', ' 0,5 ');
+        const aussitot = filaire.get('gain');
+        const produit = await essai.jusqua('produit', (v) => v > 0 && v < filaire.get('tours'));        // gain × tours, avec le nouveau gain
+        const seuil = await filaire.set('seuil', 2000000);
+        return { rendu, aussitot, demi: produit % 0.5 === 0, seuil, lu: filaire.get('seuil') };
     }""")
     assert regle == {"rendu": 0.5, "aussitot": 0.5, "demi": True, "seuil": 2000000, "lu": 2000000}
     valeurs = i.etat(0, page="")["values"]                              # ce que le programme en dit, sans se présenter comme une page
@@ -306,9 +312,9 @@ def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
     refus = page.evaluate("""async () => {
         const dits = [];
         for (const [nom, valeur] of [['mémo', 1], ['rien', 1], ['gain', 'abc'], ['gain', ''], ['arrêter', 1], ['pas', 2.5], ['pas', 2 ** 40], ['seuil', null]]) {
-            dits.push(await essai.refus(() => filaire.ecrire(nom, valeur)));
+            dits.push(await essai.refus(() => filaire.set(nom, valeur)));
         }
-        dits.push(await essai.refus(() => filaire.appuyer('tours')), await essai.refus(() => filaire.relacher('rien')));
+        dits.push(await essai.refus(() => filaire.press('tours')), await essai.refus(() => filaire.release('rien')));
         return dits;
     }""")
     assert refus == [
@@ -322,11 +328,11 @@ def test_la_page_lit_regle_et_ecoute(programmes, fenetre):
     # Une valeur que le programme refuse : la page avait montré son réglage, elle revient à ce que le programme a gardé.
     retour = page.evaluate("""async () => {
         const vus = [];
-        const arret = filaire.ecouter('pas', (v) => vus.push(v));
+        const arret = filaire.listen('pas', (v) => vus.push(v));
         await Promise.resolve();
-        const refus = await essai.refus(() => filaire.ecrire('pas', 2.5));
+        const refus = await essai.refus(() => filaire.set('pas', 2.5));
         arret();
-        return { vus, refus, pas: filaire.lire('pas') };
+        return { vus, refus, pas: filaire.get('pas') };
     }""")
     assert retour == {"vus": [1, 2.5, 1], "refus": "filaire : « pas » : un entier est attendu", "pas": 1}
     expect(etat_de(page)).to_have_count(0)                              # rien à dire : la page n'a pas de ligne d'état
@@ -372,11 +378,11 @@ def test_les_valeurs_de_chaque_type(programmes, fenetre):
     en disant où ; ce que le programme refuse, avec ce qu'il en dit."""
     i, page, _ = fenetre(programmes["Valeurs"])
     rates = page.evaluate("""async ([valeurs, autrement]) => {
-        await filaire.pret;
+        await filaire.ready;
         const rates = [];
         for (const [nom, source, attendu] of [...valeurs, ...autrement]) {
             try {
-                await filaire.ecrire('e ' + nom, new Function('return ' + source)());
+                await filaire.set('e ' + nom, new Function('return ' + source)());
                 await essai.attendre('s ' + nom, attendu);
             } catch (e) {
                 rates.push([nom, source, e.message]);
@@ -385,18 +391,18 @@ def test_les_valeurs_de_chaque_type(programmes, fenetre):
         return rates;
     }""", [VALEURS, AUTREMENT])
     assert rates == []
-    types = page.evaluate("Object.fromEntries(filaire.variables.map((v) => [v.nom, [v.role, v.type]]))")
-    assert types["e r"] == ["commande", "Relevé"] and types["s ar"] == ["indicateur", "Point[]"] and len(types) == 2 * len(VALEURS) + 1
+    types = page.evaluate("Object.fromEntries(filaire.variables.map((v) => [v.name, [v.control, v.type]]))")
+    assert types["e r"] == [True, "Relevé"] and types["s ar"] == [False, "Point[]"] and len(types) == 2 * len(VALEURS) + 1
     refus = page.evaluate("""async (cas) => {
         const dits = [];
-        for (const [nom, source] of cas) dits.push(await essai.refus(() => filaire.ecrire('e ' + nom, new Function('return ' + source)())));
-        dits.push(await essai.refus(() => filaire.ecrire('e af', [1, 'x'])), await essai.refus(() => filaire.ecrire('e r', { 'où': { y: 'haut' } })));
+        for (const [nom, source] of cas) dits.push(await essai.refus(() => filaire.set('e ' + nom, new Function('return ' + source)())));
+        dits.push(await essai.refus(() => filaire.set('e af', [1, 'x'])), await essai.refus(() => filaire.set('e r', { 'où': { y: 'haut' } })));
         return dits;
     }""", [[nom, source] for nom, source, _ in REFUS])
     assert refus == [f"filaire : « e {nom} » : {message}" for nom, _, message in REFUS] + [
         "filaire : « e af »[1] : un nombre est attendu", "filaire : « e r ».où.y : un nombre est attendu"]
     # Refusée, une commande garde sa valeur : l'énumération est restée sur « Rouge », le dernier réglage accepté.
-    assert page.evaluate("[filaire.lire('e e'), filaire.lire('s e')]") == ["Rouge", "Rouge"]
+    assert page.evaluate("[filaire.get('e e'), filaire.get('s e')]") == ["Rouge", "Rouge"]
     ferme(page)
     assert i.sortie() == 0
 
@@ -430,9 +436,9 @@ def test_les_reglages_partent_l_un_apres_l_autre(programmes, fenetre):
     programme : de deux partis ensemble, le second pouvait être traité le premier. Un réglage qui se perd le dit à qui l'a
     demandé, et n'arrête pas les suivants."""
     i, page, _ = fenetre(programmes["Compteur"])
-    page.evaluate("async () => { await filaire.pret; }")
+    page.evaluate("async () => { await filaire.ready; }")
     page.evaluate(RETIENT)
-    page.evaluate("""() => { window.issues = []; for (const v of [2, 3, 4]) filaire.ecrire('pas', v).then((lu) => issues.push(lu), (e) => issues.push(e.message)); }""")
+    page.evaluate("""() => { window.issues = []; for (const v of [2, 3, 4]) filaire.set('pas', v).then((lu) => issues.push(lu), (e) => issues.push(e.message)); }""")
     assert partis(page, 1) == [2]
     page.evaluate("retenus[0].passe()")
     assert partis(page, 2) == [2, 3]
@@ -443,7 +449,7 @@ def test_les_reglages_partent_l_un_apres_l_autre(programmes, fenetre):
     # La page montre son dernier réglage dès qu'il est fait : la promesse d'un plus ancien le rend aussi.
     assert page.evaluate("issues") == [4, "filaire : le programme ne répond plus", 4]
     i.etat(page="")
-    assert i.valeurs["pas"] == 4 and page.evaluate("filaire.lire('pas')") == 4, i.valeurs
+    assert i.valeurs["pas"] == 4 and page.evaluate("filaire.get('pas')") == 4, i.valeurs
     ferme(page)
     assert i.sortie() == 0
 
@@ -455,43 +461,43 @@ def test_un_bouton_arme_un_bouton_tenu(programmes, fenetre):
     page, qui dit alors qu'on peut le faire. Une fenêtre qui s'ouvre agrandie n'est pas remise à sa taille."""
     i, page, _ = fenetre(programmes["Boutons"], script=TAILLE)
     lu = page.evaluate("""async () => {
-        await filaire.pret;
-        const tours = () => filaire.lire('tours');
+        await filaire.ready;
+        const tours = () => filaire.get('tours');
         const quelquesTours = () => {
             const repere = tours();
             return essai.jusqua('tours', (v) => v >= repere + 6);
         };
         // Armé : une lecture.
-        await filaire.appuyer('appui');
+        await filaire.press('appui');
         await essai.jusqua('appuis', (v) => v === 1);
         await quelquesTours();
-        const arme = [filaire.lire('appuis'), filaire.lire('appui')];
+        const arme = [filaire.get('appuis'), filaire.get('appui')];
         // Tenu : chaque lecture, jusqu'à ce qu'on le relâche.
-        await filaire.tenir('appui');
+        await filaire.hold('appui');
         await essai.jusqua('appuis', (v) => v >= 5);
-        const tenu = filaire.lire('appui');
-        await filaire.relacher('appui');
+        const tenu = filaire.get('appui');
+        await filaire.release('appui');
         await essai.jusqua('appui', (v) => v === false);
-        let compte = filaire.lire('appuis');
+        let compte = filaire.get('appuis');
         await quelquesTours();
-        const relache = filaire.lire('appuis') - compte;
+        const relache = filaire.get('appuis') - compte;
         // Réglé : il garde sa valeur.
-        compte = filaire.lire('appuis');
-        await filaire.ecrire('appui', true);
+        compte = filaire.get('appuis');
+        await filaire.set('appui', true);
         await essai.jusqua('appuis', (v) => v >= compte + 5);
-        const garde = filaire.lire('appui');
-        await filaire.ecrire('appui', false);
+        const garde = filaire.get('appui');
+        await filaire.set('appui', false);
         await quelquesTours();
-        compte = filaire.lire('appuis');
+        compte = filaire.get('appuis');
         await quelquesTours();
-        const repos = filaire.lire('appuis') - compte;
+        const repos = filaire.get('appuis') - compte;
         // La fin.
-        await filaire.appuyer('arrêter');
-        const fin = await filaire.fini;
+        await filaire.press('arrêter');
+        const fin = await filaire.finished;
         return { arme, tenu, relache, garde, repos, fin, taille: window.taille === undefined };
     }""")
     assert lu["arme"] == [1, False] and lu["tenu"] is True and lu["relache"] in (0, 1) and lu["garde"] is True and lu["repos"] == 0, lu
-    assert lu["fin"] == {"code": 0, "erreur": ""} and lu["taille"] is True
+    assert lu["fin"] == {"code": 0, "error": ""} and lu["taille"] is True
     expect(etat_de(page)).to_have_text("Le programme a fini. Vous pouvez fermer cette fenêtre.")
     expect(etat_de(page)).not_to_have_class(re.compile(r"\berreur\b"))
     etat_de(page).click()                                               # un clic efface la ligne
@@ -515,13 +521,13 @@ def test_suivre_chaque_ecriture(programmes, fenetre):
     assert instants == sorted(instants) and 0 <= instants[0] < 5 and instants[-1] - instants[0] >= 0.15, instants[:6]      # cinq millisecondes par tour
     tard = page.evaluate("""async () => {
         const points = [];
-        const arret = filaire.suivre('produit', (v, instant, rang) => points.push([v, instant, rang]), { points: 4096 });
-        const tours = filaire.lire('tours');
+        const arret = filaire.follow('produit', (v, instant, rang) => points.push([v, instant, rang]), { points: 4096 });
+        const tours = filaire.get('tours');
         await essai.jusqua('tours', (v) => v >= tours + 30 && points.length >= 10);
         arret();
         const pendant = points.length;
         await essai.jusqua('tours', (v) => v >= tours + 40);
-        return { points, apres: points.length - pendant, inconnue: await essai.refus(async () => filaire.suivre('tours')) };
+        return { points, apres: points.length - pendant, inconnue: await essai.refus(async () => filaire.follow('tours')) };
     }""")
     assert [p[2] for p in tard["points"]] == list(range(len(tard["points"]))), tard["points"][:6]
     valeurs = [p[0] for p in tard["points"]]
@@ -562,7 +568,7 @@ def test_un_reglage_attend_sa_commande(programmes, fenetre):
     # Dès que la page est lue : le réglage est demandé avant que le programme ait rien dit.
     demande = """document.addEventListener('DOMContentLoaded', () => {
         window.regle = 'en attente';
-        filaire.pret.then(() => filaire.ecrire('seuil', 12)).then((v) => { window.regle = 'pris : ' + v; }, (e) => { window.regle = e.message; });
+        filaire.ready.then(() => filaire.set('seuil', 12)).then((v) => { window.regle = 'pris : ' + v; }, (e) => { window.regle = e.message; });
     });"""
     i, page, _ = fenetre(programmes["Compteur"], script=demande, avant=avant)
     page.wait_for_function("window.regle !== 'en attente'")
@@ -572,8 +578,8 @@ def test_un_reglage_attend_sa_commande(programmes, fenetre):
     avant_lui = [vu for quoi, vu in journal[:quand[0]] if quoi == "état"]
     assert avant_lui[:3] == [False, False, False] and avant_lui[-1] is True, journal                # il est parti après l'état qui dit « seuil », pas avant
     # Le diagramme le prend : la boucle, qui a déjà fait plus de douze tours, finit.
-    assert page.evaluate("filaire.fini") == {"code": 0, "erreur": ""}
-    assert page.evaluate("[filaire.lire('seuil'), filaire.lire('tours') >= 12]") == [12, True]
+    assert page.evaluate("filaire.finished") == {"code": 0, "error": ""}
+    assert page.evaluate("[filaire.get('seuil'), filaire.get('tours') >= 12]") == [12, True]
     page.unroute_all(behavior="ignoreErrors")                           # une demande d'état est encore en route : elle ne compte plus
     ferme(page)
     assert i.sortie() == 0
@@ -617,9 +623,9 @@ def test_les_boites_de_dialogue(programmes, fenetre):
     assert champ.evaluate("(e) => [document.activeElement === e, e.selectionStart, e.selectionEnd, getComputedStyle(e).width !== '20px']") == [True, 0, 8, True]
     page.keyboard.type("Zoé")                                           # la valeur proposée est choisie : ce qu'on tape la remplace
     page.keyboard.press("Enter")
-    assert page.evaluate("filaire.fini") == {"code": 0, "erreur": ""}
+    assert page.evaluate("filaire.finished") == {"code": 0, "error": ""}
     expect(boite).to_have_count(0)
-    assert page.evaluate("[filaire.lire('oui'), filaire.lire('nom'), filaire.lire('validé')]") == [False, "Zoé", True]
+    assert page.evaluate("[filaire.get('oui'), filaire.get('nom'), filaire.get('validé')]") == [False, "Zoé", True]
     ferme(page)
     assert i.sortie() == 0 and i.sorties == ["oui = false", "nom = Zoé", "validé = true"]
     # Entrée choisit le premier bouton ; Échap referme la saisie, sans réponse.
@@ -631,8 +637,8 @@ def test_les_boites_de_dialogue(programmes, fenetre):
     page.keyboard.press("Enter")
     expect(boite.locator("p")).to_have_text("Votre nom")
     page.keyboard.press("Escape")
-    assert page.evaluate("filaire.fini") == {"code": 0, "erreur": ""}
-    assert page.evaluate("[filaire.lire('oui'), filaire.lire('nom'), filaire.lire('validé')]") == [True, "personne", False]
+    assert page.evaluate("filaire.finished") == {"code": 0, "error": ""}
+    assert page.evaluate("[filaire.get('oui'), filaire.get('nom'), filaire.get('validé')]") == [True, "personne", False]
     ferme(page)
     assert i.sortie() == 0
 
@@ -669,22 +675,22 @@ def test_les_demandes_de_la_console(programmes, fenetre):
     boite.get_by_role("button", name="Oui").click()
     expect(boite.locator("p")).to_have_text("Entrée pour finir")
     boite.get_by_role("button", name="Continuer").click()
-    assert page.evaluate("filaire.fini") == {"code": 0, "erreur": ""}
-    assert page.evaluate("[filaire.lire('nom'), filaire.lire('tension'), filaire.lire('voies'), filaire.lire('prêt')]") == ["Zoé", 3.5, 16, True]
+    assert page.evaluate("filaire.finished") == {"code": 0, "error": ""}
+    assert page.evaluate("[filaire.get('nom'), filaire.get('tension'), filaire.get('voies'), filaire.get('prêt')]") == ["Zoé", 3.5, 16, True]
     ferme(page)
     assert i.sortie() == 0
 
 
 def test_l_erreur_que_rien_n_attrape(programmes, fenetre):
-    """Une erreur que rien n'attrape arrête le diagramme : la page la montre en bas de sa fenêtre, « fini » la donne avec
+    """Une erreur que rien n'attrape arrête le diagramme : la page la montre en bas de sa fenêtre, « finished » la donne avec
     son code, et la fenêtre reste, même réglée pour se fermer à la fin. Les indicateurs gardent ce que le diagramme avait
     écrit ; le programme finit quand on ferme la fenêtre, sur le code de l'erreur."""
     i, page, _ = fenetre(programmes["Sonde"])
-    fin = page.evaluate("filaire.fini")
-    assert fin["code"] == 1 and re.fullmatch(r"Erreur 7 : la sonde ne répond pas \(.*Main.*\)", fin["erreur"]), fin
-    expect(etat_de(page)).to_have_text("Le programme s'est arrêté sur une erreur.\n" + fin["erreur"], use_inner_text=True)
+    fin = page.evaluate("filaire.finished")
+    assert fin["code"] == 1 and re.fullmatch(r"Erreur 7 : la sonde ne répond pas \(.*Main.*\)", fin["error"]), fin
+    expect(etat_de(page)).to_have_text("Le programme s'est arrêté sur une erreur.\n" + fin["error"], use_inner_text=True)
     expect(etat_de(page)).to_have_class(re.compile(r"\berreur\b"))
-    assert page.evaluate("filaire.lire('n')") == 1 and i.tourne(0.5)     # la fenêtre ne se ferme pas d'elle-même
+    assert page.evaluate("filaire.get('n')") == 1 and i.tourne(0.5)     # la fenêtre ne se ferme pas d'elle-même
     ferme(page)
     assert i.sortie() == 1
 
@@ -696,8 +702,8 @@ def test_le_programme_s_en_va(programmes, fenetre):
     page.evaluate("essai.jusqua('tours', (v) => v >= 3)")
     i.tue()
     expect(etat_de(page)).to_have_text("Le programme s'est arrêté. Vous pouvez fermer cette fenêtre.", timeout=15000)
-    assert page.evaluate("essai.refus(() => filaire.ecrire('gain', 1))") == "filaire : le programme ne répond plus"
-    assert page.evaluate("essai.refus(() => filaire.ecrire('seuil', 1))") == "filaire : le programme ne répond plus"
+    assert page.evaluate("essai.refus(() => filaire.set('gain', 1))") == "filaire : le programme ne répond plus"
+    assert page.evaluate("essai.refus(() => filaire.set('seuil', 1))") == "filaire : le programme ne répond plus"
 
 
 def test_une_page_que_le_programme_ne_connait_pas(programmes, fenetre, browser):  # noqa: F811
@@ -708,7 +714,7 @@ def test_une_page_que_le_programme_ne_connait_pas(programmes, fenetre, browser):
     refus = "filaire : le programme refuse le jeton de cette page : ouvrez-la par l'adresse qu'il donne"
     expect(etat_de(page)).to_have_text(refus)
     expect(etat_de(page)).to_have_class(re.compile(r"\berreur\b"))
-    assert page.evaluate("essai.refus(() => filaire.pret)") == refus and page.evaluate("essai.refus(() => filaire.ecrire('gain', 1))") == refus
+    assert page.evaluate("essai.refus(() => filaire.ready)") == refus and page.evaluate("essai.refus(() => filaire.set('gain', 1))") == refus
     assert refus in problemes and i.tourne(0.3)                          # dit aussi dans la console de la page ; le programme attend toujours la sienne
     problemes[:] = [p for p in problemes if p != refus]
     # Servie par un autre que le programme.
@@ -733,7 +739,7 @@ def test_une_page_que_le_programme_ne_connait_pas(programmes, fenetre, browser):
         page.goto("http://vue.invalid/")
         seule = "filaire : vue.json ne se lit pas : cette page n'est pas servie par le programme dont elle est l'IHM"
         expect(etat_de(page)).to_have_text(seule)
-        assert seule in dits and page.evaluate("typeof filaire.lire") == "function" and page.evaluate("filaire.lire('tours')") is None
+        assert seule in dits and page.evaluate("typeof filaire.get") == "function" and page.evaluate("filaire.get('tours')") is None
     finally:
         ailleurs.close()
 
@@ -751,8 +757,8 @@ def test_la_fenetre_son_titre_son_icone_sa_taille(programmes, fenetre):
     saurait servir. La fenêtre est mise à la taille que la vue lui donne, sauf si elle s'ouvre agrandie : la page déferait
     l'agrandissement. La page de la vue, quel que soit son nom, est servie à « / »."""
     i, page, _ = fenetre(programmes["Nue"], largeur=640, hauteur=400, script=TAILLE)
-    assert page.evaluate("filaire.pret.then(() => [document.title, filaire.fenetre, document.body.innerText.trim()])") == [
-        "Fenêtre d'essai", {"nom": "", "titre": "Fenêtre d'essai", "largeur": 500, "hauteur": 380}, "nue"]
+    assert page.evaluate("filaire.ready.then(() => [document.title, filaire.window, document.body.innerText.trim()])") == [
+        "Fenêtre d'essai", {"name": "", "title": "Fenêtre d'essai", "width": 500, "height": 380}, "nue"]
     assert icones(page) == ["favicon.ico"]
     # La fenêtre : ce qu'il lui manque pour que la page ait 500 × 380.
     assert page.evaluate("[window.taille[0] - window.outerWidth, window.taille[1] - window.outerHeight]") == [500 - 640, 380 - 400]
@@ -760,21 +766,49 @@ def test_la_fenetre_son_titre_son_icone_sa_taille(programmes, fenetre):
     assert i.sortie() == 0
     # Une page qui a son titre, sans icône : celle de Filaire.
     i, page, _ = fenetre(programmes["Compteur"], script=TAILLE)
-    assert page.evaluate("filaire.pret.then(() => [document.title, window.taille === undefined])") == ["Essai", True]       # déjà à sa taille
+    assert page.evaluate("filaire.ready.then(() => [document.title, window.taille === undefined])") == ["Essai", True]       # déjà à sa taille
     assert icones(page) == ["data:image/svg+xml,"]
     ferme(page)
     assert i.sortie() == 0
     # Une page qui nomme son icône : la sienne vaut, même si la vue a un favicon.ico.
     demandes_ = []
     i, page, _ = fenetre(programmes["Icone"], avant=lambda p: p.on("request", lambda r: demandes_.append(r.url.split("/", 3)[3].split("?")[0])))
-    page.evaluate("filaire.pret")
+    page.evaluate("filaire.ready")
     assert icones(page) == ["data:image/svg+xml,", "point.png"]
     assert "favicon.ico" not in demandes_, demandes_
     ferme(page)
     assert i.sortie() == 0
     # Une vue qui s'ouvre agrandie (« start » : « maximized ») : sa fenêtre n'a pas la taille de la vue, et la garde.
     i, page, _ = fenetre(programmes["Boutons"], largeur=900, hauteur=600, script=TAILLE)
-    assert page.evaluate("filaire.pret.then(() => [filaire.fenetre.largeur, filaire.fenetre.hauteur, window.taille === undefined])") == [640, 480, True]
+    assert page.evaluate("filaire.ready.then(() => [filaire.window.width, filaire.window.height, window.taille === undefined])") == [640, 480, True]
+    ferme(page)
+    assert i.sortie() == 0
+
+
+# Les noms d'avant, en français, et les nouveaux (web/js/weblang.js, BEFORE).
+FONCTIONS = {"lire": "get", "ecouter": "listen", "ecrire": "set", "appuyer": "press", "tenir": "hold", "relacher": "release", "suivre": "follow", "afficher": "showScreen",
+             "ouvrir": "open", "fermer": "close"}
+
+
+def test_les_noms_d_avant(programmes, fenetre):
+    """« filaire » avait des noms français : une page écrite avec eux marche comme avant. Chaque fonction est la même sous ses deux noms ;
+    ce qui rend un objet le rend avec ses clés d'avant : la fenêtre, les variables, la fin du diagramme."""
+    i, page, _ = fenetre(programmes["Compteur"], "--gain=3")
+    assert page.evaluate("filaire.pret.then((rendu) => [rendu === filaire, filaire.pret === filaire.ready, filaire.projet])") == [True, True, "Compteur"]
+    assert page.evaluate("(noms) => Object.entries(noms).filter(([avant, nom]) => typeof filaire[nom] !== 'function' || filaire[avant] !== filaire[nom])", FONCTIONS) == []
+    assert page.evaluate("[filaire.fenetre, filaire.ecrans, filaire.ecran, filaire.fenetres]") == [{"nom": "", "titre": "Compteur web", "largeur": 500, "hauteur": 380}, [], "", []]
+    assert page.evaluate("[filaire.window, filaire.screens, filaire.screen, filaire.windows]") == [{"name": "", "title": "Compteur web", "width": 500, "height": 380}, [], "", []]
+    assert page.evaluate("filaire.variables.map((v) => [v.nom === v.name, v.role === (v.control ? 'commande' : 'indicateur')])") == [[True, True]] * 8
+    lu = page.evaluate("""async () => {
+        const vus = [];
+        const arret = filaire.ecouter('tours', (v) => vus.push(v));
+        await filaire.ecrire('gain', 0.5);
+        await essai.jusqua('tours', (v) => v >= 5);
+        arret();
+        await filaire.appuyer('arrêter');
+        return { gain: filaire.lire('gain'), croit: vus.length > 1 && vus.every((v, k) => !k || v > vus[k - 1]), fin: await filaire.fini, fini: await filaire.finished };
+    }""")
+    assert lu == {"gain": 0.5, "croit": True, "fin": {"code": 0, "erreur": ""}, "fini": {"code": 0, "error": ""}}
     ferme(page)
     assert i.sortie() == 0
 
@@ -788,7 +822,7 @@ def test_une_autre_page_de_la_vue(programmes, fenetre):
     page.locator("#suite").click()
     expect(page).to_have_title("La suite")
     assert "t=" not in page.url                                           # l'adresse du lien ne porte pas le jeton
-    avant = page.evaluate("filaire.pret.then(() => filaire.lire('tours'))")
+    avant = page.evaluate("filaire.ready.then(() => filaire.get('tours'))")
     assert page.evaluate("([avant]) => essai.jusqua('tours', (v) => v >= avant + 5)", [avant]) >= avant + 5
     assert i.tourne(0.2)
     ferme(page)
@@ -799,7 +833,7 @@ def test_une_autre_page_de_la_vue(programmes, fenetre):
 
 def ligne(page, nom):
     """La ligne d'une variable, sur la page de départ."""
-    return page.locator(".ligne").filter(has=page.locator(".nom", has_text=re.compile("^" + re.escape(nom) + " ")))
+    return page.locator(".row").filter(has=page.locator(".name", has_text=re.compile("^" + re.escape(nom) + " ")))
 
 
 def test_la_page_de_depart(programmes, fenetre):
@@ -807,26 +841,26 @@ def test_la_page_de_depart(programmes, fenetre):
     l'on règle, et les indicateurs, qui suivent. Sous le nom du projet, que prend aussi la fenêtre. Ce que le programme refuse est dit sous
     le champ ; la fin du diagramme, en bas de la page."""
     i, page, _ = fenetre(programmes["Depart"], "--gain=3", largeur=640, hauteur=480)
-    expect(page.locator("#titre")).to_have_text("Depart")
+    expect(page.locator("#title")).to_have_text("Depart")
     expect(page).to_have_title("Depart")
-    assert page.locator("#commandes .nom").all_inner_texts() == ["gain f64", "arrêter bool", "pas i32", "total i32"]
-    assert page.locator("#indicateurs .nom").all_inner_texts() == ["produit f64", "tours i32"]
+    assert page.locator("#controls .name").all_inner_texts() == ["gain f64", "arrêter bool", "pas i32", "total i32"]
+    assert page.locator("#indicators .name").all_inner_texts() == ["produit f64", "tours i32"]
     expect(ligne(page, "tours").locator("output")).not_to_have_text(re.compile("^[0-3]?$"))
     assert ligne(page, "gain").locator("input").input_value() == "3"
     champ = ligne(page, "gain").locator("input")
     champ.fill("0.5")
     champ.press("Enter")
-    page.wait_for_function("filaire.lire('produit') > 0 && filaire.lire('produit') < filaire.lire('tours')")
+    page.wait_for_function("filaire.get('produit') > 0 && filaire.get('produit') < filaire.get('tours')")
     pas = ligne(page, "pas").locator("input")
     pas.fill("2.5")
     pas.press("Enter")
-    expect(ligne(page, "pas").locator(".refus")).to_have_text("filaire : « pas » : un entier est attendu")
+    expect(ligne(page, "pas").locator(".refusal")).to_have_text("filaire : « pas » : un entier est attendu")
     pas.fill("4")
     pas.press("Enter")
-    expect(ligne(page, "pas").locator(".refus")).to_have_text("")
-    expect(page.locator("#fin")).to_be_hidden()
+    expect(ligne(page, "pas").locator(".refusal")).to_have_text("")
+    expect(page.locator("#end")).to_be_hidden()
     ligne(page, "arrêter").locator("input").check()
-    expect(page.locator("#fin")).to_have_text("Le programme a fini.")
+    expect(page.locator("#end")).to_have_text("Le programme a fini.")
     ferme(page)
     assert i.sortie() == 0
 
@@ -847,7 +881,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     expect(page).to_have_title("Banc de mesure")
     page.locator("#consigne").fill("7.5")
     expect(page.locator("#consigne-lue")).to_have_text("7,50 V")
-    page.wait_for_function("Math.abs(filaire.lire('tension') - 7.5) <= 0.1501")
+    page.wait_for_function("Math.abs(filaire.get('tension') - 7.5) <= 0.1501")
     tolerance = page.locator("#tolerance")
     tolerance.fill("abc")
     tolerance.press("Enter")
@@ -860,7 +894,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
         page.locator("#relever").click()
         expect(page.locator("#releves li")).to_have_count(n)
     # La courbe : tracée, et la valeur sous le pointeur dans sa bulle.
-    page.wait_for_function("filaire.lire('tours') >= 40")
+    page.wait_for_function("filaire.get('tours') >= 40")
     trace = page.locator("#trace").bounding_box()
     page.mouse.move(trace["x"] + trace["width"] * 0.55, trace["y"] + trace["height"] * 0.5)
     expect(page.locator("#bulle")).to_be_visible()
@@ -911,7 +945,7 @@ def test_le_programme_ouvre_la_fenetre_de_sa_vue(programmes, tmp_path, browser):
         assert len(pages) == 1 and re.fullmatch(r"http://127\.0\.0\.1:\d+/\?t=[0-9a-f]{32}", pages[0].url), [pg.url for pg in pages]
         page = pages[0]
         expect(page).to_have_title("Fenêtre d'essai")
-        page.wait_for_function("window.filaire && filaire.lire('tours') > 3")
+        page.wait_for_function("window.filaire && filaire.get('tours') > 3")
         assert page.evaluate("[innerWidth, innerHeight, history.length, document.body.innerText.trim()]") == [500, 380, 1, "nue"]
         assert os.path.isfile(os.path.join(profil, "First Run"))
         page.close(run_before_unload=True)
@@ -1171,7 +1205,7 @@ def test_l_aide_dit_la_vue_web(atelier):
     expect(aide).to_be_visible()
     aide.locator('.help-topic[data-topic="vueweb"]').click()
     expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
-    for texte in ("« IHM du programme »", "ihm/principale", "vue.ihm.json", "filaire.js", "filaire.ecouter", "filaire.ecrire", "filaire.appuyer", "filaire.suivre", "f(valeur, instant, rang)",
+    for texte in ("« IHM du programme »", "ihm/principale", "vue.ihm.json", "filaire.js", "filaire.listen", "filaire.set", "filaire.press", "filaire.follow", "f(valeur, instant, rang)",
                   "--sans-ihm", "DemoVueWeb"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     page.keyboard.press("Escape")

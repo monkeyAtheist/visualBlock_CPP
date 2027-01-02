@@ -237,7 +237,7 @@ assert.equal(closest('TOUT', ['NB_VOIES']), '');
 
 // La feuille de style, le script et la page d'une vue, dans le même éditeur : leur découpage couvre tout le texte, quoi
 // qu'on y écrive ; chaque morceau a sa couleur ; ce qui manque se dit ; la liste propose ce que la vue a.
-const { webLanguage, cssRehomed, cssLoads, FILAIRE } = await import('../web/js/weblang.js');
+const { webLanguage, cssRehomed, cssLoads, FILAIRE, BEFORE } = await import('../web/js/weblang.js');
 const css = webLanguage('perso.css');
 const js = webLanguage('perso.js');
 const html = webLanguage('index.html');
@@ -308,16 +308,21 @@ assert.deepEqual(dit(html, '<script>function f() {</script><style>a { color: red
 // « filaire » : une fonction qu'il n'a pas, une variable que la vue ne lie pas — par son nom ou son identifiant. Ce qui
 // n'est pas un texte écrit là (une variable, un gabarit) n'est pas jugé ; sans la liste des variables, rien ne l'est.
 const vue = { variables: [{ name: 'dans la tolérance', id: 'v6' }, { name: 'tension', id: 'v5' }] };
-assert.deepEqual(dit(js, 'filaire.lir("tension"); filaire.ecrire(\'Inconnue\', 1); filaire.lire(`g`); x.filaire.zzz; filaire.pret.then(() => filaire.lire(nom)); filaire.ecouter("v6", f);', vue), [
-  'warning 8-11 filaire.lir n\'existe pas : vouliez-vous dire filaire.lire ?', 'warning 39-49 la vue ne lie pas de variable « Inconnue »']);
-assert.deepEqual(dit(js, 'filaire.ecrire(\'Inconnue\', 1); filaire.zzz();'), ['warning 39-42 filaire.zzz n\'existe pas']);
-assert.deepEqual(dit(html, '<script>filaire.lire("x")</script>', vue), ['warning 21-24 la vue ne lie pas de variable « x »']);
-// Un écran, une autre fenêtre qu'elle n'a pas : ce que nomment « afficher », « ouvrir » et « fermer », et pas une variable.
+assert.deepEqual(dit(js, 'filaire.lisen("tension"); filaire.set(\'Inconnue\', 1); filaire.get(`g`); x.filaire.zzz; filaire.ready.then(() => filaire.get(nom)); filaire.listen("v6", f);', vue), [
+  'warning 8-13 filaire.lisen n\'existe pas : vouliez-vous dire filaire.listen ?', 'warning 38-48 la vue ne lie pas de variable « Inconnue »']);
+assert.deepEqual(dit(js, 'filaire.set(\'Inconnue\', 1); filaire.zzz();'), ['warning 36-39 filaire.zzz n\'existe pas']);
+assert.deepEqual(dit(html, '<script>filaire.get("x")</script>', vue), ['warning 20-23 la vue ne lie pas de variable « x »']);
+// Un écran, une autre fenêtre qu'elle n'a pas : ce que nomment « showScreen », « open » et « close », et pas une variable.
 const lieux = { ...vue, screens: [{ id: 'mesures' }], windows: [{ id: 'Reglages' }] };
-assert.deepEqual(dit(js, 'filaire.afficher("mesures"); filaire.ouvrir("Reglages"); filaire.fermer(); filaire.fermer("Reglages");', lieux), []);
-assert.deepEqual(dit(js, 'filaire.afficher("tension"); filaire.ouvrir("mesures");', lieux), [
-  'warning 17-26 la vue n\'a pas d\'écran « tension »', 'warning 44-53 la vue n\'a pas de fenêtre « mesures »']);
-assert.deepEqual(dit(js, 'filaire.afficher("mesures"); filaire.ouvrir("Reglages");', vue), []);
+assert.deepEqual(dit(js, 'filaire.showScreen("mesures"); filaire.open("Reglages"); filaire.close(); filaire.close("Reglages");', lieux), []);
+assert.deepEqual(dit(js, 'filaire.showScreen("tension"); filaire.open("mesures");', lieux), [
+  'warning 19-28 la vue n\'a pas d\'écran « tension »', 'warning 44-53 la vue n\'a pas de fenêtre « mesures »']);
+assert.deepEqual(dit(js, 'filaire.showScreen("mesures"); filaire.open("Reglages");', vue), []);
+// Les noms d'avant, en français : aussi bien compris. Un nom qui leur ressemble mène au nouveau.
+assert.deepEqual(dit(js, 'filaire.pret.then(() => filaire.lire("tension")); filaire.afficher("mesures"); filaire.ouvrir("Reglages"); filaire.fermer(); filaire.fini.then(f);', lieux), []);
+assert.deepEqual(dit(js, 'filaire.lir("tension"); filaire.ecrire(\'Inconnue\', 1); filaire.afficher("tension"); filaire.fermer("mesures");', lieux), [
+  'warning 8-11 filaire.lir n\'existe pas : vouliez-vous dire filaire.get ?', 'warning 39-49 la vue ne lie pas de variable « Inconnue »',
+  'warning 72-81 la vue n\'a pas d\'écran « tension »', 'warning 99-108 la vue n\'a pas de fenêtre « mesures »']);
 
 // Ce que la liste propose, selon l'endroit : [le mot sous le curseur, ce qu'il est, les premières propositions].
 const ici = { elements: [{ id: 'titre', what: 'texte' }, { id: 'tension', what: 'champ' }], variables: [{ name: 'dans la tolérance', id: 'v6', what: 'indicateur' }],
@@ -335,12 +340,14 @@ assert.deepEqual(propose(css, 'a { color: var(--p|) }'), ['--p', 'variable', ['-
 assert.deepEqual(propose(css, 'a { --moi: 1; b: var(--|) }'), ['--', 'variable', ['--paper → --paper', '--moi → --moi']]);   // et celles que la feuille déclare
 assert.deepEqual(propose(css, 'a { color: #f|ff }'), ['#fff', '', []]);                              // une couleur n'est pas un élément
 assert.deepEqual(propose(css, '/* #ti| */'), ['#ti', '', []]);                                       // rien dans un commentaire
-assert.deepEqual(propose(js, 'filaire.ec|'), ['ec', 'filaire', ['filaire.pret → pret', 'filaire.fini → fini', 'filaire.variables → variables']]);
-assert.deepEqual(propose(js, 'filaire.lire(\'da|\')'), ['da', 'variable', ['dans la tolérance → dans la tolérance']]);
+assert.deepEqual(propose(js, 'filaire.li|'), ['li', 'filaire', ['filaire.ready → ready', 'filaire.finished → finished', 'filaire.variables → variables']]);
+assert.deepEqual(propose(js, 'filaire.get(\'da|\')'), ['da', 'variable', ['dans la tolérance → dans la tolérance']]);
+assert.deepEqual(propose(js, 'filaire.lire(\'da|\')'), ['da', 'variable', ['dans la tolérance → dans la tolérance']]);     // sous son nom d'avant aussi
 // Une chaîne pas encore fermée : ce qu'on choisit remplace ce qui précède le curseur, pas la suite de la ligne, et la ferme.
-assert.deepEqual(propose(js, 'filaire.ecouter(\'|'), ['', 'variable', ['dans la tolérance → dans la tolérance\'']]);
-assert.deepEqual(propose(js, 'filaire.ecouter("da|)'), ['da', 'variable', ['dans la tolérance → dans la tolérance"']]);
-assert.deepEqual(propose(js, 'filaire.afficher(\'|\')'), ['', 'screen', ['mesures → mesures']]);
+assert.deepEqual(propose(js, 'filaire.listen(\'|'), ['', 'variable', ['dans la tolérance → dans la tolérance\'']]);
+assert.deepEqual(propose(js, 'filaire.listen("da|)'), ['da', 'variable', ['dans la tolérance → dans la tolérance"']]);
+assert.deepEqual(propose(js, 'filaire.showScreen(\'|\')'), ['', 'screen', ['mesures → mesures']]);
+assert.deepEqual(propose(js, 'filaire.open(\'R|\')'), ['R', 'window', ['Reglages → Reglages']]);
 assert.deepEqual(propose(js, 'filaire.ouvrir(\'R|\')'), ['R', 'window', ['Reglages → Reglages']]);
 assert.deepEqual(propose(js, 'document.getElementById(\'ti|).hidden = true;'), ['ti', 'id', ['titre → titre\'', 'tension → tension\'']]);
 assert.deepEqual(propose(js, 'document.getElementById(\'|\')'), ['', 'id', ['titre → titre', 'tension → tension']]);
@@ -349,19 +356,32 @@ assert.deepEqual(propose(js, 'x.fil|'), ['fil', '', []]);                       
 assert.deepEqual(propose(js, '// fil|'), ['', '', []]);
 assert.deepEqual([css.opens('#'), css.opens('-'), css.opens('a'), js.opens('.'), js.opens('\''), js.opens('a')].map(Boolean), [true, true, false, true, true, false]);
 // L'aide de signature : la fonction de « filaire » dont on écrit les arguments, et lequel.
-assert.deepEqual(js.call('filaire.ecrire(\'a\', ', 20), { name: 'filaire.ecrire', params: ['nom', 'valeur'], what: 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.', arg: 1 });
-assert.equal(js.call('filaire.ecouter(\'a\', (v) => { f(v, ', 31), null);                            // dans l'appel d'une autre fonction
+const regle = { params: ['name', 'value'], what: 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.', arg: 1 };
+assert.deepEqual(js.call('filaire.set(\'a\', ', 17), { name: 'filaire.set', ...regle });
+assert.deepEqual(js.call('filaire.ecrire(\'a\', ', 20), { name: 'filaire.ecrire', ...regle });
+assert.equal(js.call('filaire.listen(\'a\', (v) => { f(v, ', 30), null);                             // dans l'appel d'une autre fonction
 assert.equal(js.call('f(', 2), null);
 assert.equal(css.call('a { b: var(', 11), null);
 
 // Ce que la liste dit de « filaire » est ce que filaire.js donne à la page : les mêmes noms, dans le même ordre.
 const source = lu('web/js/filaire.js');
-const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get |async )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
+const entre = (debut, fin) => source.slice(source.indexOf(debut), source.indexOf(fin));
+const noms = (texte) => [...texte.matchAll(/^ {4}(?:get |async )?([a-zA-Z]+)[,(:]/gm)].map((m) => m[1]);
+const neuf = entre('  const api = {', '  const avant = {');
+const donne = noms(neuf);
 assert.deepEqual(FILAIRE.map(([nom]) => nom), donne);
 assert.equal(donne.length, 19);
 for (const [nom, params] of FILAIRE) {
-  if (params) assert.ok(new RegExp(`^ {4}(?:async )?${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
-  else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
+  if (params) assert.ok(new RegExp(`^ {4}(?:async )?${nom}(?:\\(\\w|: \\()`, 'm').test(neuf), `${nom} est une fonction de filaire.js`);
+  else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(\\)|${nom}: (?!\\())`, 'm').test(neuf), `${nom} est une valeur de filaire.js`);
+}
+// Ses noms d'avant, en français : filaire.js les garde tous, et une fonction y est la nouvelle, sous l'autre nom.
+const vieux = entre('  const avant = {', '  Object.defineProperties(api,');
+assert.deepEqual(Object.keys(BEFORE), noms(vieux));
+assert.deepEqual(new Set(Object.values(BEFORE)), new Set(donne.filter((nom) => nom !== 'variables' && nom !== 'image')));   // les deux mêmes mots dans les deux langues
+for (const [nom, params] of FILAIRE) {
+  const autre = Object.keys(BEFORE).find((x) => BEFORE[x] === nom);
+  if (params && autre) assert.ok(vieux.includes(`    ${autre}: api.${nom},\n`), `${autre} est ${nom}`);
 }
 
 // Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « IHM ») : ses adresses y deviennent ce
@@ -607,7 +627,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(regle('label', { text: 'x', size: 20, bold: false, italic: true, font: 'Segoe UI', invisible: true }),
     '  <div id="d" class="face-item vue-item decor decor-label fl-invisible fl-font fl-size fl-regular fl-italic" style="left: 0px; top: 0px; --fl-font: &quot;Segoe UI&quot;, var(--font); --fl-size: 20px">'
     + '<div class="fd fd-text" style="font-size: 20px; font-weight: 400" inert>x</div></div>');
-  assert.ok(regle('goto', { to: '+1', dimmed: true }).includes('data-vers="+1" inert>') && regle('image', { src: 'a.png', invisible: true }).endsWith('draggable="false" inert></div>'));
+  assert.ok(regle('goto', { to: '+1', dimmed: true }).includes('data-goto="+1" inert>') && regle('image', { src: 'a.png', invisible: true }).endsWith('draggable="false" inert></div>'));
   assert.ok(regle('nav', { invisible: true }).includes('aria-label="Écrans" inert>') && regle('html', { dimmed: true }).includes('<div class="fd fd-html" inert>'));
   // Ce qui n'est pas un réglage n'entre pas dans la page : une police qui n'est pas un nom, une couleur qui n'en est pas une.
   assert.equal(regle('frame', { font: 'x; } body { display: none', fill: 'url(x)', border: 'red; color: blue', radius: 'x', borderWidth: -1 }),
@@ -628,8 +648,8 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   }
   assert.equal(html.includes('--') && /<!--(?:(?!-->)[\s\S])*--(?!>)/.test(html), false, 'un commentaire ne contient pas « -- »');
   assert.equal(pageOf([]).includes('id="filaire-feuille">\n\n</div>'), true);
-  // Une vue à plusieurs écrans : chaque boîte dit le sien (data-ecran), la barre d'écrans a un onglet par écran, chaque
-  // onglet et chaque bouton d'écran dit où il mène (data-vers), et l'en-tête de la page l'explique.
+  // Une vue à plusieurs écrans : chaque boîte dit le sien (data-screen), la barre d'écrans a un onglet par écran, chaque
+  // onglet et chaque bouton d'écran dit où il mène (data-goto), et l'en-tête de la page l'explique.
   const ecrans = [{ id: 'accueil', title: 'Accueil <1>' }, { id: 'mesures' }];
   const pose = (id, decor, item, plus = {}) => ({ id, decor, item, x: 10, y: 20, w: 0, h: 0, ...plus });
   const aEcrans = pageOf([
@@ -646,29 +666,29 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
     { id: 'cache', item: {}, screen: 'mesures', x: 900, y: 60, w: 150, h: 0, outside: true, said: { kind: 'field', var: 'total' } },
   ], ecrans);
   const ligneDe = (id) => aEcrans.split('\n').find((l) => l.includes(`<div id="${id}"`));
-  const onglets = '<button type="button" class="fd-nav-tab" data-vers="accueil">Accueil &lt;1&gt;</button><button type="button" class="fd-nav-tab" data-vers="mesures">mesures</button>';
+  const onglets = '<button type="button" class="fd-nav-tab" data-goto="accueil">Accueil &lt;1&gt;</button><button type="button" class="fd-nav-tab" data-goto="mesures">mesures</button>';
   assert.equal(ligneDe('barre'), '  <div id="barre" class="face-item vue-item decor decor-nav sized" style="left: 10px; top: 20px; width: 480px; height: 32px">'
     + `<div class="fd fd-nav" role="navigation" aria-label="Écrans">${onglets}</div></div>`);
   assert.ok(ligneDe('colonne').endsWith(`<div class="fd fd-nav vertical" role="navigation" aria-label="Écrans">${onglets}</div></div>`));
-  assert.equal(ligneDe('suite'), '  <div id="suite" class="face-item vue-item decor decor-goto" style="left: 10px; top: 20px"><button type="button" class="fd fd-goto" data-vers="+1">Suivant</button></div>');
-  assert.ok(ligneDe('retour').endsWith('<button type="button" class="fd fd-goto" data-vers="-1">Précédent</button></div>'));
+  assert.equal(ligneDe('suite'), '  <div id="suite" class="face-item vue-item decor decor-goto" style="left: 10px; top: 20px"><button type="button" class="fd fd-goto" data-goto="+1">Suivant</button></div>');
+  assert.ok(ligneDe('retour').endsWith('<button type="button" class="fd fd-goto" data-goto="-1">Précédent</button></div>'));
   // Sans texte à lui, un bouton porte le titre de l'écran où il mène — à défaut, son nom ; « Écran » s'il ne mène nulle part.
-  assert.ok(ligneDe('voir').endsWith('style="left: 10px; top: 20px" data-ecran="accueil"><button type="button" class="fd fd-goto" data-vers="mesures">mesures</button></div>'));
-  assert.ok(ligneDe('depart').endsWith('data-ecran="mesures"><button type="button" class="fd fd-goto" data-vers="accueil">Accueil &lt;1&gt;</button></div>'));
-  assert.ok(ligneDe('dit').endsWith('<button type="button" class="fd fd-goto" data-vers="mesures">Aux &lt;mesures&gt;</button></div>'));
-  assert.ok(ligneDe('perdu').endsWith('data-vers="nulle">Écran</button></div>') && ligneDe('muet').endsWith('data-vers="">Écran</button></div>'));
+  assert.ok(ligneDe('voir').endsWith('style="left: 10px; top: 20px" data-screen="accueil"><button type="button" class="fd fd-goto" data-goto="mesures">mesures</button></div>'));
+  assert.ok(ligneDe('depart').endsWith('data-screen="mesures"><button type="button" class="fd fd-goto" data-goto="accueil">Accueil &lt;1&gt;</button></div>'));
+  assert.ok(ligneDe('dit').endsWith('<button type="button" class="fd fd-goto" data-goto="mesures">Aux &lt;mesures&gt;</button></div>'));
+  assert.ok(ligneDe('perdu').endsWith('data-goto="nulle">Écran</button></div>') && ligneDe('muet').endsWith('data-goto="">Écran</button></div>'));
   // L'écran d'une boîte est écrit sur elle, et n'est pas redit dans ce qu'elle montre ; hors de la fenêtre, elle est cachée.
-  assert.equal(ligneDe('champ'), '  <div id="champ" class="face-item vue-item" style="left: 20px; top: 60px; width: 120px" data-ecran="mesures" data-filaire=\'{"kind":"field","var":"saisie"}\'></div>');
-  assert.ok(ligneDe('cache').includes('style="left: 900px; top: 60px; width: 150px" data-ecran="mesures" hidden data-filaire='));
-  for (const texte of ['Cette vue a plusieurs écrans (« screens », dans vue.ihm.json)', 'data-ecran', 'filaire.afficher(nom)', '« filaire-ecran »']) assert.ok(aEcrans.includes(texte), texte);
+  assert.equal(ligneDe('champ'), '  <div id="champ" class="face-item vue-item" style="left: 20px; top: 60px; width: 120px" data-screen="mesures" data-filaire=\'{"kind":"field","var":"saisie"}\'></div>');
+  assert.ok(ligneDe('cache').includes('style="left: 900px; top: 60px; width: 150px" data-screen="mesures" hidden data-filaire='));
+  for (const texte of ['Cette vue a plusieurs écrans (« screens », dans vue.ihm.json)', 'data-screen', 'filaire.showScreen(name)', '« filaire-screen »']) assert.ok(aEcrans.includes(texte), texte);
   assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aEcrans), false, 'un commentaire ne contient pas « -- »');
   // Sans écrans : l'en-tête n'en dit rien, et une barre d'écrans n'a rien à montrer.
   const sansEcrans = pageOf([pose('barre', 'nav', {}), pose('suite', 'goto', { to: 'mesures' })]);
   assert.equal(sansEcrans.includes('plusieurs écrans'), false);
   assert.ok(sansEcrans.includes('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><span class="fd-nav-none">Barre d\'écrans</span></div>'));
-  assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-vers="mesures">Écran</button>'));
+  assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-goto="mesures">Écran</button>'));
   // Un panneau, des onglets : une boîte qui dit ce qu'elle est, et les boîtes de ce qu'ils contiennent écrites dans la
-  // leur, une par ligne, en retrait ; dans des onglets, chacune dit le sien (data-onglet). Ni ce qui le contient ni son
+  // leur, une par ligne, en retrait ; dans des onglets, chacune dit le sien (data-tab). Ni ce qui le contient ni son
   // onglet ne sont redits dans ce que montre une boîte, et l'apparence d'un conteneur est dite dans data-filaire, pas
   // écrite sur sa boîte. L'en-tête de la page l'explique.
   const classeur = { id: 'vues', kind: 'tabs', x: 220, y: 40, w: 270, h: 300, var: 'v1', pages: [{ id: 'mesures', title: 'Mesures' }, { id: 'reglages' }], side: 'left', fill: 'blue' };
@@ -693,20 +713,20 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(ecrites.slice(debut, debut + 8), [
     '  <div id="vues" class="face-item vue-item decor decor-tabs sized" style="left: 220px; top: 40px; width: 270px; height: 300px" '
       + 'data-filaire=\'{"kind":"tabs","var":"écran","pages":[{"id":"mesures","title":"Mesures"},{"id":"reglages"}],"side":"left","fill":"blue"}\'>',
-    '    <div id="recu" class="face-item vue-item" style="left: 12px; top: 12px; width: 120px" data-onglet="mesures" data-filaire=\'{"kind":"field","var":"reçu"}\'></div>',
-    '    <div id="note" class="face-item vue-item decor decor-label" style="left: 10px; top: 10px" data-onglet="reglages"><div class="fd fd-text">Note</div></div>',
-    '    <div id="dedans" class="face-item vue-item decor decor-panel sized" style="left: 10px; top: 40px; width: 240px; height: 120px" data-onglet="reglages" '
+    '    <div id="recu" class="face-item vue-item" style="left: 12px; top: 12px; width: 120px" data-tab="mesures" data-filaire=\'{"kind":"field","var":"reçu"}\'></div>',
+    '    <div id="note" class="face-item vue-item decor decor-label" style="left: 10px; top: 10px" data-tab="reglages"><div class="fd fd-text">Note</div></div>',
+    '    <div id="dedans" class="face-item vue-item decor decor-panel sized" style="left: 10px; top: 40px; width: 240px; height: 120px" data-tab="reglages" '
       + 'data-filaire=\'{"kind":"panel","text":"Dedans"}\'>',
     '      <div id="vu" class="face-item vue-item" style="left: 10px; top: 10px; width: 200px" data-filaire=\'{"kind":"text","var":"vu"}\'></div>',
     '    </div>',
     '  </div>',
     '  <div id="vide" class="face-item vue-item decor decor-panel sized" style="left: 0px; top: 0px; width: 240px; height: 160px" data-filaire=\'{"kind":"panel"}\'></div>',
   ]);
-  for (const texte of ['Un panneau, des onglets sont une boîte qui dit ce qu\'elle est', 'data-onglet', '« filaire-onglet »']) assert.ok(aConteneurs.includes(texte), texte);
+  for (const texte of ['Un panneau, des onglets sont une boîte qui dit ce qu\'elle est', 'data-tab', '« filaire-tab »']) assert.ok(aConteneurs.includes(texte), texte);
   assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aConteneurs), false, 'un commentaire ne contient pas « -- »');
   assert.equal(aEcrans.includes('Un panneau, des onglets'), false);
   // Une fenêtre en plus : une boîte cachée, qui dit sa place et sa taille — la page ne lui en donne pas —, et ce qu'elle contient
-  // écrit dans la sienne. Ce qui y mène, ce qui la ferme le dit d'un mot (data-vers), et porte son titre s'il n'a pas de texte.
+  // écrit dans la sienne. Ce qui y mène, ce qui la ferme le dit d'un mot (data-goto), et porte son titre s'il n'a pas de texte.
   const fenetre = { id: 'Reglages', kind: 'popup', text: 'Réglages <1>', parent: '!main', x: 700, y: 20, w: 300, h: 180, at: [40, 60], modal: true };
   const aFenetres = pageOf([
     pose('ouvre', 'goto', { to: '#Reglages' }),
@@ -721,15 +741,15 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   ]);
   const vues = aFenetres.split('\n').filter((l) => l.includes('<div id='));
   assert.deepEqual(vues.slice(1).map((l) => l.replace(/ class="[^"]*" style="[^"]*"/, '')), [
-    '  <div id="ouvre"><button type="button" class="fd fd-goto" data-vers="#Reglages">Réglages &lt;1&gt;</button></div>',
-    '  <div id="autre"><button type="button" class="fd fd-goto" data-vers="#Journal">Journal</button></div>',
-    '  <div id="nulle"><button type="button" class="fd fd-goto" data-vers="#">Fenêtre</button></div>',
+    '  <div id="ouvre"><button type="button" class="fd fd-goto" data-goto="#Reglages">Réglages &lt;1&gt;</button></div>',
+    '  <div id="autre"><button type="button" class="fd fd-goto" data-goto="#Journal">Journal</button></div>',
+    '  <div id="nulle"><button type="button" class="fd fd-goto" data-goto="#">Fenêtre</button></div>',
     '  <div id="Reglages" hidden data-filaire=\'{"kind":"popup","text":"Réglages &lt;1&gt;","parent":"!main","modal":true,"x":40,"y":60,"w":300,"h":180}\'>',
     '    <div id="nom" data-filaire=\'{"kind":"text","var":"nom"}\'></div>',
-    '    <div id="finit"><button type="button" class="fd fd-goto" data-vers="!close">Fermer</button></div>',
+    '    <div id="finit"><button type="button" class="fd fd-goto" data-goto="!close">Fermer</button></div>',
     '  <div id="Journal" hidden data-filaire=\'{"kind":"popup"}\'></div>',
   ]);
-  for (const texte of ['Une autre fenêtre est une boîte', 'filaire.ouvrir(nom)', '« filaire-fenetre »']) assert.ok(aFenetres.includes(texte), texte);
+  for (const texte of ['Une autre fenêtre est une boîte', 'filaire.open(name)', '« filaire-window »']) assert.ok(aFenetres.includes(texte), texte);
   assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aFenetres), false, 'un commentaire ne contient pas « -- »');
   assert.equal(aEcrans.includes('Une autre fenêtre'), false);
 }

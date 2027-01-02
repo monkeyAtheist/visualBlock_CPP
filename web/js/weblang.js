@@ -26,27 +26,34 @@ import { closest } from './macrocheck.js';
 // [nom, ses paramètres (rien : ce n'est pas une fonction), ce que c'est, ce que nomme son premier paramètre (« screen », un
 // écran ; « window », une autre fenêtre ; sinon une variable)].
 export const FILAIRE = [
-  ['pret', null, 'Une promesse, tenue quand le programme a donné ses premières valeurs.'],
-  ['fini', null, 'Une promesse, tenue quand le diagramme a fini : { code, erreur }.'],
-  ['variables', null, 'Les variables que la vue lie : [{ nom, id, role, type }].'],
-  ['projet', null, 'Le nom du projet.'],
-  ['fenetre', null, 'La fenêtre où est la page : { titre, largeur, hauteur, nom } ; « nom » est vide dans celle du programme.'],
-  ['ecrans', null, 'Les écrans de la vue, dans l\'ordre : [{ nom, titre }] ; vide si elle n\'en a qu\'un.'],
-  ['ecran', null, 'Le nom de l\'écran montré ; « filaire-ecran », sur document, dit chaque changement.'],
-  ['afficher', ['nom'], 'Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu\'elle n\'a pas, ou quand c\'est le diagramme qui choisit l\'écran.', 'screen'],
-  ['fenetres', null, 'Les autres fenêtres de la vue : [{ nom, titre, ouverte }] ; « filaire-fenetre », sur document, dit chaque changement.'],
-  ['ouvrir', ['nom'], 'Ouvre une fenêtre de la vue, ou l\'amène au premier plan ; refuse un nom qu\'elle n\'a pas.', 'window'],
-  ['fermer', ['nom'], 'Ferme une fenêtre de la vue, et celles qui en dépendent ; sans nom, celle où est le script.', 'window'],
-  ['lire', ['nom'], 'La dernière valeur connue de la variable ; undefined avant « pret ».'],
-  ['ecouter', ['nom', 'f'], 'Appelle f(valeur, nom) à chaque changement, et d\'abord avec la valeur connue ; rend de quoi arrêter l\'écoute.'],
-  ['ecrire', ['nom', 'valeur'], 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.'],
-  ['appuyer', ['nom'], 'Un bouton armé : vrai, puis faux dès que le diagramme l\'a lu.'],
-  ['tenir', ['nom'], 'Un bouton tenu : vrai tant qu\'on le tient ; « relacher » le rend.'],
-  ['relacher', ['nom'], 'Relâche un bouton tenu : faux une fois lu.'],
-  ['suivre', ['nom', 'f', '{ points }'], 'Appelle f(valeur, instant, rang) pour chaque écriture d\'un nombre, sans en perdre : de quoi tracer une courbe.'],
-  ['image', ['nom', 'k'], 'Les pixels d\'une image, k fois plus petite : une promesse d\'un ImageData, pour un <canvas> ; de null si elle est vide.'],
+  ['ready', null, 'Une promesse, tenue quand le programme a donné ses premières valeurs.'],
+  ['finished', null, 'Une promesse, tenue quand le diagramme a fini : { code, error }.'],
+  ['variables', null, 'Les variables que la vue lie : [{ name, id, control, type }] ; « control » est vrai pour une commande.'],
+  ['project', null, 'Le nom du projet.'],
+  ['window', null, 'La fenêtre où est la page : { name, title, width, height } ; « name » est vide dans celle du programme.'],
+  ['screens', null, 'Les écrans de la vue, dans l\'ordre : [{ name, title }] ; vide si elle n\'en a qu\'un.'],
+  ['screen', null, 'Le nom de l\'écran montré ; « filaire-screen », sur document, dit chaque changement.'],
+  ['showScreen', ['name'], 'Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu\'elle n\'a pas, ou quand c\'est le diagramme qui choisit l\'écran.', 'screen'],
+  ['windows', null, 'Les autres fenêtres de la vue : [{ name, title, open }] ; « filaire-window », sur document, dit chaque changement.'],
+  ['open', ['name'], 'Ouvre une fenêtre de la vue, ou l\'amène au premier plan ; refuse un nom qu\'elle n\'a pas.', 'window'],
+  ['close', ['name'], 'Ferme une fenêtre de la vue, et celles qui en dépendent ; sans nom, celle où est le script.', 'window'],
+  ['get', ['name'], 'La dernière valeur connue de la variable ; undefined avant « ready ».'],
+  ['listen', ['name', 'f'], 'Appelle f(valeur, nom) à chaque changement, et d\'abord avec la valeur connue ; rend de quoi arrêter l\'écoute.'],
+  ['set', ['name', 'value'], 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.'],
+  ['press', ['name'], 'Un bouton armé : vrai, puis faux dès que le diagramme l\'a lu.'],
+  ['hold', ['name'], 'Un bouton tenu : vrai tant qu\'on le tient ; « release » le rend.'],
+  ['release', ['name'], 'Relâche un bouton tenu : faux une fois lu.'],
+  ['follow', ['name', 'f', '{ points }'], 'Appelle f(valeur, instant, rang) pour chaque écriture d\'un nombre, sans en perdre : de quoi tracer une courbe.'],
+  ['image', ['name', 'k'], 'Les pixels d\'une image, k fois plus petite : une promesse d\'un ImageData, pour un <canvas> ; de null si elle est vide.'],
 ];
+// Leurs noms jusqu'au 31 décembre 2026, en français : « filaire » les garde, et un script écrit avec eux est juste. L'éditeur les
+// comprend, et ne propose que les nouveaux.
+export const BEFORE = {
+  pret: 'ready', fini: 'finished', projet: 'project', fenetre: 'window', ecrans: 'screens', ecran: 'screen', afficher: 'showScreen', fenetres: 'windows',
+  ouvrir: 'open', fermer: 'close', lire: 'get', ecouter: 'listen', ecrire: 'set', appuyer: 'press', tenir: 'hold', relacher: 'release', suivre: 'follow',
+};
 const FILAIRE_NAMES = new Map(FILAIRE.map((f) => [f[0], f]));
+for (const [old, name] of Object.entries(BEFORE)) FILAIRE_NAMES.set(old, [old, ...FILAIRE_NAMES.get(name).slice(1)]);
 // Ce qu'un tel paramètre peut nommer, dans la vue que dit ctx : { list, bad (ce qu'on dit d'un autre nom) } ; list : rien, on ne
 // sait pas.
 const namesOf = (ctx, what) => {
@@ -551,7 +558,8 @@ function jsProblems(toks, ctx = {}) {
     const member = sig[k + 2];
     const api = FILAIRE_NAMES.get(member.text);
     if (!api) {
-      const near = closest(member.text, [...FILAIRE_NAMES.keys()]);
+      const like = closest(member.text, [...FILAIRE_NAMES.keys()]);
+      const near = Object.hasOwn(BEFORE, like) ? BEFORE[like] : like;
       out.push({ from: member.start, to: member.end, severity: 'warning', message: `filaire.${member.text} n'existe pas` + (near ? ` : vouliez-vous dire filaire.${near} ?` : '') });
       return;
     }

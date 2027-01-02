@@ -4,10 +4,10 @@
 // une image, un bloc de HTML, une barre et un bouton d'écran — y sont écrits tels que la page du programme les dessinait
 // (viewsheet.js, decorNode), et chaque élément lié à une variable y est une boîte à sa place, qui dit ce qu'elle montre
 // (data-filaire) et que filaire/js/vue.js habille quand le programme sert la page. Dans une vue à plusieurs écrans,
-// chaque boîte dit le sien (data-ecran), et ce qui mène d'un écran à l'autre dit où (data-vers) : c'est encore
+// chaque boîte dit le sien (data-screen), et ce qui mène d'un écran à l'autre dit où (data-goto) : c'est encore
 // filaire/js/vue.js qui les montre, les cache et en change. Un panneau, des onglets sont une boîte qui dit ce qu'elle
 // est (data-filaire), et les boîtes de ce qu'ils contiennent sont écrites dans la leur : le module dessine le panneau
-// ou les onglets autour d'elles, et range chacune dans son contenu — dans des onglets, celui qu'elle dit (data-onglet).
+// ou les onglets autour d'elles, et range chacune dans son contenu — dans des onglets, celui qu'elle dit (data-tab).
 // Une barre de menus est aussi une boîte qui dit ce qu'elle est : le module la dessine et la fait vivre. Une fenêtre de plus
 // de même, avec ce qu'elle contient ; elle dit aussi sa place et sa taille, que la page ne lui donne pas.
 // Une fois écrite, la page est à l'utilisateur.
@@ -47,9 +47,9 @@ function decorHtml(decor, item, html, screens, popups) {
   const off = lookOf(item).off ? ' inert' : '';
   const family = designClasses(designOf(item)).map((x) => ' ' + x).join('');
   if (decor === 'frame') return `<div class="fd fd-frame"${off}>${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
-  if (decor === 'goto') return `<button type="button" class="fd fd-goto${family}" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens, popups))}</button>`;
+  if (decor === 'goto') return `<button type="button" class="fd fd-goto${family}" data-goto="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens, popups))}</button>`;
   if (decor === 'nav') {
-    const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-vers="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
+    const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-goto="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
     return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}${family}" role="navigation" aria-label="Écrans"${off}>${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
   }
   if (decor === 'image') {
@@ -118,8 +118,8 @@ function boxHtml(e, screens, popups, pad = '  ') {
     for (const [name, value] of Object.entries(look.vars)) style.push(`${name}: ${value}`);
   }
   // Hors de la fenêtre, un élément n'était ni montré ni atteint par la touche Tab : il reste dans la page, caché.
-  const open = `${pad}<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${attr(style.join('; '))}"${e.screen ? ` data-ecran="${attr(e.screen)}"` : ''}`
-    + `${e.page ? ` data-onglet="${attr(e.page)}"` : ''}${e.outside ? ' hidden' : ''}`;
+  const open = `${pad}<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${attr(style.join('; '))}"${e.screen ? ` data-screen="${attr(e.screen)}"` : ''}`
+    + `${e.page ? ` data-tab="${attr(e.page)}"` : ''}${e.outside ? ' hidden' : ''}`;
   if (e.decor && !e.said) return `${open}>${decorHtml(e.decor, e.item, e.html, screens, popups)}</div>`;
   // Un panneau, des onglets : les boîtes de ce qu'ils contiennent, dans la leur.
   return `${open} data-filaire=${quoted(JSON.stringify(e.said))}>${inside}</div>`;
@@ -129,9 +129,9 @@ function boxHtml(e, screens, popups, pad = '  ') {
 const HOLDERS_NOTE = `
      Un panneau, des onglets sont une boîte qui dit ce qu'elle est (« kind » : « panel », « tabs »), et les boîtes de ce
      qu'ils contiennent sont écrites dans la leur : ${KIT_MODULE} dessine le panneau ou les onglets autour
-     d'elles. Leur place se compte du coin de l'intérieur. Dans des onglets, une boîte dit le sien (data-onglet : un des
+     d'elles. Leur place se compte du coin de l'intérieur. Dans des onglets, une boîte dit le sien (data-tab : un des
      noms de « pages ») ; sans lui, elle est sur le premier. « var », sur des onglets, nomme la variable qui dit l'onglet
-     montré ; l'événement « filaire-onglet », sur leur boîte, dit chaque changement.
+     montré ; l'événement « filaire-tab », sur leur boîte, dit chaque changement.
 `;
 const holding = (entries) => entries.some((e) => e.decor === 'panel' || e.decor === 'tabs' || (e.inside && holding(e.inside)));
 
@@ -140,7 +140,7 @@ const MENUS_NOTE = `
      Une barre de menus est une boîte qui dit ce qu'elle est (« kind » : « menu ») : ses menus (« menus »), leurs
      articles (« items »), le bord vers lequel elle est tournée (« dock »). ${KIT_MODULE} la dessine et déroule ses
      menus. « var » y nomme la variable de texte qui reçoit le nom de l'article choisi ; l'événement « filaire-menu »,
-     sur sa boîte, dit chaque choix (detail : { menu, article }).
+     sur sa boîte, dit chaque choix (detail : { menu, item }).
 `;
 const menued = (entries) => entries.some((e) => e.decor === 'menu' || (e.inside && menued(e.inside)));
 
@@ -149,8 +149,8 @@ const POPUPS_NOTE = `
      Une autre fenêtre est une boîte qui dit ce qu'elle est (« kind » : « popup »), et les boîtes de ce qu'elle contient
      sont écrites dans la sienne. ${KIT_MODULE} la montre quand on l'ouvre, devant celle dont elle dépend
      (« parent »), à la place (« x », « y ») et à la taille (« w », « h ») qu'elle dit. Une balise l'ouvre d'un clic
-     (data-vers : « # » et son nom) ; « !close » ferme celle où est la balise. Depuis un script : filaire.ouvrir(nom),
-     filaire.fermer(nom) ; l'événement « filaire-fenetre », sur le document, dit chaque changement. Dans une page écrite à
+     (data-goto : « # » et son nom) ; « !close » ferme celle où est la balise. Depuis un script : filaire.open(name),
+     filaire.close(name) ; l'événement « filaire-window », sur le document, dit chaque changement. Dans une page écrite à
      la main, elles s'affichent toutes dans la fenêtre du programme, et le diagramme n'en sait rien.
 `;
 const popupsOf = (entries) => entries.flatMap((e) => [...(e.decor === 'popup' ? [e.item] : []), ...popupsOf(e.inside || [])]);
@@ -158,10 +158,10 @@ const popupsOf = (entries) => entries.flatMap((e) => [...(e.decor === 'popup' ? 
 // Ce que l'en-tête de la page dit des écrans, quand la vue en a.
 const SCREENS_NOTE = `
      Cette vue a plusieurs écrans (« screens », dans vue.ihm.json) : la fenêtre en montre un à la fois, le premier au
-     départ. Une balise qui dit son écran (data-ecran) n'est montrée que sur lui ; les autres se voient sur tous. Ce qui
-     dit où il mène (data-vers : le nom d'un écran, « +1 » le suivant, « -1 » le précédent) y mène d'un clic. La balise
-     html dit l'écran montré (data-ecran-montre), pour la feuille de style ; filaire.afficher(nom) en change depuis un
-     script, et l'événement « filaire-ecran », sur le document, dit chaque changement.
+     départ. Une balise qui dit son écran (data-screen) n'est montrée que sur lui ; les autres se voient sur tous. Ce qui
+     dit où il mène (data-goto : le nom d'un écran, « +1 » le suivant, « -1 » le précédent) y mène d'un clic. La balise
+     html dit l'écran montré (data-shown-screen), pour la feuille de style ; filaire.showScreen(name) en change depuis un
+     script, et l'événement « filaire-screen », sur le document, dit chaque changement.
 `;
 
 // La page. entries : ses éléments, dans l'ordre du dessin — le dernier est dessus —, ceux qu'un panneau ou des onglets
@@ -182,7 +182,7 @@ export function pageOf(entries, screens = []) {
      (« var », par son nom) et ses réglages, ceux de sa fiche dans l'éditeur. ${KIT_MODULE}, que le programme
      fournit, y dessine l'élément et le fait vivre. Une boîte se déplace, change de taille, se range ailleurs dans la
      page ; on en ajoute de la même façon ; on en remplace une par son propre HTML, que l'on fait vivre par filaire.js
-     (filaire.ecouter, filaire.ecrire). Une variable locale ou globale se montre si la vue la lie : « vars », dans
+     (filaire.listen, filaire.set). Une variable locale ou globale se montre si la vue la lie : « vars », dans
      vue.ihm.json, où celles du dessin sont déjà.
 
      La zone (#filaire-zone) prend la taille que la fiche de la vue donne à la fenêtre, et suit son réglage « Contenu de

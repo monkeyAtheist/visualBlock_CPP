@@ -1,6 +1,6 @@
 """Plusieurs écrans dans une même fenêtre, à l'écran. Dans la fenêtre du programme, jouée par Chromium : la page montre un
 écran à la fois — le premier au départ —, ce qui est sur tous les écrans reste en place, la barre d'écrans et les boutons
-d'écran mènent de l'un à l'autre, comme filaire.afficher ; ce qui est caché vit encore (un graphe garde ses points, un
+d'écran mènent de l'un à l'autre, comme filaire.showScreen ; ce qui est caché vit encore (un graphe garde ses points, un
 indicateur sa valeur) ; un écran qui s'en va relâche le bouton qu'on y tenait, valide la saisie en cours et rend le
 clavier ; la variable qui dit l'écran montré — une commande, texte ou nombre, que la fenêtre règle, ou un indicateur, par
 lequel le diagramme choisit seul ; une page reprise à la main ; l'exemple DemoVueEcrans. Dans l'éditeur : les onglets
@@ -34,8 +34,9 @@ from test_vue_ecrans import ECRANS, ELEMENTS, EXEMPLE, ecrans, modele, navigue
 
 # Les programmes de ces essais : la vue d'essai de tests/test_vue_ecrans.py, et la variable qui y dit l'écran montré.
 VARIABLES = {"Libre": None, "Texte": "écran", "Nombre": "étage", "Indic": "étape"}
-# Ce que la page note de ses changements d'écran, pour l'essai.
-ECOUTE = "window.vus = []; document.addEventListener('filaire-ecran', (e) => window.vus.push(e.detail.ecran));"
+# Ce que la page note de ses changements d'écran, pour l'essai ; et ce que lui en dit l'événement d'avant, au nom français.
+ECOUTE = ("window.vus = []; document.addEventListener('filaire-screen', (e) => window.vus.push(e.detail.screen));"
+          " window.avant = []; document.addEventListener('filaire-ecran', (e) => window.avant.push(e.detail.ecran));")
 
 
 class Programmes:
@@ -70,22 +71,23 @@ def ecran_lu(page):
     cachés, les onglets de la barre ([titre, où il mène, marqué ?, éteint ?]), les boutons d'écran ({nom: [texte, où il
     mène, éteint ?]}), et ce qu'en dit « filaire »."""
     return page.evaluate("""() => { const boites = [...document.querySelectorAll('#filaire-feuille > .vue-item')]; return {
-        montre: document.documentElement.dataset.ecranMontre,
+        montre: document.documentElement.dataset.shownScreen,
         visibles: boites.filter((b) => !b.hidden && b.getClientRects().length).map((b) => b.id),
         caches: boites.filter((b) => b.hidden && !b.getClientRects().length).map((b) => b.id),
-        onglets: [...document.querySelectorAll('#barre .fd-nav-tab')].map((b) => [b.textContent, b.dataset.vers, b.classList.contains('on') && b.getAttribute('aria-current') === 'page', b.disabled]),
-        boutons: Object.fromEntries([...document.querySelectorAll('.fd-goto')].map((b) => [b.closest('.vue-item').id, [b.textContent, b.dataset.vers, b.disabled]])),
-        filaire: [filaire.ecran, filaire.ecrans.map((e) => `${e.nom} : ${e.titre}`)] }; }""")
+        onglets: [...document.querySelectorAll('#barre .fd-nav-tab')].map((b) => [b.textContent, b.dataset.goto ?? b.dataset.vers, b.classList.contains('on') && b.getAttribute('aria-current') === 'page', b.disabled]),
+        boutons: Object.fromEntries([...document.querySelectorAll('.fd-goto')].map((b) => [b.closest('.vue-item').id, [b.textContent, b.dataset.goto ?? b.dataset.vers, b.disabled]])),
+        filaire: [filaire.screen, filaire.screens.map((e) => `${e.name} : ${e.title}`)] }; }""")
 
 
 def montre(page, nom):
     """Attend que la fenêtre montre cet écran."""
-    expect(page.locator(":root")).to_have_attribute("data-ecran-montre", nom)
+    expect(page.locator(":root")).to_have_attribute("data-shown-screen", nom)
 
 
 def onglet(page, nom):
-    """L'onglet d'un écran, dans la barre d'écrans de la fenêtre."""
-    return page.locator(f'#barre .fd-nav-tab[data-vers="{nom}"]')
+    """L'onglet d'un écran, dans la barre d'écrans de la fenêtre. Une page reprise à la main dit où il mène en anglais (data-goto), une
+    vue dessinée par le nom d'avant."""
+    return page.locator(f'#barre .fd-nav-tab:is([data-goto="{nom}"], [data-vers="{nom}"])')
 
 
 def au_clavier(page):
@@ -104,8 +106,8 @@ def test_la_fenetre_montre_un_ecran_a_la_fois(programmes, fenetre):
     ceux des autres écrans sont dans la page, cachés. La balise html dit l'écran montré. La barre d'écrans a un onglet par
     écran, à son titre — ou à son nom s'il n'en a pas —, et marque celui qu'on voit ; un clic sur un onglet y mène.
     « Précédent » et « Suivant » suivent l'ordre des écrans et s'éteignent au bout ; un bouton d'écran mène à l'écran
-    qu'il nomme. « filaire » connaît les écrans, dit celui qu'on voit, en change (filaire.afficher) et refuse un nom que
-    la vue n'a pas ; chaque changement est dit au document (« filaire-ecran »). Rien ne bouge de ce qui est sur tous les
+    qu'il nomme. « filaire » connaît les écrans, dit celui qu'on voit, en change (filaire.showScreen) et refuse un nom que
+    la vue n'a pas ; chaque changement est dit au document (« filaire-screen », et « filaire-ecran », son nom d'avant). Rien ne bouge de ce qui est sur tous les
     écrans, rien ne défile. « Arrêter », sur le troisième écran, finit le diagramme."""
     i, page, _ = fenetre(programmes["Libre"], script=ECOUTE)
     expect(page).to_have_title("Écrans")
@@ -141,10 +143,13 @@ def test_la_fenetre_montre_un_ecran_a_la_fois(programmes, fenetre):
     # Un bouton qui nomme son écran ; puis « filaire ».
     element(page, "voir").locator("button").click()
     montre(page, "mesures")
-    assert page.evaluate("[filaire.afficher('reglages'), filaire.ecran, document.documentElement.dataset.ecranMontre]") == [None, "reglages", "reglages"]
-    assert page.evaluate("filaire.afficher('reglages')") is None                                   # y être déjà n'est pas une faute, ni un changement
-    assert page.evaluate("essai.refus(() => filaire.afficher('nulle'))") == "filaire : la vue n'a pas d'écran « nulle » (accueil, mesures, reglages)"
+    assert page.evaluate("[filaire.showScreen('reglages'), filaire.screen, document.documentElement.dataset.shownScreen]") == [None, "reglages", "reglages"]
+    assert page.evaluate("filaire.showScreen('reglages')") is None                                   # y être déjà n'est pas une faute, ni un changement
+    assert page.evaluate("essai.refus(() => filaire.showScreen('nulle'))") == "filaire : la vue n'a pas d'écran « nulle » (accueil, mesures, reglages)"
     assert page.evaluate("window.vus") == ["mesures", "reglages", "mesures", "accueil", "mesures", "reglages"]
+    # Sous les noms d'avant : l'événement, ce que dit la balise html, ce qu'en rend « filaire ».
+    assert page.evaluate("[window.avant, document.documentElement.dataset.ecranMontre, filaire.ecran, filaire.ecrans.map((e) => `${e.nom} : ${e.titre}`)]") == [
+        page.evaluate("window.vus"), "reglages", "reglages", TITRES]
     # Sur le dernier écran : le bouton d'arrêt.
     element(page, "arret").locator(".fe-key").click()
     expect(etat_de(page)).to_have_text("Programme terminé")
@@ -192,13 +197,13 @@ def test_un_ecran_qui_s_en_va(programmes, fenetre):
     i, page, _ = fenetre(programmes["Libre"])
     montre(page, "accueil")
     # Un bouton tenu, « vrai tant qu'on appuie » : on change d'écran sans relâcher.
-    page.evaluate("filaire.afficher('reglages')")
+    page.evaluate("filaire.showScreen('reglages')")
     touche = box_of(element(page, "appui").locator(".fe-key"))
     page.mouse.move(touche["x"] + touche["width"] / 2, touche["y"] + touche["height"] / 2)
     page.mouse.down()
     assert page.evaluate("essai.attendre('allumé', true)") is True
-    page.evaluate("filaire.afficher('accueil')")
-    assert page.evaluate("essai.attendre('allumé', false).then(() => filaire.lire('appui'))") is False
+    page.evaluate("filaire.showScreen('accueil')")
+    assert page.evaluate("essai.attendre('allumé', false).then(() => filaire.get('appui'))") is False
     page.mouse.up()
     voit(i, lambda p: p.valeurs.get("appui") is False and p.valeurs.get("allume") is False)
     # Une saisie en cours : le changement d'écran la valide.
@@ -206,8 +211,8 @@ def test_un_ecran_qui_s_en_va(programmes, fenetre):
     saisie.click()
     page.keyboard.press("Control+a")
     page.keyboard.type("42")
-    assert page.evaluate("[filaire.lire('saisie'), document.activeElement.closest('.vue-item').id]") == [0, "saisie"]
-    page.evaluate("filaire.afficher('mesures')")
+    assert page.evaluate("[filaire.get('saisie'), document.activeElement.closest('.vue-item').id]") == [0, "saisie"]
+    page.evaluate("filaire.showScreen('mesures')")
     assert page.evaluate("essai.attendre('reçu', 42)") == 42
     expect(element(page, "recu").locator("output")).to_have_text("42")
     # Le clavier n'est à personne ; Tab prend le premier élément de l'écran montré, puis suit l'ordre de la page.
@@ -217,9 +222,9 @@ def test_un_ecran_qui_s_en_va(programmes, fenetre):
     page.keyboard.press("Tab")
     assert au_clavier(page) == ["BUTTON", "barre", "mesures"]
     # Maj+Tab, après un autre changement : le dernier — « Arrêter », sur le troisième écran.
-    page.evaluate("filaire.afficher('accueil')")
+    page.evaluate("filaire.showScreen('accueil')")
     saisie.focus()
-    page.evaluate("filaire.afficher('reglages')")
+    page.evaluate("filaire.showScreen('reglages')")
     assert au_clavier(page) == ["BODY", "", ""]
     page.keyboard.press("Shift+Tab")
     assert au_clavier(page) == ["BUTTON", "arret", ""]
@@ -233,38 +238,38 @@ def test_un_ecran_qui_s_en_va(programmes, fenetre):
 
 def test_une_commande_de_texte_dit_l_ecran(programmes, fenetre):
     """La vue lie l'écran montré à « écran », une entrée du VI, un texte : une commande. Au départ elle est vide, et la
-    fenêtre lui dit l'écran qu'elle montre ; à chaque changement — un onglet, « Suivant », filaire.afficher — elle y écrit
+    fenêtre lui dit l'écran qu'elle montre ; à chaque changement — un onglet, « Suivant », filaire.showScreen — elle y écrit
     le nom de l'écran, et le diagramme le lit. Dans l'autre sens, le nom d'un écran écrit dans la commande y mène. Un nom
     que la vue n'a pas laisse la fenêtre où elle est, et la console le dit. Lancé avec le nom d'un écran, le programme
     ouvre sa fenêtre sur lui."""
     i, page, _ = fenetre(programmes["Texte"])
     montre(page, "accueil")
-    assert page.evaluate("essai.attendre('vu', 'accueil').then(() => filaire.lire('écran'))") == "accueil"
+    assert page.evaluate("essai.attendre('vu', 'accueil').then(() => filaire.get('écran'))") == "accueil"
     onglet(page, "mesures").click()
-    assert page.evaluate("essai.attendre('vu', 'mesures').then(() => [filaire.lire('écran'), filaire.ecran])") == ["mesures", "mesures"]
+    assert page.evaluate("essai.attendre('vu', 'mesures').then(() => [filaire.get('écran'), filaire.screen])") == ["mesures", "mesures"]
     element(page, "apres").locator("button").click()
     assert page.evaluate("essai.attendre('vu', 'reglages')") == "reglages"
-    page.evaluate("filaire.afficher('accueil')")
+    page.evaluate("filaire.showScreen('accueil')")
     assert page.evaluate("essai.attendre('vu', 'accueil')") == "accueil"
     voit(i, lambda p: p.valeurs.get("ecran") == "accueil" and p.valeurs.get("vu") == "accueil")
     # Le nom d'un écran, écrit dans la commande : la fenêtre le suit.
-    page.evaluate("filaire.ecrire('écran', 'reglages')")
+    page.evaluate("filaire.set('écran', 'reglages')")
     montre(page, "reglages")
     assert ecran_lu(page)["onglets"] == [["Accueil", "accueil", False, False], ["Mesures", "mesures", False, False], ["reglages", "reglages", True, False]]
     # Un nom que la vue n'a pas.
     with page.expect_console_message(lambda m: m.type == "warning") as avis:
-        page.evaluate("filaire.ecrire('écran', 'nulle')")
+        page.evaluate("filaire.set('écran', 'nulle')")
     assert avis.value.text == 'filaire : « écran » vaut "nulle", qui ne désigne aucun écran de la vue (accueil, mesures, reglages) : la fenêtre reste sur « reglages »'
     assert page.evaluate("essai.attendre('vu', 'nulle').then(() => document.documentElement.dataset.ecranMontre)") == "reglages"
     # La fenêtre reprend la main au premier changement.
     element(page, "avant").locator("button").click()
-    assert page.evaluate("essai.attendre('vu', 'mesures').then(() => filaire.ecran)") == "mesures"
+    assert page.evaluate("essai.attendre('vu', 'mesures').then(() => filaire.screen)") == "mesures"
     ferme(page)
     i.sortie()
     # Le programme lancé avec « --ecran=mesures » : sa fenêtre s'ouvre sur cet écran, sans rien écrire.
     i, page, _ = fenetre(programmes["Texte"], "--ecran=mesures")
     montre(page, "mesures")
-    assert page.evaluate("filaire.pret.then(() => [filaire.lire('écran'), filaire.ecran])") == ["mesures", "mesures"]
+    assert page.evaluate("filaire.ready.then(() => [filaire.get('écran'), filaire.screen])") == ["mesures", "mesures"]
     assert ecran_lu(page)["visibles"] == ["barre", "avant", "apres", "vu", "courbe", "recu", "allume"]
 
 
@@ -276,24 +281,24 @@ def test_une_commande_numerique_dit_l_ecran(programmes, fenetre):
     fenêtre le lui dit."""
     i, page, _ = fenetre(programmes["Nombre"])
     montre(page, "accueil")
-    assert page.evaluate("filaire.pret.then(() => filaire.lire('étage'))") == 0
+    assert page.evaluate("filaire.ready.then(() => filaire.get('étage'))") == 0
     onglet(page, "reglages").click()
     voit(i, lambda p: p.valeurs.get("etage") == 2)
     element(page, "avant").locator("button").click()
     voit(i, lambda p: p.valeurs.get("etage") == 1)
     # Le diagramme écrit la commande.
-    page.evaluate("filaire.ecrire('demande', 2).then(() => filaire.ecrire('forcer', true))")
+    page.evaluate("filaire.set('demande', 2).then(() => filaire.set('forcer', true))")
     montre(page, "reglages")
     assert page.evaluate("essai.attendre('étage', 2)") == 2
-    page.evaluate("filaire.ecrire('demande', 0)")
+    page.evaluate("filaire.set('demande', 0)")
     montre(page, "accueil")
     for rang in (7, -4):
         with page.expect_console_message(lambda m: m.type == "warning") as avis:
-            page.evaluate("(rang) => filaire.ecrire('demande', rang)", rang)
+            page.evaluate("(rang) => filaire.set('demande', rang)", rang)
         assert avis.value.text == f"filaire : « étage » vaut {rang}, qui ne désigne aucun écran de la vue (un rang de 0 à 2) : la fenêtre reste sur « accueil »"
     assert page.evaluate("document.documentElement.dataset.ecranMontre") == "accueil"
     # Le diagramme n'écrit plus : la fenêtre change d'écran d'elle-même, et le dit.
-    page.evaluate("filaire.ecrire('forcer', false)")
+    page.evaluate("filaire.set('forcer', false)")
     voit(i, lambda p: p.valeurs.get("forcer") is False)
     onglet(page, "mesures").click()
     montre(page, "mesures")
@@ -308,32 +313,32 @@ def test_une_commande_numerique_dit_l_ecran(programmes, fenetre):
     i.sortie()
     i, page, _ = fenetre(programmes["Nombre"], "--etage=2")
     montre(page, "reglages")
-    assert page.evaluate("filaire.pret.then(() => filaire.lire('étage'))") == 2
+    assert page.evaluate("filaire.ready.then(() => filaire.get('étage'))") == 2
 
 
 def test_le_diagramme_choisit_l_ecran(programmes, fenetre):
     """La vue lie l'écran montré à « étape », une sortie du VI : un indicateur. Seul le diagramme change alors l'écran :
-    tant qu'il tourne, les onglets des autres écrans et les boutons d'écran sont éteints, et filaire.afficher refuse en
+    tant qu'il tourne, les onglets des autres écrans et les boutons d'écran sont éteints, et filaire.showScreen refuse en
     disant pourquoi. Le diagramme écrit un rang — ici celui qu'on lui demande —, la fenêtre le montre ; un rang hors de la
     liste la laisse où elle est. Quand le diagramme a fini, la fenêtre reste sur les résultats, et l'on y passe librement
     d'un écran à l'autre."""
     i, page, _ = fenetre(programmes["Indic"], script=ECOUTE)
     montre(page, "accueil")
-    page.evaluate("filaire.pret")
+    page.evaluate("filaire.ready")
     depart = ecran_lu(page)
     assert depart["onglets"] == [["Accueil", "accueil", True, False], ["Mesures", "mesures", False, True], ["reglages", "reglages", False, True]]
     assert depart["boutons"] == {"avant": ["Précédent", "-1", True], "apres": ["Suivant", "+1", True], "voir": ["Voir les mesures", "mesures", True]}
     refus = "filaire : c'est le diagramme qui choisit l'écran, par « étape », un indicateur : la page n'en change pas tant qu'il tourne"
-    assert page.evaluate("essai.refus(() => filaire.afficher('mesures'))") == refus and page.evaluate("filaire.ecran") == "accueil"
-    page.evaluate("filaire.ecrire('demande', 1)")
+    assert page.evaluate("essai.refus(() => filaire.showScreen('mesures'))") == refus and page.evaluate("filaire.screen") == "accueil"
+    page.evaluate("filaire.set('demande', 1)")
     montre(page, "mesures")
     vu = ecran_lu(page)
     assert vu["onglets"] == [["Accueil", "accueil", False, True], ["Mesures", "mesures", True, False], ["reglages", "reglages", False, True]]
     assert vu["visibles"] == ["barre", "avant", "apres", "vu", "courbe", "recu", "allume"] and vu["boutons"]["apres"][2] is True
     with page.expect_console_message(lambda m: m.type == "warning") as avis:
-        page.evaluate("filaire.ecrire('demande', 3)")
+        page.evaluate("filaire.set('demande', 3)")
     assert avis.value.text == "filaire : « étape » vaut 3, qui ne désigne aucun écran de la vue (un rang de 0 à 2) : la fenêtre reste sur « mesures »"
-    page.evaluate("filaire.ecrire('demande', 2)")
+    page.evaluate("filaire.set('demande', 2)")
     montre(page, "reglages")
     assert page.evaluate("window.vus") == ["mesures", "reglages"]
     # La fin du diagramme rend la main à la fenêtre.
@@ -344,7 +349,7 @@ def test_le_diagramme_choisit_l_ecran(programmes, fenetre):
     assert [o[3] for o in fin["onglets"]] == [False, False, False] and fin["boutons"]["avant"][2] is False and fin["boutons"]["apres"][2] is True
     onglet(page, "accueil").click()
     montre(page, "accueil")
-    assert page.evaluate("[filaire.afficher('mesures'), filaire.ecran]") == [None, "mesures"]
+    assert page.evaluate("[filaire.showScreen('mesures'), filaire.screen]") == [None, "mesures"]
     ferme(page)
     assert i.sortie() == 0
 
@@ -366,11 +371,11 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     assert depart["boutons"] == {"commencer": ["Commencer les mesures", "mesures", False], "reprendre": ["Reprendre les mesures", "mesures", False],
                                  "avant": ["Précédent", "-1", True], "apres": ["Suivant", "+1", False]}
     # Sur « Réglages », la boucle tourne et rien n'est mesuré.
-    assert page.evaluate("essai.attendre('écran', 'reglages').then(() => essai.jusqua('tours', (v) => v >= 3)).then(() => [filaire.lire('mesure en cours'), filaire.lire('tension')])") == [False, 0]
+    assert page.evaluate("essai.attendre('écran', 'reglages').then(() => essai.jusqua('tours', (v) => v >= 3)).then(() => [filaire.get('mesure en cours'), filaire.get('tension')])") == [False, 0]
     expect(element(page, "encours").locator(".fe-state")).to_have_text("non")
     element(page, "commencer").locator("button").click()
     montre(page, "mesures")
-    assert page.evaluate("essai.attendre('mesure en cours', true).then(() => essai.jusqua('tension', (v) => Math.abs(v - 5) <= 0.1501)).then(() => filaire.lire('écran'))") == "mesures"
+    assert page.evaluate("essai.attendre('mesure en cours', true).then(() => essai.jusqua('tension', (v) => Math.abs(v - 5) <= 0.1501)).then(() => filaire.get('écran'))") == "mesures"
     expect(element(page, "encours").locator(".fe-state")).to_have_text("oui")
     expect(element(page, "courbe").locator(".fg")).to_have_attribute("data-points", re.compile(r"^[1-9]\d*$"))
     for k in range(2):
@@ -381,8 +386,8 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     montre(page, "releves")
     expect(element(page, "releves").locator(".fe-row")).to_have_count(2)
     expect(element(page, "nombre").locator("output")).to_have_text("2")
-    tension, tours = page.evaluate("essai.attendre('mesure en cours', false).then(() => [filaire.lire('tension'), filaire.lire('tours')])")
-    assert page.evaluate("(n) => essai.jusqua('tours', (v) => v >= n).then(() => filaire.lire('tension'))", tours + 3) == tension
+    tension, tours = page.evaluate("essai.attendre('mesure en cours', false).then(() => [filaire.get('tension'), filaire.get('tours')])")
+    assert page.evaluate("(n) => essai.jusqua('tours', (v) => v >= n).then(() => filaire.get('tension'))", tours + 3) == tension
     assert ecran_lu(page)["boutons"]["apres"][2] is True
     element(page, "reprendre").locator("button").click()
     montre(page, "mesures")
@@ -398,7 +403,7 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
 # --- dans l'éditeur --------------------------------------------------------------------------------------------------------------
 
 # La feuille de style de l'utilisateur nomme l'écran montré : sur « Mesures », ce que le diagramme a vu est écrit en bleu.
-PERSO_CSS = ':root[data-ecran-montre="mesures"] #vu .fe-box { color: rgb(0, 0, 255); }\n'
+PERSO_CSS = ':root[data-shown-screen="mesures"] #vu .fe-box { color: rgb(0, 0, 255); }\n'
 # Ce que le canevas montre de la vue d'essai sur chaque écran, dans l'ordre du dessin.
 SUR = {"accueil": ["barre", "avant", "apres", "vu", "bienvenue", "voir", "saisie", "allume"], "mesures": ["barre", "avant", "apres", "vu", "courbe", "recu", "allume"],
        "reglages": ["barre", "avant", "apres", "vu", "appui", "allume", "arret"]}
@@ -637,7 +642,7 @@ def test_renommer_recopier_ranger_retirer_un_ecran(atelier):
     expect(fiche(page, "vw-screen")).to_have_value("depart")
     assert onglets_d_ecrans(page)["ecrans"] == [["Départ", "depart"], ["Mesures", "mesures"], ["reglages", "reglages"]] and list(canevas(page)["places"]) == SUR["accueil"]
     assert fiche(page, "vw-screen-id").locator("xpath=ancestor::*[contains(@class, 'insp-field')]").locator(".has-tip").get_attribute("title") == (
-        "Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre=\"depart\"] », et le script aussi, « filaire.afficher('depart') ».")
+        "Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-shown-screen=\"depart\"] », et le script aussi, « filaire.showScreen('depart') ».")
     # Les refus : le champ reprend le nom de l'écran.
     for nom, refus in (("mes ures", NOM_REFUSE), ("filaire1", NOM_REFUSE), ("1er", NOM_REFUSE), ("reglages", "Un autre écran porte déjà le nom « reglages ».")):
         regle(page, "vw-screen-id", nom)
@@ -1057,31 +1062,31 @@ def test_l_aide_dit_les_ecrans(atelier):
                   "La variable de l'écran montré", "« Variable », sous « Écrans », dans la fiche de la vue", "le rang de l'écran à partir de 0", "la fenêtre la règle à chaque changement d'écran, et le diagramme change d'écran en l'écrivant",
                   "seul le diagramme choisit l'écran", "Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est",
                   "Changer d'écran, dans la fenêtre", "un bouton qu'on tenait sur l'écran qui s'en va est relâché", "la touche Tab qui suit prend le premier élément de l'écran montré",
-                  "filaire.afficher(nom)", "filaire.ecrans", "filaire-ecran", ':root[data-ecran-montre="mesures"]', 'data-vers="mesures"', 'data-ecran="mesures"',
+                  "filaire.showScreen(name)", "filaire.screens", "filaire-screen", ':root[data-shown-screen="mesures"]', 'data-goto="mesures"', 'data-screen="mesures"',
                   "« screens »", "son écran « screen » — sans lui, il est sur tous", "« screen »", "DemoVueEcrans", "il ne mesure que sur « Mesures »",
                   "une barre et un bouton d'écran ont un rang", "l'ordre se règle écran par écran"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     assert "`" not in aide.locator(".help-body").inner_text()
-    assert aide.locator(".help-list dt code", has_text="filaire.afficher(nom)").count() == 1 and aide.locator(".help-list dd code", has_text="filaire.ecrans").count() == 1
+    assert aide.locator(".help-list dt code", has_text="filaire.showScreen(name)").count() == 1 and aide.locator(".help-list dd code", has_text="filaire.screens").count() == 1
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)
 
 
 # Un élément de l'écran « Mesures », posé hors de la fenêtre.
 LOIN = {"id": "loin", "kind": "field", "screen": "mesures", "var": "recu", "x": 900, "y": 60}
-LA_BARRE = ('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><button type="button" class="fd-nav-tab" data-vers="accueil">Accueil</button>'
-            '<button type="button" class="fd-nav-tab" data-vers="mesures">Mesures</button><button type="button" class="fd-nav-tab" data-vers="reglages">reglages</button></div>')
+LA_BARRE = ('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><button type="button" class="fd-nav-tab" data-goto="accueil">Accueil</button>'
+            '<button type="button" class="fd-nav-tab" data-goto="mesures">Mesures</button><button type="button" class="fd-nav-tab" data-goto="reglages">reglages</button></div>')
 
 
 def boites_d_ecrans(texte):
     """Les boîtes de la page reprise, dans l'ordre : {nom: [son écran — rien : elle est sur tous —, cachée ?]}."""
     return {nom: [ecran or None, bool(cachee)]
-            for nom, ecran, cachee in re.findall(r'^  <div id="([^"]+)" class="face-item vue-item[^"]*" style="[^"]*"(?: data-ecran="([^"]*)")?( hidden)?[ >]', texte, re.M)}
+            for nom, ecran, cachee in re.findall(r'^  <div id="([^"]+)" class="face-item vue-item[^"]*" style="[^"]*"(?: data-screen="([^"]*)")?( hidden)?[ >]', texte, re.M)}
 
 
 def test_reprendre_a_la_main_une_vue_a_ecrans(atelier, fenetre):
-    """« Reprendre la page à la main », pour une vue à écrans : dans la page écrite, chaque boîte dit son écran (data-ecran),
-    chaque onglet de la barre et chaque bouton d'écran dit où il mène (data-vers), et l'en-tête explique les écrans.
+    """« Reprendre la page à la main », pour une vue à écrans : dans la page écrite, chaque boîte dit son écran (data-screen),
+    chaque onglet de la barre et chaque bouton d'écran dit où il mène (data-goto), et l'en-tête explique les écrans.
     L'élément posé hors de la fenêtre y est caché, comme dans toute page reprise. La vue, écrite à la main, garde ses
     écrans dans sa fiche — leurs noms, leurs titres, leur ordre, la variable de l'écran montré —, et la fiche dit que
     c'est la page qui les nomme : y changer un titre ne touche pas la page. L'aperçu joue la page reprise, écran par
@@ -1101,11 +1106,11 @@ def test_reprendre_a_la_main_une_vue_a_ecrans(atelier, fenetre):
     # La page : l'écran de chaque boîte, où mène chaque onglet et chaque bouton, et ce que l'en-tête en dit.
     ecrite = fichier(d, "index.html")
     assert boites_d_ecrans(ecrite) == {e["id"]: [e.get("screen"), e["id"] == "loin"] for e in dessin["items"]}
-    for attendu in (LA_BARRE, '<button type="button" class="fd fd-goto" data-vers="-1">Précédent</button>', '<button type="button" class="fd fd-goto" data-vers="+1">Suivant</button>',
-                    '<button type="button" class="fd fd-goto" data-vers="mesures">Voir les mesures</button>', "Cette vue a plusieurs écrans (« screens », dans vue.ihm.json)",
-                    "Une balise qui dit son écran (data-ecran) n'est montrée que sur lui"):
+    for attendu in (LA_BARRE, '<button type="button" class="fd fd-goto" data-goto="-1">Précédent</button>', '<button type="button" class="fd fd-goto" data-goto="+1">Suivant</button>',
+                    '<button type="button" class="fd fd-goto" data-goto="mesures">Voir les mesures</button>', "Cette vue a plusieurs écrans (« screens », dans vue.ihm.json)",
+                    "Une balise qui dit son écran (data-screen) n'est montrée que sur lui"):
         assert ecrite.count(attendu) == 1, attendu
-    assert len(re.findall(r'<div id="loin" class="face-item vue-item" style="left: 900px; top: 60px[^"]*" data-ecran="mesures" hidden data-filaire=', ecrite)) == 1
+    assert len(re.findall(r'<div id="loin" class="face-item vue-item" style="left: 900px; top: 60px[^"]*" data-screen="mesures" hidden data-filaire=', ecrite)) == 1
     # La fiche de la vue garde ses écrans, et dit que la page les nomme.
     sous_onglet(page, "Vue")
     expect(fiche(page, "vw-screen")).to_have_value("accueil")
@@ -1114,9 +1119,9 @@ def test_reprendre_a_la_main_une_vue_a_ecrans(atelier, fenetre):
         "vw-screens", "vw-screen-count", "vw-screen", "vw-screen-title", "vw-screen-id", "vw-screen-add", "vw-screen-first", "vw-screen-last", "vw-screen-del", "vw-screen-var"]
     assert fiche_lue(page, "vw-screen-count", "vw-screen-title", "vw-screen-id", "vw-screen-var") == [
         "3 écrans, que la page nomme", "Accueil", "accueil", "ecran"]
-    assert pourquoi(page, "vw-screen-count") == ("Une balise qui porte data-ecran n'est montrée que sur le sien, et ce qui porte data-vers y mène d'un clic. Cette liste dit leurs noms, leurs "
+    assert pourquoi(page, "vw-screen-count") == ("Une balise qui porte data-screen n'est montrée que sur le sien, et ce qui porte data-goto y mène d'un clic. Cette liste dit leurs noms, leurs "
                                                  "titres et leur ordre ; la page, elle, ne change que dans le sous-onglet « Page ».")
-    assert aide_de(page, "vw-screen-id") == ('La page le nomme : data-ecran="accueil" sur ses balises, data-vers="accueil" sur ce qui y mène. Le changer ici ne change pas la page : '
+    assert aide_de(page, "vw-screen-id") == ('La page le nomme : data-screen="accueil" sur ses balises, data-goto="accueil" sur ce qui y mène. Le changer ici ne change pas la page : '
                                              "changez-le aussi dans le sous-onglet « Page ».")
     assert aide_de(page, "vw-screen") == "Celui dont on règle ici le titre, le nom et la place dans la liste. Le premier de la liste est celui que la fenêtre du programme montre au départ."
     assert page.locator(".vd-screens .vd-screen").count() == 0 or not page.locator(".vd-stage").is_visible()       # pas de canevas, pas d'onglets d'écrans
@@ -1125,12 +1130,12 @@ def test_reprendre_a_la_main_une_vue_a_ecrans(atelier, fenetre):
     assert fichier(d, "index.html") == ecrite                                                      # la page n'a pas bougé
     # L'aperçu joue la page reprise : le premier écran, puis celui où mène la barre.
     vue = apercu(page)
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "accueil")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "accueil")
     assert list(rectangles(vue)) == SUR["accueil"]
-    assert vue.evaluate("filaire.ecrans.map((e) => `${e.nom} : ${e.titre}`)") == ["accueil : Départ", "mesures : Mesures", "reglages : reglages"]
-    assert vue.locator('#barre .fd-nav-tab[data-vers="accueil"]').inner_text() == "Accueil"         # l'onglet écrit dans la page garde son texte
-    vue.locator('#barre .fd-nav-tab[data-vers="mesures"]').click()
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "mesures")
+    assert vue.evaluate("filaire.screens.map((e) => `${e.name} : ${e.title}`)") == ["accueil : Départ", "mesures : Mesures", "reglages : reglages"]
+    assert vue.locator('#barre .fd-nav-tab[data-goto="accueil"]').inner_text() == "Accueil"         # l'onglet écrit dans la page garde son texte
+    vue.locator('#barre .fd-nav-tab[data-goto="mesures"]').click()
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "mesures")
     assert list(rectangles(vue)) == SUR["mesures"] and vue.locator("#loin").is_hidden()
     expect(ligne(page, "écran").locator("output")).to_have_text("mesures")
     # Enregistrer : le modèle nomme la page, et garde ses écrans.
@@ -1174,13 +1179,13 @@ def test_l_apercu_d_une_vue_a_ecrans(atelier):
     srv, page, _ = atelier
     dessine_dans(srv, page, modele("écran"), nom="Ecrans", vis={"Main": navigue()})
     vue = apercu(page)
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "accueil")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "accueil")
     expect(ligne(page, "écran").locator("output")).to_have_text("accueil")                         # la page a dit son écran à la commande
     assert list(rectangles(vue)) == SUR["accueil"]
     assert lignes(page) == [["vu", "indicator", None], ["étape", "indicator", True], ["allumé", "indicator", True], ["reçu", "indicator", True], ["tours", "indicator", True],
                             *([nom, "control", None] for nom in ("écran", "demande", "appui", "saisie", "arrêter", "étage", "forcer"))]
     vue.locator('#barre .fd-nav-tab[data-vers="mesures"]').click()
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "mesures")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "mesures")
     expect(ligne(page, "écran").locator("output")).to_have_text("mesures")
     assert list(rectangles(vue)) == SUR["mesures"]
     vue.locator("#apres button").click()
@@ -1190,7 +1195,7 @@ def test_l_apercu_d_une_vue_a_ecrans(atelier):
     # Un indicateur dit l'écran : seul le programme simulé le choisit.
     dessine_dans(srv, page, modele("étape"), nom="Indic", vis={"Main": navigue()})
     vue = apercu(page)
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "accueil")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "accueil")
     lues = {nom: [role, varie] for nom, role, varie in lignes(page)}
     assert lues["étape"] == ["indicator", False] and lues["tours"] == ["indicator", True] and page.locator('[data-key="vp-vary-all"]').is_checked()
     expect(vue.locator('#barre .fd-nav-tab[data-vers="mesures"]')).to_be_disabled()
@@ -1198,17 +1203,17 @@ def test_l_apercu_d_une_vue_a_ecrans(atelier):
     champ = ligne(page, "étape").locator("input.fe-box")
     champ.fill("2")
     champ.press("Enter")
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "reglages")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "reglages")
     assert list(rectangles(vue)) == SUR["reglages"]
     champ.fill("7")
     champ.press("Enter")
     avis = "filaire : « étape » vaut 7, qui ne désigne aucun écran de la vue (un rang de 0 à 2) : la fenêtre reste sur « reglages »"
     expect(page.locator(".vp-log li.warn")).to_have_text([avis])
-    assert vue.evaluate("document.documentElement.dataset.ecranMontre") == "reglages"
+    assert vue.evaluate("document.documentElement.dataset.shownScreen") == "reglages"
     # Sa case « varie » : les écrans défilent — le rang va de 0 au dernier et retour, en six secondes.
     ligne(page, "étape").locator('[data-key="vp-vary"]').check()
-    expect(vue.locator(":root")).not_to_have_attribute("data-ecran-montre", "reglages")
-    expect(vue.locator(":root")).to_have_attribute("data-ecran-montre", "accueil", timeout=8000)
+    expect(vue.locator(":root")).not_to_have_attribute("data-shown-screen", "reglages")
+    expect(vue.locator(":root")).to_have_attribute("data-shown-screen", "accueil", timeout=8000)
     assert len(journal(page)) == 2                                                                 # et aucun rang hors de la liste
 
 

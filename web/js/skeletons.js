@@ -2,7 +2,7 @@
 // Node (tests/code.test.mjs).
 //
 // Un modèle peut écrire deux fichiers, un en-tête et sa source, du même nom. L'en-tête d'une source en C se lit aussi depuis
-// du C++.
+// du C++. Ses noms sont en anglais, comme tout ce que l'outil écrit en code ; ce que le programme affiche est en français.
 
 export const extensionOf = (path) => /\.([A-Za-z0-9]+)$/.exec(path)?.[1].toLowerCase() || '';
 export const stemOf = (path) => path.replace(/^.*\//, '').replace(/\.[A-Za-z0-9]+$/, '');
@@ -67,19 +67,19 @@ export const SKELETONS = [
   {
     id: 'module', label: 'En-tête et source',
     files: (path) => both(path,
-      (stem, c) => (c ? inC(`int ${identOf(stem)}_exemple(int valeur);\n`) : `#pragma once\n\nint ${identOf(stem)}_exemple(int valeur);\n`),
-      (stem) => `int ${identOf(stem)}_exemple(int valeur)\n{\n    return valeur;\n}\n`),
+      (stem, c) => (c ? inC(`int ${identOf(stem)}_example(int value);\n`) : `#pragma once\n\nint ${identOf(stem)}_example(int value);\n`),
+      (stem) => `int ${identOf(stem)}_example(int value)\n{\n    return value;\n}\n`),
   },
   {
     id: 'class', label: 'Classe (en-tête et source)', cpp: true,
     files: (path) => both(path,
       (stem) => {
         const name = classOf(stem);
-        return `#pragma once\n\nclass ${name} {\npublic:\n    ${name}();\n    ~${name}();\n\n    int valeur() const;\n    void setValeur(int valeur);\n\nprivate:\n    int valeur_ = 0;\n};\n`;
+        return `#pragma once\n\nclass ${name} {\npublic:\n    ${name}();\n    ~${name}();\n\n    int value() const;\n    void setValue(int value);\n\nprivate:\n    int value_ = 0;\n};\n`;
       },
       (stem) => {
         const name = classOf(stem);
-        return `${name}::${name}() = default;\n\n${name}::~${name}() = default;\n\nint ${name}::valeur() const\n{\n    return valeur_;\n}\n\nvoid ${name}::setValeur(int valeur)\n{\n    valeur_ = valeur;\n}\n`;
+        return `${name}::${name}() = default;\n\n${name}::~${name}() = default;\n\nint ${name}::value() const\n{\n    return value_;\n}\n\nvoid ${name}::setValue(int value)\n{\n    value_ = value;\n}\n`;
       }),
   },
   { id: 'main', label: 'Programme (main)', files: (path) => [{ name: path, text: mainText(extensionOf(path) === 'c') }] },

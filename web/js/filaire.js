@@ -5,10 +5,10 @@
 //
 //   <script src="filaire.js"></script>
 //   <script>
-//     filaire.ecouter('tension', (v) => { afficheur.textContent = v.toFixed(2); });   // à chaque changement
-//     glissiere.oninput = () => filaire.ecrire('consigne', glissiere.value);           // régler une commande
-//     bouton.onclick = () => filaire.appuyer('relever');                               // un bouton armé
-//     filaire.pret.then(() => console.log(filaire.lire('tension')));                   // la dernière valeur connue
+//     filaire.listen('tension', (v) => { display.textContent = v.toFixed(2); });   // à chaque changement
+//     slider.oninput = () => filaire.set('consigne', slider.value);                 // régler une commande
+//     button.onclick = () => filaire.press('relever');                              // un bouton armé
+//     filaire.ready.then(() => console.log(filaire.get('tension')));                // la dernière valeur connue
 //   </script>
 //
 // Les variables sont celles que la vue lie (vue.json, écrit à la compilation) : les entrées du VI principal sont des
@@ -17,39 +17,43 @@
 // constante du projet n'est qu'un indicateur. On les nomme par leur nom, tel qu'il est écrit dans l'éditeur, ou par leur
 // identifiant.
 //
-//   filaire.pret                     une promesse, tenue quand le programme a donné ses premières valeurs
-//   filaire.variables                les variables liées : [{ nom, id, role ('commande' ou 'indicateur'), type }], et
-//                                    « globale: true » pour une variable globale du projet
-//   filaire.lire(nom)                la dernière valeur connue ; undefined avant « pret »
-//   filaire.ecouter(nom, f)          appelle f(valeur, nom) à chaque changement, et d'abord avec la valeur connue ;
+//   filaire.ready                    une promesse, tenue quand le programme a donné ses premières valeurs
+//   filaire.variables                les variables liées : [{ name, id, control, type }] — control : vrai pour une commande,
+//                                    faux pour un indicateur —, et « global: true » pour une variable globale du projet
+//   filaire.get(name)                la dernière valeur connue ; undefined avant « ready »
+//   filaire.listen(name, f)          appelle f(valeur, nom) à chaque changement, et d'abord avec la valeur connue ;
 //                                    rend une fonction qui arrête l'écoute
-//   filaire.ecrire(nom, valeur)      règle une commande ; une promesse, rompue si le programme refuse la valeur. Des
+//   filaire.set(name, value)         règle une commande ; une promesse, rompue si le programme refuse la valeur. Des
 //                                    réglages faits coup sur coup, sans attendre, lui arrivent dans l'ordre
-//   filaire.appuyer(nom)             un bouton armé : vrai, puis faux dès que le diagramme l'a lu
-//   filaire.tenir(nom), relacher(nom)   un bouton tenu : vrai tant qu'on le tient, faux une fois lu et relâché
+//   filaire.press(name)              un bouton armé : vrai, puis faux dès que le diagramme l'a lu
+//   filaire.hold(name), release(name)   un bouton tenu : vrai tant qu'on le tient, faux une fois lu et relâché
 //                                    (ni l'un ni l'autre sur une variable globale, que plusieurs VI lisent : le premier
-//                                    désarmerait le bouton pour les autres ; « ecrire » la règle à vrai, puis à faux)
-//   filaire.suivre(nom, f, { points })  appelle f(valeur, instant, rang) pour chaque écriture d'un nombre, sans en
+//                                    désarmerait le bouton pour les autres ; « set » la règle à vrai, puis à faux)
+//   filaire.follow(name, f, { points })  appelle f(valeur, instant, rang) pour chaque écriture d'un nombre, sans en
 //                                    perdre : le programme garde les « points » dernières (1 024 d'office), de quoi
 //                                    tracer une courbe. instant : les secondes écoulées depuis le départ du diagramme ;
 //                                    rang : le numéro de l'écriture, compté depuis que le programme les garde (depuis la
 //                                    première, pour qui suit dès le chargement de la page) ; un saut dit que le
 //                                    diagramme a écrit plus vite que la page ne lit
-//   filaire.image(nom, k)            les pixels d'une image, que « lire » ne donne pas ({ w, h }, sa taille) : une promesse
+//   filaire.image(name, k)           les pixels d'une image, que « get » ne donne pas ({ w, h }, sa taille) : une promesse
 //                                    d'un ImageData, pour un <canvas>, k fois plus petit que l'image si k est donné ; de
 //                                    null si elle est vide
-//   filaire.fini                     une promesse, tenue quand le diagramme a fini : { code, erreur }
-//   filaire.ecrans                   les écrans d'une vue dessinée qui en a plusieurs : [{ nom, titre }], dans l'ordre ;
+//   filaire.finished                 une promesse, tenue quand le diagramme a fini : { code, error }
+//   filaire.project                  le nom du projet
+//   filaire.screens                  les écrans d'une vue dessinée qui en a plusieurs : [{ name, title }], dans l'ordre ;
 //                                    vide pour une autre vue
-//   filaire.ecran                    le nom de l'écran que la fenêtre montre ; '' s'il n'y a pas d'écrans
-//   filaire.afficher(nom)            montre cet écran, comme un clic sur son onglet ; « filaire-ecran », sur le document,
-//                                    dit chaque changement (event.detail.ecran)
-//   filaire.fenetres                 les autres fenêtres de la vue : [{ nom, titre, ouverte }, …]
-//   filaire.ouvrir(nom)              ouvre cette fenêtre, comme un bouton qui y mène, ou la met devant ; filaire.fermer(nom), comme
-//                                    par sa croix : sans nom, celle de cette page. « filaire-fenetre », sur le document, dit chaque
-//                                    changement (event.detail : { fenetre, ouverte }). Une fenêtre qui ne dépend d'aucune a sa
-//                                    propre page, qui charge aussi le script de la vue : filaire.fenetre.nom dit laquelle, et ''
-//                                    dans celle du programme
+//   filaire.screen                   le nom de l'écran que la fenêtre montre ; '' s'il n'y a pas d'écrans
+//   filaire.showScreen(name)         montre cet écran, comme un clic sur son onglet ; « filaire-screen », sur le document,
+//                                    dit chaque changement (event.detail.screen)
+//   filaire.windows                  les autres fenêtres de la vue : [{ name, title, open }, …]
+//   filaire.open(name)               ouvre cette fenêtre, comme un bouton qui y mène, ou la met devant ; filaire.close(name), comme
+//                                    par sa croix : sans nom, celle de cette page. « filaire-window », sur le document, dit chaque
+//                                    changement (event.detail : { window, open }). Une fenêtre qui ne dépend d'aucune a sa
+//                                    propre page, qui charge aussi le script de la vue
+//   filaire.window                   celle où est cette page : { name, title, width, height } ; name : '' dans celle du programme
+//
+// Ces noms étaient français jusqu'au 31 décembre 2026. Une page écrite avec eux marche comme avant : chacun est resté, à la fin
+// de ce fichier, avec ce qu'il rendait ({ nom, titre }, { code, erreur }…), et chaque événement se dit aussi sous le sien.
 //
 // Les valeurs sont celles de JavaScript : un nombre (NaN et les infinis compris), un booléen, un texte, un tableau ; une
 // énumération par le nom de sa valeur ; un cluster en objet, un champ par nom ; un complexe en { re, im } ; un entier de 64
@@ -697,7 +701,7 @@
     if (v.role !== 'commande') throw new Error(`filaire : « ${v.nom} » est un indicateur : le programme l'écrit, la page ne le règle pas`);
     // Un bouton armé revient à faux à la première lecture : une variable globale, plusieurs VI la lisent.
     if (v.globale && action.latch) {
-      throw new Error(`filaire : « ${v.nom} » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.ecrire, à vrai puis à faux`);
+      throw new Error(`filaire : « ${v.nom} » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.set, à vrai puis à faux`);
     }
     // Une variable locale n'existe dans le programme qu'une fois le diagramme parti, et il a pu donner ses premières valeurs
     // juste avant : il refuserait de régler une commande qu'il n'a pas encore. Le réglage attend qu'il en ait dit la valeur.
@@ -751,8 +755,11 @@
     return v.valeur;
   }
 
+  // Ses autres fenêtres : [{ nom, titre, ouverte }].
+  const autres = () => (fenetres ? fenetres.liste() : []);
+
   function mener(nom, ouvrir) {
-    const liste = api.fenetres;
+    const liste = autres();
     if (!liste.some((f) => f.nom === nom)) throw new Error(`filaire : la vue n'a pas de fenêtre « ${nom} » (${liste.map((f) => f.nom).join(', ') || 'aucune'})`);
     fenetres.mener(nom, ouvrir);
   }
@@ -765,36 +772,40 @@
   }
 
   const api = {
-    pret,
-    fini,
+    ready: pret,
+    finished: fini.then(({ code, erreur }) => ({ code, error: erreur })),
     get variables() {
-      return variables.map((v) => ({ nom: v.nom, id: v.id, role: v.role, type: v.type, ...(v.globale ? { globale: true } : {}) }));
+      // nom, role et globale sont ses noms d'avant.
+      return variables.map((v) => ({
+        name: v.nom, id: v.id, control: v.role === 'commande', type: v.type, ...(v.globale ? { global: true } : {}),
+        nom: v.nom, role: v.role, ...(v.globale ? { globale: true } : {}),
+      }));
     },
-    get projet() {
+    get project() {
       return vue ? vue.project : '';
     },
-    get fenetre() {
-      return vue ? { nom: fenetre, titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
+    get window() {
+      return vue ? { name: fenetre, title: vue.title, width: vue.w, height: vue.h } : null;
     },
-    get ecrans() {
-      return ecrans.map((e) => ({ nom: e.nom, titre: e.titre }));
+    get screens() {
+      return ecrans.map((e) => ({ name: e.nom, title: e.titre }));
     },
-    get ecran() {
+    get screen() {
       return ecran;
     },
-    afficher(nom) {
+    showScreen(nom) {
       if (!montrer) throw new Error('filaire : cette vue n\'a pas d\'écrans');
       montrer(String(nom));
     },
-    get fenetres() {
-      return fenetres ? fenetres.liste() : [];
+    get windows() {
+      return autres().map((f) => ({ name: f.nom, title: f.titre, open: f.ouverte }));
     },
-    ouvrir: (nom) => mener(String(nom), true),
-    fermer: (nom = fenetre) => (nom === '' ? fermer('') : mener(String(nom), false)),
-    lire(cle) {
+    open: (nom) => mener(String(nom), true),
+    close: (nom = fenetre) => (nom === '' ? fermer('') : mener(String(nom), false)),
+    get(cle) {
       return trouver(cle)?.valeur;
     },
-    ecouter(cle, f) {
+    listen(cle, f) {
       const fonctions = inscrire(ecoutes, cle, f, () => new Set());
       fonctions.add(f);
       // La valeur déjà connue, d'abord : qui écoute n'a pas à la lire à part.
@@ -806,11 +817,11 @@
       }
       return () => fonctions.delete(f);
     },
-    ecrire: (cle, valeur) => regler(cle, valeur),
-    appuyer: (cle) => regler(cle, true, { latch: true }),
-    tenir: (cle) => regler(cle, true, { latch: true, held: true }),
-    relacher: (cle) => regler(cle, undefined, { release: true }),
-    suivre(cle, f, options = {}) {
+    set: (cle, valeur) => regler(cle, valeur),
+    press: (cle) => regler(cle, true, { latch: true }),
+    hold: (cle) => regler(cle, true, { latch: true, held: true }),
+    release: (cle) => regler(cle, undefined, { release: true }),
+    follow(cle, f, options = {}) {
       const points = Math.max(1, Math.min(65536, Math.round(Number(options.points) || 1024)));
       const suivi = inscrire(suivis, cle, f, () => ({ points, fonctions: new Set() }));
       suivi.points = Math.max(suivi.points, points);
@@ -826,6 +837,39 @@
       return pixels(v.id, k);
     },
   };
+
+  // Ses noms d'avant, en français : ils restent, et rendent ce qu'ils rendaient (web/js/weblang.js, BEFORE, les nomme aussi).
+  const avant = {
+    pret,
+    fini,
+    get projet() {
+      return api.project;
+    },
+    get fenetre() {
+      return vue ? { nom: fenetre, titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
+    },
+    get ecrans() {
+      return ecrans.map((e) => ({ nom: e.nom, titre: e.titre }));
+    },
+    get ecran() {
+      return ecran;
+    },
+    afficher: api.showScreen,
+    get fenetres() {
+      return autres();
+    },
+    ouvrir: api.open,
+    fermer: api.close,
+    lire: api.get,
+    ecouter: api.listen,
+    ecrire: api.set,
+    appuyer: api.press,
+    tenir: api.hold,
+    relacher: api.release,
+    suivre: api.follow,
+  };
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors(avant));
+
   // Pour la page qui dessine une vue (js/vue.js), et pour elle seule : les valeurs telles qu'elles voyagent, sans les
   // convertir, et les écritures tracées par lots. Rien de ceci n'est fait pour les pages des utilisateurs, ni promis d'une
   // version à l'autre ; c'est pourquoi la clé n'est pas un nom.

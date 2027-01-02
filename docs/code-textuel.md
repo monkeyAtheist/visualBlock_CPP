@@ -71,8 +71,8 @@ ihm_lire, ihm_ecrire », puis écrit à 15 h 58 ce qui le remplace :
 > non juste le code car par convention on ecrit en anglais dans le code
 
 Les noms qui s'écrivent en code sont donc en anglais : ceux de `ui.h`, ceux que l'outil propose pour un élément neuf et pour une
-fonction, ceux de l'exemple. L'interface, l'aide, les commentaires et ce que montre une fenêtre restent en français. Ceux des
-scripts d'une IHM (`filaire.js`) sont encore en français : c'est la suite de ce lot, et les anciens noms y resteront valables.
+fonction, ceux de l'exemple ; et, à la suite de ce lot, ceux des scripts d'une IHM (`filaire.js`), où les anciens noms restent
+valables. L'interface, l'aide, les commentaires et ce que montre une fenêtre restent en français.
 
 ## Ce qui est fait
 
@@ -99,6 +99,12 @@ Sur une branche, sans changer le numéro de version.
   d'un navigateur ou de bureau. L'outil en écrit `code/ui.h`, que les sources incluent. La fiche d'un élément dit sa constante,
   les lignes qui le lisent et le règlent, les fonctions qu'il appelle ; l'onglet « Erreurs », celles qui manquent. Un exemple,
   `DemoIHMTextuelle`, un four de laboratoire en C ; un sujet d'aide, avec la correspondance LabWindows/CVI.
+- **Le code que l'outil propose, en anglais** (31 décembre, à la suite) : les modèles d'un fichier neuf, les extraits, le début d'une
+  bibliothèque — `int probe_add(int a, int b)` ; les sources des exemples `DemoTextuel` et `DemoFichiers`. Leurs commentaires et
+  ce qu'un programme affiche restent en français.
+- **Les scripts d'une IHM en anglais** (de même). `filaire.get`, `set`, `listen`, `press`, `follow`,
+  `showScreen`, `open`… ; les événements `filaire-screen`, `filaire-window`, `filaire-tab` ; `data-goto`, `data-screen`, `data-tab`
+  dans une page. Une page écrite avec les noms français marche sans y toucher.
 
 ## Ce qui a été décidé sans lui
 
@@ -138,9 +144,21 @@ Pour l'IHM d'un projet textuel, le 31 décembre :
     les avertissements demandés, compile son IHM sans en recevoir un.
 18. **Une bibliothèque n'a pas d'IHM**, ni une page écrite à la main : elle n'aurait pas d'éléments à donner au code.
 
+Pour les scripts d'une IHM, le même jour :
+
+19. **Les noms d'avant restent**, sans date de fin : `filaire.lire`, `data-vers`, `filaire-ecran` et les autres répondent toujours,
+    avec leurs clés françaises. L'aide n'en dit qu'une ligne ; la complétion ne les propose plus, et un ancien nom qu'on tape mène
+    au nouveau.
+20. **Les mêmes mots que `ui.h` quand la chose est la même** : `get`, `set`. Les autres sont ceux qu'attend qui écrit du
+    JavaScript : `listen`, `press`, `follow`, `open` ; `showScreen` rappelle `ui_show_screen`.
+21. **Restent en français** : les noms des variables, des VI et des éléments, qui sont les siens ; `perso.css` et `perso.js`, des noms de
+    fichiers ; `filaire-boite` et `filaire-avis`, que sa feuille de style nomme ; les messages.
+22. **Rien de ce qui est déjà écrit n'est renommé** : ni ses fichiers, ni les extraits qu'il a gardés, ni un exemple déjà copié
+    dans son workspace. Les textes que ses nœuds de code contiennent gardent les noms de leurs broches, qui sont ceux de ses
+    variables.
+
 ## Ce qui reste à voir avec lui
 
-- Les noms des scripts d'une IHM en anglais (`filaire.get` à côté de `filaire.lire`) : annoncé, à faire à la suite.
 - Ce que CVI permet et pas encore Filaire : refuser la fermeture, griser un article de menu, changer les choix d'une liste
   pendant que le programme tourne, dessiner trait par trait dans un canevas. Un code CVI existant ne se convertit pas.
 - Les deux concepteurs (tables de vérité et machines à états ; filtres numériques) et les modules de CPM.

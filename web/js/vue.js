@@ -28,7 +28,7 @@ import { newTrail, startTrail, feedTrail, wipeTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle, wiped, obey } from './sheet.js';
 import {
   viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu,
-  holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle,
+  holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle, ON_SCREEN, LEADS, screenSaid, leadSaid,
 } from './viewsheet.js';
 import { listenGestures } from './gestures.js';
 import { choosePath, programDisk } from './files.js';
@@ -39,6 +39,13 @@ import { startWindows, goWindow, standWindow } from './windows.js';
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
 const zone = document.getElementById('filaire-zone');
 const sheet = document.getElementById('filaire-feuille');
+
+// Un changement se dit au script de la vue par un événement — sur la boîte de l'élément, d'où il remonte jusqu'au document, ou
+// sur le document — ; et une seconde fois sous son nom d'avant, en français : [nom, detail] pour chacun.
+function announce(node, ...events) {
+  for (const [name, detail] of events) node.dispatchEvent(new CustomEvent(name, { bubbles: node !== document, detail }));
+}
+const announceScreen = (id) => announce(document, ['filaire-screen', { screen: id }], ['filaire-ecran', { ecran: id }]);
 
 // ------------------------------------------------------------------------------------------------------------------
 // La zone : ce que la fenêtre montre
@@ -145,13 +152,13 @@ function sayer(ids, textual) {
 // ------------------------------------------------------------------------------------------------------------------
 
 // Une vue peut avoir plusieurs écrans (vue.json, « screens ») : la fenêtre en montre un à la fois, le premier au départ.
-// Ce qui dit son écran (data-ecran : la boîte d'un élément ; dans une page écrite à la main, n'importe quelle balise)
+// Ce qui dit son écran (data-screen : la boîte d'un élément ; dans une page écrite à la main, n'importe quelle balise)
 // n'est montré que sur lui ; le reste se voit sur tous. Rien n'est retiré de la page : un élément caché garde sa valeur
 // et continue de la recevoir — un graphe déroulant garde ses points —, et se retrouve tel quel quand son écran revient.
 // Ce que la page cache d'elle-même en arrivant (l'attribut hidden, sur une balise qui dit son écran) reste caché.
 //
-// On change d'écran par ce qui dit où il mène (data-vers : un onglet d'une barre d'écrans, un bouton d'écran, ou une
-// balise d'un bloc de HTML) — le nom d'un écran, « +1 » le suivant, « -1 » le précédent —, par filaire.afficher(nom), ou
+// On change d'écran par ce qui dit où il mène (data-goto : un onglet d'une barre d'écrans, un bouton d'écran, ou une
+// balise d'un bloc de HTML) — le nom d'un écran, « +1 » le suivant, « -1 » le précédent —, par filaire.showScreen(nom), ou
 // par la variable que la vue lie à l'écran montré (vue.json, « screen ») : un nombre, le rang de l'écran à partir de 0,
 // ou un texte, son nom. Une commande : la fenêtre la règle à chaque changement, et suit ce que le diagramme y écrit. Un
 // indicateur : seul le diagramme change l'écran, et ce qui y mène ne se clique pas tant qu'il tourne. Une valeur qui ne
@@ -168,18 +175,20 @@ const screensOf = (vue) => (Array.isArray(vue.screens) ? vue.screens : []).filte
 // d'elle-même), et marque ce qui mène à un écran : ce qui mène à celui-là, et ce qui ne mène nulle part, ou que le diagramme
 // tient. Ce qui ouvre ou ferme une fenêtre n'en est pas.
 function paintScreen(screens, { current, free }, leave, but = new WeakSet()) {
-  for (const node of document.querySelectorAll('[data-ecran]')) {
+  for (const node of document.querySelectorAll(ON_SCREEN)) {
     if (but.has(node)) continue;
-    const on = node.dataset.ecran === current;
+    const on = screenSaid(node) === current;
     if (node.hidden !== on) continue;   // déjà comme il faut
     if (!on) leave(node);
     node.hidden = !on;
     // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
     if (on) for (const g of node.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
   }
+  // Pour la feuille de style de la vue, l'écran montré ; et sous son nom d'avant.
+  document.documentElement.dataset.shownScreen = current;
   document.documentElement.dataset.ecranMontre = current;
-  for (const node of document.querySelectorAll('[data-vers]')) {
-    const to = node.dataset.vers;
+  for (const node of document.querySelectorAll(LEADS)) {
+    const to = leadSaid(node);
     if (movesPopup(to)) continue;
     const target = screenTo(screens, current, to);
     const here = target === current;
@@ -192,7 +201,7 @@ function paintScreen(screens, { current, free }, leave, but = new WeakSet()) {
 
 // La balise cliquée qui mène quelque part, si elle est à portée.
 function linkOf(e) {
-  const node = e.target instanceof Element ? e.target.closest('[data-vers]') : null;
+  const node = e.target instanceof Element ? e.target.closest(LEADS) : null;
   return node && !node.disabled ? node : null;
 }
 
@@ -213,7 +222,7 @@ function startScreens(vue, variables, ended, leave, changed) {
 
   // Ce que la page cache d'elle-même, telle qu'elle est écrite (une boîte posée hors de la fenêtre, dans une page reprise
   // à la main), le reste sur tous les écrans.
-  const kept = new WeakSet(document.querySelectorAll('[data-ecran][hidden]'));
+  const kept = new WeakSet([...document.querySelectorAll(ON_SCREEN)].filter((node) => node.hidden));
   // Montre ce qui est sur l'écran courant, cache le reste, et marque ce qui y mène.
   const paint = () => {
     paintScreen(screens, { current, free }, leave, kept);
@@ -226,7 +235,7 @@ function startScreens(vue, variables, ended, leave, changed) {
       current = id;
       paint();
       gate.ecranMontre(id);
-      document.dispatchEvent(new CustomEvent('filaire-ecran', { detail: { ecran: id } }));
+      announceScreen(id);
     }
     if (tell && control && !ended()) gate.regler(bound.id, wireOf(id)).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
   };
@@ -238,9 +247,9 @@ function startScreens(vue, variables, ended, leave, changed) {
   };
   document.addEventListener('click', (e) => {
     const node = linkOf(e);
-    if (!node || movesPopup(node.dataset.vers)) return;
+    if (!node || movesPopup(leadSaid(node))) return;
     e.preventDefault();
-    go(node.dataset.vers);
+    go(leadSaid(node));
   });
   if (bound) {
     gate.ecouter(bound.id, (wire) => {
@@ -285,14 +294,14 @@ function followScreens(vue, go, leave) {
   gate.ecrans(screens.map((x) => ({ nom: x.id, titre: x.title || x.id })), go);
   document.addEventListener('click', (e) => {
     const node = linkOf(e);
-    if (!node || movesPopup(node.dataset.vers)) return;
+    if (!node || movesPopup(leadSaid(node))) return;
     e.preventDefault();
-    go(node.dataset.vers);
+    go(leadSaid(node));
   });
   return (at) => {
     paintScreen(screens, at, leave);
     gate.ecranMontre(at.current);
-    if (shown && shown !== at.current) document.dispatchEvent(new CustomEvent('filaire-ecran', { detail: { ecran: at.current } }));
+    if (shown && shown !== at.current) announceScreen(at.current);
     shown = at.current;
   };
 }
@@ -311,8 +320,8 @@ function followScreens(vue, go, leave) {
 // diagramme change l'onglet, et la barre ne se clique pas tant qu'il tourne. Une valeur qui ne désigne aucun onglet
 // laisse les onglets sur celui qu'ils montrent.
 //
-// Chaque changement se dit sur la boîte des onglets : l'événement « filaire-onglet », { onglets, onglet } (leur nom, et
-// celui de l'onglet montré), que le script de la vue peut écouter sur le document.
+// Chaque changement se dit sur la boîte des onglets : l'événement « filaire-tab », { tabs, tab } (leur nom, et celui de
+// l'onglet montré), que le script de la vue peut écouter sur le document.
 //
 // ended() : le diagramme a-t-il fini ? leave() : de quoi quitter ce qui va être caché. Rend de quoi faire vivre des
 // onglets (take, une fois par élément : il ne fait rien d'un autre décor), et leur dire que le diagramme a fini (release).
@@ -352,7 +361,7 @@ function startTabs(variables, ended, leave) {
           // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
           for (const g of moved?.came.querySelectorAll('.fg') || []) g.dispatchEvent(new Event('fl-redraw'));
           tabs.paint();
-          e.box.dispatchEvent(new CustomEvent('filaire-onglet', { bubbles: true, detail: { onglets: e.it.key, onglet: id } }));
+          announce(e.box, ['filaire-tab', { tabs: e.it.key, tab: id }], ['filaire-onglet', { onglets: e.it.key, onglet: id }]);
         }
         if (tell && control && !ended()) gate.regler(bound.id, wireOf(id)).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
       },
@@ -402,8 +411,8 @@ function startTabs(variables, ended, leave) {
 // Une barre de menus (« menu ») déroule ses menus (wireMenu, sheet.js), et dit chaque article choisi. À la variable
 // qu'elle lie (« var »), une commande de texte, qui reçoit son nom : chaque choix est un réglage, même celui du même
 // article deux fois de suite — le diagramme qui attend ses événements les reçoit tous. Et sur sa boîte, par l'événement
-// « filaire-menu », { menu, article } (le nom de la barre, celui de l'article), que le script de la vue peut écouter sur
-// le document. Un article qui mène à un écran (data-vers) y mène de plus, par les règles des écrans : comme un bouton
+// « filaire-menu », { menu, item } (le nom de la barre, celui de l'article), que le script de la vue peut écouter sur le
+// document. Un article qui mène à un écran (data-vers) y mène de plus, par les règles des écrans : comme un bouton
 // d'écran, il est grisé quand il ne mène nulle part — le suivant, sur le dernier écran —, ou tant que le diagramme
 // choisit seul l'écran. Le diagramme fini, la variable n'est plus réglée ; les menus se déroulent encore, et mènent
 // encore aux écrans.
@@ -420,7 +429,7 @@ function startMenus(variables, ended) {
     if (said && !named) console.warn(`filaire : ${where} nomme « ${said} », que la vue ne lie pas : ses articles ne règlent rien`);
     else if (named && !bound) console.warn(`filaire : ${where} : « ${named.name} » ne reçoit pas le nom d'un article — il faut une commande de texte`);
     e.menu = wireMenu(e.box, e.it.item, (article) => {
-      e.box.dispatchEvent(new CustomEvent('filaire-menu', { bubbles: true, detail: { menu: e.it.key, article } }));
+      announce(e.box, ['filaire-menu', { menu: e.it.key, item: article, article }]);   // « article » : son nom d'avant
       if (bound && !ended()) gate.regler(bound.id, article).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
     });
   };
@@ -567,7 +576,7 @@ async function start() {
       mine, parents, zone, sheet,
       leave: (node) => leave(node),
       away: (on) => gestures?.away(on),
-      changed: (id, on) => document.dispatchEvent(new CustomEvent('filaire-fenetre', { detail: { fenetre: id, ouverte: on } })),
+      changed: (id, on) => announce(document, ['filaire-window', { window: id, open: on }], ['filaire-fenetre', { fenetre: id, ouverte: on }]),
       // Dans la page principale.
       apart: drawn && vue.start !== 'fullscreen' && window.parent === window,   // dans l'aperçu de l'éditeur, la page est dans un cadre
       full: drawn && vue.start === 'maximized',
@@ -699,16 +708,17 @@ async function start() {
   else if (screensOf(vue).length) follower = followScreens(vue, windows.goTo, leave);
   // Ce qui ouvre ou ferme une fenêtre ; vers une que la vue n'a pas, cela ne se clique pas.
   const dimLost = () => {
-    for (const node of document.querySelectorAll('[data-vers^="#"]')) {
-      if ('disabled' in node && !parents.has(node.dataset.vers.slice(1))) node.disabled = true;
+    for (const node of document.querySelectorAll(LEADS)) {
+      const to = leadSaid(node);
+      if (to.startsWith('#') && 'disabled' in node && !parents.has(to.slice(1))) node.disabled = true;
     }
   };
   dimLost();
   document.addEventListener('click', (e) => {
     const node = linkOf(e);
-    if (!node || !movesPopup(node.dataset.vers)) return;
+    if (!node || !movesPopup(leadSaid(node))) return;
     e.preventDefault();
-    goWindow(windows, node.dataset.vers, node, gate.quitter);
+    goWindow(windows, leadSaid(node), node, gate.quitter);
   });
   if (paged) tabs = startTabs(variables, () => ended, leave);
   for (const e of els.values()) follow(e);
@@ -790,7 +800,7 @@ async function start() {
 
   // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme une
   // face-avant, la fenêtre le dit — sauf si elle se ferme, ou si filaire.js vient d'y écrire l'erreur du programme.
-  window.filaire.fini.then(({ code, erreur }) => {
+  window.filaire.finished.then(({ code, error }) => {
     ended = true;
     gestures?.hear({});
     windows?.over?.();
@@ -803,7 +813,7 @@ async function start() {
     }
     screens?.release();
     tabs?.release();
-    if (!mine && !erreur && !gate.ferme()) gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
+    if (!mine && !error && !gate.ferme()) gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
   });
 
   if (windows) {

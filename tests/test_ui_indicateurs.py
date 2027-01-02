@@ -96,7 +96,7 @@ def style(page, nom, quoi, trait):
 
 def ecrire(page, nom, valeur):
     """Règle une commande, comme le ferait un script de la page, et attend que le diagramme l'ait recopiée."""
-    page.evaluate("""async ([nom, valeur]) => { await filaire.ecrire(nom, valeur); await essai.jusqua(nom === 'motif' ? nom : nom + ' lu', (v) => Object.is(v, valeur)); }""", [nom, valeur])
+    page.evaluate("""async ([nom, valeur]) => { await filaire.set(nom, valeur); await essai.jusqua(nom === 'motif' ? nom : nom + ' lu', (v) => Object.is(v, valeur)); }""", [nom, valeur])
 
 
 # Les segments que montre un afficheur, case par case : ceux qui sont allumés, un point s'il l'est, « : » pour deux points.
@@ -147,9 +147,9 @@ def test_les_sept_segments_dans_la_page(ouvre):
     assert [cases(page, n) for n in ("chiffres", "comptes", "tension")] == ["abcdef", " ".join(["abcdef"] * 6), "abcdef. abcdef"]
     assert element(page, "hexa").locator(".fe-seg").count() == 6 * 2                    # « 00 » : les segments allumés, rien d'autre
     for nombre, vus, tension in ((12.5, "bc abdeg. acdfg", "bc abdeg. acdfg"), (-3.25, "g abcdg. abdeg acdfg", "g abcdg. abcdg"), (float("nan"), "g g g", "g g g")):
-        page.evaluate("async (v) => { await filaire.ecrire('nombre', v); await essai.jusqua('nombre lu', (x) => Object.is(x, v)); }", nombre)
+        page.evaluate("async (v) => { await filaire.set('nombre', v); await essai.jusqua('nombre lu', (x) => Object.is(x, v)); }", nombre)
         assert (cases(page, "chiffres"), cases(page, "tension")) == (vus, tension), nombre
-    page.evaluate("Promise.all([filaire.ecrire('entier', -42), filaire.ecrire('octet', 0xb7), filaire.ecrire('nombre', 8.8)])")
+    page.evaluate("Promise.all([filaire.set('entier', -42), filaire.set('octet', 0xb7), filaire.set('nombre', 8.8)])")
     expect(element(page, "comptes").locator("svg")).to_have_attribute("aria-label", "-42")
     expect(element(page, "hexa").locator("svg")).to_have_attribute("aria-label", re.compile("b7$", re.I))
     expect(element(page, "tension").locator("svg")).to_have_attribute("aria-label", "8.8 mV")
@@ -170,7 +170,7 @@ def test_les_sept_segments_dans_la_page(ouvre):
     # L'unité ne touche pas le dernier chiffre, et tient dans le cadre.
     cadre, unite, chiffre = (element(page, "tension").locator(q).last.bounding_box() for q in ("svg", ".fe-seven-unit", ".fe-seg"))
     assert chiffre["x"] + chiffre["width"] <= unite["x"] and unite["x"] + unite["width"] <= cadre["x"] + cadre["width"], (cadre, unite, chiffre)
-    page.evaluate("filaire.ecrire('entier', 1234567)")
+    page.evaluate("filaire.set('entier', 1234567)")
     expect(element(page, "comptes").locator("svg")).to_have_attribute("aria-label", "1234567")
     assert cases(page, "comptes") == "g g g g g g"
 
@@ -224,7 +224,7 @@ def test_une_horloge_sans_variable_dans_la_page(ouvre):
     assert all((b - a) % 86400 == 1 for a, b in zip(secondes, secondes[1:])), vues                # une à une
     for (_, quand, _), lue in list(zip(vues, secondes))[1:]:
         assert 0 <= (quand - lue) % 86400 < 0.6, (quand, lue)                                  # et dès qu'elle commence
-    page.evaluate("filaire.appuyer('arrêter')")
+    page.evaluate("filaire.press('arrêter')")
     expect(etat_de(page)).to_contain_text("terminé")
     combien = page.evaluate("vues.length")
     page.wait_for_function(f"vues.length >= {combien + 2}")
@@ -317,7 +317,7 @@ def test_une_image_se_redemande_plus_fine(ouvre):
     large("remplie", 2400 // 3)
     page.evaluate("Object.assign(document.getElementById('entiere').style, { width: '602px', height: '602px' })")
     large("entiere", 2400 // 2)
-    page.evaluate("filaire.appuyer('arrêter')")
+    page.evaluate("filaire.press('arrêter')")
     expect(etat_de(page)).to_contain_text("terminé")
     page.evaluate("Object.assign(document.getElementById('remplie').style, { width: '802px', height: '602px' })")
     large("remplie", 2400)
@@ -362,7 +362,7 @@ def test_une_image_qui_change_ou_qu_on_ne_voit_pas(ouvre):
     assert [v for v, _ in vues].count("photo") == 1 and [v for v, _ in vues].count("film") > 3
     assert element(page, "entiere").locator("canvas").evaluate("(c) => [c.width, c.height]") == [80, 120]
     # Le programme fini : la dernière image reste ; un cadre plus grand, qui en voudrait davantage, garde ce qu'on en a.
-    page.evaluate("filaire.appuyer('arrêter')")
+    page.evaluate("filaire.press('arrêter')")
     expect(etat_de(page)).to_contain_text("terminé")
     page.wait_for_timeout(300)
     tour = int(element(page, "tours").locator("output").inner_text())
@@ -397,7 +397,7 @@ def test_dans_d_autres_fenetres(ouvre):
         ou.wait_for_function(change, arg=["film_" + nom, avant], timeout=3000)
         heure = element(ou, "heure_" + nom).locator(".fe-clock-time")
         expect(heure).not_to_have_text(heure.text_content(), timeout=3000)
-    page.evaluate("filaire.appuyer('arrêter')")
+    page.evaluate("filaire.press('arrêter')")
     expect(etat_de(page)).to_contain_text("terminé")
     derniere = lambda: f"{int(element(page, 'tours').locator('output').inner_text()) * 7 % 200},64,96,255"  # noqa: E731
     page.wait_for_function("(n) => document.querySelector('#tours output').innerText !== n", arg="0")
@@ -415,17 +415,17 @@ def test_le_script_de_la_page_prend_une_image(ouvre):
     """« filaire.image » rend les pixels d'une image, pour un canevas : entière, ou k fois plus petite ; de rien si elle est
     vide. « lire » n'en donne que la taille. Ce qui n'est pas une image, ou que la vue ne lie pas, est refusé et dit pourquoi."""
     _, page, _ = ouvre("--motif=1")
-    page.wait_for_function("filaire.lire('photo').w === 120")
+    page.wait_for_function("filaire.get('photo').w === 120")
     lu = page.evaluate("""async () => {
         const [entiere, petite] = [await filaire.image('photo'), await filaire.image('photo', 4)];
         const point = (im, x, y) => Array.from(im.data.slice(4 * (y * im.width + x), 4 * (y * im.width + x) + 4));
         return { sorte: entiere instanceof ImageData, tailles: [entiere.width, entiere.height, petite.width, petite.height],
                  coins: [point(entiere, 0, 0), point(entiere, 119, 0), point(entiere, 59, 39), point(entiere, 60, 40), point(petite, 29, 19)],
-                 lire: filaire.lire('photo'), refus: [await essai.refus(() => filaire.image('nombre')), await essai.refus(() => filaire.image('rien'))] }; }""")
+                 lire: filaire.get('photo'), refus: [await essai.refus(() => filaire.image('nombre')), await essai.refus(() => filaire.image('rien'))] }; }""")
     assert lu["sorte"] and lu["tailles"] == [120, 80, 30, 20] and lu["coins"] == [[*c, 255] for c in (ROUGE, VERT, ROUGE, ORANGE, ORANGE)], lu
     assert (lu["lire"]["w"], lu["lire"]["h"]) == (120, 80) and lu["refus"][0] == "filaire : « nombre » n'est pas une image" and "ne lie pas de variable « rien »" in lu["refus"][1], lu
     ecrire(page, "motif", 0)
-    page.wait_for_function("filaire.lire('photo').w === 0")
+    page.wait_for_function("filaire.get('photo').w === 0")
     assert page.evaluate("filaire.image('photo')") is None
 
 
@@ -714,5 +714,5 @@ def test_l_aide_dit_les_indicateurs(app):  # noqa: F811
         expect(aide.locator(".help-body")).to_contain_text(texte)
     aide.locator(".help-nav [data-topic='vueweb']").click()
     expect(aide.locator(".help-title")).to_have_text("Dessiner l'IHM")
-    for texte in ("filaire.image(nom, k)", "les pixels d'une variable de type image", "les chiffres à segments, l'horloge, l'image"):
+    for texte in ("filaire.image(name, k)", "les pixels d'une variable de type image", "les chiffres à segments, l'horloge, l'image"):
         expect(aide.locator(".help-body")).to_contain_text(texte)

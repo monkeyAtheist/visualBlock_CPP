@@ -210,7 +210,7 @@ export function renderEntrySheet(root, page, titleLine) {
   if (params.length) root.append(h('h3', { class: 'insp-sub' }, entry.kind === 'snippet' ? 'Champs' : 'Paramètres'), ...rows.values());
   root.append(h('h3', { class: 'insp-sub' }, 'Insérer'));
   if (givesValue(entry)) {
-    const target = h('input', { type: 'text', class: 'field bib-code', 'data-key': 'bib-target', placeholder: 'auto resultat', spellcheck: 'false', autocomplete: 'off' });
+    const target = h('input', { type: 'text', class: 'field bib-code', 'data-key': 'bib-target', placeholder: 'auto result', spellcheck: 'false', autocomplete: 'off' });
     target.value = now.target;
     target.addEventListener('input', () => {
       now.target = target.value;

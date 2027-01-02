@@ -111,14 +111,14 @@ def test_l_exemple(tmp_path):
     passe sans un avertissement, par le compilateur de Linux et par MinGW-w64 quand il est là."""
     d = str(tmp_path / "DemoTextuel")
     shutil.copytree(os.path.join(ROOT, "examples", "DemoTextuel"), d)
-    code, out = cli("run", d, "--", "code/donnees/temperatures.csv", "10")
+    code, out = cli("run", d, "--", "code/data/temperatures.csv", "10")
     assert code == 0, out[-1500:]
-    with open(os.path.join(d, "code", "donnees", "temperatures.csv"), encoding="utf-8") as f:
+    with open(os.path.join(d, "code", "data", "temperatures.csv"), encoding="utf-8") as f:
         releves = [ligne.split(";") for ligne in f.read().splitlines() if re.match(r"\d", ligne)]
     valeurs = [float(v) for _, v in releves]
     moyenne = sum(valeurs) / len(valeurs)
     ecart = (sum((v - moyenne) ** 2 for v in valeurs) / len(valeurs)) ** 0.5
-    assert f"\n{len(valeurs)} relevés lus dans code/donnees/temperatures.csv\n" in out
+    assert f"\n{len(valeurs)} relevés lus dans code/data/temperatures.csv\n" in out
     for nom, valeur, heure in (("minimum", min(valeurs), releves[valeurs.index(min(valeurs))][0]), ("maximum", max(valeurs), releves[valeurs.index(max(valeurs))][0]),
                                ("moyenne", moyenne, ""), ("écart type", ecart, "")):
         assert re.search(rf"^  {nom} +{valeur:.1f} °C{' à ' + heure if heure else ''}$", out, re.M), (nom, valeur, heure, out[-900:])
@@ -192,10 +192,10 @@ def test_une_dll_et_une_bibliotheque(srv, tmp_path):
         fin, entrees = execute(srv, nom)
         assert fin["ok"] and any("ne s'exécute pas seule" in e["t"] for e in entrees), entrees
     so = os.path.join(srv.workspace, "Ma Mesure", "build", "bin", "libMa_Mesure.so")
-    assert ctypes.CDLL(so).ma_mesure_additionner(2, 3) == 5
+    assert ctypes.CDLL(so).ma_mesure_add(2, 3) == 5
     code = os.path.join(srv.workspace, "Math", "code")
     assert sorted(os.listdir(code)) == ["math_lib.c", "math_lib.h"]      # « math.h » masquerait celui du C
-    ecrit(str(tmp_path / "a.cpp"), '#include "math_lib.h"\nint main() { return math_lib_additionner(2, 3); }\n')
+    ecrit(str(tmp_path / "a.cpp"), '#include "math_lib.h"\nint main() { return math_lib_add(2, 3); }\n')
     exe = str(tmp_path / "a")
     subprocess.run(["g++", "-I", code, str(tmp_path / "a.cpp"), os.path.join(srv.workspace, "Math", "build", "bin", "libMath.a"), "-o", exe], check=True)
     assert subprocess.run([exe]).returncode == 5

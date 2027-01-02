@@ -36,7 +36,7 @@ VUE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
 # Sa feuille de style nomme un élément, et écrit aussi des règles qui, si elles sortaient du canevas, se verraient sur
 # l'éditeur : son fond, ses boutons.
 STYLE = "#titre .fd-text { color: rgb(0, 0, 255); }\nbody { color: rgb(1, 2, 3); }\nbutton, .tb, .vd-bar { outline: 5px solid rgb(9, 9, 9); }\n"
-SCRIPT = "filaire.ecouter('tours', (v) => { document.title = v; });\n"
+SCRIPT = "filaire.listen('tours', (v) => { document.title = v; });\n"
 
 
 def sous_onglets(page):
@@ -141,7 +141,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     expect(zone(page)).to_be_focused()
     assert volet(page)["chemin"] == "ihm/principale/perso.js" and volet(page)["colore"]
     assert volet(page)["note"] == "La page charge ce script après sa feuille de style. Il ne tourne pas dans l'éditeur : « Exécuter » (F5) le montre à l'œuvre."
-    suite = SCRIPT + "filaire.ecrire('gain', 2);\n"
+    suite = SCRIPT + "filaire.set('gain', 2);\n"
     ecrit(page, suite)
     expect(page.locator(".vd-tabs .dot-dirty")).to_have_count(1)
     assert sous_onglets(page)["modifies"] == ["Script"]
@@ -189,7 +189,7 @@ def test_une_feuille_de_style_qui_n_existe_pas_encore(atelier):  # noqa: F811
     montre(page, "Script")
     expect(zone(page)).to_have_value("")
     assert volet(page)["note"].startswith("L'enregistrer crée le fichier, dans le dossier de la vue. La page charge ce script") and volet(page)["dit"] == "Pas encore créé"
-    assert "filaire.ecouter('nom', (valeur) => { … });" in zone(page).get_attribute("placeholder")
+    assert "filaire.listen('nom', (value) => { … });" in zone(page).get_attribute("placeholder")
     montre(page, "Dessin")
     assert os.listdir(dossier) == ["vue.ihm.json"] and not canevas(page)["modifie"] and sous_onglets(page)["modifies"] == []
     expect(page.locator("#btn-save")).to_be_disabled()
@@ -350,34 +350,34 @@ def test_la_liste_propose_ce_que_la_vue_a(atelier):  # noqa: F811
     assert propose(page)[0][0] == "filaire"
     page.keyboard.press("Enter")
     page.keyboard.type(".")
-    assert propose(page) == [["filaire.afficher(nom)", "filaire.appuyer(nom)", "filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)",
-                              "filaire.fenetre", "filaire.fenetres", "filaire.fermer(nom)", "filaire.fini", "filaire.image(nom, k)", "filaire.lire(nom)", "filaire.ouvrir(nom)", "filaire.pret", "filaire.projet",
-                              "filaire.relacher(nom)", "filaire.suivre(nom, f, { points })", "filaire.tenir(nom)", "filaire.variables"], "filaire",
-                             "Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu'elle n'a pas, ou quand c'est le diagramme qui choisit l'écran."]
-    page.keyboard.type("ec")
-    assert propose(page)[0] == ["filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)"]
+    assert propose(page) == [["filaire.close(name)", "filaire.finished", "filaire.follow(name, f, { points })", "filaire.get(name)", "filaire.hold(name)", "filaire.image(name, k)",
+                              "filaire.listen(name, f)", "filaire.open(name)", "filaire.press(name)", "filaire.project", "filaire.ready", "filaire.release(name)", "filaire.screen", "filaire.screens",
+                              "filaire.set(name, value)", "filaire.showScreen(name)", "filaire.variables", "filaire.window", "filaire.windows"], "filaire",
+                             "Ferme une fenêtre de la vue, et celles qui en dépendent ; sans nom, celle où est le script."]
+    page.keyboard.type("li")
+    assert propose(page)[0] == ["filaire.listen(name, f)"]
     page.keyboard.press("Enter")
-    expect(zone(page)).to_have_value("filaire.ecouter()")
-    expect(page.locator(".cf-sig .cf-sig-call")).to_have_text("filaire.ecouter(nom, f)")
+    expect(zone(page)).to_have_value("filaire.listen()")
+    expect(page.locator(".cf-sig .cf-sig-call")).to_have_text("filaire.listen(name, f)")
     page.keyboard.type("'")
     assert propose(page) == [["arrêter", "gain", "pas", "produit", "total", "tours"], "variable", "commande, booléen"]
     page.keyboard.type("to")
     assert propose(page)[0] == ["total", "tours"]
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
-    expect(zone(page)).to_have_value("filaire.ecouter('tours')")                              # la chaîne est fermée, la parenthèse est restée
+    expect(zone(page)).to_have_value("filaire.listen('tours')")                              # la chaîne est fermée, la parenthèse est restée
     page.keyboard.type(", (v) => { document.getElementById('")
     assert propose(page) == [["courbe", "gain", "titre", "tours"], "élément", "Graphe déroulant de « tours »"]
     page.keyboard.type("g")
     page.keyboard.press("Enter")
     page.keyboard.type(").title = v; }")
-    expect(zone(page)).to_have_value("filaire.ecouter('tours', (v) => { document.getElementById('gain').title = v; })")
+    expect(zone(page)).to_have_value("filaire.listen('tours', (v) => { document.getElementById('gain').title = v; })")
     expect(page.locator(".vd-code .vd-problems li")).to_have_count(0)
     # Ce qui manque : une fonction que « filaire » n'a pas, une variable que la vue ne lie pas, une accolade.
     page.keyboard.press("Control+End")
-    page.keyboard.type(";\nfilaire.lir('gain'); filaire.lire('absente'); filaire.lire('seuil'); if (x) {")
+    page.keyboard.type(";\nfilaire.lir('gain'); filaire.get('absente'); filaire.get('seuil'); if (x) {")
     expect(page.locator(".vd-code .vd-problems li")).to_have_count(4)
-    assert vus(page) == ["Faute : « { » sans sa « } »", "Attention : filaire.lir n'existe pas : vouliez-vous dire filaire.lire ?",
+    assert vus(page) == ["Faute : « { » sans sa « } »", "Attention : filaire.lir n'existe pas : vouliez-vous dire filaire.get ?",
                          "Attention : la vue ne lie pas de variable « absente »", "Attention : la vue ne lie pas de variable « seuil »"]
     # Un élément renommé dans le dessin : la liste le propose sous son nouveau nom.
     montre(page, "Dessin")
@@ -410,7 +410,7 @@ PAGE = """<!doctype html>
 </html>
 """
 BANC_CSS = "#p { color: #06c; }\n"
-BANC_JS = "filaire.ecouter('tours', (v) => { document.getElementById('p').textContent = v; });\n"
+BANC_JS = "filaire.listen('tours', (v) => { document.getElementById('p').textContent = v; });\n"
 A_LA_MAIN = {"format": 1, "page": "index.html", "window": {"w": 640, "h": 480}}
 
 
@@ -449,7 +449,7 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     ecrit(page, BANC_CSS + "#q { color: #c00; }\n")
     montre(page, "banc.js")
     expect(zone(page)).to_have_value(BANC_JS)
-    ecrit(page, BANC_JS + "filaire.lire('absente');\n")
+    ecrit(page, BANC_JS + "filaire.get('absente');\n")
     expect(page.locator(".vd-code .vd-problems li")).to_have_count(1)
     assert vus(page) == ["Attention : la vue ne lie pas de variable « absente »"]
     assert sous_onglets(page)["modifies"] == ["Page", "banc.css", "banc.js"]
@@ -457,7 +457,7 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     expect(zone(page)).to_have_value('{"pas": 5}\n')
     # Un enregistrement écrit les trois ; le modèle et les autres fichiers n'ont pas bougé.
     enregistre(page)
-    assert (fichier(d, "index.html"), fichier(d, "banc.css"), fichier(d, "banc.js")) == (corrigee, BANC_CSS + "#q { color: #c00; }\n", BANC_JS + "filaire.lire('absente');\n")
+    assert (fichier(d, "index.html"), fichier(d, "banc.css"), fichier(d, "banc.js")) == (corrigee, BANC_CSS + "#q { color: #c00; }\n", BANC_JS + "filaire.get('absente');\n")
     assert sous_onglets(page)["modifies"] == [] and sur_le_disque(d) == A_LA_MAIN and fichier(d, "donnees.json") == '{"pas": 5}\n' and fichier(d, "notes.txt") == "à faire\n"
     # Un fichier de plus dans le dossier : son sous-onglet, au retour dans la fenêtre.
     with open(os.path.join(d, "ihm", "principale", "autre.css"), "w", encoding="utf-8") as f:
@@ -729,7 +729,7 @@ def test_la_fenetre_d_une_vue_dessinee_suit_le_systeme(programmes, fenetre):  # 
     expect(graphe).to_have_js_property("isConnected", True)
     page.wait_for_function("([lire, attendu]) => (0, eval)(lire)(document.querySelector('#courbe .fg')) === attendu", arg=[FOND_DU_GRAPHE, "rgb(1, 2, 3)"])
     assert fenetre_lue(page) == ["dark", "rgb(10, 20, 30)", "rgb(230, 234, 239)"]
-    assert page.evaluate("[filaire.fenetre, getComputedStyle(document.documentElement).colorScheme]") == [{"nom": "", "titre": "Suivie", "largeur": 500, "hauteur": 380}, "dark"]
+    assert page.evaluate("[filaire.window, getComputedStyle(document.documentElement).colorScheme]") == [{"name": "", "title": "Suivie", "width": 500, "height": 380}, "dark"]
     # La machine passe au clair, puis revient au sombre : la fenêtre suit, et son graphe avec elle.
     page.emulate_media(color_scheme="light")
     expect(page.locator(":root")).not_to_have_attribute("data-theme", "dark")
@@ -779,7 +779,7 @@ def test_le_theme_d_une_page_ecrite_a_la_main(programmes, fenetre):  # noqa: F81
     assert champ.evaluate("(e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]") == ["rgb(44, 52, 61)", "rgb(230, 234, 239)"]
     page.keyboard.press("Enter")
     expect(boite).to_have_count(0)
-    assert page.evaluate("filaire.fini") == {"code": 0, "erreur": ""}
+    assert page.evaluate("filaire.finished") == {"code": 0, "error": ""}
     ferme(page)
     assert i.sortie() == 0
     # La même page, sans thème : même sur une machine sombre, rien n'y touche.

@@ -557,18 +557,6 @@ bool isBraceGroup(const std::string& s)
     return false;
 }
 
-// Vrai si le texte contient le mot, entier : « e1 » est dans « e1 + e2 », pas dans « e10 ».
-bool citesWord(const std::string& text, const std::string& word)
-{
-    const auto part = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
-    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1)) {
-        const bool before = at > 0 && part(text[at - 1]);
-        const bool after = at + word.size() < text.size() && part(text[at + word.size()]);
-        if (!before && !after) return true;
-    }
-    return false;
-}
-
 // Négation d'une expression booléenne : « !x », « !(a > b) ».
 std::string negated(const std::string& expr)
 {

@@ -197,18 +197,18 @@ def test_les_formes_a_echelle_dans_la_fenetre(programmes, fenetre):
     assert tailles == {"cadran": [200, 172], "nu": [160, 150], "consigne": [150, 150], "cuve": [110, 190], "thermo": [90, 200], "debout": [80, 180], "glissiere": [80, 180],
                        "grand": [150, tailles["grand"][1]]}, tailles
     # Le programme change : tout suit. Au-dessus de 25, la barre graduée prend la couleur de sa zone.
-    page.evaluate("filaire.ecrire('consigne', 47)")
+    page.evaluate("filaire.set('consigne', 47)")
     expect(element(page, "cadran").locator(".fe-dial-value")).to_have_text("47.0")
     expect(element(page, "grand").locator(".fe-big-value")).to_have_text("47.00")
     vu = gradues(page)
     assert (vu["cadran"]["aiguille"], vu["cadran"]["dit"], vu["nu"]["aiguille"]) == ("translate(100 96) rotate(105.60)", "47.0 V", "translate(100 96) rotate(105.60)")
     assert (vu["barre"]["plein"], vu["barre"]["teinte"], vu["simple"]["plein"], vu["simple"]["chiffres"], vu["debout"]["plein"]) == ("94%", "var(--err)", "94%", ["47"], ["94%", ""])
-    page.evaluate("filaire.ecrire('pas', 9)")
+    page.evaluate("filaire.set('pas', 9)")
     expect(element(page, "cuve").locator(".fe-readout")).to_have_text("9 L")
     vu = gradues(page)
     assert (vu["cuve"]["plein"], vu["thermo"]["plein"]) == ("90%", "90%")
     # Hors de l'échelle, une valeur reste au bout : l'aiguille ne fait pas le tour.
-    page.evaluate("filaire.ecrire('consigne', 400)")
+    page.evaluate("filaire.set('consigne', 400)")
     expect(element(page, "grand").locator(".fe-big-value")).to_have_text("400.00")
     vu = gradues(page)
     assert (vu["cadran"]["aiguille"], vu["cadran"]["chiffres"], vu["barre"]["plein"]) == ("translate(100 96) rotate(120.00)", ["400.0"], "100%")
@@ -289,10 +289,10 @@ def test_le_bouton_rotatif(programmes, fenetre):
     expect(element(page, "pas").locator(".fe-dial-value")).to_have_text("5")
     page.mouse.move(*autour(page, "pas", 72))
     expect(element(page, "pas").locator(".fe-dial-value")).to_have_text("8")
-    assert page.evaluate("filaire.lire('pas')") == 3 and niveau.inner_text() == "3 L"      # rien n'est parti
+    assert page.evaluate("filaire.get('pas')") == 3 and niveau.inner_text() == "3 L"      # rien n'est parti
     page.mouse.up()
     expect(niveau).to_have_text("8 L")
-    assert page.evaluate("filaire.lire('pas')") == 8
+    assert page.evaluate("filaire.get('pas')") == 8
     element(page, "pas").locator(".fe-rotary").focus()
     page.keyboard.press("ArrowDown")                                              # une touche valide
     expect(niveau).to_have_text("7 L")
@@ -443,7 +443,7 @@ def test_ce_que_les_zones_peignent_et_le_couvercle(programmes, fenetre):
     fondent l'un dans l'autre, et sous la première zone reste la couleur de l'élément. Le couvercle d'un réservoir, plat ou
     en dôme, se pose au-dessus de sa cuve, dont l'échelle commence dessous."""
     i, page, _ = fenetre(programmes["Tailles"], largeur=1000, hauteur=640)
-    page.evaluate("filaire.ecrire('consigne', 45)")
+    page.evaluate("filaire.set('consigne', 45)")
     expect(element(page, "grand").locator(".fe-big-value")).to_have_text("45.0")
     assert peint(page, "epaisse") == [True, "0.9", "linear-gradient(to right, var(--t-bool) 0.00%, var(--t-bool) 60.00%, var(--led-amber) 60.00%, var(--led-amber) 80.00%, "
                                                    "var(--err) 80.00%, var(--err) 100.00%)", ""]
@@ -460,7 +460,7 @@ def test_ce_que_les_zones_peignent_et_le_couvercle(programmes, fenetre):
     assert proche(milieu, tuple((x + y) / 2 for x, y in zip(type_, orange))), milieu
     assert proche(points(page, "large", (0.6,), debout=True)[0], orange)
     # Moins haut, le dégradé garde sa place : il ne se tasse pas dans ce qui est rempli.
-    page.evaluate("filaire.ecrire('consigne', 20)")
+    page.evaluate("filaire.set('consigne', 20)")
     expect(element(page, "grand").locator(".fe-big-value")).to_have_text("20.0")
     assert peint(page, "epaisse")[1] == "0.4" and points(page, "epaisse", (0.3, 0.5, 0.9)) == [vert, fond, fond]
     assert proche(points(page, "nue", (0.3,))[0], milieu, 2)
@@ -494,14 +494,14 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
                  ventilateur: de('ventilateur').textes('.fe-state'), surchauffe: [de('surchauffe').classes('.fe-led'), de('surchauffe').textes('.fe-state')] }; }""")
     assert vu == {"cadran": [["0", "13.8", "27.5", "41.3", "55"], ["RPS"], 1, "var(--t-bool)"], "vitesse": [["m/s"], "60px"], "seuil": [["0", "120"], "79.17%", 0, ""],
                   "niveau": ["var(--t-i32)", "var(--t-i32)"], "marche": [["Marche"], True], "ventilateur": ["à l'arrêt"], "surchauffe": [["fe-led", "led-red", "led-square"], ["non"]]}
-    assert page.evaluate("Math.abs(filaire.lire('vitesse') - filaire.lire('régime') * 0.478) < 0.5")
+    assert page.evaluate("Math.abs(filaire.get('vitesse') - filaire.get('régime') * 0.478) < 0.5")
     # À fond : la température passe le seuil.
     element(page, "consigne").locator(".fe-rotary").focus()
     page.keyboard.press("End")
     expect(element(page, "consigne").locator(".fe-dial-value")).to_have_text("55.0 RPS")
     expect(element(page, "surchauffe").locator(".fe")).to_have_class(re.compile(r"\bon\b"), timeout=20000)
     expect(element(page, "surchauffe").locator(".fe-state")).to_have_text("oui")
-    assert page.evaluate("document.querySelector('#seuil .fe-fill').style.background") == "var(--err)" and page.evaluate("filaire.lire('température')") > 95
+    assert page.evaluate("document.querySelector('#seuil .fe-fill').style.background") == "var(--err)" and page.evaluate("filaire.get('température')") > 95
     # Le ventilateur la fait retomber ; le moteur coupé ralentit.
     element(page, "ventilateur").locator(".fe-rocker").click()
     expect(element(page, "ventilateur").locator(".fe-state")).to_have_text("tourne")

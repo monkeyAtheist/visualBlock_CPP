@@ -1379,14 +1379,14 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         fenetre.locator("dialog.filaire-boite input").fill("Zoé")
         fenetre.keyboard.press("Enter")
         fenetre.locator("#operateur", has_text="Zoé").wait_for()
-        fenetre.wait_for_function("filaire.lire('tours') >= 30", timeout=60000)
+        fenetre.wait_for_function("filaire.get('tours') >= 30", timeout=60000)
         fenetre.locator("#consigne").fill("6.5")                                     # une marche, que la courbe suit
         fenetre.locator("#consigne-lue", has_text="6,50 V").wait_for()
         for n in (1, 2, 3):
-            fenetre.wait_for_function(f"filaire.lire('tours') >= {30 + 12 * n}", timeout=60000)
+            fenetre.wait_for_function(f"filaire.get('tours') >= {30 + 12 * n}", timeout=60000)
             fenetre.locator("#relever").click()
             fenetre.locator(f"#releves li >> nth={n - 1}").wait_for()
-        fenetre.wait_for_function("filaire.lire('tours') >= 80", timeout=60000)
+        fenetre.wait_for_function("filaire.get('tours') >= 80", timeout=60000)
         fenetre.mouse.move(810, 494)
         fenetre.wait_for_timeout(150)
         out = os.path.join(ROOT, "docs", "vue-web.png")
@@ -2464,15 +2464,15 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     if page.locator('.tree-row.file-row[data-project="DemoTextuel"]').count() == 0:
         page.locator('.tree-row.project[data-project="DemoTextuel"] .tree-name').click()
     page.locator("#sel-project").select_option("DemoTextuel")
-    source = page.locator('.tree-row.file-row[data-project="DemoTextuel"][data-file="mesures/statistiques.cpp"]')
+    source = page.locator('.tree-row.file-row[data-project="DemoTextuel"][data-file="measurements/statistics.cpp"]')
     source.click()
     page.locator('.fp [data-key="fp-text"]').wait_for()
     page.locator("#palette-title").click()                                          # le volet des bibliothèques, replié
     page.locator('.tree-row.project[data-project="DemoTextuel"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")
-    page.locator(".field.args").fill("code/donnees/temperatures.csv 8")
+    page.locator(".field.args").fill("code/data/temperatures.csv 8")
     page.keyboard.press("F5")
     page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
-    page.locator(".sym-row", has_text="resumer").first.click()
+    page.locator(".sym-row", has_text="summarize").first.click()
     page.wait_for_timeout(400)
     out = os.path.join(ROOT, "docs", "projet-textuel.png")
     page.screenshot(path=out)
@@ -2484,7 +2484,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator(".bib-group", has_text="Algorithmes").first.click()
     page.locator(".bib-group", has_text="Chercher").first.click()
     page.locator(".bib-row", has_text="std::find").first.click()
-    for champ, valeur in (("first", "valeurs.begin()"), ("last", "valeurs.end()"), ("value", "0.0")):
+    for champ, valeur in (("first", "values.begin()"), ("last", "values.end()"), ("value", "0.0")):
         page.locator(f'[data-key="bib-{champ}"]').fill(valeur)
     page.locator('[data-key="bib-target"]').fill("const auto zero")
     page.wait_for_timeout(300)

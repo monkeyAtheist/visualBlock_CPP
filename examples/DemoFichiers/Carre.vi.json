@@ -1,6 +1,6 @@
 {
   "format": 26,
-  "description": "Le carré d'un nombre. Appelé par code/mesures.cpp, qui inclut « vi_Carre.h ».",
+  "description": "Le carré d'un nombre. Appelé par code/measurements.cpp, qui inclut « vi_Carre.h ».",
   "variables": [
     {"id": "v1", "name": "x", "type": "f64", "scope": "in", "default": 0},
     {"id": "v2", "name": "y", "type": "f64", "scope": "out", "default": 0}

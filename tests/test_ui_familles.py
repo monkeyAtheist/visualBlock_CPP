@@ -105,7 +105,7 @@ def ouvre(programme, fenetre):  # noqa: F811
         _, page, _ = fenetre(programme, *ARGUMENTS, *args, largeur=LARGE, hauteur=BAS, script="addEventListener('DOMContentLoaded', () => document.head.append("
                              "Object.assign(document.createElement('style'), { textContent: '* { caret-color: transparent !important; transition: none !important; }' })));")
         expect(page.locator(".vue-item")).to_have_count(len(ELEMENTS) + len(CHANGES))
-        page.evaluate("filaire.pret.then(() => null)")
+        page.evaluate("filaire.ready.then(() => null)")
         au_theme(page, theme)
         return page
     return ouvrir
@@ -332,7 +332,7 @@ def test_ce_qu_on_tient_enfonce_se_voit(ouvre):
             continue
 
         def au_repos():
-            page.evaluate("() => { filaire.ecrire('marche', false); filaire.ecrire('option', false); }")
+            page.evaluate("() => { filaire.set('marche', false); filaire.set('option', false); }")
             expect(page.locator(".vue-item > .fe.on:is(.fs-button, .fs-lit)")).to_have_count(0)
             touche.hover()
             return une_zone(page, *page.locator("#" + e["id"]).bounding_box().values(), 4)[0]
@@ -381,9 +381,9 @@ def test_le_diagramme_change_de_famille(ouvre):
         image = Image(page)
         return [nom for nom in CIBLE if ecart(image.de(nom, 4), image.de(f"{nom}_{famille}", 4), 48) > 0.1]
     assert autres_que("ink") == [] and autres_que("soft") == list(CIBLE)
-    page.evaluate("filaire.ecrire('changer', true)")
+    page.evaluate("filaire.set('changer', true)")
     for ecrit_, vue_ in (("neon", "neon"), ("relief", "relief"), ("", "ink"), ("desk", "desk"), ("soft", "soft"), ("chrome", "ink")):
-        page.evaluate("(f) => filaire.ecrire('famille', f)", ecrit_)
+        page.evaluate("(f) => filaire.set('famille', f)", ecrit_)
         voulues = json.dumps(de_la_famille({"design": vue_}))
         page.wait_for_function("(noms) => noms.every((n) => JSON.stringify([...document.querySelector('#' + n + ' > :is(.fe, .fd)').classList].filter((c) => c === 'fk' || c.startsWith('fk-'))) === %s)" % json.dumps(voulues.replace(" ", "")), arg=list(CIBLE))
         assert autres_que(vue_) == [], ecrit_

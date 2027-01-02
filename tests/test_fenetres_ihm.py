@@ -311,9 +311,12 @@ def test_une_fenetre_que_rien_n_ouvre(tmp_path):
         assert verifie(d) == (0, [], []), (nom, verifie(d), cli("check", d))
     # Le HTML et le script de l'utilisateur : ce qu'ils ouvrent, et ce qui ne l'ouvre pas. Une fenêtre de bureau n'a ni l'un ni l'autre.
     bloc = lambda html: {"id": "b", "kind": "html", "x": 0, "y": 0, "w": 100, "h": 40, "html": html}  # noqa: E731
-    ouvrent = {"Balise": ('<a data-vers="#Un">x</a>', None), "Nue": ("<a class=y data-vers=#Un>x</a>", None), "Clic": ("<a onclick=\"filaire.ouvrir('Un')\">x</a>", None),
-               "Script": ("<p>x</p>", "document.onclick = () => filaire.ouvrir('Un');")}
-    pas = {"Autre": ('<a data-vers="#Une">#Un</a> <b data-vers="Un">x</b>', "filaire.afficher('Un');"), "Fermer": ('<a data-vers="!close">x</a>', "filaire.fermer('Un');")}
+    ouvrent = {"Balise": ('<a data-goto="#Un">x</a>', None), "Nue": ("<a class=y data-goto=#Un>x</a>", None), "Clic": ("<a onclick=\"filaire.open('Un')\">x</a>", None),
+               "Script": ("<p>x</p>", "document.onclick = () => filaire.open('Un');"),
+               # Les noms d'avant, en français.
+               "BaliseAvant": ('<a data-vers="#Un">x</a>', None), "ScriptAvant": ("<p>x</p>", "document.onclick = () => filaire.ouvrir('Un');")}
+    pas = {"Autre": ('<a data-goto="#Une">#Un</a> <b data-goto="Un">x</b>', "filaire.showScreen('Un');"), "Fermer": ('<a data-goto="!close">x</a>', "filaire.close('Un');"),
+           "FermerAvant": ('<a data-vers="!close">x</a>', "filaire.fermer('Un');"), "Mot": ("<p>x</p>", "const opened = filaire.windows.length;")}   # un mot de plus n'est pas l'ordre
     for nom, (html, script) in {**ouvrent, **pas}.items():
         d = vue_de(str(tmp_path), [popup, bloc(html)], nom, fichiers={"perso.js": script} if script else {})
         assert verifie(d) == (0, [], [jamais] if nom in pas else []), (nom, verifie(d))
@@ -345,9 +348,12 @@ def test_fermer_une_fenetre_dans_un_cadre(tmp_path):
     seul, autre = attend % ("Deux", "cette fenêtre n'a pas de croix, et seul le programme la ferme"), attend % ("titre", "cet élément n'est pas une fenêtre")
     assert code == 0 and [x for x in dits if "attend" in x] == [seul, autre], dits
     # Une balise d'un bloc de HTML posé dans elle la ferme aussi, et un script qui ferme des fenêtres : on ne sait pas lesquelles.
-    html = {"id": "b", "kind": "html", "in": "Deux", "x": 0, "y": 0, "w": 100, "h": 40, "html": "<a data-vers='!close'>x</a>"}
-    for nom, (plus, fichiers, vus) in {"Html": ([html], {}, [autre]), "Dehors": ([{**html, "in": "Un"}], {}, [seul, autre]), "Script": ([], {"perso.js": "filaire.fermer('Deux')"}, [autre]),
-                                       "Ouvre": ([], {"perso.js": "filaire.ouvrir('Deux')"}, [seul, autre])}.items():
+    html = {"id": "b", "kind": "html", "in": "Deux", "x": 0, "y": 0, "w": 100, "h": 40, "html": "<a data-goto='!close'>x</a>"}
+    avant = {**html, "html": "<a data-vers='!close'>x</a>"}
+    for nom, (plus, fichiers, vus) in {"Html": ([html], {}, [autre]), "Dehors": ([{**html, "in": "Un"}], {}, [seul, autre]), "Script": ([], {"perso.js": "filaire.close('Deux')"}, [autre]),
+                                       "Ouvre": ([], {"perso.js": "filaire.open('Deux')"}, [seul, autre]), "HtmlAvant": ([avant], {}, [autre]),
+                                       "ScriptAvant": ([], {"perso.js": "filaire.fermer('Deux')"}, [autre]),
+                                       "Mot": ([], {"perso.js": "document.onclick = (e) => e.target.closest('#Deux')"}, [seul, autre])}.items():
         dits = bilan(vue_de(str(tmp_path), [*elements, *plus], nom, noeuds, fichiers=fichiers))[1]
         assert [x for x in dits if "attend" in x] == vus, (nom, dits)
 

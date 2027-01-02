@@ -317,7 +317,7 @@ bool Workspace::createLibrary(const std::string& project, const std::string& nam
             "/* " + def.header + " — l'en-tête de la bibliothèque « " + name + " ».\n"
             "   Collez ici celui du fournisseur, tel quel (ou importez-le depuis la page de la bibliothèque), ou écrivez les\n"
             "   déclarations des fonctions à appeler, par exemple :\n"
-            "       int ma_fonction(int a, double b);\n"
+            "       int my_function(int a, double b);\n"
             "   puis cochez sur la page celles qui deviennent des blocs. */\n";
         if (!writeFile(header, text, &err)) return false;
     }

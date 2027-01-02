@@ -1129,12 +1129,12 @@ std::string starterCodeFile(const std::string& path)
     switch (codeKind(name)) {
         case CodeKind::Header:
             return "// " + name + " : chaque fonction déclarée ici devient un bloc du projet.\n"
-                   "// Exemple :  double moyenne(const std::vector<double>& valeurs);\n"
+                   "// Exemple :  double average(const std::vector<double>& values);\n"
                    "#pragma once\n\n";
         case CodeKind::C:
             return "/* " + name + " : compilé en C. Son en-tête entoure ses déclarations de extern \"C\", pour le C++ :\n\n"
                    "   #ifdef __cplusplus\n   extern \"C\" {\n   #endif\n"
-                   "   int ma_fonction(int x);\n"
+                   "   int my_function(int x);\n"
                    "   #ifdef __cplusplus\n   }\n   #endif\n*/\n";
         default:
             return "// " + name + " : compilé avec le projet. Pour appeler un VI d'ici : #include \"vi_Nom.h\".\n\n";

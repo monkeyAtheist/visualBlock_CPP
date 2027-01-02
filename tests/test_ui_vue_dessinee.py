@@ -58,8 +58,8 @@ PUPITRE = {"format": 2, "window": {"title": "Pupitre d'essai", "w": 500, "h": 38
 # Ce que l'utilisateur ajoute à sa vue. Son script est chargé une fois la vue dessinée : les éléments sont là, sous leur
 # nom, et « filaire » aussi.
 PERSO_CSS = "#tours .fe-box { color: rgb(0, 0, 255); }\n#titre .fd-text { letter-spacing: 2px; }\n"
-PERSO_JS = """window.perso = { elements: document.querySelectorAll('.vue-item').length, titre: !!document.getElementById('titre'), filaire: typeof filaire.ecouter };
-filaire.ecouter('tours', (v) => { document.getElementById('mot').dataset.tours = v; });
+PERSO_JS = """window.perso = { elements: document.querySelectorAll('.vue-item').length, titre: !!document.getElementById('titre'), filaire: typeof filaire.listen };
+filaire.listen('tours', (v) => { document.getElementById('mot').dataset.tours = v; });
 """
 
 # La même boucle, à l'échelle de la fenêtre, qui se ferme à la fin du diagramme.
@@ -193,7 +193,7 @@ def test_la_page_dessine_la_vue(programmes, fenetre):
     # Il vit : les indicateurs suivent, et les deux éléments d'une même sortie disent la même chose.
     expect(element(page, "tours").locator("output")).not_to_have_text("0")
     expect(element(page, "jauge").locator(".fe-readout")).not_to_have_text("0")
-    assert page.evaluate("filaire.pret.then(() => filaire.variables.map((v) => `${v.nom} : ${v.role}`))") == [
+    assert page.evaluate("filaire.ready.then(() => filaire.variables.map((v) => `${v.name} : ${v.control ? 'commande' : 'indicateur'}`))") == [
         "gain : commande", "arrêter : commande", "pas : commande", "total : commande", "produit : indicateur", "tours : indicateur", "seuil : commande", "mémo : indicateur"]
     # Une commande et ses deux éléments : le champ réglé, la glissière suit aussitôt ; puis l'inverse, sous le pointeur.
     gain = element(page, "gain").locator("input.fe-box")
@@ -421,10 +421,10 @@ def test_l_erreur_et_le_programme_qui_s_en_va(programmes, fenetre):
     avait écrit. Un programme qui s'en va sans prévenir : la page le dit, et une commande réglée ensuite dit pourquoi
     elle ne l'est pas, sur l'élément lui-même."""
     i, page, _ = fenetre(programmes["Sonde"], largeur=400, hauteur=200)
-    fin = page.evaluate("filaire.fini")
-    assert fin["code"] == 1 and re.fullmatch(r"Erreur 7 : la sonde ne répond pas \(.*Main.*\)", fin["erreur"]), fin
+    fin = page.evaluate("filaire.finished")
+    assert fin["code"] == 1 and re.fullmatch(r"Erreur 7 : la sonde ne répond pas \(.*Main.*\)", fin["error"]), fin
     expect(page).to_have_title("Sonde — terminé")
-    expect(etat_de(page)).to_have_text("Le programme s'est arrêté sur une erreur.\n" + fin["erreur"], use_inner_text=True)
+    expect(etat_de(page)).to_have_text("Le programme s'est arrêté sur une erreur.\n" + fin["error"], use_inner_text=True)
     expect(etat_de(page)).to_have_class(re.compile(r"\berreur\b"))
     assert element(page, "n").locator("output").inner_text() == "1" and i.tourne(0.5)       # la fenêtre ne se ferme pas d'elle-même
     ferme(page)
@@ -461,7 +461,7 @@ def test_l_exemple_dessine_dans_sa_fenetre(programmes, fenetre):
         expect(element(page, "releves").locator(".fe-row")).to_have_count(k + 1)
     expect(element(page, "courbe").locator(".fg")).to_have_attribute("data-points", re.compile(r"^[1-9]\d*$"))
     habille = page.evaluate("""() => ({ trait: getComputedStyle(document.querySelector('#titre .fd-text')).borderBottomStyle, hors: document.getElementById('tension').classList.contains('hors'),
-        dedans: filaire.lire('dans la tolérance'), rouge: getComputedStyle(document.querySelector('#tension .fe-box')).color })""")
+        dedans: filaire.get('dans la tolérance'), rouge: getComputedStyle(document.querySelector('#tension .fe-box')).color })""")
     assert habille["trait"] == "solid" and habille["hors"] == (not habille["dedans"]) and (habille["rouge"] == "rgb(179, 38, 30)") == habille["hors"], habille
     element(page, "arreter").locator(".fe-key").click()
     expect(boite.locator("p")).to_have_text("Essai terminé : 3 relevé(s), opérateur « Ada ».")

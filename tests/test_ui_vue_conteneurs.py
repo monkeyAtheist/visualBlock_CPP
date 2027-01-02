@@ -41,7 +41,8 @@ from test_vue_ecrans import navigue
 # Les programmes de ces essais : la vue d'essai de tests/test_vue_conteneurs.py, et la variable qui y dit l'onglet montré.
 VARIABLES = {"Libre": None, "Texte": "écran", "Nombre": "étage", "Indic": "étape"}
 # Ce que la page note de ses changements d'onglet, pour l'essai.
-ECOUTE = "window.vus = []; document.addEventListener('filaire-onglet', (e) => window.vus.push(e.detail.onglets + ' : ' + e.detail.onglet));"
+ECOUTE = ("window.vus = []; document.addEventListener('filaire-tab', (e) => window.vus.push(e.detail.tabs + ' : ' + e.detail.tab));"
+          " window.avant = []; document.addEventListener('filaire-onglet', (e) => window.avant.push(e.detail.onglets + ' : ' + e.detail.onglet));")
 # Les mesures de l'intérieur d'un conteneur, pour chaque façon de le régler : ce que le format en dit (b : sa bordure ; T :
 # la barre de titre d'un panneau ; S : la barre d'onglets). [réglages, [gauche, haut, largeur, hauteur] de l'intérieur dans
 # une boîte de 300 × 200].
@@ -137,7 +138,7 @@ def tour_suivant(page):
     recopie « saisie » à chaque tour. La première copie peut venir de ce tour-là, qui a parfois encore à écrire ; la
     seconde vient d'un tour commencé après lui."""
     for valeur in (1.5, 2.5):
-        page.evaluate("(x) => filaire.ecrire('saisie', x).then(() => essai.attendre('reçu', x))", valeur)
+        page.evaluate("(x) => filaire.set('saisie', x).then(() => essai.attendre('reçu', x))", valeur)
 
 
 def au_clavier(page):
@@ -209,7 +210,7 @@ def test_l_interieur_d_un_conteneur_a_les_mesures_du_format(programmes, fenetre)
 
 def test_des_onglets_montrent_un_contenu_a_la_fois(programmes, fenetre):
     """Un clic sur un onglet de la barre le montre : son contenu se voit, les autres sont cachés, son bouton est marqué.
-    Chaque changement est dit au document (« filaire-onglet », avec le nom des onglets et celui de l'onglet montré) ; y
+    Chaque changement est dit au document (« filaire-tab », avec le nom des onglets et celui de l'onglet montré) ; y
     être déjà n'est pas un changement. Rien n'est retiré de la page : le graphe déroulant du deuxième onglet, qu'on n'a pas
     encore vu, ne s'est pas dessiné, mais il a reçu les points que le programme traçait pendant ce temps, et les dessine
     tous quand son onglet arrive ; un indicateur caché a la valeur du moment ; une commande retrouve ce qu'on y avait
@@ -262,8 +263,8 @@ def test_un_onglet_qu_on_quitte(programmes, fenetre):
     champ.click()
     page.keyboard.press("Control+a")
     page.keyboard.type("42")
-    assert page.evaluate("[filaire.lire('demande'), document.activeElement.closest('.vue-item').id]") == [0, "dans"]
-    page.evaluate("filaire.ecrire('étage', 1)")
+    assert page.evaluate("[filaire.get('demande'), document.activeElement.closest('.vue-item').id]") == [0, "dans"]
+    page.evaluate("filaire.set('étage', 1)")
     montre(page, "courbes")
     assert page.evaluate("essai.attendre('étape', 42)") == 42
     assert au_clavier(page) == ["BODY", "", ""]
@@ -275,14 +276,14 @@ def test_un_onglet_qu_on_quitte(programmes, fenetre):
     page.mouse.move(touche["x"] + touche["width"] / 2, touche["y"] + touche["height"] / 2)
     page.mouse.down()
     assert page.evaluate("essai.attendre('allumé', true)") is True
-    page.evaluate("filaire.ecrire('étage', 2)")
+    page.evaluate("filaire.set('étage', 2)")
     montre(page, "reglages")
-    assert page.evaluate("essai.attendre('allumé', false).then(() => filaire.lire('appui'))") is False
+    assert page.evaluate("essai.attendre('allumé', false).then(() => filaire.get('appui'))") is False
     page.mouse.up()
     voit(i, lambda p: p.valeurs.get("appui") is False and p.valeurs.get("allume") is False)
     # Le clavier sur un élément hors des onglets : il y reste quand ils changent.
     element(page, "saisie").locator("input.fe-box").focus()
-    page.evaluate("filaire.ecrire('étage', 0)")
+    page.evaluate("filaire.set('étage', 0)")
     montre(page, "mesures")
     assert au_clavier(page) == ["INPUT", "saisie", ""]
 
@@ -297,12 +298,12 @@ def test_une_commande_de_texte_dit_l_onglet(programmes, fenetre):
     assert page.evaluate("essai.attendre('vu', 'mesures')") == "mesures"
     onglet(page, "courbes").click()
     montre(page, "courbes")
-    assert page.evaluate("essai.attendre('vu', 'courbes').then(() => filaire.lire('écran'))") == "courbes"
-    page.evaluate("filaire.ecrire('écran', 'reglages')")
+    assert page.evaluate("essai.attendre('vu', 'courbes').then(() => filaire.get('écran'))") == "courbes"
+    page.evaluate("filaire.set('écran', 'reglages')")
     montre(page, "reglages")
     assert page.evaluate("essai.attendre('vu', 'reglages')") == "reglages"
     with page.expect_console_message(lambda m: m.type == "warning") as avis:
-        page.evaluate("filaire.ecrire('écran', 'nulle')")
+        page.evaluate("filaire.set('écran', 'nulle')")
     assert avis.value.text == 'filaire : « écran » vaut "nulle", qui ne désigne aucun onglet de « vues » (mesures, courbes, reglages) : ils restent sur « reglages »'
     assert page.evaluate("essai.attendre('vu', 'nulle')") == "nulle"
     assert onglets_lus(page)["montre"] == ["reglages"]
@@ -319,12 +320,12 @@ def test_une_commande_numerique_dit_l_onglet(programmes, fenetre):
     montre(page, "reglages")
     assert page.evaluate("essai.attendre('étage', 2)") == 2
     # Le diagramme choisit : il écrit « demande » dans « étage ».
-    page.evaluate("filaire.ecrire('demande', 1).then(() => filaire.ecrire('forcer', true))")
+    page.evaluate("filaire.set('demande', 1).then(() => filaire.set('forcer', true))")
     montre(page, "courbes")
-    page.evaluate("filaire.ecrire('forcer', false)")
+    page.evaluate("filaire.set('forcer', false)")
     tour_suivant(page)                # sans quoi un tour qui a lu « forcer » vrai écrirait encore 1, par-dessus le 7
     assert page.evaluate("essai.attendre('étage', 1)") == 1
-    page.evaluate("filaire.ecrire('étage', 7)")
+    page.evaluate("filaire.set('étage', 7)")
     assert page.evaluate("essai.attendre('étage', 7)") == 7 and onglets_lus(page)["montre"] == ["courbes"]
 
 
@@ -337,7 +338,7 @@ def test_un_indicateur_dit_l_onglet(programmes, fenetre):
     assert onglets_lus(page)["barre"] == [["Mesures", "mesures", True, False], ["Courbes", "courbes", False, True], ["reglages", "reglages", False, True]]
     onglet(page, "courbes").click(force=True)
     assert onglets_lus(page)["montre"] == ["mesures"]
-    page.evaluate("filaire.ecrire('demande', 2)")
+    page.evaluate("filaire.set('demande', 2)")
     montre(page, "reglages")
     assert onglets_lus(page)["barre"] == [["Mesures", "mesures", False, True], ["Courbes", "courbes", False, True], ["reglages", "reglages", True, False]]
     element(page, "arret").locator(".fe-key").click()
@@ -448,7 +449,7 @@ def test_hors_de_la_fenetre_avec_son_conteneur(programmes, fenetre):
         return [r.left >= c.right && r.top >= c.bottom, document.elementFromPoint(c.right + 20, c.bottom + 20)?.closest('.vue-item')?.id ?? '']; }""")
     assert vu == [True, ""]
     # Les onglets hors de la fenêtre ne règlent pas leur variable : « écran » reste vide.
-    assert page.evaluate("filaire.lire('écran')") == "" and problemes == []
+    assert page.evaluate("filaire.get('écran')") == "" and problemes == []
     element(page, "arret").locator(".fe-key").click()
     expect(etat_de(page)).to_have_text("Programme terminé")
 
@@ -1219,7 +1220,7 @@ class Boites(HTMLParser):
         if boite:
             place = [int(v) for v in re.findall(r"(?:left|top): (-?\d+)px", a.get("style") or "")]
             autour = [nom for nom in self.pile if nom]
-            self.lues[a["id"]] = [autour[-1] if autour else "", a.get("data-onglet"), *place, json.loads(a["data-filaire"]) if "data-filaire" in a else None]
+            self.lues[a["id"]] = [autour[-1] if autour else "", a.get("data-tab"), *place, json.loads(a["data-filaire"]) if "data-filaire" in a else None]
         if tag == "div":
             self.pile.append(a.get("id") if boite else None)
 
@@ -1253,7 +1254,7 @@ REPRISE = {
 def test_reprendre_a_la_main_une_vue_a_conteneurs(atelier, fenetre):
     """« Reprendre la page à la main », pour une vue qui a un panneau et des onglets : dans la page écrite, chacun est une
     boîte qui dit ce qu'elle est (data-filaire), et les boîtes de ce qu'il contient sont écrites dans la sienne, à leur
-    place comptée de son intérieur ; dans des onglets, chacune dit le sien (data-onglet). L'en-tête l'explique, et la
+    place comptée de son intérieur ; dans des onglets, chacune dit le sien (data-tab). L'en-tête l'explique, et la
     variable qui dit l'onglet montré y est nommée par son nom. L'aperçu joue la page reprise : chaque élément est où le
     dessin le posait, et les onglets changent au clic. Le programme compilé l'ouvre de même, et sa variable suit."""
     srv, page, _ = atelier
@@ -1270,7 +1271,7 @@ def test_reprendre_a_la_main_une_vue_a_conteneurs(atelier, fenetre):
     ecrite = fichier(d, "index.html")
     lues = boites_de(ecrite)
     assert lues == REPRISE and list(lues) == ["titre", "commandes", "saisie", "appui", "arret", "vues", "courbe", "recu", "allume", "dedans", "vu"]
-    for attendu in ("Un panneau, des onglets sont une boîte qui dit ce qu'elle est", "Dans des onglets, une boîte dit le sien (data-onglet", "l'événement « filaire-onglet »"):
+    for attendu in ("Un panneau, des onglets sont une boîte qui dit ce qu'elle est", "Dans des onglets, une boîte dit le sien (data-tab", "l'événement « filaire-tab »"):
         assert ecrite.count(attendu) == 1, attendu
     assert '\n    <div id="saisie" class="face-item vue-item" style="left: 12px; top: 12px; width: 120px" data-filaire=' in ecrite          # en retrait, dans son panneau
     assert '\n      <div id="vu" class="face-item vue-item" style="left: 10px; top: 10px; width: 200px" data-filaire=' in ecrite
@@ -1368,13 +1369,13 @@ def test_l_aide_dit_les_conteneurs(atelier):
                   "Le premier de la liste est celui que la fenêtre montre au départ", "« Mettre sur l'onglet », au clic droit",
                   "La variable de l'onglet montré", "« Variable », dans la fiche d'onglets", "le rang de l'onglet à partir de 0", "la fenêtre la règle à chaque changement d'onglet, et le diagramme change d'onglet en l'écrivant",
                   "seul le diagramme choisit l'onglet", "Une valeur qui ne désigne aucun onglet les laisse où ils sont",
-                  "Un panneau, des onglets dans une page écrite à la main", "« kind » est « panel » ou « tabs »", 'data-onglet="mesures"', "filaire-onglet", "{ onglets, onglet }",
+                  "Un panneau, des onglets dans une page écrite à la main", "« kind » est « panel » ou « tabs »", 'data-tab="mesures"', "filaire-tab", "{ tabs, tab }",
                   "le panneau ou les onglets qui le contiennent « in » et, dans des onglets, le sien « page »",
                   "des onglets aussi, pour leur barre", "dans des onglets, onglet par onglet",
                   "« DemoVueOnglets » : le même banc, rangé dans un panneau et des onglets", "une variable dit au diagramme celui qu'on regarde"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     assert "`" not in aide.locator(".help-body").inner_text()
-    assert aide.locator(".help-list dd code", has_text='data-onglet="mesures"').count() == 1
+    assert aide.locator(".help-list dd code", has_text='data-tab="mesures"').count() == 1
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)
 
@@ -1400,10 +1401,10 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     assert onglets_lus(page, "classeur") == {"barre": [["Mesures", "mesures", True, False], ["Relevés", "releves", False, False]], "montre": ["mesures"]}
     assert page.locator("#reglages > .fd-panel > .fd-panel-title").inner_text() == "Réglages"
     # La fenêtre a dit son onglet : le banc mesure.
-    assert page.evaluate("essai.attendre('mesure en cours', true).then(() => essai.jusqua('tension', (v) => Math.abs(v - 5) <= 0.1501)).then(() => filaire.lire('onglet'))") == "mesures"
+    assert page.evaluate("essai.attendre('mesure en cours', true).then(() => essai.jusqua('tension', (v) => Math.abs(v - 5) <= 0.1501)).then(() => filaire.get('onglet'))") == "mesures"
     expect(element(page, "encours").locator(".fe-state")).to_have_text("oui")
     expect(element(page, "courbe").locator(".fg")).to_have_attribute("data-points", re.compile(r"^[1-9]\d*$"))
-    page.evaluate("filaire.ecrire('consigne', 8)")
+    page.evaluate("filaire.set('consigne', 8)")
     assert page.evaluate("essai.jusqua('tension', (v) => Math.abs(v - 8) <= 0.1501).then(() => true)") is True
     for k in range(2):
         element(page, "relever").locator(".fe-key").click()
@@ -1413,8 +1414,8 @@ def test_l_exemple_dans_sa_fenetre(programmes, fenetre):
     montre(page, "releves", "classeur")
     expect(element(page, "liste").locator(".fe-row")).to_have_count(2)
     expect(element(page, "nombre").locator("output")).to_have_text("2")
-    tension, tours = page.evaluate("essai.attendre('mesure en cours', false).then(() => [filaire.lire('tension'), filaire.lire('tours')])")
-    assert page.evaluate("(n) => essai.jusqua('tours', (v) => v >= n).then(() => [filaire.lire('tension'), filaire.lire('onglet')])", tours + 3) == [tension, "releves"]
+    tension, tours = page.evaluate("essai.attendre('mesure en cours', false).then(() => [filaire.get('tension'), filaire.get('tours')])")
+    assert page.evaluate("(n) => essai.jusqua('tours', (v) => v >= n).then(() => [filaire.get('tension'), filaire.get('onglet')])", tours + 3) == [tension, "releves"]
     vus = dedans(page)
     assert vus["consigne"] == ["reglages", "", 14, 14, True] and vus["liste"] == ["classeur", "releves", 16, 14, True] and vus["courbe"][4] is False
     expect(element(page, "encours").locator(".fe-state")).to_have_text("non")

@@ -501,10 +501,10 @@ def test_le_style_et_le_script_nomment_les_elements(atelier):
     zone(page).fill("#Motor { outline: 3px solid rgb(1, 2, 3); }")
     montre(page, "Script")
     zone(page).click()
-    page.keyboard.type("filaire.ecouter('")
+    page.keyboard.type("filaire.listen('")
     assert propose(page) == [["Mode", "Motor", "Speed", "Start", "Trace"], "variable", "commande, énumération « Choix Mode »"]
     page.keyboard.press("Escape")
-    zone(page).fill("filaire.ecouter('Motor', (v) => { document.title = `moteur ${v}`; });\nfilaire.ecouter('Mode', (v) => { document.body.dataset.mode = v; });")
+    zone(page).fill("filaire.listen('Motor', (v) => { document.title = `moteur ${v}`; });\nfilaire.ecouter('Mode', (v) => { document.body.dataset.mode = v; });")
     expect(page.locator(".vd-code .vd-problems li")).to_have_count(0)
     page.keyboard.press("F5")
     expect(page.locator("#console-out")).to_contain_text(re.compile(r"127\.0\.0\.1:\d+"), timeout=60000)
