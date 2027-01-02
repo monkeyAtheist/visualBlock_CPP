@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "dll.h"
+#include "ihmrules.h"
 #include "resources.h"
 #include "view.h"
 
@@ -190,7 +191,7 @@ const char* const kPinEventRow = "row";
 const char* const kPinEventCol = "col";
 const char* const kPinEventName = "name";
 
-const int kViFormat = 57;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 58;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -269,7 +270,8 @@ namespace {
 //   56 : sur la face-avant, une fenêtre de plus (« kind » : « popup » ; « parent », « at », « shown », « modal »…), et ce
 //        qu'elle contient ; l'utilisateur la ferme (« event » : « shut », et son VI de rappel, « onClose ») ; un nœud
 //        « Méthode » ou « Propriétés » qui l'ouvre, la ferme, dit si elle est ouverte ;
-//   57 : sur la face-avant, un cadre web sans variable, qui montre la page de sa fiche (« kind » : « web »).
+//   57 : sur la face-avant, un cadre web sans variable, qui montre la page de sa fiche (« kind » : « web ») ;
+//   58 : un réglage d'un élément de la face-avant suit une valeur (« rules » d'un élément de « panel » : ihmrules.h).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -1108,6 +1110,16 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
     }
+    // Ses réglages qui suivent une valeur (format 58), celle d'une variable du VI, ou d'une globale posée sur sa face-avant. La sorte de
+    // l'élément d'une variable dépend de son type, qu'on ne sait pas encore : un réglage qu'elle n'a pas ne lui fait rien.
+    for (PanelItem& item : out.panel) {
+        if (!item.data.has("rules")) continue;
+        Json known = Json::array();
+        for (const Json& rule : item.data["rules"].items())
+            if (const std::string id = rule["var"].asString(); varIds.count(id) || placedGlobals.count(id)) known.push(rule);
+        if (const Json rules = readRules(known, item.id.empty() ? std::string() : faceDecorKind(item), std::string(), ignored); rules.size() > 0) item.data.set("rules", rules);
+        else item.data.remove("rules");
+    }
     settlePanelHolders(out.panel, varIds, placedGlobals);   // un panneau, des onglets, ce qu'ils contiennent (format 48) ; une barre de menus (49)
     nameDecors(out.panel);
     // L'IHM du programme (0.61) : ce qu'on en connaît, et rien d'autre. Une zone se mesure en pixels entiers ; la commande
@@ -1699,6 +1711,13 @@ bool Vi::hasPanelPages() const
     return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) { return !item.id.empty() && item.data["kind"].asString() == "web"; });
 }
 
+// Ce que le format 58 apporte aux VI : un réglage d'un élément qui suit une valeur. Une version antérieure garderait la clé sans
+// rien en faire : l'élément ne changerait plus.
+bool Vi::hasPanelRules() const
+{
+    return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) { return item.data.has("rules"); });
+}
+
 // Ce que le format 50 apporte aux VI : le VI de rappel d'un élément de la face-avant. Une version antérieure garderait la
 // clé sans rien en faire : son programme n'appellerait pas le VI.
 bool Vi::hasCallbacks() const
@@ -1774,6 +1793,7 @@ bool Vi::hasPopups() const
 
 int Vi::format() const
 {
+    if (hasPanelRules()) return 58;
     if (hasPanelPages()) return 57;
     if (hasPopups()) return 56;
     if (hasPanelDrawings()) return 55;

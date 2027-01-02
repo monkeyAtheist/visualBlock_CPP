@@ -170,7 +170,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 16 (l'IHM d'un projet textuel)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 17 (un réglage qui suit une valeur)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -239,6 +239,8 @@ struct ViewLinks {
     std::map<std::string, std::string> paged;
     // Pour une barre de menus (« menu ») : la commande de texte qui reçoit le nom de l'article choisi, si elle en lie une.
     std::map<std::string, std::string> picked;
+    // Pour un élément dont un réglage suit une valeur : ses règles (ihmrules.h), chacune avec l'identifiant de sa variable.
+    std::map<std::string, Json> rules;
     std::vector<std::string> errors;     // ce qui empêche de construire le programme
     std::vector<std::string> warnings;
 };
@@ -299,6 +301,9 @@ struct IhmElement {
     // Un cadre web qui montre sa page (après la 0.62) : ce qu'on y fait est à elle. Celui d'une fenêtre de bureau n'a qu'une carte.
     bool page = false;
 };
+// La sorte du décor d'une face-avant dans la table : « kind » le dit, et un texte (« text ») y est un « label », dont il a
+// les réglages.
+std::string faceDecorKind(const PanelItem& item);
 // Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
 std::vector<std::string> ihmKeys(const std::string& kind);
 // La sorte a-t-elle ce réglage ?
@@ -340,7 +345,7 @@ std::vector<std::string> viewShutPopups(const View& view);
 // Un élément — d'une vue, d'une face-avant — tel que le programme le reçoit. Celui d'une fenêtre de plus (« popup ») dit où
 // elle s'ouvre (« at ») dans « x » et « y », ou ne les dit pas : elle s'ouvre au centre. Dans le modèle, « x » et « y » sont sa
 // place sur la planche de l'éditeur, dont le programme n'a que faire. Celui qui vient d'un élément personnel (ownelements.h)
-// n'y dit plus son modèle. Tout autre est rendu tel quel.
+// n'y dit plus son modèle ; de ses règles (ihmrules.h), il a celles qui suivent une variable. Tout autre est rendu tel quel.
 Json programItem(const Json& data);
 
 // Ce qu'un ID reçu sur un fil désigne dans une IHM (format 54 des VI) : un élément de la vue par son ID, un décor de la

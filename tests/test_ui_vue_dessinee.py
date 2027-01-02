@@ -1977,7 +1977,7 @@ def test_le_modele_change_ailleurs(atelier_qui_refuse):
 # Les règles de style.css et de vue.css que leur copie dans l'arbre du canevas ne rend pas entières, et qui peuvent le
 # rester : celles de l'écran de l'éditeur — la palette de l'onglet, la bibliothèque, un type, l'hôte de l'arbre —, que le
 # canevas ne dessine jamais.
-HORS_DU_CANEVAS = {".lib-fn", ".type-card", ".vs-check::before", ".vs-tank::before", ".vs-thermo::before", ".vs-goto::before", ".vd-page, .vd-still"}
+HORS_DU_CANEVAS = {".lib-fn", ".type-card", ".vs-check::before", ".vs-tank::before", ".vs-thermo::before", ".vs-goto::before", ".vd-page, .vd-still, .vd-tried"}
 COPIE = """() => { const arbre = %s, perdues = [];
   ['style.css', 'vue.css'].forEach((nom, i) => {
     const de = [...document.styleSheets].find((x) => x.href && new URL(x.href).pathname.endsWith('/' + nom));

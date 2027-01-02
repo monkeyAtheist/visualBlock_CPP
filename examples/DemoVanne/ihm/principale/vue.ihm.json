@@ -1,0 +1,24 @@
+{
+  "format": 17,
+  "window": {"title": "Remplir une cuve", "w": 900, "h": 400, "fit": "scale", "end": "close", "stop": "v3"},
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Remplir une cuve", "size": 22},
+    {"id": "circuit", "kind": "frame", "x": 20, "y": 52, "w": 600, "h": 330, "text": "Circuit"},
+    {"id": "tuyau1", "kind": "line", "x": 140, "y": 212, "w": 130, "h": 16, "thick": 12, "color": "#8d99a6", "rules": [{"key": "color", "var": "v5", "map": [[0, "#8d99a6"], [1, "blue"]]}]},
+    {"id": "tuyau2", "kind": "line", "x": 350, "y": 212, "w": 120, "h": 16, "thick": 12, "color": "#8d99a6", "rules": [{"key": "color", "var": "v5", "map": [[0, "#8d99a6"], [1, "blue"]]}]},
+    {"id": "pompe1", "kind": "panel", "x": 45, "y": 165, "w": 110, "h": 110, "hollow": true, "borderWidth": 0},
+    {"id": "pompe1_corps", "kind": "shape", "in": "pompe1", "x": 0, "y": 0, "w": 110, "h": 110, "figure": "ellipse", "fill": "#ffffff", "borderWidth": 3, "rules": [{"key": "border", "var": "v2", "map": [[false, "#8d99a6"], [true, "blue"]]}]},
+    {"id": "pompe1_roue", "kind": "shape", "in": "pompe1", "x": 25, "y": 25, "w": 60, "h": 60, "figure": "triangle", "turn": "right", "fill": "#8d99a6", "borderWidth": 0, "rules": [{"key": "angle", "var": "v7", "map": [[0, 0], [360, 360]]}, {"key": "fill", "var": "v2", "map": [[true, "blue"]]}]},
+    {"id": "vanne1", "kind": "panel", "x": 260, "y": 165, "w": 110, "h": 110, "hollow": true, "borderWidth": 0},
+    {"id": "vanne1_corps", "kind": "shape", "in": "vanne1", "x": 0, "y": 0, "w": 110, "h": 110, "figure": "ellipse", "fill": "red", "borderWidth": 3, "rules": [{"key": "fill", "var": "v4", "map": [[0, "red"], [1, "amber"], [99, "green"]]}]},
+    {"id": "vanne1_volet", "kind": "shape", "in": "vanne1", "x": 11, "y": 46, "w": 88, "h": 18, "angle": 90, "fill": "#ffffff", "radius": 6, "borderWidth": 2, "rules": [{"key": "angle", "var": "v4", "map": [[0, 90], [100, 0]]}]},
+    {"id": "vanne1_etat", "kind": "label", "x": 235, "y": 284, "w": 160, "text": "fermée", "align": "center", "size": 14, "rules": [{"key": "text", "var": "v4", "map": [[0, "fermée"], [1, "entrouverte"], [99, "ouverte"]]}]},
+    {"id": "cuve", "kind": "tank", "var": "v6", "x": 470, "y": 90, "w": 100, "h": 272, "hideLabel": true, "unit": "%", "digits": 0, "color": "blue", "design": "soft"},
+    {"id": "alerte", "kind": "label", "x": 420, "y": 62, "w": 190, "text": "Cuve presque pleine", "align": "center", "size": 14, "fill": "red", "ink": "#ffffff", "rules": [{"key": "invisible", "var": "v8", "map": [[false, true]]}]},
+    {"id": "commandes", "kind": "frame", "x": 640, "y": 52, "w": 240, "h": 330, "text": "Commandes"},
+    {"id": "consigne", "kind": "slider", "var": "v1", "x": 660, "y": 80, "w": 200, "label": "Ouverture demandée", "min": 0, "max": 100, "step": 1, "unit": "%", "design": "soft"},
+    {"id": "pompe", "kind": "lit", "var": "v2", "x": 660, "y": 160, "w": 200, "text": "Pompe", "hideLabel": true, "design": "soft"},
+    {"id": "debit", "kind": "big", "var": "v5", "x": 660, "y": 215, "w": 200, "label": "Débit", "unit": "l/min", "digits": 0, "color": "blue", "size": 40, "design": "soft"},
+    {"id": "arreter", "kind": "button", "var": "v3", "x": 660, "y": 325, "w": 200, "text": "Arrêter", "hideLabel": true, "design": "soft"}
+  ]
+}

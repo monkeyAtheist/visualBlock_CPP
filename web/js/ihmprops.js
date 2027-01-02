@@ -93,6 +93,13 @@ const kindKeys = (kind) => {
   const line = table?.forms?.[kind] || table?.decors?.[kind];
   return [...(table?.common || []).filter((k) => !(line?.without || []).includes(k)), ...(line?.keys || [])];
 };
+// Ceux qu'une règle écrit sur un élément de cette sorte (« Suit une valeur », ruleedit.js) : ce qu'un nœud « Propriétés » y écrirait. Les
+// siens d'abord, puis sa place, sa taille, son état.
+export function ruledKeys(kind) {
+  const common = new Set(table?.common || []);
+  const keys = kindKeys(kind).map(ihmKey).filter((k) => k?.write);
+  return [...keys.filter((k) => !common.has(k.id)), ...keys.filter((k) => common.has(k.id))];
+}
 // Le nom d'une sorte : « Cadran », « Texte ».
 const ihmKindName = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.name || kind;
 

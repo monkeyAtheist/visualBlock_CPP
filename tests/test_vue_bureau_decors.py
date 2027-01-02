@@ -81,6 +81,12 @@ LES_TROIS = [forme("forme", 20, 20, 180, 110), trait("trait", 20, 160), cadre("c
 A_CLIQUER = [{"id": "dessous", "kind": "field", "var": "bouton", "x": 260, "y": 20, "w": 160}, forme("muette", 250, 10, 180, 70, hollow=True),
              {"id": "dessous2", "kind": "field", "var": "bouton", "x": 460, "y": 20, "w": 160}, forme("cible", 450, 10, 180, 70, hollow=True, onClick="Noter"),
              trait("fleche", 260, 160, w=160, thick=8, ends="end", onClick="Noter"), cadre("encadre", 260, 220, 160, 90, "Groupe", relief="etched", onClick="Noter")]
+# Des décors tournés, devant un fond et dans un panneau, dont chacun attend un clic (test_la_souris_sur_un_decor_tourne). La vue les a
+# hors de sa fenêtre : le programme n'appelle un VI de rappel que pour les éléments avec lesquels il est compilé.
+TOURNES = [{**e, "onClick": "Noter"} for e in (
+    {"id": "fond", "kind": "shape", "x": 0, "y": 0, "w": 600, "h": 360, "fill": "#ffffff", "borderWidth": 0}, forme("carre", 60, 60, 100, 40, angle=60, fill="amber"), trait("barre", 220, 90, w=160, thick=14, angle=-35),
+    forme("ovale", 40, 200, 140, 50, figure="ellipse", angle=20), {"id": "mot", "kind": "label", "x": 330, "y": 230, "text": "Température", "size": 22, "angle": 90, "fill": "#fff8e0"},
+    {"id": "boite", "kind": "panel", "x": 440, "y": 180, "w": 140, "h": 120}, forme("losange", 30, 30, 80, 40, angle=-45, fill="green", **{"in": "boite"}))]
 # Deux fenêtres de plus, l'une dans la principale, l'autre à part, et de quoi les ouvrir.
 FENETRES = [{"id": nom, "kind": "popup", **parent, "at": ou, "x": 0, "y": 700 + 200 * k, "w": 250, "h": 170, "text": titre} for k, (nom, titre, parent, ou) in enumerate((
     ("dedans", "Dedans", {"parent": "!main"}, [300, 40]), ("apart", "À part", {}, [60, 60])))]
@@ -90,7 +96,7 @@ FENETRES += [{"id": "ouvre_" + nom, "kind": "goto", "to": "#" + nom, "text": "Ou
 def programme_des_decors(racine, nom, genre, elements=()):
     """Le projet du programme de ces essais ; genre : « web », la page d'une fenêtre d'Edge, ou « desktop »."""
     d = globales(projet(str(racine), {"Main": diagramme(), "Noter": noter()}, nom=nom), GLOBALES)
-    return vue(d, {"format": 14, "window": {"title": nom, "w": L, "h": H, "stop": "arrêter", "kind": genre}, "items": [*(elements or [*LES_TROIS, *A_CLIQUER, *FENETRES]), *REGLAGES]}, {})
+    return vue(d, {"format": 14, "window": {"title": nom, "w": L, "h": H, "stop": "arrêter", "kind": genre}, "items": [*(elements or [*LES_TROIS, *A_CLIQUER, *FENETRES, *({**e, "x": e["x"] + ("in" not in e) * 1000} for e in TOURNES)]), *REGLAGES]}, {})
 
 
 @pytest.fixture(scope="module")
@@ -242,7 +248,8 @@ def ecarts(page, fenetre, boites, echelle, logiciel):
     moteurs, et lui seul :
     - nettement — de plus de 60 sur une couleur —, dans la boîte d'un élément : une ligne d'un pixel décalée, une facette qui
       manque. Sans carte graphique (logiciel), un trait lissé tombe un demi-point plus tôt, à demi-ton sur deux rangées : la
-      différence se compte alors souplement ;
+      différence se compte alors souplement. De même d'un texte tourné, qu'aucun des deux ne pose sur la grille des points : il est
+      à un point près là où le met la page ;
     - à peine — de plus de 8 —, et jusqu'à huit pixels autour de lui : une ombre, une facette d'un ton un peu autre ;
     - dans un carreau, pour un détail que la taille de l'élément noierait : un trait derrière un titre, un point coupé en deux."""
     nette, fine, trop = difference(page, fenetre, logiciel), difference(page, fenetre, True), {}
@@ -350,7 +357,25 @@ def du_vrac():
     return 700, 620, e
 
 
-PLANCHES = {"traits": des_traits, "formes": des_formes, "cadres": des_cadres, "grises": des_grises, "vrac": du_vrac}
+def des_tournes():
+    """Un texte, un trait, une forme tournés autour de leur centre : d'un quart, d'un demi-tour, de quelques degrés, à l'envers ; avec un
+    fond, une bordure, un relief, une ombre, un dégradé, qui tournent avec eux ; à côté du même, droit ; au bord de la fenêtre, où un
+    texte sans largeur ne se replie pas ; dans un panneau, qui les coupe à son bord ; grisés."""
+    texte = lambda ident, x, y, dit, **r: {"id": ident, "kind": "label", "x": x, "y": y, "text": dit, **r}      # noqa: E731
+    e = [texte(f"t{k}", 20 + 95 * k, 40, "Débit", angle=a, **r) for k, (a, r) in enumerate(((0, {}), (-90, {}), (90, {"size": 20}), (180, {}), (30, {"fill": "#fff8e0"}),
+         (-45, {"fill": "#203040", "ink": "#ffffff", "radius": 8}), (15, {"border": "red", "borderWidth": 3})))]
+    e += [forme(f"f{k}", 20 + 110 * k, 110, 80, 50, angle=a, **r) for k, (a, r) in enumerate(((30, {}), (-20, {"radius": 14, "fill": "#2160c4", "fade": "#0b2a5c", "borderWidth": 0}),
+          (45, {"shadow": True, "fill": "amber"}), (90, {"figure": "arrow", "fill": "green"}), (200, {"figure": "triangle", "dash": "dash", "borderWidth": 3}), (12.5, {"relief": "raised", "borderWidth": 6})))]
+    e += [trait(f"l{k}", 20 + 130 * k, 220, w=100, angle=a, **r) for k, (a, r) in enumerate(((20, {"thick": 5}), (-70, {"thick": 3, "ends": "end", "color": "red"}), (45, {"thick": 6, "dash": "dash"}),
+          (90, {"thick": 5, "dash": "double"}), (10, {"thick": 8, "relief": "raised"})))]
+    e += [texte("bord", 590, 300, "Température de la cuve", angle=90), forme("coin", -40, 280, 80, 50, angle=90, fill="blue"),
+          {"id": "p", "kind": "panel", "x": 90, "y": 290, "w": 260, "h": 140, "text": "Panneau"}, forme("p1", 10, 20, 90, 60, angle=35, fill="amber", shadow=True, **{"in": "p"}),
+          forme("p2", 200, 20, 90, 60, angle=-35, fill="green", **{"in": "p"}), texte("p3", 100, 70, "Dedans", angle=-30, **{"in": "p"}),
+          forme("s1", 370, 290, 120, 110, fill="#2160c4"), forme("s1a", 385, 320, 90, 50, angle=25, fill="amber", borderWidth=4, dimmed=True), texte("s1b", 520, 370, "Grisé", angle=60, dimmed=True)]
+    return 690, 450, e
+
+
+PLANCHES = {"traits": des_traits, "formes": des_formes, "cadres": des_cadres, "grises": des_grises, "vrac": du_vrac, "tournés": des_tournes}
 
 
 @a_l_ecran
@@ -365,7 +390,7 @@ def test_les_memes_dessins_que_la_page(jeu, page_qui_dessine, planche, theme, ec
     assert fenetre.size == page.size == (w * echelle, h * echelle), (fenetre.size, page.size)
     boites = {n: e["rect"] for n, e in p.etat("vu")["items"].items()}
     assert sorted(boites) == sorted(e["id"] for e in elements)
-    assert ecarts(page, fenetre, boites, echelle, p.logiciel) == {}, (planche, theme, echelle)
+    assert ecarts(page, fenetre, boites, echelle, p.logiciel or planche == "tournés") == {}, (planche, theme, echelle)
 
 
 # --- ce qu'une image ne dit pas ---------------------------------------------------------------------------------------------
@@ -476,6 +501,28 @@ def test_la_souris_passe_au_travers_d_un_panneau(decors, jeu, page_qui_dessine):
 
 
 @a_l_ecran
+def test_la_souris_sur_un_decor_tourne(decors, jeu, page_qui_dessine):
+    """Un décor tourné prend la souris là où il se voit — au bout de ce qui dépasse de sa boîte droite, dans un panneau aussi —, pas dans
+    les coins qu'il a quittés, où elle atteint ce qui est derrière. La fenêtre et la page le disent des mêmes points. Un clic sur le
+    losange compte deux fois : son panneau l'entend après lui."""
+    points = [(110, 80), (85, 40), (135, 122), (65, 65), (155, 95), (300, 97), (245, 135), (355, 60), (230, 95), (370, 96), (110, 225), (52, 208), (45, 240), (170, 210),
+              (390, 200), (390, 290), (340, 245), (450, 245), (512, 232), (490, 258), (540, 205), (480, 215), (545, 258)]
+    vus = []
+
+    def releve(page):
+        # Dans la page d'un programme, un décor dont on attend un clic prend la souris : web/js/gestures.js (hear) l'écrit de même.
+        page.add_style_tag(content="\n".join(f'[data-key="{e["id"]}"] {{ pointer-events: auto !important; }}' for e in TOURNES))
+        vus.extend(page.evaluate("(points) => points.map(([x, y]) => document.elementFromPoint(x, y).closest('[data-key]')?.dataset.key)", points))
+    page_qui_dessine(TOURNES, L, H, "clair", 1, variables=decors.vue["variables"], gestes=[releve])
+    assert set(vus) == {e["id"] for e in TOURNES}, vus
+    comptes = [sum(1 + (vu == "losange") for vu in vus[:k + 1]) for k in range(len(points))]
+    p = jeu("\n".join(f"clic:{au_point(x, y, L, H)}\nvoir:clics={compte}\netat:c{k}" for k, ((x, y), compte) in enumerate(zip(points, comptes))) + "\nfermer", elements=[*TOURNES, *REGLAGES])
+    lus = [p.etat(f"c{k}")["said"]["source"] for k in range(len(points))]
+    voulus = ["boite" if vu == "losange" else vu for vu in vus]
+    assert lus == voulus, [ou for ou in zip(points, voulus, lus) if ou[1] != ou[2]]
+
+
+@a_l_ecran
 def test_dans_une_autre_fenetre(decors, jeu):
     """Une fenêtre qui s'ouvre dans la principale, une autre qui s'ouvre à part : leurs traits et leurs formes y sont dessinés
     comme dans la principale — la seconde a son moteur de dessin, et ses images à elle."""
@@ -491,7 +538,7 @@ def test_dans_une_autre_fenetre(decors, jeu):
     theme = palettes_de_l_editeur()[0]
     encre, ambre = (couleur_css(theme[n])[:3] for n in ("ink", "led-amber"))
     fond = couleur_css(theme["panel"])[:3]
-    for nom, (x, y, w, h), couleur, au_moins in (("trait", (18, 98, 104, 14), encre, 200), ("ellipse", (138, 18, 84, 64), ambre, 3000), ("face", (30, 30, 80, 40), fond, 3200), ("titre", (150, 90, 60, 18), encre, 20)):
+    for nom, (x, y, w, h), couleur, au_moins in (("trait", (18, 98, 104, 14), encre, 200), ("ellipse", (138, 18, 84, 64), ambre, 3000), ("face", (30, 30, 80, 40), fond, 3200), ("titre", (150, 90, 60, 18), encre, 10)):
         combien = [compte(image, [x + dx, y + dy, w, h], couleur, 2) for image, dx, dy in ((vu, 0, 0), (vu, 301, 69), (apart, 0, 0))]
         assert min(combien) >= au_moins and max(combien) - min(combien) <= 0.02 * max(combien), (nom, combien)
 

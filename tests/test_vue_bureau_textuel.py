@@ -13,7 +13,8 @@ import shutil
 import pytest
 
 from harness import ROOT
-from test_ihm_textuelle import BANC, FERMEE, OUVRE, a_la_fin, dits, lit, pose_ihm
+from test_ihm_textuelle import BANC, FERMEE, OUVRE, a_la_fin, dits, ihm, lit, pose_ihm
+from test_regles import SUIVEURS, SUIVI
 from test_vue_bureau import a_l_ecran, construit, ecran, fenetre_de, joue, poste  # noqa: F401 (ecran, poste : pris par leur nom)
 
 PLACES = {   # x, y, largeur, hauteur ; dans un cadre, depuis son coin
@@ -227,6 +228,38 @@ FOUR = """
         voir:#boite~Le four chauffe encore
         clic:boite/0
 """
+
+
+@a_l_ecran
+def test_un_reglage_suit_un_element(poste, ecran, tmp_path):  # noqa: F811
+    """« Suit une valeur » : le code n'écrit que la valeur d'un élément, et l'aspect de ceux qui la suivent change ; ce que le code écrit
+    lui-même à un réglage passe devant sa règle."""
+    d = pose_ihm(str(tmp_path / "Vanne"), {**ihm(SUIVEURS, kind="desktop", w=400, h=260), "format": 17}, {"main.c": SUIVI}, build={"warnings": "strict"})
+    assert dits(d) == []
+    p = joue(ecran, tmp_path / "vanne", construit(poste, d), """
+        voir:Said=à l'arrêt
+        etat:fermee
+        clic:Opening@0.72,0.75
+        voir:Said=en marche
+        etat:ouverte
+        clic:Opening@0.5,0.75
+        touche:Fin
+        attendre:200
+        etat:pleine
+        touche:Début
+        voir:Said=à l'arrêt
+        attendre:200
+        etat:refermee
+        fermer
+        """)
+    assert p.code == 0, p.sortie + p.erreurs
+    noms = ("fermee", "ouverte", "pleine", "refermee")
+    vus = {nom: p.etat(nom)["ruled"] for nom in noms}
+    angles = [vus[nom]["Butterfly"]["angle"] for nom in noms]
+    assert angles[0] == angles[3] == 90 and angles[2] == 0 and 10 < angles[1] < 45, vus
+    assert [vus[nom]["Butterfly"]["fill"] for nom in noms] == ["red", "green", "green", "red"], vus
+    assert [vus[nom]["Said"]["text"] for nom in noms] == ["à l'arrêt", "en marche", "en marche", "à l'arrêt"], vus
+    assert [p.etat(nom)["written"] for nom in noms] == [{}, {}, {"Butterfly": {"fill": "blue"}}, {"Butterfly": {"fill": "blue"}}]
 
 
 @a_l_ecran

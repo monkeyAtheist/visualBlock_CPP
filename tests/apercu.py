@@ -144,6 +144,11 @@ bouton lumineux, un champ, un bouton (les familles de design, après la 0.62).
 docs/mes-elements.png : l'onglet « IHM » d'un projet écrit pour la capture, « Station de pompage » : à gauche, la famille « Mes
 éléments » de la palette, trois tuiles et « Nouvel élément » ; au milieu, une pompe et deux vannes sur une conduite, la même voie de
 mesure deux fois ; la seconde vanne choisie, sa fiche et ses deux valeurs, liées (vos éléments, après la 0.62).
+docs/suit-une-valeur.png : la page d'un élément à soi écrit pour la capture, « Vanne » : son volet choisi, sa fiche — son angle
+qui suit « position », de 90° à 0° — et « Essayer », où « position » est au milieu : le canevas montre la vanne entrouverte, verte
+(ce qui suit une valeur, après la 0.62).
+docs/vanne.png : la fenêtre du programme DemoVanne pendant qu'il tourne : la pompe en marche, la vanne entrouverte, les tuyaux bleus,
+la cuve qui monte (de même).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
@@ -519,6 +524,12 @@ STATION = {"format": 14, "window": {"title": "Station de pompage", "w": 720, "h"
 POSES = [("Pompe", 50, 97, {"marche": "pompe"}), ("Voie de mesure", 50, 204, {"mesure": "température", "alarme": "trop chaud"}),
          ("Voie de mesure", 290, 204, {"mesure": "pression", "alarme": "surpression"}),
          ("Vanne", 220, 79, {"ouverte": "vanne_1", "position": "pos_1"}), ("Vanne", 400, 79, {"ouverte": "vanne_2", "position": "pos_2"})]
+# Une vanne qui change avec ses valeurs : son corps passe du rouge au vert, son volet tourne.
+VANNE_QUI_TOURNE = {**a_soi("Vanne", "Ouverte ou fermée, et de combien", 260, 180, [("ouverte", "bool"), ("position", "f64")], [
+    forme("gauche", "rect", 0, 66, 60, 48, **METAL), forme("droite", "rect", 200, 66, 60, 48, **METAL),
+    forme("corps", "ellipse", 40, 0, 180, 180, fill="#ffffff", borderWidth=3, rules=[{"key": "fill", "var": "ouverte", "map": [[False, "red"], [True, "green"]]}]),
+    forme("volet", "rect", 50, 78, 160, 24, angle=90, fill="#ffffff", radius=8, borderWidth=2, rules=[{"key": "angle", "var": "position", "map": [[0, 90], [100, 0]]}]),
+    forme("axe", "ellipse", 121, 81, 18, 18, **METAL)]), "view": 17}
 
 
 def station_de_pompage():
@@ -2179,6 +2190,58 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.context.close()
     shutil.rmtree(station)
     shutil.rmtree(a_moi)
+    # Un réglage qui suit une valeur (après la 0.62) : la page de l'élément « Vanne », ouverte d'un clic droit sur sa tuile ; son volet
+    # choisi, sa fiche descendue jusqu'à « Suit une valeur », ses deux valeurs essayées. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1480, 700), device_scale_factor=2).new_page()
+    a_moi = os.path.join(workspace, ".elements")
+    os.makedirs(a_moi)
+    with open(os.path.join(a_moi, "Vanne.json"), "w", encoding="utf-8") as sortie:
+        json.dump(VANNE_QUI_TOURNE, sortie, ensure_ascii=False)
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVanne")
+    editeur.locator('.tree-row.view[data-project="DemoVanne"]').click()
+    editeur.locator("#palette .pal-tile", has=editeur.get_by_text("Vanne", exact=True)).click(button="right")
+    editeur.locator(".menu .menu-item", has_text="Modifier").click()
+    editeur.locator(".tab.active", has_text="Vanne").wait_for()
+    # « ouverte » se règle dans la fiche de l'élément ; celle d'une pièce ne montre que les valeurs qu'elle suit, et garde les autres.
+    editeur.locator('#inspector [data-key="own-try-ouverte"] button').click()
+    volet = editeur.locator('.vd-page .vue-item[data-key="volet"]').bounding_box()
+    editeur.mouse.click(volet["x"] + volet["width"] / 2, volet["y"] + 12)
+    editeur.locator('#inspector [data-key="vi-rules"]').wait_for()
+    editeur.locator('#inspector [data-key="own-try-position"] input[type=range]').evaluate("(e) => { e.value = 50; e.dispatchEvent(new Event('input', { bubbles: true })); }")
+    editeur.locator('#inspector [data-key="vi-rules"]').evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+        if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
+            s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; return; } } }""")
+    editeur.mouse.move(900, 690)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "suit-une-valeur.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    editeur.context.close()
+    shutil.rmtree(a_moi)
+    # Le programme de l'exemple « DemoVanne », tel qu'il part : la pompe en marche, la vanne qui s'ouvre à 60 %, la cuve qui monte.
+    code, res = srv.post("/api/build", {"project": "DemoVanne", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoVanne", "build", "bin", "DemoVanne" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 900, "height": 400}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#vanne1_etat", has_text="entrouverte").wait_for()
+        fenetre.wait_for_timeout(3000)
+        out = os.path.join(ROOT, "docs", "vanne.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+
     # Le cadre web (après la 0.62) : la fenêtre du programme DemoCadreWeb pendant qu'il tourne. Quatre relevés, du plus grand débit au
     # plus petit : le premier est sous 4 bar, en rouge ; après le dernier, la notice est au chapitre « Courbe », que la souris lit.
     # Sans animation : la notice défile en douceur, et la souris viserait à côté. Deux pixels par point, par un navigateur à cette

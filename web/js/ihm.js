@@ -16,7 +16,7 @@
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail } from './plot.js';
 import {
-  sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, faceHolders, faceTargets, decorKey, shownOf, obey,
+  sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem, knownOf, faceHolders, faceTargets, decorKey, shownOf, obey,
   isPopup, parentsOf, rootOf, windowsOf, popupTitle, propName,
 } from './sheet.js';
 import { programBox, newNotices } from './dialogbox.js';
@@ -25,6 +25,7 @@ import { startWindows, standWindow } from './windows.js';
 import { pictureOf } from './elements.js';
 import { choosePath, pathOfVariable, programDisk } from './files.js';
 import { programFrames } from './webframe.js';
+import { angleOf, boundsOf } from './decor.js';
 
 const asked = new URLSearchParams(location.search);
 const token = asked.get('t') || '';
@@ -115,7 +116,7 @@ function cull(keys = null, refresh = null) {
         if (e.box.contains(x.box)) refresh?.(x);   // lui, et ce qu'il contient
       }
     }
-    const r = rectOf(e.box);
+    const r = boundsOf(rectOf(e.box), angleOf(e.it));
     if (r.x < z.x + z.w && r.y < z.y + z.h && r.x + r.w > z.x && r.y + r.h > z.y) continue;
     if (was) leave?.(e.box);
     e.box.remove();
@@ -269,9 +270,9 @@ async function start() {
   const gestures = listenGestures({
     zone: () => zoneEl, targetsOf: (key) => faceTargets(key, items), keyOf: decorKey, settled: posts.settled, send: post, root: mine ? decorKey(mine) : '',
   });
-  // dressed : le diagramme vient d'écrire un réglage à ces éléments (le nœud « Propriétés ») ; l'un d'eux a pu entrer
-  // dans la zone, ou en sortir. Celui qui y entre n'a rien reçu tant qu'il n'était pas montré : il est rhabillé.
-  const refresh = (e) => e.redress(liveItem(live, items.find((it) => it.key === e.it.key) || e.it));
+  // dressed : le diagramme vient d'écrire un réglage à ces éléments (le nœud « Propriétés »), ou l'un d'eux suit une valeur ; il a
+  // pu entrer dans la zone, ou en sortir. Celui qui y entre n'a rien reçu tant qu'il n'était pas montré : il est rhabillé.
+  const refresh = (e) => e.redress(liveItem(live, items.find((it) => it.key === e.it.key) || e.it, knownOf(live, items, fields)));
   const ctx = {
     fields, post, els: () => els, drawn: () => drawn, items: () => items,
     dressed: (keys) => cull(keys, refresh),

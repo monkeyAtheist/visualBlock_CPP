@@ -800,10 +800,10 @@ def test_les_noms_d_avant(programmes, fenetre):
     assert page.evaluate("[filaire.window, filaire.screens, filaire.screen, filaire.windows]") == [{"name": "", "title": "Compteur web", "width": 500, "height": 380}, [], "", []]
     assert page.evaluate("filaire.variables.map((v) => [v.nom === v.name, v.role === (v.control ? 'commande' : 'indicateur')])") == [[True, True]] * 8
     lu = page.evaluate("""async () => {
-        const vus = [];
+        const [vus, connu] = [[], filaire.lire('tours') ?? 0];          // le diagramme tourne déjà
         const arret = filaire.ecouter('tours', (v) => vus.push(v));
         await filaire.ecrire('gain', 0.5);
-        await essai.jusqua('tours', (v) => v >= 5);
+        await essai.jusqua('tours', (v) => v >= connu + 5);
         arret();
         await filaire.appuyer('arrêter');
         return { gain: filaire.lire('gain'), croit: vus.length > 1 && vus.every((v, k) => !k || v > vus[k - 1]), fin: await filaire.fini, fini: await filaire.finished };

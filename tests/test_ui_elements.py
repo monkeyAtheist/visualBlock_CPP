@@ -5,8 +5,9 @@ tourne au clavier et à la souris, et sa valeur est prise à chaque pas ou au re
 l'interrupteur à levier, le bouton lumineux, le voyant carré et sa couleur ; l'exemple DemoTableauDeBord ; la hauteur
 réglée, qui est celle du dessin ; ce que les zones peignent sur ce qui est rempli ; le couvercle d'un réservoir. Dans
 l'éditeur : la palette de l'onglet « IHM » et la fiche d'un élément gradué — couleur, graduations, repère, zones de
-couleur et jeux tout faits, remplissage, couvercle, sens, taille des lettres —, le format du modèle qui en résulte ; les
-mêmes formes et la même fiche sur la face-avant d'un VI, qui s'exécute avec elles, la place et la taille au pixel ; l'aide.
+couleur et jeux tout faits, remplissage, couvercle, sens, taille des lettres —, le format du modèle qui en résulte ; ce qu'on
+tape dans une liste de la fiche, puis un clic aussitôt ; les mêmes formes et la même fiche sur la face-avant d'un VI, qui
+s'exécute avec elles, la place et la taille au pixel ; l'aide.
 
 Ce que la table des éléments dit, ce que le cœur en lit et le format 4 de vue.ihm.json sont dans tests/test_elements.py ;
 le calcul d'une échelle (web/js/scale.js), dans tests/editeur.test.mjs.
@@ -27,8 +28,10 @@ from test_face_avant import projet
 from test_ui import app, box_of, browser, saved_vi  # noqa: F401
 from test_ui_face_avant import choisit as choisit_sur_la_face
 from test_ui_face_avant import ecrit, execute, face, item, modifier, sans_famille, utiliser
+from test_ui_interface import clic_pose, tape
 from test_ui_structures import save
-from test_ui_vue_dessinee import ARBRE, canevas, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, glisse, pose, regle, sur_le_disque
+from test_ui_variables import count_requests, idle
+from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, element, enregistre, fiche, fiche_lue, glisse, pose, regle, sur_le_disque
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
 from test_variables import rd, var, wr
 from test_vue_web import vue
@@ -549,6 +552,7 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
                           "vi-zones", "vi-zone-set", "vi-zone-set-none", "vi-zone-set-rise", "vi-zone-set-fall", "vi-zone-set-cold", "vi-zone-set-band", "vi-zone-add",
                           "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
                           "vi-state", "vi-dimmed", "vi-invisible", "vi-look", *("vi-" + c for c in DESIGN), "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
+                          "vi-rules", "vi-rule-add",   # ce qui y suit une valeur : tests/test_ui_regles.py
                           "vi-place", "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
     assert fiche_lue(page, "vi-kind", "vi-min", "vi-max", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark") == ["gauge", "", "", "", "1", "1", "", ""]
     assert choix_de(page, "vi-color") == ["D'office", "Vert", "Rouge", "Orange", "Bleu", "Autre…"] and choix_de(page, "vi-scale") == ["Oui", "Non"]
@@ -663,6 +667,61 @@ def coche(page, cle, coches, arret=None):
     except PlaywrightTimeout:
         assert page.evaluate(lu, cle) == voulu, cle
     return True
+
+
+# Des éléments dont la fiche a une liste : des zones, des colonnes, des branches, des onglets, des règles.
+A_LISTES = [
+    {"id": "cadran", "kind": "gauge", "var": "regime", "x": 20, "y": 20, "w": 180, "h": 150, "max": 10, "zones": [{"from": 5, "color": "red"}, {"from": 8, "color": "blue"}]},
+    {"id": "grille", "kind": "table", "var": "grille", "x": 220, "y": 20, "w": 300, "h": 120, "cols": [{"id": "0", "title": "A"}, {"id": "1", "title": "B"}]},
+    {"id": "arbre", "kind": "tree", "x": 20, "y": 200, "w": 180, "h": 120, "nodes": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
+    {"id": "onglets", "kind": "tabs", "x": 220, "y": 200, "w": 300, "h": 120, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
+    {"id": "volet", "kind": "shape", "x": 20, "y": 350, "w": 90, "h": 60, "rules": [{"key": "angle", "var": "regime", "map": [[0, 0], [100, 90]]}]}]
+
+
+def test_ce_qu_on_vient_de_taper_compte_pour_le_clic_qui_suit(atelier):
+    """Un seuil, un titre, un nom tapé dans une liste de la fiche, puis, sans quitter le champ, un clic sur un bouton de cette
+    liste : l'appui valide le texte, et la fiche attend que la souris relâche pour se redessiner. Le clic part de ce qu'on vient
+    de taper : « Zone » ne rend pas l'ancien seuil, « Retirer » retire la ligne qu'on visait même si ce seuil l'a rangée
+    ailleurs, et la branche, l'onglet qu'on vient de renommer sont ceux qu'on complète, qu'on déplace."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, {"format": 17, "window": {"w": 640, "h": 480}, "items": A_LISTES},
+                     vis={"Main": ([], [], [var("regime", "régime", "f64", "out", 0), var("grille", "grille", "f64[][]", "out", [])])})
+    count_requests(page)
+
+    def aussitot(champ, texte, bouton):
+        idle(page)   # l'analyse que le geste d'avant a demandée redessine la fiche en finissant, et ses boutons avec
+        champ, bouton = (f'#inspector [data-key="{cle}"]' for cle in (champ, bouton))
+        tape(page, champ, texte)
+        page.locator(bouton).scroll_into_view_if_needed()
+        clic_pose(page, bouton)
+        idle(page)
+    choisit(page, "cadran")
+    aussitot("vi-zone-from-0", "6", "vi-zone-add")
+    expect(fiche(page, "vi-zone-from-2")).to_have_value("9")
+    aussitot("vi-zone-from-0", "9.5", "vi-zone-del-1")
+    expect(fiche(page, "vi-zone-from-2")).to_have_count(0)
+    # La couleur de la même zone, dans sa liste, au clavier.
+    tape(page, '#inspector [data-key="vi-zone-from-0"]', "7")
+    clic_pose(page, '#inspector [data-key="vi-zone-color-0"]')
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(fiche(page, "vi-zone-from-0")).to_have_value("7")
+    choisit(page, "grille")
+    aussitot("vi-col-title", "Débit", "vi-col-add")
+    choisit(page, "arbre")
+    aussitot("vi-node-id", "moteur", "vi-node-child")
+    choisit(page, "onglets")
+    aussitot("vi-pages-id", "reglages", "vi-pages-last")
+    choisit(page, "volet")
+    aussitot("vi-rule-to-0-1", "45", "vi-rule-more-0")
+    aussitot("vi-rule-at-0-0", "150", "vi-rule-less-0-1")
+    enregistre(page)
+    items = {it["id"]: it for it in sur_le_disque(d)["items"]}
+    assert items["cadran"]["zones"] == [{"from": 7, "color": "amber"}, {"from": 9.5, "color": "red"}]
+    assert items["grille"]["cols"] == [{"id": "0", "title": "Débit"}, {"id": "1", "title": "B"}, {"id": "2"}]
+    assert items["arbre"]["nodes"] == [{"id": "moteur", "title": "Un", "open": True, "items": [{"id": "branche1", "title": "Branche 1"}]}, {"id": "deux", "title": "Deux"}]
+    assert [p["id"] for p in items["onglets"]["pages"]] == ["deux", "reglages"]
+    assert items["volet"]["rules"] == [{"key": "angle", "var": "regime", "map": [[150, 0], [200, 45]]}]
 
 
 def test_une_barre_couchee_ou_debout_ses_couleurs_son_remplissage(atelier):

@@ -129,12 +129,15 @@ export function listenGestures({ zone, targetsOf, keyOf, settled, send, among = 
   // La fenêtre de plus où est cette balise, ou rien.
   const popupOf = (node) => (node instanceof Element ? node.closest(POPUP) : null);
   // L'endroit d'un clic dans une boîte, en pixels du modèle : la fenêtre a pu être mise à l'échelle. Dans une fenêtre de plus,
-  // il se compte de son contenu, comme la place de ce qu'on y pose.
+  // il se compte de son contenu, comme la place de ce qu'on y pose ; d'un élément tourné, du coin de sa boîte droite, comme la sienne.
   const placeIn = (of, e) => {
     const box = (of.matches(POPUP) && of.querySelector(':scope > .fd-popup > .fd-hold')) || of;
     const r = box.getBoundingClientRect();
-    const k = box.offsetWidth ? r.width / box.offsetWidth : 1;
-    return { x: Math.round((e.clientX - r.left) / k), y: Math.round((e.clientY - r.top) / k) };
+    const turned = !!box.style.transform;
+    const still = turned ? zone() : box;   // elle ne dit plus l'échelle ; son milieu, lui, n'a pas bougé
+    const k = still.offsetWidth ? still.getBoundingClientRect().width / still.offsetWidth : 1;
+    const [left, top] = turned ? [(r.left + r.right - box.offsetWidth * k) / 2, (r.top + r.bottom - box.offsetHeight * k) / 2] : [r.left, r.top];
+    return { x: Math.round((e.clientX - left) / k), y: Math.round((e.clientY - top) / k) };
   };
 
   // Le clavier a changé de place. Une autre fenêtre, une boîte de dialogue du programme le prennent le temps d'une réponse :

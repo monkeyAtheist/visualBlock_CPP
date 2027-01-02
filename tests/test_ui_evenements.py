@@ -68,9 +68,11 @@ def nom_du_cadre(page):
 
 def choisir(page):
     """Sélectionne la structure par le titre de sa légende : sa fiche s'ouvre. Déjà choisie, elle ne se clique pas une
-    seconde fois : deux clics rapprochés au même endroit sont un double-clic, qui ouvre le menu des événements."""
+    seconde fois : deux clics rapprochés au même endroit sont un double-clic, qui ouvre le menu des événements. Et l'on
+    attend qu'un double-clic ne puisse plus compter ce clic-là : son premier appui ouvrirait le menu, le second le refermerait."""
     if page.locator(".node.s-event.selected").count() == 0:
         structure(page).locator(".legend > text.nt-legend").first.click()
+        page.wait_for_timeout(420)
     expect(page.locator("#inspector .insp-title")).to_have_text("Structure d'événements")
     idle(page)
 

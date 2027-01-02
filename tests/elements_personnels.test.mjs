@@ -6,12 +6,12 @@ import { readFileSync } from 'node:fs';
 
 const {
   stemOf, addValue, modelOf, valuesShown, captured, settled, isBlock, isWrapper, blockOf, newBlock, valueNames, suits, linkBlock, resizeBlock,
-  sourceOf, isStale, refreshBlock, loosenBlock, clickedIn, deeperIn, blocksAround, valueAt, valueFor, copyNames, newNames, blocksOf, tidyBlocks,
+  sourceOf, isStale, refreshBlock, loosenBlock, clickedIn, deeperIn, blocksAround, valueAt, valueFor, copyNames, newNames, followNames, blocksOf, tidyBlocks,
   roled, keepRoles, valuesOf, variableFor, blockFor, piecesApart, viewLike,
 } = await import('../web/js/ownmodel.js');
 const { viewItems, holdersOf } = await import('../web/js/viewsheet.js');
 const { sheetItems } = await import('../web/js/sheet.js');
-const { setCodeTable, codeProject, ownToCode, codeToOwn, recast } = await import('../web/js/codeui.js');
+const { setCodeTable, codeProject, ownToCode, codeToOwn, recast, reranked } = await import('../web/js/codeui.js');
 const { setNamedTypes } = await import('../web/js/types.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -733,6 +733,108 @@ essai('ce que garde sa page', () => {
   assert.deepEqual(valuesShown([{ id: 'a', name: 'A', type: 'f64', role: 'control' }, { id: 'b', name: 'B', role: 'control' }]), [{ id: 'a', name: 'A', scope: 'local', type: 'f64', role: 'control' }]);
 });
 
+// --- ce qui suit une valeur (rules.js) ---
+
+// Une vanne : le fond de son corps, l'angle et la place de son volet suivent ses valeurs, qu'aucune pièce ne montre.
+const REGLEE = {
+  key: 'k9', name: 'Vanne', w: 100, h: 80,
+  values: [{ id: 'ouverte', name: 'ouverte', type: 'bool', role: 'indicator' }, { id: 'position', name: 'position', type: 'f64', role: 'indicator' }],
+  items: [
+    { id: 'corps', kind: 'shape', x: 0, y: 0, w: 100, h: 80, rules: [{ key: 'fill', var: 'ouverte', map: [[true, 'green'], [false, 'red']] }] },
+    { id: 'volet', kind: 'line', x: 10, y: 30, w: 80, thick: 6, angle: 90, rules: [{ key: 'angle', var: 'position', map: [[0, 90], [100, 0]] }, { key: 'y', var: 'position', map: [[0, 0], [100, -20]] }] },
+  ],
+};
+const posee = (links = {}) => {
+  const items = newBlock(REGLEE, { taken: [] });
+  Object.assign(items[0], { x: 50, y: 60 });
+  linkBlock(items, 'vanne1', links, VARIABLES);
+  return items;
+};
+const reglesDe = (items, id) => said(items).get(id).rules;
+
+essai('poser un élément dont des réglages suivent une valeur', () => {
+  // Que rien ne lie encore : chaque règle dit la valeur qu'elle attend, et pas de variable.
+  const items = posee();
+  assert.deepEqual(reglesDe(items, 'vanne1_corps'), [{ key: 'fill', value: 'ouverte', map: [[true, 'green'], [false, 'red']] }]);
+  assert.deepEqual(items[0].from.items, REGLEE.items);
+  assert.deepEqual(valuesOf(items, 'vanne1').map((v) => v.id), ['ouverte', 'position']);
+  // Liée, elle suit la variable ; déliée, elle attend de nouveau. Celle qu'on a ajoutée ici garde la sienne.
+  linkBlock(items, 'vanne1', { position: 'v1' }, VARIABLES);
+  assert.deepEqual(reglesDe(items, 'vanne1_volet').map((r) => [r.value, r.var]), [['position', 'v1'], ['position', 'v1']]);
+  assert.ok(!('var' in reglesDe(items, 'vanne1_corps')[0]));
+  said(items).get('vanne1_corps').rules.push({ key: 'invisible', var: 'v2', map: [[false, true]] });
+  linkBlock(items, 'vanne1', { ouverte: 'g1', position: '' }, VARIABLES);
+  assert.deepEqual([...reglesDe(items, 'vanne1_corps'), ...reglesDe(items, 'vanne1_volet')].map((r) => r.var), ['g1', 'v2', undefined, undefined]);
+  // Ses lignes disent ce qui convient à la valeur : un booléen à l'une, un nombre à l'autre.
+  const convient = (id) => VARIABLES.filter((v) => suits(items[0].from, REGLEE.values.find((x) => x.id === id), v, fields)).map((v) => v.id);
+  assert.deepEqual([convient('ouverte').every((v) => ['v2', 'g1'].includes(v)), convient('ouverte').includes('v2')], [true, true]);
+  assert.deepEqual([convient('position').every((v) => ['v1', 'v3', 'v4', 'g2'].includes(v)), convient('position').includes('v4')], [true, true]);
+  // Une variable lâchée sur le volet va à la valeur que suit son angle.
+  assert.deepEqual(valueFor(posee(), 'vanne1_volet', () => true).value.id, 'position');
+  assert.deepEqual(valueFor(posee(), 'vanne1_corps', () => true).value.id, 'ouverte');
+});
+
+essai('étirer un élément dont des réglages suivent une valeur', () => {
+  // Un décalage s'étire avec lui, un angle reste ce qu'il est ; revenu à sa taille, il est comme au premier jour.
+  const items = posee({ position: 'v1' });
+  const avant = clone(items);
+  resizeBlock(items, 'vanne1', { w: 200, h: 160 });
+  assert.deepEqual(reglesDe(items, 'vanne1_volet').map((r) => r.map), [[[0, 90], [100, 0]], [[0, 0], [100, -40]]]);
+  assert.equal(said(items).get('vanne1_volet').angle, 90);
+  resizeBlock(items, 'vanne1', { w: 100, h: 80 });
+  assert.deepEqual(items, avant);
+  // Un trait debout, parce qu'il est tourné : c'est la hauteur qui l'allonge, et son milieu garde sa place.
+  resizeBlock(items, 'vanne1', { w: 100, h: 160 });
+  const { x, y, w } = said(items).get('vanne1_volet');
+  assert.deepEqual([w, x + w / 2], [160, 50]);
+  assert.ok(Math.abs(y + 3 - 66) <= 1, String(y));
+});
+
+essai('reprendre un modèle dont des réglages suivent une valeur', () => {
+  const neuf = clone(REGLEE);
+  neuf.items[0].rules[0].map = [[true, 'blue']];
+  neuf.items[1].rules = [{ key: 'angle', var: 'ouverte', map: [[true, 0], [false, 90]] }];
+  const items = posee({ position: 'v1', ouverte: 'v2' });
+  refreshBlock(items, 'vanne1', neuf, { variables: VARIABLES, fields });
+  assert.deepEqual(reglesDe(items, 'vanne1_corps'), [{ key: 'fill', value: 'ouverte', map: [[true, 'blue']], var: 'v2' }]);
+  assert.deepEqual(reglesDe(items, 'vanne1_volet'), [{ key: 'angle', value: 'ouverte', map: [[true, 0], [false, 90]], var: 'v2' }]);
+  // Ce qu'on en a changé ici reste, tout entier ; et celle d'une valeur que le modèle n'a plus garde sa variable.
+  const ici = posee({ position: 'v1', ouverte: 'v2' });
+  said(ici).get('vanne1_volet').rules[1].map = [[0, 0], [100, 30]];
+  const sans = { ...neuf, values: [neuf.values[0]] };
+  refreshBlock(ici, 'vanne1', sans, { variables: VARIABLES, fields });
+  assert.deepEqual(reglesDe(ici, 'vanne1_volet'), [{ key: 'angle', var: 'v1', map: [[0, 90], [100, 0]] }, { key: 'y', var: 'v1', map: [[0, 0], [100, 30]] }]);
+  assert.deepEqual(reglesDe(ici, 'vanne1_corps')[0].map, [[true, 'blue']]);
+});
+
+essai('garder, puis défaire, ce qui suit une valeur', () => {
+  // Une valeur par variable suivie, la même que celle d'une pièce qui la montre ; une règle qui ne suit rien n'y vient pas.
+  const vue = [
+    { id: 'cadran1', kind: 'gauge', var: 'v1', x: 0, y: 0, w: 100, h: 100, label: 'Four' },
+    { id: 'forme1', kind: 'shape', x: 100, y: 0, w: 50, h: 50, rules: [{ key: 'h', var: 'v1', map: [[0, 10]] }, { key: 'fill', var: 'v2', map: [[true, 'red']] }, { key: 'x', map: [[0, 0]] }, { key: 'y', var: 'absente', map: [] }] },
+  ];
+  const { element } = garde(['cadran1', 'forme1'], vue, new Map());
+  assert.deepEqual(element.values.map((v) => [v.id, v.name, v.type]), [['four', 'Four', 'f64'], ['alarme_haute', 'alarme haute', 'bool']]);
+  assert.deepEqual(element.items[1].rules, [{ key: 'h', var: 'four', map: [[0, 10]] }, { key: 'fill', var: 'alarme_haute', map: [[true, 'red']] }]);
+  assert.deepEqual(settled({ ...element, values: [...element.values, { id: 'reste', name: 'reste', type: 'bool', role: 'indicator' }] }, new Map()).values.map((v) => v.id), ['four', 'alarme_haute']);
+  // Gardé de nouveau, un bloc que rien ne lie redonne ses valeurs, sous leur nom.
+  const encore = garde(['vanne1'], posee(), new Map()).element;
+  assert.deepEqual(encore.values, REGLEE.values);
+  assert.deepEqual(encore.items.map((it) => it.rules), REGLEE.items.map((it) => it.rules));
+  // Défait, chaque pièce suit sa variable d'elle-même ; ce qui attendait une valeur n'a plus rien à attendre.
+  const items = posee({ position: 'v1' });
+  loosenBlock(items, 'vanne1');
+  assert.ok(!('rules' in said(items).get('vanne1_corps')));
+  assert.deepEqual(reglesDe(items, 'vanne1_volet').map((r) => [r.key, r.var, 'value' in r]), [['angle', 'v1', false], ['y', 'v1', false]]);
+});
+
+essai('ce qui suit une valeur, sur une face-avant', () => {
+  const { pieces, values } = piecesApart(REGLEE, () => true);
+  assert.deepEqual(values.map((v) => [v.id, v.seen]), [['ouverte', false], ['position', false]]);
+  assert.deepEqual(pieces.map((p) => p.rules.map((r) => [r.key, r.var])), [[['fill', 'ouverte']], [['angle', 'position'], ['y', 'position']]]);
+  assert.ok(pieces.every((p) => !('rules' in p.set)));
+});
+
 essai('pièce par pièce, sur une face-avant', () => {
   const takes = (kind) => ['label', 'panel', 'tabs', 'menu', 'clock'].includes(kind);
   const model = {
@@ -853,6 +955,70 @@ essai('dans l\'IHM d\'un projet textuel', () => {
   assert.deepEqual(element.values, [{ id: 'vitesse', name: 'Vitesse', type: 'i32', role: 'control' }, { id: 'trace', name: 'Trace', type: 'f64', role: 'indicator' }, { id: 'trace_2', name: 'Trace 2', type: 'f64', role: 'indicator' },
     { id: 'mode', name: 'Mode', role: 'control' }]);
   setNamedTypes(() => []);
+});
+
+essai('ce qui suit une valeur, dans l\'IHM d\'un projet textuel', () => {
+  const lignes = [[0, 90], [100, 0]];
+  const modele = {
+    key: 'kv', name: 'Vanne', w: 100, h: 80,
+    values: [{ id: 'position', name: 'position', type: 'f32', role: 'indicator' }, { id: 'ouverte', name: 'ouverte', type: 'bool', role: 'indicator' },
+      { id: 'mode', name: 'mode', role: 'control' }, { id: 'champ', name: 'champ', type: 'string', role: 'indicator' }, { id: 'muet', name: 'muet', type: 'i32', role: 'indicator' }],
+    items: [
+      { id: 'volet', kind: 'shape', x: 10, y: 0, w: 20, h: 60, rules: [{ key: 'angle', var: 'position', map: lignes }, { key: 'fill', var: 'ouverte', map: [[true, 'green']] }] },
+      { id: 'champ', kind: 'field', x: 0, y: 60, var: 'position', role: 'indicator', rules: [{ key: 'ink', var: 'mode', map: [['v1', 'red']] }] },
+      { id: 'liste', kind: 'select', x: 50, y: 60, var: 'mode', role: 'control' },
+      { id: 'titre', kind: 'label', x: 50, y: 0, text: 'V', rules: [{ key: 'text', var: 'champ', map: [['', 'vide']] }] }, { id: 'tours', kind: 'gauge', x: 50, y: 20, var: 'muet', role: 'indicator' },
+    ],
+  };
+  // La pièce qui montrait une valeur la porte ; sinon une de plus, qui ne se voit pas. Une valeur que rien ne suit n'est plus à lier.
+  const posee = ownToCode(modele);
+  assert.deepEqual(posee.values.map((x) => [x.id, x.piece]), [['position', 'champ'], ['ouverte', 'ouverte'], ['mode', 'liste'], ['champ', 'champ_2']]);
+  assert.deepEqual(posee.items.slice(5), [
+    { id: 'ouverte', kind: 'led', x: 0, y: 0, w: 20, h: 20, label: 'ouverte', hideLabel: true, invisible: true },
+    { id: 'champ_2', kind: 'text', x: 0, y: 0, w: 80, h: 20, label: 'champ', hideLabel: true, invisible: true },
+  ]);
+  const items = newBlock(posee);
+  const par = said(items);
+  assert.deepEqual(items[0].links, { position: 'vanne1_champ', ouverte: 'vanne1_ouverte', mode: 'vanne1_liste', champ: 'vanne1_champ_2' });
+  assert.deepEqual(par.get('vanne1_volet').rules, [{ key: 'angle', value: 'position', map: lignes, var: 'vanne1_champ' }, { key: 'fill', value: 'ouverte', map: [[true, 'green']], var: 'vanne1_ouverte' }]);
+  assert.ok(items.every((it) => !it.var));
+  assert.equal(isStale(items[0], ownToCode(modele)), false);
+  // Un autre nom, une copie : ce qui suivait une pièce suit la même.
+  const names = newNames(items, 'vanne1', 'v');
+  const copie = clone(items);
+  followNames(copie, names);
+  assert.deepEqual(copie[0].links, { position: 'v_champ', ouverte: 'v_ouverte', mode: 'v_liste', champ: 'v_champ_2' });
+  assert.equal(copie[1].rules[0].var, 'v_champ');
+  // Un autre élément de l'IHM, choisi dans la fiche, y reste quand le modèle change ; une valeur de plus suit sa pièce.
+  const ailleurs = [{ id: 'Speed', name: 'Speed', type: 'f64', scope: 'local', role: 'control' }];
+  linkBlock(items, 'vanne1', { position: 'Speed' }, ailleurs);
+  modele.values.push({ id: 'alarme', name: 'alarme', type: 'bool', role: 'indicator' });
+  modele.items[3].rules.push({ key: 'invisible', var: 'alarme', map: [[false, true]] });
+  assert.equal(isStale(items[0], ownToCode(modele)), true);
+  refreshBlock(items, 'vanne1', ownToCode(modele), { variables: [...ailleurs, ...codeProject({ items }).variables], fields });
+  assert.equal(items[0].links.position, 'Speed');
+  assert.equal(items[0].links.alarme, 'vanne1_alarme');
+  assert.deepEqual(said(items).get('vanne1_titre').rules.map((r) => r.var), ['vanne1_champ_2', 'vanne1_alarme']);
+  // Dans l'IHM d'un projet à diagrammes, elles attendent des variables ; de retour, leurs pièces.
+  const diagramme = recast(clone(items), false, [modele]);
+  assert.deepEqual(diagramme[0].links, {});
+  assert.ok(diagramme.every((it) => (it.rules || []).every((r) => !r.var && r.value)));
+  const retour = recast(clone(diagramme), true);
+  assert.deepEqual(said(retour).get('vanne1_volet').rules.map((r) => r.var), ['vanne1_champ', 'vanne1_ouverte']);
+  // Gardé de là : chaque réglage suit la valeur que devient l'élément.
+  const vue = [{ id: 'Speed', kind: 'slider', x: 0, y: 0, w: 200, h: 30 }, { id: 'Volet', kind: 'shape', x: 0, y: 40, w: 20, h: 60, rules: [{ key: 'angle', var: 'Speed', map: lignes }] }];
+  const { items: donnees, variables } = codeToOwn(vue);
+  const { element } = captured(donnees, ['Speed', 'Volet'], { boxes: new Map(vue.map((it) => [it.id, { x: it.x, y: it.y, w: it.w, h: it.h }])), variables, fields });
+  assert.deepEqual(element.items[1].rules, [{ key: 'angle', var: element.values[0].id, map: lignes }]);
+});
+
+essai('les choix d\'une liste changent de rang : ce qui la suit aussi', () => {
+  const items = [{ id: 'Mode', kind: 'select' }, { id: 'Autre', kind: 'label', rules: [{ key: 'ink', var: 'Speed', map: [[0, 'red']] }] },
+    { id: 'Titre', kind: 'label', rules: [{ key: 'ink', var: 'Mode', map: [['v0', 'red'], ['v2', 'green']] }, { key: 'text', var: 'Speed', map: [[0, 'a']] }] }];
+  const avant = ['a', 'b', 'c'];
+  for (const [apres, lignes] of [[['c', 'a', 'b'], [['v1', 'red'], ['v0', 'green']]], [['b', 'c'], [['v1', 'green']]], [avant, [['v0', 'red'], ['v2', 'green']]]]) {
+    assert.deepEqual(reranked(items, 'Mode', (r) => apres.indexOf(avant[r])), [['Titre', { rules: [{ key: 'ink', var: 'Mode', map: lignes }, items[2].rules[1]] }]]);
+  }
 });
 
 console.log(`éléments personnels : ${count} essais du calcul`);

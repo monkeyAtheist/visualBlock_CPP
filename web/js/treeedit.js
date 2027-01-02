@@ -60,14 +60,16 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet, stem 
   const now = allBranches(branchesOf(it.props));
   const at = now.find((x) => x.b.id === shown) || now[0] || null;
   const b = at?.b;
+  let id = b?.id;   // la même quand on vient de la renommer, et que la fiche n'est pas encore redessinée (held.js)
 
   // Un geste : fn reçoit une copie des branches, à plat, et celle qu'on règle ; elle change la copie en place, et rend le
   // nom de la branche à régler ensuite — rien : il n'y a rien à faire.
   const edit = (fn) => {
     const list = structuredClone(branchesOf(it.props));
     const all = allBranches(list);
-    const next = fn(all, all.find((x) => x.b.id === b?.id) || null, list);
+    const next = fn(all, all.find((x) => x.b.id === id) || null, list);
     if (next === undefined) return;
+    id = next;
     pick(next);
     set({ nodes: list.length ? written(list) : null });
   };
@@ -78,8 +80,8 @@ export function branchFields(it, { set, prefix, again, shown, pick, sheet, stem 
   };
   const tooDeep = () => toast(`Un arbre a ${TREE_DEPTH} étages au plus.`, 'error');
   const fresh = (all) => {
-    const id = freeName(all, stem);
-    return { id, title: `Branche ${id.slice(stem.length)}`, items: [] };
+    const name = freeName(all, stem);
+    return { id: name, title: `Branche ${name.slice(stem.length)}`, items: [] };
   };
   const add = (inside) => edit((all, x, list) => {
     if (full(all)) return undefined;

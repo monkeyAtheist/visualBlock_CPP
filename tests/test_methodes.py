@@ -224,7 +224,7 @@ def test_format_52_et_modele(tmp_path):
     assert json.loads(texte["Main"])["format"] == 52 and json.loads(texte["Sans"])["format"] < 46
     assert '      {"id": "A", "type": "ihmcall", "x": 40, "y": 40, "props": {"method": "focus", "var": "nom"}},\n' in texte["Main"], texte["Main"]
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
+        json.dump({"format": 59, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 58 : un réglage qui suit une valeur
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 

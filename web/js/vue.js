@@ -25,7 +25,7 @@
 
 import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail, wipeTrail } from './plot.js';
-import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle, wiped, obey } from './sheet.js';
+import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, sameWritten, settle, wiped, obey } from './sheet.js';
 import {
   viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu,
   holdersOf, isPopup, movesPopup, parentsOf, rootOf, windowsOf, popupTitle, ON_SCREEN, LEADS, screenSaid, leadSaid,
@@ -33,6 +33,8 @@ import {
 import { listenGestures } from './gestures.js';
 import { choosePath, programDisk } from './files.js';
 import { programFrames } from './webframe.js';
+import { angleOf, boundsOf } from './decor.js';
+import { rulesOf, ruledProps } from './rules.js';
 import { startWindows, goWindow, standWindow } from './windows.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
@@ -82,10 +84,10 @@ function sizeZone(w, h) {
 }
 
 // Un élément est-il, au moins en partie, dans la zone ? Celui d'un écran qu'on ne voit pas se mesure comme s'il se voyait.
-function inZone(box) {
+function inZone({ box, it }) {
   const veiled = box.hidden;
   box.hidden = false;
-  const r = rectOf(box);
+  const r = boundsOf(rectOf(box), angleOf(it));
   box.hidden = veiled;
   return r.x < size.w && r.y < size.h && r.x + r.w > 0 && r.y + r.h > 0;
 }
@@ -506,6 +508,7 @@ async function start() {
   let screens = null;         // les écrans de la vue, si elle en a
   let tabs = null;            // les onglets de la vue, si elle en a
   let windows = null;         // ses autres fenêtres, si elle en a
+  let obeyRules = () => {};   // une variable a changé : les éléments dont un réglage la suit (rules.js)
 
   // Les éléments qui montrent une variable, ou la tracent : chacun la suit.
   const showing = (id) => [...els.values()].filter((e) => e.handle && !e.it.loose && (e.sources ? e.sources.includes(id) : e.it.v.id === id));
@@ -523,6 +526,7 @@ async function start() {
       }
       e.handle.set(valueOf(e.it), false);
     }
+    obeyRules(id);
   };
 
   // Le disque, que le programme lit pour la page quand un élément fait choisir un fichier (files.js).
@@ -637,19 +641,20 @@ async function start() {
       gate.tracer(id, t.length, t.feed);
     }
   };
+  const listen = (id) => {
+    const v = byId.get(id);
+    if (!v || heard.has(id)) return;
+    heard.add(id);
+    gate.ecouter(id, (wire) => {
+      const value = fromWire(v.type, wire, fields);
+      values.set(id, value);
+      refresh(id);
+    });
+  };
   const follow = (e) => {
     tabs?.take(e);
     takeMenu(e);
-    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) {
-      const v = byId.get(id);
-      if (!v || heard.has(id)) continue;
-      heard.add(id);
-      gate.ecouter(id, (wire) => {
-        const value = fromWire(v.type, wire, fields);
-        values.set(id, value);
-        refresh(id);
-      });
-    }
+    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) listen(id);
     trace(e);
   };
   const present = () => new Map([...all].filter(([, e]) => e.box.isConnected));
@@ -681,7 +686,7 @@ async function start() {
         const next = order.slice(order.indexOf(key) + 1).map((k) => all.get(k)).find((x) => x.box.parentNode === sheet);
         sheet.insertBefore(e.box, next ? next.box : null);
       }
-      const inside = inZone(e.box);
+      const inside = inZone(e);
       if (inside && !was) wake(e.box);
       else if (!inside) {
         if (was) (draw.leave || settle)(e.box);
@@ -728,8 +733,41 @@ async function start() {
   // null quand le diagramme l'a retiré — l'élément reprend alors son réglage d'office. La page garde, par élément, ce
   // que le diagramme a écrit, le pose par-dessus les réglages du modèle, et rhabille l'élément — hors de la zone aussi :
   // c'est d'après sa place et sa taille qu'on voit s'il y entre.
+  // Par-dessous, ce que lui donnent ses règles (« rules », rules.js), quand un de ses réglages suit une valeur : la page les
+  // refait à chaque changement de ces variables, qu'un élément les montre ou non.
   const origin = new Map([...all].map(([key, e]) => [key, e.it]));   // élément -> tel que le modèle le dit
   const written = new Map();                                         // élément -> { réglage : valeur, ou null }
+  const ruled = new Map();                                           // élément -> de même, ce que lui donnent ses règles
+  const dress = (keys) => {
+    for (const key of keys) {
+      const it = origin.get(key);
+      const said = { ...ruled.get(key), ...written.get(key) };
+      const props = withProps(it.item, said);
+      redressView(all.get(key), { ...it, item: props, props, written: said }, draw);
+    }
+    cull(keys);
+    // Une barre d'écrans, un bouton d'écran refaits : ce qui mène à l'écran montré le dit. Un élément remis dans la page :
+    // il se voit, ou non, selon son écran.
+    screens?.paint();
+    dimLost();
+  };
+  const known = (id) => {
+    const v = byId.get(id);
+    return v ? { value: values.has(id) ? values.get(id) : initialOf(v, v.type, fields), type: v.type } : null;
+  };
+  const ruling = drawn ? [...origin].filter(([, it]) => rulesOf(it.item).length) : [];
+  obeyRules = (id = null) => {
+    const changed = ruling.filter(([key, it]) => {
+      if (id !== null && !rulesOf(it.item).some((rule) => rule.var === id)) return false;
+      const said = ruledProps(it.item, known);
+      if (sameWritten(ruled.get(key), said)) return false;
+      ruled.set(key, said);
+      return true;
+    }).map(([key]) => key);
+    if (changed.length) dress(changed);
+  };
+  for (const [, it] of ruling) for (const rule of rulesOf(it.item)) listen(rule.var);
+  obeyRules();
   gate.reglages((id, wire, version) => {
     const name = propName(id);
     if (!name || !drawn) return;
@@ -746,17 +784,11 @@ async function start() {
       const said = written.get(key);
       if (name.key in said && said[name.key] === value) continue;
       said[name.key] = value;
-      const props = withProps(it.item, said);
-      redressView(all.get(key), { ...it, item: props, props, written: said }, draw);
-      if (isPopup(it.decor)) windows.wrote(key, name.key);
       aimed.push(key);
     }
     if (!aimed.length) return;
-    cull(aimed);
-    // Une barre d'écrans, un bouton d'écran refaits : ce qui mène à l'écran montré le dit. Un élément remis dans la page :
-    // il se voit, ou non, selon son écran.
-    screens?.paint();
-    dimLost();
+    dress(aimed);
+    for (const key of aimed) if (isPopup(origin.get(key).decor)) windows.wrote(key, name.key);
   });
 
   // Ce que l'utilisateur fait d'un élément sans rien y régler, un clic, une touche : ce que le programme en attend lui est

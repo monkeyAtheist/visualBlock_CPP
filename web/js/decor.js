@@ -3,7 +3,7 @@
 // Un trait (« line ») : couché, debout ou en diagonale ; plein, en tirets, en points, double ; avec ou sans flèche. Une
 // forme (« shape ») : un rectangle, une ellipse, un triangle, un losange, un hexagone, une flèche pleine ; son fond, uni ou
 // en dégradé, sa bordure, son ombre. Et le relief, qu'un cadre (« frame ») peut prendre aussi : il sort de la fenêtre,
-// s'y enfonce, ou y est gravé.
+// s'y enfonce, ou y est gravé. Et ce qui fait tourner un décor : un texte et une image aussi.
 //
 // D'abord les calculs, qui ne touchent pas à la page (tests/editeur.test.mjs les essaie sous Node) ; puis le dessin, en SVG,
 // à la taille de sa boîte. Comme elements.js, ce module fait partie de la page d'un programme à IHM. La fenêtre de bureau a
@@ -261,6 +261,49 @@ export function rimPieces(points, dash, thick) {
   }
   return out;
 }
+
+// --- Un décor tourné ---
+//
+// Un texte, un trait, une forme, une image tournent autour de leur centre (« angle », en degrés, dans le sens des aiguilles d'une
+// montre). C'est leur boîte entière qui tourne, avec son fond et sa bordure ; sa place et sa taille restent celles qu'elle a droite.
+const TURNED = ['label', 'text', 'line', 'shape', 'image'];
+export const canTurn = (it) => TURNED.includes(it?.decor);
+// Un angle ramené dans le tour, de −180, exclu, à 180 ; et celui d'un élément. 0 : il est droit.
+export function inTurn(n) {
+  const at = Math.round((((n % 360) + 360) % 360) * 100) / 100;
+  return at > 180 ? Math.round((at - 360) * 100) / 100 : at;
+}
+export function angleOf(it) {
+  const n = canTurn(it) ? numberOf(it.props.angle) : null;
+  return n === null ? 0 : inTurn(n);
+}
+// Tourne sa boîte. Sans largeur réglée, un texte se replie au bord de ce qui le porte ; tourné, ce bord n'est plus au bout de ses lignes.
+export function turnTo(box, angle) {
+  box.style.transform = angle ? `rotate(${angle}deg)` : '';
+  if (angle && !box.style.width) box.style.width = 'max-content';
+}
+export const turnBox = (box, it) => turnTo(box, angleOf(it));
+const turned = (x, y, angle) => {
+  const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  return [x * c - y * s, x * s + y * c];
+};
+// Le rectangle qui entoure une boîte tournée, en pixels entiers : ce qu'on en voit.
+export function boundsOf(r, angle) {
+  if (!angle) return r;
+  const [a, b] = [turned(r.w / 2, r.h / 2, angle), turned(r.w / 2, -r.h / 2, angle)];
+  const [half, tall] = [Math.max(Math.abs(a[0]), Math.abs(b[0])), Math.max(Math.abs(a[1]), Math.abs(b[1]))];
+  const [x, y] = [Math.round(r.x + r.w / 2 - half), Math.round(r.y + r.h / 2 - tall)];
+  return { ...r, x, y, w: Math.round(r.x + r.w / 2 + half) - x, h: Math.round(r.y + r.h / 2 + tall) - y };
+}
+// Où va le coin d'une boîte dont on change la taille en tirant son bord droit ou celui du bas : ceux d'en face ne bougent pas à
+// l'écran. was : sa boîte d'avant ; now : { w, h }.
+export function cornerFor(was, now, angle) {
+  if (!angle) return { x: was.x, y: was.y };
+  const [dx, dy] = turned((now.w - was.w) / 2, (now.h - was.h) / 2, angle);
+  return { x: Math.round(was.x + was.w / 2 + dx - now.w / 2), y: Math.round(was.y + was.h / 2 + dy - now.h / 2) };
+}
+// Un pas de la souris, vu le long des côtés d'une boîte tournée.
+export const stepAlong = (dx, dy, angle) => (angle ? turned(dx, dy, -angle) : [dx, dy]);
 
 // ------------------------------------------------------------------------------------------------------------------
 // Le dessin

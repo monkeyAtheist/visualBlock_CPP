@@ -18,6 +18,8 @@ import { onPanel } from './elements.js';
 import { isDecor } from './viewsheet.js';
 import { isConcrete, typeLabel } from './types.js';
 import { addValue, roled, settled } from './ownmodel.js';
+import { followed, picturesOf } from './rules.js';
+import { trialFields } from './trial.js';
 import { ownElements, saveOwn, newKey, freeOwn, askOwn, problemOf, base64Of, pictureOf } from './ownelements.js';
 
 const MARGIN = 2 * GRID;                 // le retrait de ses pièces
@@ -34,6 +36,7 @@ export class OwnPage extends ViewPage {
     this.images = {};             // ses images : nom -> leur contenu, en base64
     this.boxes = new Map();       // la place de ses pièces sur la feuille, au dernier dessin (designer.js)
     this.value = '';              // la valeur que règle sa fiche ; '' : la première
+    this.trial = { on: false, values: new Map() };   // « Essayer » (trial.js)
   }
 
   // Ce que la session en retient : rien d'un élément qui n'est pas encore au workspace.
@@ -117,7 +120,8 @@ export class OwnPage extends ViewPage {
       for (const value of this.model.values) value.name = said.values.find((v) => v.id === value.id)?.name || value.name;
     }
     const text = JSON.stringify(this.model);
-    element.images = Object.fromEntries(Object.entries(this.images).filter(([file]) => items.some((it) => it.kind === 'image' && it.src === file)));
+    const used = new Set(items.flatMap(picturesOf));
+    element.images = Object.fromEntries(Object.entries(this.images).filter(([file]) => used.has(file)));
     let kept;
     try {
       kept = await saveOwn(element, this.own, this.digest);
@@ -154,14 +158,15 @@ onSession('own', (name) => openOwn(name, false));
 
 const refused = (why) => reportError(new Refusal(why));
 
-// La fiche de la page, quand rien n'y est choisi : le nom de l'élément, sa description, ses valeurs. change(fn(modèle)) : un geste ;
-// again() : la fiche se redessine ; size : celle de ce que couvrent ses pièces, { w, h } ; rien, s'il n'y en a pas.
-export function ownPageFields(page, { change, again, size }) {
+// La fiche de la page, quand rien n'y est choisi : le nom de l'élément, sa description, ses valeurs, de quoi les essayer. change(fn(
+// modèle)) : un geste ; again() : la fiche se redessine ; size : celle de ce que couvrent ses pièces, { w, h } ; rien, s'il n'y en a
+// pas ; trial : { changed, back }, comme pour trialFields.
+export function ownPageFields(page, { change, again, size, trial }) {
   const { model } = page;
   const { values } = model;
   const now = values.find((v) => v.id === page.value) || values[0];
   const k = values.indexOf(now);
-  const used = !!now && model.items.some((it) => it.var === now.id || (Array.isArray(it.more) && it.more.includes(now.id)));
+  const used = !!now && model.items.some((it) => [it.var, ...(Array.isArray(it.more) ? it.more : []), ...followed(it)].includes(now.id));
   const move = (by) => {
     page.value = now.id;   // c'est encore elle que règle la fiche
     change((m) => { m.values.splice(k + by, 0, ...m.values.splice(k, 1)); });
@@ -193,11 +198,12 @@ export function ownPageFields(page, { change, again, size }) {
         barButton('own-value-up', 'Monter', { icon: 'up', off: k === 0, title: 'plus haut dans la fiche de l\'élément posé', onclick: () => move(-1) }),
         barButton('own-value-down', 'Descendre', { icon: 'down', off: k === values.length - 1, title: 'plus bas', onclick: () => move(1) })) : null,
       now ? barGroup('Retirer', barButton('own-value-del', 'Retirer la valeur', {
-        icon: 'trash', off: used, title: used ? 'une pièce la montre encore' : 'aucune pièce ne la montre', onclick: () => {
+        icon: 'trash', off: used, title: used ? 'une pièce la montre, ou la suit' : 'aucune pièce ne la montre ni ne la suit', onclick: () => {
           page.value = (values[k + 1] || values[k - 1])?.id || '';
           change((m) => { m.values = m.values.filter((v) => v.id !== now.id); });
         },
       })) : null),
+    trialFields(page, trial),
   ];
 }
 

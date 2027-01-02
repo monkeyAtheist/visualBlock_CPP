@@ -47,11 +47,15 @@ import { ownElements, ownFamily } from './ownelements.js';
 import { ownEntries, ownButtons } from './ownsheet.js';
 import { openOwn } from './ownpage.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
+import { canTurn, angleOf } from './decor.js';
+import { seenAt, seenFrom, leastOf, withinEdges, pullStep, keepCorner, turnFrom } from './turning.js';
 import { onPanel, stylesFor, styleOf, WHENS, isPlot, isKey, hasScale, defaultPlot, defaultSize, actionOf, actionsFor, actionHelp, pictureOf } from './elements.js';
 import {
   globalRemark, tabTools, placeFields, extraFields, formHas, bornWith, drawnFields, lookFields, labelFields, stateFields, partAt, showPart, markParts, withZones,
 } from './elementfields.js';
 import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
+import { ruleFields } from './ruleedit.js';
+import { followed, rulesOf } from './rules.js';
 import { formStart } from './treeedit.js';
 import { NEW_DESIGN } from './scale.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -213,7 +217,7 @@ function rehome(doc, moves) {
   }
   changeFace(doc, () => {
     for (const m of moves) {
-      const patch = { x: Math.max(0, Math.round(m.x)), y: Math.max(0, Math.round(m.y)) };
+      const patch = withinEdges(els.get(m.key), m.x, m.y);
       if (m.into !== undefined) Object.assign(patch, { in: m.into ? m.into.slice(2) : null, page: m.into && m.page ? m.page : null });
       doc.setPanelItem(m.key, patch);
     }
@@ -295,14 +299,14 @@ function addTab(doc, key) {
 function editTab(doc, key, id, patch) {
   const now = doc.panelItem(key);
   const pages = now?.kind === 'tabs' ? pagesOf(now) : [];
-  if (!pages.some((p) => p.id === id)) return;
+  if (!pages.some((p) => p.id === id)) return id;
   const name = 'id' in patch ? String(patch.id).trim() : id;
   const problem = !isItemName(name) ? 'Un nom d\'onglet : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
     : name !== id && pages.some((p) => p.id === name) ? `Un autre onglet porte déjà le nom « ${name} ».` : '';
   if (problem) {
     toast(problem, 'error');
     emit('selection');   // le champ reprend le nom de l'onglet
-    return;
+    return id;
   }
   changeFace(doc, () => {
     const item = doc.panelItem(key);
@@ -321,6 +325,7 @@ function editTab(doc, key, id, patch) {
     }
     item.pages = list;
   });
+  return name;
 }
 
 // Déplace un onglet dans la liste. Ce qui ne disait pas son onglet était sur le premier : il le dit, pour y rester quand
@@ -408,10 +413,11 @@ function roomOf(doc, item) {
 // que pour eux (dropTeller).
 function changeFace(doc, fn) {
   doc.change(() => {
-    const told = () => new Set(doc.panel.flatMap((item) => [item.menuVar, item.pageVar]).filter(Boolean));
+    const told = () => new Set(doc.panel.flatMap((item) => [item.menuVar, item.pageVar, ...followed(item)]).filter(Boolean));
     const before = told();
     if (doc.panel.some((item) => item.kind === 'menu')) keepDocked((visit) => barRooms(doc, visit), () => fn(doc));
     else fn(doc);
+    for (const id of doc.panel.flatMap(followed)) placeTeller(doc, id, 'indicator');
     const after = told();
     for (const id of before) {
       if (!after.has(id)) dropTeller(doc, id);
@@ -450,12 +456,12 @@ function addBar(doc, place) {
 // La variable qui reçoit le nom de l'article choisi est une commande de cette face-avant. Une variable locale, une
 // variable globale du projet qu'on n'y a pas posée y vient sans se montrer (« hidden ») : c'est la barre qui la règle.
 // Le menu de la feuille la montre, si on le veut (« Remettre ») ; sinon, elle s'en va avec la dernière barre qui la
-// nomme.
+// nomme. De même celle qu'un réglage suit (« Suit une valeur », ruleedit.js), que le diagramme écrit : un indicateur.
 const tellerKey = (doc, id) => (doc.variable(id) ? 'v:' : 'g:') + id;
 const placedByChoice = (doc, id) => !doc.variable(id) || doc.variable(id).scope === 'local';
-function placeTeller(doc, id) {
+function placeTeller(doc, id, role = 'control') {
   if (!doc.variable(id) && !doc.globals().some((g) => g.id === id)) return;
-  if (placedByChoice(doc, id) && !doc.panelItem(tellerKey(doc, id))) doc.setPanelItem(tellerKey(doc, id), { role: 'control', hidden: true, ...bornWith('field') });
+  if (placedByChoice(doc, id) && !doc.panelItem(tellerKey(doc, id))) doc.setPanelItem(tellerKey(doc, id), { ...(role === 'control' ? { role } : {}), hidden: true, ...bornWith('field') });
 }
 function dropTeller(doc, id) {
   if (placedByChoice(doc, id) && doc.panelItem(tellerKey(doc, id))?.hidden) doc.dropPanelItem(tellerKey(doc, id));
@@ -1368,7 +1374,8 @@ function onSheetDown(e) {
   e.preventDefault();
   sheet.focus();
   const key = box.dataset.key;
-  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+  const grip = e.target.closest('.face-grip')?.dataset.grip;
+  if (!grip && (e.shiftKey || e.ctrlKey || e.metaKey)) {
     if (doc.faceSel.has(key)) doc.faceSel.delete(key);
     else doc.faceSel.add(key);
   } else if (!doc.faceSel.has(key)) {
@@ -1376,7 +1383,6 @@ function onSheetDown(e) {
   }
   paintSelection();
   emit('selection');
-  const grip = e.target.closest('.face-grip')?.dataset.grip;
   // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, la feuille montre son contenu.
   const tab = grip ? null : e.target.closest('.fd-tab[data-onglet]');
   // L'entrée pressée, dans une barre de menus : relâchée sans avoir bougé, sa fiche la règle, et la feuille déroule son
@@ -1389,7 +1395,8 @@ function onSheetDown(e) {
   const inside = insideOf(doc);
   const moved = grip ? [] : chosenEls(doc).map((el) => {
     const holder = els.get(inside.get(el.it.key));
-    return { el, ...placeOf(el.box), origin: originOf(el.box), from: holder ? holder.it.key : '', page: holder?.it.decor === 'tabs' ? pageIn(el.it.item, holder.it.item) : '' };
+    const place = placeOf(el.box);
+    return { el, ...place, least: leastOf(el.it, place), origin: originOf(el.box), from: holder ? holder.it.key : '', page: holder?.it.decor === 'tabs' ? pageIn(el.it.item, holder.it.item) : '' };
   });
   // Celui qu'on tient : l'élément pressé, ou le conteneur choisi qui le contient.
   const held = moved.find((m) => m.el.box.contains(box));
@@ -1400,6 +1407,11 @@ function onSheetDown(e) {
   const start = sheetPoint(e);
   // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
   const own = { ...rectOf(held ? held.el.box : box) };
+  const { it } = els.get(key);
+  const turning = grip === 'turn' ? turnFrom(box, it, placeOf(box), start) : null;   // on le tourne
+  const before = angleOf(it);
+  let angle = before;
+  let corner = {};                                                                   // où va un élément tourné dont on tire un bord
   let changed = false;
   // Le coin règle aussi la hauteur ; celle qui suivait le contenu de l'élément ne s'écrit que si on la change. Au pied d'un
   // trait debout, elle seule se règle.
@@ -1417,8 +1429,13 @@ function onSheetDown(e) {
   const edges = scrollAtEdges(scroll, (ev) => move(ev));
   const move = (ev) => {
     const to = sheetPoint(ev);
-    const dx = snap(to.x - start.x, GRID);
-    const dy = snap(to.y - start.y, GRID);
+    if (turning) {
+      angle = turning(to, ev.shiftKey);
+      changed = changed || angle !== before;
+      sayAngle(angle);
+      return;
+    }
+    const [dx, dy] = (grip ? pullStep(it, to.x - start.x, to.y - start.y) : [to.x - start.x, to.y - start.y]).map((d) => snap(d, GRID));
     if (!dx && !dy && !changed) return;
     edges.note(ev);
     if (grip) {
@@ -1430,6 +1447,7 @@ function onSheetDown(e) {
         box.style.height = (size ? size.tall : Math.max(20, own.h + dy)) + 'px';
         box.classList.add('sized');
       }
+      corner = keepCorner(box, it, own);
       if (size) drawCaptions(doc, { [framed.id]: size });
       fitSheet(doc, { grow: true });
       return;
@@ -1446,8 +1464,8 @@ function onSheetDown(e) {
     // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
     const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
     for (const m of moved) {
-      m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
-      m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
+      m.el.box.style.left = Math.max(m.least.x, m.x + sx) + 'px';
+      m.el.box.style.top = Math.max(m.least.y, m.y + sy) + 'px';
     }
     if (popup) drawCaptions(doc);
     else aimAt(holderAt(ev.clientX, ev.clientY, skip));
@@ -1466,13 +1484,17 @@ function onSheetDown(e) {
       }
       return;
     }
+    if (turning) {
+      changeFace(doc, () => doc.setPanelItem(key, { angle: angle || null }));
+      return;
+    }
     if (grip) {
       changeFace(doc, () => {
         const r = rectOf(box);   // comptée d'où il est posé : la feuille, ou l'intérieur de son conteneur
         // Celui que la feuille rangeait d'office prend la place où il est ; les autres gardent la leur, au pixel.
         const place = box.classList.contains('auto') ? { x: snap(r.x, GRID), y: snap(r.y, GRID) } : {};
         const size = framed ? contentOf(framed, r) : { w: snap(r.w, GRID), h: snap(r.h, GRID) };
-        doc.setPanelItem(key, { ...place, ...(wide ? { w: size.w } : {}), ...(tall ? { h: size.h } : {}) });
+        doc.setPanelItem(key, { ...place, ...corner, ...(wide ? { w: size.w } : {}), ...(tall ? { h: size.h } : {}) });
       });
       return;
     }
@@ -1498,6 +1520,9 @@ function onSheetDown(e) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
 }
+
+// Pendant qu'on tourne un élément, sa fiche dit son angle.
+const sayAngle = (angle) => { const input = document.querySelector('#inspector [data-key="fa-angle"]'); if (input) input.value = angle ? String(angle) : ''; };
 
 // À cette distance du bord de son intérieur, un conteneur se prend encore par son bord.
 const EDGE = 8;
@@ -1560,7 +1585,7 @@ function bandSelect(doc, e, within = null) {
     const r = reach(ev);
     const hit = [...els].filter(([, el]) => {
       if (el.box.parentNode !== parent || (main && isPopup(el.it.decor))) return false;
-      const b = placeOf(el.box);
+      const b = seenAt(el.it, placeOf(el.box));
       return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
     }).map(([key]) => key);
     choose(more ? [...new Set([...doc.faceSel, ...hit])] : hit);
@@ -1580,7 +1605,8 @@ function bandSelect(doc, e, within = null) {
 // des éléments rangés, et le geste déplacerait ce qu'on n'a pas choisi.
 // Ce qu'on range est ce qui est choisi, hors ce qu'un conteneur choisi contient déjà : cela le suit. Les places se
 // comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la feuille —, et
-// s'écrivent comptées du coin de ce qui le contient.
+// s'écrivent comptées du coin de ce qui le contient. D'un élément tourné, c'est ce qu'on en voit qui s'aligne et se répartit
+// (turning.js) ; sa taille est celle de sa boîte droite.
 
 // La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : tous, sauf une glissière couchée et un texte.
 const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip:is(.corner, .foot)');
@@ -1613,21 +1639,23 @@ function arrange(doc, changes, patch) {
       const auto = e.box.classList.contains('auto');
       if (!auto && !said.has(key)) continue;
       const r = rectOf(e.box);
-      doc.setPanelItem(key, { ...(auto ? { x: r.x, y: r.y } : {}), ...(said.has(key) ? patch(said.get(key), originOf(e.box), e.it) : {}) });
+      doc.setPanelItem(key, { ...(auto ? { x: r.x, y: r.y } : {}), ...(said.has(key) ? patch(said.get(key), seenFrom(e.it, placeOf(e.box), originOf(e.box)), e.it) : {}) });
     }
   });
 }
 
-// Ce qui est choisi, chacun à sa place sur la feuille.
-const rectsOf = (doc, only = () => true) => chosenEls(doc).filter(only).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
+// Ce qu'on voit de ce qui est choisi, chacun à sa place sur la feuille.
+const rectsOf = (doc) => chosenEls(doc).map((e) => ({ key: e.it.key, ...seenAt(e.it, placeOf(e.box)) }));
+// Une place, sur cet axe, qui reste dans ce qui tient l'élément.
+const edged = (it, axis, place) => ({ [axis]: withinEdges(els.get(it.key), axis === 'x' ? place : 0, axis === 'y' ? place : 0)[axis] });
 
 // Ce que les menus font de ces gestes : aligner sur un repère — un seul élément se centre dans son conteneur, sinon dans
 // la fenêtre du programme —, répartir, donner la largeur du plus large ou la hauteur du plus haut. patch(valeur, coin) :
 // le coin d'où se compte la place de l'élément. Une fenêtre garde la taille de son contenu : sans son bord, ni sa barre.
 const arranging = (doc) => ({
-  align: (side) => arrange(doc, aligned(rectsOf(doc), side, holdOf(doc) ? placeOf(holdOf(doc)) : frameOf(doc)), (place, from) => ({ [axisOf(side)]: Math.max(0, place - from[axisOf(side)]) })),
-  spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place, from) => ({ [way === 'v' ? 'y' : 'x']: Math.max(0, place - from[way === 'v' ? 'y' : 'x']) })),
-  size: (dim) => arrange(doc, sized(rectsOf(doc, dim === 'h' ? takesHeight : takesWidth), dim), (size, from, it) => {
+  align: (side) => arrange(doc, aligned(rectsOf(doc), side, holdOf(doc) ? placeOf(holdOf(doc)) : frameOf(doc)), (place, from, it) => edged(it, axisOf(side), place - from[axisOf(side)])),
+  spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place, from, it) => edged(it, way === 'v' ? 'y' : 'x', place - from[way === 'v' ? 'y' : 'x'])),
+  size: (dim) => arrange(doc, sized(chosenEls(doc).filter(dim === 'h' ? takesHeight : takesWidth).map((e) => ({ key: e.it.key, ...placeOf(e.box) })), dim), (size, from, it) => {
     const frame = isPopup(it.decor) ? popupFrame(it.item) : null;
     return { [dim]: !frame ? size : dim === 'w' ? size - (frame.wide - frame.w) : size - (frame.tall - frame.h) };
   }),
@@ -1952,8 +1980,11 @@ function poseOwn(doc, element, at, into) {
         ...set, role: control ? 'control' : null, style: styleOf(type, control, null, fieldsOf(doc)) === kind ? null : kind, more: more.length ? more.map((x) => vars.get(x).id) : null,
       });
     }
-    for (const { id, in: holder, page, x, y } of pieces) {
-      doc.setPanelItem(made.get(id), holder ? { in: made.get(holder).slice(2), page, x, y } : { in: place.in, page: place.page, x: place.x + x, y: place.y + y });
+    for (const { id, in: holder, page, x, y, rules } of pieces) {
+      doc.setPanelItem(made.get(id), {
+        ...(holder ? { in: made.get(holder).slice(2), page, x, y } : { in: place.in, page: place.page, x: place.x + x, y: place.y + y }),
+        ...(rules.length ? { rules: rules.map((rule) => ({ ...rule, var: vars.get(rule.var).id })) } : {}),
+      });
     }
     // Ses décors gardent entre eux l'ordre du modèle : un conteneur neuf arrive sinon derrière tout le reste.
     const own = new Set([...made.values()].map((key) => doc.panelItem(key)));
@@ -2022,6 +2053,24 @@ function pose(doc, spec, at = null, into = null) {
     name: doc.uniqueVariableName(name[0].toLowerCase() + name.slice(1)), type, control, more: { ...formStart(spec.kind, {}), ...comesWith(spec) },
     style: styleOf(type, control, null, fieldsOf(doc)) === spec.kind ? null : spec.kind,
   }, landing(doc, defaultSize(type, control, spec.kind, spec.set || {}), at, into));
+}
+
+// Celle qu'une règle suivra (ruleedit.js), qui n'existe pas encore : une variable locale, que le diagramme écrit et que la feuille ne
+// montre pas. write(identifiant, type) : ce qu'elle change à l'élément.
+async function followNew(doc, key, read, write) {
+  try {
+    const made = await askVariable(doc, `de « ${doc.cls ? doc.member : doc.name} ».`, read);
+    if (!made || !S.tabs.includes(doc) || turning(doc) || !faceItems(doc).some((it) => it.key === key)) return;
+    changeFace(doc, () => {
+      const v = doc.addVariable({ name: made.name, type: made.type, scope: 'local', default: defaultValue(made.type) });
+      placeAccess(doc, v, 'write');
+      doc.setPanelItem(key, write(v.id, made.type));
+    });
+    emit('selection');
+    toast(`« ${made.name} » est créée, une variable locale. Son écriture est posée sur le diagramme, sous le reste : reliez-y ce qu'elle doit dire.`, 'info', 9000);
+  } catch (err) {
+    reportError(err);
+  }
 }
 
 // Une variable de plus, demandée d'ici : son nom, son type, son rôle.
@@ -2198,7 +2247,7 @@ export function faceKey(e) {
     if (!rects.length) return true;
     const [sx, sy] = stepOnGrid({ x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)) }, dx, dy, GRID);
     changeFace(doc, () => {
-      for (const r of rects) doc.setPanelItem(r.key, { x: Math.max(0, r.x + sx), y: Math.max(0, r.y + sy) });
+      for (const r of rects) doc.setPanelItem(r.key, withinEdges(els.get(r.key), r.x + sx, r.y + sy));
     });
     return true;
   }
@@ -2330,6 +2379,7 @@ function tabsFields(doc, it, set) {
   const bound = fit.find((x) => x.v.id === said) || null;
   const choices = [['', '(aucune)'], ...fit.map((x) => [x.v.id, `${x.v.name} — ${typeLabel(x.type)}, ${x.control ? 'commande' : 'indicateur'}`])];
   if (said && !bound) choices.push([said, `« ${said} » (${items.some((x) => !x.decor && x.v.id === said) ? 'ni un nombre ni un texte' : 'absente de cette face-avant'})`]);
+  let id = current;   // le même quand on vient de le renommer, et que la fiche n'est pas encore redessinée (held.js)
   const told = !bound ? 'Une variable que cette face-avant montre : un nombre — le rang de l\'onglet, à partir de 0 — ou un texte — son nom. '
     + 'Une commande : la face-avant la règle à chaque changement d\'onglet, et le diagramme change d\'onglet en l\'écrivant. Un indicateur : seul le diagramme choisit l\'onglet.'
     : (bound.type === 'string' ? `Elle vaut le nom de l'onglet montré : « ${current} » pour celui-ci. ` : `Elle vaut le rang de l'onglet montré, à partir de 0 : ${Math.max(0, k)} pour celui-ci. `)
@@ -2342,9 +2392,9 @@ function tabsFields(doc, it, set) {
       'Un élément entre dans l\'onglet montré quand on le lâche dedans. Un clic sur un onglet, sur la feuille, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
     k < 0 ? null : field('Onglet', select('fa-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(doc, key, v)),
       'Celui dont la feuille montre le contenu. Le premier de la liste est celui qu\'on voit au départ.'),
-    k < 0 ? null : field('Titre', textInput('fa-pages-title', pages[k].title ?? '', (v) => editTab(doc, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
-    k < 0 ? null : field('Nom', textInput('fa-pages-id', current, (v) => editTab(doc, key, current, { id: v })), 'Une variable de texte le dit au diagramme par ce nom.'),
-    tabTools('fa', k, pages.length, { add: () => addTab(doc, key), move: (by) => moveTab(doc, key, current, by), remove: () => removeTab(doc, key, current) }),
+    k < 0 ? null : field('Titre', textInput('fa-pages-title', pages[k].title ?? '', (v) => editTab(doc, key, id, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
+    k < 0 ? null : field('Nom', textInput('fa-pages-id', current, (v) => { id = editTab(doc, key, id, { id: v }); }), 'Une variable de texte le dit au diagramme par ce nom.'),
+    tabTools('fa', k, pages.length, { add: () => addTab(doc, key), move: (by) => moveTab(doc, key, id, by), remove: () => removeTab(doc, key, id) }),
     field('Barre', select('fa-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
       (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
     field('Variable', select('fa-pages-var', bound ? bound.v.id : said, choices, (v) => set({ pageVar: v })), told),
@@ -2416,7 +2466,7 @@ function whereFields(doc, it, set) {
   const holder = insideOf(doc).get(it.key);
   return [
     placeFields(it.item, rectOf(el.box), {
-      set: (patch) => arrange(doc, [[it.key, patch]], (p) => p), prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), fixed: it.decor ? decorSize(it).fixed : '',
+      set: (patch) => arrange(doc, [[it.key, patch]], (p) => p), prefix: 'fa', again: () => emit('selection'), tall: takesHeight(el), fixed: it.decor ? decorSize(it).fixed : '', turns: canTurn(it),
       where: holder ? 'du bord de l\'intérieur de son conteneur' : 'du bord de la feuille',
     }),
     !it.decor && Number.isFinite(it.item?.x) ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'fa-office', onclick: () => set(OFFICE) }, 'Remettre à sa place')) : null,
@@ -2477,6 +2527,16 @@ function elementSheet(rootEl, doc, it, titleLine) {
   // fiche montre déjà plus haut.
   const how = { write: (patches) => patchItems(doc, patches), prefix: 'fa', again };
   const look = (skip = []) => lookFields([it], { ...how, skip });
+  // Ceux de ses réglages qui suivent une valeur (ruleedit.js). Pour s'écarter de sa place, il lui en faut une : les éléments que la
+  // feuille range d'office prennent alors celle où on les voit.
+  const shifts = (patch) => els.get(key)?.box.classList.contains('auto') && rulesOf(patch).some((rule) => rule.key === 'x' || rule.key === 'y');
+  const rules = () => ruleFields(it.item, {
+    kind: it.decor === 'text' ? 'label' : it.decor || it.style, prefix: 'fa', again, own: it.v?.id,
+    set: (patch) => (shifts(patch) ? arrange(doc, [[key, patch]], (x) => x) : set(patch)),
+    now: (k) => (['x', 'y', 'w', 'h'].includes(k) && els.has(key) ? rectOf(els.get(key).box)[k] : it.props[k]),
+    vars: [...doc.variables.map((v) => ({ id: v.id, name: v.name, type: typeOf(doc, v), role: v.scope === 'in' ? 'control' : '' })), ...doc.globals().filter((g) => !doc.variable(g.id)).map((g) => ({ id: g.id, name: g.name, type: g.type, said: `${g.name} (globale)` }))],
+    create: { label: 'Nouvelle variable…', ask: (read, write) => followNew(doc, key, read, write) },
+  });
   const text = (k, label, hint, multi = false) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => set({ [k]: v.trim() }), multi), hint);
   const number = (k, label, hint) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -2525,6 +2585,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
           : { why: 'Un décor ne se règle pas : son VI n\'est pas appelé.' }),
       }),
       look(it.decor === 'text' ? ['size', 'bold'] : []),
+      isPopup(it.decor) ? null : rules(),
       whereFields(doc, it, set),
       h('div', { class: 'insp-actions insp-end' },
         isPopup(it.decor) ? null : barButton('fa-front', 'Devant', { icon: 'front', title: 'le mettre devant les autres décors', onclick: () => reorder(doc, [key], true) }),
@@ -2598,7 +2659,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
   put(rootEl, callbacks(it.v, {
     kind: it.style, name: it.v.name, command: it.control, value: { type: it.type, base: it.v.base },
   }));
-  put(rootEl, look());
+  put(rootEl, look(), rules());
   put(rootEl, whereFields(doc, it, set));
   put(rootEl, h('div', { class: 'insp-actions insp-end' },
     shownOnDiagram(doc, it) ? barButton('fa-show', 'Montrer sur le diagramme', { icon: 'diagram', onclick: () => showOnDiagram(doc, it.v.id) }) : null,

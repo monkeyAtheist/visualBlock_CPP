@@ -73,6 +73,7 @@ premier des deux lots est fait le soir même (décisions 627 à 639).
 | La suite des éléments d'une IHM, cinquième lot : un cadre web — une page HTML entière, avec ses styles et ses scripts, dans un encadré : un fichier de la vue ou du disque, un site, ou du HTML qu'écrit le diagramme —, dans une vue web et sur la face-avant d'un VI, avec ou sans variable ; dans la fenêtre de bureau, un bouton qui ouvre la page dans le navigateur (`DemoCadreWeb`). Les formats 15 des vues et 57 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La suite des éléments d'une IHM, sixième lot : cinq familles de design — Encre, Moderne, Relief, Pupitre, Néon —, au choix dans la fiche de chaque élément ; un élément neuf naît en Moderne, ce qui était posé garde son dessin. Dans une vue web, sur la face-avant d'un VI et dans la fenêtre de bureau. Aucun format de plus | après la 0.62.0, sans numéro encore | 31 décembre |
 | La suite des éléments d'une IHM, septième lot : ses éléments à lui — un groupe d'éléments gardé dans le workspace, avec ses images, et reposé d'un geste depuis la famille « Mes éléments » de la palette ; ses valeurs, liées aux variables de l'IHM où il est posé ; sa page, où on le compose ; la mise à jour de ceux qui sont posés. Dans une vue web, dans la fenêtre de bureau et, pièce par pièce, sur la face-avant d'un VI. Aucun format de plus | après la 0.62.0, sans numéro encore | 31 décembre |
+| La suite des éléments d'une IHM, huitième lot : un réglage qui suit une valeur — la couleur, l'angle, la taille, la place, le texte d'un élément selon ce que vaut une variable — ; un texte, un trait, une forme, une image qui se tournent ; « Essayer », dans la page d'un élément à lui (`DemoVanne`). Dans l'IHM d'un projet, dans la fenêtre de bureau et sur la face-avant d'un VI. Les formats 17 des vues et 58 des VI | après la 0.62.0, sans numéro encore | 31 décembre |
 | La même palette d'éléments à gauche, la même barre, les mêmes fiches sur la face-avant et dans l'onglet « Vue web » | après la 0.62.0, sans numéro encore | 30 décembre |
 | Plusieurs fenêtres dans une IHM, à la façon des panels de LabWindows/CVI : chacune a ses éléments, s'ouvre et se ferme d'un bouton, d'un menu ou depuis le diagramme ; elle dépend d'une autre, où elle s'affiche, ou d'aucune, et c'est une vraie fenêtre. Dans une vue web, dans sa fenêtre de bureau et sur la face-avant d'un VI ; le fond de l'éditeur qui défile vers le bas. Les formats 12 des vues et 56 des VI | après la 0.62.0, sans numéro encore | 30 décembre |
 | Des popups, sur le diagramme : informer, faire cocher, choisir, écrire un texte, donner un nombre, et une notification qui n'arrête rien ; leurs boutons, leur image, leur nature, qui a son logo et sa couleur ; « Voir la popup », sans compiler. Sur la face-avant d'un VI, dans une vue web et dans sa fenêtre de bureau ; dans la console sans IHM. Aucun format nouveau | après la 0.62.0, sans numéro encore | 31 décembre |
@@ -842,8 +843,8 @@ elle, une carte, « Choisir ce que seront vos éléments personnels, d'après l'
 
 Avec cette raison : « Le premier lot vous sert tout de suite, et sa page et sa palette servent au second. » Il lui est dit
 aussi que ce qui est déjà posé garde son dessin quand le modèle change, et qu'un clic droit le met à jour. **Son choix, à
-18 h 10 : « Comme l'image, en deux lots ».** Le premier est fait le soir même ; ce que l'image ne montrait pas est choisi
-sans lui (décisions 627 à 639).
+18 h 10 : « Comme l'image, en deux lots ».** Les deux sont faits le soir même ; ce que l'image ne montrait pas est choisi
+sans lui (décisions 627 à 639 pour le premier, 643 à 649 pour le second).
 
 ## Ses idées et la feuille de route
 
@@ -2970,6 +2971,30 @@ voici le premier. Ce que l'image ne disait pas est choisi sans lui.
 639. **Ce qui n'y est pas** : des pièces dont la couleur, l'angle ou la taille suivent une valeur, et de quoi essayer un
      élément dans sa page ; c'est le second lot. Et, qu'il peut demander : des éléments communs à plusieurs workspaces ;
      la mise à jour d'office de ce qui est posé ; des réglages à choisir en posant, comme une couleur.
+
+Le second lot, de la même image : « Le volet suit une valeur », sa couleur selon « ouverte », son angle selon « position »,
+et « Essayer », où les deux se règlent. Ce qu'elle ne disait pas est choisi sans lui.
+
+643. **Tout élément d'une IHM peut suivre une valeur**, pas seulement les pièces d'un élément à lui : dans sa fiche,
+     « Suit une valeur », un réglage, une variable, des lignes. Rien n'est à câbler : le diagramme écrit sa variable
+     comme toujours. Les réglages offerts sont ceux qu'un nœud « Propriétés » écrirait. Sur la face-avant d'un VI aussi.
+     Dans l'IHM d'un projet textuel, qui n'a pas de variable, un réglage suit la valeur d'un élément, que désigne son ID.
+644. **Ce que disent les lignes** : d'un booléen, d'une énumération, une par valeur, déjà nommée. D'un nombre, un angle,
+     une taille, une place vont tout droit d'une ligne à la suivante ; une couleur, un texte est celui de la dernière
+     ligne atteinte, comme les zones d'une barre. Ailleurs, l'élément garde ce que dit sa fiche.
+645. **Une place se dit d'un décalage** : de combien l'élément s'écarte de là où il est posé. Le déplacer, ou poser deux
+     fois la même vanne, n'y change rien.
+646. **Le diagramme garde le dernier mot** : ce qu'il écrit lui-même à un réglage passe devant une règle. De deux règles
+     d'un même réglage, la dernière qui en dit quelque chose compte : vert quand elle est ouverte, mais rouge en alarme.
+647. **Un texte, un trait, une forme, une image se tournent**, ce que demandait le volet de l'image : un angle en degrés,
+     dans le sens d'une montre, autour de leur centre ; une poignée ronde, de quinze en quinze degrés, au degré près avec
+     Maj. Un bouton, un champ, un cadran restent droits.
+648. **« Essayer » est dans la page d'un élément à lui**, comme sur l'image : une valeur s'y règle, le canevas montre ce
+     que montrerait la fenêtre d'un programme, et le premier clic sur le dessin y revient. Rien n'en est gardé. Pour une
+     IHM, c'est son aperçu qui le montre.
+649. **Ce qui n'y est pas**, et qu'il peut demander : une règle sur deux variables à la fois, ou sur un calcul — le
+     diagramme le fait, et en écrit une — ; un passage en douceur d'une valeur à l'autre ; faire clignoter ; faire tourner
+     ce qui se règle.
 
 Le nom de l'IHM d'un projet, le 31 décembre au matin : « mettre à jour le nom de "Vue web" en IHM ». Sa raison est la
 bonne : la même IHM s'ouvre dans un navigateur, ou se compile en fenêtre de bureau. Ce qui lui a été répondu est cité plus

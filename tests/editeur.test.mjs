@@ -632,6 +632,13 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   // Ce qui n'est pas un réglage n'entre pas dans la page : une police qui n'est pas un nom, une couleur qui n'en est pas une.
   assert.equal(regle('frame', { font: 'x; } body { display: none', fill: 'url(x)', border: 'red; color: blue', radius: 'x', borderWidth: -1 }),
     '  <div id="d" class="face-item vue-item decor decor-frame" style="left: 0px; top: 0px"><div class="fd fd-frame"></div></div>');
+  // Un décor tourné l'est dans la page aussi ; ce qui suit une valeur (« rules ») n'y entre pas : elle ne l'appliquerait pas.
+  const suit = [{ key: 'invisible', var: 'v1', map: [[true, true]] }];
+  assert.equal(regle('label', { text: 'Débit', angle: -90, rules: suit }),
+    '  <div id="d" class="face-item vue-item decor decor-label" style="left: 0px; top: 0px; width: max-content; transform: rotate(-90deg)"><div class="fd fd-text">Débit</div></div>');
+  assert.ok(pageOf([{ id: 'd', decor: 'image', item: { src: 'a.png', angle: 450 }, x: 5, y: 6, w: 40, h: 30 }]).includes('style="left: 5px; top: 6px; width: 40px; height: 30px; transform: rotate(90deg)"'));
+  assert.ok(!regle('frame', { angle: 30 }).includes('rotate'), 'un cadre ne se tourne pas');
+  assert.deepEqual(saidOf({ id: 'e', kind: 'led', var: 'v1', x: 0, y: 0, rules: suit }, { variable: 'marche' }), { kind: 'led', var: 'marche' });
   // La boîte d'un élément lié ne porte rien : ce qu'il a réglé est dans ce qu'elle dit, et le module le pose en le dessinant.
   assert.equal(pageOf([{ id: 'e', item: {}, x: 0, y: 0, w: 0, h: 0, said: saidOf({ id: 'e', kind: 'field', var: 'v1', x: 0, y: 0, dimmed: true, fill: 'red' }, { variable: 'gain' }) }])
     .split('\n').find((l) => l.includes('<div id="e"')), '  <div id="e" class="face-item vue-item" style="left: 0px; top: 0px" data-filaire=\'{"kind":"field","var":"gain","dimmed":true,"fill":"red"}\'></div>');

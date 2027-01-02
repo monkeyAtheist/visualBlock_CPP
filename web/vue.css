@@ -204,7 +204,10 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
 /* L'hôte de l'arbre où la fenêtre est dessinée (designer.js) : rien de l'éditeur n'y descend — ni police, ni couleur ; il
    prend toute la fenêtre, et ce qui s'y veut « fixe » l'est par rapport à elle. */
-.vd-page, .vd-still { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
+.vd-page, .vd-still, .vd-tried { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
+/* « Essayer » (trial.js) : l'image de l'élément, devant son dessin, qui reçoit toujours la souris. */
+.vd-tried { pointer-events: none; }
+.vd.trying .vd-page { opacity: 0; }
 /* Dans cet arbre, fait comme la page du programme : ce qui dépasse de la fenêtre reste visible, pour qu'on le reprenne. */
 body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visible; }
 #filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
@@ -234,7 +237,7 @@ body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visibl
 .vd-hand-head { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 .vd-hand-file { margin: 4px 0 8px; font: 12px var(--mono); }
 /* Un élément que rien ne lie, ou qui nomme une variable que le VI principal n'a pas. */
-.vd-sheet .vue-item.loose { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
+.vd-sheet:not(.vd-trial) .vue-item.loose { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
 .vd-sheet .vue-item.missing { outline: 1px dashed var(--err); outline-offset: 4px; }
 /* L'ordre de tabulation, tant qu'on le règle (« Tabulation ») : le rang de chaque commande sur son coin, un point pour
    celles qui n'en ont pas ; un clic donne le rang suivant, rien ne se déplace. */

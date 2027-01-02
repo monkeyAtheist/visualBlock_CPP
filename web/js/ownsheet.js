@@ -29,6 +29,7 @@ import { nameOf, variableOf } from './viewsheet.js';
 import { typeLabel } from './types.js';
 import { isBlock, isWrapper, piecesOf, valueAt, valueFor, valuesOf, variableFor, linkBlock, suits, captured, staysHome, sourceOf, isStale, refreshBlock, loosenBlock } from './ownmodel.js';
 import { ownElements, wholeOwn, saveOwn, newKey, freeOwn, base64Of, bringImages, askOwn } from './ownelements.js';
+import { pictured } from './rules.js';
 
 const itemOf = (host, key) => host.items().find((it) => it.id === key);
 const several = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
@@ -93,7 +94,7 @@ function valueField(host, root, value, key, label, hint) {
   const said = root.links?.[value.id] || '';
   const fit = fitting(host, root, value);
   const bound = variableOf(fit, said);
-  const choices = [['', '(aucune)'], ...fit.map((v) => [v.id, host.said(v)])];
+  const choices = [['', host.fit ? '(aucun)' : '(aucune)'], ...fit.map((v) => [v.id, host.said(v)])];
   if (said && !bound) {
     const other = variableOf(host.vars(), said);
     choices.push([said, `« ${other ? other.name : said} » (${other ? 'ne convient pas' : 'introuvable'})`]);
@@ -148,8 +149,9 @@ export function ownFields(host, item) {
   return [
     values.length ? [
       h('div', { class: 'insp-sub', 'data-key': 'vi-own-values' }, 'Ses valeurs', ask(
-        'Ce que montrent ses pièces, à lier chacune à une variable du VI principal ou à une variable globale. La liste n\'offre que celles qui conviennent : de ce type, et du même rôle dans la vue. '
-        + 'Une variable lâchée sur lui va à la valeur qu\'on vise.', { label: 'Ses valeurs' })),
+        host.fit ? 'Ce que suivent ses réglages : la valeur d\'une de ses pièces ou, si vous préférez, celle d\'un autre élément de l\'IHM. La liste n\'offre que ceux qui conviennent.'
+          : 'Ce que montrent ses pièces, à lier chacune à une variable du VI principal ou à une variable globale. La liste n\'offre que celles qui conviennent : de ce type, et du même rôle dans la vue. '
+          + 'Une variable lâchée sur lui va à la valeur qu\'on vise.', { label: 'Ses valeurs' })),
       rows, maker(host, item),
     ] : null,
     h('div', { class: 'insp-sub', 'data-key': 'vi-own-model' }, `Modèle « ${source ? source.name : item.from.name} »`),
@@ -263,10 +265,8 @@ export async function keepOwn(host, keys = host.chosen()) {
     });
     if (!said) return;
     const files = {};
-    for (const name of images) {
-      if (host.has(name)) files[name] = await base64Of(await api.viewFile(host.project, name));
-      else for (const it of element.items) if (it.src === name) delete it.src;   // absente du dossier : une image à choisir
-    }
+    for (const name of images.filter(host.has)) files[name] = await base64Of(await api.viewFile(host.project, name));
+    element.items = element.items.map((it) => pictured(it, (name) => files[name] && name));   // absente du dossier : une image à choisir
     const { element: kept } = await saveOwn({ ...element, ...said, key: newKey(), images: files });
     toast(`« ${kept.name} » est dans « Mes éléments ».`);
   } catch (err) {

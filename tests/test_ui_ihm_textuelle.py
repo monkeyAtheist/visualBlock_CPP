@@ -706,6 +706,77 @@ def test_copier_un_element_a_soi(atelier):
     assert fiche(page, "vi-own-stale").count() == 0
 
 
+def ses_regles(page, ident):
+    return element(page, ident).get("rules")
+
+
+def test_un_reglage_suit_un_element(atelier):
+    """« Suit une valeur » : un réglage d'un élément suit la valeur d'un autre, que la liste nomme par son ID ; d'une liste déroulante, une
+    ligne par choix. L'élément change d'ID, la liste l'ordre de ses choix : la règle suit. Recopiés ensemble, les copies se suivent. Un
+    élément qui n'est plus là est « absent », et l'analyse le dit. La fiche ne parle ni de variable ni de diagramme."""
+    srv, page = atelier
+    ouvre_la_vue(page, "Pupitre")
+    forme = palette(page, "shape")
+    fiche(page, "vi-rule-add").click()
+    expect(fiche(page, "vi-rule-key-0")).to_have_value("fill")
+    choix = fiche(page, "vi-rule-var-0").locator("option").all_inner_texts()
+    assert choix == ["(à choisir)", "Speed", "Start", "Motor", "Trace", "Mode"], choix                  # un graphe déroulant vaut son dernier point
+    fiche(page, "vi-rule-var-0").select_option("Mode")
+    expect(page.locator('#inspector [data-key="vi-rule-0"] .insp-rule-at')).to_have_text(["Lent", "Rapide"])
+    fiche(page, "vi-rule-to-0-0").select_option("green")
+    fiche(page, "vi-rule-to-0-1").select_option("red")
+    fiche(page, "vi-rule-add").click()
+    expect(fiche(page, "vi-rule-var-1")).to_have_value("Motor")
+    fiche(page, "vi-rule-var-1").select_option("Speed")
+    regles = [{"key": "fill", "var": "Mode", "map": [["v0", "green"], ["v1", "red"]]}, {"key": "angle", "var": "Speed", "map": [[0, 0], [100, 90]]}]
+    assert quand(page, lambda e: next(it for it in e["modele"]["items"] if it["id"] == forme).get("rules") == regles)["erreurs"] == []
+    assert not page.evaluate(MOTS, "#inspector")
+    # Un choix monte d'un rang, un élément change d'ID.
+    choisit(page, "Mode")
+    fiche(page, "vi-choices-last").click()
+    assert quand(page, lambda e: [c["title"] for c in next(it for it in e["modele"]["items"] if it["id"] == "Mode")["choices"]] == ["Rapide", "Lent"])
+    assert ses_regles(page, forme)[0]["map"] == [["v1", "green"], ["v0", "red"]]
+    page.locator(".vd-sheet").focus()
+    page.keyboard.press("Control+z")
+    assert ses_regles(page, forme)[0]["map"] == [["v0", "green"], ["v1", "red"]]
+    choisit(page, "Speed")
+    regle(page, "vi-id", "Velocity")
+    assert ses_regles(page, forme)[1]["var"] == "Velocity"
+    choisit(page, forme)
+    choisit_aussi(page, "Velocity")
+    page.locator(".vd-sheet").focus()
+    page.keyboard.press("Control+d")
+    e = quand(page, lambda e: len(e["modele"]["items"]) == 8)
+    copies = e["modele"]["items"][-2:]
+    assert [[r["var"] for r in it["rules"]] for it in copies if it["kind"] == "shape"] == [["Mode", next(it["id"] for it in copies if it["kind"] == "slider")]]
+    page.keyboard.press("Delete")
+    # Le programme : son code n'écrit que la valeur, la fenêtre fait le reste.
+    page.keyboard.press("F5")
+    expect(page.locator("#console-out")).to_contain_text(re.compile(r"127\.0\.0\.1:\d+"), timeout=60000)
+    with open(os.path.join(srv.workspace, "Pupitre", "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+        assert json.load(f)["format"] == 17
+    fenetre = page.context.browser.new_page(viewport={"width": 700, "height": 460})
+    fenetre.goto(re.search(r"http://127\.0\.0\.1:\d+/\?t=\w+", page.locator("#console-out").inner_text()).group(0))
+    tourne = lambda: fenetre.locator(f"#{forme}").evaluate("(e) => e.style.transform")   # noqa: E731
+    course = fenetre.locator("#Velocity input").first
+    course.focus()
+    fenetre.keyboard.press("End")
+    expect(page.locator("#console-out")).to_contain_text("speed 100")
+    fenetre.wait_for_function("(id) => /90deg/.test(document.getElementById(id).style.transform)", arg=forme)
+    fenetre.keyboard.press("Home")
+    fenetre.wait_for_function("(id) => !/90deg/.test(document.getElementById(id).style.transform)", arg=forme)
+    assert "deg" not in tourne() or "(0deg" in tourne(), tourne()
+    fenetre.close()
+    # L'élément qu'elle suivait n'est plus là.
+    choisit(page, "Velocity")
+    page.locator(".vd-sheet").focus()
+    page.keyboard.press("Delete")
+    choisit(page, forme)
+    assert fiche(page, "vi-rule-var-1").locator("option:checked").inner_text() == "Velocity (absent)"
+    e = quand(page, lambda e: any("Velocity" in m and "aucun élément n'a cet ID" in m for m in e["erreurs"]))
+    assert not [m for m in e["erreurs"] if "variable" in m], e["erreurs"]
+
+
 # --- F5 ----------------------------------------------------------------------------------------------------------------------------------
 
 def test_du_dessin_au_programme(atelier):

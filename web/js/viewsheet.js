@@ -39,7 +39,8 @@ import { createElement, onPanel, stylesFor, styleOf, defaultSize, takesHeight, a
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
 import { pathOfVariable } from './files.js';
-import { isDrawn, drawnSize, decorBody } from './decor.js';
+import { isDrawn, drawnSize, decorBody, turnBox } from './decor.js';
+import { followed } from './rules.js';
 import {
   BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus, gripsOf,
   isPopup, opensPopup, popupFrame, popupTitle, POPUP_CLOSE,
@@ -138,16 +139,16 @@ export function roleIn(model, v) {
   return item?.role === 'control' ? 'control' : 'indicator';
 }
 
-// La vue nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par « vars », par sa
-// commande d'arrêt, par l'écran ou l'onglet qu'elle dit, par l'article de menu qu'elle reçoit ? own : les variables du
-// VI principal, qui l'emportent sur une globale de même identifiant ou de même nom (comme le cœur : viewNames,
+// La vue nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par un réglage qui la suit,
+// par « vars », par sa commande d'arrêt, par l'écran ou l'onglet qu'elle dit, par l'article de menu qu'elle reçoit ? own : les
+// variables du VI principal, qui l'emportent sur une globale de même identifiant ou de même nom (comme le cœur : viewNames,
 // src/view.cpp).
 export function namesGlobal(model, g, own = []) {
   const names = (said) => typeof said === 'string' && (said === g.id || said === g.name) && !own.some((v) => v.id === said || v.name === said);
   if (names(model?.window?.stop) || (screensOf(model).length && names(model?.window?.screen))) return true;
   if ((Array.isArray(model?.vars) ? model.vars : []).some((x) => names(x?.var))) return true;
-  return (Array.isArray(model?.items) ? model.items : []).some((it) => it && (isDecor(it.kind) ? decorBinds(it.kind) && names(it.var)
-    : names(it.var) || (Array.isArray(it.more) && it.more.some(names))));
+  return (Array.isArray(model?.items) ? model.items : []).some((it) => it && (followed(it).some(names) || (isDecor(it.kind) ? decorBinds(it.kind) && names(it.var)
+    : names(it.var) || (Array.isArray(it.more) && it.more.some(names)))));
 }
 
 // Les formes qui conviennent à une variable, celle d'office en premier : [identifiant, nom].
@@ -350,6 +351,7 @@ export function placeBox(box, it) {
   box.classList.toggle('sized', !!tall);
   box.style.left = (Number(it.item.x) || 0) + 'px';
   box.style.top = (Number(it.item.y) || 0) + 'px';
+  turnBox(box, it);
 }
 
 // Rhabille un élément déjà dessiné (drawView), d'après d'autres réglages — ceux que le diagramme vient de lui écrire
@@ -440,7 +442,7 @@ export function drawView(sheet, list, o) {
     placeBox(box, it);
     if (it.over) box.style.zIndex = 1;
     applyLook(box, it.item, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
-    if (o.editing) box.append(...gripsOf(sizeOf(it).fixed, !!it.decor || (!!it.type && takesHeight(it.style, it.props))));
+    if (o.editing) box.append(...gripsOf(it, sizeOf(it).fixed, !!it.decor || (!!it.type && takesHeight(it.style, it.props))));
     made.push([it, box]);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
   }
