@@ -38,6 +38,7 @@ TABLE = json.loads(ressource("resources/ihm.elements.json").decode("utf-8"))
 # Les réglages d'état et d'apparence, dans l'ordre où une fiche les montre (tests/test_elements.py dit ce qu'en dit la table).
 ETAT = ["dimmed", "invisible"]
 APPARENCE = ["font", "size", "bold", "italic", "ink", "labelInk", "fill", "border", "borderWidth", "radius"]
+REGLES = ["rules", "rule-add"]   # dessous, ce qui y suit une valeur : tests/test_ui_regles.py
 # Sous « Apparence », ces réglages ont un nom plus court que celui de la table : le nom entier ouvre leur explication.
 COURTS = {"size": "Taille", "ink": "Lettres", "labelInk": "Libellé", "fill": "Fond", "border": "Bordure", "borderWidth": "Épaisseur"}
 POLICES = ["D'office", "Sans empattements", "À empattements", "À chasse fixe", "Autre…"]
@@ -396,7 +397,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     lus = cles(page)
     assert lus[lus.index("vi-when") + 1:lus.index("vi-place")] == ["vi-on", "vi-onClick", "vi-events",          # son VI de rappel, puis son état
                                                                    "vi-state", "vi-dimmed", "vi-invisible", "vi-look", *("vi-" + c for c in DESIGN), "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
-                                                                   "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
+                                                                   "vi-fill", "vi-border", "vi-borderWidth", "vi-radius", *("vi-" + c for c in REGLES)]
     assert fiche_lue(page, "vi-state", "vi-look") == ["État", "Apparence"]
     assert fiche_lue(page, *("vi-" + c for c in ETAT + APPARENCE)) == ["0", "0", "", "", "0", "0", "", "", "", "", "", ""]
     assert [choix_de(page, "vi-" + c) for c in ("dimmed", "invisible", "bold", "italic")] == [["Oui", "Non"]] * 4 and choix_de(page, "vi-font") == POLICES
@@ -414,7 +415,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     # Un bloc de HTML ne prend que l'état. Sur le canevas il est inerte d'office, et le reste quoi qu'on règle.
     choisit(page, "bloc")
     lus = cles(page)
-    assert lus[lus.index("vi-state"):lus.index("vi-place")] == ["vi-state", "vi-dimmed", "vi-invisible"]
+    assert lus[lus.index("vi-state"):lus.index("vi-place")] == ["vi-state", "vi-dimmed", "vi-invisible", *("vi-" + c for c in REGLES)]
     inerte = "(b) => b.querySelector(':scope > .fd').inert"
     assert pose(page, "bloc").evaluate(inerte)
     regle_et_voit(page, "vi-dimmed", "1", "bloc", "fl-dimmed")
@@ -459,7 +460,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     # Ce qu'une forme vaut d'office ne s'écrit pas : un bouton a ses lettres grasses, un champ non.
     choisit(page, "arret")
     lus = cles(page)
-    assert lus[lus.index("vi-look") + 1:lus.index("vi-place")] == ["vi-" + c for c in DESIGN + APPARENCE if c != "labelInk"]
+    assert lus[lus.index("vi-look") + 1:lus.index("vi-place")] == ["vi-" + c for c in DESIGN + APPARENCE + REGLES if c != "labelInk"]
     assert fiche_lue(page, "vi-bold") == ["1"]
     regle_et_voit(page, "vi-bold", "0", "arret", "fl-regular")
     expect(pose(page, "arret").locator(".fe-key")).to_have_css("font-weight", "400")
@@ -648,7 +649,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     modifier(page)
     choisit_sur_la_face(page, "gain")
     lus = cles(page)
-    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in DESIGN + APPARENCE] + [
+    assert lus[lus.index("fa-state"):] == ["fa-state", "fa-dimmed", "fa-invisible", "fa-look"] + ["fa-" + c for c in DESIGN + APPARENCE + REGLES] + [
         "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-office", "fa-show", "fa-del"]
     assert fiche_lue(page, "fa-state", "fa-look") == ["État", "Apparence"]
     regle_la_face(page, "fill", "amber")
@@ -659,7 +660,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     # Un texte : ses lettres, puis son état et le reste de son apparence.
     choisit_le_decor(page, "t1", "Texte")
     assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
-                          "fa-borderWidth", "fa-radius", "fa-place", "fa-x", "fa-y", "fa-w", "fa-front", "fa-back", "fa-del"]
+                          "fa-borderWidth", "fa-radius", *("fa-" + c for c in REGLES), "fa-place", "fa-x", "fa-y", "fa-w", "fa-angle", "fa-front", "fa-back", "fa-del"]
     assert fiche_lue(page, "fa-size", "fa-bold", "fa-align", "fa-color") == ["", "", "", ""]
     assert [choix_de(page, "fa-" + c) for c in ("bold", "align", "color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"], ["D'office"] + NOMMEES]
     regle_la_face(page, "size", 22)
@@ -675,7 +676,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     choisit_le_decor(page, "c1", "Cadre")
     assert cles(page) == ["fa-id", "fa-text", "fa-drawn", "fa-dash", *("fa-dash-" + c for c in ("solid", "dash", "dot", "dashdot", "double")), "fa-relief", *("fa-relief-" + c for c in ("flat", "raised", "sunken", "etched")),
                           "fa-shadow", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-fade", "fa-border",
-                          "fa-borderWidth", "fa-radius", "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-front", "fa-back", "fa-del"]
+                          "fa-borderWidth", "fa-radius", *("fa-" + c for c in REGLES), "fa-place", "fa-x", "fa-y", "fa-w", "fa-h", "fa-front", "fa-back", "fa-del"]
     assert choix_de(page, "fa-fade") == ["Aucun"] + NOMMEES
     assert fiche_lue(page, "fa-bold") == ["1"]
     regle_la_face(page, "fill", "#")

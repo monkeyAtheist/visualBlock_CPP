@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "ihmrules.h"
 #include "resources.h"
 
 #include "../resources/frame_transport.h"   // ce que nomme la page d'un cadre web, le type d'un fichier : la règle du programme
@@ -22,6 +23,7 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
+// 17 : une vue dont un élément a un réglage qui suit une valeur (« rules ») ;
 // 16 : une vue d'un projet textuel (codeui.h) : un élément y dit lui-même le type de sa valeur, sa valeur de départ, ses choix ou
 // ses courbes (« type », « default », « choices », « curves »), un article de menu et la fenêtre y nomment une fonction (« on »,
 // « onClose »…) ; 15 : un cadre web (« web ») ; 14 : un trait, une forme (« line », « shape ») ; 13 : un explorateur de fichiers
@@ -33,12 +35,13 @@ const char* const kViewName = "principale";
 // d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 :
 // une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
 // a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 16;
+const int kViewFormat = 17;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
 const int kViewInside = 10;     // … d'un geste dans un tableur, dans un arbre
 const int kViewPopups = 12;     // celui où arrivent les fenêtres de plus
 const int kViewCode = 16;       // celui où un élément porte lui-même sa valeur : la vue d'un projet textuel
+const int kViewRules = 17;      // celui où arrivent les réglages qui suivent une valeur
 
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
@@ -97,6 +100,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/decor.js", "web/js/decor.js", "text/javascript; charset=utf-8"},
     {"filaire/js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
     {"filaire/js/webframe.js", "web/js/webframe.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/rules.js", "web/js/rules.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
 // Le module qui dessine une vue, tel qu'une page le nomme : une page écrite à la main qui le charge garde les éléments de
@@ -320,7 +324,7 @@ int whole(const Json& v, int low, int high, int def)
 {
     if (!v.isNumber()) return def;
     const double n = v.asNumber();
-    return n < low ? low : n > high ? high : static_cast<int>(n + 0.5);
+    return n < low ? low : n > high ? high : static_cast<int>(std::floor(n + 0.5));
 }
 
 // Un titre — celui de la fenêtre, celui d'un écran : sans blancs autour, et coupé à sa longueur, entre deux caractères,
@@ -1003,8 +1007,10 @@ void readItems(View& view, const Json& list, const std::string& model)
             if (!ij[key].isNull()) data.set(key, ij[key]);
         if (!item.var.empty()) data.set("var", Json(item.var));
         if (!role.empty()) data.set("role", Json(role));
-        data.set("x", Json(whole(ij["x"], 0, kMaxViewPlace, 0)));
-        data.set("y", Json(whole(ij["y"], 0, kMaxViewPlace, 0)));
+        // La place d'un décor tourné est celle de sa boîte droite, qui peut dépasser le bord de la fenêtre quand lui ne le dépasse pas.
+        const int least = ij["angle"].isNumber() && ij["angle"].asNumber() != 0 ? -kMaxViewPlace : 0;
+        data.set("x", Json(whole(ij["x"], least, kMaxViewPlace, 0)));
+        data.set("y", Json(whole(ij["y"], least, kMaxViewPlace, 0)));
         for (const char* side : {"w", "h"})
             if (ij[side].isNumber() && ij[side].asNumber() > 0) data.set(side, Json(whole(ij[side], kMinItemSide, kMaxItemSide, kMinItemSide)));
         for (const Json::Member& m : ij.members()) {
@@ -1029,6 +1035,12 @@ void readItems(View& view, const Json& list, const std::string& model)
                                        " (« " + name + " ») est ignoré : " + (settles ? "ce n'est pas le nom d'un VI." : "ce décor ne règle aucune commande."));
                 data.remove(name);
             }
+        }
+        // Ses réglages qui suivent une valeur (format 17).
+        if (data.has("rules")) {
+            const Json rules = readRules(data["rules"], kind, model + " : l'élément " + (item.id.empty() ? "(" + viewKindName(kind) + ")" : "« " + item.id + " »"), view.remarks);
+            if (rules.size() > 0) data.set("rules", rules);
+            else data.remove("rules");
         }
         item.data = std::move(data);
         view.items.push_back(std::move(item));
@@ -1125,9 +1137,10 @@ void checkDrawn(View& view)
                                                   : "le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi."));
     for (const ViewItem& item : view.items) {
         if (item.kind != "image") continue;
-        const std::string src = item.data["src"].asString();
-        if (src.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
-        else if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
+        const std::vector<std::string> pictures = picturesOf(item.data);
+        if (pictures.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
+        for (const std::string& src : pictures)
+            if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
     }
     // La page d'un cadre web : un fichier de la vue, que le programme emporte ; sinon du dossier d'où il part, celui du projet quand
     // Filaire le lance. Un chemin entier est celui du poste où il tournera.
@@ -1242,10 +1255,11 @@ void checkDesktop(View& view)
             view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore " +
                                    (skips.size() == 1 ? "son réglage " + said + ". Elle montre l'élément sans lui." : "ses réglages " + said + ". Elle montre l'élément sans eux."));
         }
-        const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string();
-        if (!src.empty() && has(src) && !desktopReads(src))
+        for (const std::string& src : picturesOf(item.data)) {
+            if (!has(src) || desktopReads(src)) continue;
             view.remarks.push_back(label(view) + " : l'image « " + item.id + " » (« " + src + " ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. "
                                    "Un cadre vide tient sa place.");
+        }
     }
 }
 
@@ -1260,8 +1274,10 @@ bool viewDesktopImages(const View& view)
 {
     const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
     if (has(kIcon)) return true;
-    for (const ViewItem& item : view.items)
-        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src) && has(src)) return true;
+    for (const ViewItem& item : view.items) {
+        const std::vector<std::string> pictures = picturesOf(item.data);
+        if (std::any_of(pictures.begin(), pictures.end(), [&](const std::string& src) { return desktopReads(src) && has(src); })) return true;
+    }
     return false;
 }
 
@@ -1367,6 +1383,7 @@ Json viewModel(const View& view)
             if (movesPopup(said["to"].asString())) format = (std::max)(format, kViewPopups);
             if (item.kind == "menu" && !said[kPanelOn].isNull()) format = (std::max)(format, kViewCode);
         };
+        if (item.data.has("rules")) format = (std::max)(format, kViewRules);
         if (item.kind == "goto") moves(item.data);
         for (const Json& menu : item.kind == "menu" ? item.data["menus"].items() : std::vector<Json>()) {
             moves(menu);
@@ -1739,6 +1756,36 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             links.picked[item.id] = v->id;
         }
     }
+    // Ce qui suit une valeur (« rules », ihmrules.h) : la variable de chaque règle, que la fenêtre reçoit comme si un élément la
+    // montrait. Elle garde le rôle qu'elle a déjà ; sinon c'est un indicateur.
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            Json rules = Json::array();
+            const Json given = programRules(item.data["rules"]);
+            for (Json rule : given.items()) {
+                IhmKey key;
+                ihmKey(rule["key"].asString(), key);
+                std::string why;
+                const VarInfo* v = find(rule["var"].asString(), why);
+                const std::string said = label(view) + " : « " + key.name + " » de l'élément « " + item.id + " » suit « " + (v ? v->name : rule["var"].asString()) + " »";
+                if (!v) {
+                    links.errors.push_back(said + " : " + why);
+                    continue;
+                }
+                if (!ruleFollows(v->type)) {
+                    links.errors.push_back(said + " (" + typeLabel(v->type) + ") : un réglage suit un booléen, un nombre, un texte ou une énumération.");
+                    continue;
+                }
+                if (rule["map"].size() > 0 && !ruleSays(rule["map"], v->type))
+                    links.warnings.push_back(said + " (" + typeLabel(v->type) + "), et aucune de ses lignes ne dit une valeur de ce type : il garde le réglage de sa fiche.");
+                const std::map<std::string, bool>& where = v->scope == "global" ? links.globals : links.bound;
+                if (!where.count(v->id)) bind(*v, !chosen(*v) && v->scope != "out");
+                rule.set("var", Json(v->id));
+                rules.push(rule);
+            }
+            if (rules.size() > 0) links.rules[item.id] = rules;
+        }
+    }
     // Ce qu'une vue ne dit que dans un projet textuel (codeui.h) : la fenêtre, un article de menu n'appellent pas de VI.
     std::string alone;
     for (const std::string& key : windowCallbacks())
@@ -1915,15 +1962,13 @@ void checkView(const Project& project, ProjectAnalysis& result)
 
 // --- Les propriétés des éléments de l'IHM (format 47 des VI) ---
 
-namespace {
-
-// La sorte du décor d'une face-avant dans la table : « kind » le dit, et un texte (« text ») y est un « label », dont il a
-// les réglages.
 std::string faceDecorKind(const PanelItem& item)
 {
     const std::string kind = item.data["kind"].asString();
     return kind == "text" || !kindLine(kind).isObject() ? "label" : kind;
 }
+
+namespace {
 
 bool among(const std::vector<std::string>& list, const std::string& s)
 {
@@ -2160,9 +2205,13 @@ Json programItem(const Json& data)
 {
     const bool popup = data["kind"].asString() == kPopupKind;
     const bool own = std::any_of(std::begin(kOwnKeys), std::end(kOwnKeys), [&](const char* key) { return data.has(key); });
-    if (!popup && !own) return data;
+    if (!popup && !own && !data.has("rules")) return data;
     Json item = data;
     for (const char* key : kOwnKeys) item.remove(key);
+    if (item.has("rules")) {
+        if (const Json rules = programRules(item["rules"]); rules.size() > 0) item.set("rules", rules);
+        else item.remove("rules");
+    }
     if (!popup) return item;
     const std::vector<Json>& at = data["at"].items();
     for (std::size_t k = 0; k < 2; ++k) {
@@ -3099,7 +3148,9 @@ bool viewNames(const Project& project, const Variable& global)
     for (const ViewVar& vv : view.vars)
         if (names(vv.var)) return true;
     for (const ViewItem& item : view.items) {
-        // Un décor ne nomme pas de variable — sauf des onglets, celle qui dit l'onglet montré, et une barre de menus,
+        for (const Json& rule : item.data["rules"].items())   // un de ses réglages suit une variable
+            if (names(rule["var"].asString())) return true;
+        // Un décor ne nomme pas d'autre variable — sauf des onglets, celle qui dit l'onglet montré, et une barre de menus,
         // celle qui reçoit l'article choisi.
         if (isViewDecor(item.kind) && !decorBinds(item.kind)) continue;
         if (names(item.var)) return true;
@@ -3221,6 +3272,8 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
                 for (const std::string& id : more->second) list.push(Json(id));
                 ij.set("more", list);
             }
+            ij.remove("rules");
+            if (const auto rules = links.rules.find(item.id); rules != links.rules.end()) ij.set("rules", rules->second);
             // Une fenêtre de bureau ne lit pas la table des éléments : la forme qu'elle ne dessine pas encore lui dit par
             // quoi la remplacer (desktopStandIn). Une page, qui dessine toutes les formes, ne reçoit rien de plus.
             if (viewDesktop(view) && !desktopDraws(item.kind) && item.kind != "html") {
@@ -3423,7 +3476,8 @@ bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, 
     const bool whole = hasWebFrame(view);
     std::set<std::string> wanted;
     for (const ViewItem& item : view.items)
-        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src)) wanted.insert(src);
+        for (const std::string& src : picturesOf(item.data))
+            if (desktopReads(src)) wanted.insert(src);
     wanted.insert(kIcon);
     for (const ViewFile& file : view.files) {
         if (whole ? viewKeepsName(file.path) : !wanted.count(file.path)) continue;

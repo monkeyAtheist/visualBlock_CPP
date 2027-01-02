@@ -432,6 +432,15 @@ def test_la_fiche_des_onglets(app):
     assert [p["id"] for p in lus["d2"]["pages"]] == ["onglet4", "mesures", "total", "divers"] and lus["memo"]["page"] == "mesures"
     champ(page, "pages-last").click()
     expect(champ(page, "pages").locator("option").nth(1)).to_have_text("2. Onglet 4")
+    # Renommé, puis déplacé d'un clic sans quitter le champ, que l'appui valide : c'est encore lui.
+    champ(page, "pages-id").fill("quatre")
+    b = box_of(champ(page, "pages-first"))
+    page.mouse.click(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, delay=80)
+    expect(champ(page, "pages").locator("option").nth(0)).to_have_text("1. Onglet 4")
+    expect(champ(page, "pages-id")).to_have_value("quatre")
+    regle(page, "pages-id", "onglet4")
+    champ(page, "pages-last").click()
+    expect(champ(page, "pages").locator("option").nth(1)).to_have_text("2. Onglet 4")
     # « Supprimer » : l'onglet « Total » s'en va avec ce qui est posé sur lui — une entrée et sortie est retirée de la
     # face-avant, un texte est supprimé — ; les onglets montrent celui qui prend sa place.
     regle(page, "pages", "total")

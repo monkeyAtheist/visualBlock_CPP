@@ -34,6 +34,7 @@ import { DIRECTIVES } from './macrolist.js';
 import { holdersOf, parentsOf, dockOf, MENU_LINES } from './sheet.js';
 import { onPanel } from './elements.js';
 import { NEW_DESIGN } from './scale.js';
+import { rulesOf, followed } from './rules.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
@@ -219,6 +220,15 @@ function setMore(item, ids) {
   const more = [...new Set(ids)].filter((id) => id !== (item.var || item.global));
   if (more.length) item.more = more;
   else delete item.more;
+}
+
+// Les réglages d'un élément de la face-avant qui suivent une variable (« rules », rules.js, format 58). now(variable) : celle qu'ils
+// suivent désormais, ou rien si elle n'est plus là : la règle s'en va, et la clé avec la dernière.
+function setFollowed(item, now) {
+  if (!item.rules) return;
+  const rules = rulesOf(item).filter((rule) => now(rule.var)).map((rule) => ({ ...rule, var: now(rule.var) }));
+  if (rules.length) item.rules = rules;
+  else delete item.rules;
 }
 
 // Un nœud qui vise un élément de l'IHM : « Propriétés » (format 47), « Méthode » (format 52).
@@ -1185,19 +1195,21 @@ export class Doc {
   }
 
   // Ce que la face-avant dit de « from » ailleurs que sur son élément se dit de « to » (deux variables n'en font plus qu'une) :
-  // des onglets, une barre de menus la règlent ; un graphe la trace avec la sienne, un arbre en tient ses branches ; la
-  // fermeture de la fenêtre du programme la met à vrai. Une variable locale, une globale que la face-avant n'avait pas y vient
+  // des onglets, une barre de menus la règlent ; un graphe la trace avec la sienne, un arbre en tient ses branches ; un réglage
+  // la suit ; la fermeture de la fenêtre du programme la met à vrai. Une variable locale, une globale que la face-avant n'avait pas y vient
   // alors sans se montrer. Rend vrai si la commande d'arrêt se perd, « to » n'étant pas une commande de cette face-avant.
   retargetNamed(from, to) {
     const tellers = this.panel.filter((it) => it[tellerOf(it)] === from);
     const shows = this.panel.filter((it) => Array.isArray(it.more) && it.more.includes(from));
+    const follows = this.panel.filter((it) => followed(it).includes(from));
     const stops = this.ihm?.stop === from;
-    if (!tellers.length && !shows.length && !stops) return false;
+    if (!tellers.length && !shows.length && !follows.length && !stops) return false;
     for (const it of tellers) it[tellerOf(it)] = to;
     for (const it of shows) setMore(it, it.more.map((id) => (id === from ? to : id)));
+    for (const it of follows) setFollowed(it, (id) => (id === from ? to : id));
     const { key, item, always } = this.onFace(to);
     const control = (tellers.length > 0 || stops) && this.onFace(from).control && !this.resolve(to)?.const;
-    if (!item && !always && (tellers.length || shows.length || control)) this.setPanelItem(key, { role: control ? 'control' : null, hidden: true, design: NEW_DESIGN });
+    if (!item && !always && (tellers.length || shows.length || follows.length || control)) this.setPanelItem(key, { role: control ? 'control' : null, hidden: true, design: NEW_DESIGN });
     if (!stops) return false;
     if (this.onFace(to).control) this.ihm.stop = to;
     else delete this.ihm.stop;
@@ -1455,13 +1467,15 @@ export class Doc {
 
   // Les éléments de la face-avant oublient les variables qu'ils nomment en plus de la leur quand elles ne sont plus là : ni du
   // VI (has(identifiant)), ni une globale posée sur la face-avant. Celle de l'onglet montré, celle de l'article choisi
-  // (formats 48 et 49), celles qu'un graphe trace avec la sienne, celle qui donne ses branches à un arbre.
+  // (formats 48 et 49), celles qu'un graphe trace avec la sienne, celle qui donne ses branches à un arbre, celles que suivent ses
+  // réglages (format 58).
   dropStrays(has) {
     const there = (id) => has(id) || this.panel.some((x) => x.global === id);
     for (const it of this.panel) {
       const key = tellerOf(it);
       if (it[key] && !there(it[key])) delete it[key];
       if (Array.isArray(it.more)) setMore(it, it.more.filter(there));
+      setFollowed(it, (id) => (there(id) ? id : ''));
     }
   }
 
@@ -1571,6 +1585,7 @@ export class Doc {
       for (const it of this.panel) {
         if (it.var === id) it.var = back;
         if (it[tellerOf(it)] === id) it[tellerOf(it)] = back;   // la barre de menus posée avec elle
+        setFollowed(it, (at) => (at === id ? back : at));
       }
       if (this.faceSel.delete('v:' + id)) this.faceSel.add('v:' + back);
       v.id = back;

@@ -1,0 +1,64 @@
+{
+  "format": 42,
+  "description": "Une pompe remplit une cuve par une vanne motorisée, simulées : sur l'IHM, des formes dont la couleur, l'angle et la place suivent une valeur",
+  "variables": [
+    {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 60},
+    {"id": "v2", "name": "pompe", "type": "bool", "scope": "in", "default": true},
+    {"id": "v3", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "ouverture", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v5", "name": "débit", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v6", "name": "niveau", "type": "f64", "scope": "out", "default": 40},
+    {"id": "v7", "name": "tour", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v8", "name": "alarme", "type": "bool", "scope": "out", "default": false}
+  ],
+  "panel": {"items": [
+    {"var": "v1", "x": 30, "y": 30, "w": 220, "style": "slider", "min": 0, "max": 100, "step": 1, "unit": "%"},
+    {"var": "v2", "x": 30, "y": 100, "style": "lit"},
+    {"var": "v3", "x": 30, "y": 170, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v4", "x": 290, "y": 30, "w": 220, "style": "bar", "min": 0, "max": 100, "unit": "%", "digits": 0},
+    {"var": "v5", "x": 290, "y": 100, "unit": "l/min", "digits": 0},
+    {"var": "v6", "x": 290, "y": 170, "w": 220, "style": "bar", "min": 0, "max": 100, "unit": "%", "digits": 0},
+    {"var": "v8", "x": 290, "y": 240, "color": "red"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est dessinée dans l'onglet « IHM » (sous le projet). Sa vanne et sa pompe sont faites de formes et de traits dont un réglage suit une valeur : le fond de la vanne et l'angle de son volet suivent « ouverture », la roue de la pompe suit « tour ». Clic droit sur la vanne, « Garder comme élément… » : elle entre dans la palette. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 110, "w": 1180, "h": 570, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "Vingt fois par seconde : la vanne, la pompe et la cuve avancent d'un pas. Le diagramme n'écrit que des nombres ; ce sont les éléments de l'IHM qui les suivent."}},
+            {"id": "b1", "type": "var", "x": 40, "y": 80, "props": {"var": "v1", "access": "read"}},
+            {"id": "b2", "type": "var", "x": 40, "y": 130, "props": {"var": "v2", "access": "read"}},
+            {"id": "b3", "type": "var", "x": 40, "y": 180, "props": {"var": "v4", "access": "read"}},
+            {"id": "b4", "type": "var", "x": 40, "y": 230, "props": {"var": "v6", "access": "read"}},
+            {"id": "b5", "type": "var", "x": 40, "y": 280, "props": {"var": "v7", "access": "read"}},
+            {"id": "b8", "type": "code", "x": 250, "y": 70, "w": 620, "h": 390, "props": {"title": "Une pompe, une vanne, une cuve", "text": "// La vanne rejoint l'ouverture demandée, à 40 % par seconde.\nconst double pas = 2;\nouverture = ouverture0 + (std::max)(-pas, (std::min)(pas, consigne - ouverture0));\n\n// La pompe ne débite que par une vanne ouverte ; ce que l'on tire de la cuve la vide.\ndebit = pompe ? 1.2 * ouverture : 0;\nniveau = niveau0 + debit * 0.005 - 0.25;\nif (niveau < 0) niveau = 0;\nif (niveau > 100) niveau = 100;\n\n// La roue de la pompe : douze degrés par tour de boucle.\ntour = pompe ? tour0 + 12 : tour0;\nif (tour >= 360) tour -= 360;\n\nalarme = niveau > 90;", "inputs": [{"id": "p1", "name": "consigne", "type": "f64"}, {"id": "p2", "name": "pompe", "type": "bool"}, {"id": "p3", "name": "ouverture0", "type": "f64"}, {"id": "p4", "name": "niveau0", "type": "f64"}, {"id": "p5", "name": "tour0", "type": "f64"}], "outputs": [{"id": "p6", "name": "ouverture", "type": "f64"}, {"id": "p7", "name": "debit", "type": "f64"}, {"id": "p8", "name": "niveau", "type": "f64"}, {"id": "p9", "name": "tour", "type": "f64"}, {"id": "p10", "name": "alarme", "type": "bool"}]}},
+            {"id": "b9", "type": "var", "x": 950, "y": 80, "props": {"var": "v4", "access": "write"}},
+            {"id": "b10", "type": "var", "x": 950, "y": 130, "props": {"var": "v5", "access": "write"}},
+            {"id": "b11", "type": "var", "x": 950, "y": 180, "props": {"var": "v6", "access": "write"}},
+            {"id": "b12", "type": "var", "x": 950, "y": 230, "props": {"var": "v7", "access": "write"}},
+            {"id": "b13", "type": "var", "x": 950, "y": 280, "props": {"var": "v8", "access": "write"}},
+            {"id": "b14", "type": "const.i32", "x": 250, "y": 490, "props": {"value": 50}},
+            {"id": "b15", "type": "time.wait", "x": 370, "y": 480},
+            {"id": "b16", "type": "var", "x": 950, "y": 500, "props": {"var": "v3", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["b1", "out"], "to": ["b8", "p1"]},
+            {"id": "w2", "from": ["b2", "out"], "to": ["b8", "p2"]},
+            {"id": "w3", "from": ["b3", "out"], "to": ["b8", "p3"]},
+            {"id": "w4", "from": ["b4", "out"], "to": ["b8", "p4"]},
+            {"id": "w5", "from": ["b5", "out"], "to": ["b8", "p5"]},
+            {"id": "w6", "from": ["b8", "p6"], "to": ["b9", "in"]},
+            {"id": "w7", "from": ["b8", "p7"], "to": ["b10", "in"]},
+            {"id": "w8", "from": ["b8", "p8"], "to": ["b11", "in"]},
+            {"id": "w9", "from": ["b8", "p9"], "to": ["b12", "in"]},
+            {"id": "w10", "from": ["b8", "p10"], "to": ["b13", "in"]},
+            {"id": "w11", "from": ["b14", "out"], "to": ["b15", "ms"]},
+            {"id": "w12", "from": ["b16", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

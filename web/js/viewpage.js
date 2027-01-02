@@ -14,9 +14,10 @@
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
 // Il ne prend à scale.js, qui ne connaît rien non plus, que la couleur d'un texte et ce que posent l'état et l'apparence
-// d'un décor.
+// d'un décor ; à decor.js, de combien il est tourné.
 
 import { colorOf, designClasses, designOf, lookOf } from './scale.js';
+import { angleOf } from './decor.js';
 
 // Le module que la page charge pour garder les éléments de l'outil : c'est à son nom que le cœur reconnaît une telle page
 // (kKitModule, src/view.cpp), et lui donne ce module, ses feuilles de style, et les types du projet dans vue.json.
@@ -69,8 +70,8 @@ function decorHtml(decor, item, html, screens, popups) {
 
 // Ce qu'un élément du modèle garde pour lui : sa place, son écran, ce qui le contient et son onglet sont écrits dans la
 // page, sa variable et son rôle sont dits à part. Et ce qui en fait un élément à soi, ou l'une de ses pièces (ownmodel.js),
-// qui ne sert qu'à l'éditeur.
-const PLACE = new Set(['id', 'screen', 'in', 'page', 'x', 'y', 'w', 'h', 'var', 'role', 'more', 'piece', 'from', 'links', 'images']);
+// qui ne sert qu'à l'éditeur ; et ses réglages qui suivent une valeur (« rules »), que seule la page du programme applique.
+const PLACE = new Set(['id', 'screen', 'in', 'page', 'x', 'y', 'w', 'h', 'var', 'role', 'more', 'rules', 'piece', 'from', 'links', 'images']);
 // Une fenêtre, elle, dit sa taille et la place où elle s'ouvre, « at » (sans elle, au milieu) ; « x » et « y » étaient sa place
 // sur la planche de l'éditeur.
 const seatOf = ({ w, h, at }) => ({ ...(Array.isArray(at) && at.length === 2 ? { x: at[0], y: at[1] } : {}), ...(w > 0 ? { w } : {}), ...(h > 0 ? { h } : {}) });
@@ -109,6 +110,8 @@ function boxHtml(e, screens, popups, pad = '  ') {
   if (e.w > 0) style.push(`width: ${e.w}px`);
   if (e.h > 0) style.push(`height: ${e.h}px`);
   if (e.over) style.push('z-index: 1');
+  const angle = angleOf({ decor: e.decor, props: e.item });
+  if (angle) style.push(...(e.w > 0 ? [] : ['width: max-content']), `transform: rotate(${angle}deg)`);   // comme turnTo (decor.js)
   // L'état et l'apparence réglés d'un décor, écrits comme applyLook (elements.js) les pose sur une vue dessinée : une
   // classe par réglage (« fl-… »), sa valeur dans une variable (« --fl-… »), que la feuille de style de l'outil lit. La
   // boîte d'un élément lié les dit dans data-filaire : le module les pose en le dessinant — celle d'un panneau ou d'onglets

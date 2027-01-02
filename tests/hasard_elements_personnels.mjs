@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const { addValue, modelOf, captured, isBlock, blockOf, newBlock, suits, linkBlock, resizeBlock, isStale, refreshBlock, loosenBlock } = await import('../web/js/ownmodel.js');
 const { holdersOf, innerBox } = await import('../web/js/viewsheet.js');
 const { isItemName } = await import('../web/js/doc.js');
+const { boundsOf } = await import('../web/js/decor.js');
 
 // --- Le hasard, le même à chaque fois ---
 
@@ -30,6 +31,22 @@ const VARIABLES = ['f64', 'bool', 'string'].flatMap((type) => ['control', 'indic
   return { id, name: id, scope: n === 'b' ? 'local' : role === 'control' ? 'in' : 'out', type, role };
 })));
 const fields = () => [];
+
+// Des règles pour une pièce (rules.js) : chacune suit une valeur de l'élément, une neuve ou l'une de celles qu'il a.
+function desRegles(it, values) {
+  const donne = { fill: () => un(['red', 'green', null]), text: () => un(['', 'Ouverte']), invisible: () => hasard() < 0.5 };
+  const cles = ['fill', 'invisible', 'x', 'y', ...(it.w ? ['w'] : []), ...(it.h ? ['h'] : []), ...(it.kind === 'label' ? ['text'] : []), ...(TOURNENT.includes(it.kind) ? ['angle'] : [])];
+  return Array.from({ length: 1 + entier(2) }, () => {
+    const type = un(['bool', 'f64', 'string']);
+    const role = un(['control', 'indicator']);
+    const deja = hasard() < 0.5 ? values.find((v) => v.type === type) : null;
+    const value = deja || addValue(values, `suivie ${it.id}`, type, role === 'control');
+    const key = un(cles);
+    const at = { bool: () => hasard() < 0.5, f64: () => entier(200) - 50, string: () => un(['', 'marche']) }[type];
+    return { key, var: value.id, map: Array.from({ length: entier(4) }, () => [at(), (donne[key] || (() => entier(200) - (key === 'w' || key === 'h' ? 0 : 60)))()]) };
+  });
+}
+const TOURNENT = ['label', 'line', 'shape', 'image'];
 
 // Un modèle : une à douze pièces, les unes dans les autres ou non, chacune montrant une valeur à elle ou celle d'une autre.
 function unModele() {
@@ -60,6 +77,8 @@ function unModele() {
       if (kind !== 'tabs' && kind !== 'menu') it.role = role;
       if (kind === 'chart' && hasard() < 0.5) it.more = [addValue(values, `aussi ${it.id}`, 'f64', false).id];
     }
+    if (TOURNENT.includes(kind) && hasard() < 0.4) it.angle = un([90, -90, 45, 180, -12.5]);
+    if (hasard() < 0.35) it.rules = desRegles(it, values);
     items.push(it);
   }
   return { key: 'k', name: un(NOMS), w: 50 + entier(500), h: 50 + entier(500), values, items };
@@ -83,8 +102,9 @@ function retouche(modele) {
     if (hasard() < 0.2) it.x += 10;
     if (hasard() < 0.1) it.dimmed = true;
     if (hasard() < 0.05) { delete it.in; delete it.page; }
+    if (it.rules && hasard() < 0.2) it.rules = it.rules.slice(1).length ? it.rules.slice(1) : desRegles(it, m.values);
   }
-  const montrees = new Set(m.items.flatMap((it) => [it.var, ...(it.more || [])]));
+  const montrees = new Set(m.items.flatMap((it) => [it.var, ...(it.more || []), ...(it.rules || []).map((rule) => rule.var)]));
   m.values = m.values.filter((v) => montrees.has(v.id));
   return m;
 }
@@ -110,6 +130,7 @@ function mainsDessus(posee, key) {
     if (hasard() < 0.3) { it.x += 7; dit(it, { x: it.x }); }
     if (hasard() < 0.2) { it.tab = 3; dit(it, { tab: 3 }); }
     if (hasard() < 0.2) { it.ink = '#123456'; dit(it, { ink: '#123456' }); }
+    if (hasard() < 0.1) { it.rules = [...(it.rules || []), { key: 'ink', var: un(VARIABLES).id, map: [[true, 'red']] }]; dit(it, { rules: it.rules.length }); }
     const ailleurs = pieces.filter((x) => x.kind === 'panel' && x.id !== it.in && !chaine(items, x.id).includes(it.id));
     if (it.kind !== 'panel' && ailleurs.length && hasard() < 0.1) { it.in = un(ailleurs).id; delete it.page; dit(it, { in: it.in, x: it.x }); }
   }
@@ -156,6 +177,12 @@ function saine(items, key, quand) {
     if (it.piece && it.id !== key) assert.equal(blockOf(items, it.id), key, `${quand} : ${it.id}, hors de son bloc`);
     assert.ok(!Object.values(it).includes(undefined), `${quand} : ${it.id}, une clé vide`);
     assert.ok(it.from || !('links' in it), `${quand} : ${it.id}, des liens sans modèle`);
+    // Une règle suit la variable que son bloc lie à la valeur dont elle parle ; une autre, celle qu'on lui a donnée ici.
+    const bloc = items.find((x) => x.id === (it.id === key ? key : blockOf(items, it.id)));
+    assert.ok(!('rules' in it) || it.rules.length, `${quand} : ${it.id}, des règles vides`);
+    for (const rule of it.rules || []) {
+      assert.ok('value' in rule ? bloc.from.values.some((v) => v.id === rule.value) && rule.var === bloc.links[rule.value] : !!rule.var, `${quand} : ${it.id}, une règle de rien`);
+    }
   }
 }
 const reprend = (items, key, modele) => refreshBlock(items, key, modele, { variables: VARIABLES, fields });
@@ -226,6 +253,7 @@ function unCas() {
       continue;
     }
     for (const cle of ['tab', 'ink']) if (cle in ecrit) assert.equal(it[cle], ecrit[cle], `${piece}.${cle}`);
+    if ('rules' in ecrit) assert.ok(it.rules.some((rule) => rule.key === 'ink' && !rule.value), `${piece}, sa règle d'ici s'est perdue`);
     const la = items.some((x) => x.id === ecrit.in);
     if (la) assert.deepEqual([it.in, it.x], [ecrit.in, ecrit.x], `${piece} a changé de conteneur`);
     else if ('x' in ecrit && !ecrit.in && dansA.get(piece) === dansB.get(piece) && ![rendu, key].includes(it.id)) assert.equal(it.x, ecrit.x, `${piece}.x`);
@@ -249,18 +277,29 @@ function unCas() {
   if (!refait[0].piece) Object.assign(refait[0], { x: 0, y: 0 });
   const rang = new Map(pris.element.items.map((p, k) => [p.id, k]));
   const refaites = refait.filter((it) => it.piece).sort((a, b) => rang.get(a.piece) - rang.get(b.piece));
-  const dessus = dedans.filter((it) => (cadre ? holdersOf(items).get(it.id) === rendu : it.id === rendu)).map((it) => la.get(it.id));
-  const coin = [0, 1].map((k) => Math.min(...dessus.map((p) => p[k])));
+  const dessus = dedans.map((it, k) => [it, refaites[k]]).filter(([it]) => (cadre ? holdersOf(items).get(it.id) === rendu : it.id === rendu));
   const ou = places(refait);
+  const coin = [0, 1].map((k) => la.get(dessus[0][0].id)[k] - ou.get(dessus[0][1].id)[k]);
   assert.deepEqual(refaites.map((it) => [it.kind, ou.get(it.id)[0] + coin[0], ou.get(it.id)[1] + coin[1]]), dedans.map((it) => [it.kind, ...la.get(it.id)]), 'gardé, puis reposé');
+  // Leur place se compte du coin de ce qu'on en voit, les pièces tournées comprises.
+  const vues = dessus.map(([it, neuve]) => boundsOf({ x: ou.get(neuve.id)[0], y: ou.get(neuve.id)[1], w: it.w || 20, h: it.h || 20 }, it.angle || 0));
+  assert.deepEqual(['x', 'y'].map((k) => Math.floor(Math.min(...vues.map((r) => r[k])) + 1e-6)), [0, 0], 'le coin de l\'élément gardé');
   const relies = {};
   pris.element.items.forEach((p, k) => {
     if (!p.var || !dedans[k].var) return;
     assert.ok(!(p.var in relies) || relies[p.var] === dedans[k].var, `${p.var} : deux variables pour une valeur`);
     relies[p.var] = dedans[k].var;
   });
+  pris.element.items.forEach((p, k) => (p.rules || []).forEach((rule, n) => {
+    const suivie = dedans[k].rules[n].var;
+    if (!suivie) return;
+    assert.ok(!(rule.var in relies) || relies[rule.var] === suivie, `${rule.var} : deux variables pour une valeur`);
+    relies[rule.var] = suivie;
+  }));
   linkBlock(refait, refait[0].id, relies, VARIABLES);
   dedans.forEach((it, k) => assert.ok(!it.var || refaites[k].var === it.var, `${it.id} n'est plus lié de même`));
+  const regles = (it) => (it.rules || []).map((rule) => [rule.key, rule.var || '', rule.map]);
+  dedans.forEach((it, k) => assert.deepEqual(regles(refaites[k]), regles(it), `${it.id} ne suit plus les mêmes`));
 
   // Défait : rien ne bouge, et rien ne dit plus d'où cela vient.
   loosenBlock(items, rendu);

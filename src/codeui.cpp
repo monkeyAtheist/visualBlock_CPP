@@ -9,6 +9,7 @@
 #include <set>
 
 #include "codefiles.h"
+#include "ihmrules.h"
 #include "resources.h"
 #include "util.h"
 
@@ -628,6 +629,27 @@ CodeUi codeUi(const Project& project)
     if (!view.screens.empty()) {
         variable(kShownScreen, Type::I32, Json(), true);
         derived.view.window.set("screen", Json(kShownScreen));
+    }
+    // Un réglage qui suit une valeur (« rules », ihmrules.h) suit celle d'un élément, que désigne son ID : c'est celui de sa variable.
+    for (ViewItem& item : derived.view.items) {
+        Json rules = Json::array();
+        const Json given = item.data["rules"];
+        for (const Json& rule : given.items()) {
+            const std::string from = rule["var"].asString();
+            if (from.empty()) continue;   // elle attend
+            const auto at = std::find_if(ui.elements.begin(), ui.elements.end(), [&](const CodeUi::Element& e) { return e.item.id == from; });
+            if (at != ui.elements.end() && at->value != "None" && ruleFollows(at->type)) {
+                rules.push(rule);
+                continue;
+            }
+            IhmKey key;
+            ihmKey(rule["key"].asString(), key);
+            report("warning", "« " + key.name + " » de l'élément « " + item.id + " » suit « " + from + " » : " +
+                                  (at == ui.elements.end() ? "aucun élément n'a cet ID" : "un réglage suit un élément qui vaut vrai ou faux, un nombre, un texte ou un choix") +
+                                  ". Il garde celui de sa fiche.", std::string(), 0, item.id);
+        }
+        item.data.remove("rules");
+        if (rules.size() > 0) item.data.set("rules", rules);
     }
     ui.links = viewLinks(derived, ui.analysis);
     ui.shown = viewShown(derived, ui.analysis, ui.links);

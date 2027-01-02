@@ -68,6 +68,7 @@
     "dash":      { "name": "Style du trait", "type": "choice", "default": "solid", "values": [["solid", "Plein"], ["dash", "Tirets"], ["dot", "Points"], ["dashdot", "Tirets et points"], ["double", "Double"]], "hint": "Celui d'un trait, ou de la bordure d'une forme, d'un cadre. En relief, l'un et l'autre sont toujours pleins." },
     "relief":    { "name": "Relief", "type": "choice", "default": "flat", "values": [["flat", "À plat"], ["raised", "En relief"], ["sunken", "En creux"], ["etched", "Gravé"]], "hint": "La bordure prend la lumière, qui vient d'en haut à gauche : l'élément sort de la fenêtre, s'y enfonce, ou y est gravé ; un trait en a deux moitiés, l'une claire, l'autre sombre. Une flèche reste à plat." },
     "shadow":    { "name": "Ombre", "type": "bool", "default": false, "hint": "Une ombre portée, un peu plus bas." },
+    "angle":     { "name": "Angle", "type": "number", "default": 0, "hint": "De combien l'élément tourne autour de son centre, en degrés, dans le sens des aiguilles d'une montre. Sa place et sa taille se règlent comme s'il était droit." },
     "fade":      { "name": "Dégradé vers", "type": "color", "hint": "La couleur du bas du fond, celle du haut étant la couleur du fond ; absente : un fond uni." },
     "hollow":    { "name": "Sans fond", "type": "bool", "default": false, "hint": "On voit au travers : une forme n'a que sa bordure, un panneau que ce qu'il contient, avec sa bordure et son titre s'il en a." },
     "design":    { "name": "Design", "type": "choice", "default": "ink", "values": [["ink", "Encre"], ["soft", "Moderne"], ["relief", "Relief"], ["desk", "Pupitre"], ["neon", "Néon"]], "hint": "La famille de dessin de l'élément : au trait, à plat, en volume, comme sur un pupitre d'atelier, ou lumineux sur fond nuit. Ses couleurs réglées passent devant. Un élément que vous posez est « Moderne »." },
@@ -200,11 +201,11 @@
   },
 
   "decors": {
-    "label":  { "name": "Texte", "a": "un texte", "since": 2, "keys": ["text", "size", "bold", "align", "color", "font", "italic", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "label":  { "name": "Texte", "a": "un texte", "since": 2, "keys": ["text", "size", "bold", "align", "color", "font", "italic", "fill", "border", "borderWidth", "radius", "angle"], "defaults": { "bold": true } },
     "frame":  { "name": "Cadre", "a": "un cadre", "since": 2, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "fade", "border", "borderWidth", "dash", "radius", "relief", "shadow"], "defaults": { "bold": true } },
-    "line":   { "name": "Trait", "a": "un trait", "since": 14, "size": [200, 2], "keys": ["way", "ends", "color", "thick", "dash", "relief", "shadow"] },
-    "shape":  { "name": "Forme", "a": "une forme", "since": 14, "size": [140, 90], "keys": ["figure", "turn", "fill", "fade", "hollow", "border", "borderWidth", "dash", "radius", "relief", "shadow"] },
-    "image":  { "name": "Image", "a": "une image", "since": 2, "keys": ["src", "alt", "border", "borderWidth", "radius"] },
+    "line":   { "name": "Trait", "a": "un trait", "since": 14, "size": [200, 2], "keys": ["way", "ends", "color", "thick", "dash", "relief", "shadow", "angle"] },
+    "shape":  { "name": "Forme", "a": "une forme", "since": 14, "size": [140, 90], "keys": ["figure", "turn", "fill", "fade", "hollow", "border", "borderWidth", "dash", "radius", "relief", "shadow", "angle"] },
+    "image":  { "name": "Image", "a": "une image", "since": 2, "keys": ["src", "alt", "border", "borderWidth", "radius", "angle"] },
     "html":   { "name": "Bloc HTML", "a": "un bloc de HTML", "since": 2, "focus": true, "size": [240, 120], "keys": ["html"] },
     "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "focus": true, "keys": ["dir", "design", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "focus": true, "keys": ["to", "text", "design", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },

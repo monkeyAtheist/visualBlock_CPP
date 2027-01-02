@@ -24,6 +24,7 @@ import { DECORS, nameOf, holds, isPopup, movesScreen } from './viewsheet.js';
 import { GRID } from './sheet.js';
 import { decorSign } from './decor.js';
 import { isConcrete, typeLabel, typeClass } from './types.js';
+import { readOf } from './rules.js';
 
 export const DRAG = 'application/x-filaire-vue';
 
@@ -204,26 +205,27 @@ export function placeAccess(doc, v, access) {
   doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access });
 }
 
-// Demande une variable locale de plus pour ce VI, que l'IHM montrera : { name, type, role }, ou rien si l'on renonce.
-export function askVariable(doc, where) {
-  const state = { name: doc.uniqueVariableName('variable'), type: 'f64', role: 'indicator' };
+// Demande le nom, le type, le rôle de ce qu'on crée : { name, type, role }, ou rien si l'on renonce. head : la ligne du haut ; now : ce
+// que la question propose ; taken(nom) : ce qui empêche ce nom, ou rien. read : une règle la suivra (ruleedit.js, rules.js), qui ne
+// lit qu'une valeur simple, et que le diagramme écrit.
+function askNew({ title, okLabel, project, head = null, now, taken, read = false }) {
+  const state = { role: 'indicator', ...now };
   const message = h('div', { class: 'field-error', role: 'alert' });
+  const fits = (type) => onPanel(type) && (!read || !!readOf(type));
   return askForm({
-    title: 'Créer une variable',
-    okLabel: 'Créer et poser',
+    title, okLabel,
     build: (refresh) => {
-      const { natures, items } = typeNatures(doc.project, state.type);
+      const { natures, items } = typeNatures(project, state.type);
       return [
-        h('p', { class: 'dialog-text' }, `Variable locale ${where} `,
-          ask('Son accès est posé sur le diagramme, sous le reste : une écriture pour un indicateur, une lecture pour une commande. Reliez-le à ce qui s\'en sert.', { label: 'Créer une variable' })),
+        head,
         field('Nom', textInput('nv-name', state.name, (value) => {
           state.name = value.trim();
         })),
-        typeFields(state.type, natures, (type) => {
+        typeFields(state.type, read ? natures.filter(([type]) => fits(type)) : natures, (type) => {
           state.type = type;
           refresh();
         }, items),
-        field('Rôle', select('nv-role', state.role, [['indicator', 'Indicateur'], ['control', 'Commande']], (value) => {
+        read ? null : field('Rôle', select('nv-role', state.role, [['indicator', 'Indicateur'], ['control', 'Commande']], (value) => {
           state.role = value;
         }), 'Un indicateur : le diagramme l\'écrit, la fenêtre la montre. Une commande : la fenêtre la règle, le diagramme la lit.'),
         message,
@@ -231,10 +233,8 @@ export function askVariable(doc, where) {
     },
     submit: () => {
       const name = (document.querySelector('.dialog [data-key="nv-name"]')?.value ?? state.name).trim();
-      const taken = name ? doc.findVariable(name) : null;
-      const problem = !name ? 'Saisissez un nom.'
-        : taken ? `« ${name} » est déjà une variable ${taken.scope === 'global' ? 'du projet' : 'du VI'} : elle est dans la palette.`
-          : !isConcrete(state.type) || !onPanel(state.type) ? `Ce type (${typeLabel(state.type)}) ne se montre pas sur une IHM.` : '';
+      const problem = !name ? 'Saisissez un nom.' : taken(name)
+        || (!isConcrete(state.type) || !fits(state.type) ? `Ce type (${typeLabel(state.type)}) ne ${read ? 'se suit pas : il faut un booléen, un nombre, un texte ou une énumération' : 'se montre pas sur une IHM'}.` : '');
       if (problem) {
         message.textContent = problem;
         return undefined;
@@ -243,3 +243,19 @@ export function askVariable(doc, where) {
     },
   });
 }
+// … une variable locale de plus pour ce VI, que l'IHM montrera, ou qu'une règle suivra (read, d'abord de ce type).
+export const askVariable = (doc, where, read = '') => askNew({
+  title: 'Créer une variable', okLabel: read ? 'Créer' : 'Créer et poser', project: doc.project, read: !!read,
+  head: h('p', { class: 'dialog-text' }, `Variable locale ${where} `,
+    ask('Son accès est posé sur le diagramme, sous le reste : une écriture pour un indicateur, une lecture pour une commande. Reliez-le à ce qui s\'en sert.', { label: 'Créer une variable' })),
+  now: { name: doc.uniqueVariableName('variable'), type: read || 'f64' },
+  taken: (name) => {
+    const v = doc.findVariable(name);
+    return v ? `« ${name} » est déjà une variable ${v.scope === 'global' ? 'du projet' : 'du VI'} : elle est dans la palette.` : '';
+  },
+});
+// … une valeur de plus pour l'élément à soi qu'on compose (ownpage.js), qu'une règle suivra. names : celles qu'il a déjà.
+export const askValue = (names, read) => askNew({
+  title: 'Ajouter une valeur', okLabel: 'Ajouter', project: '', read: true, now: { name: '', type: read },
+  taken: (name) => (names.includes(name) ? `Cet élément a déjà une valeur « ${name} ».` : ''),
+});

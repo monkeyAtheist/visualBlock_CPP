@@ -95,7 +95,7 @@ def test_l_apercu_sert_ce_que_le_programme_servirait(tmp_path):
         # Les fichiers du programme, un par un.
         assert sorted(servis) == sorted(["index.html", "filaire.js", "vue.json", "logo.png", "perso.css", "perso.js", "filaire/style.css", "filaire/vue.css"] + [
             f"filaire/js/{m}.js" for m in ("vue", "viewsheet", "sheet", "gestures", "windows", "dialogbox", "elements", "table", "tree", "graph", "plot", "scale", "shapes", "types", "files",
-                                           "decor", "filebrowser", "webframe", "util")])
+                                           "decor", "filebrowser", "webframe", "rules", "util")])
         for adresse, (mime, octets) in servis.items():
             attendu = pont(srv, res["key"]) + b"\n" + octets if adresse == "filaire.js" else octets
             assert a_l_adresse(f"{res['origin']}/{adresse}") == (200, mime, attendu), adresse

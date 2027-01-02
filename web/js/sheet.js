@@ -19,7 +19,8 @@ import { createElement, onPanel, styleOf, defaultSize, takesHeight, clusterDefau
 import { plotStyles, newTrail, feedTrail, wipeTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
 import { lookOf } from './scale.js';
-import { isDrawn, drawnSize, decorBody } from './decor.js';
+import { isDrawn, drawnSize, decorBody, canTurn, angleOf, boundsOf, turnBox } from './decor.js';
+import { rulesOf, ruledProps } from './rules.js';
 
 export const GRID = 10;
 export const LEFT = 40;       // la colonne des commandes
@@ -940,13 +941,22 @@ export function withProps(props, written) {
   return out;
 }
 
-// L'élément tel que l'exécution le montre : celui de la fiche, sous les réglages que le diagramme lui a écrits.
-export function liveItem(live, it) {
-  const written = live.faceProps?.get(it.key);
-  if (!written) return it;
+// L'élément tel que l'exécution le montre : celui de la fiche, sous ce que lui donnent ses règles (« rules », rules.js), et par-dessus
+// elles les réglages que le diagramme lui a écrits. known : ce que valent les variables de la feuille (knownOf). Rangé d'office, il
+// n'a pas de place dont s'écarter.
+export function liveItem(live, it, known) {
+  const ruled = ruledProps(it.props, known);
+  if (it.props.x === undefined || it.props.y === undefined) for (const k of ['x', 'y']) delete ruled[k];
+  const written = { ...ruled, ...live.faceProps?.get(it.key) };
+  if (!Object.keys(written).length) return it;
   const props = withProps(it.props, written);
   return { ...it, item: props, props, written };
 }
+// Ce que vaut une variable de la feuille, et son type : { value, type } ; rien si elle n'y est pas.
+export const knownOf = (live, items, fields) => (id) => {
+  const it = items.find((x) => !x.decor && x.v.id === id);
+  return it ? { value: currentOf(live, it, fields), type: it.type } : null;
+};
 
 // Ce qui prend le clavier dans le corps d'un élément, dans l'ordre.
 const focusStops = (node) => [...node.querySelectorAll('input, select, textarea, button, [tabindex]')];
@@ -1020,12 +1030,21 @@ export const decorSize = (it) => (it.decor === 'line' || it.decor === 'shape' ? 
   : FREE[it.decor] ? defaultSize(FREE[it.decor].type, false, it.decor, it.item) : DECOR_SIZES[it.decor] || { w: 0, h: 0 });
 
 // Les poignées d'un élément qu'on dispose : à droite, pour sa largeur ; au coin, pour sa hauteur aussi, si elle se règle
-// (tall). Ce que son dessin impose (fixed : « w », « h ») n'en a pas : un trait debout a la sienne au pied.
-export function gripsOf(fixed, tall) {
-  if (fixed === 'w') return [h('span', { class: 'face-grip foot', dataset: { grip: 's' }, title: 'Faire glisser pour changer la longueur' })];
-  const side = h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: `Faire glisser pour changer la ${fixed === 'h' ? 'longueur' : 'largeur'}` });
-  return tall && fixed !== 'h' ? [side, h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' })] : [side];
+// (tall). Ce que son dessin impose (fixed : « w », « h ») n'en a pas : un trait debout a la sienne au pied. Un décor qui se tourne
+// (decor.js) en a une de plus, ronde, au-dessus de lui — au-dessous quand le haut n'a pas la place.
+const PULLS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+export function gripsOf(it, fixed, tall) {
+  const angle = angleOf(it);
+  // Le curseur dit où l'on tire : tourné avec sa boîte, un bord droit se tire vers le bas.
+  const grip = (kind, look, name, at) => h('span', { class: 'face-grip' + look, dataset: { grip: kind }, title: `Faire glisser pour changer la ${name}`,
+    style: angle ? { cursor: PULLS[(at + Math.round(angle / 45) + 8) % 4] } : {} });
+  const long = fixed ? 'longueur' : 'largeur';
+  const pulls = fixed === 'w' ? [grip('s', ' foot', long, 2)] : [grip('e', '', long, 0), ...(tall && fixed !== 'h' ? [grip('se', ' corner', 'taille', 1)] : [])];
+  if (!canTurn(it)) return pulls;
+  const under = (Number(it.item?.y) || 0) < TURN_ROOM && Math.abs(angle) < 90;
+  return [...pulls, h('span', { class: 'face-grip turn' + (under ? ' under' : ''), dataset: { grip: 'turn' }, title: 'Faire glisser pour tourner ; avec Maj, au degré près' })];
 }
+const TURN_ROOM = 28;   // ce que la poignée ronde prend au-dessus d'un élément (style.css)
 
 // Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
 function letGo(node) {
@@ -1228,6 +1247,7 @@ function sizeBox(box, it) {
   box.style.width = w ? w + 'px' : '';
   box.style.height = tall ? tall + 'px' : '';
   box.classList.toggle('sized', !!tall);
+  turnBox(box, it);
   return size;
 }
 
@@ -1312,7 +1332,7 @@ function wireBar(e, els, items, o) {
 export function fillSheet(sheet, items, o) {
   const els = new Map();
   sheet.replaceChildren();
-  const list = o.editing ? [...items] : items.map((it) => liveItem(o.live, it));
+  const list = o.editing ? [...items] : items.map((it) => liveItem(o.live, it, knownOf(o.live, items, o.fields)));
   const autos = { true: [], false: [] };
   const inside = faceHolders(list);
   const made = [];
@@ -1328,7 +1348,7 @@ export function fillSheet(sheet, items, o) {
     applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
     if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
-    if (o.editing) box.append(...gripsOf(size.fixed, it.decor && !FREE[it.decor] ? size.h > 0 : takesHeight(it.style, it.props)));
+    if (o.editing) box.append(...gripsOf(it, size.fixed, it.decor && !FREE[it.decor] ? size.h > 0 : takesHeight(it.style, it.props)));
     made.push([it, box]);
     const e = { handle, wear, it, box, sources: sourcesOf(it, handle, list, o) };
     e.redress = (next) => redress(e, next, list, o, els);
@@ -1390,7 +1410,7 @@ export function extentOf(els) {
   let bottom = 0;
   for (const e of els.values()) {
     if (!e.box.parentElement || e.box.parentElement.closest('.face-item, .fw-layer')) continue;
-    const r = rectOf(e.box);
+    const r = boundsOf(rectOf(e.box), angleOf(e.it));
     left = Math.min(left, r.x);
     top = Math.min(top, r.y);
     right = Math.max(right, r.x + r.w);
@@ -1423,6 +1443,30 @@ export function noteInput(live, it, message, ctx) {
   for (const e of ctx.els()?.values() || []) {
     if (e.it.key !== it.key && e.sources?.includes(id)) e.handle.set(currentOf(live, e.it, ctx.fields), e.handle.root.classList.contains('stale'));
   }
+  followRules(live, new Set([id]), ctx);
+}
+
+// Ces variables ont changé (ids) : les éléments dont une règle les suit sont rhabillés, si elle leur donne autre chose qu'avant.
+function followRules(live, ids, ctx) {
+  if (ctx.editing?.()) return;
+  const items = ctx.items();
+  const known = knownOf(live, items, ctx.fields);
+  const all = ctx.drawn?.() || ctx.els();
+  const moved = [];
+  for (const it of items) {
+    if (!rulesOf(it.props).some((rule) => ids.has(rule.var))) continue;
+    const next = liveItem(live, it, known);
+    const was = all?.get(it.key)?.it;
+    if (was && sameWritten(was.written, next.written)) continue;
+    ctx.els()?.get(it.key)?.redress(next);
+    moved.push(it.key);
+  }
+  if (moved.length) ctx.dressed?.(moved);
+}
+// Deux jeux de réglages écrits — des oui ou non, des nombres, des textes, ou rien — sont-ils les mêmes ?
+export function sameWritten(a = {}, b = {}) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => k in b && a[k] === b[k]);
 }
 
 // Envoie un réglage au programme qui tourne ; sa réponse dit depuis quelle version de son état il le connaît.
@@ -1506,11 +1550,12 @@ export function applyState(live, values, version, trails, ctx, calls = null) {
     if (!live.faceTrails.has(id)) live.faceTrails.set(id, newTrail());
     if (feedTrail(live.faceTrails.get(id), Number(part.at) || 0, part.p, live.faceTraced[id] || 1024)) changed.add(id);
   }
-  // Un graphe se redessine quand sa variable, ou l'une de celles qu'il trace avec elle, a changé.
+  // Un graphe se redessine quand sa variable, ou l'une de celles qu'il trace avec elle, a changé ; et ce qui suit une valeur, avec elle.
   if (!shown || !changed.size) return changed;
   for (const e of shown.values()) {
     if (e.sources && e.sources.some((id) => changed.has(id))) e.handle.set(currentOf(live, e.it, ctx.fields), false);
   }
+  followRules(live, changed, ctx);
   return changed;
 }
 
@@ -1529,7 +1574,7 @@ function noteProp(live, id, wire, items, ctx) {
   written[name.key] = value;
   if (ctx.editing?.()) return '';
   // Une fenêtre que cette page ne montre pas est rhabillée aussi : c'est d'après elle que la vraie s'ouvrira (windows.js).
-  (ctx.els()?.get(it.key) || (isPopup(it.decor) ? ctx.drawn?.().get(it.key) : null))?.redress(liveItem(live, it));
+  (ctx.els()?.get(it.key) || (isPopup(it.decor) ? ctx.drawn?.().get(it.key) : null))?.redress(liveItem(live, it, knownOf(live, items, ctx.fields)));
   ctx.wrote?.(it, name.key);
   return it.key;
 }

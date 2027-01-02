@@ -86,16 +86,18 @@ export const tabTools = (prefix, k, count, act) => listTools(
 // d'où se compte sa place ; tall : sa hauteur se règle ; fixed : celle de ses deux dimensions que son dessin impose, « w »
 // ou « h » (un trait : drawnSize, decor.js), et l'autre est sa longueur ; low : la plus petite largeur, la plus petite
 // hauteur ; what : ce que mesure sa taille, pour ce qui n'a pas de place à régler : une fenêtre, dont la taille est toujours
-// dite. Un élément que la feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
-export function placeFields(item, now, { set, prefix, again, where, tall = true, fixed = '', low = [10, 10], what = '' }) {
+// dite ; turns : il se tourne (decor.js), et sa place, celle de sa boîte droite, peut alors dépasser le bord. Un élément que la
+// feuille range d'elle-même prend place où il est dès qu'on en règle un bord.
+export function placeFields(item, now, { set, prefix, again, where, tall = true, fixed = '', low = [10, 10], what = '', turns = false }) {
   const placed = Number.isFinite(item?.x);
+  const least = turns && item?.angle ? -100000 : 0;
   const whole = (k, label, hint, shown, min, max, patchOf) => field(label, textInput(`${prefix}-${k}`, shown, (v) => {
     const n = Number(String(v).replace(',', '.'));
     if (v.trim() !== '' && Number.isFinite(n)) set(patchOf(clamp(Math.round(n), min, max)));
     else if (v.trim() === '' && (k === 'w' || k === 'h')) set({ [k]: null });
     else again();   // pas un nombre : le champ reprend ce qu'il montrait
   }), hint);
-  const edge = (k, label, hint) => whole(k, label, hint, String((placed ? item[k] : now[k]) ?? 0), 0, 100000, (n) => (placed ? { [k]: n } : { x: now.x, y: now.y, [k]: n }));
+  const edge = (k, label, hint) => whole(k, label, hint, String((placed ? item[k] : now[k]) ?? 0), least, 100000, (n) => (placed ? { [k]: n } : { x: now.x, y: now.y, [k]: n }));
   const side = (k, label, hint, min) => whole(k, label, hint, item?.[k] > 0 ? String(item[k]) : what ? String(now[k]) : '', min, 10000, (n) => ({ [k]: n }));
   const long = (k, min) => side(k, 'Longueur', `D'un bout à l'autre ; vide : sa longueur d'office (${now[k]} à présent).`, min);
   return [
@@ -104,6 +106,8 @@ export function placeFields(item, now, { set, prefix, again, where, tall = true,
     fixed ? (fixed === 'h' ? long('w', low[0]) : long('h', low[1]))
       : h('div', { class: 'insp-sides' }, side('w', 'Largeur', `Vide : sa largeur d'office (${now.w} à présent).`, low[0]),
         tall ? side('h', 'Hauteur', `Vide : ${what ? 'sa hauteur d\'office' : 'celle de son contenu'} (${now.h} à présent).`, low[1]) : null),
+    turns && table ? field(table.keys.angle.name, numberControl(`${prefix}-angle`, item?.angle ? String(item.angle) : '', (n) => set({ angle: Math.round(((n || 0) % 360) * 100) / 100 || null }), again),
+      `${table.keys.angle.hint} La poignée ronde de l'élément le tourne aussi ; avec Maj, au degré près.`) : null,
   ];
 }
 
@@ -117,7 +121,7 @@ const sixDigits = (c) => (c.length === 4 ? '#' + [...c.slice(1)].map((x) => x + 
 // la palette du navigateur. first : le nom de ce qu'on a sans rien choisir, ou rien si une couleur est due ; same : la
 // couleur nommée qui est celle d'office (le vert d'un voyant) — elle n'a pas deux lignes. onPick(couleur) : '' pour celle
 // d'office. mixed : plusieurs éléments sont choisis, et n'ont pas la même.
-function colorControl(key, now, first, onPick, again, same = '', mixed = false) {
+export function colorControl(key, now, first, onPick, again, same = '', mixed = false) {
   const named = table.colors.filter(([id]) => id !== same);
   const shown = mixed || now === same ? '' : now;
   const custom = !!shown && !named.some(([id]) => id === shown);
@@ -140,7 +144,7 @@ function colorControl(key, now, first, onPick, again, same = '', mixed = false) 
 }
 
 // Un nombre saisi : vide, il retire le réglage ; ce qui n'en est pas un est refusé, et le champ reprend ce qu'il montrait.
-function numberControl(key, now, onPick, again, whole = null) {
+export function numberControl(key, now, onPick, again, whole = null) {
   return textInput(key, now ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
     if (v.trim() === '') onPick(null);
@@ -210,31 +214,39 @@ const FITS = {
 const fitting = (k) => s('svg', { width: 22, height: 20, 'stroke-width': 1.4 }, FITS[k](), s('rect', { x: 1.5, y: 3.5, width: 19, height: 13 }));
 
 // Les zones de couleur d'une échelle : un jeu tout fait, d'un clic ; une ligne par zone — où elle commence, sa couleur — et
-// de quoi en ajouter une.
+// de quoi en ajouter une. Chaque geste part de ce qu'elles sont alors, et non de ce que la fiche montrait : elle ne se redessine
+// pas tant que la souris y tient un bouton (held.js), et le seuil qu'on vient de taper compte pour le clic qui suit.
 function zonesField(it, prefix, set, again) {
   const info = table.keys.zones;
   const range = rangeOf(it.props);
-  const zones = (Array.isArray(it.props.zones) ? it.props.zones : []).filter((z) => z && typeof z === 'object')
+  let zones = (Array.isArray(it.props.zones) ? it.props.zones : []).filter((z) => z && typeof z === 'object')
     .map((z) => ({ from: numberOf(z.from) ?? range.from, color: typeof z.color === 'string' && colorOf(z.color) ? z.color : 'red' }));
-  const write = (next) => set({ zones: next.length ? [...next].sort((a, b) => a.from - b.from) : null });
-  const patch = (k, change) => write(zones.map((z, j) => (j === k ? { ...z, ...change } : z)));
+  const write = (next) => {
+    zones = next;
+    set({ zones: next.length ? next.map((z) => ({ ...z })).sort((a, b) => a.from - b.from) : null });
+  };
+  const patch = (z, change) => {
+    Object.assign(z, change);
+    write(zones);
+  };
   const rows = zones.map((z, k) => h('div', { class: 'insp-zone' },
-    numberControl(`${prefix}-zone-from-${k}`, String(z.from), (n) => (n === null ? again() : patch(k, { from: n })), again),
-    colorControl(`${prefix}-zone-color-${k}`, z.color, '', (c) => patch(k, { color: c }), again),
+    numberControl(`${prefix}-zone-from-${k}`, String(z.from), (n) => (n === null ? again() : patch(z, { from: n })), again),
+    colorControl(`${prefix}-zone-color-${k}`, z.color, '', (c) => patch(z, { color: c }), again),
     h('button', {
       type: 'button', class: 'mini', 'data-key': `${prefix}-zone-del-${k}`, title: 'Retirer cette zone', 'aria-label': 'Retirer cette zone',
-      onclick: () => write(zones.filter((_, j) => j !== k)),
+      onclick: () => write(zones.filter((x) => x !== z)),
     }, '×')));
   // Une zone de plus : au-dessus de la dernière, à mi-chemin du haut de l'échelle ; la première, aux quatre cinquièmes.
   const add = () => {
+    const { from: low, to } = rangeOf(it.props);
     const top = zones.length ? Math.max(...zones.map((z) => z.from)) : null;
-    const from = top === null ? range.from + 0.8 * (range.to - range.from) : (Math.min(top, range.to) + range.to) / 2;
+    const from = top === null ? low + 0.8 * (to - low) : (Math.min(top, to) + to) / 2;
     write([...zones, { from: Number(from.toPrecision(6)), color: 'red' }]);
   };
   const now = setOf(it.props);
   const sets = range.flat ? null : gallery(`${prefix}-zone-set`, now || (zones.length ? '?' : ''),
     [['', 'Une seule couleur', strip([])], ...info.sets.map(([id, name, parts]) => [id, name, strip(parts.map(([at, c]) => [at, colorOf(c)]))])],
-    (id) => set({ zones: id ? zonesFrom(info.sets.find((x) => x[0] === id)[2], range) : null }));
+    (id) => write(id ? zonesFrom(info.sets.find((x) => x[0] === id)[2], rangeOf(it.props)) : []));
   sets?.setAttribute('aria-label', 'Jeux de couleurs');
   return fieldGroup(prefix + '-zones', info.name, info.hint,
     sets,
@@ -282,7 +294,7 @@ function columnFields(it, { set, prefix, again, fields, value, sheet }) {
   const grid = tableKind(it.type) === 'grid';
   const all = columnsOf(it.type, value, fields, props);
   const own = columnsOf(it.type, value, fields).map((c) => c.id);
-  const said = new Map(columnSettings(props).map((c) => [(all.find((x) => x.id === c.id) || all.find((x) => x.name === c.id))?.id, c]));
+  let said = new Map(columnSettings(props).map((c) => [(all.find((x) => x.id === c.id) || all.find((x) => x.name === c.id))?.id, c]));
   const now = all.find((c) => c.id === partShown(prefix, it.key)) || all[0] || null;
   const k = now ? all.indexOf(now) : -1;
   const named = grid ? gridWidth([], props) : 0;
@@ -293,6 +305,7 @@ function columnFields(it, { set, prefix, again, fields, value, sheet }) {
       for (const key of Object.keys(entry)) if (entry[key] === null || entry[key] === '' || entry[key] === false) delete entry[key];
       return entry;
     });
+    said = new Map(list.map((c) => [c.id, c]));   // le clic qui suit une saisie en part : la fiche n'est pas encore redessinée (held.js)
     const plain = !grid && list.every((c) => Object.keys(c).length === 1) && order.join() === own.join();
     set({ cols: list.length && !plain ? list : null });
   };

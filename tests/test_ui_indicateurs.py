@@ -529,7 +529,7 @@ def test_les_indicateurs_sur_la_face_avant(app):  # noqa: F811
 
 def cles(page):
     """Les champs que la fiche montre, dans l'ordre, sans ceux de tout élément."""
-    communs = "id var kind label hideLabel onClick events state dimmed invisible look place x y w h dup front back del".split()
+    communs = "id var kind label hideLabel onClick events state dimmed invisible look rules rule-add place x y w h dup front back del".split()
     return [k for k in page.evaluate("() => [...document.querySelectorAll('#inspector [data-key]')].map((e) => e.dataset.key)") if k[3:] not in communs]
 
 

@@ -148,7 +148,7 @@ def test_format_50_et_modele(tmp_path):
     assert texte.count('"on"') == 4 and '"pageVar": "onglet", "on": "Noter"}' in texte and '"menuVar": "choix", "on": "Noter"}' in texte, texte
     assert json.loads(lit(d, "Sans.vi.json"))["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 58, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 57 : un cadre web sans variable sur la face-avant
+        json.dump({"format": 59, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 58 : un réglage qui suit une valeur
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out    # le VI est écarté du projet, et l'outil le dit
 
@@ -189,9 +189,9 @@ def test_format_7_des_vues(tmp_path):
         assert json.loads(lit(d, *chemin))["format"] == 2
         ecrit = lit(d, *chemin)
         # 8 : un tableur, un arbre ; 9 : un geste (tests/test_gestes.py).
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 17}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 18}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert lit(d, *chemin) == ecrit
-    vue(d, {**dessin([VU]), "format": 17}, {})
+    vue(d, {**dessin([VU]), "format": 18}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

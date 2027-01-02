@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 57 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 58 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 535 (`resources/core.blocks.json`) |
-| Exemples | 62 (`examples/`) |
-| Sujets de l'aide | 63 (`web/js/help.js`) |
-| Cœur C++ | 67 fichiers, 48 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Exemples | 63 (`examples/`) |
+| Sujets de l'aide | 64 (`web/js/help.js`) |
+| Cœur C++ | 69 fichiers, 48 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 72 fichiers, 70 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 124 fichiers, 64 000 lignes (`web/js/` : 122 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 265 suites pytest, 4 284 essais, 175 000 lignes ; sept essais node, et un huitième qui tire ses cas au hasard (`tests/`) |
+| Éditeur | 128 fichiers, 65 000 lignes (`web/js/` : 126 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 268 suites pytest, 4 311 essais, 176 000 lignes ; huit essais node, et un neuvième qui tire ses cas au hasard (`tests/`) |
 
 ## Ce qui est fait
 
@@ -2603,8 +2603,8 @@ redessinent qu'une vingtaine de fois par seconde en Relief, en Pupitre ou en Né
 
 « Mes éléments » : la fin de son message du 30 décembre, « créer nos propres items et de les sauvegarder pour les ajouter à
 la liste des items dans une section dédiées (il faudrait du coup un designer d'item) ». Devant une image et trois façons de
-le faire, il a choisi le 31, à 18 h 10 (temps universel) : « Comme l'image, en deux lots ». Voici le premier ; les pièces
-dont la couleur, l'angle ou la taille suivent une valeur feront le second. Aucun format ne monte.
+le faire, il a choisi le 31, à 18 h 10 (temps universel) : « Comme l'image, en deux lots ». Voici le premier ; le second, les
+pièces dont la couleur, l'angle ou la taille suivent une valeur, est juste après. Aucun format ne monte.
 
 - **Une famille de plus dans la palette**, sur une IHM comme sur une face-avant : une tuile par élément, avec son dessin. Ils
   sont au workspace, donc à tous ses projets : un fichier chacun, images comprises, dans `.elements/`. Un clic droit les
@@ -2651,6 +2651,51 @@ n'ont de sens que chez eux. Sur une face-avant, un élément posé n'est plus un
 image, un bloc de HTML, deux fois la même valeur — est laissé de côté, ce que l'éditeur dit.
 
 **Choisi sans lui, et modifiable** : les décisions 627 à 639 de `docs/face-avant.md`.
+
+## Après la 0.62, pas encore dans une version : la suite des éléments d'une IHM, huitième lot
+
+« Suit une valeur » : le second des deux lots de l'image qu'il a choisie le 31 décembre (« Comme l'image, en deux lots »). Une
+vanne y passait du rouge au vert, et son volet tournait avec sa position. Avec lui, sa demande du 30 décembre sur les éléments
+d'une IHM est faite en entier. Les vues montent au format 17, les VI au format 58, pour ceux seulement qui s'en servent.
+
+- **Un réglage suit une variable**, sans rien câbler : dans la fiche d'un élément, « Règle » en prend un — une couleur, un
+  texte, une taille, « Invisible » —, une variable, et une ligne par valeur. Selon un nombre, ce qui se mesure va tout droit
+  d'une ligne à la suivante ; une couleur, un texte changent par paliers. Une place se dit d'un décalage, compté d'où l'élément
+  est posé. Ce que le diagramme écrit lui-même (« Propriétés ») passe devant.
+- **Tourner** : un texte, un trait, une forme, une image ont un angle, dans leur fiche ou par une poignée ronde.
+- **Dans un élément personnel**, les règles suivent ses valeurs, puis les variables qu'on leur lie une fois l'élément posé.
+  « Essayer », dans sa page, donne une valeur à chacune et montre l'élément comme il sera dans un programme.
+- **Dans un projet textuel**, un réglage suit la valeur d'un autre élément : le code écrit la valeur, l'aspect suit.
+- **Partout** : une IHM, dans un navigateur ou en fenêtre de bureau, et la face-avant d'un VI. Le calcul est écrit deux fois,
+  pour la page (`web/js/rules.js`) et pour la fenêtre de bureau, et comparé sur des éléments tirés au hasard.
+- Un exemple, `DemoVanne` : la roue d'une pompe tourne, une vanne s'ouvre et change de couleur, les tuyaux bleuissent.
+
+**Corrigé en passant**, un défaut d'avant : dans la fiche d'un élément, ce qu'on tapait dans une liste — le seuil d'une zone de
+couleur, le titre d'une colonne — se perdait si l'on cliquait aussitôt, sans quitter le champ, sur « + », sur une croix ou sur
+une couleur de la même liste ; une branche, un onglet qu'on venait de renommer ne se déplaçait pas au premier clic.
+
+**Vérifié**, sous Linux. Vingt-sept essais neufs : huit sur ce que le cœur lit, vérifie et donne au programme ; onze dans
+l'éditeur, dans l'aperçu et dans la fenêtre d'un programme compilé ; huit dans la fenêtre de bureau, comparée à la page :
+six cents éléments et leurs règles tirés au hasard, une planche de décors tournés en clair, en sombre et deux fois plus
+grande, ce que la souris y atteint, un projet textuel. Le calcul, sous Node : douze essais, d'autres tirés au hasard, par
+milliers ; trente-six fautes posées exprès, une à une, toutes vues. Dix-huit autres dans la fenêtre de bureau : dix-sept
+vues d'emblée, la dernière par un essai complété depuis. Les 112 suites de l'éditeur, puis dix-sept rejouées après la
+correction ci-dessus : onze échecs, tous dans les essais — des listes à compléter, des lectures trop promptes —, corrigés et
+rejoués ; 698 essais du cœur et 292 de la fenêtre de bureau, ceux des règles et des décors sans carte graphique puis avec
+OpenGL ; les contrôles, sans remarque. Avec le g++ 16.1 de Windows, la version de son poste, l'éditeur, une IHM dessinée et
+la fenêtre de bureau se compilent, et leurs essais passent sous Wine. Les captures du mode d'emploi ont toutes été
+refaites ; une est remplacée, celle où la fiche d'un élément posé se voit en entier, et deux sont neuves. Réuni aux noms
+anglais du C++ écrit depuis un diagramme (pull request 53), l'ensemble a été recompilé, et 403 essais rejoués, ceux que les
+deux lots touchent : aucun échec.
+
+**Pas vérifié** : Edge ; un vrai Windows, pour l'éditeur comme pour la fenêtre de bureau ; MSVC ; Firefox ; une passe
+complète des 268 suites (`tools/verifier.sh`).
+
+**Limites.** Une règle suit une seule variable, un nombre, un booléen, une énumération ou un texte : ni un tableau, ni un
+cluster, ni un calcul entre deux variables. Une fenêtre n'en a pas. Un champ, un bouton, un cadran, un panneau ne tournent
+pas. Une page reprise à la main ne garde pas les règles.
+
+**Choisi sans lui, et modifiable** : les décisions 643 à 649 de `docs/face-avant.md`.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -3655,6 +3700,14 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   il en lisait 49 au lieu de 60, trois fois sur vingt-deux (lot « ranger » ; mesuré de même sur `main` : la fenêtre va
   jusqu'à 17 millisecondes). Quand un échec de ce genre paraît venir d'un changement, mesurer la fenêtre avec et sans
   lui tranche plus vite que de compter des échecs rares.
+- **Une lecture trop prompte se refait à coup sûr.** `test_lier_ses_valeurs` (`tests/test_ui_elements_personnels.py`) a
+  échoué une fois, dans la passe d'un autre lot : il lisait la fiche d'un élément avant qu'elle ne soit dessinée. Plutôt
+  que de le rejouer en boucle, la page de l'essai a reçu un `setTimeout` qui retarde d'un quart de seconde le dessin de
+  la fiche, et lui seul (`draw`, dans `schedule`, `inspector.js`) : l'essai a échoué à chaque fois, puis, corrigé, passé
+  à chaque fois. La même idée a montré un vrai défaut de l'éditeur, ce qu'on tape dans une liste de la fiche et que le
+  clic suivant perdait. Il se cherche en comparant deux gestes : taper, quitter le champ, cliquer ; taper, puis cliquer
+  aussitôt. Chaque champ suivi de chaque bouton doit donner la même chose (`docs/architecture.md` § 9, « Ce que la
+  souris tient »).
 - **Un échec vu une seule fois se fait revenir avant d'être classé.** Celui des boîtes de dialogue sous Wine (0.62) ne
   revenait pas en rejouant l'essai ; il est revenu une fois sur vingt-cinq dès que la machine a été chargée, et une copie
   instrumentée du runtime a montré un fil créé qui ne partait jamais : un défaut de la bibliothèque de fils de MinGW-w64.
@@ -3726,7 +3779,7 @@ lui, ne s'est montré que sur ce PC, le 31 : Wine avale l'erreur (`docs/architec
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 111
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 112
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait

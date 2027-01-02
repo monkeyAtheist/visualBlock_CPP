@@ -128,7 +128,7 @@ function sampleOf(it) {
 
 function drawn(element, room) {
   const sheet = h('div', { class: 'face-sheet vd-sheet', id: 'filaire-feuille' });
-  const { host, top, own: style } = pageTree(sheet, true);
+  const { host, top, own: style } = pageTree(sheet, 'vd-still');
   if (isDark()) top.dataset.theme = 'dark';
   style.replaceSync('body.filaire-vue { background: transparent; }');
   const values = valuesShown(element.values);

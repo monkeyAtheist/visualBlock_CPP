@@ -16,6 +16,7 @@ import { stylesFor } from './elements.js';
 import { viewItems, isDecor, screensOf, pagesOf } from './viewsheet.js';
 import { menusOf } from './sheet.js';
 import { isBlock, modelOf, sourceOf, isStale, recastBlock, loosenBlock } from './ownmodel.js';
+import { rulesOf, followed, readOf, sameLines } from './rules.js';
 import { symbols, reserved } from './outline.js';
 import { withIncludes, missingHeaders } from './libcall.js';
 import { extensionOf, isSourceName } from './skeletons.js';
@@ -223,14 +224,15 @@ export function functionName({ id = '', key = 'on', article = '' }, taken = []) 
 }
 
 // Des éléments copiés d'une IHM d'une autre sorte : celle d'un projet à diagrammes, posés dans celle d'un projet textuel (toCode), ou
-// l'inverse. Chacun garde son dessin, et perd ce qui le liait au programme : sa variable et ses VI ; sa valeur et ses fonctions. Un
-// groupe n'existe que par sa variable.
+// l'inverse. Chacun garde son dessin, et perd ce qui le liait au programme : sa variable et ses VI ; sa valeur et ses fonctions. Ses
+// réglages qui suivaient une valeur (« rules ») en attendent une autre. Un groupe n'existe que par sa variable.
 export const rehomed = (items, toCode) => items.filter((item) => !toCode || item.kind !== 'group').map((item) => {
   const control = toCode ? item.role === 'control' : isControl(item);
   const out = { ...item };
   for (const key of ['var', 'more', 'role', 'type', 'default', 'choices', 'curves', ...Object.keys(CALLS)]) delete out[key];
   if (toCode ? control && bothRoles(out) : !isDecor(item.kind)) out.role = control ? 'control' : 'indicator';
   if (toCode && item.kind === 'select') out.choices = firstChoices();
+  if (item.rules) out.rules = rulesOf(item).map(({ var: _, ...rule }) => rule);
   if (Array.isArray(item.menus)) {
     const mute = ({ on, ...entry }) => (Array.isArray(entry.items) ? { ...entry, items: entry.items.map(mute) } : entry);
     out.menus = item.menus.map(mute);
@@ -239,30 +241,62 @@ export const rehomed = (items, toCode) => items.filter((item) => !toCode || item
 });
 
 // Un élément à soi (ownmodel.js), tel que l'IHM d'un projet textuel le pose : il n'a pas de valeur à lier, chacune de ses pièces porte la
-// sienne, du type de celle qu'elle montrait quand sa forme l'admet ; les courbes d'un graphe déroulant ont les noms des leurs.
+// sienne, du type de celle qu'elle montrait quand sa forme l'admet ; les courbes d'un graphe déroulant ont les noms des leurs. Seules lui
+// restent les valeurs que suivent des réglages : chacune dit la pièce qui la porte (« piece »), celle qui la montrait ; sinon une de plus,
+// invisible, que le programme règle comme les autres.
 export function ownToCode(given) {
   const element = modelOf(given);
   const values = new Map(element.values.map((v) => [v.id, v]));
   const was = new Map(element.items.map((it) => [it.id, it]));
   const items = rehomed(element.items, true).map((it) => {
-    const { var: shown, more } = was.get(it.id);
+    const { var: shown, more, rules } = was.get(it.id);
     const type = values.get(shown)?.type;
     if (type !== valueTypes(it.kind)[0] && valueTypes(it.kind).includes(type)) it.type = type;
     if (it.kind === 'chart' && more?.length) it.curves = [shown, ...more].map((id) => values.get(id)?.name || id);
+    if (rules) it.rules = rules;
     return it;
   });
-  return { ...element, values: [], items };
+  const wanted = element.values.filter((v) => items.some((it) => followed(it).includes(v.id)));
+  return {
+    ...element, items,
+    values: wanted.map((v) => {
+      const holds = (it) => was.get(it.id)?.var === v.id && (v.type ? sameLines(valueType(it), v.type) : valueType(it) === 'enum');
+      const piece = items.find(holds)?.id || carrier(v, items);
+      return { ...v, ...(piece ? { piece } : {}) };
+    }),
+  };
+}
+// La pièce de plus qui porte une valeur que l'élément suit sans la montrer : elle rejoint les autres, au coin, et ne se voit pas dans la
+// fenêtre. Rend son nom ; rien pour une valeur dont le type est d'un autre projet.
+function carrier({ id, name, type }, items) {
+  const kind = { exact: type === 'string' ? 'text' : 'led', along: 'field' }[readOf(type)];
+  if (!kind) return '';
+  const item = { id, kind, x: 0, y: 0, w: kind === 'led' ? 20 : 80, h: 20, label: name, hideLabel: true, invisible: true, ...(type === 'i32' ? { type } : {}) };
+  for (let k = 2; items.some((it) => it.id === item.id); k++) item.id = `${id}_${k}`;
+  items.push(item);
+  return item.id;
 }
 // Et l'inverse, pour garder comme élément ce qui est posé là : { items, variables }, où chacun montre une variable de son nom.
 export function codeToOwn(items) {
   const all = itemsIn(items).map(dressed);
   return {
     items: rehomed(itemsIn(items), false).map((item, k) => {
-      for (const key of ['var', 'more', 'names']) if (all[k].shown[key]) item[key] = all[k].shown[key];
+      for (const key of ['var', 'more', 'names', 'rules']) if (all[k].shown[key]) item[key] = all[k].shown[key];
       return item;
     }),
     variables: all.flatMap((x) => x.variables),
   };
+}
+
+// Une liste déroulante a changé de choix : rankOf(rang d'avant) -> celui d'à présent, −1 s'il n'y est plus. Les réglages qui la suivent
+// suivent les mêmes choix. Rend ce qui change aux éléments, [[id, { rules }], …].
+export function reranked(items, key, rankOf) {
+  const line = ([at, to]) => {
+    const now = /^v\d+$/.test(at) ? rankOf(Number(at.slice(1))) : -1;
+    return now < 0 ? null : ['v' + now, to];
+  };
+  return itemsIn(items).filter((it) => followed(it).includes(key))
+    .map((it) => [it.id, { rules: rulesOf(it).map((rule) => (rule.var === key ? { ...rule, map: rule.map.map(line).filter(Boolean) } : rule)) }]);
 }
 
 // Des éléments copiés, collés dans une IHM de l'autre sorte (toCode : celle d'un projet textuel). Un élément à soi y a son modèle, tel que

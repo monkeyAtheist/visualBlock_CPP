@@ -408,15 +408,15 @@ def test_un_trait_se_tourne_et_s_allonge(atelier):  # noqa: F811
         g = box_of(pose(page, nom).locator(f'.face-grip[data-grip="{laquelle}"]'))
         glisse(page, g["x"] + g["width"] / 2, g["y"] + g["height"] / 2, dx, dy)
     choisit(page, "t")
-    assert poignees("t") == ["e"] and poignees("f") == ["e", "se"]
+    assert poignees("t") == ["e", "turn"] and poignees("f") == ["e", "se", "turn"]      # l'une tire, l'autre tourne
     tire("t", "e", 60, 30)
     assert place(page, "t") == [40, 60, 220, 2]
     expect(fiche(page, "vi-w")).to_have_value("220")
     assert "Longueur" in page.locator("#inspector").inner_text() and fiche(page, "vi-h").count() == 0
     fiche(page, "vi-way-v").click()
     expect(fiche(page, "vi-h")).to_have_value("220")
-    assert place(page, "t") == [40, 60, 2, 220] and poignees("t") == ["s"] and fiche(page, "vi-w").count() == 0
-    g, b = box_of(pose(page, "t").locator(".face-grip")), box_of(pose(page, "t"))
+    assert place(page, "t") == [40, 60, 2, 220] and poignees("t") == ["s", "turn"] and fiche(page, "vi-w").count() == 0
+    g, b = box_of(pose(page, "t").locator('.face-grip[data-grip="s"]')), box_of(pose(page, "t"))
     assert abs(g["y"] + g["height"] / 2 - b["y"] - b["height"]) < 8, (g, b)                         # sa poignée est à son pied
     tire("t", "s", 40, -60)
     assert place(page, "t") == [40, 60, 2, 160]
@@ -424,7 +424,7 @@ def test_un_trait_se_tourne_et_s_allonge(atelier):  # noqa: F811
     assert sur_le_disque(d)["items"][0] == {"id": "t", "kind": "line", "x": 40, "y": 60, "way": "v", "h": 160}, sur_le_disque(d)["items"][0]
     fiche(page, "vi-way-down").click()
     expect(fiche(page, "vi-w")).to_have_count(1)
-    assert place(page, "t") == [40, 60, 100, 160] and poignees("t") == ["e", "se"]
+    assert place(page, "t") == [40, 60, 100, 160] and poignees("t") == ["e", "se", "turn"]
     tire("t", "se", 20, 30)
     assert place(page, "t") == [40, 60, 120, 190]
     fiche(page, "vi-way-h").click()
@@ -585,7 +585,7 @@ def test_sur_la_face_avant(app):  # noqa: F811
     b = decor(page, "d1").bounding_box()
     page.mouse.click(b["x"] + 5, b["y"] + 1)
     expect(fa(page, "id")).to_have_value("Trait1")
-    assert decor(page, "d1").locator(".face-grip").evaluate_all("(l) => l.map((g) => g.dataset.grip)") == ["e"]
+    assert decor(page, "d1").locator(".face-grip").evaluate_all("(l) => l.map((g) => g.dataset.grip)") == ["e", "turn"]
     fa(page, "w").fill("260")
     fa(page, "w").press("Enter")
     expect(decor(page, "d1")).to_have_css("width", "260px")
@@ -617,7 +617,8 @@ def test_une_face_avant_qu_on_rouvre(app):  # noqa: F811
     assert {n: tailles[n] for n in ("d1", "d2", "d5", "d6", "d9")} == {"d1": [300, 4], "d2": [120, 80], "d5": [220, 90], "d6": [2, 200], "d9": [120, 90]}, tailles
     assert tailles["d4"][0] == 110 and tailles["d7"][0] == 180 and tailles["d11"] == [130, 150], tailles      # une horloge a la taille qu'elle a quand elle montre une variable
     poignees = lambda nom: decor(page, nom).locator(":scope > .face-grip").evaluate_all("(l) => l.map((g) => g.dataset.grip)")      # noqa: E731
-    assert {n: poignees(n) for n in ("d1", "d2", "d4", "d6", "d7")} == {"d1": ["e"], "d2": ["e", "se"], "d4": ["e", "se"], "d6": ["s"], "d7": ["e", "se"]}
+    assert {n: poignees(n) for n in ("d1", "d2", "d4", "d6", "d7")} == {
+        "d1": ["e", "turn"], "d2": ["e", "se", "turn"], "d4": ["e", "se"], "d6": ["s", "turn"], "d7": ["e", "se"]}
     assert [decor(page, n).locator(".fd-art").count() for n in ("d3", "d10")] == [1, 1]            # un cadre est devant sa plaque, sur la feuille et dans un panneau
 
     def prend(nom, touche=None):

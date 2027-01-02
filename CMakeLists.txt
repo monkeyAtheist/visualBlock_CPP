@@ -44,6 +44,7 @@ add_library(filaire_objets OBJECT
   src/main.cpp
   src/model.cpp
   src/options.cpp
+  src/ihmrules.cpp
   src/ownelements.cpp
   src/process.cpp
   src/resources.cpp

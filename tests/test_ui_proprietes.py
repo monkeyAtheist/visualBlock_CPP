@@ -840,7 +840,7 @@ RECU = "Élément reçu sur un fil"        # ce qu'un nœud peut viser partout :
 CADRAN_OFFRE = ["Libellé", "Libellé caché", "Couleur du libellé", "Couleur", "Minimum", "Maximum", "Unité", "Décimales", "Base", "Valeur en chiffres", "Graduations", "Divisions",
                 "Repère", "Design", "Gras", "Italique", "Police", "Couleur des lettres"] + PARTOUT
 BOITE = ["Couleur du fond", "Couleur de la bordure", "Épaisseur de la bordure", "Arrondi"]
-TEXTE_OFFRE = ["Texte", "Couleur", "Taille des lettres", "Gras", "Italique", "Police"] + BOITE + ["Alignement"] + PARTOUT
+TEXTE_OFFRE = ["Texte", "Couleur", "Angle", "Taille des lettres", "Gras", "Italique", "Police"] + BOITE + ["Alignement"] + PARTOUT
 
 
 def titre(page, nid="P"):

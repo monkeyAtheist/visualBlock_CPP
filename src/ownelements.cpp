@@ -7,6 +7,7 @@
 #include <system_error>
 #include <vector>
 
+#include "ihmrules.h"
 #include "model.h"
 #include "view.h"
 
@@ -83,6 +84,13 @@ Json cleanItems(const Json& list, const std::string& name, const std::set<std::s
             if (more.size() > 0) item.set("more", more);
             else item.remove("more");
         }
+        if (item["rules"].isArray()) {
+            Json rules = Json::array();
+            for (const Json& rule : item["rules"].items())
+                if (values.count(rule["var"].asString())) rules.push(rule);
+            if (rules.size() > 0) item.set("rules", rules);
+            else item.remove("rules");
+        }
         bare.push(item);
     }
     Drawing drawing = readDrawing(bare, quoted(name));
@@ -105,12 +113,12 @@ bool base64Size(const std::string& text, std::uintmax_t& bytes)
     return true;
 }
 
-// Ses images, celles que ses décors nomment : les autres ne le suivent pas.
+// Ses images, celles que ses décors nomment, leurs règles comprises : les autres ne le suivent pas.
 Json cleanImages(const Json& given, const Json& items)
 {
     std::set<std::string> used;
     for (const Json& item : items.items())
-        if (item["kind"].asString() == "image") used.insert(item["src"].asString());
+        for (const std::string& src : picturesOf(item)) used.insert(src);
     Json out = Json::object();
     std::uintmax_t total = 0;
     for (const Json::Member& m : given.members()) {

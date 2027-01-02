@@ -794,13 +794,29 @@ struct MenuLine {
     }
 };
 
+// Une règle d'un élément (« rules », plus bas : « Ce qui suit une valeur ») : le réglage qu'elle écrit, la variable qu'elle suit, et ses
+// lignes, chacune ce que vaut la variable, puis ce que vaut alors le réglage — null : celui de la fiche.
+struct Rule {
+    std::string key;
+    const Var* v = nullptr;
+    const TypeDef* named = nullptr;   // son énumération, si c'en est une : une ligne nomme l'une de ses valeurs par son identifiant
+    bool along = false;               // elle suit un nombre : ses lignes sont dans l'ordre
+    bool straight = false;            // … et donne un nombre à chacune : le réglage va tout droit de l'une à la suivante
+    std::vector<std::pair<JsonValue, JsonValue>> lines;
+};
+
+// Des réglages, chacun sa valeur ; null : retiré.
+using Settings = std::vector<std::pair<std::string, JsonValue>>;
+
 struct Item {
     std::string id;
     std::string kind;         // la forme que le modèle demande
     std::string style;        // celle qu'il prend : la sienne si elle convient à sa variable, sinon celle d'office
-    JsonValue props;          // l'élément, entier : ses réglages — ceux du modèle, sous ceux que le diagramme lui a écrits
-    JsonValue model;          // tel que le modèle le dit ; gardé à la première écriture du diagramme
-    std::vector<std::pair<std::string, JsonValue>> written;   // ce que le diagramme lui a écrit : réglage, valeur — null : retiré
+    JsonValue props;          // l'élément, entier : ses réglages — ceux du modèle, sous ce que donnent ses règles et ce qu'écrit le diagramme
+    JsonValue model;          // tel que le modèle le dit ; gardé dès qu'une règle ou le diagramme y touche
+    Settings written;         // ce que le diagramme lui a écrit
+    std::vector<Rule> rules;  // ce qui, de ses réglages, suit une valeur,
+    Settings ruled;           // … et ce que cela donne à présent
     const Var* v = nullptr;   // sa variable ; pour un élément lié à rien, « own »
     Var own;
     bool decor = false;
@@ -812,6 +828,7 @@ struct Item {
     float y = 0;
     float w = 0;
     float h = 0;              // 0 : la hauteur de son contenu
+    float angle = 0;          // de combien il est tourné autour de son centre, en degrés (angleOf) ; 0 : il est droit
     int in = -1;              // le rang, dans la vue, de ce qui le contient — un panneau, des onglets, une fenêtre de plus — ; -1 : la fenêtre principale
     std::size_t page = 0;     // … et le rang de l'onglet où il est
     // Pour un panneau, des onglets : ce qu'ils tiennent (leurs rangs dans la vue), dans l'ordre du dessin.
@@ -877,6 +894,14 @@ bool isDecorKind(const std::string& kind)
 {
     return kind == "label" || kind == "frame" || kind == "image" || kind == "html" || kind == "nav" || kind == "goto" || kind == "panel" || kind == "tabs" || kind == "menu" ||
            kind == "popup" || kind == "line" || kind == "shape";
+}
+
+// Un décor qui se tourne (decor.js, canTurn), et un angle ramené dans le tour, de −180, exclu, à 180 (inTurn).
+bool canTurn(const std::string& kind) { return kind == "label" || kind == "line" || kind == "shape" || kind == "image"; }
+double inTurn(double angle)
+{
+    const double at = std::floor(std::fmod(std::fmod(angle, 360.0) + 360, 360.0) * 100 + 0.5) / 100;
+    return at > 180 ? std::floor((at - 360) * 100 + 0.5) / 100 : at;
 }
 
 // Une fenêtre de plus (format 12 des vues) : elle s'ouvre et se ferme pendant que le programme tourne.
@@ -1291,6 +1316,7 @@ bool itemOf(const Vue& vue, const JsonValue& ij, Item& it)
     it.y = static_cast<float>(numberOf(ij, "y", 0));
     it.w = static_cast<float>((std::max)(0.0, numberOf(ij, "w", 0)));
     it.h = static_cast<float>((std::max)(0.0, numberOf(ij, "h", 0)));
+    if (canTurn(it.kind)) it.angle = static_cast<float>(inTurn(numberOf(ij, "angle", 0)));
     if (!isPopup(it)) it.screen = textOf(ij, "screen");   // une fenêtre se voit quel que soit l'écran de la principale
     it.tab = tabRank(ij);
     if (it.kind == "tabs") readPages(vue.vars, it);
@@ -1321,6 +1347,33 @@ void settle(const Types& types, Item& it)
 {
     if (!it.decor && it.loose) it.v = &it.own;
     defaultSize(types, it);
+}
+
+// Les règles d'un élément (web/js/rules.js, rulesOf) : celles dont la vue a la variable. Il ne les a plus dans ses réglages.
+void readRules(const Vue& vue, Item& it)
+{
+    const auto said = std::find_if(it.props.members.begin(), it.props.members.end(), [](const flrt::JsonMember& m) { return m.name == "rules"; });
+    if (said == it.props.members.end()) return;
+    const JsonValue list = std::move(said->value);
+    it.props.members.erase(said);
+    if (isPopup(it) || list.kind != JsonKind::Array) return;
+    for (const JsonValue& rj : list.items) {
+        Rule rule;
+        const JsonValue* map = member(rj, "map");
+        rule.key = textOf(rj, "key");
+        rule.v = variableOf(vue.vars, textOf(rj, "var"));
+        if (rule.key.empty() || !rule.v || !map || map->kind != JsonKind::Array) continue;
+        const Split s = splitType(rule.v->type);
+        rule.along = isRealBase(s.base);
+        if (isEnumBase(vue.types, s.base)) rule.named = typeNamed(vue.types, s.base);
+        if (s.rank != 0 || !(rule.along || rule.named || s.base == "bool" || s.base == "string")) continue;
+        const auto isFinite = [](const JsonValue& v) { return v.kind == JsonKind::Number && std::isfinite(v.number); };
+        for (const JsonValue& line : map->items)
+            if (line.kind == JsonKind::Array && line.items.size() == 2 && (!rule.along || isFinite(line.items[0]))) rule.lines.emplace_back(line.items[0], line.items[1]);
+        if (rule.along) std::stable_sort(rule.lines.begin(), rule.lines.end(), [](const auto& a, const auto& b) { return a.first.number < b.first.number; });
+        rule.straight = std::all_of(rule.lines.begin(), rule.lines.end(), [&](const auto& line) { return isFinite(line.second); });
+        it.rules.push_back(std::move(rule));
+    }
 }
 
 bool readVue(const std::string& json, Vue& vue, std::string& why)
@@ -1427,7 +1480,10 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
         if (itemOf(vue, ij, it)) vue.items.push_back(std::move(it));
     }
     // L'adresse d'un élément ne change plus, la liste est faite.
-    for (Item& it : vue.items) settle(vue.types, it);
+    for (Item& it : vue.items) {
+        settle(vue.types, it);
+        readRules(vue, it);
+    }
     readHolders(vue);
     readParents(vue);
     return true;
@@ -1466,26 +1522,31 @@ bool sameSetting(const JsonValue& a, const JsonValue& b)
     return true;
 }
 
-// Refait un élément d'après ce que le modèle en dit, sous ce que le diagramme lui a écrit. Son nom ne change pas : c'est
-// par lui qu'on le retrouve, et ce qu'on y tient ou y saisit (les parties, par clé) reste le sien. Ce qui le contient, son
-// onglet et ce qu'il contient non plus, ni la fenêtre dont en dépend une autre : le diagramme n'écrit ni « in », ni « page »,
-// ni « parent ».
+// Refait un élément d'après ce que le modèle en dit, sous ce que donnent ses règles, sous ce que le diagramme lui a écrit. Son nom ne
+// change pas : c'est par lui qu'on le retrouve, et ce qu'on y tient ou y saisit (les parties, par clé) reste le sien. Ce qui le
+// contient, son onglet et ce qu'il contient non plus, ni la fenêtre dont en dépend une autre : le diagramme n'écrit ni « in », ni
+// « page », ni « parent », et une règle non plus.
 void redress(const Vue& vue, Item& it)
 {
     JsonValue props = it.model;
-    for (const auto& entry : it.written) {
-        props.members.erase(std::remove_if(props.members.begin(), props.members.end(), [&](const flrt::JsonMember& m) { return m.name == entry.first; }), props.members.end());
-        if (entry.second.kind == JsonKind::Null) continue;   // retiré : le réglage d'office
-        flrt::JsonMember m;
-        m.name = entry.first;
-        m.value = entry.second;
-        props.members.push_back(std::move(m));
+    for (const Settings* given : {&it.ruled, &it.written}) {
+        for (const auto& entry : *given) {
+            props.members.erase(std::remove_if(props.members.begin(), props.members.end(), [&](const flrt::JsonMember& m) { return m.name == entry.first; }), props.members.end());
+            if (entry.second.kind == JsonKind::Null) continue;   // retiré : le réglage d'office
+            flrt::JsonMember m;
+            m.name = entry.first;
+            m.value = entry.second;
+            props.members.push_back(std::move(m));
+        }
     }
     Item fresh;
     if (!itemOf(vue, props, fresh)) return;   // un nom vidé : ne se peut, le nœud n'écrit que des réglages
     fresh.id = it.id;
     fresh.model = std::move(it.model);
     fresh.written = std::move(it.written);
+    fresh.rules = std::move(it.rules);
+    fresh.ruled = std::move(it.ruled);
+    fresh.over = it.over;
     fresh.in = it.in;
     fresh.page = it.page;
     fresh.held = std::move(it.held);
@@ -1512,7 +1573,7 @@ bool noteProp(Vue& vue, const std::string& id, const JsonValue& wire)
         if (element ? it.id != target : it.decor || it.loose || !it.v || it.v->id != target) continue;
         const auto found = std::find_if(it.written.begin(), it.written.end(), [&](const std::pair<std::string, JsonValue>& entry) { return entry.first == key; });
         if (found != it.written.end() && sameSetting(found->second, value)) continue;
-        if (it.written.empty()) it.model = it.props;
+        if (it.written.empty() && it.ruled.empty()) it.model = it.props;
         if (found == it.written.end()) it.written.emplace_back(key, value);
         else found->second = value;
         redress(vue, it);
@@ -1521,12 +1582,53 @@ bool noteProp(Vue& vue, const std::string& id, const JsonValue& wire)
     return changed;
 }
 
-// Le diagramme a-t-il écrit ce réglage à cet élément — fût-ce pour le retirer ?
+// Le diagramme a-t-il écrit ce réglage à cet élément — fût-ce pour le retirer —, ou une de ses règles ?
 bool wrote(const Item& it, const char* key)
 {
-    for (const auto& entry : it.written)
-        if (entry.first == key) return true;
-    return false;
+    const auto says = [&](const std::pair<std::string, JsonValue>& entry) { return entry.first == key; };
+    return std::any_of(it.written.begin(), it.written.end(), says) || std::any_of(it.ruled.begin(), it.ruled.end(), says);
+}
+
+// --- Ce qui suit une valeur (« rules », format 17 des vues) -------------------------------------------------------------------
+//
+// Un élément a des réglages qui dépendent de ce que vaut une variable : le fond d'une vanne est vert quand elle est ouverte, son
+// volet tourne avec sa position. Ce qu'une règle donne se calcule comme dans la page (web/js/rules.js), à qui
+// tests/test_vue_bureau_regles.py compare ceci : qui change l'un change l'autre. La fenêtre le refait quand elle lit ce que valent
+// ces variables (followRules, plus bas), et refait l'élément.
+
+// Les réglages qui se comptent en entiers (WHOLE) : ce qu'une règle calcule pour eux s'arrondit au plus proche.
+const char* const kWhole[] = {"x", "y", "w", "h", "tab", "digits", "lines", "ticks", "places", "thick", "size", "borderWidth", "radius", "history"};
+
+bool asNumber(const JsonValue& v, double& out);   // plus bas, avec les valeurs
+
+// Ce qu'une règle donne à son réglage quand sa variable vaut cela — un décalage, pour « x » et « y » — ; rien (null) quand elle n'en
+// dit rien.
+JsonValue ruled(const Rule& rule, const JsonValue* value)
+{
+    if (!value || rule.lines.empty()) return JsonValue();
+    if (!rule.along) {
+        JsonValue now = *value;
+        if (rule.named && now.kind == JsonKind::Number) {   // une énumération voyage par son entier
+            const auto named = std::find_if(rule.named->values.begin(), rule.named->values.end(), [&](const TypeValue& v) { return v.value == now.number; });
+            now = JsonValue();
+            if (named == rule.named->values.end()) return now;
+            now.kind = JsonKind::String;
+            now.text = named->id;
+        }
+        const auto said = std::find_if(rule.lines.begin(), rule.lines.end(), [&](const auto& line) { return sameSetting(line.first, now); });
+        return said == rule.lines.end() ? JsonValue() : said->second;
+    }
+    double x = 0;
+    if (!asNumber(*value, x) || std::isnan(x)) return JsonValue();
+    const auto next = std::find_if(rule.lines.begin(), rule.lines.end(), [&](const auto& line) { return line.first.number > x; });
+    if (!rule.straight) return next == rule.lines.begin() ? JsonValue() : std::prev(next)->second;
+    const auto& high = next == rule.lines.end() ? rule.lines.back() : *next;
+    const auto& low = next == rule.lines.begin() ? rule.lines.front() : *std::prev(next);
+    JsonValue to = low.second;
+    if (&low != &high) to.number = low.second.number + (high.second.number - low.second.number) * ((x - low.first.number) / (high.first.number - low.first.number));
+    const auto same = [&](const char* key) { return rule.key == key; };
+    if (std::any_of(std::begin(kWhole), std::end(kWhole), same)) to.number = std::floor(to.number + 0.5);
+    return to;
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -2624,6 +2726,7 @@ struct Ctx {
     const Palette* page = nullptr;
     const Palette* on = nullptr;
     bool ghost = false;     // grisé ou invisible : ni la souris ni le clavier ne l'atteignent, et ce qui est dessous les reçoit
+    bool turned = false;    // ce qu'on dessine va tourner (paintTurned) : ses bords droits se lissent
 
     const Palette& window() const { return page ? *page : *c; }
     const Palette& written() const { return on ? *on : *c; }
@@ -2688,6 +2791,14 @@ ImU32 col(ImU32 c)
 // il est flou — à l'échelle 125 % ou 150 %, celle de bien des portables.
 float cornerOf(const Ctx& g, float round) { return round > 0 ? (std::max)(1.0f, std::floor(round * g.k + 0.5f)) : 0.0f; }
 
+// Un rectangle droit de la fenêtre, d'une couleur déjà passée par col() : net au pixel, ou, s'il va tourner, aux bords lissés.
+void block(const Ctx& g, ImVec2 a, ImVec2 b, ImU32 color)
+{
+    if (!g.turned) return g.dl->AddRectFilled(a, b, color);
+    const ImVec2 at[] = {a, {b.x, a.y}, b, {a.x, b.y}};
+    if (b.x > a.x && b.y > a.y) g.dl->AddConvexPolyFilled(at, 4, color);
+}
+
 // Un rectangle plein, et son trait à l'intérieur de ses bords, net au pixel. round : l'arrondi de ses coins, en pixels du
 // modèle (border-radius) ; son trait le suit.
 void box(const Ctx& g, float x, float y, float w, float h, ImU32 fill, ImU32 border, float bw, float round = 0)
@@ -2705,10 +2816,16 @@ void box(const Ctx& g, float x, float y, float w, float h, ImU32 fill, ImU32 bor
         g.dl->AddRect({x0, y0}, {x1, y1}, col(border), r, (std::min)(g.T(bw), least));
         return;
     }
-    if (fill >> 24) g.dl->AddRectFilled({x0, y0}, {x1, y1}, col(fill));
+    if (fill >> 24) block(g, {x0, y0}, {x1, y1}, col(fill));
     if (!(border >> 24) || bw <= 0) return;
     const float t = g.T(bw);
     const ImU32 b = col(border);
+    if (g.turned) {   // d'un seul trait : les coins de quatre rectangles lissés laisseraient voir leur couture
+        const float in = (std::min)(t, least) / 2;
+        const ImVec2 at[] = {{x0 + in, y0 + in}, {x1 - in, y0 + in}, {x1 - in, y1 - in}, {x0 + in, y1 - in}};
+        g.dl->AddPolyline(at, 4, b, 2 * in, ImDrawFlags_Closed);
+        return;
+    }
     g.dl->AddRectFilled({x0, y0}, {x1, y0 + t}, b);
     g.dl->AddRectFilled({x0, y1 - t}, {x1, y1}, b);
     g.dl->AddRectFilled({x0, y0 + t}, {x0 + t, y1 - t}, b);
@@ -2756,13 +2873,13 @@ void dashedBox(const Ctx& g, float x, float y, float w, float h, ImU32 border, f
     const ImU32 b = col(border);
     for (float at = x0; at < x1; at += 2 * dash) {
         const float end = (std::min)(x1, at + dash);
-        g.dl->AddRectFilled({at, y0}, {end, y0 + t}, b);
-        g.dl->AddRectFilled({at, y1 - t}, {end, y1}, b);
+        block(g, {at, y0}, {end, y0 + t}, b);
+        block(g, {at, y1 - t}, {end, y1}, b);
     }
     for (float at = y0; at < y1; at += 2 * dash) {
         const float end = (std::min)(y1, at + dash);
-        g.dl->AddRectFilled({x0, at}, {x0 + t, end}, b);
-        g.dl->AddRectFilled({x1 - t, at}, {x1, end}, b);
+        block(g, {x0, at}, {x0 + t, end}, b);
+        block(g, {x1 - t, at}, {x1, end}, b);
     }
 }
 
@@ -5720,6 +5837,34 @@ void obey(State& st, const Order& order)
 
 void openDialog(State& st, const Dialog& d, Clock::time_point until);
 void showNotice(State& st, std::uint64_t id, const Notice& notice);
+const JsonValue* valueOfVar(State& st, const Var& v);
+
+// Ces variables ont changé (changed ; nul : on ne les a pas encore lues) : les éléments dont un réglage en suit une sont refaits. De
+// deux règles d'un même réglage, la dernière qui en dit quelque chose ; une place se dit d'un décalage (ruledProps, rules.js).
+void followRules(State& st, const std::set<std::string>* changed)
+{
+    for (Item& it : st.vue.items) {
+        if (std::none_of(it.rules.begin(), it.rules.end(), [&](const Rule& rule) { return !changed || changed->count(rule.v->id); })) continue;
+        Settings now;
+        for (const Rule& rule : it.rules) {
+            JsonValue to = ruled(rule, valueOfVar(st, *rule.v));
+            if (to.kind == JsonKind::Null) continue;
+            if (rule.key == "x" || rule.key == "y") {
+                if (to.kind != JsonKind::Number) continue;   // une ligne qui dit autre chose qu'un décalage ne déplace rien
+                to.number += std::floor(numberOf(it.model.kind == JsonKind::Null ? it.props : it.model, rule.key.c_str(), 0) + 0.5);
+            }
+            const auto had = std::find_if(now.begin(), now.end(), [&](const auto& entry) { return entry.first == rule.key; });
+            if (had == now.end()) now.emplace_back(rule.key, std::move(to));
+            else had->second = std::move(to);
+        }
+        const auto same = [](const auto& a, const auto& b) { return a.first == b.first && sameSetting(a.second, b.second); };
+        if (now.size() == it.ruled.size() && std::is_permutation(now.begin(), now.end(), it.ruled.begin(), same)) continue;
+        if (it.written.empty() && it.ruled.empty()) it.model = it.props;
+        it.ruled = std::move(now);
+        redress(st.vue, it);
+        st.frames = (std::max)(st.frames, 3);   // une taille d'office se prend en deux images
+    }
+}
 
 // Lit dans le registre ce qui a changé depuis la dernière image. Rend vrai s'il y avait quelque chose.
 bool pull(State& st)
@@ -5779,6 +5924,7 @@ bool pull(State& st)
     }
     st.ended = done;
     st.code = r.code.load();
+    std::set<std::string> read;
     for (const auto& entry : changed) {
         try {
             JsonValue value = flrt::JsonReader(entry.second).document();
@@ -5805,10 +5951,12 @@ bool pull(State& st)
             s.value = std::move(value);
             s.has = true;
             ++s.turn;
+            read.insert(entry.first);
         } catch (const flrt::JsonFault&) {
             // une valeur qui ne se lit pas garde la précédente
         }
     }
+    if (!read.empty()) followRules(st, &read);
     for (auto& entry : pictures) st.shown[entry.first].picture = std::move(entry.second);
     for (const Order& order : std::exchange(st.orders, {})) obey(st, order);
     st.seen = version;
@@ -15468,8 +15616,9 @@ LabelLook labelLook(const Ctx& g, const Item& it)
     look.bw = !edged ? 0.0f : g.look.edgeW >= 0 ? g.look.edgeW : 1.0f;
     look.pad = look.bw + (look.boxed ? 8.0f : 0.0f);
     look.padY = look.bw + (look.boxed ? 3.0f : 0.0f);
-    // Sans largeur réglée, il a celle de son texte, et se replie au bord de ce qui le porte.
-    const float most = it.w > 0 ? it.w : g.wide - it.x;
+    // Sans largeur réglée, il a celle de son texte, et se replie au bord de ce qui le porte ; tourné, ce bord n'est plus au bout de ses
+    // lignes, et il ne se replie pas.
+    const float most = it.w > 0 ? it.w : it.angle != 0 ? 0.0f : g.wide - it.x;
     look.lines = wrapped(g, look.face, look.css, look.content, most > 0 ? (std::max)(1.0f, most - 2 * look.pad) : 0.0f);
     look.width = it.w;
     if (it.w <= 0 && look.lines.size() > static_cast<std::size_t>(1 + std::count(look.content.begin(), look.content.end(), '\n'))) look.width = most;
@@ -16552,6 +16701,7 @@ struct Brush {
     // le moteur de rendu, quand leurs bords tombent sur des pixels entiers ; et un tiret finit où il finit.
     void bar(ImVec2 a, ImVec2 b, ImU32 c) const
     {
+        if (g.turned) return block(g, {(std::min)(a.x, b.x), (std::min)(a.y, b.y)}, {(std::max)(a.x, b.x), (std::max)(a.y, b.y)}, c);
         struct Span {
             float from, to, part;
         };
@@ -16615,7 +16765,7 @@ struct Brush {
             const ImVec2 off{(p.y - q.y) * half, (q.x - p.x) * half};
             const ImVec2 slant[] = {{p.x - off.x, p.y - off.y}, {q.x - off.x, q.y - off.y}, {q.x + off.x, q.y + off.y}, {p.x + off.x, p.y + off.y}};
             g.dl->AddConvexPolyFilled(slant, 4, tint(c));
-        } else if (closed && upright(at) && at[1].x - at[0].x >= thick && at[2].y - at[1].y >= thick) {
+        } else if (closed && !g.turned && upright(at) && at[1].x - at[0].x >= thick && at[2].y - at[1].y >= thick) {
             const float m = thick / 2;
             const ImVec2 p = at[0];
             const ImVec2 q = at[2];
@@ -16743,7 +16893,7 @@ void paintLine(const Brush& b, const JsonValue& props, ImU32 line, ImU32 tone)
         // Le côté qui regarde la lumière : au-dessus d'un trait couché, à gauche d'un trait debout.
         const float lit = uy - ux <= 0 ? -1.0f : 1.0f;
         const float up = reliefOf(props) == "raised" ? 1.0f : -1.0f;
-        const float front = std::ceil(thick / 2);
+        const float front = (std::min)(thick, g.T(std::ceil(thickOf(props) / 2)));   // la page partage des pixels entiers, puis les agrandit
         const float rest = thick - front;
         run(lit * (thick - front) / 2, front, facetTone(g, tone, up));
         if (rest > 0) run(-lit * (thick - rest) / 2, rest, facetTone(g, tone, -up));
@@ -16803,10 +16953,11 @@ void drawArt(const Ctx& g, const Item& it, float x, float y, float w, float h, I
             }
         };
         b.cast = col((shade & 0x00FFFFFFu) | (8u << 24));
-        // Sous une forme pleine, on ne la voit pas : pour un rectangle, seul ce qui l'entoure est dessiné.
+        // Sous une forme pleine, on ne la voit pas : pour un rectangle, seul ce qui l'entoure est dessiné — sauf s'il tourne : une
+        // découpe reste droite.
         const float out = std::ceil(4 * blur + 2 * g.k);
         const float in = (std::min)(std::ceil((std::min)(b.w, b.h) / 2), std::ceil(roundOf(g) * g.k) + 1);
-        if (!bare && (frame || figureOf(it.props) == "rect")) {
+        if (!bare && !g.turned && (frame || figureOf(it.props) == "rect")) {
             const float x0 = b.corner.x;
             const float y0 = b.corner.y;
             const float x1 = x0 + b.w;
@@ -16822,6 +16973,53 @@ void drawArt(const Ctx& g, const Item& it, float x, float y, float w, float h, I
         b.cast = 0;
     }
     paint();
+}
+
+// --- Un décor tourné (« angle » : decor.js, turnBox) -----------------------------------------------------------------------
+
+// Un point, tourné autour d'un autre, dans le sens des aiguilles d'une montre.
+ImVec2 turnedBy(ImVec2 p, ImVec2 round, float angle)
+{
+    const float c = std::cos(angle * IM_PI / 180);
+    const float s = std::sin(angle * IM_PI / 180);
+    return {round.x + (p.x - round.x) * c - (p.y - round.y) * s, round.y + (p.x - round.x) * s + (p.y - round.y) * c};
+}
+
+// Le milieu de la boîte d'un élément (r : itemRect), autour duquel il tourne, en pixels de la fenêtre.
+ImVec2 middleOf(const Ctx& g, const ImVec4& r) { return {(g.X(r.x) + g.X(r.x + r.z)) / 2, (g.Y(r.y) + g.Y(r.y + r.w)) / 2}; }
+
+// Le pointeur est-il dans la boîte d'un élément, telle qu'elle est tournée ?
+bool isOver(const Ctx& g, const Item& it, const ImVec4& r, ImVec2 mouse)
+{
+    if (it.angle != 0) mouse = turnedBy(mouse, middleOf(g, r), -it.angle);
+    return mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w);
+}
+
+// Le rectangle qui entoure ce qu'on voit d'un élément : sa boîte, s'il est droit.
+ImVec4 boundsOf(const Item& it, const ImVec4& r)
+{
+    if (it.angle == 0) return r;
+    const ImVec2 a = turnedBy({r.z / 2, r.w / 2}, {0, 0}, it.angle);
+    const ImVec2 b = turnedBy({r.z / 2, -r.w / 2}, {0, 0}, it.angle);
+    const float half = (std::max)(std::fabs(a.x), std::fabs(b.x));
+    const float tall = (std::max)(std::fabs(a.y), std::fabs(b.y));
+    return {r.x + r.z / 2 - half, r.y + r.w / 2 - tall, 2 * half, 2 * tall};
+}
+
+// Dessine un élément tourné : droit d'abord, et entier — rien n'en est coupé tant qu'il n'est pas à sa place —, puis chacun de ses
+// points tourne, et la découpe redevient celle de ce qui le porte.
+template <typename F>
+void paintTurned(ImDrawList& dl, ImVec2 round, float angle, const F& paint)
+{
+    constexpr float kFar = 1e6f;
+    const ImVec4 seen = dl._CmdHeader.ClipRect;
+    dl.PushClipRect({-kFar, -kFar}, {kFar, kFar}, false);
+    const int from = dl.CmdBuffer.Size - 1;
+    const int first = dl.VtxBuffer.Size;
+    paint();
+    for (int k = first; k < dl.VtxBuffer.Size; ++k) dl.VtxBuffer[k].pos = turnedBy(dl.VtxBuffer[k].pos, round, angle);
+    for (int k = from; k < dl.CmdBuffer.Size; ++k) dl.CmdBuffer[k].ClipRect = seen;
+    dl.PopClipRect();
 }
 
 SDL_Texture* greyImage(State& st, const std::string& src);
@@ -16937,7 +17135,13 @@ void drawDecor(const Ctx& g0, State& st, const Item& it, const ImVec4& r, const 
             const ImU32 tint = imageTint();
             const ImTextureRef picture(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(shown)));
             if (inner >= 0.5f) g.dl->AddImageRounded(picture, a, b, {0, 0}, {1, 1}, tint, inner);
-            else g.dl->AddImage(picture, a, b, {0, 0}, {1, 1}, tint);
+            else if (g.turned) {   // la même, ses bords lissés
+                g.dl->PushTexture(picture);
+                const int first = g.dl->VtxBuffer.Size;
+                block(g, a, b, tint);
+                ImGui::ShadeVertsLinearUV(g.dl, first, g.dl->VtxBuffer.Size, a, b, {0, 0}, {1, 1}, true);
+                g.dl->PopTexture();
+            } else g.dl->AddImage(picture, a, b, {0, 0}, {1, 1}, tint);
         }
         if (bw > 0) box(g, x, y, w, h, 0, edgeOf(g, g.c->ink), bw, roundOf(g));
         st.said[it.id] = src;
@@ -17121,7 +17325,7 @@ bool takesAt(const Ctx& g, const State& st, const Item& it, ImVec2 mouse)
     dressFonts(sized, sized.look);
     const ImVec4 r = itemRect(sized, st, it);
     const Hold hold = through ? holdOf(sized, it, r.z, r.w) : Hold();
-    const bool over = mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w);
+    const bool over = isOver(g, it, r, mouse);
     if (!through) return over;
     if (!over && hold.b > 0) return false;
     Ctx in = g;
@@ -17151,7 +17355,6 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
     ImGuiContext& ui = *ImGui::GetCurrentContext();
     ImGuiWindow* const window = ImGui::GetCurrentWindow();
     const ImVec2 mouse = ui.IO.MousePos;
-    const auto over = [&](const ImVec4& r) { return mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w); };
     const bool seen = !covered && !g.ghost && ui.HoveredWindow && ui.HoveredWindow->RootWindow == window->RootWindow;
     std::size_t cover = 0;
     for (std::size_t n = 0; seen && n < list.size(); ++n) {
@@ -17171,7 +17374,8 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         sized.look = look;
         dressFonts(sized, look);
         const ImVec4 r = itemRect(sized, st, it);
-        if (!holder && !(r.x < vue.w && r.y < vue.h && r.x + r.z > 0 && r.y + r.w > 0)) continue;
+        const ImVec4 around = boundsOf(it, r);
+        if (!holder && !(around.x < vue.w && around.y < vue.h && around.x + around.z > 0 && around.y + around.w > 0)) continue;
         st.rects[it.id] = ImVec4(at.x + r.x, at.y + r.y, r.z, r.w);
         Ctx own = g;
         own.leaving = g.leaving || (st.leaving && !holder && !it.screen.empty() && it.screen != next);
@@ -17182,7 +17386,7 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         const Tone before = drawTone;
         ImU32 under = g.c->paper;
         const bool fades = look.dimmed && !look.invisible && !before.mute && !before.grey;
-        const bool flat = fades && it.kind != "image" && underOf(painted, r, under);
+        const bool flat = fades && it.kind != "image" && underOf(painted, around, under);
         const bool paled = fades && !flat;
         if (look.invisible) drawTone.mute = true;
         else if (fades) {
@@ -17194,11 +17398,14 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         // Couvert, il ne voit pas le pointeur ; ni, à l'image suivante, ce qui est pour Dear ImGui une fenêtre dans la
         // fenêtre — une liste, un texte de plusieurs lignes —, à qui iraient sinon la molette et les clics.
         const bool below = covered || n < cover;
-        if (within && !below && !own.ghost && !own.leaving && over(r) && (!isThin(it) || takesClick(st, it))) st.under = static_cast<int>(list[n]);
+        if (within && !below && !own.ghost && !own.leaving && isOver(g, it, r, mouse) && (!isThin(it) || takesClick(st, it))) st.under = static_cast<int>(list[n]);
         ImGuiWindow* const pointed = ui.HoveredWindow;
         const int parts = window->DC.ChildWindows.Size;
         if (below) ui.HoveredWindow = nullptr;
-        if (it.decor) drawDecor(own, st, it, r, look);
+        if (it.angle != 0) {
+            own.turned = true;
+            paintTurned(*g.dl, middleOf(g, r), it.angle, [&] { drawDecor(own, st, it, r, look); });
+        } else if (it.decor) drawDecor(own, st, it, r, look);
         else drawForm(own, st, it, look);
         if (holdsItems(it.kind)) drawHeld(own, st, it, r, look, at, below, painted);
         if (below) ui.HoveredWindow = pointed;
@@ -17212,11 +17419,12 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         if (look.dimmed || look.invisible || look.family >= 0 || look.weight != 0 || look.italic) st.looks[it.id] = lookSeen(own, look, flat);
         if (look.invisible) continue;
         // Ce qu'il vient de peindre, pour qui sera grisé au-dessus de lui : un cadre, un texte, un rectangle ne couvrent que
-        // leur bord, et leur fond s'ils en ont un — uni, sans dégradé, et s'il n'est pas lui-même pâli par l'opacité.
+        // leur bord, et leur fond s'ils en ont un — uni, sans dégradé, et s'il n'est pas lui-même pâli par l'opacité. Tourné, un élément
+        // couvre ce qui l'entoure.
         Painted done;
-        done.r = r;
+        done.r = around;
         const bool plate = it.kind == "shape" && figureOf(it.props) == "rect";
-        if (it.kind == "frame" || plate || (it.kind == "label" && look.filled)) {
+        if (it.angle == 0 && (it.kind == "frame" || plate || (it.kind == "label" && look.filled))) {
             ImU32 fade = 0;
             const ImU32 fill = look.filled ? look.fill : g.c->panel;
             done.plain = !paled && !(it.kind != "label" && saidColor(*g.c, textOf(it.props, "fade"), fade));
@@ -19391,7 +19599,8 @@ std::string stateOf(const Windows& windows, const Window& of, const Script& scri
         for (const Item& it : st.vue.items) {
             if (it.id != entry.first) continue;
             form = it.decor ? it.kind : it.style;
-            if (it.in >= 0) in = ",\"in\":" + quoted(st.vue.items[static_cast<std::size_t>(it.in)].id) + ",\"page\":" + std::to_string(it.page);
+            if (it.angle != 0) in = ",\"angle\":" + number(it.angle);
+            if (it.in >= 0) in += ",\"in\":" + quoted(st.vue.items[static_cast<std::size_t>(it.in)].id) + ",\"page\":" + std::to_string(it.page);
         }
         if (const auto hold = st.holds.find(entry.first); hold != st.holds.end()) in += ",\"hold\":" + rect(hold->second);
         out += (first ? "" : ",") + quoted(entry.first) + ":{\"rect\":" + rect(entry.second) + ",\"form\":" + quoted(form) + in + "}";
@@ -19472,17 +19681,23 @@ std::string stateOf(const Windows& windows, const Window& of, const Script& scri
         out += (first ? "" : ",") + quoted(entry.first) + ":" + quoted(entry.second.refusal);
         first = false;
     }
-    // Ce que le diagramme a écrit à chaque élément (le nœud « Propriétés ») : réglage, valeur — null : retiré.
-    out += "},\"written\":{";
-    first = true;
-    for (const Item& it : st.vue.items) {
-        if (it.written.empty()) continue;
-        out += (first ? "" : ",") + quoted(it.id) + ":{";
-        for (std::size_t k = 0; k < it.written.size(); ++k) out += (k ? "," : "") + quoted(it.written[k].first) + ":" + dumped(it.written[k].second);
+    // Ce que le diagramme a écrit à chaque élément (le nœud « Propriétés ») : réglage, valeur — null : retiré ; et ce que donnent ses
+    // règles.
+    out += "}";
+    for (const auto& [name, given] : {std::make_pair("written", &Item::written), std::make_pair("ruled", &Item::ruled)}) {
+        out += "," + quoted(name) + ":{";
+        first = true;
+        for (const Item& it : st.vue.items) {
+            const Settings& list = it.*given;
+            if (list.empty()) continue;
+            out += (first ? "" : ",") + quoted(it.id) + ":{";
+            for (std::size_t k = 0; k < list.size(); ++k) out += (k ? "," : "") + quoted(list[k].first) + ":" + dumped(list[k].second);
+            out += "}";
+            first = false;
+        }
         out += "}";
-        first = false;
     }
-    out += "},\"stops\":[";
+    out += ",\"stops\":[";
     for (std::size_t k = 0; k < st.order.size(); ++k) out += (k ? "," : "") + quoted(st.order[k].key);
     out += "],\"script\":[";
     for (std::size_t k = 0; k < script.missed.size(); ++k) out += (k ? "," : "") + quoted(script.missed[k]);
@@ -20143,6 +20358,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     }
     startScreens(st);
     startPages(st);
+    followRules(st, nullptr);
     st.desktop = &desktop;
     st.panes.assign(vue.items.size(), Pane());
     // Celles qui ne dépendent d'aucune sont de vraies fenêtres. En plein écran, elles passeraient dessous : elles s'affichent alors

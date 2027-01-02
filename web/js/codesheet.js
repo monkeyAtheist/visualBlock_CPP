@@ -135,7 +135,7 @@ const WORDS = {
 const picked = new Map();   // « projet, élément » -> le rang de l'entrée que sa fiche règle
 
 // Les choix d'une liste déroulante, les courbes d'un graphe : l'entrée qu'on règle, son texte, son nom dans le code ; de quoi en
-// ajouter, en déplacer, en retirer.
+// ajouter, en déplacer, en retirer. set(retouche, rankOf) : rankOf(rang d'avant) dit celui d'à présent, −1 si l'entrée n'y est plus.
 export function partsFields(project, item, { set, prefix, again }) {
   const key = listKey(item.kind);
   if (!key) return [];
@@ -150,7 +150,7 @@ export function partsFields(project, item, { set, prefix, again }) {
   const write = (list, to = k) => {
     picked.set(at, to);
     const rank = start ? list.indexOf(start) : -1;
-    set({ [key]: list.length ? keptTexts(list) : null, ...(key === 'choices' ? { default: rank > 0 ? start.id || start.title : null } : {}) });
+    set({ [key]: list.length ? keptTexts(list) : null, ...(key === 'choices' ? { default: rank > 0 ? start.id || start.title : null } : {}) }, (r) => list.indexOf(all[r]));
   };
   const add = () => {
     const id = freeCode(words.stem, all.map((x) => x.id));

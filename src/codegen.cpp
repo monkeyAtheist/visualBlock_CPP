@@ -5957,6 +5957,7 @@ static const char* const kIhmPage[][3] = {
     {"js/decor.js", "web/js/decor.js", "text/javascript; charset=utf-8"},
     {"js/filebrowser.js", "web/js/filebrowser.js", "text/javascript; charset=utf-8"},
     {"js/webframe.js", "web/js/webframe.js", "text/javascript; charset=utf-8"},
+    {"js/rules.js", "web/js/rules.js", "text/javascript; charset=utf-8"},
     {"js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
 
